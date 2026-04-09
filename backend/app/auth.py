@@ -1,6 +1,5 @@
 """
 Authentication utilities – JWT via stdlib hmac/hashlib, passwords via passlib pbkdf2_sha256.
-Avoids the cryptography/cffi packages that have runtime issues in some environments.
 """
 import base64
 import hashlib
@@ -82,12 +81,12 @@ def decode_access_token(token: str) -> dict:
 
 # ---- User helpers ----
 
-def get_user_by_username(db: Session, username: str) -> Optional[models.User]:
-    return db.query(models.User).filter(models.User.username == username).first()
+def get_user_by_email(db: Session, email: str) -> Optional[models.User]:
+    return db.query(models.User).filter(models.User.email == email.lower()).first()
 
 
-def authenticate_user(db: Session, username: str, password: str) -> Optional[models.User]:
-    user = get_user_by_username(db, username)
+def authenticate_user(db: Session, email: str, password: str) -> Optional[models.User]:
+    user = get_user_by_email(db, email)
     if not user or not verify_password(password, user.hashed_password):
         return None
     return user
@@ -106,13 +105,13 @@ def get_current_user(
     )
     try:
         payload = decode_access_token(token)
-        username: str = payload.get("sub")
-        if not username:
+        email: str = payload.get("sub")
+        if not email:
             raise credentials_exc
     except ValueError:
         raise credentials_exc
 
-    user = get_user_by_username(db, username)
+    user = get_user_by_email(db, email)
     if user is None or not user.is_active:
         raise credentials_exc
     return user

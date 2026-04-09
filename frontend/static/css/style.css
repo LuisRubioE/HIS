@@ -333,10 +333,80 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ---- Modals (unified) ---- */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.8);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.modal-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow);
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.2rem;
+}
+
+/* ---- Player profile ---- */
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-bottom: 1.5rem;
+}
+.profile-avatar {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: var(--gold-dark);
+  color: var(--white);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+.profile-name { font-size: 1.3rem; color: var(--gold); font-weight: bold; }
+.profile-meta { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem; }
+
+.faction-wins-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.faction-win-card {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem;
+  text-align: center;
+  font-size: 0.8rem;
+}
+.faction-win-card .wins { font-size: 1.3rem; font-weight: bold; color: var(--gold); }
+
+/* ---- Country flag ---- */
+.flag { font-size: 1.1rem; margin-right: 0.3rem; }
+
+/* ---- Clickable row ---- */
+.clickable:hover td { background: rgba(200,168,75,0.08); cursor: pointer; }
+
 /* ---- Responsive ---- */
 @media (max-width: 600px) {
   main { padding: 1rem; }
   nav { padding: 0 1rem; }
   .auth-box { padding: 1.5rem 1rem; }
   h1 { font-size: 1.6rem; }
+  .faction-wins-grid { grid-template-columns: repeat(2, 1fr); }
 }

@@ -1,48 +1,89 @@
+import secrets
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
+from ..email_utils import send_password_reset_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-
-@router.post("/register", response_model=schemas.UserPublic, status_code=201)
-def register(data: schemas.UserRegister, db: Session = Depends(get_db)):
-    if db.query(models.User).filter(models.User.username == data.username).first():
-        raise HTTPException(status_code=400, detail="Username is already taken")
-    if db.query(models.User).filter(models.User.email == data.email).first():
-        raise HTTPException(status_code=400, detail="Email is already registered")
-
-    # First registered user becomes admin
-    is_first = db.query(models.User).count() == 0
-    user = models.User(
-        username=data.username,
-        email=data.email,
-        hashed_password=auth_utils.hash_password(data.password),
-        role=models.UserRole.admin if is_first else models.UserRole.player,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
+RESET_TOKEN_EXPIRE_HOURS = 1
 
 
 @router.post("/login", response_model=schemas.Token)
 def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
-    user = auth_utils.authenticate_user(db, data.username, data.password)
+    user = auth_utils.authenticate_user(db, data.email, data.password)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
+            detail="Invalid email or password",
         )
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
-    token = auth_utils.create_access_token({"sub": user.username})
+    token = auth_utils.create_access_token({"sub": user.email})
     return {"access_token": token, "token_type": "bearer"}
 
 
 @router.get("/me", response_model=schemas.UserPublic)
 def me(current_user: models.User = Depends(auth_utils.get_current_user)):
     return current_user
+
+
+@router.post("/forgot-password")
+def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.email == data.email.lower()).first()
+
+    # Always return the same message to avoid email enumeration
+    ok_msg = {"message": "If an account with that email exists, a reset link has been sent."}
+
+    if not user or not user.is_active:
+        return ok_msg
+
+    # Invalidate previous unused tokens
+    db.query(models.PasswordResetToken).filter(
+        models.PasswordResetToken.user_id == user.id,
+        models.PasswordResetToken.used == False,
+    ).update({"used": True})
+
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
+
+    reset_token = models.PasswordResetToken(
+        user_id=user.id,
+        token=token,
+        expires_at=expires_at,
+    )
+    db.add(reset_token)
+    db.commit()
+
+    send_password_reset_email(user.email, token, user.display_name)
+    return ok_msg
+
+
+@router.post("/reset-password")
+def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
+    token_obj = db.query(models.PasswordResetToken).filter(
+        models.PasswordResetToken.token == data.token,
+        models.PasswordResetToken.used == False,
+    ).first()
+
+    if not token_obj:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+
+    # Compare timezone-aware datetimes
+    expires = token_obj.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Reset link has expired")
+
+    user = db.query(models.User).filter(models.User.id == token_obj.user_id).first()
+    user.hashed_password = auth_utils.hash_password(data.new_password)
+    token_obj.used = True
+    db.commit()
+
+    return {"message": "Password reset successfully. You can now sign in."}

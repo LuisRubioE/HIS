@@ -36,8 +36,11 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(50), unique=True, index=True, nullable=False)
+    first_name = Column(String(50), nullable=False)
+    last_name = Column(String(50), nullable=False)
     email = Column(String(100), unique=True, index=True, nullable=False)
+    phone = Column(String(30), nullable=True)
+    country = Column(String(2), nullable=True)  # ISO 3166-1 alpha-2
     hashed_password = Column(String(200), nullable=False)
     role = Column(Enum(UserRole), default=UserRole.player, nullable=False)
     elo_rating = Column(Float, default=1000.0, nullable=False)
@@ -47,6 +50,24 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     game_players = relationship("GamePlayer", back_populates="user")
+    reset_tokens = relationship("PasswordResetToken", back_populates="user")
+
+    @property
+    def display_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    token = Column(String(64), unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", back_populates="reset_tokens")
 
 
 class Game(Base):
