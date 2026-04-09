@@ -151,14 +151,13 @@ def list_games(
     skip: int = 0,
     limit: int = 20,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.get_current_user),
 ):
     games = db.query(models.Game).order_by(models.Game.created_at.desc()).offset(skip).limit(limit).all()
     return [_game_out(g, db) for g in games]
 
 
 @router.get("/{game_id}", response_model=schemas.GameOut)
-def get_game(game_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
+def get_game(game_id: int, db: Session = Depends(get_db)):
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")

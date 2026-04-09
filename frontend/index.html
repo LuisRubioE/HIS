@@ -9,16 +9,16 @@
 <body>
 
 <!-- ============================================================
-     AUTH SHELL
+     LOGIN MODAL (overlay, not a full-page gate)
      ============================================================ -->
-<div id="auth-shell" class="auth-wrapper" style="display:none">
-  <div class="auth-box">
-    <div class="auth-logo">⚔️</div>
-    <h1>Here I Stand</h1>
-    <p class="auth-subtitle">Game tracker &amp; tournament manager</p>
+<div id="login-modal-overlay" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:420px">
 
     <!-- Login -->
     <div id="auth-login">
+      <div class="auth-logo">⚔️</div>
+      <h1 style="text-align:center;margin-bottom:0.3rem;font-size:1.8rem">Here I Stand</h1>
+      <p class="auth-subtitle">Sign in to your account</p>
       <div id="login-alert"></div>
       <form id="login-form">
         <div class="form-group">
@@ -33,11 +33,14 @@
       </form>
       <p style="text-align:center;margin-top:1rem;font-size:0.85rem">
         <a href="#" onclick="showAuthView('forgot')">Forgot your password?</a>
+        &nbsp;·&nbsp;
+        <a href="#" onclick="closeLoginModal()">Cancel</a>
       </p>
     </div>
 
     <!-- Forgot password -->
     <div id="auth-forgot" style="display:none">
+      <h2 style="margin-bottom:1rem">Forgot password</h2>
       <div id="forgot-alert"></div>
       <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.9rem">
         Enter your email and we'll send you a reset link.
@@ -56,6 +59,7 @@
 
     <!-- Reset password -->
     <div id="auth-reset" style="display:none">
+      <h2 style="margin-bottom:1rem">Set new password</h2>
       <div id="reset-alert"></div>
       <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.9rem">Choose a new password.</p>
       <form id="reset-form">
@@ -70,62 +74,66 @@
         <button id="reset-btn" class="btn btn-primary btn-full" type="submit">Set new password</button>
       </form>
     </div>
+
   </div>
 </div>
 
 <!-- ============================================================
-     APP SHELL
+     APP SHELL (always visible)
      ============================================================ -->
-<div id="app-shell" style="display:none;flex-direction:column;min-height:100vh">
+<div id="app" style="display:flex;flex-direction:column;min-height:100vh">
   <nav>
     <span class="nav-brand">⚔️ Here I Stand</span>
     <div class="nav-links">
-      <a href="#" data-page="page-dashboard" onclick="navigate('page-dashboard')">Home</a>
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
-      <a href="#" data-page="page-new-game" onclick="navigate('page-new-game')">+ New game</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
-      <a href="#" id="nav-admin-link" data-page="page-admin" onclick="navigate('page-admin')">Admin</a>
-      <button onclick="handleLogout()">Sign out (<span id="nav-username"></span>)</button>
+      <a href="#" id="nav-new-game" data-page="page-new-game" onclick="navigate('page-new-game')" style="display:none">+ New game</a>
+      <a href="#" id="nav-my-stats" data-page="page-dashboard" onclick="navigate('page-dashboard')" style="display:none">My stats</a>
+      <a href="#" id="nav-admin-link" data-page="page-admin" onclick="navigate('page-admin')" style="display:none">Admin</a>
+      <button id="nav-signout" onclick="handleLogout()" style="display:none">Sign out (<span id="nav-username"></span>)</button>
+      <button id="nav-signin" onclick="openLoginModal()">Sign in</button>
     </div>
   </nav>
 
   <main>
-    <!-- Dashboard -->
-    <div id="page-dashboard" class="page active">
-      <h2>Dashboard</h2>
-      <div id="dash-stats"></div>
-      <div id="dash-recent" class="card" style="margin-top:1rem"></div>
-    </div>
-
-    <!-- Ranking -->
-    <div id="page-ranking" class="page">
+    <!-- Ranking (default / public) -->
+    <div id="page-ranking" class="page active">
       <h2>ELO Ranking</h2>
-      <div class="card" id="ranking-content"></div>
+      <div class="card" id="ranking-content">
+        <div class="loader"><div class="spinner"></div> Loading...</div>
+      </div>
     </div>
 
-    <!-- Games -->
+    <!-- Games (public) -->
     <div id="page-games" class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <h2 style="margin-bottom:0;border:none;padding:0">Games</h2>
-        <button class="btn btn-primary" onclick="navigate('page-new-game')">+ New game</button>
+        <button id="games-new-btn" class="btn btn-primary" onclick="navigate('page-new-game')" style="display:none">+ New game</button>
       </div>
       <div class="card" id="games-content"></div>
     </div>
 
-    <!-- New game -->
-    <div id="page-new-game" class="page">
-      <h2>Register new game</h2>
-      <div class="card" id="new-game-content"></div>
-    </div>
-
-    <!-- Tournaments -->
+    <!-- Tournaments (public, admin actions require login) -->
     <div id="page-tournaments" class="page">
       <h2>Tournaments</h2>
       <div id="tournaments-content"></div>
     </div>
 
-    <!-- Admin -->
+    <!-- My stats (requires login) -->
+    <div id="page-dashboard" class="page">
+      <h2>My stats</h2>
+      <div id="dash-stats"></div>
+      <div id="dash-recent" class="card" style="margin-top:1rem"></div>
+    </div>
+
+    <!-- New game (requires login) -->
+    <div id="page-new-game" class="page">
+      <h2>Register new game</h2>
+      <div class="card" id="new-game-content"></div>
+    </div>
+
+    <!-- Admin (requires admin role) -->
     <div id="page-admin" class="page">
       <h2>User management</h2>
       <div id="admin-content"></div>

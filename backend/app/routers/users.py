@@ -14,7 +14,7 @@ def list_users(db: Session = Depends(get_db), _: models.User = Depends(auth_util
 
 
 @router.get("/ranking", response_model=List[schemas.UserSummary])
-def ranking(db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
+def ranking(db: Session = Depends(get_db)):
     return (
         db.query(models.User)
         .filter(models.User.is_active == True)
@@ -99,7 +99,6 @@ def update_user(
 def player_profile(
     user_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.get_current_user),
 ):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:

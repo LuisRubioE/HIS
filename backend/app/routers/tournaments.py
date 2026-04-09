@@ -27,12 +27,12 @@ def create_tournament(
 
 
 @router.get("/", response_model=List[schemas.TournamentOut])
-def list_tournaments(db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
+def list_tournaments(db: Session = Depends(get_db)):
     return db.query(models.Tournament).order_by(models.Tournament.created_at.desc()).all()
 
 
 @router.get("/{tournament_id}", response_model=schemas.TournamentOut)
-def get_tournament(tournament_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
+def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")

@@ -31,6 +31,9 @@ let currentUser = null;
 let allUsers = [];
 let allTournaments = [];
 
+// Pages that require login
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
+
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
 
@@ -109,17 +112,36 @@ function countrySelectOptions(selected) {
   return `<option value="">— Country —</option>${opts}`;
 }
 
+// ---- Nav ----
+function updateNav() {
+  const loggedIn = !!currentUser;
+  const isAdmin = currentUser?.role === "admin";
+  el("nav-signin").style.display   = loggedIn ? "none" : "";
+  el("nav-signout").style.display  = loggedIn ? "" : "none";
+  el("nav-new-game").style.display = loggedIn ? "" : "none";
+  el("nav-my-stats").style.display = loggedIn ? "" : "none";
+  el("nav-admin-link").style.display = isAdmin ? "" : "none";
+  if (el("games-new-btn")) el("games-new-btn").style.display = loggedIn ? "" : "none";
+  if (loggedIn) {
+    el("nav-username").textContent = currentUser.display_name || currentUser.email;
+  }
+}
+
 // ---- Routing ----
 function showPage(pageId) {
   document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
   const page = el(pageId);
   if (page) page.classList.add("active");
-  document.querySelectorAll(".nav-links a").forEach(a =>
+  document.querySelectorAll(".nav-links a[data-page]").forEach(a =>
     a.classList.toggle("active-link", a.dataset.page === pageId)
   );
 }
 
 function navigate(pageId) {
+  if (PROTECTED_PAGES.includes(pageId) && !currentUser) {
+    openLoginModal();
+    return;
+  }
   showPage(pageId);
   if (pageId === "page-dashboard")   loadDashboard();
   if (pageId === "page-ranking")     loadRanking();
@@ -129,49 +151,51 @@ function navigate(pageId) {
   if (pageId === "page-admin")       loadAdmin();
 }
 
-// ---- Auth views ----
+// ---- Auth views (inside the login modal) ----
 function showAuthView(view) {
   el("auth-login").style.display  = view === "login"  ? "" : "none";
   el("auth-forgot").style.display = view === "forgot" ? "" : "none";
   el("auth-reset").style.display  = view === "reset"  ? "" : "none";
 }
 
+// ---- Login modal ----
+function openLoginModal() {
+  showAuthView("login");
+  el("login-modal-overlay").style.display = "flex";
+}
+
+function closeLoginModal() {
+  el("login-modal-overlay").style.display = "none";
+}
+
+// ---- Boot ----
 async function checkAuth() {
-  // Check for reset token in URL
+  // Handle password reset link
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get("reset_token");
   if (resetToken) {
     window.history.replaceState({}, "", "/");
-    el("auth-shell").style.display = "flex";
-    el("app-shell").style.display = "none";
-    showAuthView("reset");
     el("reset-form").dataset.token = resetToken;
-    return;
+    showAuthView("reset");
+    el("login-modal-overlay").style.display = "flex";
   }
 
+  // Try to restore session
   const token = getToken();
-  if (!token) { showAuthPage(); return; }
-  try {
-    currentUser = await API.auth.me();
-    showAppPage();
-    navigate("page-dashboard");
-  } catch {
-    clearToken();
-    showAuthPage();
+  if (token) {
+    try {
+      currentUser = await API.auth.me();
+    } catch {
+      clearToken();
+      currentUser = null;
+    }
   }
-}
 
-function showAuthPage() {
-  el("app-shell").style.display = "none";
-  el("auth-shell").style.display = "flex";
-  showAuthView("login");
-}
+  updateNav();
 
-function showAppPage() {
-  el("auth-shell").style.display = "none";
-  el("app-shell").style.display = "flex";
-  el("nav-username").textContent = currentUser.display_name || currentUser.email;
-  el("nav-admin-link").style.display = currentUser.role === "admin" ? "" : "none";
+  // Navigate to ranking by default; dashboard if logged in
+  const defaultPage = currentUser ? "page-dashboard" : "page-ranking";
+  navigate(defaultPage);
 }
 
 // ---- Login ----
@@ -187,7 +211,8 @@ async function handleLogin(e) {
     });
     setToken(data.access_token);
     currentUser = await API.auth.me();
-    showAppPage();
+    updateNav();
+    closeLoginModal();
     navigate("page-dashboard");
   } catch (err) {
     showAlert("login-alert", err.message);
@@ -224,7 +249,7 @@ async function handleReset(e) {
   btn.disabled = true; btn.textContent = "Saving...";
   try {
     const res = await API.auth.resetPassword({ token, new_password: pw });
-    showAlert("reset-alert", res.message + " Redirecting to login...", "success");
+    showAlert("reset-alert", res.message + " You can now sign in.", "success");
     setTimeout(() => showAuthView("login"), 2000);
   } catch (err) {
     showAlert("reset-alert", err.message);
@@ -236,10 +261,11 @@ async function handleReset(e) {
 function handleLogout() {
   clearToken();
   currentUser = null;
-  showAuthPage();
+  updateNav();
+  navigate("page-ranking");
 }
 
-// ---- Dashboard ----
+// ---- Dashboard (My stats) ----
 async function loadDashboard() {
   el("dash-stats").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   el("dash-recent").innerHTML = "";
@@ -305,7 +331,7 @@ async function loadRanking() {
         <tbody>
           ${ranking.map((u, i) => {
             const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
-            const isMe = u.id === currentUser.id;
+            const isMe = currentUser && u.id === currentUser.id;
             return `<tr class="clickable" onclick="showPlayerProfile(${u.id})" ${isMe ? 'style="background:rgba(200,168,75,0.08)"' : ""}>
               <td><strong>${i+1}</strong></td>
               <td><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</td>
@@ -403,7 +429,7 @@ async function loadGames() {
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
               <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               <td>
-                ${g.status === "in_progress"
+                ${currentUser && g.status === "in_progress"
                   ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
                   : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
               </td>
@@ -588,7 +614,8 @@ async function loadTournaments() {
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const list = await API.tournaments.list();
-    const adminSection = currentUser.role === "admin" ? `
+    const isAdmin = currentUser && currentUser.role === "admin";
+    const adminSection = isAdmin ? `
       <div class="card" style="margin-bottom:1.5rem">
         <h3>Create tournament</h3>
         <div id="tournament-create-alert"></div>
@@ -610,9 +637,9 @@ async function loadTournaments() {
               <td>${t.description ? escHtml(t.description) : "—"}</td>
               <td>${timeAgo(t.created_at)}</td>
               <td>
-                ${currentUser.role === "admin" && t.status === "upcoming"
+                ${isAdmin && t.status === "upcoming"
                   ? `<button class="btn btn-primary" onclick="startTournament(${t.id})">Start</button>` : ""}
-                ${currentUser.role === "admin" && t.status === "in_progress"
+                ${isAdmin && t.status === "in_progress"
                   ? `<button class="btn btn-danger" onclick="endTournament(${t.id})">End</button>` : ""}
               </td>
             </tr>`).join("")}
@@ -643,7 +670,7 @@ async function endTournament(id) {
 
 // ---- Admin ----
 async function loadAdmin() {
-  if (currentUser.role !== "admin") { navigate("page-dashboard"); return; }
+  if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
   const cont = el("admin-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
