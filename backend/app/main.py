@@ -29,6 +29,11 @@ app.include_router(users.router)
 app.include_router(games.router)
 app.include_router(tournaments.router)
 
+
+@app.get("/health", include_in_schema=False)
+def health():
+    return {"status": "ok"}
+
 # Serve frontend static files
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
 if os.path.isdir(frontend_dir):
