@@ -16,18 +16,18 @@ class UserRegister(BaseModel):
     def username_valid(cls, v: str) -> str:
         v = v.strip()
         if len(v) < 3:
-            raise ValueError("El nombre de usuario debe tener al menos 3 caracteres")
+            raise ValueError("Username must be at least 3 characters")
         if len(v) > 50:
-            raise ValueError("El nombre de usuario no puede superar 50 caracteres")
+            raise ValueError("Username cannot exceed 50 characters")
         if not v.replace("_", "").replace("-", "").isalnum():
-            raise ValueError("Solo se permiten letras, números, guiones y guiones bajos")
+            raise ValueError("Only letters, numbers, hyphens and underscores are allowed")
         return v
 
     @field_validator("password")
     @classmethod
     def password_valid(cls, v: str) -> str:
         if len(v) < 6:
-            raise ValueError("La contraseña debe tener al menos 6 caracteres")
+            raise ValueError("Password must be at least 6 characters")
         return v
 
 
@@ -86,13 +86,13 @@ class GameCreate(BaseModel):
     @classmethod
     def validate_players(cls, v):
         if len(v) != 6:
-            raise ValueError("Una partida de Here I Stand requiere exactamente 6 jugadores")
+            raise ValueError("A Here I Stand game requires exactly 6 players")
         factions = [p.faction for p in v]
         if len(set(factions)) != 6:
-            raise ValueError("Cada jugador debe controlar una facción diferente")
+            raise ValueError("Each player must control a different faction")
         user_ids = [p.user_id for p in v]
         if len(set(user_ids)) != 6:
-            raise ValueError("No puede haber jugadores repetidos")
+            raise ValueError("Duplicate players are not allowed")
         return v
 
 

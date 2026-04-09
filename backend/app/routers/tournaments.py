@@ -35,7 +35,7 @@ def list_tournaments(db: Session = Depends(get_db), _: models.User = Depends(aut
 def get_tournament(tournament_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
-        raise HTTPException(status_code=404, detail="Torneo no encontrado")
+        raise HTTPException(status_code=404, detail="Tournament not found")
     return t
 
 
@@ -47,9 +47,9 @@ def start_tournament(
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
-        raise HTTPException(status_code=404, detail="Torneo no encontrado")
+        raise HTTPException(status_code=404, detail="Tournament not found")
     if t.status != models.TournamentStatus.upcoming:
-        raise HTTPException(status_code=400, detail="El torneo ya ha comenzado o finalizado")
+        raise HTTPException(status_code=400, detail="Tournament has already started or finished")
     t.status = models.TournamentStatus.in_progress
     t.started_at = datetime.now(timezone.utc)
     db.commit()
@@ -65,9 +65,9 @@ def end_tournament(
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
-        raise HTTPException(status_code=404, detail="Torneo no encontrado")
+        raise HTTPException(status_code=404, detail="Tournament not found")
     if t.status != models.TournamentStatus.in_progress:
-        raise HTTPException(status_code=400, detail="El torneo no está en curso")
+        raise HTTPException(status_code=400, detail="Tournament is not in progress")
     t.status = models.TournamentStatus.completed
     t.ended_at = datetime.now(timezone.utc)
     db.commit()

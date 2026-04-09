@@ -4,12 +4,12 @@
 
 const FACTIONS = ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"];
 const FACTION_NAMES = {
-  ottoman: "Imperio Otomano",
-  hapsburg: "Habsburgo",
-  england: "Inglaterra",
-  france: "Francia",
-  papacy: "Papado",
-  protestant: "Protestantes",
+  ottoman: "Ottoman Empire",
+  hapsburg: "Hapsburg",
+  england: "England",
+  france: "France",
+  papacy: "Papacy",
+  protestant: "Protestants",
 };
 
 // ---- App state ----
@@ -46,16 +46,16 @@ function factionBadge(faction) {
 function roleBadge(role) {
   return role === "admin"
     ? `<span class="badge badge-admin">Admin</span>`
-    : `<span class="badge badge-player">Jugador</span>`;
+    : `<span class="badge badge-player">Player</span>`;
 }
 
 function statusBadge(status) {
   const map = {
-    in_progress: ["badge-in-progress", "En curso"],
-    completed: ["badge-completed", "Completada"],
-    pending: ["badge-in-progress", "Pendiente"],
-    cancelled: ["badge-completed", "Cancelada"],
-    upcoming: ["badge-player", "Próximamente"],
+    in_progress: ["badge-in-progress", "In progress"],
+    completed: ["badge-completed", "Completed"],
+    pending: ["badge-in-progress", "Pending"],
+    cancelled: ["badge-completed", "Cancelled"],
+    upcoming: ["badge-player", "Upcoming"],
   };
   const [cls, label] = map[status] || ["badge-completed", status];
   return `<span class="badge ${cls}">${label}</span>`;
@@ -72,10 +72,10 @@ function eloChange(before, after) {
 function timeAgo(isoString) {
   if (!isoString) return "—";
   const diff = (Date.now() - new Date(isoString + (isoString.endsWith("Z") ? "" : "Z")).getTime()) / 1000;
-  if (diff < 60) return "hace un momento";
-  if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
-  if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`;
-  return `hace ${Math.floor(diff / 86400)} días`;
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
+  return `${Math.floor(diff / 86400)} days ago`;
 }
 
 // ---- Routing ----
@@ -143,7 +143,7 @@ async function handleLogin(e) {
   clearAlert("login-alert");
   const btn = el("login-btn");
   btn.disabled = true;
-  btn.textContent = "Entrando...";
+  btn.textContent = "Signing in...";
   try {
     const data = await API.auth.login({
       username: el("login-username").value.trim(),
@@ -157,7 +157,7 @@ async function handleLogin(e) {
     showAlert("login-alert", err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Entrar";
+    btn.textContent = "Sign in";
   }
 }
 
@@ -167,20 +167,20 @@ async function handleRegister(e) {
   clearAlert("register-alert");
   const btn = el("register-btn");
   btn.disabled = true;
-  btn.textContent = "Registrando...";
+  btn.textContent = "Creating account...";
   try {
     await API.auth.register({
       username: el("register-username").value.trim(),
       email: el("register-email").value.trim(),
       password: el("register-password").value,
     });
-    showAlert("register-alert", "Cuenta creada. Ahora puedes iniciar sesión.", "success");
+    showAlert("register-alert", "Account created. You can now sign in.", "success");
     setTimeout(() => showAuthTab("login"), 1500);
   } catch (err) {
     showAlert("register-alert", err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Crear cuenta";
+    btn.textContent = "Create account";
   }
 }
 
@@ -194,7 +194,7 @@ function handleLogout() {
 async function loadDashboard() {
   const stats = el("dash-stats");
   const recent = el("dash-recent");
-  stats.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando...</div>`;
+  stats.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   recent.innerHTML = "";
 
   try {
@@ -203,10 +203,7 @@ async function loadDashboard() {
       API.users.ranking(),
     ]);
 
-    // Personal stats
     const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
-    const myStats = ranking.find(u => u.id === currentUser.id);
-    const totalGames = games.length;
 
     stats.innerHTML = `
       <div class="stats-grid">
@@ -220,26 +217,25 @@ async function loadDashboard() {
         </div>
         <div class="stat-card">
           <div class="stat-value">${currentUser.games_played}</div>
-          <div class="stat-label">Partidas</div>
+          <div class="stat-label">Games played</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${currentUser.games_won}</div>
-          <div class="stat-label">Victorias</div>
+          <div class="stat-label">Wins</div>
         </div>
       </div>
     `;
 
-    // Recent games
     if (games.length === 0) {
-      recent.innerHTML = `<div class="loader">Aún no hay partidas registradas.</div>`;
+      recent.innerHTML = `<div class="loader">No games recorded yet.</div>`;
       return;
     }
     recent.innerHTML = `
-      <h3 style="margin-bottom:0.8rem">Últimas partidas</h3>
+      <h3 style="margin-bottom:0.8rem">Recent games</h3>
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th>Fecha</th><th>Estado</th><th>Ganador</th><th>Jugadores</th>
+            <th>Date</th><th>Status</th><th>Winner</th><th>Players</th>
           </tr></thead>
           <tbody>
             ${games.map(g => `
@@ -261,18 +257,18 @@ async function loadDashboard() {
 // ---- Ranking ----
 async function loadRanking() {
   const cont = el("ranking-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando...</div>`;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const ranking = await API.users.ranking();
     if (ranking.length === 0) {
-      cont.innerHTML = `<div class="loader">Aún no hay jugadores con partidas.</div>`;
+      cont.innerHTML = `<div class="loader">No players with recorded games yet.</div>`;
       return;
     }
     cont.innerHTML = `
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th>#</th><th>Jugador</th><th>ELO</th><th>Partidas</th><th>Victorias</th><th>% Victoria</th>
+            <th>#</th><th>Player</th><th>ELO</th><th>Games</th><th>Wins</th><th>Win rate</th>
           </tr></thead>
           <tbody>
             ${ranking.map((u, i) => {
@@ -280,7 +276,7 @@ async function loadRanking() {
               const isMe = u.id === currentUser.id;
               return `<tr ${isMe ? 'style="background:rgba(200,168,75,0.08)"' : ""}>
                 <td><strong>${i + 1}</strong></td>
-                <td><strong>${escHtml(u.username)}</strong>${isMe ? ' <small>(tú)</small>' : ""}</td>
+                <td><strong>${escHtml(u.username)}</strong>${isMe ? ' <small>(you)</small>' : ""}</td>
                 <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
                 <td>${u.games_played}</td>
                 <td>${u.games_won}</td>
@@ -299,18 +295,18 @@ async function loadRanking() {
 // ---- Games list ----
 async function loadGames() {
   const cont = el("games-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando...</div>`;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const games = await API.games.list(0, 50);
     if (games.length === 0) {
-      cont.innerHTML = `<div class="loader">Aún no hay partidas registradas.</div>`;
+      cont.innerHTML = `<div class="loader">No games recorded yet.</div>`;
       return;
     }
     cont.innerHTML = `
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th>ID</th><th>Fecha</th><th>Estado</th><th>Ganador</th><th>Jugadores</th><th></th>
+            <th>ID</th><th>Date</th><th>Status</th><th>Winner</th><th>Players</th><th></th>
           </tr></thead>
           <tbody>
             ${games.map(g => `
@@ -321,7 +317,9 @@ async function loadGames() {
                 <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
                 <td>${g.players.map(p => escHtml(p.username)).join(", ")}</td>
                 <td>
-                  ${g.status === "in_progress" ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Reportar</button>` : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">Ver</button>`}
+                  ${g.status === "in_progress"
+                    ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
+                    : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
                 </td>
               </tr>`).join("")}
           </tbody>
@@ -336,7 +334,7 @@ async function loadGames() {
 // ---- New game form ----
 async function loadNewGame() {
   const cont = el("new-game-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando jugadores...</div>`;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading players...</div>`;
   try {
     allUsers = await API.users.list();
     renderNewGameForm();
@@ -354,7 +352,7 @@ function renderNewGameForm() {
     <div class="player-slot">
       <div class="player-slot-title">${factionBadge(faction)}</div>
       <select id="slot-user-${i}" required>
-        <option value="">— Seleccionar jugador —</option>
+        <option value="">— Select player —</option>
         ${userOptions}
       </select>
     </div>
@@ -363,14 +361,14 @@ function renderNewGameForm() {
   el("new-game-content").innerHTML = `
     <div id="new-game-alert"></div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">
-      Asigna un jugador a cada facción para registrar la partida.
+      Assign a player to each faction to register the game.
     </p>
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
-      <label>Notas (opcional)</label>
-      <textarea id="game-notes" rows="2" placeholder="Observaciones sobre la partida..."></textarea>
+      <label>Notes (optional)</label>
+      <textarea id="game-notes" rows="2" placeholder="Any notes about this game..."></textarea>
     </div>
-    <button class="btn btn-primary" onclick="submitNewGame()">Registrar partida</button>
+    <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>
   `;
 }
 
@@ -383,13 +381,13 @@ async function submitNewGame() {
 
   const missing = players.filter(p => isNaN(p.user_id));
   if (missing.length > 0) {
-    showAlert("new-game-alert", "Debes asignar un jugador a cada facción.");
+    showAlert("new-game-alert", "You must assign a player to every faction.");
     return;
   }
 
   const userIds = players.map(p => p.user_id);
   if (new Set(userIds).size !== 6) {
-    showAlert("new-game-alert", "No puedes repetir jugadores. Cada jugador solo puede controlar una facción.");
+    showAlert("new-game-alert", "Each player can only control one faction — no duplicates allowed.");
     return;
   }
 
@@ -398,7 +396,7 @@ async function submitNewGame() {
       players,
       notes: el("game-notes").value || null,
     });
-    showAlert("new-game-alert", `Partida #${game.id} registrada correctamente.`, "success");
+    showAlert("new-game-alert", `Game #${game.id} registered successfully.`, "success");
     setTimeout(() => navigate("page-games"), 1200);
   } catch (err) {
     showAlert("new-game-alert", err.message);
@@ -416,13 +414,13 @@ async function openReportResult(gameId) {
     renderReportModal();
     el("report-modal-overlay").style.display = "flex";
   } catch (err) {
-    alert("Error al cargar la partida: " + err.message);
+    alert("Error loading game: " + err.message);
   }
 }
 
 function renderReportModal() {
   const g = reportingGame;
-  el("report-modal-title").textContent = `Reportar resultado – Partida #${g.id}`;
+  el("report-modal-title").textContent = `Report result – Game #${g.id}`;
 
   const factionOpts = g.players
     .map(p => `<option value="${escHtml(p.faction)}">${FACTION_NAMES[p.faction]} (${escHtml(p.username)})</option>`)
@@ -438,15 +436,15 @@ function renderReportModal() {
   el("report-modal-body").innerHTML = `
     <div id="report-alert"></div>
     <div class="form-group">
-      <label>Facción ganadora</label>
+      <label>Winning faction</label>
       <select id="report-winner">${factionOpts}</select>
     </div>
     <div class="form-group">
-      <label>Puntos de Victoria (opcional)</label>
+      <label>Victory Points (optional)</label>
       <table style="margin-bottom:0.5rem"><tbody>${vpRows}</tbody></table>
     </div>
     <div class="form-group">
-      <label>Notas (opcional)</label>
+      <label>Notes (optional)</label>
       <textarea id="report-notes" rows="2"></textarea>
     </div>
   `;
@@ -483,14 +481,14 @@ function closeReportModal() {
 async function showGameDetail(gameId) {
   try {
     const g = await API.games.get(gameId);
-    el("detail-modal-title").textContent = `Partida #${g.id}`;
+    el("detail-modal-title").textContent = `Game #${g.id}`;
     el("detail-modal-body").innerHTML = `
-      <p>${statusBadge(g.status)} ${g.winning_faction ? "Ganador: " + factionBadge(g.winning_faction) : ""}</p>
+      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}</p>
       <p style="margin:0.5rem 0;color:var(--text-muted)">${timeAgo(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Jugador</th><th>Facción</th><th>VP</th><th>ELO antes</th><th>ELO después</th></tr></thead>
+          <thead><tr><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
           <tbody>
             ${g.players.map(p => `
               <tr>
@@ -517,21 +515,21 @@ function closeDetailModal() {
 // ---- Tournaments ----
 async function loadTournaments() {
   const cont = el("tournaments-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando...</div>`;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const list = await API.tournaments.list();
 
     const adminSection = currentUser.role === "admin" ? `
       <div class="card" style="margin-bottom:1.5rem">
-        <h3>Crear torneo</h3>
+        <h3>Create tournament</h3>
         <div id="tournament-create-alert"></div>
-        <div class="form-group"><label>Nombre</label><input id="t-name" placeholder="Nombre del torneo"></div>
-        <div class="form-group"><label>Descripción</label><textarea id="t-desc" rows="2"></textarea></div>
-        <button class="btn btn-primary" onclick="createTournament()">Crear</button>
+        <div class="form-group"><label>Name</label><input id="t-name" placeholder="Tournament name"></div>
+        <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
+        <button class="btn btn-primary" onclick="createTournament()">Create</button>
       </div>` : "";
 
     if (list.length === 0) {
-      cont.innerHTML = adminSection + `<div class="loader">No hay torneos todavía.</div>`;
+      cont.innerHTML = adminSection + `<div class="loader">No tournaments yet.</div>`;
       return;
     }
 
@@ -543,16 +541,16 @@ async function loadTournaments() {
         <td>${timeAgo(t.created_at)}</td>
         <td>
           ${currentUser.role === "admin" && t.status === "upcoming"
-            ? `<button class="btn btn-primary" onclick="startTournament(${t.id})">Iniciar</button>` : ""}
+            ? `<button class="btn btn-primary" onclick="startTournament(${t.id})">Start</button>` : ""}
           ${currentUser.role === "admin" && t.status === "in_progress"
-            ? `<button class="btn btn-danger" onclick="endTournament(${t.id})">Finalizar</button>` : ""}
+            ? `<button class="btn btn-danger" onclick="endTournament(${t.id})">End</button>` : ""}
         </td>
       </tr>`).join("");
 
     cont.innerHTML = adminSection + `
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Nombre</th><th>Estado</th><th>Descripción</th><th>Creado</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
@@ -564,10 +562,10 @@ async function loadTournaments() {
 async function createTournament() {
   clearAlert("tournament-create-alert");
   const name = el("t-name").value.trim();
-  if (!name) { showAlert("tournament-create-alert", "El nombre es obligatorio."); return; }
+  if (!name) { showAlert("tournament-create-alert", "Name is required."); return; }
   try {
     await API.tournaments.create({ name, description: el("t-desc").value || null });
-    showAlert("tournament-create-alert", "Torneo creado.", "success");
+    showAlert("tournament-create-alert", "Tournament created.", "success");
     setTimeout(() => loadTournaments(), 1000);
   } catch (err) {
     showAlert("tournament-create-alert", err.message);
@@ -578,7 +576,7 @@ async function startTournament(id) {
   try { await API.tournaments.start(id); loadTournaments(); } catch (err) { alert(err.message); }
 }
 async function endTournament(id) {
-  if (!confirm("¿Finalizar este torneo?")) return;
+  if (!confirm("End this tournament?")) return;
   try { await API.tournaments.end(id); loadTournaments(); } catch (err) { alert(err.message); }
 }
 
@@ -586,13 +584,13 @@ async function endTournament(id) {
 async function loadAdmin() {
   if (currentUser.role !== "admin") { navigate("page-dashboard"); return; }
   const cont = el("admin-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Cargando...</div>`;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const users = await API.users.list();
     cont.innerHTML = `
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Usuario</th><th>Email</th><th>Rol</th><th>ELO</th><th>Partidas</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>ELO</th><th>Games</th><th>Actions</th></tr></thead>
           <tbody>
             ${users.map(u => `
               <tr>
@@ -604,8 +602,8 @@ async function loadAdmin() {
                 <td>
                   ${u.id !== currentUser.id ? `
                     <button class="btn btn-ghost" onclick="toggleAdmin(${u.id}, '${u.role}')">
-                      ${u.role === "admin" ? "→ Jugador" : "→ Admin"}
-                    </button>` : "<small>(tú)</small>"}
+                      ${u.role === "admin" ? "→ Player" : "→ Admin"}
+                    </button>` : "<small>(you)</small>"}
                 </td>
               </tr>`).join("")}
           </tbody>
@@ -629,9 +627,7 @@ async function toggleAdmin(userId, currentRole) {
 
 // ---- Bootstrap ----
 document.addEventListener("DOMContentLoaded", () => {
-  // Auth form events
   el("login-form").addEventListener("submit", handleLogin);
   el("register-form").addEventListener("submit", handleRegister);
-
   checkAuth();
 });

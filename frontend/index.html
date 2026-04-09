@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Here I Stand – Gestión de Partidas</title>
+  <title>Here I Stand – Game Tracker</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
@@ -15,12 +15,12 @@
   <div class="auth-box">
     <div class="auth-logo">⚔️</div>
     <h1>Here I Stand</h1>
-    <p class="auth-subtitle">Sistema de gestión de partidas y torneos</p>
+    <p class="auth-subtitle">Game tracker &amp; tournament manager</p>
 
     <!-- Tabs -->
     <div class="tabs">
-      <button class="tab active" id="tab-login" onclick="showAuthTab('login')">Iniciar sesión</button>
-      <button class="tab" id="tab-register" onclick="showAuthTab('register')">Registrarse</button>
+      <button class="tab active" id="tab-login" onclick="showAuthTab('login')">Sign in</button>
+      <button class="tab" id="tab-register" onclick="showAuthTab('register')">Register</button>
     </div>
 
     <!-- Login form -->
@@ -28,17 +28,17 @@
       <div id="login-alert"></div>
       <form id="login-form">
         <div class="form-group">
-          <label for="login-username">Usuario</label>
-          <input id="login-username" type="text" autocomplete="username" required placeholder="Tu nombre de usuario">
+          <label for="login-username">Username</label>
+          <input id="login-username" type="text" autocomplete="username" required placeholder="Your username">
         </div>
         <div class="form-group">
-          <label for="login-password">Contraseña</label>
-          <input id="login-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" required placeholder="Your password">
         </div>
-        <button id="login-btn" class="btn btn-primary btn-full" type="submit">Entrar</button>
+        <button id="login-btn" class="btn btn-primary btn-full" type="submit">Sign in</button>
       </form>
       <p style="text-align:center;margin-top:1rem;font-size:0.85rem;color:var(--text-muted)">
-        ¿No tienes cuenta? <a href="#" onclick="showAuthTab('register')">Regístrate</a>
+        No account yet? <a href="#" onclick="showAuthTab('register')">Register here</a>
       </p>
     </div>
 
@@ -47,26 +47,26 @@
       <div id="register-alert"></div>
       <form id="register-form">
         <div class="form-group">
-          <label for="register-username">Nombre de usuario</label>
+          <label for="register-username">Username</label>
           <input id="register-username" type="text" autocomplete="username" required
-            placeholder="Mínimo 3 caracteres" minlength="3" maxlength="50">
+            placeholder="At least 3 characters" minlength="3" maxlength="50">
         </div>
         <div class="form-group">
           <label for="register-email">Email</label>
-          <input id="register-email" type="email" autocomplete="email" required placeholder="tu@email.com">
+          <input id="register-email" type="email" autocomplete="email" required placeholder="you@example.com">
         </div>
         <div class="form-group">
-          <label for="register-password">Contraseña</label>
+          <label for="register-password">Password</label>
           <input id="register-password" type="password" autocomplete="new-password" required
-            placeholder="Mínimo 6 caracteres" minlength="6">
+            placeholder="At least 6 characters" minlength="6">
         </div>
-        <button id="register-btn" class="btn btn-primary btn-full" type="submit">Crear cuenta</button>
+        <button id="register-btn" class="btn btn-primary btn-full" type="submit">Create account</button>
       </form>
       <p style="text-align:center;margin-top:1rem;font-size:0.85rem;color:var(--text-muted)">
-        ¿Ya tienes cuenta? <a href="#" onclick="showAuthTab('login')">Inicia sesión</a>
+        Already have an account? <a href="#" onclick="showAuthTab('login')">Sign in</a>
       </p>
       <p style="text-align:center;margin-top:0.5rem;font-size:0.8rem;color:var(--text-muted)">
-        El primer usuario registrado será administrador.
+        The first registered user will become administrator.
       </p>
     </div>
   </div>
@@ -81,13 +81,13 @@
   <nav>
     <span class="nav-brand">⚔️ Here I Stand</span>
     <div class="nav-links">
-      <a href="#" data-page="page-dashboard" onclick="navigate('page-dashboard')">Inicio</a>
+      <a href="#" data-page="page-dashboard" onclick="navigate('page-dashboard')">Home</a>
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
-      <a href="#" data-page="page-games" onclick="navigate('page-games')">Partidas</a>
-      <a href="#" data-page="page-new-game" onclick="navigate('page-new-game')">+ Nueva</a>
-      <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Torneos</a>
+      <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
+      <a href="#" data-page="page-new-game" onclick="navigate('page-new-game')">+ New game</a>
+      <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" id="nav-admin-link" data-page="page-admin" onclick="navigate('page-admin')">Admin</a>
-      <button onclick="handleLogout()">Salir (<span id="nav-username"></span>)</button>
+      <button onclick="handleLogout()">Sign out (<span id="nav-username"></span>)</button>
     </div>
   </nav>
 
@@ -96,41 +96,41 @@
 
     <!-- Dashboard -->
     <div id="page-dashboard" class="page active">
-      <h2>Panel de inicio</h2>
+      <h2>Dashboard</h2>
       <div id="dash-stats"></div>
       <div id="dash-recent" class="card" style="margin-top:1rem"></div>
     </div>
 
     <!-- Ranking -->
     <div id="page-ranking" class="page">
-      <h2>Ranking ELO</h2>
+      <h2>ELO Ranking</h2>
       <div class="card" id="ranking-content"></div>
     </div>
 
     <!-- Games list -->
     <div id="page-games" class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h2 style="margin-bottom:0;border:none;padding:0">Partidas</h2>
-        <button class="btn btn-primary" onclick="navigate('page-new-game')">+ Nueva partida</button>
+        <h2 style="margin-bottom:0;border:none;padding:0">Games</h2>
+        <button class="btn btn-primary" onclick="navigate('page-new-game')">+ New game</button>
       </div>
       <div class="card" id="games-content"></div>
     </div>
 
     <!-- New game -->
     <div id="page-new-game" class="page">
-      <h2>Registrar nueva partida</h2>
+      <h2>Register new game</h2>
       <div class="card" id="new-game-content"></div>
     </div>
 
     <!-- Tournaments -->
     <div id="page-tournaments" class="page">
-      <h2>Torneos</h2>
+      <h2>Tournaments</h2>
       <div id="tournaments-content"></div>
     </div>
 
     <!-- Admin -->
     <div id="page-admin" class="page">
-      <h2>Administración de usuarios</h2>
+      <h2>User management</h2>
       <div class="card" id="admin-content"></div>
     </div>
 
@@ -143,13 +143,13 @@
 <div id="report-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:1000;align-items:center;justify-content:center">
   <div class="card" style="width:100%;max-width:500px;max-height:90vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-      <h3 id="report-modal-title">Reportar resultado</h3>
+      <h3 id="report-modal-title">Report result</h3>
       <button class="btn btn-ghost" onclick="closeReportModal()">✕</button>
     </div>
     <div id="report-modal-body"></div>
     <div style="margin-top:1.2rem;display:flex;gap:0.8rem">
-      <button class="btn btn-primary" onclick="submitReport()">Confirmar resultado</button>
-      <button class="btn btn-ghost" onclick="closeReportModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="submitReport()">Confirm result</button>
+      <button class="btn btn-ghost" onclick="closeReportModal()">Cancel</button>
     </div>
   </div>
 </div>
@@ -160,7 +160,7 @@
 <div id="detail-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:1000;align-items:center;justify-content:center">
   <div class="card" style="width:100%;max-width:620px;max-height:90vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-      <h3 id="detail-modal-title">Detalle de partida</h3>
+      <h3 id="detail-modal-title">Game detail</h3>
       <button class="btn btn-ghost" onclick="closeDetailModal()">✕</button>
     </div>
     <div id="detail-modal-body"></div>

@@ -10,9 +10,9 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 @router.post("/register", response_model=schemas.UserPublic, status_code=201)
 def register(data: schemas.UserRegister, db: Session = Depends(get_db)):
     if db.query(models.User).filter(models.User.username == data.username).first():
-        raise HTTPException(status_code=400, detail="El nombre de usuario ya está en uso")
+        raise HTTPException(status_code=400, detail="Username is already taken")
     if db.query(models.User).filter(models.User.email == data.email).first():
-        raise HTTPException(status_code=400, detail="El email ya está registrado")
+        raise HTTPException(status_code=400, detail="Email is already registered")
 
     # First registered user becomes admin
     is_first = db.query(models.User).count() == 0
@@ -34,10 +34,10 @@ def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Usuario o contraseña incorrectos",
+            detail="Invalid username or password",
         )
     if not user.is_active:
-        raise HTTPException(status_code=403, detail="Cuenta desactivada")
+        raise HTTPException(status_code=403, detail="Account is disabled")
 
     token = auth_utils.create_access_token({"sub": user.username})
     return {"access_token": token, "token_type": "bearer"}

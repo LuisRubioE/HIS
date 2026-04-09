@@ -48,7 +48,7 @@ def create_game(
     # Validate players exist
     for p in data.players:
         if not db.query(models.User).filter(models.User.id == p.user_id, models.User.is_active == True).first():
-            raise HTTPException(status_code=404, detail=f"Jugador {p.user_id} no encontrado")
+            raise HTTPException(status_code=404, detail=f"Player {p.user_id} not found")
 
     game = models.Game(
         created_by_id=current_user.id,
@@ -83,15 +83,15 @@ def report_result(
 ):
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
-        raise HTTPException(status_code=404, detail="Partida no encontrada")
+        raise HTTPException(status_code=404, detail="Game not found")
     if game.status != models.GameStatus.in_progress:
-        raise HTTPException(status_code=400, detail="La partida no está en curso")
+        raise HTTPException(status_code=400, detail="Game is not in progress")
 
     # Find winner user_id from winning faction
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
     winner_gp = next((gp for gp in game_players if gp.faction == result.winning_faction), None)
     if not winner_gp:
-        raise HTTPException(status_code=400, detail="La facción ganadora no participa en esta partida")
+        raise HTTPException(status_code=400, detail="Winning faction is not part of this game")
 
     # Update VPs
     vp_map = {entry["user_id"]: entry.get("victory_points") for entry in result.player_vp}
@@ -134,7 +134,7 @@ def list_games(
 def get_game(game_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
-        raise HTTPException(status_code=404, detail="Partida no encontrada")
+        raise HTTPException(status_code=404, detail="Game not found")
     return _game_out(game, db)
 
 

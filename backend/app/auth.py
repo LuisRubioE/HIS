@@ -101,7 +101,7 @@ def get_current_user(
 ) -> models.User:
     credentials_exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="No autenticado o token inválido",
+        detail="Not authenticated or invalid token",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
@@ -122,6 +122,6 @@ def require_admin(current_user: models.User = Depends(get_current_user)) -> mode
     if current_user.role != models.UserRole.admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Se requieren permisos de administrador",
+            detail="Admin permissions required",
         )
     return current_user
