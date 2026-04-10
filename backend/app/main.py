@@ -32,10 +32,32 @@ def _migrate_schema():
                 if col_len is not None and col_len < 10:
                     logger.info("Widening country column to VARCHAR(10).")
                     with engine.connect() as conn:
-                        conn.execute(text(
-                            "ALTER TABLE users ALTER COLUMN country TYPE VARCHAR(10)"
-                        ))
+                        conn.execute(text("ALTER TABLE users ALTER COLUMN country TYPE VARCHAR(10)"))
                         conn.commit()
+
+    # Add turn_ended / victory_type to games if missing
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        with engine.connect() as conn:
+            altered = False
+            if "turn_ended" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN turn_ended INTEGER"))
+                altered = True
+            if "victory_type" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN victory_type VARCHAR(20)"))
+                altered = True
+            if altered:
+                conn.commit()
+                logger.info("Added turn_ended / victory_type columns to games.")
+
+    # Add final_position to game_players if missing
+    if inspector.has_table("game_players"):
+        gp_cols = {c["name"] for c in inspector.get_columns("game_players")}
+        if "final_position" not in gp_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE game_players ADD COLUMN final_position INTEGER"))
+                conn.commit()
+                logger.info("Added final_position column to game_players.")
 
     Base.metadata.create_all(bind=engine)
 

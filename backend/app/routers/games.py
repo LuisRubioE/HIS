@@ -32,13 +32,16 @@ def _compute_elo_multiplay(players: List[models.GamePlayer], winner_user_id: int
 
 def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
+    # Sort by final_position (completed games) or faction order (in-progress)
+    game_players_sorted = sorted(game_players, key=lambda gp: (gp.final_position or 99, gp.id))
     players_out = []
-    for gp in game_players:
+    for gp in game_players_sorted:
         user = db.query(models.User).filter(models.User.id == gp.user_id).first()
         players_out.append(schemas.GamePlayerOut(
             user_id=gp.user_id,
             name=user.display_name if user else "?",
             faction=gp.faction,
+            final_position=gp.final_position,
             victory_points=gp.victory_points,
             elo_before=gp.elo_before,
             elo_after=gp.elo_after,
@@ -54,6 +57,8 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         created_by_id=game.created_by_id,
         status=game.status,
         winning_faction=game.winning_faction,
+        turn_ended=game.turn_ended,
+        victory_type=game.victory_type,
         notes=game.notes,
         tournament_id=game.tournament_id,
         tournament_name=tournament_name,
@@ -118,25 +123,39 @@ def report_result(
         raise HTTPException(status_code=400, detail="Game is not in progress")
 
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
-    winner_gp = next((gp for gp in game_players if gp.faction == result.winning_faction), None)
-    if not winner_gp:
-        raise HTTPException(status_code=400, detail="Winning faction is not part of this game")
 
-    vp_map = {entry["user_id"]: entry.get("victory_points") for entry in result.player_vp}
+    # Validate all 6 game players are covered by the result
+    gp_ids = {gp.user_id for gp in game_players}
+    res_ids = {r.user_id for r in result.player_results}
+    if gp_ids != res_ids:
+        raise HTTPException(status_code=400, detail="Result must include all 6 players of this game")
+
+    result_map = {r.user_id: r for r in result.player_results}
+
+    # Winner = position 1
+    winner_result = next(r for r in result.player_results if r.final_position == 1)
+    winner_gp = next(gp for gp in game_players if gp.user_id == winner_result.user_id)
+
+    # Apply per-player results
     for gp in game_players:
-        gp.victory_points = vp_map.get(gp.user_id)
+        r = result_map[gp.user_id]
+        gp.final_position = r.final_position
+        gp.victory_points = r.victory_points
 
-    new_ratings = _compute_elo_multiplay(game_players, winner_gp.user_id)
+    # ELO update (winner vs average of opponents)
+    new_ratings = _compute_elo_multiplay(game_players, winner_result.user_id)
     for gp in game_players:
         gp.elo_after = new_ratings[gp.user_id]
         user = db.query(models.User).filter(models.User.id == gp.user_id).first()
         user.elo_rating = new_ratings[gp.user_id]
         user.games_played += 1
-        if gp.user_id == winner_gp.user_id:
+        if gp.user_id == winner_result.user_id:
             user.games_won += 1
 
     game.status = models.GameStatus.completed
-    game.winning_faction = result.winning_faction
+    game.winning_faction = winner_gp.faction
+    game.turn_ended = result.turn_ended
+    game.victory_type = result.victory_type.value
     game.completed_at = datetime.now(timezone.utc)
     if result.notes:
         game.notes = result.notes

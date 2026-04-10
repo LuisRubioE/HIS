@@ -23,6 +23,14 @@ class TournamentStatus(str, enum.Enum):
     completed = "completed"
 
 
+class VictoryType(str, enum.Enum):
+    standard   = "standard"    # ≥25 VP
+    military   = "military"
+    religious  = "religious"
+    domination = "domination"  # requires turn ≥4
+    time_limit = "time_limit"  # turn 9 only
+
+
 class Faction(str, enum.Enum):
     ottoman = "ottoman"
     hapsburg = "hapsburg"
@@ -77,6 +85,8 @@ class Game(Base):
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     status = Column(Enum(GameStatus), default=GameStatus.pending, nullable=False)
     winning_faction = Column(Enum(Faction), nullable=True)
+    turn_ended = Column(Integer, nullable=True)          # 1-9
+    victory_type = Column(String(20), nullable=True)     # VictoryType value
     notes = Column(Text, nullable=True)
     tournament_id = Column(Integer, ForeignKey("tournaments.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -94,6 +104,7 @@ class GamePlayer(Base):
     game_id = Column(Integer, ForeignKey("games.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     faction = Column(Enum(Faction), nullable=False)
+    final_position = Column(Integer, nullable=True)  # 1-6
     victory_points = Column(Integer, nullable=True)
     elo_before = Column(Float, nullable=True)
     elo_after = Column(Float, nullable=True)

@@ -12,6 +12,17 @@ const FACTION_NAMES = {
   protestant: "Protestants",
 };
 
+const VICTORY_TYPES = [
+  ["standard",   "🥇 Standard (≥25 VP)"],
+  ["military",   "⚔️ Military"],
+  ["religious",  "✝️ Religious"],
+  ["domination", "👑 Domination (≥ Turn 4)"],
+  ["time_limit", "⏳ Time Limit (Turn 9)"],
+];
+const VICTORY_LABEL = Object.fromEntries(VICTORY_TYPES);
+
+function ordinal(n) { return ["st","nd","rd","th","th","th"][n - 1] || "th"; }
+
 const COUNTRIES = [
   ["AC","Ascension Island"],["AD","Andorra"],["AE","United Arab Emirates"],
   ["AF","Afghanistan"],["AG","Antigua and Barbuda"],["AI","Anguilla"],
@@ -526,12 +537,14 @@ async function showPlayerProfile(userId) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Faction</th><th>Result</th><th>ELO</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>ELO</th><th>Tournament</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => `
               <tr>
                 <td>${timeAgo(g.played_at)}</td>
                 <td>${factionBadge(g.faction)}</td>
+                <td style="text-align:center">${g.final_position != null ? `<strong>#${g.final_position}</strong>` : "—"}</td>
+                <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
                 <td>${g.tournament_name ? escHtml(g.tournament_name) : "Friendly"}</td>
@@ -556,6 +569,7 @@ async function showPlayerProfile(userId) {
         <div class="stat-card"><div class="stat-value">${u.games_played}</div><div class="stat-label">Games</div></div>
         <div class="stat-card"><div class="stat-value">${u.games_won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
+        ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
       </div>
       <h3 style="margin-bottom:0.6rem">Wins by faction</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
@@ -690,23 +704,48 @@ async function openReportResult(gameId) {
 function renderReportModal() {
   const g = reportingGame;
   el("report-modal-title").textContent = `Report result – Game #${g.id}`;
-  const factionOpts = g.players
-    .map(p => `<option value="${p.faction}">${FACTION_NAMES[p.faction]} (${escHtml(p.name)})</option>`)
-    .join("");
-  const vpRows = g.players.map(p => `
+
+  const playerOpts = g.players.map(p =>
+    `<option value="${p.user_id}">${FACTION_NAMES[p.faction]} – ${escHtml(p.name)}</option>`
+  ).join("");
+
+  const posRows = [1,2,3,4,5,6].map(pos => `
     <tr>
-      <td>${factionBadge(p.faction)} ${escHtml(p.name)}</td>
-      <td><input type="number" id="vp-${p.user_id}" min="0" max="99" placeholder="VP" style="width:80px"></td>
+      <td style="text-align:center"><strong>${pos}<sup>${ordinal(pos)}</sup></strong></td>
+      <td>
+        <select id="pos-player-${pos}" style="font-size:0.88rem">
+          <option value="">— Select —</option>
+          ${playerOpts}
+        </select>
+      </td>
+      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" placeholder="—" style="width:64px"></td>
     </tr>`).join("");
+
+  const turnOpts = [1,2,3,4,5,6,7,8,9]
+    .map(t => `<option value="${t}">Turn ${t}</option>`).join("");
+  const victoryOpts = VICTORY_TYPES
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+
   el("report-modal-body").innerHTML = `
     <div id="report-alert"></div>
-    <div class="form-group">
-      <label>Winning faction</label>
-      <select id="report-winner">${factionOpts}</select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1.2rem">
+      <div class="form-group">
+        <label>Turn ended</label>
+        <select id="report-turn">${turnOpts}</select>
+      </div>
+      <div class="form-group">
+        <label>Victory type</label>
+        <select id="report-victory-type" onchange="onVictoryTypeChange()">${victoryOpts}</select>
+      </div>
     </div>
-    <div class="form-group">
-      <label>Victory Points (optional)</label>
-      <table><tbody>${vpRows}</tbody></table>
+    <label style="display:block;color:var(--gold-light);font-size:0.9rem;margin-bottom:0.5rem">
+      Final standings &nbsp;<small style="color:var(--text-muted)">(1st = winner · VPs optional)</small>
+    </label>
+    <div class="table-wrap" style="margin-bottom:1rem">
+      <table>
+        <thead><tr><th style="width:3.5rem;text-align:center">Pos.</th><th>Player / Faction</th><th style="width:4.5rem">VP</th></tr></thead>
+        <tbody>${posRows}</tbody>
+      </table>
     </div>
     <div class="form-group">
       <label>Notes (optional)</label>
@@ -714,16 +753,52 @@ function renderReportModal() {
     </div>`;
 }
 
+function onVictoryTypeChange() {
+  const type = el("report-victory-type").value;
+  const turnSel = el("report-turn");
+  if (type === "time_limit") {
+    turnSel.value = "9";
+    turnSel.disabled = true;
+  } else {
+    turnSel.disabled = false;
+    if (type === "domination" && parseInt(turnSel.value) < 4) turnSel.value = "4";
+  }
+}
+
 async function submitReport() {
   clearAlert("report-alert");
-  const player_vp = reportingGame.players.map(p => ({
-    user_id: p.user_id,
-    victory_points: parseInt(el(`vp-${p.user_id}`).value) || null,
-  }));
+  const turn = parseInt(el("report-turn").value);
+  const victoryType = el("report-victory-type").value;
+
+  // Client-side validation
+  if (victoryType === "domination" && turn < 4) {
+    showAlert("report-alert", "Domination victory requires turn 4 or later."); return;
+  }
+  if (victoryType === "time_limit" && turn !== 9) {
+    showAlert("report-alert", "Time Limit victory can only occur on turn 9."); return;
+  }
+
+  const player_results = [];
+  const usedIds = new Set();
+  for (let pos = 1; pos <= 6; pos++) {
+    const val = el(`pos-player-${pos}`).value;
+    if (!val) { showAlert("report-alert", `Position ${pos} has no player assigned.`); return; }
+    const userId = parseInt(val);
+    if (usedIds.has(userId)) { showAlert("report-alert", "Each player can only appear once."); return; }
+    usedIds.add(userId);
+    const vpVal = el(`pos-vp-${pos}`).value;
+    player_results.push({
+      user_id: userId,
+      final_position: pos,
+      victory_points: vpVal !== "" ? parseInt(vpVal) : null,
+    });
+  }
+
   try {
     await API.games.reportResult(reportingGameId, {
-      winning_faction: el("report-winner").value,
-      player_vp,
+      player_results,
+      turn_ended: turn,
+      victory_type: victoryType,
       notes: el("report-notes").value || null,
     });
     closeReportModal();
@@ -742,16 +817,19 @@ async function showGameDetail(gameId) {
   try {
     const g = await API.games.get(gameId);
     el("detail-modal-title").textContent = `Game #${g.id}`;
+    const victoryInfo = g.victory_type ? ` &nbsp;·&nbsp; ${VICTORY_LABEL[g.victory_type] || g.victory_type}` : "";
+    const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
     el("detail-modal-body").innerHTML = `
-      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}
+      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}${victoryInfo}${turnInfo}
          ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}</p>
       <p style="margin:0.5rem 0;color:var(--text-muted)">${timeAgo(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
         <tbody>
           ${g.players.map(p => `
             <tr>
+              <td style="text-align:center">${p.final_position != null ? `<strong>#${p.final_position}</strong>` : "—"}</td>
               <td>${escHtml(p.name)}</td>
               <td>${factionBadge(p.faction)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>

@@ -1,7 +1,7 @@
-from pydantic import BaseModel, EmailStr, field_validator, computed_field
+from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
 from typing import Optional, List
 from datetime import datetime
-from .models import UserRole, GameStatus, TournamentStatus, Faction
+from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType
 
 
 # --- Auth ---
@@ -159,16 +159,42 @@ class GameCreate(BaseModel):
         return v
 
 
+class PlayerResultIn(BaseModel):
+    user_id: int
+    final_position: int   # 1–6
+    victory_points: Optional[int] = None
+
+
 class GameResult(BaseModel):
-    winning_faction: Faction
-    player_vp: List[dict]  # [{user_id: int, victory_points: int}]
+    player_results: List[PlayerResultIn]
+    turn_ended: int
+    victory_type: VictoryType
     notes: Optional[str] = None
+
+    @field_validator("turn_ended")
+    @classmethod
+    def turn_valid(cls, v: int) -> int:
+        if not 1 <= v <= 9:
+            raise ValueError("Turn must be between 1 and 9")
+        return v
+
+    @model_validator(mode="after")
+    def check_rules(self) -> "GameResult":
+        positions = sorted(r.final_position for r in self.player_results)
+        if positions != [1, 2, 3, 4, 5, 6]:
+            raise ValueError("Positions 1–6 must each be assigned to exactly one player")
+        if self.victory_type == VictoryType.domination and self.turn_ended < 4:
+            raise ValueError("Domination victory requires turn 4 or later")
+        if self.victory_type == VictoryType.time_limit and self.turn_ended != 9:
+            raise ValueError("Time Limit victory can only occur on turn 9")
+        return self
 
 
 class GamePlayerOut(BaseModel):
     user_id: int
     name: str  # display name
     faction: Faction
+    final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
@@ -181,6 +207,8 @@ class GameOut(BaseModel):
     created_by_id: int
     status: GameStatus
     winning_faction: Optional[Faction]
+    turn_ended: Optional[int]
+    victory_type: Optional[str]
     notes: Optional[str]
     tournament_id: Optional[int]
     tournament_name: Optional[str]
@@ -216,6 +244,7 @@ class TournamentOut(BaseModel):
 class PlayerGameEntry(BaseModel):
     game_id: int
     faction: Faction
+    final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
@@ -230,3 +259,4 @@ class PlayerProfile(BaseModel):
     user: UserPublic
     recent_games: List[PlayerGameEntry]
     wins_by_faction: dict
+    avg_victory_points: Optional[float]
