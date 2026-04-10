@@ -780,6 +780,7 @@ async function submitReport() {
 
   const player_results = [];
   const usedIds = new Set();
+  const vps = {};
   for (let pos = 1; pos <= 6; pos++) {
     const val = el(`pos-player-${pos}`).value;
     if (!val) { showAlert("report-alert", `Position ${pos} has no player assigned.`); return; }
@@ -787,11 +788,22 @@ async function submitReport() {
     if (usedIds.has(userId)) { showAlert("report-alert", "Each player can only appear once."); return; }
     usedIds.add(userId);
     const vpVal = el(`pos-vp-${pos}`).value;
-    player_results.push({
-      user_id: userId,
-      final_position: pos,
-      victory_points: vpVal !== "" ? parseInt(vpVal) : null,
-    });
+    vps[pos] = vpVal !== "" ? parseInt(vpVal) : null;
+    player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
+  }
+
+  // VP validations
+  if (victoryType === "standard" && vps[1] !== null && vps[1] < 25) {
+    showAlert("report-alert", "Standard victory: winner must have ≥25 VP."); return;
+  }
+  if (victoryType === "domination" && vps[1] !== null && vps[2] !== null && (vps[1] - vps[2]) < 5) {
+    showAlert("report-alert", "Domination victory: winner must lead 2nd place by ≥5 VP."); return;
+  }
+  const ORD = ["1st","2nd","3rd","4th","5th","6th"];
+  for (let pos = 1; pos <= 5; pos++) {
+    if (vps[pos] !== null && vps[pos + 1] !== null && vps[pos] < vps[pos + 1]) {
+      showAlert("report-alert", `${ORD[pos-1]} place cannot have fewer VP than ${ORD[pos]} place.`); return;
+    }
   }
 
   try {

@@ -187,6 +187,29 @@ class GameResult(BaseModel):
             raise ValueError("Domination victory requires turn 4 or later")
         if self.victory_type == VictoryType.time_limit and self.turn_ended != 9:
             raise ValueError("Time Limit victory can only occur on turn 9")
+
+        vp = {r.final_position: r.victory_points for r in self.player_results}
+
+        # Standard victory: winner must have ≥25 VP
+        if self.victory_type == VictoryType.standard and vp.get(1) is not None:
+            if vp[1] < 25:
+                raise ValueError("Standard victory: winner must have ≥25 VP")
+
+        # Domination victory: winner must lead 2nd place by ≥5 VP
+        if self.victory_type == VictoryType.domination:
+            if vp.get(1) is not None and vp.get(2) is not None:
+                if vp[1] - vp[2] < 5:
+                    raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
+
+        # Monotonic VP order: each position must have ≥ VP than the next
+        ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"]
+        for pos in range(1, 6):
+            if vp.get(pos) is not None and vp.get(pos + 1) is not None:
+                if vp[pos] < vp[pos + 1]:
+                    raise ValueError(
+                        f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
+                    )
+
         return self
 
 
