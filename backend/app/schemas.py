@@ -63,8 +63,8 @@ class UserCreate(BaseModel):
     @field_validator("country")
     @classmethod
     def country_valid(cls, v: Optional[str]) -> Optional[str]:
-        if v and len(v) != 2:
-            raise ValueError("Country must be a 2-letter ISO code")
+        if v and (len(v) < 2 or len(v) > 10):
+            raise ValueError("Country code must be between 2 and 10 characters")
         return v.upper() if v else v
 
 
@@ -88,8 +88,8 @@ class UserUpdate(BaseModel):
     @field_validator("country")
     @classmethod
     def country_valid(cls, v: Optional[str]) -> Optional[str]:
-        if v and len(v) != 2:
-            raise ValueError("Country must be a 2-letter ISO code")
+        if v and (len(v) < 2 or len(v) > 10):
+            raise ValueError("Country code must be between 2 and 10 characters")
         return v.upper() if v else v
 
 
