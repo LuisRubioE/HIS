@@ -601,7 +601,8 @@ async function loadGames() {
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
               <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               <td>
-                ${currentUser && g.status === "in_progress"
+                ${currentUser && g.status === "in_progress" &&
+                  (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id))
                   ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
                   : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
               </td>
