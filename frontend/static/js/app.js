@@ -95,6 +95,7 @@ const COUNTRIES = [
 let currentUser = null;
 let allUsers = [];
 let allTournaments = [];
+let fullRanking = [];
 
 // Pages that require login
 const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
@@ -146,6 +147,19 @@ function flagImg(code) {
   const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
   if (!cls) return '';
   return `<span class="fi fi-${cls} flag-img" title="${escHtml(u)}"></span>`;
+}
+
+// Larger flag for the ranking table
+function flagLgImg(code) {
+  if (!code) return `<span class="flag-lg-placeholder"></span>`;
+  const u = code.toUpperCase();
+  if (FLAG_DIRECT_URL[u]) {
+    return `<img class="flag-img-direct flag-lg" src="${FLAG_DIRECT_URL[u]}" alt="${escHtml(u)}" loading="lazy" onerror="this.style.display='none'">`;
+  }
+  const mapped = FLAG_ICON_MAP[u];
+  const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
+  if (!cls) return `<span class="flag-lg-placeholder"></span>`;
+  return `<span class="fi fi-${cls} flag-lg" title="${escHtml(u)}"></span>`;
 }
 
 function countryName(code) {
@@ -413,32 +427,84 @@ async function loadRanking() {
   const cont = el("ranking-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const ranking = await API.users.ranking();
-    if (ranking.length === 0) {
+    fullRanking = await API.users.ranking();
+    if (fullRanking.length === 0) {
       cont.innerHTML = `<div class="loader">No players yet.</div>`; return;
     }
+
+    // Country filter: only countries that actually have players
+    const usedCountries = [...new Set(
+      fullRanking.filter(u => u.country).map(u => u.country.toUpperCase())
+    )].sort((a, b) => countryName(a).localeCompare(countryName(b)));
+
+    const countryOpts = usedCountries.map(code =>
+      `<option value="${code}">${escHtml(countryName(code))}</option>`
+    ).join("");
+
     cont.innerHTML = `
-      <div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Player</th><th>Country</th><th>ELO</th><th>Games</th><th>Wins</th><th>Win%</th></tr></thead>
-        <tbody>
-          ${ranking.map((u, i) => {
-            const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
-            const isMe = currentUser && u.id === currentUser.id;
-            return `<tr class="clickable" onclick="showPlayerProfile(${u.id})" ${isMe ? 'style="background:rgba(200,168,75,0.08)"' : ""}>
-              <td><strong>${i+1}</strong></td>
-              <td><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</td>
-              <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
-              <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
-              <td>${u.games_played}</td>
-              <td>${u.games_won}</td>
-              <td>${winRate}%</td>
-            </tr>`;
-          }).join("")}
-        </tbody>
-      </table></div>`;
+      <div class="ranking-filters">
+        <input id="rank-search" type="text" placeholder="Search by name…" oninput="filterRanking()">
+        <select id="rank-country" onchange="filterRanking()">
+          <option value="">All countries</option>
+          ${countryOpts}
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th>Player</th>
+              <th>ELO</th>
+              <th>Games</th>
+              <th>Wins</th>
+              <th>Win %</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-tbody"></tbody>
+        </table>
+      </div>`;
+
+    renderRankingRows(fullRanking);
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+function filterRanking() {
+  const search = (el("rank-search")?.value || "").toLowerCase();
+  const country = (el("rank-country")?.value || "").toUpperCase();
+  const filtered = fullRanking.filter(u => {
+    const nameOk  = !search  || (u.display_name || "").toLowerCase().includes(search);
+    const countryOk = !country || (u.country || "").toUpperCase() === country;
+    return nameOk && countryOk;
+  });
+  renderRankingRows(filtered);
+}
+
+function renderRankingRows(players) {
+  const tbody = el("ranking-tbody");
+  if (!tbody) return;
+  if (players.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = players.map(u => {
+    const rank    = fullRanking.indexOf(u) + 1;
+    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const isMe    = currentUser && u.id === currentUser.id;
+    return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
+      <td class="col-rank"><span class="rank-num">${rank}</span></td>
+      <td class="player-name-cell">
+        ${flagLgImg(u.country)}
+        <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+      </td>
+      <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
+      <td>${u.games_played}</td>
+      <td>${u.games_won}</td>
+      <td>${winRate}%</td>
+    </tr>`;
+  }).join("");
 }
 
 // ---- Player profile modal ----

@@ -415,6 +415,48 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 .country-name { vertical-align: middle; }
 
+/* ---- Ranking page ---- */
+.ranking-filters {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 1.2rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ranking-filters input,
+.ranking-filters select { width: auto; min-width: 160px; }
+
+.col-rank { width: 3rem; text-align: center; }
+.rank-num { font-size: 1.1rem; font-weight: bold; color: var(--text-muted); }
+
+.player-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Large flags for ranking table */
+.flag-lg {
+  font-size: 22px;       /* fi uses em — this sets rendered size */
+  flex-shrink: 0;
+  border: 1px solid rgba(90,62,27,0.2);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.flag-img-direct.flag-lg {
+  height: 16px;
+  width: auto;
+  flex-shrink: 0;
+  border: 1px solid rgba(90,62,27,0.2);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.flag-lg-placeholder {
+  display: inline-block;
+  width: 29px;   /* ~22px * 4:3 */
+  flex-shrink: 0;
+}
+
 /* ---- Clickable row ---- */
 .clickable:hover td { background: rgba(200,168,75,0.08); cursor: pointer; }
 
