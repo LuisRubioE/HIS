@@ -114,7 +114,7 @@ function escHtml(str) {
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
-// Map non-standard or aliased codes to flag-icons library codes (null = no flag)
+// Map non-standard or aliased codes to flag-icons library codes (null = use direct URL or nothing)
 const FLAG_ICON_MAP = {
   UK:     'gb',
   CYMRU:  'gb-wls',   // Wales
@@ -125,21 +125,27 @@ const FLAG_ICON_MAP = {
   BZH:    'fr-bre',   // Brittany
   QUEBEC: 'ca-qc',    // Quebec
   FRL:    'nl-fr',    // Friesland
-  KRD:    null,       // Kurdistan – not in library
 };
 
-function flagIconClass(code) {
-  if (!code) return null;
-  const u = code.toUpperCase();
-  if (u in FLAG_ICON_MAP) return FLAG_ICON_MAP[u];
-  if (code.length !== 2) return null;
-  return code.toLowerCase();
-}
+// Fallback direct image URLs for flags outside the CSS library
+const FLAG_DIRECT_URL = {
+  KRD: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Kurdistan.svg&width=22',
+};
 
 function flagImg(code) {
-  const cls = flagIconClass(code);
+  if (!code) return '';
+  const u = code.toUpperCase();
+
+  // Direct image fallback (e.g. Kurdistan)
+  if (FLAG_DIRECT_URL[u]) {
+    return `<img class="flag-img-direct" src="${FLAG_DIRECT_URL[u]}" alt="${escHtml(u)}" loading="lazy" onerror="this.style.display='none'">`;
+  }
+
+  // flag-icons CSS library
+  const mapped = FLAG_ICON_MAP[u];
+  const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
   if (!cls) return '';
-  return `<span class="fi fi-${cls} flag-img" title="${escHtml(code)}"></span>`;
+  return `<span class="fi fi-${cls} flag-img" title="${escHtml(u)}"></span>`;
 }
 
 function countryName(code) {

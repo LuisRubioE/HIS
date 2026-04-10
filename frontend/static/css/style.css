@@ -404,6 +404,15 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   border: 1px solid rgba(90,62,27,0.25);
   border-radius: 1px;
 }
+/* Direct <img> flags (e.g. Kurdistan from Wikimedia) */
+.flag-img-direct {
+  height: 13px;
+  width: auto;
+  vertical-align: middle;
+  margin-right: 0.35rem;
+  border: 1px solid rgba(90,62,27,0.25);
+  border-radius: 1px;
+}
 .country-name { vertical-align: middle; }
 
 /* ---- Clickable row ---- */
