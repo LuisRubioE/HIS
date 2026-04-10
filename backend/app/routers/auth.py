@@ -87,3 +87,16 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Password reset successfully. You can now sign in."}
+
+
+@router.put("/me/password")
+def change_password(
+    data: schemas.ChangePassword,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    if not auth_utils.verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    current_user.hashed_password = auth_utils.hash_password(data.new_password)
+    db.commit()
+    return {"message": "Password updated successfully"}

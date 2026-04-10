@@ -133,6 +133,7 @@ def player_profile(
         recent_games.append(schemas.PlayerGameEntry(
             game_id=game.id,
             faction=gp.faction,
+            final_position=gp.final_position,
             victory_points=gp.victory_points,
             elo_before=gp.elo_before,
             elo_after=gp.elo_after,
@@ -141,8 +142,12 @@ def player_profile(
             tournament_name=tournament_name,
         ))
 
+    vp_values = [g.victory_points for g in game_players if g.victory_points is not None]
+    avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
+
     return schemas.PlayerProfile(
         user=schemas.UserPublic.model_validate(user),
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
+        avg_victory_points=avg_vp,
     )

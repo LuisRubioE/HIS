@@ -30,6 +30,10 @@ const COUNTRIES = [
 let currentUser = null;
 let allUsers = [];
 let allTournaments = [];
+let fullRanking = [];
+let pendingKarmaForms = [];
+let karmaVotes = {};
+let currentKarmaGameId = null;
 
 // Pages that require login
 const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
@@ -92,6 +96,13 @@ function eloChange(before, after) {
   return `<span class="elo-delta ${cls}">${delta >= 0 ? "+" : ""}${delta}</span>`;
 }
 
+function karmaDisplay(score) {
+  if (score == null) return `<span style="color:var(--text-muted)">—</span>`;
+  if (score <= 50) return `<span class="karma-score karma-red">${score}%</span>`;
+  if (score <= 80) return `<span class="karma-score karma-yellow">${score}%</span>`;
+  return `<span class="karma-score">${score}%</span>`;
+}
+
 function timeAgo(isoString) {
   if (!isoString) return "—";
   const diff = (Date.now() - new Date(isoString + (isoString.endsWith("Z") ? "" : "Z")).getTime()) / 1000;
@@ -121,6 +132,7 @@ function updateNav() {
   el("nav-new-game").style.display = loggedIn ? "" : "none";
   el("nav-my-stats").style.display = loggedIn ? "" : "none";
   el("nav-admin-link").style.display = isAdmin ? "" : "none";
+  if (!loggedIn) el("nav-karma").style.display = "none";
   if (el("games-new-btn")) el("games-new-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
@@ -192,6 +204,7 @@ async function checkAuth() {
   }
 
   updateNav();
+  if (currentUser) checkKarmaPending();
 
   // Navigate to ranking by default; dashboard if logged in
   const defaultPage = currentUser ? "page-dashboard" : "page-ranking";
@@ -261,6 +274,10 @@ async function handleReset(e) {
 function handleLogout() {
   clearToken();
   currentUser = null;
+  pendingKarmaForms = [];
+  karmaVotes = {};
+  currentKarmaGameId = null;
+  el("nav-karma").style.display = "none";
   updateNav();
   navigate("page-ranking");
 }
@@ -273,6 +290,7 @@ async function loadDashboard() {
     const [games, ranking] = await Promise.all([API.games.list(0, 5), API.users.ranking()]);
     const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
 
+    const me = ranking.find(u => u.id === currentUser.id);
     el("dash-stats").innerHTML = `
       <div class="stats-grid">
         <div class="stat-card">
@@ -290,6 +308,10 @@ async function loadDashboard() {
         <div class="stat-card">
           <div class="stat-value">${currentUser.games_won}</div>
           <div class="stat-label">Wins</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${me?.karma_score != null ? me.karma_score + "%" : "—"}</div>
+          <div class="stat-label">Karma</div>
         </div>
       </div>`;
 
@@ -311,6 +333,19 @@ async function loadDashboard() {
             </tr>`).join("")}
         </tbody>
       </table></div>`;
+
+    // Change password form
+    const pwCard = document.createElement("div");
+    pwCard.className = "card";
+    pwCard.style.marginTop = "1rem";
+    pwCard.innerHTML = `
+      <h3>Change password</h3>
+      <div id="pw-change-alert" style="margin-top:0.5rem"></div>
+      <div class="form-group" style="margin-top:0.8rem"><label>Current password</label><input type="password" id="pw-current" autocomplete="current-password"></div>
+      <div class="form-group"><label>New password</label><input type="password" id="pw-new" minlength="6" autocomplete="new-password"></div>
+      <div class="form-group"><label>Confirm new password</label><input type="password" id="pw-confirm" autocomplete="new-password"></div>
+      <button class="btn btn-primary" onclick="changePassword()">Update password</button>`;
+    el("dash-recent").after(pwCard);
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -326,27 +361,71 @@ async function loadRanking() {
       cont.innerHTML = `<div class="loader">No players yet.</div>`; return;
     }
     cont.innerHTML = `
-      <div class="table-wrap"><table>
-        <thead><tr><th>#</th><th>Player</th><th>Country</th><th>ELO</th><th>Games</th><th>Wins</th><th>Win%</th></tr></thead>
-        <tbody>
-          ${ranking.map((u, i) => {
-            const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
-            const isMe = currentUser && u.id === currentUser.id;
-            return `<tr class="clickable" onclick="showPlayerProfile(${u.id})" ${isMe ? 'style="background:rgba(200,168,75,0.08)"' : ""}>
-              <td><strong>${i+1}</strong></td>
-              <td><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</td>
-              <td>${u.country ? `<span class="flag">${flag(u.country)}</span> ${escHtml(countryName(u.country))}` : "—"}</td>
-              <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
-              <td>${u.games_played}</td>
-              <td>${u.games_won}</td>
-              <td>${winRate}%</td>
-            </tr>`;
-          }).join("")}
-        </tbody>
-      </table></div>`;
+      <div class="ranking-filters">
+        <input id="rank-search" type="text" placeholder="Search by name…" oninput="filterRanking()">
+        <select id="rank-country" onchange="filterRanking()">
+          <option value="">All countries</option>
+          ${countryOpts}
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th>Player</th>
+              <th>Rating</th>
+              <th>Games</th>
+              <th>Wins</th>
+              <th>Win %</th>
+              <th>Karma</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-tbody"></tbody>
+        </table>
+      </div>`;
+
+    renderRankingRows(fullRanking);
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+function filterRanking() {
+  const search = (el("rank-search")?.value || "").toLowerCase();
+  const country = (el("rank-country")?.value || "").toUpperCase();
+  const filtered = fullRanking.filter(u => {
+    const nameOk  = !search  || (u.display_name || "").toLowerCase().includes(search);
+    const countryOk = !country || (u.country || "").toUpperCase() === country;
+    return nameOk && countryOk;
+  });
+  renderRankingRows(filtered);
+}
+
+function renderRankingRows(players) {
+  const tbody = el("ranking-tbody");
+  if (!tbody) return;
+  if (players.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = players.map(u => {
+    const rank    = fullRanking.indexOf(u) + 1;
+    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const isMe    = currentUser && u.id === currentUser.id;
+    return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
+      <td class="col-rank"><span class="rank-num">${rank}</span></td>
+      <td class="player-name-cell">
+        ${flagLgImg(u.country)}
+        <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+      </td>
+      <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
+      <td>${u.games_played}</td>
+      <td>${u.games_won}</td>
+      <td>${winRate}%</td>
+      <td>${karmaDisplay(u.karma_score)}</td>
+    </tr>`;
+  }).join("");
 }
 
 // ---- Player profile modal ----
@@ -570,6 +649,7 @@ async function submitReport() {
     });
     closeReportModal();
     navigate("page-games");
+    if (currentUser) checkKarmaPending();
   } catch (err) { showAlert("report-alert", err.message); }
 }
 function closeReportModal() {
@@ -797,6 +877,115 @@ async function submitUserModal() {
 function closeUserModal() {
   el("user-modal-overlay").style.display = "none";
   editingUserId = null;
+}
+
+// ---- Change password ----
+async function changePassword() {
+  clearAlert("pw-change-alert");
+  const cur = el("pw-current").value;
+  const nw  = el("pw-new").value;
+  const cfm = el("pw-confirm").value;
+  if (!cur || !nw) { showAlert("pw-change-alert", "All fields are required."); return; }
+  if (nw !== cfm)  { showAlert("pw-change-alert", "New passwords do not match."); return; }
+  if (nw.length < 6) { showAlert("pw-change-alert", "New password must be at least 6 characters."); return; }
+  try {
+    const res = await API.auth.changePassword({ current_password: cur, new_password: nw });
+    showAlert("pw-change-alert", res.message, "success");
+    el("pw-current").value = el("pw-new").value = el("pw-confirm").value = "";
+  } catch (err) {
+    showAlert("pw-change-alert", err.message);
+  }
+}
+
+// ---- Karma ----
+async function checkKarmaPending() {
+  try {
+    pendingKarmaForms = await API.karma.pending();
+    const count = pendingKarmaForms.length;
+    if (count > 0) {
+      el("karma-count").textContent = count;
+      el("nav-karma").style.display = "";
+    } else {
+      el("nav-karma").style.display = "none";
+    }
+  } catch {
+    // Silently ignore — karma is non-critical
+  }
+}
+
+function openKarmaModal() {
+  if (pendingKarmaForms.length === 0) return;
+  karmaVotes = {};
+  currentKarmaGameId = pendingKarmaForms[0].game_id;
+  renderKarmaForm(pendingKarmaForms[0]);
+  el("karma-modal-overlay").style.display = "flex";
+}
+
+function renderKarmaForm(form) {
+  el("karma-modal-title").textContent = `Karma – Game #${form.game_id}`;
+  const remaining = pendingKarmaForms.length;
+  el("karma-modal-body").innerHTML = `
+    <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:1rem">
+      Would you play again with these players? (${remaining} game${remaining !== 1 ? "s" : ""} pending)
+    </p>
+    ${form.players.map(p => `
+      <div class="karma-row" id="karma-row-${p.id}">
+        <div class="karma-avatar">${p.name.split(" ").map(w => w[0] || "").join("").slice(0,2).toUpperCase()}</div>
+        <div class="karma-name">${escHtml(p.name)}</div>
+        <div class="karma-btns">
+          <button class="karma-btn karma-yes-btn" id="karma-yes-${p.id}" onclick="setKarmaVote(${p.id}, true)">👍 Yes</button>
+          <button class="karma-btn karma-no-btn"  id="karma-no-${p.id}"  onclick="setKarmaVote(${p.id}, false)">👎 No</button>
+        </div>
+      </div>`).join("")}`;
+}
+
+function setKarmaVote(targetId, value) {
+  karmaVotes[targetId] = value;
+  const yesBtn = el(`karma-yes-${targetId}`);
+  const noBtn  = el(`karma-no-${targetId}`);
+  if (yesBtn) yesBtn.classList.toggle("selected", value === true);
+  if (noBtn)  noBtn.classList.toggle("selected",  value === false);
+}
+
+async function submitKarmaForm() {
+  const form = pendingKarmaForms.find(f => f.game_id === currentKarmaGameId);
+  if (!form) { closeKarmaModal(); return; }
+
+  // Ensure all 5 players are voted on
+  const unvoted = form.players.filter(p => karmaVotes[p.id] === undefined);
+  if (unvoted.length > 0) {
+    showAlert("karma-modal-body", `Please vote for all players (${unvoted.length} remaining).`);
+    // Highlight unvoted rows
+    unvoted.forEach(p => {
+      const row = el(`karma-row-${p.id}`);
+      if (row) row.style.outline = "1px solid #e74c3c";
+    });
+    return;
+  }
+
+  const votes = form.players.map(p => ({ target_id: p.id, would_play_again: karmaVotes[p.id] }));
+  try {
+    await API.karma.submit(currentKarmaGameId, { votes });
+    // Remove this form from pending and show next if any
+    pendingKarmaForms = pendingKarmaForms.filter(f => f.game_id !== currentKarmaGameId);
+    karmaVotes = {};
+    if (pendingKarmaForms.length > 0) {
+      currentKarmaGameId = pendingKarmaForms[0].game_id;
+      renderKarmaForm(pendingKarmaForms[0]);
+    } else {
+      el("nav-karma").style.display = "none";
+      closeKarmaModal();
+    }
+    el("karma-count").textContent = pendingKarmaForms.length;
+  } catch (err) {
+    alert("Error submitting karma: " + err.message);
+  }
+}
+
+function closeKarmaModal() {
+  el("karma-modal-overlay").style.display = "none";
+  karmaVotes = {};
+  currentKarmaGameId = null;
 }
 
 // ---- Bootstrap ----

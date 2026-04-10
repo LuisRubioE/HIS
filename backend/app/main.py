@@ -3,25 +3,90 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import inspect as sa_inspect, text
 import logging
 import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments
+from .routers import auth, users, games, tournaments, karma
 
 logger = logging.getLogger(__name__)
 
 
 def _migrate_schema():
-    """Drop and recreate tables if the schema is outdated (old username-based schema)."""
+    """Apply incremental schema fixes without dropping data."""
     inspector = sa_inspect(engine)
     if inspector.has_table("users"):
-        columns = [c["name"] for c in inspector.get_columns("users")]
-        if "first_name" not in columns:
+        col_map = {c["name"]: c for c in inspector.get_columns("users")}
+
+        # v1→v2: old schema used username instead of first_name/last_name
+        if "first_name" not in col_map:
             logger.warning("Outdated DB schema detected — recreating all tables.")
             Base.metadata.drop_all(bind=engine)
+        else:
+            # Widen country column from VARCHAR(2) to VARCHAR(10) for regional codes
+            country_col = col_map.get("country")
+            if country_col is not None:
+                col_len = getattr(country_col["type"], "length", None)
+                if col_len is not None and col_len < 10:
+                    logger.info("Widening country column to VARCHAR(10).")
+                    with engine.connect() as conn:
+                        conn.execute(text("ALTER TABLE users ALTER COLUMN country TYPE VARCHAR(10)"))
+                        conn.commit()
+
+            # Add karma_score column if missing
+            if "karma_score" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN karma_score FLOAT"))
+                    conn.commit()
+                    logger.info("Added karma_score column to users.")
+
+    # Add turn_ended / victory_type to games if missing
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        with engine.connect() as conn:
+            altered = False
+            if "turn_ended" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN turn_ended INTEGER"))
+                altered = True
+            if "victory_type" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN victory_type VARCHAR(20)"))
+                altered = True
+            if "reported_by_id" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN reported_by_id INTEGER"))
+                altered = True
+            if "reported_at" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN reported_at TIMESTAMPTZ"))
+                altered = True
+            if "edited_by_id" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN edited_by_id INTEGER"))
+                altered = True
+            if "edited_at" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN edited_at TIMESTAMPTZ"))
+                altered = True
+            if altered:
+                conn.commit()
+                logger.info("Added columns to games.")
+
+    # Add final_position to game_players if missing
+    if inspector.has_table("game_players"):
+        gp_cols = {c["name"] for c in inspector.get_columns("game_players")}
+        if "final_position" not in gp_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE game_players ADD COLUMN final_position INTEGER"))
+                conn.commit()
+                logger.info("Added final_position column to game_players.")
+
+    # v3: migrate users to new base rating of 5000 (users with no games keep 5000;
+    # users with games need admin to click "Recalculate ratings" after deploy)
+    if inspector.has_table("users"):
+        with engine.connect() as conn:
+            conn.execute(text(
+                "UPDATE users SET elo_rating = 5000.0 WHERE elo_rating < 2000"
+            ))
+            conn.commit()
+
     Base.metadata.create_all(bind=engine)
 
 
@@ -77,6 +142,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(games.router)
 app.include_router(tournaments.router)
+app.include_router(karma.router)
 
 
 @app.get("/health", include_in_schema=False)

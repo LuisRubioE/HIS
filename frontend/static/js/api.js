@@ -34,6 +34,7 @@ const API = {
     me:             ()     => apiFetch("/api/auth/me"),
     forgotPassword: (body) => apiFetch("/api/auth/forgot-password",{ method: "POST", body }),
     resetPassword:  (body) => apiFetch("/api/auth/reset-password", { method: "POST", body }),
+    changePassword: (body) => apiFetch("/api/auth/me/password",    { method: "PUT",  body }),
   },
   users: {
     list:    ()          => apiFetch("/api/users/"),
@@ -48,6 +49,8 @@ const API = {
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
+    editResult:   (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "PUT",  body }),
+    recalculate:  ()                  => apiFetch("/api/games/recalculate-ratings", { method: "POST" }),
   },
   tournaments: {
     list:   ()     => apiFetch("/api/tournaments/"),
@@ -55,5 +58,9 @@ const API = {
     create: (body) => apiFetch("/api/tournaments/",       { method: "POST",  body }),
     start:  (id)   => apiFetch(`/api/tournaments/${id}/start`, { method: "PATCH" }),
     end:    (id)   => apiFetch(`/api/tournaments/${id}/end`,   { method: "PATCH" }),
+  },
+  karma: {
+    pending: ()         => apiFetch("/api/karma/pending"),
+    submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
   },
 };

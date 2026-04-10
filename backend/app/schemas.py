@@ -1,7 +1,7 @@
-from pydantic import BaseModel, EmailStr, field_validator, computed_field
+from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
 from typing import Optional, List
 from datetime import datetime
-from .models import UserRole, GameStatus, TournamentStatus, Faction
+from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType
 
 
 # --- Auth ---
@@ -63,8 +63,8 @@ class UserCreate(BaseModel):
     @field_validator("country")
     @classmethod
     def country_valid(cls, v: Optional[str]) -> Optional[str]:
-        if v and len(v) != 2:
-            raise ValueError("Country must be a 2-letter ISO code")
+        if v and (len(v) < 2 or len(v) > 10):
+            raise ValueError("Country code must be between 2 and 10 characters")
         return v.upper() if v else v
 
 
@@ -88,8 +88,8 @@ class UserUpdate(BaseModel):
     @field_validator("country")
     @classmethod
     def country_valid(cls, v: Optional[str]) -> Optional[str]:
-        if v and len(v) != 2:
-            raise ValueError("Country must be a 2-letter ISO code")
+        if v and (len(v) < 2 or len(v) > 10):
+            raise ValueError("Country code must be between 2 and 10 characters")
         return v.upper() if v else v
 
 
@@ -124,6 +124,7 @@ class UserSummary(BaseModel):
     elo_rating: float
     games_played: int
     games_won: int
+    karma_score: Optional[float] = None
 
     @computed_field
     @property
@@ -159,16 +160,65 @@ class GameCreate(BaseModel):
         return v
 
 
+class PlayerResultIn(BaseModel):
+    user_id: int
+    final_position: int   # 1–6
+    victory_points: Optional[int] = None
+
+
 class GameResult(BaseModel):
-    winning_faction: Faction
-    player_vp: List[dict]  # [{user_id: int, victory_points: int}]
+    player_results: List[PlayerResultIn]
+    turn_ended: int
+    victory_type: VictoryType
     notes: Optional[str] = None
+
+    @field_validator("turn_ended")
+    @classmethod
+    def turn_valid(cls, v: int) -> int:
+        if not 1 <= v <= 9:
+            raise ValueError("Turn must be between 1 and 9")
+        return v
+
+    @model_validator(mode="after")
+    def check_rules(self) -> "GameResult":
+        positions = sorted(r.final_position for r in self.player_results)
+        if positions != [1, 2, 3, 4, 5, 6]:
+            raise ValueError("Positions 1–6 must each be assigned to exactly one player")
+        if self.victory_type == VictoryType.domination and self.turn_ended < 4:
+            raise ValueError("Domination victory requires turn 4 or later")
+        if self.victory_type == VictoryType.time_limit and self.turn_ended != 9:
+            raise ValueError("Time Limit victory can only occur on turn 9")
+
+        vp = {r.final_position: r.victory_points for r in self.player_results}
+
+        # Standard victory: winner must have ≥25 VP
+        if self.victory_type == VictoryType.standard and vp.get(1) is not None:
+            if vp[1] < 25:
+                raise ValueError("Standard victory: winner must have ≥25 VP")
+
+        # Domination victory: winner must lead 2nd place by ≥5 VP
+        if self.victory_type == VictoryType.domination:
+            if vp.get(1) is not None and vp.get(2) is not None:
+                if vp[1] - vp[2] < 5:
+                    raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
+
+        # Monotonic VP order: each position must have ≥ VP than the next
+        ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"]
+        for pos in range(1, 6):
+            if vp.get(pos) is not None and vp.get(pos + 1) is not None:
+                if vp[pos] < vp[pos + 1]:
+                    raise ValueError(
+                        f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
+                    )
+
+        return self
 
 
 class GamePlayerOut(BaseModel):
     user_id: int
     name: str  # display name
     faction: Faction
+    final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
@@ -181,11 +231,19 @@ class GameOut(BaseModel):
     created_by_id: int
     status: GameStatus
     winning_faction: Optional[Faction]
+    turn_ended: Optional[int]
+    victory_type: Optional[str]
     notes: Optional[str]
     tournament_id: Optional[int]
     tournament_name: Optional[str]
     created_at: datetime
     completed_at: Optional[datetime]
+    reported_by_id: Optional[int] = None
+    reported_by_name: Optional[str] = None
+    reported_at: Optional[datetime] = None
+    edited_by_id: Optional[int] = None
+    edited_by_name: Optional[str] = None
+    edited_at: Optional[datetime] = None
     players: List[GamePlayerOut]
 
     model_config = {"from_attributes": True}
@@ -216,6 +274,7 @@ class TournamentOut(BaseModel):
 class PlayerGameEntry(BaseModel):
     game_id: int
     faction: Faction
+    final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]
     elo_after: Optional[float]
@@ -230,3 +289,40 @@ class PlayerProfile(BaseModel):
     user: UserPublic
     recent_games: List[PlayerGameEntry]
     wins_by_faction: dict
+    avg_victory_points: Optional[float]
+
+
+# --- Karma ---
+
+class KarmaVoteIn(BaseModel):
+    target_id: int
+    would_play_again: bool
+
+
+class KarmaFormSubmit(BaseModel):
+    votes: List[KarmaVoteIn]
+
+
+class KarmaPendingPlayer(BaseModel):
+    id: int
+    name: str
+
+
+class KarmaPendingGame(BaseModel):
+    game_id: int
+    completed_at: Optional[datetime]
+    players: List[KarmaPendingPlayer]
+
+
+# --- Self-service password change ---
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def pw_valid(cls, v: str) -> str:
+        if len(v) < 6:
+            raise ValueError("Password must be at least 6 characters")
+        return v
