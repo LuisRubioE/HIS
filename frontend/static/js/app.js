@@ -881,7 +881,11 @@ async function showGameDetail(gameId) {
             </tr>`).join("")}
         </tbody>
       </table></div>
-      ${canEditResult ? `<div style="margin-top:1rem"><button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button></div>` : ""}`;
+      <div style="margin-top:0.9rem;font-size:0.82rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.2rem">
+        ${g.reported_by_name ? `<span>Reported by <strong>${escHtml(g.reported_by_name)}</strong> · <span title="${escHtml(g.reported_at || "")}">${timeAgo(g.reported_at)}</span></span>` : ""}
+        ${g.edited_by_name   ? `<span>Edited by <strong>${escHtml(g.edited_by_name)}</strong> · <span title="${escHtml(g.edited_at || "")}">${timeAgo(g.edited_at)}</span></span>` : ""}
+      </div>
+      ${canEditResult ? `<div style="margin-top:0.8rem"><button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button></div>` : ""}`;
   } catch (err) {
     el("detail-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }

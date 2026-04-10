@@ -30,6 +30,13 @@ def _compute_elo_multiplay(players: List[models.GamePlayer], winner_user_id: int
     return new_ratings
 
 
+def _user_name(user_id: int | None, db: Session) -> str | None:
+    if not user_id:
+        return None
+    u = db.query(models.User).filter(models.User.id == user_id).first()
+    return u.display_name if u else "?"
+
+
 def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
     # Sort by final_position (completed games) or faction order (in-progress)
@@ -64,6 +71,12 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         tournament_name=tournament_name,
         created_at=game.created_at,
         completed_at=game.completed_at,
+        reported_by_id=game.reported_by_id,
+        reported_by_name=_user_name(game.reported_by_id, db),
+        reported_at=game.reported_at,
+        edited_by_id=game.edited_by_id,
+        edited_by_name=_user_name(game.edited_by_id, db),
+        edited_at=game.edited_at,
         players=players_out,
     )
 
@@ -124,8 +137,11 @@ def report_result(
 
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
 
-    # Validate all 6 game players are covered by the result
+    # Only a player in this game or an admin may report the result
     gp_ids = {gp.user_id for gp in game_players}
+    if current_user.id not in gp_ids and current_user.role != models.UserRole.admin:
+        raise HTTPException(status_code=403, detail="Only a player in this game or an admin can report the result")
+
     res_ids = {r.user_id for r in result.player_results}
     if gp_ids != res_ids:
         raise HTTPException(status_code=400, detail="Result must include all 6 players of this game")
@@ -152,11 +168,14 @@ def report_result(
         if gp.user_id == winner_result.user_id:
             user.games_won += 1
 
+    now = datetime.now(timezone.utc)
     game.status = models.GameStatus.completed
     game.winning_faction = winner_gp.faction
     game.turn_ended = result.turn_ended
     game.victory_type = result.victory_type.value
-    game.completed_at = datetime.now(timezone.utc)
+    game.completed_at = now
+    game.reported_by_id = current_user.id
+    game.reported_at = now
     if result.notes:
         game.notes = result.notes
 
@@ -170,7 +189,7 @@ def edit_result(
     game_id: int,
     result: schemas.GameResult,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    admin: models.User = Depends(auth_utils.require_admin),
 ):
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
@@ -222,6 +241,8 @@ def edit_result(
     game.victory_type = result.victory_type.value
     if result.notes is not None:
         game.notes = result.notes
+    game.edited_by_id = admin.id
+    game.edited_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(game)

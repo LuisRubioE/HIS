@@ -237,6 +237,12 @@ class GameOut(BaseModel):
     tournament_name: Optional[str]
     created_at: datetime
     completed_at: Optional[datetime]
+    reported_by_id: Optional[int] = None
+    reported_by_name: Optional[str] = None
+    reported_at: Optional[datetime] = None
+    edited_by_id: Optional[int] = None
+    edited_by_name: Optional[str] = None
+    edited_at: Optional[datetime] = None
     players: List[GamePlayerOut]
 
     model_config = {"from_attributes": True}

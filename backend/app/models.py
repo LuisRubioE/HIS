@@ -91,6 +91,10 @@ class Game(Base):
     tournament_id = Column(Integer, ForeignKey("tournaments.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    reported_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reported_at = Column(DateTime(timezone=True), nullable=True)
+    edited_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    edited_at = Column(DateTime(timezone=True), nullable=True)
 
     created_by = relationship("User", foreign_keys=[created_by_id])
     players = relationship("GamePlayer", back_populates="game")

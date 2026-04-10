@@ -46,9 +46,21 @@ def _migrate_schema():
             if "victory_type" not in game_cols:
                 conn.execute(text("ALTER TABLE games ADD COLUMN victory_type VARCHAR(20)"))
                 altered = True
+            if "reported_by_id" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN reported_by_id INTEGER"))
+                altered = True
+            if "reported_at" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN reported_at TIMESTAMPTZ"))
+                altered = True
+            if "edited_by_id" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN edited_by_id INTEGER"))
+                altered = True
+            if "edited_at" not in game_cols:
+                conn.execute(text("ALTER TABLE games ADD COLUMN edited_at TIMESTAMPTZ"))
+                altered = True
             if altered:
                 conn.commit()
-                logger.info("Added turn_ended / victory_type columns to games.")
+                logger.info("Added columns to games.")
 
     # Add final_position to game_players if missing
     if inspector.has_table("game_players"):
