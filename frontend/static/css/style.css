@@ -22,12 +22,12 @@
   --radius: 6px;
 
   /* Faction colors */
-  --ottoman: #c0392b;
-  --hapsburg: #f39c12;
-  --england: #8e44ad;
-  --france: #2980b9;
-  --papacy: #f1c40f;
-  --protestant: #27ae60;
+  --ottoman:    #27ae60;   /* green   */
+  --hapsburg:   #f39c12;   /* yellow  */
+  --england:    #c0392b;   /* red     */
+  --france:     #2980b9;   /* blue    */
+  --papacy:     #8e44ad;   /* purple  */
+  --protestant: #7b4f2e;   /* brown   */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
