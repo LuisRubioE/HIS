@@ -71,6 +71,15 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added final_position column to game_players.")
 
+    # v3: migrate users to new base rating of 5000 (users with no games keep 5000;
+    # users with games need admin to click "Recalculate ratings" after deploy)
+    if inspector.has_table("users"):
+        with engine.connect() as conn:
+            conn.execute(text(
+                "UPDATE users SET elo_rating = 5000.0 WHERE elo_rating < 2000"
+            ))
+            conn.commit()
+
     Base.metadata.create_all(bind=engine)
 
 

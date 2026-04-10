@@ -51,7 +51,7 @@ class User(Base):
     country = Column(String(10), nullable=True)  # ISO code or regional code (e.g. EUS, CYMRU)
     hashed_password = Column(String(200), nullable=False)
     role = Column(Enum(UserRole), default=UserRole.player, nullable=False)
-    elo_rating = Column(Float, default=1000.0, nullable=False)
+    elo_rating = Column(Float, default=5000.0, nullable=False)
     games_played = Column(Integer, default=0, nullable=False)
     games_won = Column(Integer, default=0, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)

@@ -394,7 +394,7 @@ async function loadDashboard() {
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating)}</div>
-          <div class="stat-label">ELO Rating</div>
+          <div class="stat-label">Rating</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${myRank > 0 ? "#" + myRank : "—"}</div>
@@ -466,7 +466,7 @@ async function loadRanking() {
             <tr>
               <th class="col-rank">#</th>
               <th>Player</th>
-              <th>ELO</th>
+              <th>Rating</th>
               <th>Games</th>
               <th>Wins</th>
               <th>Win %</th>
@@ -537,7 +537,7 @@ async function showPlayerProfile(userId) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>ELO</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => `
               <tr>
@@ -565,7 +565,7 @@ async function showPlayerProfile(userId) {
         </div>
       </div>
       <div class="stats-grid" style="margin-bottom:1rem">
-        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(u.elo_rating)}</div><div class="stat-label">ELO</div></div>
+        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(u.elo_rating)}</div><div class="stat-label">Rating</div></div>
         <div class="stat-card"><div class="stat-value">${u.games_played}</div><div class="stat-label">Games</div></div>
         <div class="stat-card"><div class="stat-value">${u.games_won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
@@ -628,7 +628,7 @@ async function loadNewGame() {
 
 function renderNewGameForm() {
   const userOptions = allUsers
-    .map(u => `<option value="${u.id}">${escHtml(u.display_name)} (ELO: ${Math.round(u.elo_rating)})</option>`)
+    .map(u => `<option value="${u.id}">${escHtml(u.display_name)} (Rating: ${Math.round(u.elo_rating)})</option>`)
     .join("");
 
   const activeTournaments = allTournaments.filter(t => t.status === "in_progress");
@@ -869,7 +869,7 @@ async function showGameDetail(gameId) {
       <p style="margin:0.5rem 0;color:var(--text-muted)">${timeAgo(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
         <tbody>
           ${g.players.map(p => `
             <tr>
@@ -954,6 +954,23 @@ async function endTournament(id) {
 }
 
 // ---- Admin ----
+async function recalculateRatings() {
+  const btn = el("recalc-btn");
+  const msg = el("recalc-msg");
+  if (!btn) return;
+  btn.disabled = true; btn.textContent = "Recalculating…";
+  if (msg) msg.textContent = "";
+  try {
+    await API.games.recalculate();
+    if (msg) { msg.textContent = "Done!"; msg.style.color = "var(--gold-light)"; }
+    setTimeout(() => loadAdmin(), 800);
+  } catch (err) {
+    if (msg) { msg.textContent = err.message; msg.style.color = "#e74c3c"; }
+  } finally {
+    btn.disabled = false; btn.textContent = "↻ Recalculate ratings";
+  }
+}
+
 async function loadAdmin() {
   if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
   const cont = el("admin-content");
@@ -961,11 +978,15 @@ async function loadAdmin() {
   try {
     const users = await API.users.list();
     cont.innerHTML = `
-      <div style="display:flex;justify-content:flex-end;margin-bottom:1rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <div>
+          <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
+          <span id="recalc-msg" style="margin-left:0.8rem;font-size:0.85rem;color:var(--text-muted)"></span>
+        </div>
         <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
       </div>
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>ELO</th><th>Games</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Rating</th><th>Games</th><th></th></tr></thead>
         <tbody>
           ${users.map(u => `
             <tr>

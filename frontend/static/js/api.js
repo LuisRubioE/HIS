@@ -49,6 +49,7 @@ const API = {
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
     editResult:   (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "PUT",  body }),
+    recalculate:  ()                  => apiFetch("/api/games/recalculate-ratings", { method: "POST" }),
   },
   tournaments: {
     list:   ()     => apiFetch("/api/tournaments/"),

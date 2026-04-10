@@ -2,32 +2,68 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 from typing import List
+import math
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 
 router = APIRouter(prefix="/api/games", tags=["games"])
 
-
-def _elo_update(rating_a: float, rating_b: float, score_a: float, k: float = 32) -> tuple[float, float]:
-    expected_a = 1 / (1 + 10 ** ((rating_b - rating_a) / 400))
-    new_a = rating_a + k * (score_a - expected_a)
-    new_b = rating_b + k * ((1 - score_a) - (1 - expected_a))
-    return round(new_a, 2), round(new_b, 2)
+# Rating change constants by final position (zero-sum: 400+0-65-100-115-120 = 0)
+_K = {1: 400, 2: 0, 3: -65, 4: -100, 5: -115, 6: -120}
 
 
-def _compute_elo_multiplay(players: List[models.GamePlayer], winner_user_id: int):
-    ratings = {gp.user_id: gp.elo_before for gp in players}
-    avg_others = {
-        uid: sum(r for oid, r in ratings.items() if oid != uid) / (len(ratings) - 1)
-        for uid, r in ratings.items()
-    }
-    new_ratings = {}
-    for gp in players:
-        score = 1.0 if gp.user_id == winner_user_id else 0.0
-        new_r, _ = _elo_update(ratings[gp.user_id], avg_others[gp.user_id], score)
-        new_ratings[gp.user_id] = new_r
-    return new_ratings
+def _recalculate_all_ratings(db: Session) -> None:
+    """Recompute every player's rating from scratch using the full game history."""
+    completed_games = (
+        db.query(models.Game)
+        .filter(models.Game.status == models.GameStatus.completed)
+        .all()
+    )
+    total = len(completed_games)
+    if total == 0:
+        return
+
+    # Faction win counts across ALL completed games
+    faction_wins: dict[str, int] = {f.value: 0 for f in models.Faction}
+    for g in completed_games:
+        if g.winning_faction:
+            faction_wins[g.winning_faction.value] += 1
+
+    # Load all users; reset ratings to 5000 in memory
+    all_users = db.query(models.User).all()
+    user_obj: dict[int, models.User] = {u.id: u for u in all_users}
+    ratings: dict[int, float] = {u.id: 5000.0 for u in all_users}
+    for u in all_users:
+        u.elo_rating = 5000.0
+
+    # Process games oldest-first (by reported_at, fallback to completed_at)
+    _epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    ordered = sorted(completed_games, key=lambda g: g.reported_at or g.completed_at or _epoch)
+
+    for game in ordered:
+        if not game.winning_faction:
+            continue
+        gps = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
+        if len(gps) != 6:
+            continue
+
+        # R = 1 / sqrt(win_pct × 6); win_pct > 0 because faction won at least this game
+        win_pct = faction_wins.get(game.winning_faction.value, 0) / total
+        R = 1.0 / math.sqrt(win_pct * 6)
+
+        before = {gp.user_id: ratings.get(gp.user_id, 5000.0) for gp in gps}
+        avg = sum(before.values()) / 6
+
+        for gp in gps:
+            gp.elo_before = before[gp.user_id]
+            k = _K.get(gp.final_position, 0)
+            delta = k * R + (avg - before[gp.user_id]) / 12
+            gp.elo_after = round(before[gp.user_id] + delta, 4)
+            ratings[gp.user_id] = gp.elo_after
+            u = user_obj.get(gp.user_id)
+            if u:
+                u.elo_rating = gp.elo_after
 
 
 def _user_name(user_id: int | None, db: Session) -> str | None:
@@ -158,12 +194,9 @@ def report_result(
         gp.final_position = r.final_position
         gp.victory_points = r.victory_points
 
-    # ELO update (winner vs average of opponents)
-    new_ratings = _compute_elo_multiplay(game_players, winner_result.user_id)
+    # Update games_played / games_won (independent of rating formula)
     for gp in game_players:
-        gp.elo_after = new_ratings[gp.user_id]
         user = db.query(models.User).filter(models.User.id == gp.user_id).first()
-        user.elo_rating = new_ratings[gp.user_id]
         user.games_played += 1
         if gp.user_id == winner_result.user_id:
             user.games_won += 1
@@ -179,6 +212,8 @@ def report_result(
     if result.notes:
         game.notes = result.notes
 
+    db.flush()
+    _recalculate_all_ratings(db)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -216,17 +251,6 @@ def edit_result(
         gp.final_position = r.final_position
         gp.victory_points = r.victory_points
 
-    # Recompute ELO from the original elo_before values and apply only the delta.
-    # This is correct even when players have played further games since.
-    new_ratings = _compute_elo_multiplay(game_players, new_winner_uid)
-    for gp in game_players:
-        old_after = gp.elo_after if gp.elo_after is not None else gp.elo_before
-        new_after = new_ratings[gp.user_id]
-        delta = round(new_after - old_after, 2)
-        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
-        user.elo_rating = round(user.elo_rating + delta, 2)
-        gp.elo_after = new_after
-
     # Adjust games_won only if the winner changed
     if old_winner_uid != new_winner_uid:
         if old_winner_uid:
@@ -244,9 +268,21 @@ def edit_result(
     game.edited_by_id = admin.id
     game.edited_at = datetime.now(timezone.utc)
 
+    db.flush()
+    _recalculate_all_ratings(db)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
+
+
+@router.post("/recalculate-ratings")
+def recalculate_ratings(
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    _recalculate_all_ratings(db)
+    db.commit()
+    return {"message": "Ratings recalculated successfully"}
 
 
 @router.get("/", response_model=List[schemas.GameOut])
