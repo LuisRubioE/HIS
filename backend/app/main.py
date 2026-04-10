@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import inspect as sa_inspect, text
 import logging
 import os
 
@@ -15,13 +15,28 @@ logger = logging.getLogger(__name__)
 
 
 def _migrate_schema():
-    """Drop and recreate tables if the schema is outdated (old username-based schema)."""
+    """Apply incremental schema fixes without dropping data."""
     inspector = sa_inspect(engine)
     if inspector.has_table("users"):
-        columns = [c["name"] for c in inspector.get_columns("users")]
-        if "first_name" not in columns:
+        col_map = {c["name"]: c for c in inspector.get_columns("users")}
+
+        # v1→v2: old schema used username instead of first_name/last_name
+        if "first_name" not in col_map:
             logger.warning("Outdated DB schema detected — recreating all tables.")
             Base.metadata.drop_all(bind=engine)
+        else:
+            # Widen country column from VARCHAR(2) to VARCHAR(10) for regional codes
+            country_col = col_map.get("country")
+            if country_col is not None:
+                col_len = getattr(country_col["type"], "length", None)
+                if col_len is not None and col_len < 10:
+                    logger.info("Widening country column to VARCHAR(10).")
+                    with engine.connect() as conn:
+                        conn.execute(text(
+                            "ALTER TABLE users ALTER COLUMN country TYPE VARCHAR(10)"
+                        ))
+                        conn.commit()
+
     Base.metadata.create_all(bind=engine)
 
 

@@ -40,7 +40,7 @@ class User(Base):
     last_name = Column(String(50), nullable=False)
     email = Column(String(100), unique=True, index=True, nullable=False)
     phone = Column(String(30), nullable=True)
-    country = Column(String(2), nullable=True)  # ISO 3166-1 alpha-2
+    country = Column(String(10), nullable=True)  # ISO code or regional code (e.g. EUS, CYMRU)
     hashed_password = Column(String(200), nullable=False)
     role = Column(Enum(UserRole), default=UserRole.player, nullable=False)
     elo_rating = Column(Float, default=1000.0, nullable=False)
