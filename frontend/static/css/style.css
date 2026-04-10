@@ -396,8 +396,16 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 .faction-win-card .wins { font-size: 1.3rem; font-weight: bold; color: var(--gold); }
 
-/* ---- Country flag ---- */
-.flag { font-size: 1.1rem; margin-right: 0.3rem; }
+/* ---- Country flag image ---- */
+.flag-img {
+  height: 13px;
+  width: auto;
+  vertical-align: middle;
+  border: 1px solid rgba(90,62,27,0.25);
+  border-radius: 1px;
+  margin-right: 0.35rem;
+}
+.country-name { vertical-align: middle; }
 
 /* ---- Clickable row ---- */
 .clickable:hover td { background: rgba(200,168,75,0.08); cursor: pointer; }

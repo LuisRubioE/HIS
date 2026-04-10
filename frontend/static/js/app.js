@@ -13,17 +13,82 @@ const FACTION_NAMES = {
 };
 
 const COUNTRIES = [
-  ["AR","Argentina"],["AU","Australia"],["AT","Austria"],["BE","Belgium"],
-  ["BR","Brazil"],["CA","Canada"],["CL","Chile"],["CN","China"],
-  ["CO","Colombia"],["HR","Croatia"],["CZ","Czech Republic"],["DK","Denmark"],
-  ["EG","Egypt"],["FI","Finland"],["FR","France"],["DE","Germany"],
-  ["GR","Greece"],["HU","Hungary"],["IN","India"],["IE","Ireland"],
-  ["IL","Israel"],["IT","Italy"],["JP","Japan"],["MX","Mexico"],
-  ["NL","Netherlands"],["NZ","New Zealand"],["NO","Norway"],["PL","Poland"],
-  ["PT","Portugal"],["RO","Romania"],["RU","Russia"],["ZA","South Africa"],
-  ["KR","South Korea"],["ES","Spain"],["SE","Sweden"],["CH","Switzerland"],
-  ["TR","Turkey"],["UA","Ukraine"],["GB","United Kingdom"],["US","United States"],
-  ["UY","Uruguay"],["VE","Venezuela"],
+  ["AC","Ascension Island"],["AD","Andorra"],["AE","United Arab Emirates"],
+  ["AF","Afghanistan"],["AG","Antigua and Barbuda"],["AI","Anguilla"],
+  ["AL","Albania"],["AM","Armenia"],["AO","Angola"],["AQ","Antarctica"],
+  ["AR","Argentina"],["AS","American Samoa"],["AT","Austria"],["AU","Australia"],
+  ["AW","Aruba"],["AX","Åland Islands"],["AZ","Azerbaijan"],
+  ["BA","Bosnia and Herzegovina"],["BB","Barbados"],["BD","Bangladesh"],
+  ["BE","Belgium"],["BF","Burkina Faso"],["BG","Bulgaria"],["BH","Bahrain"],
+  ["BI","Burundi"],["BJ","Benin"],["BM","Bermuda"],["BN","Brunei"],
+  ["BO","Bolivia"],["BR","Brazil"],["BS","Bahamas"],["BT","Bhutan"],
+  ["BW","Botswana"],["BY","Belarus"],["BZ","Belize"],["BZH","Brittany"],
+  ["CA","Canada"],["CAT","Catalonia"],["CC","Cocos Islands"],
+  ["CD","Democratic Republic of Congo"],["CF","Central Africa"],["CG","Congo"],
+  ["CH","Switzerland"],["CI","Ivory Coast"],["CK","Cook Islands"],["CL","Chile"],
+  ["CM","Cameroon"],["CN","People's Republic of China"],["CO","Colombia"],
+  ["CR","Costa Rica"],["CU","Cuba"],["CV","Cape Verde"],["CW","Curaçao"],
+  ["CX","Christmas Islands"],["CY","Cyprus"],["CYMRU","Wales"],
+  ["CZ","Czech Republic"],["DE","Germany"],["DJ","Djibouti"],["DK","Denmark"],
+  ["DM","Dominica"],["DO","Dominican Republic"],["DZ","Algeria"],
+  ["EC","Ecuador"],["EE","Estonia"],["EG","Egypt"],["ER","Eritrea"],
+  ["ES","Spain"],["ET","Ethiopia"],["EUS","Basque Country"],
+  ["FI","Finland"],["FJ","Fiji"],["FK","Falkland Islands"],["FM","Micronesia"],
+  ["FO","Faroe Islands"],["FR","France"],["FRL","Friesland"],
+  ["GA","Gabon"],["GAL","Galicia"],["GD","Grenada"],["GE","Georgia"],
+  ["GF","French Guiana"],["GG","Guernsey"],["GH","Ghana"],["GI","Gibraltar"],
+  ["GL","Greenland"],["GM","Gambia"],["GN","Guinea"],["GP","Guadeloupe"],
+  ["GQ","Equatorial Guinea"],["GR","Greece"],
+  ["GS","South Georgia and South Sandwich Islands"],
+  ["GT","Guatemala"],["GU","Guam"],["GW","Guinea-Bissau"],["GY","Guyana"],
+  ["HK","Hong Kong"],["HM","Heard Island and McDonald Islands"],
+  ["HN","Honduras"],["HR","Croatia"],["HT","Haiti"],["HU","Hungary"],
+  ["ID","Indonesia"],["IE","Ireland"],["IL","Israel"],["IM","Isle of Man"],
+  ["IN","India"],["IO","British Indian Ocean Territory"],["IQ","Iraq"],
+  ["IR","Iran"],["IS","Iceland"],["IT","Italy"],
+  ["JE","Jersey"],["JM","Jamaica"],["JO","Jordan"],["JP","Japan"],
+  ["KE","Kenya"],["KG","Kyrgyzstan"],["KH","Cambodia"],["KI","Kiribati"],
+  ["KM","Comoros"],["KN","Saint Kitts and Nevis"],["KP","North Korea"],
+  ["KR","South Korea"],["KRD","Kurdistan"],["KW","Kuwait"],
+  ["KY","Cayman Islands"],["KZ","Kazakhstan"],
+  ["LA","Laos"],["LB","Lebanon"],["LC","Saint Lucia"],["LI","Liechtenstein"],
+  ["LK","Sri Lanka"],["LR","Liberia"],["LS","Lesotho"],["LT","Lithuania"],
+  ["LU","Luxembourg"],["LV","Latvia"],["LY","Libya"],
+  ["MA","Morocco"],["MC","Monaco"],["MD","Moldova"],["ME","Montenegro"],
+  ["MG","Madagascar"],["MH","Marshall Islands"],["MK","North Macedonia"],
+  ["ML","Mali"],["MM","Myanmar"],["MN","Mongolia"],["MO","Macau"],
+  ["MP","Northern Mariana Islands"],["MQ","Martinique"],["MR","Mauritania"],
+  ["MS","Montserrat"],["MT","Malta"],["MU","Mauritius"],["MV","Maldives"],
+  ["MW","Malawi"],["MX","Mexico"],["MY","Malaysia"],["MZ","Mozambique"],
+  ["NA","Namibia"],["NC","New Caledonia"],["NE","Niger"],["NF","Norfolk Island"],
+  ["NG","Nigeria"],["NI","Nicaragua"],["NL","Netherlands"],["NO","Norway"],
+  ["NP","Nepal"],["NR","Nauru"],["NU","Niue"],["NZ","New Zealand"],
+  ["OM","Oman"],
+  ["PA","Panama"],["PE","Peru"],["PF","French Polynesia"],
+  ["PG","Papua New Guinea"],["PH","Philippines"],["PK","Pakistan"],
+  ["PL","Poland"],["PM","Saint Pierre and Miquelon"],["PN","Pitcairn Islands"],
+  ["PR","Puerto Rico"],["PS","Palestine"],["PT","Portugal"],["PW","Palau"],
+  ["PY","Paraguay"],["QA","Qatar"],["QUEBEC","Quebec"],
+  ["RE","Reunion"],["RO","Romania"],["RS","Serbia"],["RU","Russia"],["RW","Rwanda"],
+  ["SA","Saudi Arabia"],["SB","Solomon Islands"],["SC","Seychelles"],
+  ["SCOT","Scotland"],["SD","Sudan"],["SE","Sweden"],["SG","Singapore"],
+  ["SH","Saint Helena"],["SI","Slovenia"],["SK","Slovakia"],
+  ["SL","Sierra Leone"],["SM","San Marino"],["SN","Senegal"],["SO","Somalia"],
+  ["SR","Suriname"],["SS","South Sudan"],["ST","Sao Tome and Principe"],
+  ["SV","El Salvador"],["SX","Sint Maarten"],["SY","Syria"],["SZ","Eswatini"],
+  ["TC","Turks and Caicos Islands"],["TD","Chad"],
+  ["TF","French Southern and Antarctic Lands"],["TG","Togo"],["TH","Thailand"],
+  ["TJ","Tajikistan"],["TK","Tokelau"],["TL","East Timor"],
+  ["TM","Turkmenistan"],["TN","Tunisia"],["TO","Tonga"],["TR","Turkey"],
+  ["TT","Trinidad and Tobago"],["TV","Tuvalu"],["TW","Taiwan"],["TZ","Tanzania"],
+  ["UA","Ukraine"],["UG","Uganda"],["UK","United Kingdom"],
+  ["US","United States of America"],["UY","Uruguay"],["UZ","Uzbekistan"],
+  ["VA","Vatican City"],["VC","Saint Vincent and the Grenadines"],
+  ["VE","Venezuela"],["VG","British Virgin Island"],["VI","US Virgin Island"],
+  ["VN","Vietnam"],["VU","Vanuatu"],
+  ["WF","Wallis and Futuna"],["WS","Samoa"],
+  ["YE","Yemen"],["YT","Mayotte"],
+  ["ZA","South Africa"],["ZM","Zambia"],["ZW","Zimbabwe"],
 ];
 
 // ---- App state ----
@@ -49,11 +114,35 @@ function escHtml(str) {
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
-function flag(code) {
-  if (!code) return "";
-  return code.toUpperCase().split("").map(c =>
-    String.fromCodePoint(0x1F1E0 + c.charCodeAt(0) - 65)
-  ).join("");
+// Map non-standard or aliased codes to flagcdn.com codes (null = no flag available)
+const FLAG_CDN_MAP = {
+  UK:     'gb',
+  CYMRU:  'gb-wls',
+  SCOT:   'gb-sct',
+  BZH:    null,
+  CAT:    null,
+  EUS:    null,
+  GAL:    null,
+  KRD:    null,
+  QUEBEC: null,
+  FRL:    null,
+};
+
+function flagUrl(code) {
+  if (!code) return null;
+  const u = code.toUpperCase();
+  if (u in FLAG_CDN_MAP) {
+    const mapped = FLAG_CDN_MAP[u];
+    return mapped ? `https://flagcdn.com/w20/${mapped}.png` : null;
+  }
+  if (code.length !== 2) return null;
+  return `https://flagcdn.com/w20/${code.toLowerCase()}.png`;
+}
+
+function flagImg(code) {
+  const url = flagUrl(code);
+  if (!url) return '';
+  return `<img class="flag-img" src="${url}" alt="${escHtml(code)}" loading="lazy" onerror="this.style.display='none'">`;
 }
 
 function countryName(code) {
@@ -107,7 +196,7 @@ function avatarInitials(user) {
 
 function countrySelectOptions(selected) {
   const opts = COUNTRIES.map(([code, name]) =>
-    `<option value="${code}" ${selected === code ? "selected" : ""}>${flag(code)} ${escHtml(name)}</option>`
+    `<option value="${code}" ${selected === code ? "selected" : ""}>${escHtml(name)}</option>`
   ).join("");
   return `<option value="">— Country —</option>${opts}`;
 }
@@ -335,7 +424,7 @@ async function loadRanking() {
             return `<tr class="clickable" onclick="showPlayerProfile(${u.id})" ${isMe ? 'style="background:rgba(200,168,75,0.08)"' : ""}>
               <td><strong>${i+1}</strong></td>
               <td><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</td>
-              <td>${u.country ? `<span class="flag">${flag(u.country)}</span> ${escHtml(countryName(u.country))}` : "—"}</td>
+              <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
               <td>${u.games_played}</td>
               <td>${u.games_won}</td>
@@ -388,7 +477,7 @@ async function showPlayerProfile(userId) {
         <div>
           <div class="profile-name">${escHtml(u.display_name)}</div>
           <div class="profile-meta">
-            ${u.country ? `<span class="flag">${flag(u.country)}</span> ${escHtml(countryName(u.country))} &nbsp;` : ""}
+            ${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span> &nbsp;` : ""}
             ${escHtml(u.email)}
           </div>
         </div>
@@ -686,7 +775,7 @@ async function loadAdmin() {
             <tr>
               <td>${escHtml(u.display_name)}</td>
               <td>${escHtml(u.email)}</td>
-              <td>${u.country ? `${flag(u.country)} ${escHtml(countryName(u.country))}` : "—"}</td>
+              <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${Math.round(u.elo_rating)}</td>
               <td>${u.games_played}</td>
