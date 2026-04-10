@@ -396,14 +396,13 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 .faction-win-card .wins { font-size: 1.3rem; font-weight: bold; color: var(--gold); }
 
-/* ---- Country flag image ---- */
+/* ---- Country flag (flag-icons library) ---- */
 .flag-img {
-  height: 13px;
-  width: auto;
+  font-size: 13px;   /* fi uses em units — this controls the rendered size */
   vertical-align: middle;
+  margin-right: 0.35rem;
   border: 1px solid rgba(90,62,27,0.25);
   border-radius: 1px;
-  margin-right: 0.35rem;
 }
 .country-name { vertical-align: middle; }
 

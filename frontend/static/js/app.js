@@ -114,35 +114,32 @@ function escHtml(str) {
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
-// Map non-standard or aliased codes to flagcdn.com codes (null = no flag available)
-const FLAG_CDN_MAP = {
+// Map non-standard or aliased codes to flag-icons library codes (null = no flag)
+const FLAG_ICON_MAP = {
   UK:     'gb',
-  CYMRU:  'gb-wls',
-  SCOT:   'gb-sct',
-  EUS:    'es-pv',   // Basque Country (País Vasco)
-  CAT:    'es-ct',   // Catalonia
-  GAL:    'es-ga',   // Galicia
-  BZH:    'fr-bre',  // Brittany (Bretagne)
-  QUEBEC: 'ca-qc',   // Quebec
-  FRL:    'nl-fr',   // Friesland
-  KRD:    null,      // Kurdistan – no standard flag on CDN
+  CYMRU:  'gb-wls',   // Wales
+  SCOT:   'gb-sct',   // Scotland
+  EUS:    'es-pv',    // Basque Country (Ikurriña)
+  CAT:    'es-ct',    // Catalonia
+  GAL:    'es-ga',    // Galicia
+  BZH:    'fr-bre',   // Brittany
+  QUEBEC: 'ca-qc',    // Quebec
+  FRL:    'nl-fr',    // Friesland
+  KRD:    null,       // Kurdistan – not in library
 };
 
-function flagUrl(code) {
+function flagIconClass(code) {
   if (!code) return null;
   const u = code.toUpperCase();
-  if (u in FLAG_CDN_MAP) {
-    const mapped = FLAG_CDN_MAP[u];
-    return mapped ? `https://flagcdn.com/w20/${mapped}.png` : null;
-  }
+  if (u in FLAG_ICON_MAP) return FLAG_ICON_MAP[u];
   if (code.length !== 2) return null;
-  return `https://flagcdn.com/w20/${code.toLowerCase()}.png`;
+  return code.toLowerCase();
 }
 
 function flagImg(code) {
-  const url = flagUrl(code);
-  if (!url) return '';
-  return `<img class="flag-img" src="${url}" alt="${escHtml(code)}" loading="lazy" onerror="this.style.display='none'">`;
+  const cls = flagIconClass(code);
+  if (!cls) return '';
+  return `<span class="fi fi-${cls} flag-img" title="${escHtml(code)}"></span>`;
 }
 
 function countryName(code) {
