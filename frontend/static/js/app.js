@@ -691,9 +691,21 @@ async function submitNewGame() {
 // ---- Report result modal ----
 let reportingGameId = null;
 let reportingGame = null;
+let isEditMode = false;
 
 async function openReportResult(gameId) {
   reportingGameId = gameId;
+  isEditMode = false;
+  try {
+    reportingGame = await API.games.get(gameId);
+    renderReportModal();
+    el("report-modal-overlay").style.display = "flex";
+  } catch (err) { alert("Error loading game: " + err.message); }
+}
+
+async function openEditResult(gameId) {
+  reportingGameId = gameId;
+  isEditMode = true;
   try {
     reportingGame = await API.games.get(gameId);
     renderReportModal();
@@ -703,7 +715,9 @@ async function openReportResult(gameId) {
 
 function renderReportModal() {
   const g = reportingGame;
-  el("report-modal-title").textContent = `Report result – Game #${g.id}`;
+  el("report-modal-title").textContent = isEditMode
+    ? `Edit result – Game #${g.id}`
+    : `Report result – Game #${g.id}`;
 
   const playerOpts = g.players.map(p =>
     `<option value="${p.user_id}">${FACTION_NAMES[p.faction]} – ${escHtml(p.name)}</option>`
@@ -751,6 +765,22 @@ function renderReportModal() {
       <label>Notes (optional)</label>
       <textarea id="report-notes" rows="2"></textarea>
     </div>`;
+
+  // Pre-fill existing values when editing
+  if (isEditMode) {
+    g.players.forEach(p => {
+      if (p.final_position == null) return;
+      const sel = el(`pos-player-${p.final_position}`);
+      if (sel) sel.value = p.user_id;
+      if (p.victory_points != null) {
+        const vp = el(`pos-vp-${p.final_position}`);
+        if (vp) vp.value = p.victory_points;
+      }
+    });
+    if (g.turn_ended)   el("report-turn").value = g.turn_ended;
+    if (g.victory_type) { el("report-victory-type").value = g.victory_type; onVictoryTypeChange(); }
+    if (g.notes)        el("report-notes").value = g.notes;
+  }
 }
 
 function onVictoryTypeChange() {
@@ -806,20 +836,20 @@ async function submitReport() {
     }
   }
 
+  const payload = { player_results, turn_ended: turn, victory_type: victoryType, notes: el("report-notes").value || null };
   try {
-    await API.games.reportResult(reportingGameId, {
-      player_results,
-      turn_ended: turn,
-      victory_type: victoryType,
-      notes: el("report-notes").value || null,
-    });
+    if (isEditMode) {
+      await API.games.editResult(reportingGameId, payload);
+    } else {
+      await API.games.reportResult(reportingGameId, payload);
+    }
     closeReportModal();
     navigate("page-games");
   } catch (err) { showAlert("report-alert", err.message); }
 }
 function closeReportModal() {
   el("report-modal-overlay").style.display = "none";
-  reportingGameId = null; reportingGame = null;
+  reportingGameId = null; reportingGame = null; isEditMode = false;
 }
 
 // ---- Game detail modal ----
@@ -831,6 +861,7 @@ async function showGameDetail(gameId) {
     el("detail-modal-title").textContent = `Game #${g.id}`;
     const victoryInfo = g.victory_type ? ` &nbsp;·&nbsp; ${VICTORY_LABEL[g.victory_type] || g.victory_type}` : "";
     const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
+    const canEditResult = currentUser?.role === "admin" && g.status === "completed";
     el("detail-modal-body").innerHTML = `
       <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}${victoryInfo}${turnInfo}
          ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}</p>
@@ -849,7 +880,8 @@ async function showGameDetail(gameId) {
               <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
             </tr>`).join("")}
         </tbody>
-      </table></div>`;
+      </table></div>
+      ${canEditResult ? `<div style="margin-top:1rem"><button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button></div>` : ""}`;
   } catch (err) {
     el("detail-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }

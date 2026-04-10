@@ -165,6 +165,69 @@ def report_result(
     return _game_out(game, db)
 
 
+@router.put("/{game_id}/result", response_model=schemas.GameOut)
+def edit_result(
+    game_id: int,
+    result: schemas.GameResult,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != models.GameStatus.completed:
+        raise HTTPException(status_code=400, detail="Game is not completed")
+
+    game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
+
+    gp_ids = {gp.user_id for gp in game_players}
+    res_ids = {r.user_id for r in result.player_results}
+    if gp_ids != res_ids:
+        raise HTTPException(status_code=400, detail="Result must include all 6 players of this game")
+
+    result_map = {r.user_id: r for r in result.player_results}
+    new_winner_uid = next(r.user_id for r in result.player_results if r.final_position == 1)
+
+    old_winner_gp = next((gp for gp in game_players if gp.final_position == 1), None)
+    old_winner_uid = old_winner_gp.user_id if old_winner_gp else None
+
+    # Apply new positions / VPs
+    for gp in game_players:
+        r = result_map[gp.user_id]
+        gp.final_position = r.final_position
+        gp.victory_points = r.victory_points
+
+    # Recompute ELO from the original elo_before values and apply only the delta.
+    # This is correct even when players have played further games since.
+    new_ratings = _compute_elo_multiplay(game_players, new_winner_uid)
+    for gp in game_players:
+        old_after = gp.elo_after if gp.elo_after is not None else gp.elo_before
+        new_after = new_ratings[gp.user_id]
+        delta = round(new_after - old_after, 2)
+        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+        user.elo_rating = round(user.elo_rating + delta, 2)
+        gp.elo_after = new_after
+
+    # Adjust games_won only if the winner changed
+    if old_winner_uid != new_winner_uid:
+        if old_winner_uid:
+            old_w = db.query(models.User).filter(models.User.id == old_winner_uid).first()
+            old_w.games_won = max(0, old_w.games_won - 1)
+        new_w = db.query(models.User).filter(models.User.id == new_winner_uid).first()
+        new_w.games_won += 1
+
+    new_winner_gp = next(gp for gp in game_players if gp.user_id == new_winner_uid)
+    game.winning_faction = new_winner_gp.faction
+    game.turn_ended = result.turn_ended
+    game.victory_type = result.victory_type.value
+    if result.notes is not None:
+        game.notes = result.notes
+
+    db.commit()
+    db.refresh(game)
+    return _game_out(game, db)
+
+
 @router.get("/", response_model=List[schemas.GameOut])
 def list_games(
     skip: int = 0,
