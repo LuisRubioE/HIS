@@ -119,13 +119,13 @@ const FLAG_CDN_MAP = {
   UK:     'gb',
   CYMRU:  'gb-wls',
   SCOT:   'gb-sct',
-  BZH:    null,
-  CAT:    null,
-  EUS:    null,
-  GAL:    null,
-  KRD:    null,
-  QUEBEC: null,
-  FRL:    null,
+  EUS:    'es-pv',   // Basque Country (País Vasco)
+  CAT:    'es-ct',   // Catalonia
+  GAL:    'es-ga',   // Galicia
+  BZH:    null,      // Brittany – no standard flag on CDN
+  KRD:    null,      // Kurdistan – no standard flag on CDN
+  QUEBEC: null,      // Quebec – no standard flag on CDN
+  FRL:    null,      // Friesland – no standard flag on CDN
 };
 
 function flagUrl(code) {
