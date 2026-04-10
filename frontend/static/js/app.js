@@ -560,7 +560,8 @@ async function showPlayerProfile(userId) {
           <div class="profile-name">${escHtml(u.display_name)}</div>
           <div class="profile-meta">
             ${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span> &nbsp;` : ""}
-            ${escHtml(u.email)}
+            ${currentUser ? escHtml(u.email) : ""}
+            ${currentUser && u.phone ? ` &nbsp;·&nbsp; ${escHtml(u.phone)}` : ""}
           </div>
         </div>
       </div>
