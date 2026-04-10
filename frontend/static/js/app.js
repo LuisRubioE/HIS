@@ -122,10 +122,10 @@ const FLAG_CDN_MAP = {
   EUS:    'es-pv',   // Basque Country (País Vasco)
   CAT:    'es-ct',   // Catalonia
   GAL:    'es-ga',   // Galicia
-  BZH:    null,      // Brittany – no standard flag on CDN
+  BZH:    'fr-bre',  // Brittany (Bretagne)
+  QUEBEC: 'ca-qc',   // Quebec
+  FRL:    'nl-fr',   // Friesland
   KRD:    null,      // Kurdistan – no standard flag on CDN
-  QUEBEC: null,      // Quebec – no standard flag on CDN
-  FRL:    null,      // Friesland – no standard flag on CDN
 };
 
 function flagUrl(code) {
