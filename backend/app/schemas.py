@@ -1,7 +1,8 @@
 from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
 from typing import Optional, List
 from datetime import datetime
-from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType
+from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType, GameType, TournamentType
+from .models import GAME_FACTIONS, GAME_PLAYER_COUNT
 
 
 # --- Auth ---
@@ -76,7 +77,7 @@ class UserUpdate(BaseModel):
     country: Optional[str] = None
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
-    password: Optional[str] = None  # if provided, changes password
+    password: Optional[str] = None
 
     @field_validator("password")
     @classmethod
@@ -101,9 +102,18 @@ class UserPublic(BaseModel):
     phone: Optional[str]
     country: Optional[str]
     role: UserRole
+    # Per-game ELO ratings
     elo_rating: float
+    elo_rating_vq: float = 1000.0
+    elo_rating_tm: float = 1000.0
+    # Per-game stats
     games_played: int
     games_won: int
+    games_played_vq: int = 0
+    games_won_vq: int = 0
+    games_played_tm: int = 0
+    games_won_tm: int = 0
+    # Global karma
     karma_score: Optional[float] = None
     is_active: bool
     created_at: datetime
@@ -122,9 +132,18 @@ class UserSummary(BaseModel):
     last_name: str
     email: str
     country: Optional[str]
+    # Per-game ELO ratings
     elo_rating: float
+    elo_rating_vq: float = 1000.0
+    elo_rating_tm: float = 1000.0
+    # Per-game stats
     games_played: int
     games_won: int
+    games_played_vq: int = 0
+    games_won_vq: int = 0
+    games_played_tm: int = 0
+    games_won_tm: int = 0
+    # Global karma
     karma_score: Optional[float] = None
 
     @computed_field
@@ -143,27 +162,36 @@ class GamePlayerIn(BaseModel):
 
 
 class GameCreate(BaseModel):
+    game_type: GameType = GameType.his
     players: List[GamePlayerIn]
     tournament_id: Optional[int] = None
     notes: Optional[str] = None
 
-    @field_validator("players")
-    @classmethod
-    def validate_players(cls, v):
-        if len(v) != 6:
-            raise ValueError("A Here I Stand game requires exactly 6 players")
-        factions = [p.faction for p in v]
-        if len(set(factions)) != 6:
-            raise ValueError("Each player must control a different faction")
-        user_ids = [p.user_id for p in v]
-        if len(set(user_ids)) != 6:
+    @model_validator(mode="after")
+    def validate_game(self) -> "GameCreate":
+        gt = self.game_type.value
+        expected_count = GAME_PLAYER_COUNT[gt]
+        valid_factions = set(GAME_FACTIONS[gt])
+
+        if len(self.players) != expected_count:
+            raise ValueError(f"A {gt.upper()} game requires exactly {expected_count} players")
+
+        factions = [p.faction.value for p in self.players]
+        if set(factions) != valid_factions:
+            raise ValueError(
+                f"Invalid faction selection for {gt.upper()} – must use exactly: {', '.join(valid_factions)}"
+            )
+
+        user_ids = [p.user_id for p in self.players]
+        if len(set(user_ids)) != expected_count:
             raise ValueError("Duplicate players are not allowed")
-        return v
+
+        return self
 
 
 class PlayerResultIn(BaseModel):
     user_id: int
-    final_position: int   # 1–6
+    final_position: int
     victory_points: Optional[int] = None
 
 
@@ -182,9 +210,11 @@ class GameResult(BaseModel):
 
     @model_validator(mode="after")
     def check_rules(self) -> "GameResult":
+        n = len(self.player_results)
         positions = sorted(r.final_position for r in self.player_results)
-        if positions != [1, 2, 3, 4, 5, 6]:
-            raise ValueError("Positions 1–6 must each be assigned to exactly one player")
+        if positions != list(range(1, n + 1)):
+            raise ValueError(f"Positions 1–{n} must each be assigned to exactly one player")
+
         if self.victory_type == VictoryType.domination and self.turn_ended < 4:
             raise ValueError("Domination victory requires turn 4 or later")
         if self.victory_type == VictoryType.time_limit and self.turn_ended != 9:
@@ -192,20 +222,19 @@ class GameResult(BaseModel):
 
         vp = {r.final_position: r.victory_points for r in self.player_results}
 
-        # Standard victory: winner must have ≥25 VP
-        if self.victory_type == VictoryType.standard and vp.get(1) is not None:
-            if vp[1] < 25:
-                raise ValueError("Standard victory: winner must have ≥25 VP")
+        # 6-player game VP rules (HIS / VQ)
+        if n == 6:
+            if self.victory_type == VictoryType.standard and vp.get(1) is not None:
+                if vp[1] < 25:
+                    raise ValueError("Standard victory: winner must have ≥25 VP")
+            if self.victory_type == VictoryType.domination:
+                if vp.get(1) is not None and vp.get(2) is not None:
+                    if vp[1] - vp[2] < 5:
+                        raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
 
-        # Domination victory: winner must lead 2nd place by ≥5 VP
-        if self.victory_type == VictoryType.domination:
-            if vp.get(1) is not None and vp.get(2) is not None:
-                if vp[1] - vp[2] < 5:
-                    raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
-
-        # Monotonic VP order: each position must have ≥ VP than the next
+        # Monotonic VP ordering (all game sizes)
         ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"]
-        for pos in range(1, 6):
+        for pos in range(1, n):
             if vp.get(pos) is not None and vp.get(pos + 1) is not None:
                 if vp[pos] < vp[pos + 1]:
                     raise ValueError(
@@ -217,7 +246,7 @@ class GameResult(BaseModel):
 
 class GamePlayerOut(BaseModel):
     user_id: int
-    name: str  # display name
+    name: str
     faction: Faction
     final_position: Optional[int]
     victory_points: Optional[int]
@@ -229,6 +258,7 @@ class GamePlayerOut(BaseModel):
 
 class GameOut(BaseModel):
     id: int
+    game_type: str = "his"
     created_by_id: int
     status: GameStatus
     winning_faction: Optional[Faction]
@@ -255,12 +285,14 @@ class GameOut(BaseModel):
 class TournamentCreate(BaseModel):
     name: str
     description: Optional[str] = None
+    game_type: TournamentType = TournamentType.his
 
 
 class TournamentOut(BaseModel):
     id: int
     name: str
     description: Optional[str]
+    game_type: str = "his"
     created_by_id: int
     status: TournamentStatus
     created_at: datetime
@@ -274,6 +306,7 @@ class TournamentOut(BaseModel):
 
 class PlayerGameEntry(BaseModel):
     game_id: int
+    game_type: str = "his"
     faction: Faction
     final_position: Optional[int]
     victory_points: Optional[int]

@@ -42,29 +42,41 @@ def _migrate_schema():
                     conn.commit()
                     logger.info("Added karma_score column to users.")
 
-    # Add turn_ended / victory_type to games if missing
+            # Per-game ELO columns
+            for col, default in [
+                ("elo_rating_vq",  "1000.0"),
+                ("elo_rating_tm",  "1000.0"),
+                ("games_played_vq", "0"),
+                ("games_won_vq",    "0"),
+                ("games_played_tm", "0"),
+                ("games_won_tm",    "0"),
+            ]:
+                if col not in col_map:
+                    dtype = "FLOAT" if "elo" in col else "INTEGER"
+                    with engine.connect() as conn:
+                        conn.execute(text(
+                            f"ALTER TABLE users ADD COLUMN {col} {dtype} NOT NULL DEFAULT {default}"
+                        ))
+                        conn.commit()
+                        logger.info(f"Added {col} column to users.")
+
+    # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
         game_cols = {c["name"] for c in inspector.get_columns("games")}
         with engine.connect() as conn:
             altered = False
-            if "turn_ended" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN turn_ended INTEGER"))
-                altered = True
-            if "victory_type" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN victory_type VARCHAR(20)"))
-                altered = True
-            if "reported_by_id" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN reported_by_id INTEGER"))
-                altered = True
-            if "reported_at" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN reported_at TIMESTAMPTZ"))
-                altered = True
-            if "edited_by_id" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN edited_by_id INTEGER"))
-                altered = True
-            if "edited_at" not in game_cols:
-                conn.execute(text("ALTER TABLE games ADD COLUMN edited_at TIMESTAMPTZ"))
-                altered = True
+            for col, ddl in [
+                ("turn_ended",     "INTEGER"),
+                ("victory_type",   "VARCHAR(20)"),
+                ("reported_by_id", "INTEGER"),
+                ("reported_at",    "TIMESTAMPTZ"),
+                ("edited_by_id",   "INTEGER"),
+                ("edited_at",      "TIMESTAMPTZ"),
+                ("game_type",      "VARCHAR(10) NOT NULL DEFAULT 'his'"),
+            ]:
+                if col not in game_cols:
+                    conn.execute(text(f"ALTER TABLE games ADD COLUMN {col} {ddl}"))
+                    altered = True
             if altered:
                 conn.commit()
                 logger.info("Added columns to games.")
@@ -78,13 +90,33 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added final_position column to game_players.")
 
-    # v3: migrate users to new base rating of 5000 (users with no games keep 5000;
-    # users with games need admin to click "Recalculate ratings" after deploy)
+    # Add game_type to tournaments if missing
+    if inspector.has_table("tournaments"):
+        t_cols = {c["name"] for c in inspector.get_columns("tournaments")}
+        if "game_type" not in t_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE tournaments ADD COLUMN game_type VARCHAR(10) NOT NULL DEFAULT 'his'"
+                ))
+                conn.commit()
+                logger.info("Added game_type column to tournaments.")
+
+    # Add new faction enum values (PostgreSQL only; safe to ignore on SQLite)
+    try:
+        with engine.connect() as conn:
+            for faction_val in ("spain", "hre", "muslims", "portugal"):
+                conn.execute(text(
+                    f"ALTER TYPE faction ADD VALUE IF NOT EXISTS '{faction_val}'"
+                ))
+            conn.commit()
+            logger.info("Faction enum values ensured.")
+    except Exception:
+        pass  # SQLite or values already present
+
+    # v3: migrate users to new base rating of 5000 for HIS
     if inspector.has_table("users"):
         with engine.connect() as conn:
-            conn.execute(text(
-                "UPDATE users SET elo_rating = 5000.0 WHERE elo_rating < 2000"
-            ))
+            conn.execute(text("UPDATE users SET elo_rating = 5000.0 WHERE elo_rating < 2000"))
             conn.commit()
 
     Base.metadata.create_all(bind=engine)
@@ -92,7 +124,7 @@ def _migrate_schema():
 
 def _bootstrap_admin():
     """Create the first admin user from env vars if no users exist yet."""
-    admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    admin_email    = os.getenv("ADMIN_EMAIL", "").strip().lower()
     admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
     if not admin_email or not admin_password:
         return
@@ -126,7 +158,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Here I Stand – Game Tracker",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 

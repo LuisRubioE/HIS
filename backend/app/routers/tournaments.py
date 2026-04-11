@@ -18,6 +18,7 @@ def create_tournament(
     t = models.Tournament(
         name=data.name,
         description=data.description,
+        game_type=data.game_type.value,
         created_by_id=admin.id,
     )
     db.add(t)
@@ -40,11 +41,7 @@ def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/{tournament_id}/start", response_model=schemas.TournamentOut)
-def start_tournament(
-    tournament_id: int,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
-):
+def start_tournament(tournament_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.require_admin)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
@@ -58,11 +55,7 @@ def start_tournament(
 
 
 @router.patch("/{tournament_id}/end", response_model=schemas.TournamentOut)
-def end_tournament(
-    tournament_id: int,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
-):
+def end_tournament(tournament_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.require_admin)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")

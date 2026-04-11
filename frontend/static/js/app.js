@@ -2,15 +2,51 @@
    Here I Stand – Main SPA controller
    ============================================================ */
 
-const FACTIONS = ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"];
-const FACTION_NAMES = {
-  ottoman: "Ottoman Empire",
-  hapsburg: "Hapsburg",
-  england: "England",
-  france: "France",
-  papacy: "Papacy",
-  protestant: "Protestants",
+// ---- Multi-game configuration ----
+const GAME_CONFIG = {
+  his: {
+    name: "Here I Stand", shortName: "HIS", playerCount: 6,
+    factions: ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"],
+    factionNames: {
+      ottoman: "Ottoman Empire", hapsburg: "Hapsburg", england: "England",
+      france: "France", papacy: "Papacy", protestant: "Protestants",
+    },
+    // colorKey → CSS class suffix (.faction-X / .dot-X)
+    factionColorKey: {
+      ottoman: "ottoman", hapsburg: "hapsburg", england: "england",
+      france: "france", papacy: "papacy", protestant: "protestant",
+    },
+    eloField: "elo_rating", playedField: "games_played", wonField: "games_won",
+  },
+  vq: {
+    name: "Virgin Queen", shortName: "VQ", playerCount: 6,
+    factions: ["ottoman", "spain", "england", "france", "hre", "protestant"],
+    factionNames: {
+      ottoman: "Ottomans", spain: "Spain", england: "England",
+      france: "France", hre: "HRE", protestant: "Protestants",
+    },
+    factionColorKey: {
+      ottoman: "ottoman", spain: "spain", england: "england",
+      france: "france", hre: "hre", protestant: "protestant-vq",
+    },
+    eloField: "elo_rating_vq", playedField: "games_played_vq", wonField: "games_won_vq",
+  },
+  tm: {
+    name: "Tanto Monta", shortName: "TM", playerCount: 4,
+    factions: ["muslims", "portugal", "spain", "france"],
+    factionNames: {
+      muslims: "Muslims", portugal: "Portugal", spain: "Spain", france: "France",
+    },
+    factionColorKey: {
+      muslims: "muslims", portugal: "portugal", spain: "spain", france: "france",
+    },
+    eloField: "elo_rating_tm", playedField: "games_played_tm", wonField: "games_won_tm",
+  },
 };
+
+// Legacy aliases for code that references FACTIONS / FACTION_NAMES directly
+const FACTIONS = GAME_CONFIG.his.factions;
+const FACTION_NAMES = GAME_CONFIG.his.factionNames;
 
 const VICTORY_TYPES = [
   ["standard",   "🥇 Standard (≥25 VP)"],
@@ -114,6 +150,8 @@ let allGames = [];
 let gamesStatusFilter = "";
 let gamesFactionFilter = "";
 let gamesSortOrder = "newest";
+let currentGame = "his";   // active game type: his | vq | tm
+let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
 const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
@@ -186,9 +224,14 @@ function countryName(code) {
   return c ? c[1] : code;
 }
 
-function factionBadge(faction) {
-  const name = FACTION_NAMES[faction] || faction;
-  return `<span class="faction-${faction}"><span class="faction-dot dot-${faction}"></span>${escHtml(name)}</span>`;
+function factionBadge(faction, gameType) {
+  // Resolve config: try provided gameType, then search all configs for fallback
+  const cfg = GAME_CONFIG[gameType];
+  const name = cfg?.factionNames[faction]
+    || Object.values(GAME_CONFIG).find(c => c.factionNames[faction])?.factionNames[faction]
+    || faction;
+  const colorKey = cfg?.factionColorKey[faction] || faction;
+  return `<span class="faction-${colorKey}"><span class="faction-dot dot-${colorKey}"></span>${escHtml(name)}</span>`;
 }
 
 function roleBadge(role) {
@@ -234,6 +277,22 @@ function formatDate(isoString) {
   return year !== now.getFullYear()
     ? `${month} ${day}, ${year}`
     : `${month} ${day}`;
+}
+
+// ---- Game type tab bar ----
+function gameTabs(onClickFn) {
+  return Object.entries(GAME_CONFIG).map(([key, cfg]) =>
+    `<button class="game-tab${currentGame === key ? " active" : ""}" onclick="${onClickFn}('${key}')">${cfg.shortName}</button>`
+  ).join("");
+}
+
+function setCurrentGame(game) {
+  currentGame = game;
+  gamesFactionFilter = "";   // reset faction filter when switching game
+  // Reload the currently-active page
+  const activePage = document.querySelector(".page.active");
+  if (activePage?.id === "page-ranking")  loadRanking();
+  if (activePage?.id === "page-games")    loadGames();
 }
 
 function avatarInitials(user) {
@@ -428,19 +487,27 @@ async function loadDashboard() {
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating)}</div>
-          <div class="stat-label">Rating</div>
+          <div class="stat-label">HIS Rating</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_vq || 1000)}</div>
+          <div class="stat-label">VQ Rating</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_tm || 1000)}</div>
+          <div class="stat-label">TM Rating</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${myRank > 0 ? "#" + myRank : "—"}</div>
-          <div class="stat-label">Ranking</div>
+          <div class="stat-label">HIS Ranking</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${currentUser.games_played}</div>
+          <div class="stat-value">${(currentUser.games_played||0) + (currentUser.games_played_vq||0) + (currentUser.games_played_tm||0)}</div>
           <div class="stat-label">Games played</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${currentUser.games_won}</div>
-          <div class="stat-label">Wins</div>
+          <div class="stat-value">${(currentUser.games_won||0) + (currentUser.games_won_vq||0) + (currentUser.games_won_tm||0)}</div>
+          <div class="stat-label">Total wins</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${me?.karma_score != null ? me.karma_score + "%" : "—"}</div>
@@ -460,7 +527,7 @@ async function loadDashboard() {
               <tr class="clickable" onclick="showGameDetail(${g.id})">
                 <td>${formatDate(g.created_at)}</td>
                 <td>${statusBadge(g.status)}</td>
-                <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
+                <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
                 <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               </tr>`).join("")}
           </tbody>
@@ -490,12 +557,11 @@ async function loadRanking() {
   const cont = el("ranking-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    fullRanking = await API.users.ranking();
+    fullRanking = await API.users.ranking(currentGame);
     if (fullRanking.length === 0) {
-      cont.innerHTML = `<div class="loader">No players yet.</div>`; return;
+      cont.innerHTML = `<div class="game-tabs">${gameTabs("setCurrentGame")}</div><div class="loader">No players yet.</div>`; return;
     }
 
-    // Country filter: only countries that actually have players
     const usedCountries = [...new Set(
       fullRanking.filter(u => u.country).map(u => u.country.toUpperCase())
     )].sort((a, b) => countryName(a).localeCompare(countryName(b)));
@@ -505,6 +571,7 @@ async function loadRanking() {
     ).join("");
 
     cont.innerHTML = `
+      <div class="game-tabs">${gameTabs("setCurrentGame")}</div>
       <div class="ranking-filters">
         <input id="rank-search" type="text" placeholder="Search by name…" oninput="filterRanking()">
         <select id="rank-country" onchange="filterRanking()">
@@ -553,9 +620,13 @@ function renderRankingRows(players) {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
     return;
   }
+  const cfg = GAME_CONFIG[currentGame];
   tbody.innerHTML = players.map(u => {
     const rank    = fullRanking.indexOf(u) + 1;
-    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const played  = u[cfg.playedField] || 0;
+    const won     = u[cfg.wonField] || 0;
+    const elo     = u[cfg.eloField] || 0;
+    const winRate = played > 0 ? Math.round(won / played * 100) : 0;
     const isMe    = currentUser && u.id === currentUser.id;
     return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
       <td class="col-rank"><span class="rank-num">${rank}</span></td>
@@ -563,9 +634,9 @@ function renderRankingRows(players) {
         ${flagLgImg(u.country)}
         <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
       </td>
-      <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
-      <td>${u.games_played}</td>
-      <td>${u.games_won}</td>
+      <td><span class="elo-badge">${Math.round(elo)}</span></td>
+      <td>${played}</td>
+      <td>${won}</td>
       <td>${winRate}%</td>
       <td>${karmaDisplay(u.karma_score)}</td>
     </tr>`;
@@ -577,26 +648,30 @@ async function showPlayerProfile(userId) {
   el("profile-modal-overlay").style.display = "flex";
   el("profile-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const p = await API.users.profile(userId);
+    const p = await API.users.profile(userId, currentGame);
     const u = p.user;
-    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const cfg     = GAME_CONFIG[currentGame];
+    const played  = u[cfg.playedField] || 0;
+    const won     = u[cfg.wonField] || 0;
+    const elo     = u[cfg.eloField] || 0;
+    const winRate = played > 0 ? Math.round(won / played * 100) : 0;
 
-    const factionWinsHtml = FACTIONS.map(f => `
+    const factionWinsHtml = cfg.factions.map(f => `
       <div class="faction-win-card">
-        <div>${factionBadge(f)}</div>
+        <div>${factionBadge(f, currentGame)}</div>
         <div class="wins">${p.wins_by_faction[f] || 0}</div>
         <div style="color:var(--text-muted);font-size:0.75rem">wins</div>
       </div>`).join("");
 
     const gamesHtml = p.recent_games.length === 0
-      ? `<div class="loader">No completed games yet.</div>`
+      ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
           <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => `
               <tr>
                 <td>${formatDate(g.played_at)}</td>
-                <td>${factionBadge(g.faction)}</td>
+                <td>${factionBadge(g.faction, g.game_type)}</td>
                 <td style="text-align:center">${g.final_position != null ? `<strong>#${g.final_position}</strong>` : "—"}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
@@ -619,17 +694,18 @@ async function showPlayerProfile(userId) {
           </div>
         </div>
       </div>
+      <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
-        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(u.elo_rating)}</div><div class="stat-label">Rating</div></div>
-        <div class="stat-card"><div class="stat-value">${u.games_played}</div><div class="stat-label">Games</div></div>
-        <div class="stat-card"><div class="stat-value">${u.games_won}</div><div class="stat-label">Wins</div></div>
+        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
+        <div class="stat-card"><div class="stat-value">${played}</div><div class="stat-label">Games</div></div>
+        <div class="stat-card"><div class="stat-value">${won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
         ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
         ${u.karma_score != null ? `<div class="stat-card"><div class="stat-value">${karmaDisplay(u.karma_score)}</div><div class="stat-label">Karma</div></div>` : ""}
       </div>
-      <h3 style="margin-bottom:0.6rem">Wins by faction</h3>
+      <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
-      <h3 style="margin:1rem 0 0.6rem">Recent games</h3>
+      <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
       ${gamesHtml}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -637,12 +713,24 @@ async function showPlayerProfile(userId) {
 }
 function closeProfileModal() { el("profile-modal-overlay").style.display = "none"; }
 
+// Switching game tabs inside the profile modal re-fetches profile for that game type
+function switchProfileGame(userId, game) {
+  currentGame = game;
+  showPlayerProfile(userId);
+}
+
+function profileGameTabs(userId) {
+  return Object.entries(GAME_CONFIG).map(([key, cfg]) =>
+    `<button class="game-tab${currentGame === key ? " active" : ""}" onclick="switchProfileGame(${userId},'${key}')">${cfg.shortName}</button>`
+  ).join("");
+}
+
 // ---- Games list ----
 async function loadGames() {
   const cont = el("games-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    allGames = await API.games.list(0, 100);
+    allGames = await API.games.list(0, 100, currentGame);
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -651,6 +739,7 @@ async function loadGames() {
 
 function renderGamesPage() {
   const cont = el("games-content");
+  const cfg  = GAME_CONFIG[currentGame];
   let filtered = allGames.filter(g => {
     if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
     if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
@@ -671,7 +760,7 @@ function renderGamesPage() {
               <td>#${g.id}</td>
               <td>${formatDate(g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
+              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
               <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               <td>
@@ -684,6 +773,7 @@ function renderGamesPage() {
         </tbody>
       </table></div>`;
   cont.innerHTML = `
+    <div class="game-tabs" style="margin-bottom:0.8rem">${gameTabs("switchGamesGame")}</div>
     <div class="games-filters">
       <select onchange="gamesStatusFilter=this.value; renderGamesPage()">
         <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
@@ -693,7 +783,7 @@ function renderGamesPage() {
       </select>
       <select onchange="gamesFactionFilter=this.value; renderGamesPage()">
         <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
-        ${FACTIONS.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${FACTION_NAMES[f]}</option>`).join("")}
+        ${cfg.factions.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${cfg.factionNames[f]}</option>`).join("")}
       </select>
       <select onchange="gamesSortOrder=this.value; renderGamesPage()">
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
@@ -703,31 +793,51 @@ function renderGamesPage() {
     ${tableHtml}`;
 }
 
+function switchGamesGame(game) {
+  currentGame = game;
+  gamesFactionFilter = "";
+  loadGames();
+}
+
 // ---- New game ----
 async function loadNewGame() {
   const cont = el("new-game-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading players...</div>`;
   try {
     [allUsers, allTournaments] = await Promise.all([API.users.list(), API.tournaments.list()]);
+    newGameType = currentGame;  // default to current game context
     renderNewGameForm();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
 
-function renderNewGameForm() {
-  const userOptions = allUsers
-    .map(u => `<option value="${u.id}">${escHtml(u.display_name)} (Rating: ${Math.round(u.elo_rating)})</option>`)
-    .join("");
+function onNewGameTypeChange() {
+  newGameType = el("new-game-type-select").value;
+  renderNewGameForm();
+}
 
-  const activeTournaments = allTournaments.filter(t => t.status === "in_progress");
+function renderNewGameForm() {
+  const cfg = GAME_CONFIG[newGameType];
+
+  // Build user options showing the relevant ELO
+  const userOptions = allUsers
+    .map(u => {
+      const elo = Math.round(u[cfg.eloField] || (newGameType === "his" ? 5000 : 1000));
+      return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
+    }).join("");
+
+  // Filter tournaments compatible with this game type
+  const activeTournaments = allTournaments.filter(
+    t => t.status === "in_progress" && (t.game_type === newGameType || t.game_type === "multigame")
+  );
   const tournamentOptions = activeTournaments.length === 0
     ? ""
     : activeTournaments.map(t => `<option value="${t.id}">${escHtml(t.name)}</option>`).join("");
 
-  const playerSlots = FACTIONS.map((faction, i) => `
+  const playerSlots = cfg.factions.map((faction, i) => `
     <div class="player-slot">
-      <div class="player-slot-title">${factionBadge(faction)}</div>
+      <div class="player-slot-title">${factionBadge(faction, newGameType)}</div>
       <select id="slot-user-${i}" required>
         <option value="">— Select player —</option>
         ${userOptions}
@@ -736,12 +846,22 @@ function renderNewGameForm() {
 
   el("new-game-content").innerHTML = `
     <div id="new-game-alert"></div>
-    <div class="form-group">
-      <label>Game type</label>
-      <select id="game-tournament">
-        <option value="">Friendly game</option>
-        ${tournamentOptions}
-      </select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem">
+      <div class="form-group" style="margin-bottom:0">
+        <label>Game</label>
+        <select id="new-game-type-select" onchange="onNewGameTypeChange()">
+          ${Object.entries(GAME_CONFIG).map(([key, c]) =>
+            `<option value="${key}" ${newGameType === key ? "selected" : ""}>${c.name} (${c.shortName})</option>`
+          ).join("")}
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label>Tournament (optional)</label>
+        <select id="game-tournament">
+          <option value="">Friendly game</option>
+          ${tournamentOptions}
+        </select>
+      </div>
     </div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
     <div class="players-grid">${playerSlots}</div>
@@ -754,19 +874,21 @@ function renderNewGameForm() {
 
 async function submitNewGame() {
   clearAlert("new-game-alert");
-  const players = FACTIONS.map((faction, i) => ({
+  const cfg = GAME_CONFIG[newGameType];
+  const players = cfg.factions.map((faction, i) => ({
     user_id: parseInt(el(`slot-user-${i}`).value),
     faction,
   }));
   if (players.some(p => isNaN(p.user_id))) {
     showAlert("new-game-alert", "You must assign a player to every faction."); return;
   }
-  if (new Set(players.map(p => p.user_id)).size !== 6) {
+  if (new Set(players.map(p => p.user_id)).size !== cfg.playerCount) {
     showAlert("new-game-alert", "Each player can only control one faction — no duplicates."); return;
   }
   const tournamentId = el("game-tournament").value ? parseInt(el("game-tournament").value) : null;
   try {
     const game = await API.games.create({
+      game_type: newGameType,
       players,
       tournament_id: tournamentId,
       notes: el("game-notes").value || null,
@@ -805,15 +927,19 @@ async function openEditResult(gameId) {
 
 function renderReportModal() {
   const g = reportingGame;
+  const gt  = g.game_type || "his";
+  const cfg = GAME_CONFIG[gt] || GAME_CONFIG.his;
+  const n   = cfg.playerCount;
+
   el("report-modal-title").textContent = isEditMode
-    ? `Edit result – Game #${g.id}`
-    : `Report result – Game #${g.id}`;
+    ? `Edit result – Game #${g.id} (${cfg.shortName})`
+    : `Report result – Game #${g.id} (${cfg.shortName})`;
 
   const playerOpts = g.players.map(p =>
-    `<option value="${p.user_id}">${FACTION_NAMES[p.faction]} – ${escHtml(p.name)}</option>`
+    `<option value="${p.user_id}">${(cfg.factionNames[p.faction] || p.faction)} – ${escHtml(p.name)}</option>`
   ).join("");
 
-  const posRows = [1,2,3,4,5,6].map(pos => `
+  const posRows = Array.from({length: n}, (_, idx) => idx + 1).map(pos => `
     <tr>
       <td style="text-align:center"><strong>${pos}<sup>${ordinal(pos)}</sup></strong></td>
       <td>
@@ -889,6 +1015,9 @@ async function submitReport() {
   clearAlert("report-alert");
   const turn = parseInt(el("report-turn").value);
   const victoryType = el("report-victory-type").value;
+  const gt  = reportingGame?.game_type || "his";
+  const cfg = GAME_CONFIG[gt] || GAME_CONFIG.his;
+  const n   = cfg.playerCount;
 
   // Client-side validation
   if (victoryType === "domination" && turn < 4) {
@@ -901,7 +1030,7 @@ async function submitReport() {
   const player_results = [];
   const usedIds = new Set();
   const vps = {};
-  for (let pos = 1; pos <= 6; pos++) {
+  for (let pos = 1; pos <= n; pos++) {
     const val = el(`pos-player-${pos}`).value;
     if (!val) { showAlert("report-alert", `Position ${pos} has no player assigned.`); return; }
     const userId = parseInt(val);
@@ -913,15 +1042,17 @@ async function submitReport() {
     player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
   }
 
-  // VP validations
-  if (victoryType === "standard" && vps[1] !== null && vps[1] < 25) {
-    showAlert("report-alert", "Standard victory: winner must have ≥25 VP."); return;
-  }
-  if (victoryType === "domination" && vps[1] !== null && vps[2] !== null && (vps[1] - vps[2]) < 5) {
-    showAlert("report-alert", "Domination victory: winner must lead 2nd place by ≥5 VP."); return;
+  // VP validations (6-player only)
+  if (n === 6) {
+    if (victoryType === "standard" && vps[1] !== null && vps[1] < 25) {
+      showAlert("report-alert", "Standard victory: winner must have ≥25 VP."); return;
+    }
+    if (victoryType === "domination" && vps[1] !== null && vps[2] !== null && (vps[1] - vps[2]) < 5) {
+      showAlert("report-alert", "Domination victory: winner must lead 2nd place by ≥5 VP."); return;
+    }
   }
   const ORD = ["1st","2nd","3rd","4th","5th","6th"];
-  for (let pos = 1; pos <= 5; pos++) {
+  for (let pos = 1; pos < n; pos++) {
     if (vps[pos] !== null && vps[pos + 1] !== null && vps[pos] < vps[pos + 1]) {
       showAlert("report-alert", `${ORD[pos-1]} place cannot have fewer VP than ${ORD[pos]} place.`); return;
     }
@@ -955,8 +1086,9 @@ async function showGameDetail(gameId) {
     const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
     const canEditResult = currentUser?.role === "admin" && g.status === "completed";
     el("detail-modal-body").innerHTML = `
-      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}${victoryInfo}${turnInfo}
-         ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}</p>
+      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction, g.game_type) : ""}${victoryInfo}${turnInfo}
+         ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}
+         &nbsp;|&nbsp; <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span></p>
       <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
@@ -966,7 +1098,7 @@ async function showGameDetail(gameId) {
             <tr>
               <td style="text-align:center">${p.final_position != null ? `<strong>#${p.final_position}</strong>` : "—"}</td>
               <td>${escHtml(p.name)}</td>
-              <td>${factionBadge(p.faction)}</td>
+              <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
               <td>${p.elo_before != null ? Math.round(p.elo_before) : "—"}</td>
               <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
@@ -997,6 +1129,15 @@ async function loadTournaments() {
         <div id="tournament-create-alert"></div>
         <div class="form-group"><label>Name</label><input id="t-name" placeholder="Tournament name"></div>
         <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
+        <div class="form-group">
+          <label>Game type</label>
+          <select id="t-game-type">
+            <option value="his">Here I Stand (HIS)</option>
+            <option value="vq">Virgin Queen (VQ)</option>
+            <option value="tm">Tanto Monta (TM)</option>
+            <option value="multigame">Multi-game</option>
+          </select>
+        </div>
         <button class="btn btn-primary" onclick="createTournament()">Create</button>
       </div>` : "";
     if (list.length === 0) {
@@ -1004,11 +1145,12 @@ async function loadTournaments() {
     }
     cont.innerHTML = adminSection + `
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Game</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
         <tbody>
           ${list.map(t => `
             <tr>
               <td><strong>${escHtml(t.name)}</strong></td>
+              <td><span class="game-type-badge">${(t.game_type || "his").toUpperCase()}</span></td>
               <td>${statusBadge(t.status)}</td>
               <td>${t.description ? escHtml(t.description) : "—"}</td>
               <td>${formatDate(t.created_at)}</td>
@@ -1031,7 +1173,11 @@ async function createTournament() {
   const name = el("t-name").value.trim();
   if (!name) { showAlert("tournament-create-alert", "Name is required."); return; }
   try {
-    await API.tournaments.create({ name, description: el("t-desc").value || null });
+    await API.tournaments.create({
+      name,
+      description: el("t-desc").value || null,
+      game_type: el("t-game-type")?.value || "his",
+    });
     showAlert("tournament-create-alert", "Tournament created.", "success");
     setTimeout(() => loadTournaments(), 1000);
   } catch (err) { showAlert("tournament-create-alert", err.message); }
