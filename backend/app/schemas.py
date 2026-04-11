@@ -104,6 +104,7 @@ class UserPublic(BaseModel):
     elo_rating: float
     games_played: int
     games_won: int
+    karma_score: Optional[float] = None
     is_active: bool
     created_at: datetime
 
