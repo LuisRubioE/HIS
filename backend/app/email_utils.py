@@ -15,10 +15,10 @@ Required env vars:
 """
 import os
 import json
+import http.client
+import ssl
 import smtplib
 import logging
-import urllib.request
-import urllib.error
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -59,27 +59,30 @@ def _send_via_resend(api_key: str, from_addr: str, to_email: str,
         "text": text,
         "html": html,
     }).encode()
-    req = urllib.request.Request(
-        "https://api.resend.com/emails",
-        data=payload,
-        headers={
+    ctx = ssl.create_default_context()
+    conn = http.client.HTTPSConnection("api.resend.com", timeout=15, context=ctx)
+    try:
+        conn.request("POST", "/emails", body=payload, headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            body = json.loads(resp.read())
-            logger.info("Resend API: email sent to %s, id=%s", to_email, body.get("id"))
+            "User-Agent": "resend-python/2.0.0",
+            "Accept": "application/json",
+        })
+        resp = conn.getresponse()
+        body = resp.read()
+        if resp.status in (200, 201):
+            data = json.loads(body)
+            logger.info("Resend API: email sent to %s, id=%s", to_email, data.get("id"))
             return True
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")
-        logger.error("Resend API HTTP %s sending to %s: %s", e.code, to_email, body)
-        return False
+        else:
+            logger.error("Resend API HTTP %s sending to %s: %s",
+                         resp.status, to_email, body.decode(errors="replace"))
+            return False
     except Exception as e:
         logger.error("Resend API error sending to %s — %s: %s", to_email, type(e).__name__, e)
         return False
+    finally:
+        conn.close()
 
 
 def _send_via_smtp(host: str, port: int, user: str, password: str,
