@@ -26,6 +26,8 @@ const COUNTRIES = [
   ["UY","Uruguay"],["VE","Venezuela"],
 ];
 
+const countryOpts = COUNTRIES.map(([code, name]) => `<option value="${code}">${name}</option>`).join("");
+
 // ---- App state ----
 let currentUser = null;
 let allUsers = [];
@@ -34,6 +36,10 @@ let fullRanking = [];
 let pendingKarmaForms = [];
 let karmaVotes = {};
 let currentKarmaGameId = null;
+let allGames = [];
+let gamesStatusFilter = "";
+let gamesFactionFilter = "";
+let gamesSortOrder = "newest";
 
 // Pages that require login
 const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
@@ -58,6 +64,11 @@ function flag(code) {
   return code.toUpperCase().split("").map(c =>
     String.fromCodePoint(0x1F1E0 + c.charCodeAt(0) - 65)
   ).join("");
+}
+
+function flagLgImg(code) {
+  if (!code) return `<span class="flag-lg-placeholder"></span>`;
+  return `<span class="flag-lg">${flag(code)}</span>`;
 }
 
 function countryName(code) {
@@ -103,13 +114,17 @@ function karmaDisplay(score) {
   return `<span class="karma-score">${score}%</span>`;
 }
 
-function timeAgo(isoString) {
+function formatDate(isoString) {
   if (!isoString) return "—";
-  const diff = (Date.now() - new Date(isoString + (isoString.endsWith("Z") ? "" : "Z")).getTime()) / 1000;
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff/60)} min ago`;
-  if (diff < 86400) return `${Math.floor(diff/3600)} h ago`;
-  return `${Math.floor(diff/86400)} days ago`;
+  const d = new Date(isoString + (isoString.endsWith("Z") ? "" : "Z"));
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const now = new Date();
+  const day = d.getDate();
+  const month = months[d.getMonth()];
+  const year = d.getFullYear();
+  return year !== now.getFullYear()
+    ? `${month} ${day}, ${year}`
+    : `${month} ${day}`;
 }
 
 function avatarInitials(user) {
@@ -149,7 +164,13 @@ function showPage(pageId) {
   );
 }
 
+function toggleMobileNav() {
+  el("nav-links").classList.toggle("open");
+}
+
 function navigate(pageId) {
+  // Close mobile nav on navigation
+  el("nav-links")?.classList.remove("open");
   if (PROTECTED_PAGES.includes(pageId) && !currentUser) {
     openLoginModal();
     return;
@@ -326,7 +347,7 @@ async function loadDashboard() {
         <tbody>
           ${games.map(g => `
             <tr class="clickable" onclick="showGameDetail(${g.id})">
-              <td>${timeAgo(g.created_at)}</td>
+              <td>${formatDate(g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
               <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
               <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
@@ -357,6 +378,7 @@ async function loadRanking() {
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const ranking = await API.users.ranking();
+    fullRanking = ranking;
     if (ranking.length === 0) {
       cont.innerHTML = `<div class="loader">No players yet.</div>`; return;
     }
@@ -451,7 +473,7 @@ async function showPlayerProfile(userId) {
           <tbody>
             ${p.recent_games.map(g => `
               <tr>
-                <td>${timeAgo(g.played_at)}</td>
+                <td>${formatDate(g.played_at)}</td>
                 <td>${factionBadge(g.faction)}</td>
                 <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
@@ -493,16 +515,34 @@ async function loadGames() {
   const cont = el("games-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const games = await API.games.list(0, 50);
-    if (games.length === 0) { cont.innerHTML = `<div class="loader">No games recorded yet.</div>`; return; }
-    cont.innerHTML = `
-      <div class="table-wrap"><table>
+    allGames = await API.games.list(0, 100);
+    renderGamesPage();
+  } catch (err) {
+    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function renderGamesPage() {
+  const cont = el("games-content");
+  let filtered = allGames.filter(g => {
+    if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
+    if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
+    return true;
+  });
+  if (gamesSortOrder === "oldest") {
+    filtered = [...filtered].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  } else {
+    filtered = [...filtered].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+  const tableHtml = filtered.length === 0
+    ? `<div class="loader">No games match the selected filters.</div>`
+    : `<div class="table-wrap"><table>
         <thead><tr><th>ID</th><th>Date</th><th>Status</th><th>Winner</th><th>Tournament</th><th>Players</th><th></th></tr></thead>
         <tbody>
-          ${games.map(g => `
+          ${filtered.map(g => `
             <tr>
               <td>#${g.id}</td>
-              <td>${timeAgo(g.created_at)}</td>
+              <td>${formatDate(g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
               <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
@@ -515,9 +555,24 @@ async function loadGames() {
             </tr>`).join("")}
         </tbody>
       </table></div>`;
-  } catch (err) {
-    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
-  }
+  cont.innerHTML = `
+    <div class="games-filters">
+      <select onchange="gamesStatusFilter=this.value; renderGamesPage()">
+        <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
+        <option value="in_progress" ${gamesStatusFilter==="in_progress" ? "selected" : ""}>In progress</option>
+        <option value="completed" ${gamesStatusFilter==="completed" ? "selected" : ""}>Completed</option>
+        <option value="cancelled" ${gamesStatusFilter==="cancelled" ? "selected" : ""}>Cancelled</option>
+      </select>
+      <select onchange="gamesFactionFilter=this.value; renderGamesPage()">
+        <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
+        ${FACTIONS.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${FACTION_NAMES[f]}</option>`).join("")}
+      </select>
+      <select onchange="gamesSortOrder=this.value; renderGamesPage()">
+        <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
+        <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
+      </select>
+    </div>
+    ${tableHtml}`;
 }
 
 // ---- New game ----
@@ -611,23 +666,40 @@ async function openReportResult(gameId) {
 function renderReportModal() {
   const g = reportingGame;
   el("report-modal-title").textContent = `Report result – Game #${g.id}`;
-  const factionOpts = g.players
-    .map(p => `<option value="${p.faction}">${FACTION_NAMES[p.faction]} (${escHtml(p.name)})</option>`)
-    .join("");
-  const vpRows = g.players.map(p => `
+  const posOpts = (sel) => `<option value="">—</option>` + [1,2,3,4,5,6].map(n =>
+    `<option value="${n}" ${sel==n ? "selected" : ""}>${n}${["st","nd","rd","th","th","th"][n-1]}</option>`
+  ).join("");
+  const rows = g.players.map(p => `
     <tr>
-      <td>${factionBadge(p.faction)} ${escHtml(p.name)}</td>
-      <td><input type="number" id="vp-${p.user_id}" min="0" max="99" placeholder="VP" style="width:80px"></td>
+      <td>${factionBadge(p.faction)}<br><small style="color:var(--text-muted)">${escHtml(p.name)}</small></td>
+      <td><select id="pos-${p.user_id}" style="width:90px">${posOpts(null)}</select></td>
+      <td><input type="number" id="vp-${p.user_id}" min="0" max="99" placeholder="VP" style="width:70px"></td>
     </tr>`).join("");
   el("report-modal-body").innerHTML = `
     <div id="report-alert"></div>
-    <div class="form-group">
-      <label>Winning faction</label>
-      <select id="report-winner">${factionOpts}</select>
+    <div class="table-wrap" style="margin-bottom:1rem">
+      <table>
+        <thead><tr><th>Player</th><th>Position</th><th>VP</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
     </div>
-    <div class="form-group">
-      <label>Victory Points (optional)</label>
-      <table><tbody>${vpRows}</tbody></table>
+    <div class="report-meta-grid">
+      <div class="form-group">
+        <label>Turn ended</label>
+        <select id="report-turn">
+          ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}"${n===9?" selected":""}>${n}</option>`).join("")}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Victory type</label>
+        <select id="report-victory">
+          <option value="standard">Standard (≥25 VP)</option>
+          <option value="military">Military</option>
+          <option value="religious">Religious</option>
+          <option value="domination">Domination</option>
+          <option value="time_limit">Time Limit (turn 9)</option>
+        </select>
+      </div>
     </div>
     <div class="form-group">
       <label>Notes (optional)</label>
@@ -637,14 +709,27 @@ function renderReportModal() {
 
 async function submitReport() {
   clearAlert("report-alert");
-  const player_vp = reportingGame.players.map(p => ({
-    user_id: p.user_id,
-    victory_points: parseInt(el(`vp-${p.user_id}`).value) || null,
-  }));
+  const player_results = reportingGame.players.map(p => {
+    const pos = parseInt(el(`pos-${p.user_id}`).value);
+    const vpVal = el(`vp-${p.user_id}`).value.trim();
+    return {
+      user_id: p.user_id,
+      final_position: isNaN(pos) ? 0 : pos,
+      victory_points: vpVal !== "" ? parseInt(vpVal) : null,
+    };
+  });
+  const positions = player_results.map(r => r.final_position);
+  if (positions.some(p => p < 1 || p > 6)) {
+    showAlert("report-alert", "Assign a position (1–6) to every player."); return;
+  }
+  if (new Set(positions).size !== 6) {
+    showAlert("report-alert", "Each position (1–6) must be assigned to exactly one player."); return;
+  }
   try {
     await API.games.reportResult(reportingGameId, {
-      winning_faction: el("report-winner").value,
-      player_vp,
+      player_results,
+      turn_ended: parseInt(el("report-turn").value),
+      victory_type: el("report-victory").value,
       notes: el("report-notes").value || null,
     });
     closeReportModal();
@@ -667,7 +752,7 @@ async function showGameDetail(gameId) {
     el("detail-modal-body").innerHTML = `
       <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}
          ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}</p>
-      <p style="margin:0.5rem 0;color:var(--text-muted)">${timeAgo(g.created_at)}</p>
+      <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
         <thead><tr><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
@@ -715,7 +800,7 @@ async function loadTournaments() {
               <td><strong>${escHtml(t.name)}</strong></td>
               <td>${statusBadge(t.status)}</td>
               <td>${t.description ? escHtml(t.description) : "—"}</td>
-              <td>${timeAgo(t.created_at)}</td>
+              <td>${formatDate(t.created_at)}</td>
               <td>
                 ${isAdmin && t.status === "upcoming"
                   ? `<button class="btn btn-primary" onclick="startTournament(${t.id})">Start</button>` : ""}
