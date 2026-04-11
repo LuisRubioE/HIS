@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
-from ..email_utils import send_password_reset_email
+from ..email_utils import send_password_reset_email, smtp_config_summary
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -87,6 +87,12 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Password reset successfully. You can now sign in."}
+
+
+@router.get("/smtp-check", include_in_schema=False)
+def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
+    """Admin-only: returns current SMTP config (no password) for diagnostics."""
+    return smtp_config_summary()
 
 
 @router.put("/me/password")

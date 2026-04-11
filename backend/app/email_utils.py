@@ -71,7 +71,26 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
                 server.starttls()
                 server.login(user, password)
                 server.sendmail(from_addr, to_email, msg.as_string())
+        logger.info("Password reset email sent to %s (ssl=%s, host=%s, port=%s)", to_email, use_ssl, host, port)
         return True
     except Exception as e:
-        logger.error("Failed to send password reset email to %s: %s", to_email, e)
+        logger.error(
+            "SMTP error sending to %s — ssl=%s host=%s port=%s user=%s — %s: %s",
+            to_email, use_ssl, host, port, user, type(e).__name__, e,
+        )
         return False
+
+
+def smtp_config_summary() -> dict:
+    """Return current SMTP config (without password) for diagnostic purposes."""
+    host    = os.getenv("SMTP_HOST", "")
+    port    = int(os.getenv("SMTP_PORT", "587"))
+    user    = os.getenv("SMTP_USER", "")
+    use_ssl = port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true"
+    return {
+        "host": host or "(not set)",
+        "port": port,
+        "user": user or "(not set)",
+        "use_ssl": use_ssl,
+        "configured": bool(host and user),
+    }

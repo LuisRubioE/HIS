@@ -399,6 +399,9 @@ function handleLogout() {
 async function loadDashboard() {
   el("dash-stats").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   el("dash-recent").innerHTML = "";
+  // Remove any previous change-password card to avoid duplicates on re-navigate
+  const existingPwCard = document.getElementById("pw-card");
+  if (existingPwCard) existingPwCard.remove();
   try {
     const [games, ranking] = await Promise.all([API.games.list(0, 5), API.users.ranking()]);
     const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
@@ -430,25 +433,26 @@ async function loadDashboard() {
 
     if (games.length === 0) {
       el("dash-recent").innerHTML = `<div class="loader">No games recorded yet.</div>`;
-      return;
+    } else {
+      el("dash-recent").innerHTML = `
+        <h3 style="margin-bottom:0.8rem">Recent games</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Status</th><th>Winner</th><th>Players</th></tr></thead>
+          <tbody>
+            ${games.map(g => `
+              <tr class="clickable" onclick="showGameDetail(${g.id})">
+                <td>${timeAgo(g.created_at)}</td>
+                <td>${statusBadge(g.status)}</td>
+                <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
+                <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table></div>`;
     }
-    el("dash-recent").innerHTML = `
-      <h3 style="margin-bottom:0.8rem">Recent games</h3>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Date</th><th>Status</th><th>Winner</th><th>Players</th></tr></thead>
-        <tbody>
-          ${games.map(g => `
-            <tr class="clickable" onclick="showGameDetail(${g.id})">
-              <td>${timeAgo(g.created_at)}</td>
-              <td>${statusBadge(g.status)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
-              <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table></div>`;
 
-    // Change password form
+    // Change password form — always shown, appended once after dash-recent
     const pwCard = document.createElement("div");
+    pwCard.id = "pw-card";
     pwCard.className = "card";
     pwCard.style.marginTop = "1rem";
     pwCard.innerHTML = `
@@ -528,7 +532,7 @@ function renderRankingRows(players) {
   const tbody = el("ranking-tbody");
   if (!tbody) return;
   if (players.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
     return;
   }
   tbody.innerHTML = players.map(u => {
@@ -1236,6 +1240,8 @@ async function submitKarmaForm() {
       closeKarmaModal();
     }
     el("karma-count").textContent = pendingKarmaForms.length;
+    // Refresh ranking so updated karma scores show immediately
+    loadRanking();
   } catch (err) {
     alert("Error submitting karma: " + err.message);
   }
