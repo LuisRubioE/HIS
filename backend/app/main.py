@@ -44,8 +44,8 @@ def _migrate_schema():
 
             # Per-game ELO columns
             for col, default in [
-                ("elo_rating_vq",  "1000.0"),
-                ("elo_rating_tm",  "1000.0"),
+                ("elo_rating_vq",  "5000.0"),
+                ("elo_rating_tm",  "5000.0"),
                 ("games_played_vq", "0"),
                 ("games_won_vq",    "0"),
                 ("games_played_tm", "0"),

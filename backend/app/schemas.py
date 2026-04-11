@@ -104,8 +104,8 @@ class UserPublic(BaseModel):
     role: UserRole
     # Per-game ELO ratings
     elo_rating: float
-    elo_rating_vq: float = 1000.0
-    elo_rating_tm: float = 1000.0
+    elo_rating_vq: float = 5000.0
+    elo_rating_tm: float = 5000.0
     # Per-game stats
     games_played: int
     games_won: int
@@ -134,8 +134,8 @@ class UserSummary(BaseModel):
     country: Optional[str]
     # Per-game ELO ratings
     elo_rating: float
-    elo_rating_vq: float = 1000.0
-    elo_rating_tm: float = 1000.0
+    elo_rating_vq: float = 5000.0
+    elo_rating_tm: float = 5000.0
     # Per-game stats
     games_played: int
     games_won: int

@@ -490,11 +490,11 @@ async function loadDashboard() {
           <div class="stat-label">HIS Rating</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_vq || 1000)}</div>
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_vq || 5000)}</div>
           <div class="stat-label">VQ Rating</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_tm || 1000)}</div>
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_tm || 5000)}</div>
           <div class="stat-label">TM Rating</div>
         </div>
         <div class="stat-card">
@@ -823,7 +823,7 @@ function renderNewGameForm() {
   // Build user options showing the relevant ELO
   const userOptions = allUsers
     .map(u => {
-      const elo = Math.round(u[cfg.eloField] || (newGameType === "his" ? 5000 : 1000));
+      const elo = Math.round(u[cfg.eloField] || 5000);
       return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
     }).join("");
 

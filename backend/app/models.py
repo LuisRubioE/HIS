@@ -74,11 +74,11 @@ GAME_PLAYER_COUNT: dict[str, int] = {
     "tm":  4,
 }
 
-# Base ELO per game type (HIS uses historic 5000; VQ/TM start fresh at 1000)
+# Base ELO per game type
 GAME_BASE_ELO: dict[str, float] = {
     "his": 5000.0,
-    "vq":  1000.0,
-    "tm":  1000.0,
+    "vq":  5000.0,
+    "tm":  5000.0,
 }
 
 # ELO attribute names on User model, per game type
@@ -110,8 +110,8 @@ class User(Base):
 
     # Per-game ELO ratings
     elo_rating    = Column(Float, default=5000.0, nullable=False)  # HIS
-    elo_rating_vq = Column(Float, default=1000.0, nullable=False)
-    elo_rating_tm = Column(Float, default=1000.0, nullable=False)
+    elo_rating_vq = Column(Float, default=5000.0, nullable=False)
+    elo_rating_tm = Column(Float, default=5000.0, nullable=False)
 
     # Per-game stats
     games_played    = Column(Integer, default=0, nullable=False)   # HIS
