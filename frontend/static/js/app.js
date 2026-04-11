@@ -821,7 +821,7 @@ function renderReportModal() {
           ${playerOpts}
         </select>
       </td>
-      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" placeholder="—" style="width:64px"></td>
+      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" placeholder="VP" required style="width:64px"></td>
     </tr>`).join("");
 
   const turnOpts = [1,2,3,4,5,6,7,8,9]
@@ -907,7 +907,8 @@ async function submitReport() {
     if (usedIds.has(userId)) { showAlert("report-alert", "Each player can only appear once."); return; }
     usedIds.add(userId);
     const vpVal = el(`pos-vp-${pos}`).value;
-    vps[pos] = vpVal !== "" ? parseInt(vpVal) : null;
+    if (vpVal === "") { showAlert("report-alert", `Enter VP for position ${pos}.`); return; }
+    vps[pos] = parseInt(vpVal);
     player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
   }
 
