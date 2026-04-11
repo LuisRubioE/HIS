@@ -336,8 +336,8 @@ async function checkAuth() {
   updateNav();
   if (currentUser) checkKarmaPending();
 
-  // Navigate to ranking by default; dashboard if logged in
-  const defaultPage = currentUser ? "page-dashboard" : "page-ranking";
+  // Navigate to home (landing) by default for guests; dashboard if logged in
+  const defaultPage = currentUser ? "page-dashboard" : "page-home";
   navigate(defaultPage);
 }
 

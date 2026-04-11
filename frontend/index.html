@@ -92,6 +92,7 @@
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
+      <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
       <a href="#" id="nav-new-game" data-page="page-new-game" onclick="navigate('page-new-game')" style="display:none">+ New game</a>
       <a href="#" id="nav-my-stats" data-page="page-dashboard" onclick="navigate('page-dashboard')" style="display:none">My stats</a>
       <a href="#" id="nav-admin-link" data-page="page-admin" onclick="navigate('page-admin')" style="display:none">Admin</a>
@@ -102,8 +103,233 @@
   </nav>
 
   <main>
-    <!-- Ranking (default / public) -->
-    <div id="page-ranking" class="page active">
+    <!-- Home / Landing page (default for guests) -->
+    <div id="page-home" class="page active">
+      <div class="landing-hero">
+        <div class="landing-crest">⚔️</div>
+        <h1 class="landing-title">Here I Stand</h1>
+        <p class="landing-subtitle">Competitive Game Tracker</p>
+        <p class="landing-desc">
+          Track ELO ratings, game history, karma and tournaments for your competitive
+          <em>Here I Stand</em> group.
+        </p>
+        <div class="landing-cta">
+          <button class="btn btn-primary" onclick="navigate('page-ranking')">View Ranking</button>
+          <button class="btn btn-ghost" onclick="navigate('page-info')">Info &amp; Resources</button>
+        </div>
+      </div>
+
+      <div class="landing-features">
+        <div class="card landing-feature">
+          <div class="feature-icon">📊</div>
+          <h3>ELO Rating</h3>
+          <p>Ratings update automatically after each game, weighted by faction win rates across all recorded history.</p>
+        </div>
+        <div class="card landing-feature">
+          <div class="feature-icon">📜</div>
+          <h3>Game History</h3>
+          <p>Every game is recorded: factions, final standings, victory points, turn, victory type, and ELO deltas.</p>
+        </div>
+        <div class="card landing-feature">
+          <div class="feature-icon">🎭</div>
+          <h3>Karma</h3>
+          <p>After each game, rate whether you'd play again with each opponent. Karma scores reflect your reputation as a player.</p>
+        </div>
+        <div class="card landing-feature">
+          <div class="feature-icon">🏆</div>
+          <h3>Tournaments</h3>
+          <p>Organise competitive leagues. Tournament games are tracked separately from friendly games.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.5rem">
+        <h2>The Six Powers</h2>
+        <div class="faction-overview-grid">
+          <div class="faction-overview-card">
+            <div class="faction-ottoman" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-ottoman"></span>Ottoman Empire
+            </div>
+            <p>Commands vast armies and a powerful fleet. Threatens Europe from the east and dominates the Mediterranean.</p>
+          </div>
+          <div class="faction-overview-card">
+            <div class="faction-hapsburg" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-hapsburg"></span>Hapsburg
+            </div>
+            <p>The dominant Catholic power. Controls Spain, the Holy Roman Empire, and the Americas. Must fight on every front.</p>
+          </div>
+          <div class="faction-overview-card">
+            <div class="faction-england" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-england"></span>England
+            </div>
+            <p>An island nation with Henry VIII at the helm. Pursues dynastic ambitions and navigates the religious divide.</p>
+          </div>
+          <div class="faction-overview-card">
+            <div class="faction-france" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-france"></span>France
+            </div>
+            <p>Catholic rival to the Hapsburgs. Willing to ally with Protestants and Ottomans to check their power.</p>
+          </div>
+          <div class="faction-overview-card">
+            <div class="faction-papacy" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-papacy"></span>Papacy
+            </div>
+            <p>Defends Catholic orthodoxy through the Inquisition, Jesuit missions, and the Council of Trent.</p>
+          </div>
+          <div class="faction-overview-card">
+            <div class="faction-protestant" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
+              <span class="faction-dot dot-protestant"></span>Protestants
+            </div>
+            <p>Spreads Luther's Reformation across Europe. Fights for religious freedom and political recognition.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Info & Links -->
+    <div id="page-info" class="page">
+      <h2>Info &amp; Links</h2>
+
+      <!-- Federation intro -->
+      <div class="card info-section">
+        <h3>International Here I Stand Federation (IHISF)</h3>
+        <p>The IHISF is an international community organising competitive and friendly play for three closely related GMT games:</p>
+        <div class="info-games-grid">
+          <div class="info-game-card">
+            <div class="info-game-title">Here I Stand (HIS)</div>
+            <p>The Reformation era struggle between Hapsburg, Ottoman, France, England, Papacy and Protestants across 16th-century Europe.</p>
+          </div>
+          <div class="info-game-card">
+            <div class="info-game-title">Virgin Queen (VQ)</div>
+            <p>The sequel to HIS, covering the second half of the 16th century with six new powers and the Elizabethan era.</p>
+          </div>
+          <div class="info-game-card">
+            <div class="info-game-title">Tanto Monta (TM)</div>
+            <p>A two-player game focusing on the rivalry between Ferdinand and Isabella as they forge a unified Spain.</p>
+          </div>
+        </div>
+
+        <h4 style="margin-top:1.5rem">Join the Community</h4>
+        <div class="info-links-list">
+          <a class="info-link-btn" href="https://tinyurl.com/HISVQ" target="_blank" rel="noopener">
+            <span class="info-link-icon">💬</span>
+            <span>HIS &amp; VQ WhatsApp Group</span>
+          </a>
+          <a class="info-link-btn" href="https://tinyurl.com/TantoMonta" target="_blank" rel="noopener">
+            <span class="info-link-icon">💬</span>
+            <span>Tanto Monta WhatsApp Group</span>
+          </a>
+          <a class="info-link-btn" href="https://www.facebook.com/groups/reivers" target="_blank" rel="noopener">
+            <span class="info-link-icon">👥</span>
+            <span>Reivers &amp; Reformers (Facebook Group)</span>
+          </a>
+          <a class="info-link-btn" href="https://tinyurl.com/HISFriendly" target="_blank" rel="noopener">
+            <span class="info-link-icon">🤝</span>
+            <span>Friendly Games Organiser</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Tools & Software -->
+      <div class="card info-section">
+        <h3>Tools &amp; Software</h3>
+        <div class="info-links-list">
+          <div class="info-tool">
+            <div class="info-tool-title">ACTS – Automated Card Tracking System</div>
+            <p>Online tool for managing card draws and tracking game state remotely. Used for most online HIS and VQ games.</p>
+          </div>
+          <div class="info-tool">
+            <div class="info-tool-title">Vassal Engine</div>
+            <p>Free game engine for playing board games online. Download the HIS and VQ modules to play remotely with full board graphics.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- GMT Official Links -->
+      <div class="card info-section">
+        <h3>GMT Games – Official Links</h3>
+        <div class="info-three-cols">
+          <div>
+            <div class="info-col-title">Here I Stand</div>
+            <ul class="info-ul">
+              <li><a href="https://www.gmtgames.com/p-528-here-i-stand-500th-anniversary-reprint-edition.aspx" target="_blank" rel="noopener">GMT Website</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Card Manifest</a></li>
+              <li><a href="#" target="_blank" rel="noopener">FAQ</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Games Spreadsheet</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Rating System (IHISR)</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Achievements</a></li>
+              <li><a href="#" target="_blank" rel="noopener">HIS Help</a></li>
+            </ul>
+          </div>
+          <div>
+            <div class="info-col-title">Virgin Queen</div>
+            <ul class="info-ul">
+              <li><a href="https://www.gmtgames.com/p-530-virgin-queen.aspx" target="_blank" rel="noopener">GMT Website</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Card Manifest</a></li>
+              <li><a href="#" target="_blank" rel="noopener">FAQ</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Games Spreadsheet</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Rating System (IVQR)</a></li>
+            </ul>
+          </div>
+          <div>
+            <div class="info-col-title">Tanto Monta</div>
+            <ul class="info-ul">
+              <li><a href="https://www.gmtgames.com/p-979-tanto-monta.aspx" target="_blank" rel="noopener">GMT Website</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Card Manifest</a></li>
+              <li><a href="#" target="_blank" rel="noopener">FAQ</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Games Spreadsheet</a></li>
+              <li><a href="#" target="_blank" rel="noopener">Rating System (ITMR)</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Competitive Play -->
+      <div class="card info-section">
+        <h3>Competitive Play</h3>
+        <div class="info-links-list">
+          <div class="info-tool">
+            <div class="info-tool-title">Hall of Fame</div>
+            <p>Records of all IHISF champions across HIS, VQ, and TM tournaments.</p>
+          </div>
+          <div class="info-tool">
+            <div class="info-tool-title">IHIS League</div>
+            <p>The main league competition for Here I Stand. Seasonal standings and results.</p>
+          </div>
+          <div class="info-tool">
+            <div class="info-tool-title">IHIS Cup</div>
+            <p>Knockout cup competition for Here I Stand players.</p>
+          </div>
+          <div class="info-tool">
+            <div class="info-tool-title">IHIS Trilogy Tournament</div>
+            <p>A combined competition spanning all three federation games: HIS, VQ, and TM.</p>
+          </div>
+          <div class="info-tool">
+            <div class="info-tool-title">Players Information &amp; Karma Score</div>
+            <p>Player profiles, karma scores, and community reputation tracking across the federation.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Council -->
+      <div class="card info-section">
+        <h3>IHISF Council</h3>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1rem">The council members who govern the federation.</p>
+        <div class="council-grid">
+          <div class="council-member"><span class="fi fi-my"></span> Chun Yik Lim</div>
+          <div class="council-member"><span class="fi fi-us"></span> Jason Leggett</div>
+          <div class="council-member"><span class="fi fi-us"></span> Peter Tierney</div>
+          <div class="council-member"><span class="fi fi-us"></span> Aaron Lipka</div>
+          <div class="council-member"><span class="fi fi-us"></span> Aaron Friberg</div>
+          <div class="council-member"><span class="fi fi-it"></span> Davide Piazzoli</div>
+          <div class="council-member"><span class="fi fi-pt"></span> Luis Rubio</div>
+          <div class="council-member"><span class="fi fi-us"></span> John Riston</div>
+          <div class="council-member"><span class="fi fi-us"></span> Justin Rice</div>
+          <div class="council-member"><span class="fi fi-gb"></span> Jamie Lear</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-ranking" class="page">
       <h2>ELO Ranking</h2>
       <div class="card" id="ranking-content">
         <div class="loader"><div class="spinner"></div> Loading...</div>
