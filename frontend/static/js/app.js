@@ -598,7 +598,7 @@ async function showPlayerProfile(userId) {
           <div class="profile-meta">
             ${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span> &nbsp;` : ""}
             ${currentUser ? escHtml(u.email) : ""}
-            ${currentUser && u.phone ? ` &nbsp;·&nbsp; ${escHtml(u.phone)}` : ""}
+            ${currentUser && u.phone ? ` &nbsp;·&nbsp; <a href="https://wa.me/${u.phone.replace(/\D/g,'')}" target="_blank" rel="noopener" style="color:#25d366;text-decoration:none" title="WhatsApp">📱 ${escHtml(u.phone)}</a>` : ""}
           </div>
         </div>
       </div>
