@@ -1,66 +1,97 @@
 """
-Email utility using stdlib smtplib — no extra dependencies.
-Configure via environment variables:
-  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_URL
-  SMTP_USE_SSL=true  — force SSL (port 465 style); auto-detected if SMTP_PORT=465
-If SMTP is not configured the reset token is printed to the server log (useful for dev).
+Email utility — Here I Stand
+Supports two modes (auto-detected):
+  1. Resend HTTP API  — used when RESEND_API_KEY is set, or SMTP_HOST=smtp.resend.com
+                        (Railway blocks SMTP ports; HTTP API always works)
+  2. Generic SMTP     — fallback for any other provider
+     SMTP_USE_SSL=true or SMTP_PORT=465  →  SMTP_SSL (port 465)
+     otherwise                           →  STARTTLS (port 587)
+
+Required env vars:
+  SMTP_FROM / RESEND_FROM   — verified sender address (e.g. noreply@yourdomain.com)
+  RESEND_API_KEY            — Resend API key (re:xxx…)  OR  SMTP_PASSWORD for SMTP
+  SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD  — only for generic SMTP
+  APP_URL                   — base URL of the app (for reset links)
 """
 import os
+import json
 import smtplib
 import logging
+import urllib.request
+import urllib.error
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
 
-def send_password_reset_email(to_email: str, token: str, display_name: str) -> bool:
-    # Read env vars at call-time so Railway runtime injection is always picked up
-    host      = os.getenv("SMTP_HOST", "")
-    port      = int(os.getenv("SMTP_PORT", "587"))
-    user      = os.getenv("SMTP_USER", "")
-    password  = os.getenv("SMTP_PASSWORD", "")
-    from_addr = os.getenv("SMTP_FROM", "") or user
-    app_url   = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
-    use_ssl   = port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true"
+def _build_email_content(to_email: str, display_name: str, reset_url: str, from_addr: str):
+    subject = "Here I Stand – Password Reset"
+    text = (
+        f"Hi {display_name},\n\n"
+        f"Reset your password here:\n{reset_url}\n\n"
+        "This link expires in 1 hour."
+    )
+    html = f"""
+<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
+  <h2 style="color:#8a6820">Here I Stand – Password Reset</h2>
+  <p>Hi <strong>{display_name}</strong>,</p>
+  <p>Someone requested a password reset for your account. Click the button below:</p>
+  <p style="margin:2rem 0">
+    <a href="{reset_url}"
+       style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
+      Reset my password
+    </a>
+  </p>
+  <p style="color:#999;font-size:0.85rem">
+    This link expires in 1 hour. If you didn't request this, ignore this email.
+  </p>
+</body></html>"""
+    return subject, text, html
 
-    reset_url = f"{app_url}/?reset_token={token}"
 
-    if not host or not user:
-        # Dev fallback: log the link so the admin can use it manually
-        logger.warning(
-            "SMTP not configured. Password reset link for %s:\n%s",
-            to_email,
-            reset_url,
-        )
-        return True  # Return True so the API doesn't expose that SMTP is missing
+def _send_via_resend(api_key: str, from_addr: str, to_email: str,
+                     subject: str, text: str, html: str) -> bool:
+    payload = json.dumps({
+        "from": from_addr,
+        "to": [to_email],
+        "subject": subject,
+        "text": text,
+        "html": html,
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read())
+            logger.info("Resend API: email sent to %s, id=%s", to_email, body.get("id"))
+            return True
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")
+        logger.error("Resend API HTTP %s sending to %s: %s", e.code, to_email, body)
+        return False
+    except Exception as e:
+        logger.error("Resend API error sending to %s — %s: %s", to_email, type(e).__name__, e)
+        return False
 
+
+def _send_via_smtp(host: str, port: int, user: str, password: str,
+                   from_addr: str, to_email: str,
+                   subject: str, text: str, html: str) -> bool:
+    use_ssl = port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true"
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Here I Stand – Password Reset"
+    msg["Subject"] = subject
     msg["From"] = from_addr
     msg["To"] = to_email
-
-    text = f"Hi {display_name},\n\nReset your password here:\n{reset_url}\n\nThis link expires in 1 hour."
-    html = f"""
-    <html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
-      <h2 style="color:#8a6820">Here I Stand – Password Reset</h2>
-      <p>Hi <strong>{display_name}</strong>,</p>
-      <p>Someone requested a password reset for your account. Click the button below:</p>
-      <p style="margin:2rem 0">
-        <a href="{reset_url}"
-           style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
-          Reset my password
-        </a>
-      </p>
-      <p style="color:#999;font-size:0.85rem">
-        This link expires in 1 hour. If you didn't request this, ignore this email.
-      </p>
-    </body></html>
-    """
-
     msg.attach(MIMEText(text, "plain"))
     msg.attach(MIMEText(html, "html"))
-
     try:
         if use_ssl:
             with smtplib.SMTP_SSL(host, port, timeout=15) as server:
@@ -71,7 +102,7 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
                 server.starttls()
                 server.login(user, password)
                 server.sendmail(from_addr, to_email, msg.as_string())
-        logger.info("Password reset email sent to %s (ssl=%s, host=%s, port=%s)", to_email, use_ssl, host, port)
+        logger.info("SMTP email sent to %s (ssl=%s, host=%s:%s)", to_email, use_ssl, host, port)
         return True
     except Exception as e:
         logger.error(
@@ -81,16 +112,69 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
         return False
 
 
+def send_password_reset_email(to_email: str, token: str, display_name: str) -> bool:
+    app_url   = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
+    reset_url = f"{app_url}/?reset_token={token}"
+
+    # Determine sender address
+    from_addr = (
+        os.getenv("RESEND_FROM")
+        or os.getenv("SMTP_FROM")
+        or os.getenv("SMTP_USER")
+        or ""
+    )
+
+    subject, text, html = _build_email_content(to_email, display_name, reset_url, from_addr)
+
+    # --- Mode 1: Resend HTTP API ---
+    resend_key = os.getenv("RESEND_API_KEY") or (
+        os.getenv("SMTP_PASSWORD")
+        if os.getenv("SMTP_HOST", "").lower() == "smtp.resend.com"
+        else ""
+    )
+    if resend_key:
+        if not from_addr:
+            logger.error("RESEND_FROM (or SMTP_FROM) env var not set — cannot send email")
+            return False
+        return _send_via_resend(resend_key, from_addr, to_email, subject, text, html)
+
+    # --- Mode 2: Generic SMTP ---
+    host     = os.getenv("SMTP_HOST", "")
+    port     = int(os.getenv("SMTP_PORT", "587"))
+    user     = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASSWORD", "")
+
+    if not host or not user:
+        logger.warning(
+            "SMTP not configured. Password reset link for %s:\n%s", to_email, reset_url
+        )
+        return True  # Don't expose misconfiguration to end users
+
+    return _send_via_smtp(host, port, user, password, from_addr or user,
+                          to_email, subject, text, html)
+
+
 def smtp_config_summary() -> dict:
-    """Return current SMTP config (without password) for diagnostic purposes."""
-    host    = os.getenv("SMTP_HOST", "")
-    port    = int(os.getenv("SMTP_PORT", "587"))
-    user    = os.getenv("SMTP_USER", "")
-    use_ssl = port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true"
+    """Return current email config (no secrets) for diagnostic purposes."""
+    resend_key  = os.getenv("RESEND_API_KEY", "")
+    smtp_host   = os.getenv("SMTP_HOST", "")
+    smtp_port   = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user   = os.getenv("SMTP_USER", "")
+    is_resend   = bool(resend_key) or smtp_host.lower() == "smtp.resend.com"
+    from_addr   = os.getenv("RESEND_FROM") or os.getenv("SMTP_FROM") or smtp_user
+
+    if is_resend:
+        return {
+            "mode": "resend_http_api",
+            "from": from_addr or "(not set)",
+            "api_key_set": bool(resend_key or os.getenv("SMTP_PASSWORD")),
+            "configured": bool(from_addr),
+        }
     return {
-        "host": host or "(not set)",
-        "port": port,
-        "user": user or "(not set)",
-        "use_ssl": use_ssl,
-        "configured": bool(host and user),
+        "mode": "smtp",
+        "host": smtp_host or "(not set)",
+        "port": smtp_port,
+        "user": smtp_user or "(not set)",
+        "use_ssl": smtp_port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true",
+        "configured": bool(smtp_host and smtp_user),
     }
