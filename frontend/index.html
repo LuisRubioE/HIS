@@ -85,7 +85,10 @@
 <div id="app" style="display:flex;flex-direction:column;min-height:100vh">
   <nav>
     <span class="nav-brand">⚔️ Here I Stand</span>
-    <div class="nav-links">
+    <button class="hamburger" id="nav-hamburger" onclick="toggleMobileNav()" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="nav-links" id="nav-links">
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>

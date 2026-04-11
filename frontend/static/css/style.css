@@ -506,11 +506,121 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .karma-yes-btn.selected { background: rgba(39,174,96,0.25); border-color: #27ae60; color: #2ecc71; }
 .karma-no-btn.selected  { background: rgba(231,76,60,0.25);  border-color: #e74c3c; color: #e74c3c; }
 
+/* ---- Games filters ---- */
+.games-filters {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+.games-filters select {
+  flex: 1;
+  min-width: 130px;
+}
+
+/* ---- Report form meta grid ---- */
+.report-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+/* ---- Hamburger button ---- */
+.hamburger {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.5rem;
+  align-items: center;
+  justify-content: center;
+}
+.hamburger span {
+  display: block;
+  width: 22px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 1px;
+  transition: all 0.2s;
+}
+
 /* ---- Responsive ---- */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
+  .hamburger { display: flex; }
+
+  nav { position: relative; }
+
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1rem 1.5rem;
+    background: var(--bg-card);
+    border-bottom: 2px solid var(--gold-dark);
+    box-shadow: var(--shadow);
+    z-index: 999;
+    gap: 0.8rem;
+  }
+  .nav-links.open { display: flex; }
+
+  .nav-links a, .nav-links button {
+    font-size: 1rem;
+    padding: 0.4rem 0;
+    width: 100%;
+    text-align: left;
+  }
+
   main { padding: 1rem; }
   nav { padding: 0 1rem; }
   .auth-box { padding: 1.5rem 1rem; }
   h1 { font-size: 1.6rem; }
+  h2 { font-size: 1.3rem; }
+
   .faction-wins-grid { grid-template-columns: repeat(2, 1fr); }
+
+  .report-meta-grid { grid-template-columns: 1fr; }
+
+  /* Stack 2-col form grids on mobile */
+  .modal-box [style*="grid-template-columns:1fr 1fr"],
+  .modal-box [style*="grid-template-columns: 1fr 1fr"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Make stat cards smaller */
+  .stat-value { font-size: 1.5rem; }
+
+  /* Better touch targets for buttons */
+  .btn { padding: 0.7rem 1.2rem; min-height: 44px; }
+
+  /* Make modal full-width on small screens */
+  .modal-box {
+    max-width: 100% !important;
+    margin: 0;
+    border-radius: 0;
+    max-height: 100vh;
+  }
+  .modal-overlay { padding: 0; align-items: flex-end; }
+  .modal-overlay .modal-box {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-top-left-radius: var(--radius);
+    border-top-right-radius: var(--radius);
+  }
+}
+
+@media (max-width: 480px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .players-grid { grid-template-columns: 1fr; }
+  .ranking-filters { flex-direction: column; }
+  .ranking-filters input, .ranking-filters select { min-width: 0; }
+  .games-filters { flex-direction: column; }
+  .games-filters select { min-width: 0; }
+
+  th, td { padding: 0.5rem 0.6rem; font-size: 0.85rem; }
 }
