@@ -2,31 +2,141 @@
    Here I Stand – Main SPA controller
    ============================================================ */
 
-const FACTIONS = ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"];
-const FACTION_NAMES = {
-  ottoman: "Ottoman Empire",
-  hapsburg: "Hapsburg",
-  england: "England",
-  france: "France",
-  papacy: "Papacy",
-  protestant: "Protestants",
+// ---- Multi-game configuration ----
+const GAME_CONFIG = {
+  his: {
+    name: "Here I Stand", shortName: "HIS", playerCount: 6,
+    factions: ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"],
+    factionNames: {
+      ottoman: "Ottoman Empire", hapsburg: "Hapsburg", england: "England",
+      france: "France", papacy: "Papacy", protestant: "Protestants",
+    },
+    // colorKey → CSS class suffix (.faction-X / .dot-X)
+    factionColorKey: {
+      ottoman: "ottoman", hapsburg: "hapsburg", england: "england",
+      france: "france", papacy: "papacy", protestant: "protestant",
+    },
+    eloField: "elo_rating", playedField: "games_played", wonField: "games_won",
+  },
+  vq: {
+    name: "Virgin Queen", shortName: "VQ", playerCount: 6,
+    factions: ["ottoman", "spain", "england", "france", "hre", "protestant"],
+    factionNames: {
+      ottoman: "Ottomans", spain: "Spain", england: "England",
+      france: "France", hre: "HRE", protestant: "Protestants",
+    },
+    factionColorKey: {
+      ottoman: "ottoman", spain: "spain", england: "england",
+      france: "france", hre: "hre", protestant: "protestant-vq",
+    },
+    eloField: "elo_rating_vq", playedField: "games_played_vq", wonField: "games_won_vq",
+  },
+  tm: {
+    name: "Tanto Monta", shortName: "TM", playerCount: 4,
+    factions: ["muslims", "portugal", "spain", "france"],
+    factionNames: {
+      muslims: "Muslims", portugal: "Portugal", spain: "Spain", france: "France",
+    },
+    factionColorKey: {
+      muslims: "muslims", portugal: "portugal", spain: "spain", france: "france",
+    },
+    eloField: "elo_rating_tm", playedField: "games_played_tm", wonField: "games_won_tm",
+  },
 };
 
-const COUNTRIES = [
-  ["AR","Argentina"],["AU","Australia"],["AT","Austria"],["BE","Belgium"],
-  ["BR","Brazil"],["CA","Canada"],["CL","Chile"],["CN","China"],
-  ["CO","Colombia"],["HR","Croatia"],["CZ","Czech Republic"],["DK","Denmark"],
-  ["EG","Egypt"],["FI","Finland"],["FR","France"],["DE","Germany"],
-  ["GR","Greece"],["HU","Hungary"],["IN","India"],["IE","Ireland"],
-  ["IL","Israel"],["IT","Italy"],["JP","Japan"],["MX","Mexico"],
-  ["NL","Netherlands"],["NZ","New Zealand"],["NO","Norway"],["PL","Poland"],
-  ["PT","Portugal"],["RO","Romania"],["RU","Russia"],["ZA","South Africa"],
-  ["KR","South Korea"],["ES","Spain"],["SE","Sweden"],["CH","Switzerland"],
-  ["TR","Turkey"],["UA","Ukraine"],["GB","United Kingdom"],["US","United States"],
-  ["UY","Uruguay"],["VE","Venezuela"],
-];
+// Legacy aliases for code that references FACTIONS / FACTION_NAMES directly
+const FACTIONS = GAME_CONFIG.his.factions;
+const FACTION_NAMES = GAME_CONFIG.his.factionNames;
 
-const countryOpts = COUNTRIES.map(([code, name]) => `<option value="${code}">${name}</option>`).join("");
+const VICTORY_TYPES = [
+  ["standard",   "🥇 Standard (≥25 VP)"],
+  ["military",   "⚔️ Military"],
+  ["religious",  "✝️ Religious"],
+  ["domination", "👑 Domination (≥ Turn 4)"],
+  ["time_limit", "⏳ Time Limit (Turn 9)"],
+];
+const VICTORY_LABEL = Object.fromEntries(VICTORY_TYPES);
+
+function ordinal(n) { return ["st","nd","rd","th","th","th"][n - 1] || "th"; }
+
+const COUNTRIES = [
+  ["AC","Ascension Island"],["AD","Andorra"],["AE","United Arab Emirates"],
+  ["AF","Afghanistan"],["AG","Antigua and Barbuda"],["AI","Anguilla"],
+  ["AL","Albania"],["AM","Armenia"],["AO","Angola"],["AQ","Antarctica"],
+  ["AR","Argentina"],["AS","American Samoa"],["AT","Austria"],["AU","Australia"],
+  ["AW","Aruba"],["AX","Åland Islands"],["AZ","Azerbaijan"],
+  ["BA","Bosnia and Herzegovina"],["BB","Barbados"],["BD","Bangladesh"],
+  ["BE","Belgium"],["BF","Burkina Faso"],["BG","Bulgaria"],["BH","Bahrain"],
+  ["BI","Burundi"],["BJ","Benin"],["BM","Bermuda"],["BN","Brunei"],
+  ["BO","Bolivia"],["BR","Brazil"],["BS","Bahamas"],["BT","Bhutan"],
+  ["BW","Botswana"],["BY","Belarus"],["BZ","Belize"],["BZH","Brittany"],
+  ["CA","Canada"],["CAT","Catalonia"],["CC","Cocos Islands"],
+  ["CD","Democratic Republic of Congo"],["CF","Central Africa"],["CG","Congo"],
+  ["CH","Switzerland"],["CI","Ivory Coast"],["CK","Cook Islands"],["CL","Chile"],
+  ["CM","Cameroon"],["CN","People's Republic of China"],["CO","Colombia"],
+  ["CR","Costa Rica"],["CU","Cuba"],["CV","Cape Verde"],["CW","Curaçao"],
+  ["CX","Christmas Islands"],["CY","Cyprus"],["CYMRU","Wales"],
+  ["CZ","Czech Republic"],["DE","Germany"],["DJ","Djibouti"],["DK","Denmark"],
+  ["DM","Dominica"],["DO","Dominican Republic"],["DZ","Algeria"],
+  ["EC","Ecuador"],["EE","Estonia"],["EG","Egypt"],["ER","Eritrea"],
+  ["ES","Spain"],["ET","Ethiopia"],["EUS","Basque Country"],
+  ["FI","Finland"],["FJ","Fiji"],["FK","Falkland Islands"],["FM","Micronesia"],
+  ["FO","Faroe Islands"],["FR","France"],["FRL","Friesland"],
+  ["GA","Gabon"],["GAL","Galicia"],["GD","Grenada"],["GE","Georgia"],
+  ["GF","French Guiana"],["GG","Guernsey"],["GH","Ghana"],["GI","Gibraltar"],
+  ["GL","Greenland"],["GM","Gambia"],["GN","Guinea"],["GP","Guadeloupe"],
+  ["GQ","Equatorial Guinea"],["GR","Greece"],
+  ["GS","South Georgia and South Sandwich Islands"],
+  ["GT","Guatemala"],["GU","Guam"],["GW","Guinea-Bissau"],["GY","Guyana"],
+  ["HK","Hong Kong"],["HM","Heard Island and McDonald Islands"],
+  ["HN","Honduras"],["HR","Croatia"],["HT","Haiti"],["HU","Hungary"],
+  ["ID","Indonesia"],["IE","Ireland"],["IL","Israel"],["IM","Isle of Man"],
+  ["IN","India"],["IO","British Indian Ocean Territory"],["IQ","Iraq"],
+  ["IR","Iran"],["IS","Iceland"],["IT","Italy"],
+  ["JE","Jersey"],["JM","Jamaica"],["JO","Jordan"],["JP","Japan"],
+  ["KE","Kenya"],["KG","Kyrgyzstan"],["KH","Cambodia"],["KI","Kiribati"],
+  ["KM","Comoros"],["KN","Saint Kitts and Nevis"],["KP","North Korea"],
+  ["KR","South Korea"],["KRD","Kurdistan"],["KW","Kuwait"],
+  ["KY","Cayman Islands"],["KZ","Kazakhstan"],
+  ["LA","Laos"],["LB","Lebanon"],["LC","Saint Lucia"],["LI","Liechtenstein"],
+  ["LK","Sri Lanka"],["LR","Liberia"],["LS","Lesotho"],["LT","Lithuania"],
+  ["LU","Luxembourg"],["LV","Latvia"],["LY","Libya"],
+  ["MA","Morocco"],["MC","Monaco"],["MD","Moldova"],["ME","Montenegro"],
+  ["MG","Madagascar"],["MH","Marshall Islands"],["MK","North Macedonia"],
+  ["ML","Mali"],["MM","Myanmar"],["MN","Mongolia"],["MO","Macau"],
+  ["MP","Northern Mariana Islands"],["MQ","Martinique"],["MR","Mauritania"],
+  ["MS","Montserrat"],["MT","Malta"],["MU","Mauritius"],["MV","Maldives"],
+  ["MW","Malawi"],["MX","Mexico"],["MY","Malaysia"],["MZ","Mozambique"],
+  ["NA","Namibia"],["NC","New Caledonia"],["NE","Niger"],["NF","Norfolk Island"],
+  ["NG","Nigeria"],["NI","Nicaragua"],["NL","Netherlands"],["NO","Norway"],
+  ["NP","Nepal"],["NR","Nauru"],["NU","Niue"],["NZ","New Zealand"],
+  ["OM","Oman"],
+  ["PA","Panama"],["PE","Peru"],["PF","French Polynesia"],
+  ["PG","Papua New Guinea"],["PH","Philippines"],["PK","Pakistan"],
+  ["PL","Poland"],["PM","Saint Pierre and Miquelon"],["PN","Pitcairn Islands"],
+  ["PR","Puerto Rico"],["PS","Palestine"],["PT","Portugal"],["PW","Palau"],
+  ["PY","Paraguay"],["QA","Qatar"],["QUEBEC","Quebec"],
+  ["RE","Reunion"],["RO","Romania"],["RS","Serbia"],["RU","Russia"],["RW","Rwanda"],
+  ["SA","Saudi Arabia"],["SB","Solomon Islands"],["SC","Seychelles"],
+  ["SCOT","Scotland"],["SD","Sudan"],["SE","Sweden"],["SG","Singapore"],
+  ["SH","Saint Helena"],["SI","Slovenia"],["SK","Slovakia"],
+  ["SL","Sierra Leone"],["SM","San Marino"],["SN","Senegal"],["SO","Somalia"],
+  ["SR","Suriname"],["SS","South Sudan"],["ST","Sao Tome and Principe"],
+  ["SV","El Salvador"],["SX","Sint Maarten"],["SY","Syria"],["SZ","Eswatini"],
+  ["TC","Turks and Caicos Islands"],["TD","Chad"],
+  ["TF","French Southern and Antarctic Lands"],["TG","Togo"],["TH","Thailand"],
+  ["TJ","Tajikistan"],["TK","Tokelau"],["TL","East Timor"],
+  ["TM","Turkmenistan"],["TN","Tunisia"],["TO","Tonga"],["TR","Turkey"],
+  ["TT","Trinidad and Tobago"],["TV","Tuvalu"],["TW","Taiwan"],["TZ","Tanzania"],
+  ["UA","Ukraine"],["UG","Uganda"],["UK","United Kingdom"],
+  ["US","United States of America"],["UY","Uruguay"],["UZ","Uzbekistan"],
+  ["VA","Vatican City"],["VC","Saint Vincent and the Grenadines"],
+  ["VE","Venezuela"],["VG","British Virgin Island"],["VI","US Virgin Island"],
+  ["VN","Vietnam"],["VU","Vanuatu"],
+  ["WF","Wallis and Futuna"],["WS","Samoa"],
+  ["YE","Yemen"],["YT","Mayotte"],
+  ["ZA","South Africa"],["ZM","Zambia"],["ZW","Zimbabwe"],
+];
 
 // ---- App state ----
 let currentUser = null;
@@ -40,6 +150,8 @@ let allGames = [];
 let gamesStatusFilter = "";
 let gamesFactionFilter = "";
 let gamesSortOrder = "newest";
+let currentGame = "his";   // active game type: his | vq | tm
+let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
 const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
@@ -59,16 +171,51 @@ function escHtml(str) {
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
-function flag(code) {
-  if (!code) return "";
-  return code.toUpperCase().split("").map(c =>
-    String.fromCodePoint(0x1F1E0 + c.charCodeAt(0) - 65)
-  ).join("");
+// Map non-standard or aliased codes to flag-icons library codes (null = use direct URL or nothing)
+const FLAG_ICON_MAP = {
+  UK:     'gb',
+  CYMRU:  'gb-wls',   // Wales
+  SCOT:   'gb-sct',   // Scotland
+  EUS:    'es-pv',    // Basque Country (Ikurriña)
+  CAT:    'es-ct',    // Catalonia
+  GAL:    'es-ga',    // Galicia
+  BZH:    'fr-bre',   // Brittany
+  QUEBEC: 'ca-qc',    // Quebec
+  FRL:    'nl-fr',    // Friesland
+};
+
+// Fallback direct image URLs for flags outside the CSS library
+const FLAG_DIRECT_URL = {
+  KRD: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Kurdistan.svg&width=22',
+};
+
+function flagImg(code) {
+  if (!code) return '';
+  const u = code.toUpperCase();
+
+  // Direct image fallback (e.g. Kurdistan)
+  if (FLAG_DIRECT_URL[u]) {
+    return `<img class="flag-img-direct" src="${FLAG_DIRECT_URL[u]}" alt="${escHtml(u)}" loading="lazy" onerror="this.style.display='none'">`;
+  }
+
+  // flag-icons CSS library
+  const mapped = FLAG_ICON_MAP[u];
+  const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
+  if (!cls) return '';
+  return `<span class="fi fi-${cls} flag-img" title="${escHtml(u)}"></span>`;
 }
 
+// Larger flag for the ranking table
 function flagLgImg(code) {
   if (!code) return `<span class="flag-lg-placeholder"></span>`;
-  return `<span class="flag-lg">${flag(code)}</span>`;
+  const u = code.toUpperCase();
+  if (FLAG_DIRECT_URL[u]) {
+    return `<img class="flag-img-direct flag-lg" src="${FLAG_DIRECT_URL[u]}" alt="${escHtml(u)}" loading="lazy" onerror="this.style.display='none'">`;
+  }
+  const mapped = FLAG_ICON_MAP[u];
+  const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
+  if (!cls) return `<span class="flag-lg-placeholder"></span>`;
+  return `<span class="fi fi-${cls} flag-lg" title="${escHtml(u)}"></span>`;
 }
 
 function countryName(code) {
@@ -77,9 +224,14 @@ function countryName(code) {
   return c ? c[1] : code;
 }
 
-function factionBadge(faction) {
-  const name = FACTION_NAMES[faction] || faction;
-  return `<span class="faction-${faction}"><span class="faction-dot dot-${faction}"></span>${escHtml(name)}</span>`;
+function factionBadge(faction, gameType) {
+  // Resolve config: try provided gameType, then search all configs for fallback
+  const cfg = GAME_CONFIG[gameType];
+  const name = cfg?.factionNames[faction]
+    || Object.values(GAME_CONFIG).find(c => c.factionNames[faction])?.factionNames[faction]
+    || faction;
+  const colorKey = cfg?.factionColorKey[faction] || faction;
+  return `<span class="faction-${colorKey}"><span class="faction-dot dot-${colorKey}"></span>${escHtml(name)}</span>`;
 }
 
 function roleBadge(role) {
@@ -127,13 +279,29 @@ function formatDate(isoString) {
     : `${month} ${day}`;
 }
 
+// ---- Game type tab bar ----
+function gameTabs(onClickFn) {
+  return Object.entries(GAME_CONFIG).map(([key, cfg]) =>
+    `<button class="game-tab${currentGame === key ? " active" : ""}" onclick="${onClickFn}('${key}')">${cfg.shortName}</button>`
+  ).join("");
+}
+
+function setCurrentGame(game) {
+  currentGame = game;
+  gamesFactionFilter = "";   // reset faction filter when switching game
+  // Reload the currently-active page
+  const activePage = document.querySelector(".page.active");
+  if (activePage?.id === "page-ranking")  loadRanking();
+  if (activePage?.id === "page-games")    loadGames();
+}
+
 function avatarInitials(user) {
   return ((user.first_name?.[0] || "") + (user.last_name?.[0] || "")).toUpperCase() || "?";
 }
 
 function countrySelectOptions(selected) {
   const opts = COUNTRIES.map(([code, name]) =>
-    `<option value="${code}" ${selected === code ? "selected" : ""}>${flag(code)} ${escHtml(name)}</option>`
+    `<option value="${code}" ${selected === code ? "selected" : ""}>${escHtml(name)}</option>`
   ).join("");
   return `<option value="">— Country —</option>${opts}`;
 }
@@ -307,6 +475,9 @@ function handleLogout() {
 async function loadDashboard() {
   el("dash-stats").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   el("dash-recent").innerHTML = "";
+  // Remove any previous change-password card to avoid duplicates on re-navigate
+  const existingPwCard = document.getElementById("pw-card");
+  if (existingPwCard) existingPwCard.remove();
   try {
     const [games, ranking] = await Promise.all([API.games.list(0, 5), API.users.ranking()]);
     const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
@@ -316,19 +487,27 @@ async function loadDashboard() {
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating)}</div>
-          <div class="stat-label">ELO Rating</div>
+          <div class="stat-label">HIS Rating</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_vq || 1000)}</div>
+          <div class="stat-label">VQ Rating</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value elo-badge">${Math.round(currentUser.elo_rating_tm || 1000)}</div>
+          <div class="stat-label">TM Rating</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${myRank > 0 ? "#" + myRank : "—"}</div>
-          <div class="stat-label">Ranking</div>
+          <div class="stat-label">HIS Ranking</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${currentUser.games_played}</div>
+          <div class="stat-value">${(currentUser.games_played||0) + (currentUser.games_played_vq||0) + (currentUser.games_played_tm||0)}</div>
           <div class="stat-label">Games played</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${currentUser.games_won}</div>
-          <div class="stat-label">Wins</div>
+          <div class="stat-value">${(currentUser.games_won||0) + (currentUser.games_won_vq||0) + (currentUser.games_won_tm||0)}</div>
+          <div class="stat-label">Total wins</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">${me?.karma_score != null ? me.karma_score + "%" : "—"}</div>
@@ -338,25 +517,26 @@ async function loadDashboard() {
 
     if (games.length === 0) {
       el("dash-recent").innerHTML = `<div class="loader">No games recorded yet.</div>`;
-      return;
+    } else {
+      el("dash-recent").innerHTML = `
+        <h3 style="margin-bottom:0.8rem">Recent games</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Status</th><th>Winner</th><th>Players</th></tr></thead>
+          <tbody>
+            ${games.map(g => `
+              <tr class="clickable" onclick="showGameDetail(${g.id})">
+                <td>${formatDate(g.created_at)}</td>
+                <td>${statusBadge(g.status)}</td>
+                <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
+                <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table></div>`;
     }
-    el("dash-recent").innerHTML = `
-      <h3 style="margin-bottom:0.8rem">Recent games</h3>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Date</th><th>Status</th><th>Winner</th><th>Players</th></tr></thead>
-        <tbody>
-          ${games.map(g => `
-            <tr class="clickable" onclick="showGameDetail(${g.id})">
-              <td>${formatDate(g.created_at)}</td>
-              <td>${statusBadge(g.status)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
-              <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table></div>`;
 
-    // Change password form
+    // Change password form — always shown, appended once after dash-recent
     const pwCard = document.createElement("div");
+    pwCard.id = "pw-card";
     pwCard.className = "card";
     pwCard.style.marginTop = "1rem";
     pwCard.innerHTML = `
@@ -377,12 +557,21 @@ async function loadRanking() {
   const cont = el("ranking-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const ranking = await API.users.ranking();
-    fullRanking = ranking;
-    if (ranking.length === 0) {
-      cont.innerHTML = `<div class="loader">No players yet.</div>`; return;
+    fullRanking = await API.users.ranking(currentGame);
+    if (fullRanking.length === 0) {
+      cont.innerHTML = `<div class="game-tabs">${gameTabs("setCurrentGame")}</div><div class="loader">No players yet.</div>`; return;
     }
+
+    const usedCountries = [...new Set(
+      fullRanking.filter(u => u.country).map(u => u.country.toUpperCase())
+    )].sort((a, b) => countryName(a).localeCompare(countryName(b)));
+
+    const countryOpts = usedCountries.map(code =>
+      `<option value="${code}">${escHtml(countryName(code))}</option>`
+    ).join("");
+
     cont.innerHTML = `
+      <div class="game-tabs">${gameTabs("setCurrentGame")}</div>
       <div class="ranking-filters">
         <input id="rank-search" type="text" placeholder="Search by name…" oninput="filterRanking()">
         <select id="rank-country" onchange="filterRanking()">
@@ -428,12 +617,16 @@ function renderRankingRows(players) {
   const tbody = el("ranking-tbody");
   if (!tbody) return;
   if (players.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
     return;
   }
+  const cfg = GAME_CONFIG[currentGame];
   tbody.innerHTML = players.map(u => {
     const rank    = fullRanking.indexOf(u) + 1;
-    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const played  = u[cfg.playedField] || 0;
+    const won     = u[cfg.wonField] || 0;
+    const elo     = u[cfg.eloField] || 0;
+    const winRate = played > 0 ? Math.round(won / played * 100) : 0;
     const isMe    = currentUser && u.id === currentUser.id;
     return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
       <td class="col-rank"><span class="rank-num">${rank}</span></td>
@@ -441,9 +634,9 @@ function renderRankingRows(players) {
         ${flagLgImg(u.country)}
         <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
       </td>
-      <td><span class="elo-badge">${Math.round(u.elo_rating)}</span></td>
-      <td>${u.games_played}</td>
-      <td>${u.games_won}</td>
+      <td><span class="elo-badge">${Math.round(elo)}</span></td>
+      <td>${played}</td>
+      <td>${won}</td>
       <td>${winRate}%</td>
       <td>${karmaDisplay(u.karma_score)}</td>
     </tr>`;
@@ -455,26 +648,32 @@ async function showPlayerProfile(userId) {
   el("profile-modal-overlay").style.display = "flex";
   el("profile-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const p = await API.users.profile(userId);
+    const p = await API.users.profile(userId, currentGame);
     const u = p.user;
-    const winRate = u.games_played > 0 ? Math.round(u.games_won / u.games_played * 100) : 0;
+    const cfg     = GAME_CONFIG[currentGame];
+    const played  = u[cfg.playedField] || 0;
+    const won     = u[cfg.wonField] || 0;
+    const elo     = u[cfg.eloField] || 0;
+    const winRate = played > 0 ? Math.round(won / played * 100) : 0;
 
-    const factionWinsHtml = FACTIONS.map(f => `
+    const factionWinsHtml = cfg.factions.map(f => `
       <div class="faction-win-card">
-        <div>${factionBadge(f)}</div>
+        <div>${factionBadge(f, currentGame)}</div>
         <div class="wins">${p.wins_by_faction[f] || 0}</div>
         <div style="color:var(--text-muted);font-size:0.75rem">wins</div>
       </div>`).join("");
 
     const gamesHtml = p.recent_games.length === 0
-      ? `<div class="loader">No completed games yet.</div>`
+      ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Faction</th><th>Result</th><th>ELO</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => `
               <tr>
                 <td>${formatDate(g.played_at)}</td>
-                <td>${factionBadge(g.faction)}</td>
+                <td>${factionBadge(g.faction, g.game_type)}</td>
+                <td style="text-align:center">${g.final_position != null ? `<strong>#${g.final_position}</strong>` : "—"}</td>
+                <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
                 <td>${g.tournament_name ? escHtml(g.tournament_name) : "Friendly"}</td>
@@ -489,20 +688,24 @@ async function showPlayerProfile(userId) {
         <div>
           <div class="profile-name">${escHtml(u.display_name)}</div>
           <div class="profile-meta">
-            ${u.country ? `<span class="flag">${flag(u.country)}</span> ${escHtml(countryName(u.country))} &nbsp;` : ""}
-            ${escHtml(u.email)}
+            ${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span> &nbsp;` : ""}
+            ${currentUser ? escHtml(u.email) : ""}
+            ${currentUser && u.phone ? ` &nbsp;·&nbsp; <a href="https://wa.me/${u.phone.replace(/\D/g,'')}" target="_blank" rel="noopener" style="color:#25d366;text-decoration:none;display:inline-flex;align-items:center;gap:0.25rem" title="WhatsApp"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="#25d366" style="flex-shrink:0"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>${escHtml(u.phone)}</a>` : ""}
           </div>
         </div>
       </div>
+      <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
-        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(u.elo_rating)}</div><div class="stat-label">ELO</div></div>
-        <div class="stat-card"><div class="stat-value">${u.games_played}</div><div class="stat-label">Games</div></div>
-        <div class="stat-card"><div class="stat-value">${u.games_won}</div><div class="stat-label">Wins</div></div>
+        <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
+        <div class="stat-card"><div class="stat-value">${played}</div><div class="stat-label">Games</div></div>
+        <div class="stat-card"><div class="stat-value">${won}</div><div class="stat-label">Wins</div></div>
         <div class="stat-card"><div class="stat-value">${winRate}%</div><div class="stat-label">Win rate</div></div>
+        ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
+        ${u.karma_score != null ? `<div class="stat-card"><div class="stat-value">${karmaDisplay(u.karma_score)}</div><div class="stat-label">Karma</div></div>` : ""}
       </div>
-      <h3 style="margin-bottom:0.6rem">Wins by faction</h3>
+      <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
-      <h3 style="margin:1rem 0 0.6rem">Recent games</h3>
+      <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
       ${gamesHtml}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -510,12 +713,24 @@ async function showPlayerProfile(userId) {
 }
 function closeProfileModal() { el("profile-modal-overlay").style.display = "none"; }
 
+// Switching game tabs inside the profile modal re-fetches profile for that game type
+function switchProfileGame(userId, game) {
+  currentGame = game;
+  showPlayerProfile(userId);
+}
+
+function profileGameTabs(userId) {
+  return Object.entries(GAME_CONFIG).map(([key, cfg]) =>
+    `<button class="game-tab${currentGame === key ? " active" : ""}" onclick="switchProfileGame(${userId},'${key}')">${cfg.shortName}</button>`
+  ).join("");
+}
+
 // ---- Games list ----
 async function loadGames() {
   const cont = el("games-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    allGames = await API.games.list(0, 100);
+    allGames = await API.games.list(0, 100, currentGame);
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -524,6 +739,7 @@ async function loadGames() {
 
 function renderGamesPage() {
   const cont = el("games-content");
+  const cfg  = GAME_CONFIG[currentGame];
   let filtered = allGames.filter(g => {
     if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
     if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
@@ -544,11 +760,12 @@ function renderGamesPage() {
               <td>#${g.id}</td>
               <td>${formatDate(g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
+              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
               <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               <td>
-                ${currentUser && g.status === "in_progress"
+                ${currentUser && g.status === "in_progress" &&
+                  (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id))
                   ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
                   : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
               </td>
@@ -556,6 +773,7 @@ function renderGamesPage() {
         </tbody>
       </table></div>`;
   cont.innerHTML = `
+    <div class="game-tabs" style="margin-bottom:0.8rem">${gameTabs("switchGamesGame")}</div>
     <div class="games-filters">
       <select onchange="gamesStatusFilter=this.value; renderGamesPage()">
         <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
@@ -565,7 +783,7 @@ function renderGamesPage() {
       </select>
       <select onchange="gamesFactionFilter=this.value; renderGamesPage()">
         <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
-        ${FACTIONS.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${FACTION_NAMES[f]}</option>`).join("")}
+        ${cfg.factions.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${cfg.factionNames[f]}</option>`).join("")}
       </select>
       <select onchange="gamesSortOrder=this.value; renderGamesPage()">
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
@@ -575,31 +793,51 @@ function renderGamesPage() {
     ${tableHtml}`;
 }
 
+function switchGamesGame(game) {
+  currentGame = game;
+  gamesFactionFilter = "";
+  loadGames();
+}
+
 // ---- New game ----
 async function loadNewGame() {
   const cont = el("new-game-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading players...</div>`;
   try {
     [allUsers, allTournaments] = await Promise.all([API.users.list(), API.tournaments.list()]);
+    newGameType = currentGame;  // default to current game context
     renderNewGameForm();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
 
-function renderNewGameForm() {
-  const userOptions = allUsers
-    .map(u => `<option value="${u.id}">${escHtml(u.display_name)} (ELO: ${Math.round(u.elo_rating)})</option>`)
-    .join("");
+function onNewGameTypeChange() {
+  newGameType = el("new-game-type-select").value;
+  renderNewGameForm();
+}
 
-  const activeTournaments = allTournaments.filter(t => t.status === "in_progress");
+function renderNewGameForm() {
+  const cfg = GAME_CONFIG[newGameType];
+
+  // Build user options showing the relevant ELO
+  const userOptions = allUsers
+    .map(u => {
+      const elo = Math.round(u[cfg.eloField] || (newGameType === "his" ? 5000 : 1000));
+      return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
+    }).join("");
+
+  // Filter tournaments compatible with this game type
+  const activeTournaments = allTournaments.filter(
+    t => t.status === "in_progress" && (t.game_type === newGameType || t.game_type === "multigame")
+  );
   const tournamentOptions = activeTournaments.length === 0
     ? ""
     : activeTournaments.map(t => `<option value="${t.id}">${escHtml(t.name)}</option>`).join("");
 
-  const playerSlots = FACTIONS.map((faction, i) => `
+  const playerSlots = cfg.factions.map((faction, i) => `
     <div class="player-slot">
-      <div class="player-slot-title">${factionBadge(faction)}</div>
+      <div class="player-slot-title">${factionBadge(faction, newGameType)}</div>
       <select id="slot-user-${i}" required>
         <option value="">— Select player —</option>
         ${userOptions}
@@ -608,12 +846,22 @@ function renderNewGameForm() {
 
   el("new-game-content").innerHTML = `
     <div id="new-game-alert"></div>
-    <div class="form-group">
-      <label>Game type</label>
-      <select id="game-tournament">
-        <option value="">Friendly game</option>
-        ${tournamentOptions}
-      </select>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem">
+      <div class="form-group" style="margin-bottom:0">
+        <label>Game</label>
+        <select id="new-game-type-select" onchange="onNewGameTypeChange()">
+          ${Object.entries(GAME_CONFIG).map(([key, c]) =>
+            `<option value="${key}" ${newGameType === key ? "selected" : ""}>${c.name} (${c.shortName})</option>`
+          ).join("")}
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label>Tournament (optional)</label>
+        <select id="game-tournament">
+          <option value="">Friendly game</option>
+          ${tournamentOptions}
+        </select>
+      </div>
     </div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
     <div class="players-grid">${playerSlots}</div>
@@ -626,19 +874,21 @@ function renderNewGameForm() {
 
 async function submitNewGame() {
   clearAlert("new-game-alert");
-  const players = FACTIONS.map((faction, i) => ({
+  const cfg = GAME_CONFIG[newGameType];
+  const players = cfg.factions.map((faction, i) => ({
     user_id: parseInt(el(`slot-user-${i}`).value),
     faction,
   }));
   if (players.some(p => isNaN(p.user_id))) {
     showAlert("new-game-alert", "You must assign a player to every faction."); return;
   }
-  if (new Set(players.map(p => p.user_id)).size !== 6) {
+  if (new Set(players.map(p => p.user_id)).size !== cfg.playerCount) {
     showAlert("new-game-alert", "Each player can only control one faction — no duplicates."); return;
   }
   const tournamentId = el("game-tournament").value ? parseInt(el("game-tournament").value) : null;
   try {
     const game = await API.games.create({
+      game_type: newGameType,
       players,
       tournament_id: tournamentId,
       notes: el("game-notes").value || null,
@@ -653,9 +903,21 @@ async function submitNewGame() {
 // ---- Report result modal ----
 let reportingGameId = null;
 let reportingGame = null;
+let isEditMode = false;
 
 async function openReportResult(gameId) {
   reportingGameId = gameId;
+  isEditMode = false;
+  try {
+    reportingGame = await API.games.get(gameId);
+    renderReportModal();
+    el("report-modal-overlay").style.display = "flex";
+  } catch (err) { alert("Error loading game: " + err.message); }
+}
+
+async function openEditResult(gameId) {
+  reportingGameId = gameId;
+  isEditMode = true;
   try {
     reportingGame = await API.games.get(gameId);
     renderReportModal();
@@ -665,73 +927,144 @@ async function openReportResult(gameId) {
 
 function renderReportModal() {
   const g = reportingGame;
-  el("report-modal-title").textContent = `Report result – Game #${g.id}`;
-  const posOpts = (sel) => `<option value="">—</option>` + [1,2,3,4,5,6].map(n =>
-    `<option value="${n}" ${sel==n ? "selected" : ""}>${n}${["st","nd","rd","th","th","th"][n-1]}</option>`
+  const gt  = g.game_type || "his";
+  const cfg = GAME_CONFIG[gt] || GAME_CONFIG.his;
+  const n   = cfg.playerCount;
+
+  el("report-modal-title").textContent = isEditMode
+    ? `Edit result – Game #${g.id} (${cfg.shortName})`
+    : `Report result – Game #${g.id} (${cfg.shortName})`;
+
+  const playerOpts = g.players.map(p =>
+    `<option value="${p.user_id}">${(cfg.factionNames[p.faction] || p.faction)} – ${escHtml(p.name)}</option>`
   ).join("");
-  const rows = g.players.map(p => `
+
+  const posRows = Array.from({length: n}, (_, idx) => idx + 1).map(pos => `
     <tr>
-      <td>${factionBadge(p.faction)}<br><small style="color:var(--text-muted)">${escHtml(p.name)}</small></td>
-      <td><select id="pos-${p.user_id}" style="width:90px">${posOpts(null)}</select></td>
-      <td><input type="number" id="vp-${p.user_id}" min="0" max="99" placeholder="VP" style="width:70px"></td>
+      <td style="text-align:center"><strong>${pos}<sup>${ordinal(pos)}</sup></strong></td>
+      <td>
+        <select id="pos-player-${pos}" style="font-size:0.88rem">
+          <option value="">— Select —</option>
+          ${playerOpts}
+        </select>
+      </td>
+      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" placeholder="VP" required style="width:64px"></td>
     </tr>`).join("");
+
+  const turnOpts = [1,2,3,4,5,6,7,8,9]
+    .map(t => `<option value="${t}">Turn ${t}</option>`).join("");
+  const victoryOpts = VICTORY_TYPES
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+
   el("report-modal-body").innerHTML = `
     <div id="report-alert"></div>
-    <div class="table-wrap" style="margin-bottom:1rem">
-      <table>
-        <thead><tr><th>Player</th><th>Position</th><th>VP</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
     <div class="report-meta-grid">
       <div class="form-group">
         <label>Turn ended</label>
-        <select id="report-turn">
-          ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}"${n===9?" selected":""}>${n}</option>`).join("")}
-        </select>
+        <select id="report-turn">${turnOpts}</select>
       </div>
       <div class="form-group">
         <label>Victory type</label>
-        <select id="report-victory">
-          <option value="standard">Standard (≥25 VP)</option>
-          <option value="military">Military</option>
-          <option value="religious">Religious</option>
-          <option value="domination">Domination</option>
-          <option value="time_limit">Time Limit (turn 9)</option>
-        </select>
+        <select id="report-victory-type" onchange="onVictoryTypeChange()">${victoryOpts}</select>
       </div>
+    </div>
+    <label style="display:block;color:var(--gold-light);font-size:0.9rem;margin-bottom:0.5rem">
+      Final standings &nbsp;<small style="color:var(--text-muted)">(1st = winner · VPs optional)</small>
+    </label>
+    <div class="table-wrap" style="margin-bottom:1rem">
+      <table>
+        <thead><tr><th style="width:3.5rem;text-align:center">Pos.</th><th>Player / Faction</th><th style="width:4.5rem">VP</th></tr></thead>
+        <tbody>${posRows}</tbody>
+      </table>
     </div>
     <div class="form-group">
       <label>Notes (optional)</label>
       <textarea id="report-notes" rows="2"></textarea>
     </div>`;
+
+  // Pre-fill existing values when editing
+  if (isEditMode) {
+    g.players.forEach(p => {
+      if (p.final_position == null) return;
+      const sel = el(`pos-player-${p.final_position}`);
+      if (sel) sel.value = p.user_id;
+      if (p.victory_points != null) {
+        const vp = el(`pos-vp-${p.final_position}`);
+        if (vp) vp.value = p.victory_points;
+      }
+    });
+    if (g.turn_ended)   el("report-turn").value = g.turn_ended;
+    if (g.victory_type) { el("report-victory-type").value = g.victory_type; onVictoryTypeChange(); }
+    if (g.notes)        el("report-notes").value = g.notes;
+  }
+}
+
+function onVictoryTypeChange() {
+  const type = el("report-victory-type").value;
+  const turnSel = el("report-turn");
+  if (type === "time_limit") {
+    turnSel.value = "9";
+    turnSel.disabled = true;
+  } else {
+    turnSel.disabled = false;
+    if (type === "domination" && parseInt(turnSel.value) < 4) turnSel.value = "4";
+  }
 }
 
 async function submitReport() {
   clearAlert("report-alert");
-  const player_results = reportingGame.players.map(p => {
-    const pos = parseInt(el(`pos-${p.user_id}`).value);
-    const vpVal = el(`vp-${p.user_id}`).value.trim();
-    return {
-      user_id: p.user_id,
-      final_position: isNaN(pos) ? 0 : pos,
-      victory_points: vpVal !== "" ? parseInt(vpVal) : null,
-    };
-  });
-  const positions = player_results.map(r => r.final_position);
-  if (positions.some(p => p < 1 || p > 6)) {
-    showAlert("report-alert", "Assign a position (1–6) to every player."); return;
+  const turn = parseInt(el("report-turn").value);
+  const victoryType = el("report-victory-type").value;
+  const gt  = reportingGame?.game_type || "his";
+  const cfg = GAME_CONFIG[gt] || GAME_CONFIG.his;
+  const n   = cfg.playerCount;
+
+  // Client-side validation
+  if (victoryType === "domination" && turn < 4) {
+    showAlert("report-alert", "Domination victory requires turn 4 or later."); return;
   }
-  if (new Set(positions).size !== 6) {
-    showAlert("report-alert", "Each position (1–6) must be assigned to exactly one player."); return;
+  if (victoryType === "time_limit" && turn !== 9) {
+    showAlert("report-alert", "Time Limit victory can only occur on turn 9."); return;
   }
+
+  const player_results = [];
+  const usedIds = new Set();
+  const vps = {};
+  for (let pos = 1; pos <= n; pos++) {
+    const val = el(`pos-player-${pos}`).value;
+    if (!val) { showAlert("report-alert", `Position ${pos} has no player assigned.`); return; }
+    const userId = parseInt(val);
+    if (usedIds.has(userId)) { showAlert("report-alert", "Each player can only appear once."); return; }
+    usedIds.add(userId);
+    const vpVal = el(`pos-vp-${pos}`).value;
+    if (vpVal === "") { showAlert("report-alert", `Enter VP for position ${pos}.`); return; }
+    vps[pos] = parseInt(vpVal);
+    player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
+  }
+
+  // VP validations (6-player only)
+  if (n === 6) {
+    if (victoryType === "standard" && vps[1] !== null && vps[1] < 25) {
+      showAlert("report-alert", "Standard victory: winner must have ≥25 VP."); return;
+    }
+    if (victoryType === "domination" && vps[1] !== null && vps[2] !== null && (vps[1] - vps[2]) < 5) {
+      showAlert("report-alert", "Domination victory: winner must lead 2nd place by ≥5 VP."); return;
+    }
+  }
+  const ORD = ["1st","2nd","3rd","4th","5th","6th"];
+  for (let pos = 1; pos < n; pos++) {
+    if (vps[pos] !== null && vps[pos + 1] !== null && vps[pos] < vps[pos + 1]) {
+      showAlert("report-alert", `${ORD[pos-1]} place cannot have fewer VP than ${ORD[pos]} place.`); return;
+    }
+  }
+
+  const payload = { player_results, turn_ended: turn, victory_type: victoryType, notes: el("report-notes").value || null };
   try {
-    await API.games.reportResult(reportingGameId, {
-      player_results,
-      turn_ended: parseInt(el("report-turn").value),
-      victory_type: el("report-victory").value,
-      notes: el("report-notes").value || null,
-    });
+    if (isEditMode) {
+      await API.games.editResult(reportingGameId, payload);
+    } else {
+      await API.games.reportResult(reportingGameId, payload);
+    }
     closeReportModal();
     navigate("page-games");
     if (currentUser) checkKarmaPending();
@@ -739,7 +1072,7 @@ async function submitReport() {
 }
 function closeReportModal() {
   el("report-modal-overlay").style.display = "none";
-  reportingGameId = null; reportingGame = null;
+  reportingGameId = null; reportingGame = null; isEditMode = false;
 }
 
 // ---- Game detail modal ----
@@ -749,24 +1082,34 @@ async function showGameDetail(gameId) {
   try {
     const g = await API.games.get(gameId);
     el("detail-modal-title").textContent = `Game #${g.id}`;
+    const victoryInfo = g.victory_type ? ` &nbsp;·&nbsp; ${VICTORY_LABEL[g.victory_type] || g.victory_type}` : "";
+    const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
+    const canEditResult = currentUser?.role === "admin" && g.status === "completed";
     el("detail-modal-body").innerHTML = `
-      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction) : ""}
-         ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}</p>
+      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction, g.game_type) : ""}${victoryInfo}${turnInfo}
+         ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}
+         &nbsp;|&nbsp; <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span></p>
       <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
-        <thead><tr><th>Player</th><th>Faction</th><th>VP</th><th>ELO before</th><th>ELO after</th></tr></thead>
+        <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
         <tbody>
           ${g.players.map(p => `
             <tr>
+              <td style="text-align:center">${p.final_position != null ? `<strong>#${p.final_position}</strong>` : "—"}</td>
               <td>${escHtml(p.name)}</td>
-              <td>${factionBadge(p.faction)}</td>
+              <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
               <td>${p.elo_before != null ? Math.round(p.elo_before) : "—"}</td>
               <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
             </tr>`).join("")}
         </tbody>
-      </table></div>`;
+      </table></div>
+      <div style="margin-top:0.9rem;font-size:0.82rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.2rem">
+        ${g.reported_by_name ? `<span>Reported by <strong>${escHtml(g.reported_by_name)}</strong> · ${formatDate(g.reported_at)}</span>` : ""}
+        ${g.edited_by_name   ? `<span>Edited by <strong>${escHtml(g.edited_by_name)}</strong> · ${formatDate(g.edited_at)}</span>` : ""}
+      </div>
+      ${canEditResult ? `<div style="margin-top:0.8rem"><button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button></div>` : ""}`;
   } catch (err) {
     el("detail-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -786,6 +1129,15 @@ async function loadTournaments() {
         <div id="tournament-create-alert"></div>
         <div class="form-group"><label>Name</label><input id="t-name" placeholder="Tournament name"></div>
         <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
+        <div class="form-group">
+          <label>Game type</label>
+          <select id="t-game-type">
+            <option value="his">Here I Stand (HIS)</option>
+            <option value="vq">Virgin Queen (VQ)</option>
+            <option value="tm">Tanto Monta (TM)</option>
+            <option value="multigame">Multi-game</option>
+          </select>
+        </div>
         <button class="btn btn-primary" onclick="createTournament()">Create</button>
       </div>` : "";
     if (list.length === 0) {
@@ -793,11 +1145,12 @@ async function loadTournaments() {
     }
     cont.innerHTML = adminSection + `
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Game</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
         <tbody>
           ${list.map(t => `
             <tr>
               <td><strong>${escHtml(t.name)}</strong></td>
+              <td><span class="game-type-badge">${(t.game_type || "his").toUpperCase()}</span></td>
               <td>${statusBadge(t.status)}</td>
               <td>${t.description ? escHtml(t.description) : "—"}</td>
               <td>${formatDate(t.created_at)}</td>
@@ -820,7 +1173,11 @@ async function createTournament() {
   const name = el("t-name").value.trim();
   if (!name) { showAlert("tournament-create-alert", "Name is required."); return; }
   try {
-    await API.tournaments.create({ name, description: el("t-desc").value || null });
+    await API.tournaments.create({
+      name,
+      description: el("t-desc").value || null,
+      game_type: el("t-game-type")?.value || "his",
+    });
     showAlert("tournament-create-alert", "Tournament created.", "success");
     setTimeout(() => loadTournaments(), 1000);
   } catch (err) { showAlert("tournament-create-alert", err.message); }
@@ -834,6 +1191,23 @@ async function endTournament(id) {
 }
 
 // ---- Admin ----
+async function recalculateRatings() {
+  const btn = el("recalc-btn");
+  const msg = el("recalc-msg");
+  if (!btn) return;
+  btn.disabled = true; btn.textContent = "Recalculating…";
+  if (msg) msg.textContent = "";
+  try {
+    await API.games.recalculate();
+    if (msg) { msg.textContent = "Done!"; msg.style.color = "var(--gold-light)"; }
+    setTimeout(() => loadAdmin(), 800);
+  } catch (err) {
+    if (msg) { msg.textContent = err.message; msg.style.color = "#e74c3c"; }
+  } finally {
+    btn.disabled = false; btn.textContent = "↻ Recalculate ratings";
+  }
+}
+
 async function loadAdmin() {
   if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
   const cont = el("admin-content");
@@ -841,17 +1215,21 @@ async function loadAdmin() {
   try {
     const users = await API.users.list();
     cont.innerHTML = `
-      <div style="display:flex;justify-content:flex-end;margin-bottom:1rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <div>
+          <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
+          <span id="recalc-msg" style="margin-left:0.8rem;font-size:0.85rem;color:var(--text-muted)"></span>
+        </div>
         <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
       </div>
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>ELO</th><th>Games</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Rating</th><th>Games</th><th></th></tr></thead>
         <tbody>
           ${users.map(u => `
             <tr>
               <td>${escHtml(u.display_name)}</td>
               <td>${escHtml(u.email)}</td>
-              <td>${u.country ? `${flag(u.country)} ${escHtml(countryName(u.country))}` : "—"}</td>
+              <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${Math.round(u.elo_rating)}</td>
               <td>${u.games_played}</td>
@@ -1062,6 +1440,8 @@ async function submitKarmaForm() {
       closeKarmaModal();
     }
     el("karma-count").textContent = pendingKarmaForms.length;
+    // Refresh ranking so updated karma scores show immediately
+    loadRanking();
   } catch (err) {
     alert("Error submitting karma: " + err.message);
   }

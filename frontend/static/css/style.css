@@ -28,6 +28,13 @@
   --france:     #2980b9;   /* blue    */
   --papacy:     #8e44ad;   /* purple  */
   --protestant: #7b4f2e;   /* brown   */
+
+  /* VQ / TM additional faction colors */
+  --spain:    #f39c12;   /* yellow (same as hapsburg) */
+  --hre:      #c8c0b0;   /* silver-grey */
+  --prot-vq:  #e67e22;   /* orange (VQ Protestants) */
+  --muslims:  #27ae60;   /* green  (same as ottoman) */
+  --portugal: #b0394a;   /* burgundy */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -235,12 +242,20 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .badge-completed { background: #1a1a1a; color: var(--text-muted); border: 1px solid var(--border); }
 
 /* ---- Faction colors ---- */
+/* HIS */
 .faction-ottoman { color: var(--ottoman); }
 .faction-hapsburg { color: var(--hapsburg); }
 .faction-england { color: var(--england); }
 .faction-france { color: var(--france); }
 .faction-papacy { color: var(--papacy); }
 .faction-protestant { color: var(--protestant); }
+/* VQ additional */
+.faction-spain { color: var(--hapsburg); }         /* yellow */
+.faction-hre { color: #c8c0b0; }                   /* silver/light (dark bg) */
+.faction-protestant-vq { color: #e67e22; }          /* orange */
+/* TM additional */
+.faction-muslims { color: var(--ottoman); }         /* green */
+.faction-portugal { color: #b0394a; }               /* burgundy */
 
 .faction-dot {
   display: inline-block;
@@ -254,6 +269,13 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .dot-france { background: var(--france); }
 .dot-papacy { background: var(--papacy); }
 .dot-protestant { background: var(--protestant); }
+/* VQ additional dots */
+.dot-spain { background: var(--hapsburg); }
+.dot-hre { background: #c8c0b0; }
+.dot-protestant-vq { background: #e67e22; }
+/* TM additional dots */
+.dot-muslims { background: var(--ottoman); }
+.dot-portugal { background: #b0394a; }
 
 /* ---- Dashboard stats ---- */
 .stats-grid {
@@ -598,6 +620,56 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   .games-filters select { min-width: 0; }
 
   th, td { padding: 0.5rem 0.6rem; font-size: 0.85rem; }
+}
+
+/* ============================================================
+   Game type tabs
+   ============================================================ */
+
+.game-tabs {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.game-tab {
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card2);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.game-tab:hover {
+  background: var(--bg-dark);
+  color: var(--text);
+  border-color: var(--border-light);
+}
+
+.game-tab.active {
+  background: var(--gold-dark);
+  color: var(--gold-light);
+  border-color: var(--gold);
+}
+
+/* Small badge to show HIS / VQ / TM in game/tournament rows */
+.game-type-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 3px;
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  vertical-align: middle;
 }
 
 /* ============================================================
