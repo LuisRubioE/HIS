@@ -599,3 +599,261 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 
   th, td { padding: 0.5rem 0.6rem; font-size: 0.85rem; }
 }
+
+/* ============================================================
+   Landing / Home page
+   ============================================================ */
+
+.landing-hero {
+  text-align: center;
+  padding: 3rem 1rem 2.5rem;
+}
+
+.landing-crest {
+  font-size: 3.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.landing-title {
+  font-size: 2.8rem;
+  color: var(--gold-light);
+  margin-bottom: 0.4rem;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+}
+
+.landing-subtitle {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+}
+
+.landing-desc {
+  max-width: 560px;
+  margin: 0 auto 2rem;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.landing-cta {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.landing-feature {
+  text-align: center;
+  padding: 1.5rem 1rem;
+}
+
+.feature-icon {
+  font-size: 2rem;
+  margin-bottom: 0.7rem;
+}
+
+.landing-feature h3 {
+  color: var(--gold);
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+  border: none;
+  padding: 0;
+}
+
+.landing-feature p {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.faction-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.faction-overview-card {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.faction-overview-card p {
+  color: var(--text-muted);
+  font-size: 0.87rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ============================================================
+   Info & Links page
+   ============================================================ */
+
+.info-section {
+  margin-bottom: 1.5rem;
+}
+
+.info-section h3 {
+  color: var(--gold-light);
+  font-size: 1.15rem;
+  margin-bottom: 0.8rem;
+}
+
+.info-section h4 {
+  color: var(--gold);
+  font-size: 1rem;
+  margin-bottom: 0.6rem;
+  border: none;
+  padding: 0;
+}
+
+.info-games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.info-game-card {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+}
+
+.info-game-title {
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 0.4rem;
+  font-size: 0.95rem;
+}
+
+.info-game-card p {
+  color: var(--text-muted);
+  font-size: 0.87rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.info-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.info-link-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 1rem;
+  color: var(--gold-light);
+  text-decoration: none;
+  font-size: 0.93rem;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.info-link-btn:hover {
+  border-color: var(--gold);
+  background: var(--bg-dark);
+  color: var(--gold-light);
+  text-decoration: none;
+}
+
+.info-link-icon {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.info-tool {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+}
+
+.info-tool-title {
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 0.35rem;
+  font-size: 0.93rem;
+}
+
+.info-tool p {
+  color: var(--text-muted);
+  font-size: 0.87rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.info-three-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1.2rem;
+}
+
+.info-col-title {
+  font-weight: 700;
+  color: var(--gold);
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.info-ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.info-ul li a {
+  color: var(--text);
+  font-size: 0.88rem;
+  text-decoration: none;
+  transition: color 0.12s;
+}
+
+.info-ul li a:hover {
+  color: var(--gold-light);
+}
+
+.council-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.6rem;
+}
+
+.council-member {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.8rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.council-member .fi {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
