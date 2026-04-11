@@ -102,8 +102,6 @@ const COUNTRIES = [
   ["ZA","South Africa"],["ZM","Zambia"],["ZW","Zimbabwe"],
 ];
 
-const countryOpts = COUNTRIES.map(([code, name]) => `<option value="${code}">${name}</option>`).join("");
-
 // ---- App state ----
 let currentUser = null;
 let allUsers = [];
@@ -180,11 +178,6 @@ function flagLgImg(code) {
   const cls = mapped !== undefined ? mapped : (code.length === 2 ? code.toLowerCase() : null);
   if (!cls) return `<span class="flag-lg-placeholder"></span>`;
   return `<span class="fi fi-${cls} flag-lg" title="${escHtml(u)}"></span>`;
-}
-
-function flagLgImg(code) {
-  if (!code) return `<span class="flag-lg-placeholder"></span>`;
-  return `<span class="flag-lg">${flag(code)}</span>`;
 }
 
 function countryName(code) {
@@ -465,7 +458,7 @@ async function loadDashboard() {
           <tbody>
             ${games.map(g => `
               <tr class="clickable" onclick="showGameDetail(${g.id})">
-                <td>${timeAgo(g.created_at)}</td>
+                <td>${formatDate(g.created_at)}</td>
                 <td>${statusBadge(g.status)}</td>
                 <td>${g.winning_faction ? factionBadge(g.winning_faction) : "—"}</td>
                 <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
