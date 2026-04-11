@@ -23,7 +23,17 @@ def list_users(db: Session = Depends(get_db), _: models.User = Depends(auth_util
 @router.get("/ranking", response_model=List[schemas.UserSummary])
 def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
     sort_col = _ELO_SORT_COL.get(game, models.User.elo_rating)
-    return db.query(models.User).filter(models.User.is_active == True).order_by(sort_col.desc()).all()
+    played_col = {
+        "his": models.User.games_played,
+        "vq":  models.User.games_played_vq,
+        "tm":  models.User.games_played_tm,
+    }.get(game, models.User.games_played)
+    return (
+        db.query(models.User)
+        .filter(models.User.is_active == True, played_col > 0)
+        .order_by(sort_col.desc())
+        .all()
+    )
 
 
 @router.post("/", response_model=schemas.UserPublic, status_code=201)

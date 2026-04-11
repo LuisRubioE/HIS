@@ -948,7 +948,7 @@ function renderReportModal() {
           ${playerOpts}
         </select>
       </td>
-      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" placeholder="VP" required style="width:64px"></td>
+      <td><input type="number" id="pos-vp-${pos}" min="0" max="99" step="1" placeholder="VP" required style="width:64px"></td>
     </tr>`).join("");
 
   const turnOpts = [1,2,3,4,5,6,7,8,9]
