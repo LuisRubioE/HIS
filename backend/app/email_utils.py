@@ -2,6 +2,7 @@
 Email utility using stdlib smtplib — no extra dependencies.
 Configure via environment variables:
   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APP_URL
+  SMTP_USE_SSL=true  — force SSL (port 465 style); auto-detected if SMTP_PORT=465
 If SMTP is not configured the reset token is printed to the server log (useful for dev).
 """
 import os
@@ -12,18 +13,20 @@ from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
-SMTP_HOST = os.getenv("SMTP_HOST", "")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM = os.getenv("SMTP_FROM", "") or SMTP_USER
-APP_URL = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
-
 
 def send_password_reset_email(to_email: str, token: str, display_name: str) -> bool:
-    reset_url = f"{APP_URL}/?reset_token={token}"
+    # Read env vars at call-time so Railway runtime injection is always picked up
+    host      = os.getenv("SMTP_HOST", "")
+    port      = int(os.getenv("SMTP_PORT", "587"))
+    user      = os.getenv("SMTP_USER", "")
+    password  = os.getenv("SMTP_PASSWORD", "")
+    from_addr = os.getenv("SMTP_FROM", "") or user
+    app_url   = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
+    use_ssl   = port == 465 or os.getenv("SMTP_USE_SSL", "").lower() == "true"
 
-    if not SMTP_HOST or not SMTP_USER:
+    reset_url = f"{app_url}/?reset_token={token}"
+
+    if not host or not user:
         # Dev fallback: log the link so the admin can use it manually
         logger.warning(
             "SMTP not configured. Password reset link for %s:\n%s",
@@ -34,7 +37,7 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = "Here I Stand – Password Reset"
-    msg["From"] = SMTP_FROM
+    msg["From"] = from_addr
     msg["To"] = to_email
 
     text = f"Hi {display_name},\n\nReset your password here:\n{reset_url}\n\nThis link expires in 1 hour."
@@ -59,10 +62,15 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
     msg.attach(MIMEText(html, "html"))
 
     try:
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
-            server.sendmail(SMTP_FROM, to_email, msg.as_string())
+        if use_ssl:
+            with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+                server.login(user, password)
+                server.sendmail(from_addr, to_email, msg.as_string())
+        else:
+            with smtplib.SMTP(host, port, timeout=15) as server:
+                server.starttls()
+                server.login(user, password)
+                server.sendmail(from_addr, to_email, msg.as_string())
         return True
     except Exception as e:
         logger.error("Failed to send password reset email to %s: %s", to_email, e)

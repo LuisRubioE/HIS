@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Enum, Text
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Enum, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -54,6 +54,7 @@ class User(Base):
     elo_rating = Column(Float, default=5000.0, nullable=False)
     games_played = Column(Integer, default=0, nullable=False)
     games_won = Column(Integer, default=0, nullable=False)
+    karma_score = Column(Float, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -131,3 +132,18 @@ class Tournament(Base):
 
     created_by = relationship("User", foreign_keys=[created_by_id])
     games = relationship("Game", back_populates="tournament")
+
+
+class KarmaVote(Base):
+    __tablename__ = "karma_votes"
+
+    id               = Column(Integer, primary_key=True, index=True)
+    game_id          = Column(Integer, ForeignKey("games.id"), nullable=False)
+    voter_id         = Column(Integer, ForeignKey("users.id"), nullable=False)
+    target_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
+    would_play_again = Column(Boolean, nullable=False)
+    created_at       = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("game_id", "voter_id", "target_id", name="uq_karma_vote"),
+    )

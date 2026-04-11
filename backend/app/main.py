@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments
+from .routers import auth, users, games, tournaments, karma
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,13 @@ def _migrate_schema():
                     with engine.connect() as conn:
                         conn.execute(text("ALTER TABLE users ALTER COLUMN country TYPE VARCHAR(10)"))
                         conn.commit()
+
+            # Add karma_score column if missing
+            if "karma_score" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN karma_score FLOAT"))
+                    conn.commit()
+                    logger.info("Added karma_score column to users.")
 
     # Add turn_ended / victory_type to games if missing
     if inspector.has_table("games"):
@@ -135,6 +142,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(games.router)
 app.include_router(tournaments.router)
+app.include_router(karma.router)
 
 
 @app.get("/health", include_in_schema=False)

@@ -460,6 +460,52 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 /* ---- Clickable row ---- */
 .clickable:hover td { background: rgba(200,168,75,0.08); cursor: pointer; }
 
+/* ---- Karma ---- */
+.karma-score  { font-weight: 600; }
+.karma-yellow { color: #f39c12; }
+.karma-red    { color: #e74c3c; }
+
+.karma-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.karma-row:last-child { border-bottom: none; }
+
+.karma-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bg-card2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  flex-shrink: 0;
+}
+
+.karma-name { flex: 1; font-weight: 500; }
+
+.karma-btns { display: flex; gap: 0.4rem; }
+
+.karma-btn {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+  transition: all 0.15s;
+}
+.karma-btn:hover { border-color: rgba(255,255,255,0.35); color: var(--text); }
+.karma-yes-btn.selected { background: rgba(39,174,96,0.25); border-color: #27ae60; color: #2ecc71; }
+.karma-no-btn.selected  { background: rgba(231,76,60,0.25);  border-color: #e74c3c; color: #e74c3c; }
+
 /* ---- Responsive ---- */
 @media (max-width: 600px) {
   main { padding: 1rem; }

@@ -124,6 +124,7 @@ class UserSummary(BaseModel):
     elo_rating: float
     games_played: int
     games_won: int
+    karma_score: Optional[float] = None
 
     @computed_field
     @property
@@ -289,3 +290,39 @@ class PlayerProfile(BaseModel):
     recent_games: List[PlayerGameEntry]
     wins_by_faction: dict
     avg_victory_points: Optional[float]
+
+
+# --- Karma ---
+
+class KarmaVoteIn(BaseModel):
+    target_id: int
+    would_play_again: bool
+
+
+class KarmaFormSubmit(BaseModel):
+    votes: List[KarmaVoteIn]
+
+
+class KarmaPendingPlayer(BaseModel):
+    id: int
+    name: str
+
+
+class KarmaPendingGame(BaseModel):
+    game_id: int
+    completed_at: Optional[datetime]
+    players: List[KarmaPendingPlayer]
+
+
+# --- Self-service password change ---
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def pw_valid(cls, v: str) -> str:
+        if len(v) < 6:
+            raise ValueError("Password must be at least 6 characters")
+        return v

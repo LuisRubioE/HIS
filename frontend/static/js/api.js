@@ -34,6 +34,7 @@ const API = {
     me:             ()     => apiFetch("/api/auth/me"),
     forgotPassword: (body) => apiFetch("/api/auth/forgot-password",{ method: "POST", body }),
     resetPassword:  (body) => apiFetch("/api/auth/reset-password", { method: "POST", body }),
+    changePassword: (body) => apiFetch("/api/auth/me/password",    { method: "PUT",  body }),
   },
   users: {
     list:    ()          => apiFetch("/api/users/"),
@@ -57,5 +58,9 @@ const API = {
     create: (body) => apiFetch("/api/tournaments/",       { method: "POST",  body }),
     start:  (id)   => apiFetch(`/api/tournaments/${id}/start`, { method: "PATCH" }),
     end:    (id)   => apiFetch(`/api/tournaments/${id}/end`,   { method: "PATCH" }),
+  },
+  karma: {
+    pending: ()         => apiFetch("/api/karma/pending"),
+    submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
   },
 };
