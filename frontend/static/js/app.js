@@ -505,6 +505,7 @@ async function loadRanking() {
               <th>Games</th>
               <th>Wins</th>
               <th>Win %</th>
+              <th>Karma</th>
             </tr>
           </thead>
           <tbody id="ranking-tbody"></tbody>
@@ -549,6 +550,7 @@ function renderRankingRows(players) {
       <td>${u.games_played}</td>
       <td>${u.games_won}</td>
       <td>${winRate}%</td>
+      <td>${karmaDisplay(u.karma_score)}</td>
     </tr>`;
   }).join("");
 }
