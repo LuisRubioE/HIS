@@ -199,15 +199,19 @@ def _migrate_from_old_db():
 
     Triggered only when the env var MIGRATE_FROM_DB is set.
     Skipped automatically if the target DB already has users (idempotent).
-
-    Tables copied in FK-safe order:
-      users → password_reset_tokens → tournaments → games → game_players → karma_votes
-
-    After copying, PostgreSQL sequences are reset to max(id) so future
-    INSERTs don't collide.
     """
     old_url = os.getenv("MIGRATE_FROM_DB", "").strip()
+
+    # Always log which DB we're connected to (hide password)
+    current_url = os.getenv("DATABASE_URL", "")
+    def _safe_url(u):
+        import re
+        return re.sub(r":([^@]+)@", ":***@", u) if u else "(not set)"
+    logger.info("DATABASE_URL  → %s", _safe_url(current_url))
+    logger.info("MIGRATE_FROM_DB → %s", _safe_url(old_url) if old_url else "(not set — migration disabled)")
+
     if not old_url:
+        return
         return
 
     # Don't overwrite an existing database
