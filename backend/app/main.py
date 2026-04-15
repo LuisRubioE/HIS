@@ -193,9 +193,96 @@ def _bootstrap_admin():
         db.close()
 
 
+def _migrate_from_old_db():
+    """
+    One-shot data migration from a source database to this one.
+
+    Triggered only when the env var MIGRATE_FROM_DB is set.
+    Skipped automatically if the target DB already has users (idempotent).
+
+    Tables copied in FK-safe order:
+      users → password_reset_tokens → tournaments → games → game_players → karma_votes
+
+    After copying, PostgreSQL sequences are reset to max(id) so future
+    INSERTs don't collide.
+    """
+    old_url = os.getenv("MIGRATE_FROM_DB", "").strip()
+    if not old_url:
+        return
+
+    # Don't overwrite an existing database
+    try:
+        with engine.connect() as conn:
+            existing = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
+            if existing > 0:
+                logger.info("DB migration skipped — target already has %d users.", existing)
+                return
+    except Exception:
+        pass  # table doesn't exist yet → proceed
+
+    logger.info("Starting one-shot DB migration from old database…")
+
+    from sqlalchemy import create_engine as _create_engine
+
+    old_engine = _create_engine(old_url, connect_args={"connect_timeout": 30})
+
+    # Tables in FK-dependency order
+    tables = [
+        "users",
+        "password_reset_tokens",
+        "tournaments",
+        "games",
+        "game_players",
+        "karma_votes",
+    ]
+
+    for table in tables:
+        try:
+            with old_engine.connect() as old_conn:
+                rows = old_conn.execute(text(f"SELECT * FROM {table}")).mappings().all()
+
+            if not rows:
+                logger.info("  %s — empty, nothing to copy.", table)
+                continue
+
+            cols    = list(rows[0].keys())
+            col_sql = ", ".join(f'"{c}"' for c in cols)
+            val_sql = ", ".join(f":{c}" for c in cols)
+            stmt    = text(
+                f"INSERT INTO {table} ({col_sql}) VALUES ({val_sql}) "
+                f"ON CONFLICT DO NOTHING"
+            )
+
+            with engine.connect() as new_conn:
+                # Cast enum values to str so they work with VARCHAR columns
+                for row in rows:
+                    new_conn.execute(stmt, {k: (v.value if hasattr(v, "value") else v)
+                                            for k, v in dict(row).items()})
+                new_conn.commit()
+
+            # Reset the PG sequence so future auto-IDs don't clash
+            with engine.connect() as new_conn:
+                new_conn.execute(text(
+                    f"SELECT setval("
+                    f"  pg_get_serial_sequence('{table}', 'id'),"
+                    f"  COALESCE((SELECT MAX(id) FROM {table}), 1)"
+                    f")"
+                ))
+                new_conn.commit()
+
+            logger.info("  %s — %d rows copied.", table, len(rows))
+
+        except Exception as exc:
+            logger.error("  %s — migration error: %s", table, exc)
+
+    old_engine.dispose()
+    logger.info("DB migration complete. You can now remove MIGRATE_FROM_DB.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
+    _migrate_from_old_db()
     _bootstrap_admin()
     yield
 
