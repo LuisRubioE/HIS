@@ -196,22 +196,22 @@ def _bootstrap_admin():
 def _migrate_from_old_db():
     """
     One-shot data migration from a source database to this one.
-
-    Triggered only when the env var MIGRATE_FROM_DB is set.
+    Triggered only when MIGRATE_FROM_DB env var is set.
     Skipped automatically if the target DB already has users (idempotent).
     """
-    old_url = os.getenv("MIGRATE_FROM_DB", "").strip()
+    import re
 
-    # Always log which DB we're connected to (hide password)
-    current_url = os.getenv("DATABASE_URL", "")
-    def _safe_url(u):
-        import re
+    def _safe(u):
         return re.sub(r":([^@]+)@", ":***@", u) if u else "(not set)"
-    logger.info("DATABASE_URL  → %s", _safe_url(current_url))
-    logger.info("MIGRATE_FROM_DB → %s", _safe_url(old_url) if old_url else "(not set — migration disabled)")
+
+    old_url     = os.getenv("MIGRATE_FROM_DB", "").strip()
+    current_url = os.getenv("DATABASE_URL", "")
+
+    # print() always appears in Railway Deploy Logs regardless of log level
+    print(f"[STARTUP] DATABASE_URL    = {_safe(current_url)}", flush=True)
+    print(f"[STARTUP] MIGRATE_FROM_DB = {_safe(old_url) if old_url else '(not set — skipping migration)'}", flush=True)
 
     if not old_url:
-        return
         return
 
     # Don't overwrite an existing database
@@ -219,18 +219,16 @@ def _migrate_from_old_db():
         with engine.connect() as conn:
             existing = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
             if existing > 0:
-                logger.info("DB migration skipped — target already has %d users.", existing)
+                print(f"[MIGRATE] Skipped — target already has {existing} users.", flush=True)
                 return
     except Exception:
-        pass  # table doesn't exist yet → proceed
+        pass  # tables don't exist yet → proceed
 
-    logger.info("Starting one-shot DB migration from old database…")
+    print("[MIGRATE] Starting copy from old database…", flush=True)
 
     from sqlalchemy import create_engine as _create_engine
-
     old_engine = _create_engine(old_url, connect_args={"connect_timeout": 30})
 
-    # Tables in FK-dependency order
     tables = [
         "users",
         "password_reset_tokens",
@@ -246,41 +244,39 @@ def _migrate_from_old_db():
                 rows = old_conn.execute(text(f"SELECT * FROM {table}")).mappings().all()
 
             if not rows:
-                logger.info("  %s — empty, nothing to copy.", table)
+                print(f"[MIGRATE]   {table} — empty, skipping.", flush=True)
                 continue
 
             cols    = list(rows[0].keys())
             col_sql = ", ".join(f'"{c}"' for c in cols)
             val_sql = ", ".join(f":{c}" for c in cols)
             stmt    = text(
-                f"INSERT INTO {table} ({col_sql}) VALUES ({val_sql}) "
-                f"ON CONFLICT DO NOTHING"
+                f"INSERT INTO {table} ({col_sql}) VALUES ({val_sql}) ON CONFLICT DO NOTHING"
             )
 
             with engine.connect() as new_conn:
-                # Cast enum values to str so they work with VARCHAR columns
                 for row in rows:
-                    new_conn.execute(stmt, {k: (v.value if hasattr(v, "value") else v)
-                                            for k, v in dict(row).items()})
+                    new_conn.execute(stmt, {
+                        k: (v.value if hasattr(v, "value") else v)
+                        for k, v in dict(row).items()
+                    })
                 new_conn.commit()
 
-            # Reset the PG sequence so future auto-IDs don't clash
+            # Reset PG sequence so future auto-IDs don't clash
             with engine.connect() as new_conn:
                 new_conn.execute(text(
-                    f"SELECT setval("
-                    f"  pg_get_serial_sequence('{table}', 'id'),"
-                    f"  COALESCE((SELECT MAX(id) FROM {table}), 1)"
-                    f")"
+                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
+                    f" COALESCE((SELECT MAX(id) FROM {table}), 1))"
                 ))
                 new_conn.commit()
 
-            logger.info("  %s — %d rows copied.", table, len(rows))
+            print(f"[MIGRATE]   {table} — {len(rows)} rows copied.", flush=True)
 
         except Exception as exc:
-            logger.error("  %s — migration error: %s", table, exc)
+            print(f"[MIGRATE]   {table} — ERROR: {exc}", flush=True)
 
     old_engine.dispose()
-    logger.info("DB migration complete. You can now remove MIGRATE_FROM_DB.")
+    print("[MIGRATE] Done. Remove MIGRATE_FROM_DB variable now.", flush=True)
 
 
 @asynccontextmanager
