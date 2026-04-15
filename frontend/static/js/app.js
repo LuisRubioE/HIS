@@ -1213,7 +1213,7 @@ async function loadAdmin() {
   const cont = el("admin-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const users = await API.users.list();
+    const users = await API.users.listAll();
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
@@ -1226,14 +1226,19 @@ async function loadAdmin() {
         <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Rating</th><th>Games</th><th></th></tr></thead>
         <tbody>
           ${users.map(u => `
-            <tr>
+            <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
               <td>${escHtml(u.display_name)}</td>
               <td>${escHtml(u.email)}</td>
               <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${Math.round(u.elo_rating)}</td>
               <td>${u.games_played}</td>
-              <td><button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button></td>
+              <td style="display:flex;gap:0.4rem">
+                <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
+                ${u.games_played === 0 && u.role !== "admin"
+                  ? `<button class="btn btn-ghost" style="color:#e74c3c" onclick="deletePlayer(${u.id}, '${escHtml(u.display_name).replace(/'/g, "\\'")}')">Delete</button>`
+                  : ""}
+              </td>
             </tr>`).join("")}
         </tbody>
       </table></div></div>
@@ -1333,6 +1338,16 @@ async function loadAdmin() {
 }
 
 // ---- CSV Import helpers ----
+async function deletePlayer(userId, displayName) {
+  if (!confirm(`Delete player "${displayName}"?\n\nThis cannot be undone.`)) return;
+  try {
+    await API.users.delete(userId);
+    loadAdmin();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
 async function resetForReimport() {
   if (!confirm("⚠ This will delete ALL players, games, seasons and series.\nAdmin accounts (luis@rubio.pt) are preserved.\n\nAre you sure?")) return;
   if (!confirm("Second confirmation: this action cannot be undone.\nAll non-admin data will be permanently deleted. Continue?")) return;

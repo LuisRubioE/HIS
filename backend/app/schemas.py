@@ -151,6 +151,8 @@ class UserSummary(BaseModel):
     last_name: str
     email: str
     country: Optional[str]
+    role: str = "player"
+    is_active: bool = True
     # Per-game ELO ratings
     elo_rating: float
     elo_rating_vq: float = 5000.0

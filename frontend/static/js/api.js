@@ -38,11 +38,13 @@ const API = {
   },
   users: {
     list:    ()               => apiFetch("/api/users/"),
+    listAll: ()               => apiFetch("/api/users/?include_inactive=true"),
     ranking: (game="his")     => apiFetch(`/api/users/ranking?game=${game}`),
     get:     (id)             => apiFetch(`/api/users/${id}`),
     profile: (id, game="his") => apiFetch(`/api/users/${id}/profile?game=${game}`),
     create:  (body)           => apiFetch("/api/users/",    { method: "POST", body }),
     update:  (id, body)       => apiFetch(`/api/users/${id}`, { method: "PUT",  body }),
+    delete:  (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
   },
   games: {
     list:         (skip=0, limit=100, game=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}`),

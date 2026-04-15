@@ -16,8 +16,18 @@ _ELO_SORT_COL = {
 
 
 @router.get("/", response_model=List[schemas.UserSummary])
-def list_users(db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
-    return db.query(models.User).filter(models.User.is_active == True).order_by(models.User.elo_rating.desc()).all()
+def list_users(
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    q = db.query(models.User)
+    if include_inactive:
+        if current_user.role != models.UserRole.admin:
+            raise HTTPException(status_code=403, detail="Admin only")
+    else:
+        q = q.filter(models.User.is_active == True)
+    return q.order_by(models.User.elo_rating.desc()).all()
 
 
 @router.get("/ranking", response_model=List[schemas.UserSummary])
@@ -126,3 +136,27 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         wins_by_faction=wins_by_faction,
         avg_victory_points=avg_vp,
     )
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == admin.id:
+        raise HTTPException(status_code=400, detail="You cannot delete your own account")
+    if user.role == models.UserRole.admin:
+        raise HTTPException(status_code=400, detail="Cannot delete admin accounts")
+    game_count = db.query(models.GamePlayer).filter(models.GamePlayer.user_id == user_id).count()
+    if game_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
+        )
+    db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()
+    db.delete(user)
+    db.commit()
