@@ -1,4 +1,4 @@
-game_id,ottoman_seq,ottoman_position,ottoman_vp,hapsburg_seq,hapsburg_position,hapsburg_vp,england_seq,england_position,england_vp,france_seq,france_position,france_vp,papacy_seq,papacy_position,papacy_vp,protestant_seq,protestant_position,protestant_vp,completed_date,turn_ended,victory_type,comments,is_tournament,tournament_code
-1,3,2,22,1,1,28,7,3,19,5,5,14,4,4,16,8,6,10,2024-01-15,6,standard,Primera partida,TRUE,IHISL
+game_id,ottoman_seq,ottoman_position,ottoman_vp,hapsburg_seq,hapsburg_position,hapsburg_vp,england_seq,england_position,england_vp,france_seq,france_position,france_vp,papacy_seq,papacy_position,papacy_vp,protestant_seq,protestant_position,protestant_vp,completed_date,turn_ended,victory_type,comments,is_tournament,season_code
+1,3,2,22,1,1,28,7,3,19,5,5,14,4,4,16,8,6,10,2024-01-15,6,standard,Primera partida,TRUE,IHISL-S1
 2,6,1,26,2,2,21,4,3,18,1,4,14,3,5,12,5,6,9,2024-02-20,7,military,,FALSE,
 3,2,,,6,,,1,,,3,,,5,,,8,,,,,,,FALSE,

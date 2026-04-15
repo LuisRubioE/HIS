@@ -80,10 +80,10 @@ const API = {
       }
       return data;
     },
-    importTournaments: (file) =>
-      API.adminImport.upload("/api/admin/import/tournaments", file),
-    importPlayers: (file) =>
-      API.adminImport.upload("/api/admin/import/players", file),
+    importSeries:      (file) => API.adminImport.upload("/api/admin/import/series",   file),
+    importSeasons:     (file) => API.adminImport.upload("/api/admin/import/seasons",  file),
+    importTournaments: (file) => API.adminImport.upload("/api/admin/import/seasons",  file),  // alias
+    importPlayers:     (file) => API.adminImport.upload("/api/admin/import/players",  file),
     importGames: (file, gameType) =>
       API.adminImport.upload(`/api/admin/import/games?game_type=${gameType}`, file),
   },

@@ -5,6 +5,25 @@ from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType
 from .models import GAME_FACTIONS, GAME_PLAYER_COUNT
 
 
+# --- Tournament Series ---
+
+class TournamentSeriesCreate(BaseModel):
+    name: str
+    code: str
+    game_type: str = "his"
+    description: Optional[str] = None
+
+
+class TournamentSeriesOut(BaseModel):
+    id: int
+    name: str
+    code: str
+    game_type: str
+    description: Optional[str]
+
+    model_config = {"from_attributes": True}
+
+
 # --- Auth ---
 
 class UserLogin(BaseModel):
@@ -293,6 +312,8 @@ class TournamentOut(BaseModel):
     name: str
     code: Optional[str] = None
     season: Optional[int] = None
+    series_id: Optional[int] = None
+    series_code: Optional[str] = None   # populated manually from relationship
     description: Optional[str]
     game_type: str = "his"
     created_by_id: int

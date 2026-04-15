@@ -53,8 +53,9 @@ class Faction(str, enum.Enum):
     france     = "france"
     papacy     = "papacy"
     protestant = "protestant"
-    # VQ factions (spain replaces hapsburg; papacy/protestant shared with HIS)
+    # VQ factions (spain replaces hapsburg; hre replaces papacy)
     spain      = "spain"
+    hre        = "hre"
     # TM – Tanto Monta factions (spain, france shared)
     muslim     = "muslim"
     portugal   = "portugal"
@@ -63,7 +64,7 @@ class Faction(str, enum.Enum):
 # Valid factions per game type (defines display/slot order)
 GAME_FACTIONS: dict[str, list[str]] = {
     "his": ["ottoman", "hapsburg", "england", "france", "papacy",    "protestant"],
-    "vq":  ["ottoman", "spain",    "england", "france", "papacy",    "protestant"],
+    "vq":  ["ottoman", "spain",    "england", "france", "hre",       "protestant"],
     "tm":  ["muslim",  "portugal", "spain",   "france"],
 }
 
@@ -125,7 +126,7 @@ class User(Base):
     karma_score      = Column(Float, nullable=True)
     karma_yes_before = Column(Integer, default=0, nullable=False)  # YES votes pre-migration
     karma_no_before  = Column(Integer, default=0, nullable=False)  # NO  votes pre-migration
-    import_seq   = Column(Integer, nullable=True, unique=True)     # sequential ref from CSV import
+    import_seq   = Column(String(4), nullable=True, unique=True)    # alphanumeric ref from CSV (max 4 chars)
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -192,21 +193,37 @@ class GamePlayer(Base):
     user = relationship("User", back_populates="game_players")
 
 
+class TournamentSeries(Base):
+    """Top-level competition: HIS League, HIS Cup, HIS Teams…"""
+    __tablename__ = "tournament_series"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    name        = Column(String(100), nullable=False)
+    code        = Column(String(10), unique=True, nullable=False)   # IHISL, IHISC, IHIST
+    game_type   = Column(String(10), default="his", nullable=False)
+    description = Column(Text, nullable=True)
+
+    seasons = relationship("Tournament", back_populates="series")
+
+
 class Tournament(Base):
+    """One season/edition of a series (e.g. IHISL Season 2)."""
     __tablename__ = "tournaments"
 
     id            = Column(Integer, primary_key=True, index=True)
+    series_id     = Column(Integer, ForeignKey("tournament_series.id"), nullable=True)
     name          = Column(String(100), nullable=False)
-    code          = Column(String(20), unique=True, nullable=True)   # short identifier, e.g. "IHISL"
+    code          = Column(String(20), unique=True, nullable=True)   # e.g. IHISL-S2
     season        = Column(Integer, nullable=True)                   # season number (1, 2, …)
     description   = Column(Text, nullable=True)
-    game_type     = Column(String(10), default="his", nullable=False)  # his/vq/tm/multigame
+    game_type     = Column(String(10), default="his", nullable=False)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     status        = Column(Enum(TournamentStatus), default=TournamentStatus.upcoming, nullable=False)
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
     started_at    = Column(DateTime(timezone=True), nullable=True)
     ended_at      = Column(DateTime(timezone=True), nullable=True)
 
+    series     = relationship("TournamentSeries", back_populates="seasons")
     created_by = relationship("User", foreign_keys=[created_by_id])
     games      = relationship("Game", back_populates="tournament")
 

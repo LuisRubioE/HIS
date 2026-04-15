@@ -3,15 +3,16 @@ Admin-only CSV import endpoints for initial data load.
 
 Recommended flow
 ----------------
-1. POST /api/admin/import/tournaments  → upload tournaments_template.csv
-2. POST /api/admin/import/players      → upload players.csv
-3. POST /api/admin/import/games        → upload his_games.csv  (game_type=his)
+1. POST /api/admin/import/series       → upload series_template.csv
+2. POST /api/admin/import/seasons      → upload seasons_template.csv
+3. POST /api/admin/import/players      → upload players.csv
+4. POST /api/admin/import/games        → upload his_games.csv  (game_type=his)
    POST /api/admin/import/games        → upload vq_games.csv   (game_type=vq)
    POST /api/admin/import/games        → upload tm_games.csv   (game_type=tm)
-4. Admin panel → "Recalculate ratings" to rebuild all per-game-type ratings.
+5. Admin panel → "Recalculate ratings" to rebuild all per-game-type ratings.
 
-Players are linked to games via the `sequential` / import_seq field.
-Games reference tournaments via the `tournament_code` column (matches Tournament.code).
+Players are linked to games via the `sequential` / import_seq field (up to 4 chars, alphanumeric).
+Games reference seasons via the `season_code` column (matches Tournament.code).
 """
 
 import csv
@@ -32,19 +33,18 @@ router = APIRouter(prefix="/api/admin/import", tags=["admin-import"])
 # Faction lists per game type (ordered as they appear in game CSV columns)
 # ---------------------------------------------------------------------------
 GAME_FACTIONS: dict[str, list[str]] = {
-    "his": ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"],
-    "vq":  ["ottoman", "spain",    "england", "france", "papacy", "protestant"],
-    "tm":  ["muslim",  "portugal", "spain",   "france"],   # Tanto Monta – 4 players
+    "his": ["ottoman", "hapsburg", "england", "france", "papacy",    "protestant"],
+    "vq":  ["ottoman", "spain",    "england", "france", "hre",       "protestant"],
+    "tm":  ["muslim",  "portugal", "spain",   "france"],
 }
 
-# Expected number of players per game type
 N_PLAYERS: dict[str, int] = {"his": 6, "vq": 6, "tm": 4}
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def _parse_csv(content: bytes) -> list[dict]:
+def _parse_csv(content: bytes):
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -64,37 +64,34 @@ def _parse_date(s: str) -> Optional[datetime]:
 
 
 # ---------------------------------------------------------------------------
-# Tournament import
+# Tournament Series import
 # ---------------------------------------------------------------------------
-@router.post("/tournaments")
-async def import_tournaments(
+@router.post("/series")
+async def import_series(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     admin: models.User = Depends(auth_utils.require_admin),
 ):
     """
-    Import tournaments from CSV.
+    Import tournament series from CSV.
 
-    Expected columns:
-      name, code, description, season, status
+    Columns: name, code, game_type, description
 
-    - name        : full tournament name (required)
-    - code        : short unique identifier used in games CSV, e.g. IHISL  (required)
-    - description : optional free text
-    - season      : optional integer (season number)
-    - status      : upcoming | in_progress | completed  (default: in_progress)
+    - name      : full series name, e.g. "HIS League"  (required)
+    - code      : short unique ID, e.g. IHISL  (required, uppercased automatically)
+    - game_type : his | vq | tm | multigame  (default: his)
+    - description : optional
 
-    Existing tournaments matched by code are updated, not duplicated.
+    Existing series matched by code are updated.
     """
     content = await file.read()
     rows, fieldnames = _parse_csv(content)
     if not rows:
-        raise HTTPException(status_code=400, detail="CSV file is empty or has no data rows")
+        raise HTTPException(status_code=400, detail="CSV file is empty")
 
-    required = {"name", "code"}
-    missing = required - set(fieldnames)
+    missing = {"name", "code"} - set(fieldnames)
     if missing:
-        raise HTTPException(status_code=400, detail=f"Missing required columns: {', '.join(sorted(missing))}")
+        raise HTTPException(status_code=400, detail=f"Missing columns: {', '.join(sorted(missing))}")
 
     results = []
     for i, row in enumerate(rows, start=2):
@@ -103,9 +100,74 @@ async def import_tournaments(
         if not name or not code:
             raise HTTPException(status_code=400, detail=f"Row {i}: name and code are required")
 
+        game_type   = row.get("game_type", "his").strip().lower() or "his"
         description = row.get("description", "").strip() or None
+
+        existing = db.query(models.TournamentSeries).filter(
+            models.TournamentSeries.code == code
+        ).first()
+        if existing:
+            existing.name        = name
+            existing.game_type   = game_type
+            existing.description = description
+            results.append({"code": code, "action": "updated", "db_id": existing.id})
+        else:
+            s = models.TournamentSeries(
+                name=name, code=code, game_type=game_type, description=description
+            )
+            db.add(s)
+            db.flush()
+            results.append({"code": code, "action": "created", "db_id": s.id})
+
+    db.commit()
+    return {"imported": len(results), "results": results}
+
+
+# ---------------------------------------------------------------------------
+# Seasons import  (was "tournaments")
+# ---------------------------------------------------------------------------
+@router.post("/seasons")
+async def import_seasons(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    """
+    Import tournament seasons from CSV.
+
+    Columns: name, code, series_code, season, game_type, description, status
+
+    - name        : season name, e.g. "HIS League Season 2"  (required)
+    - code        : unique season code used in games CSV, e.g. IHISL-S2  (required)
+    - series_code : code of the parent TournamentSeries, e.g. IHISL  (optional)
+    - season      : season number, e.g. 2  (optional)
+    - game_type   : his | vq | tm | multigame  (default: his)
+    - status      : upcoming | in_progress | completed  (default: in_progress)
+
+    Existing seasons matched by code are updated.
+    """
+    content = await file.read()
+    rows, fieldnames = _parse_csv(content)
+    if not rows:
+        raise HTTPException(status_code=400, detail="CSV file is empty")
+
+    missing = {"name", "code"} - set(fieldnames)
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Missing columns: {', '.join(sorted(missing))}")
+
+    results  = []
+    warnings = []
+    for i, row in enumerate(rows, start=2):
+        name = row.get("name", "").strip()
+        code = row.get("code", "").strip().upper()
+        if not name or not code:
+            raise HTTPException(status_code=400, detail=f"Row {i}: name and code are required")
+
+        series_code = row.get("series_code", "").strip().upper() or None
         season_str  = row.get("season", "").strip()
         season      = int(season_str) if season_str.isdigit() else None
+        game_type   = row.get("game_type", "his").strip().lower() or "his"
+        description = row.get("description", "").strip() or None
         status_str  = row.get("status", "in_progress").strip().lower()
         status_map  = {
             "upcoming":    models.TournamentStatus.upcoming,
@@ -114,21 +176,35 @@ async def import_tournaments(
         }
         status = status_map.get(status_str, models.TournamentStatus.in_progress)
 
+        # Resolve series
+        series_id: Optional[int] = None
+        if series_code:
+            s = db.query(models.TournamentSeries).filter(
+                models.TournamentSeries.code == series_code
+            ).first()
+            if s:
+                series_id = s.id
+            else:
+                warnings.append(f"Row {i}: series_code '{series_code}' not found — import series CSV first")
+
         existing = db.query(models.Tournament).filter(models.Tournament.code == code).first()
         if existing:
             existing.name        = name
-            existing.code        = code
-            existing.description = description
+            existing.series_id   = series_id
             existing.season      = season
+            existing.game_type   = game_type
+            existing.description = description
             existing.status      = status
             results.append({"code": code, "action": "updated", "db_id": existing.id})
         else:
             t = models.Tournament(
-                name         = name,
-                code         = code,
-                description  = description,
-                season       = season,
-                status       = status,
+                name          = name,
+                code          = code,
+                series_id     = series_id,
+                season        = season,
+                game_type     = game_type,
+                description   = description,
+                status        = status,
                 created_by_id = admin.id,
             )
             db.add(t)
@@ -136,7 +212,18 @@ async def import_tournaments(
             results.append({"code": code, "action": "created", "db_id": t.id})
 
     db.commit()
-    return {"imported": len(results), "results": results}
+    return {"imported": len(results), "results": results, "warnings": warnings}
+
+
+# Keep old /tournaments endpoint as alias for backward compatibility
+@router.post("/tournaments")
+async def import_tournaments_alias(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    """Alias for /seasons — kept for backward compatibility."""
+    return await import_seasons(file=file, db=db, admin=admin)
 
 
 # ---------------------------------------------------------------------------
@@ -151,42 +238,39 @@ async def import_players(
     """
     Import players from CSV.
 
-    Expected columns:
-      sequential, first_name, last_name, email, phone, country,
-      karma_yes_before, karma_no_before
+    Columns: sequential, first_name, last_name, email, phone, country,
+             karma_yes_before, karma_no_before
 
-    - sequential     : unique integer; used as cross-reference in games CSV.
-    - email          : leave blank if unknown (a placeholder will be generated).
+    - sequential     : unique player code (up to 4 chars, letters+numbers allowed).
+                       Used as cross-reference in games CSV.
+    - email          : leave blank if unknown (a placeholder is generated).
     - country        : 2-10 char code, e.g. ES, PT, EUS, CYMRU.
-    - karma_yes/no   : integer counts of karma votes cast BEFORE this migration.
+    - karma_yes/no   : pre-migration karma vote counts.
 
-    Existing users are matched by import_seq first, then by email.
-    Passwords are preserved for existing users; new users get a random temp password.
-    Admin role is always preserved.
+    Existing users matched by sequential first, then email.
     """
     content = await file.read()
     rows, fieldnames = _parse_csv(content)
     if not rows:
-        raise HTTPException(status_code=400, detail="CSV file is empty or has no data rows")
+        raise HTTPException(status_code=400, detail="CSV file is empty")
 
-    required = {"sequential", "first_name", "last_name"}
-    missing = required - set(fieldnames)
+    missing = {"sequential", "first_name", "last_name"} - set(fieldnames)
     if missing:
-        raise HTTPException(status_code=400, detail=f"Missing required columns: {', '.join(sorted(missing))}")
+        raise HTTPException(status_code=400, detail=f"Missing columns: {', '.join(sorted(missing))}")
 
-    results    = []
-    seen_seqs: set[int] = set()
+    results   = []
+    seen_seqs: set[str] = set()
 
     for i, row in enumerate(rows, start=2):
         raw_seq = row.get("sequential", "").strip()
         if not raw_seq:
             raise HTTPException(status_code=400, detail=f"Row {i}: 'sequential' is required")
-        try:
-            seq = int(raw_seq)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Row {i}: 'sequential' must be an integer")
+        if len(raw_seq) > 4:
+            raise HTTPException(status_code=400, detail=f"Row {i}: 'sequential' max 4 characters")
+        seq = raw_seq  # kept as string
+
         if seq in seen_seqs:
-            raise HTTPException(status_code=400, detail=f"Row {i}: duplicate sequential={seq}")
+            raise HTTPException(status_code=400, detail=f"Row {i}: duplicate sequential='{seq}'")
         seen_seqs.add(seq)
 
         first_name = row.get("first_name", "").strip()
@@ -207,7 +291,6 @@ async def import_players(
         total_karma = karma_yes + karma_no
         karma_score = round(karma_yes / total_karma * 100, 1) if total_karma > 0 else None
 
-        # Lookup existing user by import_seq first, then email
         existing = db.query(models.User).filter(models.User.import_seq == seq).first()
         if not existing and email:
             existing = db.query(models.User).filter(models.User.email == email).first()
@@ -223,54 +306,39 @@ async def import_players(
             existing.karma_no_before  = karma_no
             existing.karma_score      = karma_score
             existing.import_seq       = seq
-            # Preserve role (never downgrade an admin)
             results.append({
-                "sequential":    seq,
-                "name":          f"{first_name} {last_name}",
-                "action":        "updated",
-                "db_id":         existing.id,
-                "email":         existing.email,
-                "temp_password": None,
+                "sequential": seq, "name": f"{first_name} {last_name}",
+                "action": "updated", "db_id": existing.id,
+                "email": existing.email, "temp_password": None,
             })
         else:
             actual_email = email or f"_import_{seq}@no-email.his"
             if not email:
-                conflict = db.query(models.User).filter(models.User.email == actual_email).first()
-                if conflict:
+                if db.query(models.User).filter(models.User.email == actual_email).first():
                     actual_email = f"_import_{seq}_dup@no-email.his"
 
             temp_pw = secrets.token_hex(6)
             user = models.User(
-                import_seq       = seq,
-                first_name       = first_name,
-                last_name        = last_name,
-                email            = actual_email,
-                hashed_password  = auth_utils.hash_password(temp_pw),
-                phone            = phone,
-                country          = country,
-                karma_yes_before = karma_yes,
-                karma_no_before  = karma_no,
-                karma_score      = karma_score,
-                role             = models.UserRole.player,
+                import_seq=seq, first_name=first_name, last_name=last_name,
+                email=actual_email, hashed_password=auth_utils.hash_password(temp_pw),
+                phone=phone, country=country,
+                karma_yes_before=karma_yes, karma_no_before=karma_no,
+                karma_score=karma_score, role=models.UserRole.player,
             )
             db.add(user)
             db.flush()
             results.append({
-                "sequential":    seq,
-                "name":          f"{first_name} {last_name}",
-                "action":        "created",
-                "db_id":         user.id,
-                "email":         actual_email,
-                "temp_password": temp_pw,
+                "sequential": seq, "name": f"{first_name} {last_name}",
+                "action": "created", "db_id": user.id,
+                "email": actual_email, "temp_password": temp_pw,
             })
 
     db.commit()
     return {
-        "imported": len(results),
-        "results":  results,
+        "imported": len(results), "results": results,
         "note": (
-            "Players with no email got a placeholder address (_import_N@no-email.his). "
-            "Update their email via Admin → Edit user before they try to reset passwords."
+            "Players without email got a placeholder (_import_XX@no-email.his). "
+            "Update via Admin → Edit user before they reset passwords."
         ),
     }
 
@@ -286,77 +354,49 @@ async def import_games(
     admin: models.User = Depends(auth_utils.require_admin),
 ):
     """
-    Import games from CSV.  Use the ?game_type= query param (his / vq / tm).
+    Import games from CSV.  Use ?game_type=his|vq|tm.
 
-    HIS column layout:
-      game_id,
-      ottoman_seq, ottoman_position, ottoman_vp,
-      hapsburg_seq, hapsburg_position, hapsburg_vp,
-      england_seq, england_position, england_vp,
-      france_seq, france_position, france_vp,
-      papacy_seq, papacy_position, papacy_vp,
-      protestant_seq, protestant_position, protestant_vp,
-      completed_date, turn_ended, victory_type, comments,
-      is_tournament, tournament_code
-
-    VQ: replace hapsburg_* with spain_*.
-    TM (Tanto Monta, 4 players):
-      game_id,
-      muslim_seq, muslim_position, muslim_vp,
-      portugal_seq, portugal_position, portugal_vp,
-      spain_seq, spain_position, spain_vp,
-      france_seq, france_position, france_vp,
-      completed_date, turn_ended, victory_type, comments,
-      is_tournament, tournament_code
+    Per-faction columns (replace {f} with faction name):
+      {f}_seq        — player sequential code (import_seq, up to 4 chars)
+      {f}_position   — final position (1 = winner)
+      {f}_vp         — victory points
 
     Common columns:
-    - *_seq          : sequential from players CSV (import_seq).
-    - *_position     : final position (1 = winner); leave blank if in-progress.
-    - *_vp           : victory points; leave blank if in-progress.
-    - completed_date : YYYY-MM-DD; leave blank if in-progress.
-    - turn_ended     : integer; leave blank if in-progress.
-    - victory_type   : standard | military | religious | domination | time_limit
-                       (VQ also accepts: catholic_rebellion)
-    - comments       : stored in the notes field.
-    - is_tournament  : TRUE / FALSE (default FALSE).
-    - tournament_code: code of the tournament (e.g. IHISL), or blank for friendly.
+      completed_date  YYYY-MM-DD (leave blank if in-progress)
+      turn_ended      integer
+      victory_type    standard | military | religious | domination | time_limit
+                      (VQ also: catholic_rebellion)
+      comments        stored in notes
+      is_tournament   TRUE / FALSE
+      season_code     unique code of the season (e.g. IHISL-S2); also accepts tournament_code
 
-    All imported games are marked pre_migration=True (no karma pending generated).
-    Run "Recalculate ratings" after import to rebuild ratings.
+    All imported games are marked pre_migration=True (no karma pending).
     """
     game_type = game_type.lower().strip()
-    factions = GAME_FACTIONS.get(game_type)
+    factions  = GAME_FACTIONS.get(game_type)
     if factions is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown game_type '{game_type}'. Use: his, vq, or tm",
-        )
+        raise HTTPException(status_code=400, detail=f"Unknown game_type '{game_type}'. Use: his, vq, tm")
     n_players = N_PLAYERS[game_type]
 
     content = await file.read()
     rows, _ = _parse_csv(content)
     if not rows:
-        raise HTTPException(status_code=400, detail="CSV file is empty or has no data rows")
+        raise HTTPException(status_code=400, detail="CSV file is empty")
 
-    results = []
-    errors  = []
+    results  = []
+    warnings = []
 
     for i, row in enumerate(rows, start=2):
         game_id_ref = row.get("game_id", f"row-{i}").strip()
 
-        # ---- per-faction player data ----
         player_data: list[tuple[int, str, Optional[int], Optional[int]]] = []
 
         for faction in factions:
-            seq_str = row.get(f"{faction}_seq", "").strip()
-            if not seq_str:
+            seq_raw = row.get(f"{faction}_seq", "").strip()
+            if not seq_raw:
                 continue
 
-            try:
-                seq = int(seq_str)
-            except ValueError:
-                errors.append(f"Row {i} (game {game_id_ref}): {faction}_seq must be an integer")
-                continue
+            seq = seq_raw  # string, up to 4 chars
 
             pos_str = row.get(f"{faction}_position", "").strip()
             vp_str  = row.get(f"{faction}_vp",       "").strip()
@@ -365,45 +405,45 @@ async def import_games(
 
             user = db.query(models.User).filter(models.User.import_seq == seq).first()
             if not user:
-                errors.append(
-                    f"Row {i} (game {game_id_ref}): no player with sequential={seq} "
-                    "— import the players CSV first"
+                warnings.append(
+                    f"Row {i} (game {game_id_ref}): no player with sequential='{seq}' — "
+                    "import players CSV first"
                 )
                 continue
 
             player_data.append((user.id, faction, position, vp))
 
-        if errors:
-            raise HTTPException(
-                status_code=400,
-                detail={"message": "Import aborted due to errors", "errors": errors},
-            )
-
         if not player_data:
-            errors.append(f"Row {i} (game {game_id_ref}): no player sequentials — row skipped")
+            warnings.append(f"Row {i} (game {game_id_ref}): no valid players — skipped")
             continue
 
-        # ---- game metadata ----
-        completed_date_str = row.get("completed_date", "").strip()
-        turn_ended_str     = row.get("turn_ended",     "").strip()
-        victory_type_str   = row.get("victory_type",   "").strip() or None
-        comments           = row.get("comments",       "").strip() or None
-        is_tournament_str  = row.get("is_tournament",  "FALSE").strip().upper()
-        is_tournament      = is_tournament_str in ("TRUE", "1", "YES", "SI", "S", "TORNEO")
-        tournament_code    = row.get("tournament_code", "").strip().upper() or None
+        if warnings:
+            raise HTTPException(
+                status_code=400,
+                detail={"message": "Import aborted due to errors", "errors": warnings},
+            )
 
-        # Resolve tournament
+        # Season/tournament lookup — accept both season_code and tournament_code columns
+        season_code    = (row.get("season_code", "") or row.get("tournament_code", "")).strip().upper() or None
+        is_tournament_str = row.get("is_tournament", "FALSE").strip().upper()
+        is_tournament     = is_tournament_str in ("TRUE", "1", "YES", "SI", "S", "TORNEO")
+
         tournament_id: Optional[int] = None
-        if tournament_code:
-            t = db.query(models.Tournament).filter(models.Tournament.code == tournament_code).first()
+        if season_code:
+            t = db.query(models.Tournament).filter(models.Tournament.code == season_code).first()
             if t:
                 tournament_id = t.id
                 is_tournament = True
             else:
-                errors.append(
-                    f"Row {i} (game {game_id_ref}): tournament_code '{tournament_code}' "
-                    "not found — import tournaments CSV first (row still imported without tournament link)"
+                warnings.append(
+                    f"Row {i} (game {game_id_ref}): season_code '{season_code}' not found "
+                    "(row imported without season link)"
                 )
+
+        completed_date_str = row.get("completed_date", "").strip()
+        turn_ended_str     = row.get("turn_ended",     "").strip()
+        victory_type_str   = row.get("victory_type",   "").strip() or None
+        comments           = row.get("comments",       "").strip() or None
 
         has_results  = any(pos is not None for _, _, pos, _ in player_data)
         status       = models.GameStatus.completed if has_results else models.GameStatus.in_progress
@@ -417,60 +457,57 @@ async def import_games(
                 break
 
         game = models.Game(
-            created_by_id  = admin.id,
-            status         = status,
-            game_type      = game_type,
+            created_by_id   = admin.id,
+            status          = status,
+            game_type       = game_type,
             winning_faction = winning_faction,
-            turn_ended     = turn_ended,
-            victory_type   = victory_type_str,
-            notes          = comments,
-            is_tournament  = is_tournament,
-            tournament_id  = tournament_id,
-            pre_migration  = True,
-            completed_at   = completed_at,
-            reported_by_id = admin.id,
-            reported_at    = completed_at or datetime.now(timezone.utc),
+            turn_ended      = turn_ended,
+            victory_type    = victory_type_str,
+            notes           = comments,
+            is_tournament   = is_tournament,
+            tournament_id   = tournament_id,
+            pre_migration   = True,
+            completed_at    = completed_at,
+            reported_by_id  = admin.id,
+            reported_at     = completed_at or datetime.now(timezone.utc),
         )
         db.add(game)
         db.flush()
 
         for uid, faction, pos, vp in player_data:
-            gp = models.GamePlayer(
-                game_id        = game.id,
-                user_id        = uid,
-                faction        = faction,
-                final_position = pos,
-                victory_points = vp,
-                elo_before     = None,
-                elo_after      = None,
-            )
-            db.add(gp)
+            db.add(models.GamePlayer(
+                game_id=game.id, user_id=uid, faction=faction,
+                final_position=pos, victory_points=vp,
+                elo_before=None, elo_after=None,
+            ))
 
         if status == models.GameStatus.completed:
+            played_attr, won_attr = {
+                "his": ("games_played",    "games_won"),
+                "vq":  ("games_played_vq", "games_won_vq"),
+                "tm":  ("games_played_tm", "games_won_tm"),
+            }[game_type]
             for uid, _, pos, _ in player_data:
                 u = db.query(models.User).filter(models.User.id == uid).first()
                 if u:
-                    u.games_played = (u.games_played or 0) + 1
+                    setattr(u, played_attr, getattr(u, played_attr, 0) + 1)
                     if pos == 1:
-                        u.games_won = (u.games_won or 0) + 1
+                        setattr(u, won_attr, getattr(u, won_attr, 0) + 1)
 
         results.append({
-            "game_id_ref": game_id_ref,
-            "db_id":       game.id,
-            "status":      status.value,
-            "game_type":   game_type,
-            "players":     len(player_data),
+            "game_id_ref": game_id_ref, "db_id": game.id,
+            "status": status.value, "game_type": game_type,
+            "players": len(player_data),
         })
 
     db.commit()
-
     return {
         "imported":  len(results),
         "game_type": game_type,
         "results":   results,
-        "warnings":  errors,
+        "warnings":  warnings,
         "note": (
             "All imported games are pre_migration=True (no karma prompts). "
-            "Run 'Recalculate ratings' from the admin panel to rebuild ratings for all game types."
+            "Run 'Recalculate ratings' from the admin panel after all imports."
         ),
     }

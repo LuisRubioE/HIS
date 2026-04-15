@@ -20,14 +20,14 @@ const GAME_CONFIG = {
   },
   vq: {
     name: "Virgin Queen", shortName: "VQ", playerCount: 6,
-    factions: ["ottoman", "spain", "england", "france", "papacy", "protestant"],
+    factions: ["ottoman", "spain", "england", "france", "hre", "protestant"],
     factionNames: {
       ottoman: "Ottomans", spain: "Spain", england: "England",
-      france: "France", papacy: "Papacy", protestant: "Protestants",
+      france: "France", hre: "HRE", protestant: "Protestants",
     },
     factionColorKey: {
       ottoman: "ottoman", spain: "spain", england: "england",
-      france: "france", papacy: "papacy", protestant: "protestant",
+      france: "france", hre: "hre", protestant: "protestant-vq",
     },
     eloField: "elo_rating_vq", playedField: "games_played_vq", wonField: "games_won_vq",
   },
@@ -1244,9 +1244,10 @@ async function loadAdmin() {
 
         <!-- Step 1: download templates -->
         <div style="margin-bottom:1.5rem">
-          <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates, fill them in, then upload below</p>
+          <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates</p>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-            <a href="/static/templates/tournaments_template.csv" download class="btn btn-ghost">Tournaments template</a>
+            <a href="/static/templates/series_template.csv"      download class="btn btn-ghost">Series template</a>
+            <a href="/static/templates/seasons_template.csv"     download class="btn btn-ghost">Seasons template</a>
             <a href="/static/templates/players_template.csv"     download class="btn btn-ghost">Players template</a>
             <a href="/static/templates/his_games_template.csv"   download class="btn btn-ghost">HIS games template</a>
             <a href="/static/templates/vq_games_template.csv"    download class="btn btn-ghost">VQ games template</a>
@@ -1254,24 +1255,36 @@ async function loadAdmin() {
           </div>
         </div>
 
-        <!-- Step 2: import tournaments -->
+        <!-- Step 2: import series -->
         <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 2 — Import tournaments</p>
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 2 — Import series</p>
           <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Import tournaments first. Games reference them by code (IHISL, IHISC, IHIST…).
+            The top-level competitions: HIS League (IHISL), HIS Cup (IHISC), HIS Teams (IHIST)…
           </p>
           <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-tournaments-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('tournaments')">Import tournaments</button>
+            <input type="file" id="import-series-file" accept=".csv" style="flex:1;min-width:200px">
+            <button class="btn btn-primary" onclick="runImport('series')">Import series</button>
           </div>
         </div>
 
-        <!-- Step 3: import players -->
+        <!-- Step 3: import seasons -->
         <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 3 — Import players</p>
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 3 — Import seasons</p>
           <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Import players before games. Their sequential numbers link to games.
-            Players without email get a placeholder address; update later via Edit user.
+            Each season of a series (e.g. IHISL-S1, IHISL-S2…). Games reference seasons by their code.
+          </p>
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+            <input type="file" id="import-seasons-file" accept=".csv" style="flex:1;min-width:200px">
+            <button class="btn btn-primary" onclick="runImport('seasons')">Import seasons</button>
+          </div>
+        </div>
+
+        <!-- Step 4: import players -->
+        <div style="margin-bottom:1.5rem">
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 4 — Import players</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
+            Sequential codes (up to 4 chars, letras+números) se usan para vincular jugadores a partidas.
+            Players without email get a placeholder; update later via Edit user.
           </p>
           <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
             <input type="file" id="import-players-file" accept=".csv" style="flex:1;min-width:200px">
@@ -1279,11 +1292,11 @@ async function loadAdmin() {
           </div>
         </div>
 
-        <!-- Step 4: import games -->
+        <!-- Step 5: import games -->
         <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 4 — Import games</p>
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 5 — Import games</p>
           <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
-            Upload each game type separately. All imported games are marked as pre-migration
+            Upload each game type separately. All imported games are pre-migration
             (no karma prompts). Run <em>Recalculate ratings</em> after all imports.
           </p>
           ${[["his","HIS (Here I Stand)"],["vq","VQ (Virgin Queen)"],["tm","TM (Tanto Monta)"]].map(([gt, label]) => `
@@ -1294,9 +1307,9 @@ async function loadAdmin() {
           </div>`).join("")}
         </div>
 
-        <!-- Step 5: recalculate ratings -->
+        <!-- Step 6: recalculate ratings -->
         <div style="margin-bottom:0.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 5 — Recalculate ratings</p>
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 6 — Recalculate ratings</p>
           <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
             Rebuilds HIS, VQ and TM ratings from scratch. Run after importing all games.
           </p>
@@ -1313,8 +1326,10 @@ async function loadAdmin() {
 // ---- CSV Import helpers ----
 async function runImport(type, gameType) {
   let inputId, label;
-  if (type === "tournaments") {
-    inputId = "import-tournaments-file"; label = "tournaments";
+  if (type === "series") {
+    inputId = "import-series-file"; label = "series";
+  } else if (type === "seasons") {
+    inputId = "import-seasons-file"; label = "seasons";
   } else if (type === "players") {
     inputId = "import-players-file"; label = "players";
   } else {
@@ -1334,7 +1349,8 @@ async function runImport(type, gameType) {
 
   try {
     let data;
-    if (type === "tournaments")    data = await API.adminImport.importTournaments(fileInput.files[0]);
+    if (type === "series")         data = await API.adminImport.importSeries(fileInput.files[0]);
+    else if (type === "seasons")   data = await API.adminImport.importSeasons(fileInput.files[0]);
     else if (type === "players")   data = await API.adminImport.importPlayers(fileInput.files[0]);
     else                           data = await API.adminImport.importGames(fileInput.files[0], gameType);
 

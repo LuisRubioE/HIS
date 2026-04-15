@@ -31,9 +31,9 @@
 
   /* VQ / TM additional faction colors */
   --spain:    #f39c12;   /* yellow (same as hapsburg) */
-  --hre:      #c8c0b0;   /* silver-grey */
+  --hre:      #1a1a1a;   /* black  (VQ HRE) */
   --prot-vq:  #e67e22;   /* orange (VQ Protestants) */
-  --muslims:  #27ae60;   /* green  (same as ottoman) */
+  --muslim:   #27ae60;   /* green  (same as ottoman, TM Muslims) */
   --portugal: #b0394a;   /* burgundy */
 }
 
@@ -250,11 +250,11 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .faction-papacy { color: var(--papacy); }
 .faction-protestant { color: var(--protestant); }
 /* VQ additional */
-.faction-spain { color: var(--hapsburg); }         /* yellow */
-.faction-hre { color: #c8c0b0; }                   /* silver/light (dark bg) */
+.faction-spain { color: var(--hapsburg); }          /* yellow */
+.faction-hre { color: #ffffff; background:#1a1a1a; border-radius:3px; padding:0 3px; } /* black */
 .faction-protestant-vq { color: #e67e22; }          /* orange */
 /* TM additional */
-.faction-muslims { color: var(--ottoman); }         /* green */
+.faction-muslim { color: var(--muslim); }           /* green */
 .faction-portugal { color: #b0394a; }               /* burgundy */
 
 .faction-dot {
@@ -271,10 +271,10 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .dot-protestant { background: var(--protestant); }
 /* VQ additional dots */
 .dot-spain { background: var(--hapsburg); }
-.dot-hre { background: #c8c0b0; }
+.dot-hre { background: var(--hre); }
 .dot-protestant-vq { background: #e67e22; }
 /* TM additional dots */
-.dot-muslims { background: var(--ottoman); }
+.dot-muslim { background: var(--muslim); }
 .dot-portugal { background: #b0394a; }
 
 /* ---- Dashboard stats ---- */

@@ -64,13 +64,33 @@ def _migrate_schema():
             for col, ddl in [
                 ("karma_yes_before", "INTEGER NOT NULL DEFAULT 0"),
                 ("karma_no_before",  "INTEGER NOT NULL DEFAULT 0"),
-                ("import_seq",       "INTEGER"),
             ]:
                 if col not in col_map:
                     with engine.connect() as conn:
                         conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
                         conn.commit()
                         logger.info(f"Added {col} column to users.")
+
+            # import_seq: add if missing, or widen INTEGER → VARCHAR(4)
+            if "import_seq" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN import_seq VARCHAR(4)"))
+                    conn.commit()
+                    logger.info("Added import_seq column to users.")
+            else:
+                # Widen to VARCHAR(4) if it's still an integer type
+                seq_col = col_map["import_seq"]
+                if hasattr(seq_col["type"], "precision") or str(seq_col["type"]) in ("INTEGER", "INT"):
+                    try:
+                        with engine.connect() as conn:
+                            conn.execute(text(
+                                "ALTER TABLE users ALTER COLUMN import_seq TYPE VARCHAR(4) "
+                                "USING import_seq::text"
+                            ))
+                            conn.commit()
+                            logger.info("Widened import_seq to VARCHAR(4).")
+                    except Exception as e:
+                        logger.warning("Could not widen import_seq: %s", e)
 
     # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
@@ -104,7 +124,7 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added final_position column to game_players.")
 
-    # Add game_type / code / season to tournaments if missing
+    # Add game_type / code / season / series_id to tournaments if missing
     if inspector.has_table("tournaments"):
         t_cols = {c["name"] for c in inspector.get_columns("tournaments")}
         with engine.connect() as conn:
@@ -119,6 +139,9 @@ def _migrate_schema():
                 altered = True
             if "season" not in t_cols:
                 conn.execute(text("ALTER TABLE tournaments ADD COLUMN season INTEGER"))
+                altered = True
+            if "series_id" not in t_cols:
+                conn.execute(text("ALTER TABLE tournaments ADD COLUMN series_id INTEGER"))
                 altered = True
             if altered:
                 conn.commit()
@@ -305,6 +328,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(games.router)
 app.include_router(tournaments.router)
+app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
 
