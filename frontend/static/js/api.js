@@ -86,5 +86,19 @@ const API = {
     importPlayers:     (file) => API.adminImport.upload("/api/admin/import/players",  file),
     importGames: (file, gameType) =>
       API.adminImport.upload(`/api/admin/import/games?game_type=${gameType}`, file),
+    reset: () => {
+      const token = getToken();
+      return fetch("/api/admin/import/reset", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }).then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.detail || `Error ${res.status}`;
+          throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+        }
+        return data;
+      });
+    },
   },
 };

@@ -30,6 +30,105 @@ from .. import models, auth as auth_utils
 router = APIRouter(prefix="/api/admin/import", tags=["admin-import"])
 
 # ---------------------------------------------------------------------------
+# Reset endpoint — wipe all data except admin users
+# ---------------------------------------------------------------------------
+@router.post("/reset")
+def reset_for_reimport(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    """
+    Delete ALL imported data and reset counters, preserving admin accounts.
+
+    Deletion order (FK-safe):
+      karma_votes → game_players → games →
+      tournaments (seasons) → tournament_series →
+      password_reset_tokens (non-admin) → users (non-admin)
+
+    Admin users (role='admin') are never deleted.
+    Their ELO, stats, karma and import_seq are also reset to defaults.
+    """
+    from sqlalchemy import text as _text
+
+    # 1. karma_votes
+    kv_count = db.query(models.KarmaVote).delete(synchronize_session=False)
+
+    # 2. game_players
+    gp_count = db.query(models.GamePlayer).delete(synchronize_session=False)
+
+    # 3. games
+    g_count = db.query(models.Game).delete(synchronize_session=False)
+
+    # 4. seasons (Tournament)
+    t_count = db.query(models.Tournament).delete(synchronize_session=False)
+
+    # 5. series
+    s_count = db.query(models.TournamentSeries).delete(synchronize_session=False)
+
+    # 6. password_reset_tokens for non-admin users
+    non_admin_ids = [
+        u.id for u in db.query(models.User)
+        .filter(models.User.role != models.UserRole.admin)
+        .all()
+    ]
+    if non_admin_ids:
+        db.query(models.PasswordResetToken).filter(
+            models.PasswordResetToken.user_id.in_(non_admin_ids)
+        ).delete(synchronize_session=False)
+
+    # 7. non-admin users
+    u_count = db.query(models.User).filter(
+        models.User.role != models.UserRole.admin
+    ).delete(synchronize_session=False)
+
+    # 8. Reset admin users' stats / ELO / karma / import_seq to defaults
+    for admin_user in db.query(models.User).filter(models.User.role == models.UserRole.admin).all():
+        admin_user.elo_rating       = 5000.0
+        admin_user.elo_rating_vq    = 5000.0
+        admin_user.elo_rating_tm    = 5000.0
+        admin_user.games_played     = 0
+        admin_user.games_won        = 0
+        admin_user.games_played_vq  = 0
+        admin_user.games_won_vq     = 0
+        admin_user.games_played_tm  = 0
+        admin_user.games_won_tm     = 0
+        admin_user.karma_score      = None
+        admin_user.karma_yes_before = 0
+        admin_user.karma_no_before  = 0
+        admin_user.import_seq       = None
+
+    db.commit()
+
+    # Reset PostgreSQL sequences
+    dialect = db.bind.dialect.name if db.bind else ""
+    if dialect == "postgresql":
+        for table, col in [
+            ("karma_votes", "id"), ("game_players", "id"), ("games", "id"),
+            ("tournaments", "id"), ("tournament_series", "id"), ("users", "id"),
+        ]:
+            try:
+                db.execute(_text(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', '{col}'),"
+                    f" COALESCE((SELECT MAX({col}) FROM {table}), 1))"
+                ))
+            except Exception:
+                pass
+        db.commit()
+
+    return {
+        "message": "Reset complete. Admin accounts preserved.",
+        "deleted": {
+            "karma_votes":        kv_count,
+            "game_players":       gp_count,
+            "games":              g_count,
+            "seasons":            t_count,
+            "series":             s_count,
+            "non_admin_users":    u_count,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # Faction lists per game type (ordered as they appear in game CSV columns)
 # ---------------------------------------------------------------------------
 GAME_FACTIONS: dict[str, list[str]] = {

@@ -1242,6 +1242,15 @@ async function loadAdmin() {
       <div class="card" style="margin-top:2rem">
         <h3 style="margin-bottom:1rem">CSV Data Import</h3>
 
+        <!-- Reset zone -->
+        <div style="background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.3);border-radius:6px;padding:1rem;margin-bottom:1.5rem">
+          <p style="font-weight:600;color:#e74c3c;margin-bottom:0.4rem">⚠ Reset all data before reimporting</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
+            Deletes all games, players, seasons and series. <strong>Admin accounts are preserved.</strong>
+          </p>
+          <button class="btn btn-danger" onclick="resetForReimport()">Reset all data</button>
+        </div>
+
         <!-- Step 1: download templates -->
         <div style="margin-bottom:1.5rem">
           <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates</p>
@@ -1324,6 +1333,29 @@ async function loadAdmin() {
 }
 
 // ---- CSV Import helpers ----
+async function resetForReimport() {
+  if (!confirm("⚠ This will delete ALL players, games, seasons and series.\nAdmin accounts (luis@rubio.pt) are preserved.\n\nAre you sure?")) return;
+  if (!confirm("Second confirmation: this action cannot be undone.\nAll non-admin data will be permanently deleted. Continue?")) return;
+
+  const resultDiv = el("import-results");
+  resultDiv.innerHTML = `<div class="alert" style="background:var(--bg-card)">
+    <div class="spinner" style="display:inline-block;margin-right:0.5rem"></div> Resetting…</div>`;
+
+  try {
+    const data = await API.adminImport.reset();
+    const d = data.deleted || {};
+    const lines = Object.entries(d).map(([k, v]) => `<li>${escHtml(k)}: ${v} deleted</li>`).join("");
+    resultDiv.innerHTML = `<div class="alert alert-success">
+      <strong>Reset complete.</strong>
+      <ul style="margin:0.4rem 0 0 1rem;font-size:0.9rem">${lines}</ul>
+      <p style="margin-top:0.5rem;font-size:0.85rem">You can now reimport data from scratch.</p>
+    </div>`;
+    loadAdmin();
+  } catch (err) {
+    resultDiv.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
 async function runImport(type, gameType) {
   let inputId, label;
   if (type === "series") {
