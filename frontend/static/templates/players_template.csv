@@ -1,0 +1,7 @@
+sequential,first_name,last_name,email,phone,country,karma_yes_before,karma_no_before
+1,Luis,Rubio,luis@rubio.pt,+351912345678,PT,10,1
+2,Juan,García,juan@example.com,+34666123456,ES,15,2
+3,Pedro,López,,+34677987654,ES,8,0
+4,Maria,Fernández,maria@example.com,,FR,12,1
+5,John,Smith,john@example.com,,GB,5,0
+6,Hans,Müller,hans@example.com,,DE,0,0

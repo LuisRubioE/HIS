@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma
+from .routers import auth, users, games, tournaments, karma, admin_import
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ def _migrate_schema():
                     conn.commit()
                     logger.info("Added karma_score column to users.")
 
-            # Per-game ELO columns
+            # Per-game ELO and stats columns
             for col, default in [
                 ("elo_rating_vq",  "5000.0"),
                 ("elo_rating_tm",  "5000.0"),
@@ -60,6 +60,18 @@ def _migrate_schema():
                         conn.commit()
                         logger.info(f"Added {col} column to users.")
 
+            # CSV import / pre-migration karma columns
+            for col, ddl in [
+                ("karma_yes_before", "INTEGER NOT NULL DEFAULT 0"),
+                ("karma_no_before",  "INTEGER NOT NULL DEFAULT 0"),
+                ("import_seq",       "INTEGER"),
+            ]:
+                if col not in col_map:
+                    with engine.connect() as conn:
+                        conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
+                        conn.commit()
+                        logger.info(f"Added {col} column to users.")
+
     # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
         game_cols = {c["name"] for c in inspector.get_columns("games")}
@@ -73,6 +85,8 @@ def _migrate_schema():
                 ("edited_by_id",   "INTEGER"),
                 ("edited_at",      "TIMESTAMPTZ"),
                 ("game_type",      "VARCHAR(10) NOT NULL DEFAULT 'his'"),
+                ("is_tournament",  "BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("pre_migration",  "BOOLEAN NOT NULL DEFAULT FALSE"),
             ]:
                 if col not in game_cols:
                     conn.execute(text(f"ALTER TABLE games ADD COLUMN {col} {ddl}"))
@@ -90,28 +104,58 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added final_position column to game_players.")
 
-    # Add game_type to tournaments if missing
+    # Add game_type / code / season to tournaments if missing
     if inspector.has_table("tournaments"):
         t_cols = {c["name"] for c in inspector.get_columns("tournaments")}
-        if "game_type" not in t_cols:
-            with engine.connect() as conn:
+        with engine.connect() as conn:
+            altered = False
+            if "game_type" not in t_cols:
                 conn.execute(text(
                     "ALTER TABLE tournaments ADD COLUMN game_type VARCHAR(10) NOT NULL DEFAULT 'his'"
                 ))
+                altered = True
+            if "code" not in t_cols:
+                conn.execute(text("ALTER TABLE tournaments ADD COLUMN code VARCHAR(20)"))
+                altered = True
+            if "season" not in t_cols:
+                conn.execute(text("ALTER TABLE tournaments ADD COLUMN season INTEGER"))
+                altered = True
+            if altered:
                 conn.commit()
-                logger.info("Added game_type column to tournaments.")
+                logger.info("Added columns to tournaments.")
 
-    # Add new faction enum values (PostgreSQL only; safe to ignore on SQLite)
-    try:
-        with engine.connect() as conn:
-            for faction_val in ("spain", "hre", "muslims", "portugal"):
-                conn.execute(text(
-                    f"ALTER TYPE faction ADD VALUE IF NOT EXISTS '{faction_val}'"
-                ))
-            conn.commit()
-            logger.info("Faction enum values ensured.")
-    except Exception:
-        pass  # SQLite or values already present
+    # Migrate faction columns from PostgreSQL ENUM to VARCHAR for multi-game flexibility
+    dialect = engine.dialect.name
+    if dialect == "postgresql":
+        if inspector.has_table("game_players"):
+            gp_cols = {c["name"]: c for c in inspector.get_columns("game_players")}
+            faction_col = gp_cols.get("faction")
+            if faction_col and hasattr(faction_col["type"], "enums"):
+                try:
+                    with engine.connect() as conn:
+                        conn.execute(text(
+                            "ALTER TABLE game_players "
+                            "ALTER COLUMN faction TYPE VARCHAR(20) USING faction::text"
+                        ))
+                        conn.commit()
+                        logger.info("Migrated game_players.faction from ENUM to VARCHAR(20).")
+                except Exception as e:
+                    logger.warning("Could not migrate game_players.faction: %s", e)
+
+        if inspector.has_table("games"):
+            g_cols = {c["name"]: c for c in inspector.get_columns("games")}
+            wf_col = g_cols.get("winning_faction")
+            if wf_col and hasattr(wf_col["type"], "enums"):
+                try:
+                    with engine.connect() as conn:
+                        conn.execute(text(
+                            "ALTER TABLE games "
+                            "ALTER COLUMN winning_faction TYPE VARCHAR(20) USING winning_faction::text"
+                        ))
+                        conn.commit()
+                        logger.info("Migrated games.winning_faction from ENUM to VARCHAR(20).")
+                except Exception as e:
+                    logger.warning("Could not migrate games.winning_faction: %s", e)
 
     # v3: migrate users to new base rating of 5000 for HIS
     if inspector.has_table("users"):
@@ -175,6 +219,7 @@ app.include_router(users.router)
 app.include_router(games.router)
 app.include_router(tournaments.router)
 app.include_router(karma.router)
+app.include_router(admin_import.router)
 
 
 @app.get("/health", include_in_schema=False)

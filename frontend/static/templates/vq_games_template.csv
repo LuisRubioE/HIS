@@ -1,0 +1,4 @@
+game_id,ottoman_seq,ottoman_position,ottoman_vp,spain_seq,spain_position,spain_vp,england_seq,england_position,england_vp,france_seq,france_position,france_vp,papacy_seq,papacy_position,papacy_vp,protestant_seq,protestant_position,protestant_vp,completed_date,turn_ended,victory_type,comments,is_tournament,tournament_code
+1,3,2,20,1,1,25,7,3,18,5,5,12,4,4,14,8,6,9,2024-03-10,5,standard,Partida amistosa VQ,FALSE,
+2,6,1,28,2,2,22,4,3,17,1,5,12,3,4,13,5,6,8,2024-04-15,6,catholic_rebellion,Victoria rebelión católica,TRUE,IHIST
+3,6,,,2,,,4,,,1,,,3,,,5,,,,,,,FALSE,

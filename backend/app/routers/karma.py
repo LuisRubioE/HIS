@@ -19,7 +19,8 @@ def get_pending(
         .join(models.Game, models.Game.id == models.GamePlayer.game_id)
         .filter(
             models.GamePlayer.user_id == current_user.id,
-            models.Game.status == models.GameStatus.completed,
+            models.Game.status        == models.GameStatus.completed,
+            models.Game.pre_migration == False,  # noqa: E712 — skip imported historical games
         )
         .all()
     )
@@ -102,14 +103,18 @@ def submit_karma(
 
     db.flush()
 
+    # Recompute karma_score for each target (includes pre-migration karma counts)
     for target_id in expected_targets:
-        all_votes = db.query(models.KarmaVote).filter(models.KarmaVote.target_id == target_id).all()
-        if all_votes:
-            yes_count = sum(1 for v in all_votes if v.would_play_again)
-            score = round(yes_count / len(all_votes) * 100, 1)
-            target_user = db.query(models.User).filter(models.User.id == target_id).first()
-            if target_user:
-                target_user.karma_score = score
+        target_user = db.query(models.User).filter(models.User.id == target_id).first()
+        if not target_user:
+            continue
+        all_votes = db.query(models.KarmaVote).filter(
+            models.KarmaVote.target_id == target_id,
+        ).all()
+        yes_count   = sum(1 for v in all_votes if v.would_play_again) + (target_user.karma_yes_before or 0)
+        total_count = len(all_votes) + (target_user.karma_yes_before or 0) + (target_user.karma_no_before or 0)
+        if total_count > 0:
+            target_user.karma_score = round(yes_count / total_count * 100, 1)
 
     db.commit()
     return {"message": "Karma votes submitted successfully"}

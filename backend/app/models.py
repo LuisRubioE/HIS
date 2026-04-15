@@ -24,11 +24,12 @@ class TournamentStatus(str, enum.Enum):
 
 
 class VictoryType(str, enum.Enum):
-    standard   = "standard"    # ≥25 VP
-    military   = "military"
-    religious  = "religious"
-    domination = "domination"  # requires turn ≥4
-    time_limit = "time_limit"  # turn 9 only
+    standard           = "standard"           # ≥25 VP (HIS/VQ) | ≥48 VP (TM)
+    military           = "military"
+    religious          = "religious"           # HIS / VQ only
+    domination         = "domination"          # HIS/VQ: lead 2nd by ≥5 VP from turn 4 | TM: ≥7 VP gap
+    time_limit         = "time_limit"          # turn 9 (HIS) | turn 7 (VQ / TM)
+    catholic_rebellion = "catholic_rebellion"  # VQ only
 
 
 class GameType(str, enum.Enum):
@@ -52,19 +53,18 @@ class Faction(str, enum.Enum):
     france     = "france"
     papacy     = "papacy"
     protestant = "protestant"
-    # VQ additional factions (ottoman, england, france, protestant shared with HIS)
+    # VQ factions (spain replaces hapsburg; papacy/protestant shared with HIS)
     spain      = "spain"
-    hre        = "hre"
-    # TM factions (spain, france shared; muslims/portugal new)
-    muslims    = "muslims"
+    # TM – Tanto Monta factions (spain, france shared)
+    muslim     = "muslim"
     portugal   = "portugal"
 
 
 # Valid factions per game type (defines display/slot order)
 GAME_FACTIONS: dict[str, list[str]] = {
     "his": ["ottoman", "hapsburg", "england", "france", "papacy",    "protestant"],
-    "vq":  ["ottoman", "spain",    "england", "france", "hre",       "protestant"],
-    "tm":  ["muslims", "portugal", "spain",   "france"],
+    "vq":  ["ottoman", "spain",    "england", "france", "papacy",    "protestant"],
+    "tm":  ["muslim",  "portugal", "spain",   "france"],
 }
 
 # Number of players per game type
@@ -122,7 +122,10 @@ class User(Base):
     games_won_tm    = Column(Integer, default=0, nullable=False)
 
     # Global karma (across all games)
-    karma_score  = Column(Float, nullable=True)
+    karma_score      = Column(Float, nullable=True)
+    karma_yes_before = Column(Integer, default=0, nullable=False)  # YES votes pre-migration
+    karma_no_before  = Column(Integer, default=0, nullable=False)  # NO  votes pre-migration
+    import_seq   = Column(Integer, nullable=True, unique=True)     # sequential ref from CSV import
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -154,10 +157,12 @@ class Game(Base):
     game_type       = Column(String(10), default="his", nullable=False)  # his / vq / tm
     created_by_id   = Column(Integer, ForeignKey("users.id"), nullable=False)
     status          = Column(Enum(GameStatus), default=GameStatus.pending, nullable=False)
-    winning_faction = Column(Enum(Faction), nullable=True)
+    winning_faction = Column(String(20), nullable=True)   # plain string for multi-game flexibility
     turn_ended      = Column(Integer, nullable=True)
     victory_type    = Column(String(20), nullable=True)
     notes           = Column(Text, nullable=True)
+    is_tournament   = Column(Boolean, default=False, nullable=False)
+    pre_migration   = Column(Boolean, default=False, nullable=False)
     tournament_id   = Column(Integer, ForeignKey("tournaments.id"), nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     completed_at    = Column(DateTime(timezone=True), nullable=True)
@@ -177,7 +182,7 @@ class GamePlayer(Base):
     id             = Column(Integer, primary_key=True, index=True)
     game_id        = Column(Integer, ForeignKey("games.id"), nullable=False)
     user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
-    faction        = Column(Enum(Faction), nullable=False)
+    faction        = Column(String(20), nullable=False)   # plain string for multi-game flexibility
     final_position = Column(Integer, nullable=True)   # 1–6 for HIS/VQ, 1–4 for TM
     victory_points = Column(Integer, nullable=True)
     elo_before     = Column(Float, nullable=True)
@@ -192,6 +197,8 @@ class Tournament(Base):
 
     id            = Column(Integer, primary_key=True, index=True)
     name          = Column(String(100), nullable=False)
+    code          = Column(String(20), unique=True, nullable=True)   # short identifier, e.g. "IHISL"
+    season        = Column(Integer, nullable=True)                   # season number (1, 2, …)
     description   = Column(Text, nullable=True)
     game_type     = Column(String(10), default="his", nullable=False)  # his/vq/tm/multigame
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)

@@ -1,0 +1,4 @@
+game_id,muslim_seq,muslim_position,muslim_vp,portugal_seq,portugal_position,portugal_vp,spain_seq,spain_position,spain_vp,france_seq,france_position,france_vp,completed_date,turn_ended,victory_type,comments,is_tournament,tournament_code
+1,3,2,45,1,1,52,7,3,38,5,4,31,2024-04-05,6,standard,Primera partida TM,FALSE,
+2,2,1,48,6,2,41,4,4,29,1,3,35,2024-05-12,5,military,Victoria militar,TRUE,IHIST
+3,2,,,6,,,4,,,1,,,,,,,FALSE,

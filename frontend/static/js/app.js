@@ -20,25 +20,25 @@ const GAME_CONFIG = {
   },
   vq: {
     name: "Virgin Queen", shortName: "VQ", playerCount: 6,
-    factions: ["ottoman", "spain", "england", "france", "hre", "protestant"],
+    factions: ["ottoman", "spain", "england", "france", "papacy", "protestant"],
     factionNames: {
       ottoman: "Ottomans", spain: "Spain", england: "England",
-      france: "France", hre: "HRE", protestant: "Protestants",
+      france: "France", papacy: "Papacy", protestant: "Protestants",
     },
     factionColorKey: {
       ottoman: "ottoman", spain: "spain", england: "england",
-      france: "france", hre: "hre", protestant: "protestant-vq",
+      france: "france", papacy: "papacy", protestant: "protestant",
     },
     eloField: "elo_rating_vq", playedField: "games_played_vq", wonField: "games_won_vq",
   },
   tm: {
     name: "Tanto Monta", shortName: "TM", playerCount: 4,
-    factions: ["muslims", "portugal", "spain", "france"],
+    factions: ["muslim", "portugal", "spain", "france"],
     factionNames: {
-      muslims: "Muslims", portugal: "Portugal", spain: "Spain", france: "France",
+      muslim: "Muslims", portugal: "Portugal", spain: "Spain", france: "France",
     },
     factionColorKey: {
-      muslims: "muslims", portugal: "portugal", spain: "spain", france: "france",
+      muslim: "muslim", portugal: "portugal", spain: "spain", france: "france",
     },
     eloField: "elo_rating_tm", playedField: "games_played_tm", wonField: "games_won_tm",
   },
@@ -1236,9 +1236,158 @@ async function loadAdmin() {
               <td><button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button></td>
             </tr>`).join("")}
         </tbody>
-      </table></div></div>`;
+      </table></div></div>
+
+      <!-- CSV Data Import (initial load) -->
+      <div class="card" style="margin-top:2rem">
+        <h3 style="margin-bottom:1rem">CSV Data Import</h3>
+
+        <!-- Step 1: download templates -->
+        <div style="margin-bottom:1.5rem">
+          <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates, fill them in, then upload below</p>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+            <a href="/static/templates/tournaments_template.csv" download class="btn btn-ghost">Tournaments template</a>
+            <a href="/static/templates/players_template.csv"     download class="btn btn-ghost">Players template</a>
+            <a href="/static/templates/his_games_template.csv"   download class="btn btn-ghost">HIS games template</a>
+            <a href="/static/templates/vq_games_template.csv"    download class="btn btn-ghost">VQ games template</a>
+            <a href="/static/templates/tm_games_template.csv"    download class="btn btn-ghost">TM games template</a>
+          </div>
+        </div>
+
+        <!-- Step 2: import tournaments -->
+        <div style="margin-bottom:1.5rem">
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 2 — Import tournaments</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
+            Import tournaments first. Games reference them by code (IHISL, IHISC, IHIST…).
+          </p>
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+            <input type="file" id="import-tournaments-file" accept=".csv" style="flex:1;min-width:200px">
+            <button class="btn btn-primary" onclick="runImport('tournaments')">Import tournaments</button>
+          </div>
+        </div>
+
+        <!-- Step 3: import players -->
+        <div style="margin-bottom:1.5rem">
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 3 — Import players</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
+            Import players before games. Their sequential numbers link to games.
+            Players without email get a placeholder address; update later via Edit user.
+          </p>
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+            <input type="file" id="import-players-file" accept=".csv" style="flex:1;min-width:200px">
+            <button class="btn btn-primary" onclick="runImport('players')">Import players</button>
+          </div>
+        </div>
+
+        <!-- Step 4: import games -->
+        <div style="margin-bottom:1.5rem">
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 4 — Import games</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
+            Upload each game type separately. All imported games are marked as pre-migration
+            (no karma prompts). Run <em>Recalculate ratings</em> after all imports.
+          </p>
+          ${[["his","HIS (Here I Stand)"],["vq","VQ (Virgin Queen)"],["tm","TM (Tanto Monta)"]].map(([gt, label]) => `
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem">
+            <span style="min-width:180px;font-size:0.9rem">${label}</span>
+            <input type="file" id="import-${gt}-file" accept=".csv" style="flex:1;min-width:200px">
+            <button class="btn btn-primary" onclick="runImport('games','${gt}')">Import ${gt.toUpperCase()}</button>
+          </div>`).join("")}
+        </div>
+
+        <!-- Step 5: recalculate ratings -->
+        <div style="margin-bottom:0.5rem">
+          <p style="font-weight:600;margin-bottom:0.4rem">Step 5 — Recalculate ratings</p>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
+            Rebuilds HIS, VQ and TM ratings from scratch. Run after importing all games.
+          </p>
+          <button class="btn btn-secondary" onclick="recalcRatings()">Recalculate ratings</button>
+        </div>
+
+        <div id="import-results" style="margin-top:1rem"></div>
+      </div>`;
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+// ---- CSV Import helpers ----
+async function runImport(type, gameType) {
+  let inputId, label;
+  if (type === "tournaments") {
+    inputId = "import-tournaments-file"; label = "tournaments";
+  } else if (type === "players") {
+    inputId = "import-players-file"; label = "players";
+  } else {
+    inputId = `import-${gameType}-file`; label = `${gameType.toUpperCase()} games`;
+  }
+
+  const fileInput = el(inputId);
+  const resultDiv = el("import-results");
+
+  if (!fileInput || !fileInput.files.length) {
+    resultDiv.innerHTML = `<div class="alert alert-error">Please select a CSV file first.</div>`;
+    return;
+  }
+
+  resultDiv.innerHTML = `<div class="alert" style="background:var(--bg-card)">
+    <div class="spinner" style="display:inline-block;margin-right:0.5rem"></div> Importing…</div>`;
+
+  try {
+    let data;
+    if (type === "tournaments")    data = await API.adminImport.importTournaments(fileInput.files[0]);
+    else if (type === "players")   data = await API.adminImport.importPlayers(fileInput.files[0]);
+    else                           data = await API.adminImport.importGames(fileInput.files[0], gameType);
+
+    let html = `<div class="alert alert-success">
+      <strong>${data.imported} ${escHtml(label)} imported successfully.</strong>`;
+
+    if (data.note) html += `<br><small>${escHtml(data.note)}</small>`;
+
+    const withPasswords = (data.results || []).filter(r => r.temp_password);
+    if (withPasswords.length) {
+      html += `<details style="margin-top:0.8rem">
+        <summary style="cursor:pointer;font-weight:600">
+          Temp passwords for ${withPasswords.length} new player(s) — click to expand
+        </summary>
+        <div style="margin-top:0.5rem;font-family:monospace;font-size:0.85rem">
+          ${withPasswords.map(r =>
+            `<div>[${r.sequential}] <strong>${escHtml(r.name)}</strong>`
+            + ` &lt;${escHtml(r.email)}&gt; → <code>${escHtml(r.temp_password)}</code></div>`
+          ).join("")}
+        </div>
+        <p style="font-size:0.8rem;margin-top:0.4rem;color:var(--text-muted)">
+          Save these now — they will not be shown again.
+        </p>
+      </details>`;
+    }
+
+    if (data.warnings && data.warnings.length) {
+      html += `<details style="margin-top:0.8rem">
+        <summary style="cursor:pointer;color:var(--warning)">${data.warnings.length} warning(s)</summary>
+        <ul style="margin:0.4rem 0 0 1rem;font-size:0.85rem">
+          ${data.warnings.map(w => `<li>${escHtml(w)}</li>`).join("")}
+        </ul>
+      </details>`;
+    }
+
+    html += `</div>`;
+    resultDiv.innerHTML = html;
+    fileInput.value = "";
+    loadAdmin();
+  } catch (err) {
+    resultDiv.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function recalcRatings() {
+  const resultDiv = el("import-results");
+  resultDiv.innerHTML = `<div class="alert" style="background:var(--bg-card)">
+    <div class="spinner" style="display:inline-block;margin-right:0.5rem"></div> Recalculating…</div>`;
+  try {
+    const data = await API.games.recalculate();
+    resultDiv.innerHTML = `<div class="alert alert-success">${escHtml(data.message)}</div>`;
+  } catch (err) {
+    resultDiv.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
 

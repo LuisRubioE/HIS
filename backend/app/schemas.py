@@ -217,8 +217,8 @@ class GameResult(BaseModel):
 
         if self.victory_type == VictoryType.domination and self.turn_ended < 4:
             raise ValueError("Domination victory requires turn 4 or later")
-        if self.victory_type == VictoryType.time_limit and self.turn_ended != 9:
-            raise ValueError("Time Limit victory can only occur on turn 9")
+        if self.victory_type == VictoryType.time_limit and self.turn_ended not in (7, 9):
+            raise ValueError("Time Limit victory can only occur on turn 7 (VQ/TM) or turn 9 (HIS)")
 
         vp = {r.final_position: r.victory_points for r in self.player_results}
 
@@ -247,7 +247,7 @@ class GameResult(BaseModel):
 class GamePlayerOut(BaseModel):
     user_id: int
     name: str
-    faction: Faction
+    faction: str   # plain string to support his/vq/tm factions
     final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]
@@ -261,7 +261,7 @@ class GameOut(BaseModel):
     game_type: str = "his"
     created_by_id: int
     status: GameStatus
-    winning_faction: Optional[Faction]
+    winning_faction: Optional[str]   # plain string to support all game types
     turn_ended: Optional[int]
     victory_type: Optional[str]
     notes: Optional[str]
@@ -291,6 +291,8 @@ class TournamentCreate(BaseModel):
 class TournamentOut(BaseModel):
     id: int
     name: str
+    code: Optional[str] = None
+    season: Optional[int] = None
     description: Optional[str]
     game_type: str = "his"
     created_by_id: int
@@ -307,7 +309,7 @@ class TournamentOut(BaseModel):
 class PlayerGameEntry(BaseModel):
     game_id: int
     game_type: str = "his"
-    faction: Faction
+    faction: str   # plain string to support all game types
     final_position: Optional[int]
     victory_points: Optional[int]
     elo_before: Optional[float]

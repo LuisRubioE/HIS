@@ -14,8 +14,8 @@ router = APIRouter(prefix="/api/games", tags=["games"])
 # HIS / VQ — 6-player, zero-sum: 400+0-65-100-115-120 = 0
 _K_6 = {1: 400, 2: 0, 3: -65, 4: -100, 5: -115, 6: -120}
 
-# TM — 4-player, zero-sum: 250+0-100-150 = 0
-_K_4 = {1: 250, 2: 0, 3: -100, 4: -150}
+# TM — 4-player, zero-sum: 300+0-100-200 = 0
+_K_4 = {1: 300, 2: 0, 3: -100, 4: -200}
 
 
 def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
@@ -49,7 +49,7 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     faction_wins: dict[str, int] = {}
     for g in completed_games:
         if g.winning_faction:
-            f = g.winning_faction.value
+            f = g.winning_faction if isinstance(g.winning_faction, str) else g.winning_faction.value
             faction_wins[f] = faction_wins.get(f, 0) + 1
 
     # Process games oldest-first
@@ -64,7 +64,8 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
             continue
 
         # R = 1 / sqrt(win_pct × n_players)
-        win_pct = faction_wins.get(game.winning_faction.value, 0) / total
+        wf = game.winning_faction if isinstance(game.winning_faction, str) else game.winning_faction.value
+        win_pct = faction_wins.get(wf, 0) / total
         R = 1.0 / math.sqrt(win_pct * n_players)
 
         before = {gp.user_id: ratings.get(gp.user_id, base_elo) for gp in gps}

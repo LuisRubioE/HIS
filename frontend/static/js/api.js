@@ -63,4 +63,28 @@ const API = {
     pending: ()         => apiFetch("/api/karma/pending"),
     submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
   },
+  adminImport: {
+    upload: async (endpoint, file) => {
+      const token = getToken();
+      const form  = new FormData();
+      form.append("file", file);
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.detail || `Error ${res.status}`;
+        throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      }
+      return data;
+    },
+    importTournaments: (file) =>
+      API.adminImport.upload("/api/admin/import/tournaments", file),
+    importPlayers: (file) =>
+      API.adminImport.upload("/api/admin/import/players", file),
+    importGames: (file, gameType) =>
+      API.adminImport.upload(`/api/admin/import/games?game_type=${gameType}`, file),
+  },
 };
