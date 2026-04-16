@@ -261,9 +261,10 @@ function eloChange(before, after) {
 
 function karmaDisplay(score) {
   if (score == null) return `<span style="color:var(--text-muted)">—</span>`;
-  if (score <= 50) return `<span class="karma-score karma-red">${score}%</span>`;
-  if (score <= 80) return `<span class="karma-score karma-yellow">${score}%</span>`;
-  return `<span class="karma-score">${score}%</span>`;
+  const s = Math.round(score) + "%";
+  if (score <= 50) return `<span class="karma-score karma-red">${s}</span>`;
+  if (score <= 80) return `<span class="karma-score karma-yellow">${s}</span>`;
+  return `<span class="karma-score">${s}</span>`;
 }
 
 function formatDate(isoString) {
@@ -548,7 +549,7 @@ async function loadDashboard() {
           <div class="stat-label">Total wins</div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">${me?.karma_score != null ? me.karma_score + "%" : "—"}</div>
+          <div class="stat-value">${me?.karma_score != null ? Math.round(me.karma_score) + "%" : "—"}</div>
           <div class="stat-label">Karma</div>
         </div>
       </div>`;
