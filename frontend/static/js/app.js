@@ -8,7 +8,7 @@ const GAME_CONFIG = {
     name: "Here I Stand", shortName: "HIS", playerCount: 6,
     factions: ["ottoman", "hapsburg", "england", "france", "papacy", "protestant"],
     factionNames: {
-      ottoman: "Ottoman Empire", hapsburg: "Hapsburg", england: "England",
+      ottoman: "Ottomans", hapsburg: "Hapsburg", england: "England",
       france: "France", papacy: "Papacy", protestant: "Protestants",
     },
     // colorKey → CSS class suffix (.faction-X / .dot-X)
@@ -487,21 +487,23 @@ async function loadHome() {
       grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">No games recorded yet — be the first!</p>`;
       return;
     }
-    // Deduplicate by country code — we only want to show one flag per country
-    const seenCountries = new Set();
-    const uniqueByCountry = players.filter(p => {
+    // Deduplicate by country code — just show one flag per country
+    const seen = new Set();
+    const countries = [];
+    for (const p of players) {
       const code = (p.country || "").toLowerCase();
-      if (!code) return false; // skip players without a country
-      if (seenCountries.has(code)) return false;
-      seenCountries.add(code);
-      return true;
-    });
-    grid.innerHTML = uniqueByCountry.map(p => {
-      const code = (p.country || "").toLowerCase();
-      return `<div class="home-flag-item" title="${escHtml(countryName(p.country))}">
-        <span class="fi fi-${code}"></span>
-      </div>`;
-    }).join("");
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        countries.push(code);
+      }
+    }
+    if (!countries.length) {
+      grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Player countries not set yet.</p>`;
+      return;
+    }
+    grid.innerHTML = countries.map(code =>
+      `<span class="fi fi-${code} home-flag-big" title="${code.toUpperCase()}"></span>`
+    ).join("");
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }

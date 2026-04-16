@@ -79,11 +79,20 @@ nav {
   color: var(--gold);
   font-weight: bold;
   letter-spacing: 0.05em;
-  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   cursor: pointer;
+  user-select: none;
+  text-decoration: none;
 }
-.nav-brand:hover {
-  color: var(--gold-light);
+.nav-brand:hover { color: var(--gold-light); }
+
+.nav-logo {
+  height: 42px;
+  width: auto;
+  display: block;
+  filter: drop-shadow(0 1px 4px rgba(200,168,75,0.3));
 }
 .nav-links { display: flex; gap: 1.5rem; align-items: center; }
 .nav-links a, .nav-links button {
@@ -843,48 +852,20 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.8rem 0.6rem;
-  max-width: 960px;
+  align-items: center;
+  gap: 1rem 0.8rem;
+  max-width: 860px;
   margin: 0 auto;
 }
 
-.home-flag-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  width: 52px;
-}
-
-.home-flag-item .fi {
-  width: 52px;
-  height: 36px;
+.home-flag-big {
+  width: 72px !important;
+  height: 50px !important;
+  border-radius: 4px;
+  box-shadow: 0 3px 14px rgba(0,0,0,0.6);
+  display: inline-block;
   background-size: cover;
-  border-radius: 3px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.55);
-  display: block;
-}
-
-.home-flag-item .flag-name {
-  font-size: 0.62rem;
-  color: var(--text-muted);
-  text-align: center;
-  line-height: 1.25;
-  word-break: break-word;
-  max-width: 66px;
-}
-
-.home-flag-item.no-country .fi-placeholder {
-  width: 52px;
-  height: 36px;
-  background: var(--bg-card2);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.4rem;
-  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 /* ---- The Games section ---- */
@@ -995,6 +976,8 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   .home-hero { padding: 2.5rem 1.2rem 2rem; }
   .home-games { padding: 2rem 1rem 2.5rem; }
   .home-community { padding: 2rem 1rem 1.5rem; }
+  .nav-logo { height: 34px; }
+  .home-flag-big { width: 56px !important; height: 39px !important; }
 }
 
 /* ============================================================
