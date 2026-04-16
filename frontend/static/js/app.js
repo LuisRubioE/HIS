@@ -713,7 +713,7 @@ async function showPlayerProfile(userId) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th><th>Tournament</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => {
               const pos1 = g.final_position === 1;
@@ -721,13 +721,12 @@ async function showPlayerProfile(userId) {
                 ? (pos1 ? `<strong style="color:var(--gold-light)">🥇 1st</strong>` : `<strong>#${g.final_position}</strong>`)
                 : "—";
               const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.game_id}`;
-              return `<tr class="clickable" onclick="showGameDetail(${g.game_id})">
+              return `<tr class="clickable" onclick="closeProfileModal();showGameDetail(${g.game_id})">
                 <td style="font-size:0.8rem;color:var(--text-muted)">${idLabel}</td>
                 <td>${formatDate(g.played_at)}</td>
                 <td>${factionBadge(g.faction, g.game_type)}</td>
                 <td style="text-align:center">${posCell}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
-                <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
                 <td>${g.tournament_name ? escHtml(g.tournament_name) : "Friendly"}</td>
               </tr>`;
@@ -793,7 +792,10 @@ async function loadGames() {
   const cont = el("games-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    allGames = await API.games.list(0, 100, currentGame);
+    // When a player filter is set, fetch server-side by that player to get all their games
+    const primaryUserId = gamesPlayerFilter.length > 0 ? gamesPlayerFilter[0].id : null;
+    const limit = primaryUserId ? 2000 : 200;
+    allGames = await API.games.list(0, limit, currentGame, primaryUserId);
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -817,12 +819,12 @@ function addPlayerFilter(userId, name) {
   if (!uid || gamesPlayerFilter.length >= 6) return;
   if (gamesPlayerFilter.some(p => p.id === uid)) return;
   gamesPlayerFilter.push({id: uid, name});
-  renderGamesPage();
+  loadGames();  // re-fetch server-side filtered by primary player
 }
 
 function removePlayerFilter(userId) {
   gamesPlayerFilter = gamesPlayerFilter.filter(p => p.id !== parseInt(userId));
-  renderGamesPage();
+  loadGames();  // re-fetch with updated primary player (or all games if empty)
 }
 
 function renderGamesPage() {
@@ -862,17 +864,17 @@ function renderGamesPage() {
         <tbody>
           ${filtered.map(g => {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
-            const winnerName = winnerPlayer ? escHtml(winnerPlayer.name) : "—";
+            const winnerCell = winnerPlayer
+              ? `<div style="font-weight:600">${winnerPlayer.country ? flagImg(winnerPlayer.country) + " " : ""}${escHtml(winnerPlayer.name)}</div>
+                 ${g.winning_faction ? `<div style="margin-top:0.2rem">${factionBadge(g.winning_faction, g.game_type)}</div>` : ""}`
+              : "—";
             return `<tr>
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
-              <td>
-                ${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}
-                ${winnerPlayer ? `<br><small style="color:var(--text-muted)">${winnerName}</small>` : ""}
-              </td>
+              <td>${winnerCell}</td>
               <td>${g.turn_ended != null ? `T${g.turn_ended}` : "—"}</td>
-              <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_SHORT[g.victory_type] || g.victory_type) : "—"}</td>
+              <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_LABEL[g.victory_type] || g.victory_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
               <td>
                 ${currentUser && g.status === "in_progress" &&
@@ -1202,14 +1204,20 @@ async function showGameDetail(gameId) {
     const g = await API.games.get(gameId);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
-    const victoryInfo = g.victory_type ? ` &nbsp;·&nbsp; ${VICTORY_LABEL[g.victory_type] || g.victory_type}` : "";
-    const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
     const canEditResult = currentUser?.role === "admin" && g.status === "completed";
     el("detail-modal-body").innerHTML = `
-      <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction, g.game_type) : ""}${victoryInfo}${turnInfo}
-         ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}
-         &nbsp;|&nbsp; <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span></p>
-      <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.completed_at ?? g.created_at)}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.6rem">
+        ${statusBadge(g.status)}
+        <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
+        ${g.tournament_name ? `<strong>${escHtml(g.tournament_name)}</strong>` : `<span style="color:var(--text-muted)">Friendly</span>`}
+        <span style="color:var(--text-muted)">${formatDate(g.completed_at ?? g.created_at)}</span>
+      </div>
+      ${g.winning_faction || g.turn_ended || g.victory_type ? `
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.7rem">
+        ${g.winning_faction ? `<span>Winner: ${factionBadge(g.winning_faction, g.game_type)}</span>` : ""}
+        ${g.turn_ended ? `<span style="color:var(--text-muted)">Turn ${g.turn_ended}</span>` : ""}
+        ${g.victory_type ? `<span style="color:var(--text-muted)">${VICTORY_LABEL[g.victory_type] || g.victory_type}</span>` : ""}
+      </div>` : ""}
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
         <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>

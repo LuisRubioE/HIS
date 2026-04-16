@@ -120,6 +120,7 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
 
     return schemas.GameOut(
         id=game.id,
+        external_id=game.external_id,
         game_type=game.game_type or "his",
         created_by_id=game.created_by_id,
         status=game.status,
