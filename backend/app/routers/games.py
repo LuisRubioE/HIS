@@ -210,10 +210,11 @@ def report_result(
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
 
     gp_ids = {gp.user_id for gp in game_players}
-    if current_user.id not in gp_ids and current_user.role != models.UserRole.admin:
+    is_privileged = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+    if current_user.id not in gp_ids and not is_privileged:
         raise HTTPException(
             status_code=403,
-            detail="Only a player in this game or an admin can report the result",
+            detail="Only a player in this game, a moderator, or an admin can report the result",
         )
 
     res_ids = {r.user_id for r in result.player_results}
@@ -270,7 +271,7 @@ def edit_result(
     game_id: int,
     result: schemas.GameResult,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(auth_utils.require_admin),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
@@ -313,7 +314,7 @@ def edit_result(
     game.victory_type    = result.victory_type.value
     if result.notes is not None:
         game.notes = result.notes
-    game.edited_by_id = admin.id
+    game.edited_by_id = moderator.id
     game.edited_at    = datetime.now(timezone.utc)
 
     db.flush()

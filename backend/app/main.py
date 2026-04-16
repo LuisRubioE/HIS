@@ -187,6 +187,22 @@ def _migrate_schema():
             conn.execute(text("UPDATE users SET elo_rating = 5000.0 WHERE elo_rating < 2000"))
             conn.commit()
 
+    # v4: add moderator role — convert users.role to VARCHAR if still a native ENUM,
+    #     or add the value if the ENUM type still exists
+    if inspector.has_table("users") and engine.dialect.name == "postgresql":
+        u_cols = {c["name"]: c for c in inspector.get_columns("users")}
+        role_col = u_cols.get("role")
+        if role_col and hasattr(role_col["type"], "enums"):
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text(
+                        "ALTER TABLE users ALTER COLUMN role TYPE VARCHAR(20) USING role::text"
+                    ))
+                    conn.commit()
+                    logger.info("Migrated users.role from ENUM to VARCHAR(20).")
+            except Exception as e:
+                logger.warning("Could not migrate users.role: %s", e)
+
     Base.metadata.create_all(bind=engine)
 
 

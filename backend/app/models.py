@@ -7,6 +7,7 @@ from .database import Base
 
 class UserRole(str, enum.Enum):
     admin = "admin"
+    moderator = "moderator"
     player = "player"
 
 

@@ -241,9 +241,9 @@ function factionBadge(faction, gameType) {
 }
 
 function roleBadge(role) {
-  return role === "admin"
-    ? `<span class="badge badge-admin">Admin</span>`
-    : `<span class="badge badge-player">Player</span>`;
+  if (role === "admin")     return `<span class="badge badge-admin">Admin</span>`;
+  if (role === "moderator") return `<span class="badge badge-mod">Mod</span>`;
+  return `<span class="badge badge-player">Player</span>`;
 }
 
 function statusBadge(status) {
@@ -898,8 +898,9 @@ function renderGamesPage() {
         <tbody>
           ${pageSlice.map(g => {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
+            const isPrivileged = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
             const canReport = currentUser && g.status === "in_progress" &&
-              (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id));
+              (isPrivileged || g.players.some(p => p.user_id === currentUser.id));
             return `<tr class="clickable" onclick="showGameDetail(${g.id})" style="cursor:pointer">
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
@@ -1251,7 +1252,7 @@ async function showGameDetail(gameId) {
     const g = await API.games.get(gameId);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
-    const canEditResult = currentUser?.role === "admin" && g.status === "completed";
+    const canEditResult = (currentUser?.role === "admin" || currentUser?.role === "moderator") && g.status === "completed";
     el("detail-modal-body").innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
@@ -1418,7 +1419,7 @@ async function loadAdmin() {
         <tbody>
           ${sorted.map(u => {
             const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
-            const canDelete = !hasGames && u.role !== "admin";
+            const canDelete = !hasGames && u.role !== "admin" && u.role !== "moderator";
             return `
             <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
               <td>${escHtml(u.display_name)}</td>
@@ -1696,6 +1697,7 @@ async function openUserModal(userId) {
       <label>Role</label>
       <select id="um-role">
         <option value="player" ${(!user || user.role === "player") ? "selected" : ""}>Player</option>
+        <option value="moderator" ${user?.role === "moderator" ? "selected" : ""}>Moderator</option>
         <option value="admin" ${user?.role === "admin" ? "selected" : ""}>Admin</option>
       </select>
     </div>

@@ -277,7 +277,8 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   font-weight: bold;
   letter-spacing: 0.04em;
 }
-.badge-admin { background: #3b2000; color: var(--gold); border: 1px solid var(--gold-dark); }
+.badge-admin  { background: #3b2000; color: var(--gold); border: 1px solid var(--gold-dark); }
+.badge-mod    { background: #1a1e3a; color: #7fa8e8; border: 1px solid #3a5fa0; }
 .badge-player { background: #1a2a1a; color: #7fd97f; border: 1px solid #27ae60; }
 .badge-win { background: #0d3020; color: #50e090; border: 1px solid #27ae60; }
 .badge-in-progress { background: #1a1a30; color: #70b8f0; border: 1px solid #2980b9; }
