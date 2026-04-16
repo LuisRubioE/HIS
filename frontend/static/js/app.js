@@ -565,7 +565,7 @@ async function loadDashboard() {
           <tbody>
             ${games.map(g => `
               <tr class="clickable" onclick="showGameDetail(${g.id})">
-                <td>${formatDate(g.created_at)}</td>
+                <td>${formatDate(g.completed_at ?? g.created_at)}</td>
                 <td>${statusBadge(g.status)}</td>
                 <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
                 <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
@@ -798,7 +798,7 @@ function renderGamesPage() {
           ${filtered.map(g => `
             <tr>
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
-              <td>${formatDate(g.created_at)}</td>
+              <td>${formatDate(g.completed_at ?? g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
               <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
@@ -1130,7 +1130,7 @@ async function showGameDetail(gameId) {
       <p>${statusBadge(g.status)} ${g.winning_faction ? "Winner: " + factionBadge(g.winning_faction, g.game_type) : ""}${victoryInfo}${turnInfo}
          ${g.tournament_name ? ` &nbsp;|&nbsp; <strong>${escHtml(g.tournament_name)}</strong>` : " &nbsp;|&nbsp; Friendly"}
          &nbsp;|&nbsp; <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span></p>
-      <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.created_at)}</p>
+      <p style="margin:0.5rem 0;color:var(--text-muted)">${formatDate(g.completed_at ?? g.created_at)}</p>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
         <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>

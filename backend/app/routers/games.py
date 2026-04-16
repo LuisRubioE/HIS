@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import func as sa_func
 from datetime import datetime, timezone
 from typing import List, Optional
 import math
@@ -52,9 +53,9 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
             f = g.winning_faction if isinstance(g.winning_faction, str) else g.winning_faction.value
             faction_wins[f] = faction_wins.get(f, 0) + 1
 
-    # Process games oldest-first
+    # Process games oldest-first by actual completion date
     _epoch  = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    ordered = sorted(completed_games, key=lambda g: g.reported_at or g.completed_at or _epoch)
+    ordered = sorted(completed_games, key=lambda g: g.completed_at or g.reported_at or _epoch)
 
     for game in ordered:
         if not game.winning_faction:
@@ -340,7 +341,8 @@ def list_games(
     q = db.query(models.Game)
     if game and game in ("his", "vq", "tm"):
         q = q.filter(models.Game.game_type == game)
-    games = q.order_by(models.Game.created_at.desc()).offset(skip).limit(limit).all()
+    sort_date = sa_func.coalesce(models.Game.completed_at, models.Game.created_at)
+    games = q.order_by(sort_date.desc()).offset(skip).limit(limit).all()
     return [_game_out(g, db) for g in games]
 
 
