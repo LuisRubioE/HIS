@@ -84,11 +84,7 @@
      ============================================================ -->
 <div id="app" style="display:flex;flex-direction:column;min-height:100vh">
   <nav>
-    <span class="nav-brand" onclick="navigate('page-home')" style="cursor:pointer">
-      <img src="/static/ihisf-logo.png" alt="IHISF" class="nav-logo"
-           onerror="this.style.display='none';document.getElementById('nav-logo-fallback').style.display='inline'">
-      <span id="nav-logo-fallback" style="display:none">⚔️ Here I Stand</span>
-    </span>
+    <span class="nav-brand" onclick="navigate('page-home')">⚔️ Here I Stand</span>
     <button class="hamburger" id="nav-hamburger" onclick="toggleMobileNav()" aria-label="Menu">
       <span></span><span></span><span></span>
     </button>
