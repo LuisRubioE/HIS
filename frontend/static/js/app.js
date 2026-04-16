@@ -630,7 +630,7 @@ async function loadRanking() {
     cont.innerHTML = `
       <div class="game-tabs">${gameTabs("setCurrentGame")}</div>
       <div class="ranking-filters">
-        <input id="rank-search" type="text" name="rank-player-search" autocomplete="off" placeholder="Search by name…" oninput="filterRanking()">
+        <input id="rank-search" type="search" autocomplete="off" placeholder="Search by name…" oninput="filterRanking()" onfocus="this.removeAttribute('readonly')" readonly>
         <select id="rank-country" onchange="filterRanking()">
           <option value="">All countries</option>
           ${countryOpts}
