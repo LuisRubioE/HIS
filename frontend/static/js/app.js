@@ -502,9 +502,10 @@ async function loadHome() {
       grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Player countries not set yet.</p>`;
       return;
     }
-    grid.innerHTML = countries.map(code =>
-      `<span class="fi fi-${code} home-flag-big" title="${code.toUpperCase()}"></span>`
-    ).join("");
+    grid.innerHTML = countries.map(code => {
+      const cls = FLAG_ICON_MAP[code.toUpperCase()] ?? code;
+      return `<span class="fi fi-${cls} home-flag-big" title="${code.toUpperCase()}"></span>`;
+    }).join("");
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }
