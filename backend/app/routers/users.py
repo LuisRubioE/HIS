@@ -130,9 +130,10 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
 
     for gp in game_players:
         g = gp.game
-        won = g.winning_faction == gp.faction
-        if won and gp.faction.value in wins_by_faction:
-            wins_by_faction[gp.faction.value] += 1
+        faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
+        won = g.winning_faction == faction_str
+        if won and faction_str in wins_by_faction:
+            wins_by_faction[faction_str] += 1
         tournament_name = None
         if g.tournament_id:
             t = db.query(models.Tournament).filter(models.Tournament.id == g.tournament_id).first()

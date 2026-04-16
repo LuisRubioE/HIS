@@ -48,7 +48,7 @@ const API = {
     delete:  (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
   },
   games: {
-    list:         (skip=0, limit=100, game=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}`),
+    list:         (skip=0, limit=100, game=null, userId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}`),
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),

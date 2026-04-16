@@ -336,11 +336,15 @@ def list_games(
     skip: int = 0,
     limit: int = 20,
     game: Optional[str] = Query(None, description="Filter by game type: his, vq, tm"),
+    user_id: Optional[int] = Query(None, description="Filter to games where this player participated"),
     db: Session = Depends(get_db),
 ):
     q = db.query(models.Game)
     if game and game in ("his", "vq", "tm"):
         q = q.filter(models.Game.game_type == game)
+    if user_id:
+        q = q.join(models.GamePlayer, models.GamePlayer.game_id == models.Game.id) \
+             .filter(models.GamePlayer.user_id == user_id)
     sort_date = sa_func.coalesce(models.Game.completed_at, models.Game.created_at)
     games = q.order_by(sort_date.desc()).offset(skip).limit(limit).all()
     return [_game_out(g, db) for g in games]

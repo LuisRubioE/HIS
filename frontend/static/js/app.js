@@ -519,7 +519,7 @@ async function loadDashboard() {
   const existingPwCard = document.getElementById("pw-card");
   if (existingPwCard) existingPwCard.remove();
   try {
-    const [games, ranking] = await Promise.all([API.games.list(0, 5), API.users.ranking()]);
+    const [games, ranking] = await Promise.all([API.games.list(0, 5, null, currentUser.id), API.users.ranking()]);
     const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
 
     const me = ranking.find(u => u.id === currentUser.id);
