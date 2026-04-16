@@ -150,8 +150,12 @@ let allGames = [];
 let communityPlayers = [];
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
+let gamesVictoryFilter = "";
+let gamesTurnFilter = "";
 let gamesSortOrder = "newest";
 let gamesPlayerFilter = [];   // array of {id, name}
+let gamesPage = 1;
+const GAMES_PAGE_SIZE = 20;
 let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
@@ -313,17 +317,27 @@ function countrySelectOptions(selected) {
 function updateNav() {
   const loggedIn = !!currentUser;
   const isAdmin = currentUser?.role === "admin";
-  el("nav-signin").style.display   = loggedIn ? "none" : "";
-  el("nav-signout").style.display  = loggedIn ? "" : "none";
-  el("nav-new-game").style.display = loggedIn ? "" : "none";
-  el("nav-my-stats").style.display = loggedIn ? "" : "none";
-  el("nav-admin-link").style.display = isAdmin ? "" : "none";
+  el("nav-signin").style.display      = loggedIn ? "none" : "";
+  el("nav-user-menu").style.display   = loggedIn ? "" : "none";
+  el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
   if (!loggedIn) el("nav-karma").style.display = "none";
   if (el("games-new-btn")) el("games-new-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
   }
 }
+
+function toggleUserMenu() {
+  const dd = el("nav-user-dropdown");
+  dd.classList.toggle("open");
+}
+
+document.addEventListener("click", e => {
+  const menu = el("nav-user-menu");
+  if (menu && !menu.contains(e.target)) {
+    el("nav-user-dropdown")?.classList.remove("open");
+  }
+});
 
 // ---- Routing ----
 function showPage(pageId) {
@@ -833,6 +847,8 @@ function renderGamesPage() {
   let filtered = allGames.filter(g => {
     if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
     if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
+    if (gamesVictoryFilter && g.victory_type !== gamesVictoryFilter) return false;
+    if (gamesTurnFilter && String(g.turn_ended) !== gamesTurnFilter) return false;
     if (gamesPlayerFilter.length > 0) {
       if (!gamesPlayerFilter.every(fp => g.players.some(p => p.user_id === fp.id))) return false;
     }
@@ -844,6 +860,11 @@ function renderGamesPage() {
     filtered = [...filtered].sort((a, b) => new Date(b.completed_at ?? b.created_at) - new Date(a.completed_at ?? a.created_at));
   }
 
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(filtered.length / GAMES_PAGE_SIZE));
+  if (gamesPage > totalPages) gamesPage = totalPages;
+  const pageSlice = filtered.slice((gamesPage - 1) * GAMES_PAGE_SIZE, gamesPage * GAMES_PAGE_SIZE);
+
   const uniquePlayers = _gamesUniquePlayers();
   const chipsHtml = gamesPlayerFilter.map(p =>
     `<span class="player-chip">${escHtml(p.name)}<span class="chip-remove" onclick="removePlayerFilter(${p.id})">×</span></span>`
@@ -852,27 +873,21 @@ function renderGamesPage() {
     .filter(p => !gamesPlayerFilter.some(fp => fp.id === p.id))
     .map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join("");
 
-  const VICTORY_SHORT = {
-    standard: "Standard", military: "Military", religious: "Religious",
-    domination: "Domination", time_limit: "Time Limit", catholic_rebellion: "Cath. Rebellion",
-  };
+  // Unique turns in filtered results for turn filter
+  const usedTurns = [...new Set(filtered.map(g => g.turn_ended).filter(t => t != null))].sort((a,b) => a-b);
 
   const tableHtml = filtered.length === 0
     ? `<div class="loader">No games match the selected filters.</div>`
     : `<div class="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Date</th><th>Status</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>Date</th><th>Winning faction</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th><th></th></tr></thead>
         <tbody>
-          ${filtered.map(g => {
+          ${pageSlice.map(g => {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
-            const winnerCell = winnerPlayer
-              ? `<div style="font-weight:600">${winnerPlayer.country ? flagImg(winnerPlayer.country) + " " : ""}${escHtml(winnerPlayer.name)}</div>
-                 ${g.winning_faction ? `<div style="margin-top:0.2rem">${factionBadge(g.winning_faction, g.game_type)}</div>` : ""}`
-              : "—";
             return `<tr>
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
-              <td>${statusBadge(g.status)}</td>
-              <td>${winnerCell}</td>
+              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
+              <td>${winnerPlayer ? `${winnerPlayer.country ? flagLgImg(winnerPlayer.country) + " " : ""}<strong>${escHtml(winnerPlayer.name)}</strong>` : "—"}</td>
               <td>${g.turn_ended != null ? `T${g.turn_ended}` : "—"}</td>
               <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_LABEL[g.victory_type] || g.victory_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
@@ -885,20 +900,35 @@ function renderGamesPage() {
             </tr>`;
           }).join("")}
         </tbody>
-      </table></div>`;
+      </table></div>
+      ${totalPages > 1 ? `
+      <div class="games-pagination">
+        <button class="btn btn-ghost" onclick="gamesPage--; renderGamesPage()" ${gamesPage <= 1 ? "disabled" : ""}>← Prev</button>
+        <span style="color:var(--text-muted);font-size:0.9rem">Page ${gamesPage} of ${totalPages} &nbsp;·&nbsp; ${filtered.length} games</span>
+        <button class="btn btn-ghost" onclick="gamesPage++; renderGamesPage()" ${gamesPage >= totalPages ? "disabled" : ""}>Next →</button>
+      </div>` : `<div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.5rem;text-align:right">${filtered.length} games</div>`}`;
+
   cont.innerHTML = `
     <div class="game-tabs" style="margin-bottom:0.8rem">${gameTabs("switchGamesGame")}</div>
     <div class="games-filters">
-      <select onchange="gamesStatusFilter=this.value; renderGamesPage()">
+      <select onchange="gamesStatusFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
         <option value="in_progress" ${gamesStatusFilter==="in_progress" ? "selected" : ""}>In progress</option>
         <option value="completed" ${gamesStatusFilter==="completed" ? "selected" : ""}>Completed</option>
       </select>
-      <select onchange="gamesFactionFilter=this.value; renderGamesPage()">
+      <select onchange="gamesFactionFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
         ${cfg.factions.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${cfg.factionNames[f]}</option>`).join("")}
       </select>
-      <select onchange="gamesSortOrder=this.value; renderGamesPage()">
+      <select onchange="gamesVictoryFilter=this.value; gamesPage=1; renderGamesPage()">
+        <option value="" ${!gamesVictoryFilter ? "selected" : ""}>All victory types</option>
+        ${VICTORY_TYPES.map(([v, l]) => `<option value="${v}" ${gamesVictoryFilter===v ? "selected" : ""}>${l}</option>`).join("")}
+      </select>
+      <select onchange="gamesTurnFilter=this.value; gamesPage=1; renderGamesPage()">
+        <option value="" ${!gamesTurnFilter ? "selected" : ""}>All turns</option>
+        ${usedTurns.map(t => `<option value="${t}" ${gamesTurnFilter===String(t) ? "selected" : ""}>Turn ${t}</option>`).join("")}
+      </select>
+      <select onchange="gamesSortOrder=this.value; gamesPage=1; renderGamesPage()">
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
         <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
       </select>
@@ -916,7 +946,10 @@ function renderGamesPage() {
 function switchGamesGame(game) {
   currentGame = game;
   gamesFactionFilter = "";
+  gamesVictoryFilter = "";
+  gamesTurnFilter = "";
   gamesPlayerFilter = [];
+  gamesPage = 1;
   loadGames();
 }
 
@@ -1206,18 +1239,13 @@ async function showGameDetail(gameId) {
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
     const canEditResult = currentUser?.role === "admin" && g.status === "completed";
     el("detail-modal-body").innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.6rem">
-        ${statusBadge(g.status)}
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
         ${g.tournament_name ? `<strong>${escHtml(g.tournament_name)}</strong>` : `<span style="color:var(--text-muted)">Friendly</span>`}
         <span style="color:var(--text-muted)">${formatDate(g.completed_at ?? g.created_at)}</span>
-      </div>
-      ${g.winning_faction || g.turn_ended || g.victory_type ? `
-      <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.7rem">
-        ${g.winning_faction ? `<span>Winner: ${factionBadge(g.winning_faction, g.game_type)}</span>` : ""}
         ${g.turn_ended ? `<span style="color:var(--text-muted)">Turn ${g.turn_ended}</span>` : ""}
         ${g.victory_type ? `<span style="color:var(--text-muted)">${VICTORY_LABEL[g.victory_type] || g.victory_type}</span>` : ""}
-      </div>` : ""}
+      </div>
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
         <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
@@ -1231,7 +1259,7 @@ async function showGameDetail(gameId) {
               <td style="text-align:center">${posCell}</td>
               <td>
                 <span class="clickable-link" onclick="closeDetailModal();showPlayerProfile(${p.user_id})">
-                  ${p.country ? flagImg(p.country) + " " : ""}${escHtml(p.name)}
+                  ${p.country ? flagLgImg(p.country) + " " : ""}${escHtml(p.name)}
                 </span>
               </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
@@ -1352,10 +1380,11 @@ async function loadAdmin() {
   try {
     const users = await API.users.listAll();
     const sorted = [...users].sort((a, b) => a.display_name.localeCompare(b.display_name));
+    // Average over ALL users — zero-sum system means this must equal 5000
+    const avgHis = users.length ? (users.reduce((s,u) => s + u.elo_rating, 0) / users.length).toFixed(2) : "—";
+    const avgVq  = users.length ? (users.reduce((s,u) => s + u.elo_rating_vq, 0) / users.length).toFixed(2) : "—";
+    const avgTm  = users.length ? (users.reduce((s,u) => s + u.elo_rating_tm, 0) / users.length).toFixed(2) : "—";
     const activePlayers = sorted.filter(u => u.is_active && u.role !== "admin");
-    const avgHis = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating, 0) / activePlayers.length).toFixed(2) : "—";
-    const avgVq  = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating_vq, 0) / activePlayers.length).toFixed(2) : "—";
-    const avgTm  = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating_tm, 0) / activePlayers.length).toFixed(2) : "—";
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
@@ -1368,7 +1397,7 @@ async function loadAdmin() {
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg HIS rating</span><br><strong>${avgHis}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg VQ rating</span><br><strong>${avgVq}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
-        <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(active non-admin players, ${activePlayers.length} total)</div>
+        <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
       </div>
       <div class="card"><div class="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th></th></tr></thead>

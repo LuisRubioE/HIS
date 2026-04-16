@@ -93,11 +93,17 @@
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
-      <a href="#" id="nav-new-game" data-page="page-new-game" onclick="navigate('page-new-game')" style="display:none">+ New game</a>
-      <a href="#" id="nav-my-stats" data-page="page-dashboard" onclick="navigate('page-dashboard')" style="display:none">My stats</a>
-      <a href="#" id="nav-admin-link" data-page="page-admin" onclick="navigate('page-admin')" style="display:none">Admin</a>
       <a href="#" id="nav-karma" onclick="openKarmaModal()" style="display:none;color:#f39c12;font-weight:600">🎭 Karma (<span id="karma-count">0</span>)</a>
-      <button id="nav-signout" onclick="handleLogout()" style="display:none">Sign out (<span id="nav-username"></span>)</button>
+      <div id="nav-user-menu" class="nav-user-menu" style="display:none">
+        <button class="nav-user-btn" onclick="toggleUserMenu()" id="nav-user-btn">
+          <span id="nav-username"></span> <span class="nav-user-caret">▾</span>
+        </button>
+        <div class="nav-user-dropdown" id="nav-user-dropdown">
+          <a href="#" onclick="toggleUserMenu();navigate('page-dashboard')">My stats</a>
+          <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
+          <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
+        </div>
+      </div>
       <button id="nav-signin" onclick="openLoginModal()">Sign in</button>
     </div>
   </nav>

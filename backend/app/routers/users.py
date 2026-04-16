@@ -138,9 +138,9 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         if g.winning_faction == faction_str and faction_str in wins_by_faction:
             wins_by_faction[faction_str] += 1
 
-    # Build display list from the latest 20 only
+    # Build display list from the latest 5 only
     recent_games = []
-    for gp in all_game_players[:20]:
+    for gp in all_game_players[:5]:
         g = gp.game
         faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
         won = g.winning_faction == faction_str

@@ -76,7 +76,7 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
             gp.elo_before = before[gp.user_id]
             k = K.get(gp.final_position, 0)
             delta = k * R + (avg - before[gp.user_id]) / 12
-            gp.elo_after = round(before[gp.user_id] + delta, 4)
+            gp.elo_after = before[gp.user_id] + delta  # store full precision
             ratings[gp.user_id] = gp.elo_after
             u = user_obj.get(gp.user_id)
             if u:
