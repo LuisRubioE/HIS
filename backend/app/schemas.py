@@ -268,6 +268,7 @@ class GameResult(BaseModel):
 class GamePlayerOut(BaseModel):
     user_id: int
     name: str
+    country: Optional[str] = None
     faction: str   # plain string to support his/vq/tm factions
     final_position: Optional[int]
     victory_points: Optional[int]
@@ -332,6 +333,7 @@ class TournamentOut(BaseModel):
 
 class PlayerGameEntry(BaseModel):
     game_id: int
+    external_id: Optional[str] = None
     game_type: str = "his"
     faction: str   # plain string to support all game types
     final_position: Optional[int]

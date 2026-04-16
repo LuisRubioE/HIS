@@ -114,38 +114,45 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
 
-    game_players = (
+    # Fetch ALL completed games — needed for accurate faction win counts
+    all_game_players = (
         db.query(models.GamePlayer).join(models.Game)
         .filter(
             models.GamePlayer.user_id == user_id,
             models.Game.status == models.GameStatus.completed,
             models.Game.game_type == game,
         )
-        .order_by(models.Game.completed_at.desc()).limit(20).all()
+        .order_by(models.Game.completed_at.desc()).all()
     )
 
     valid_factions = GAME_FACTIONS.get(game, [])
     wins_by_faction = {f: 0 for f in valid_factions}
-    recent_games = []
 
-    for gp in game_players:
+    # Count wins across ALL games (not just the 20 most recent)
+    for gp in all_game_players:
+        g = gp.game
+        faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
+        if g.winning_faction == faction_str and faction_str in wins_by_faction:
+            wins_by_faction[faction_str] += 1
+
+    # Build display list from the latest 20 only
+    recent_games = []
+    for gp in all_game_players[:20]:
         g = gp.game
         faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
         won = g.winning_faction == faction_str
-        if won and faction_str in wins_by_faction:
-            wins_by_faction[faction_str] += 1
         tournament_name = None
         if g.tournament_id:
             t = db.query(models.Tournament).filter(models.Tournament.id == g.tournament_id).first()
             tournament_name = t.name if t else None
         recent_games.append(schemas.PlayerGameEntry(
-            game_id=g.id, game_type=g.game_type or "his",
+            game_id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
             faction=gp.faction, final_position=gp.final_position,
             victory_points=gp.victory_points, elo_before=gp.elo_before, elo_after=gp.elo_after,
             won=won, played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
         ))
 
-    vp_values = [g.victory_points for g in game_players if g.victory_points is not None]
+    vp_values = [gp.victory_points for gp in all_game_players if gp.victory_points is not None]
     avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
     return schemas.PlayerProfile(
         user=schemas.UserPublic.model_validate(user),

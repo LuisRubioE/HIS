@@ -105,6 +105,7 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         players_out.append(schemas.GamePlayerOut(
             user_id=gp.user_id,
             name=user.display_name if user else "?",
+            country=user.country if user else None,
             faction=gp.faction,
             final_position=gp.final_position,
             victory_points=gp.victory_points,

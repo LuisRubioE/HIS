@@ -1138,3 +1138,42 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   font-size: 1.1rem;
   flex-shrink: 0;
 }
+
+.council-member.clickable:hover {
+  border-color: var(--gold-dark);
+  color: var(--gold-light);
+  cursor: pointer;
+}
+
+/* ---- Clickable link text (in tables) ---- */
+.clickable-link {
+  cursor: pointer;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.clickable-link:hover { color: var(--gold-light); text-decoration: underline; }
+
+/* ---- Games page – player filter ---- */
+.games-player-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+.games-player-filter select { min-width: 180px; }
+.player-chips-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--gold-dark);
+  color: var(--white);
+  border-radius: 12px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.82rem;
+}
+.chip-remove { cursor: pointer; font-weight: bold; opacity: 0.8; line-height: 1; }
+.chip-remove:hover { opacity: 1; }

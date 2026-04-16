@@ -147,9 +147,11 @@ let pendingKarmaForms = [];
 let karmaVotes = {};
 let currentKarmaGameId = null;
 let allGames = [];
-let gamesStatusFilter = "";
+let communityPlayers = [];
+let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
 let gamesSortOrder = "newest";
+let gamesPlayerFilter = [];   // array of {id, name}
 let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
@@ -484,6 +486,7 @@ async function loadHome() {
 
   try {
     const players = await API.users.community();
+    communityPlayers = players;   // store globally for profile lookups
     if (!players.length) {
       grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">No games recorded yet — be the first!</p>`;
       return;
@@ -706,18 +709,25 @@ async function showPlayerProfile(userId) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Result</th><th>Rating</th><th>Tournament</th></tr></thead>
           <tbody>
-            ${p.recent_games.map(g => `
-              <tr>
+            ${p.recent_games.map(g => {
+              const pos1 = g.final_position === 1;
+              const posCell = g.final_position != null
+                ? (pos1 ? `<strong style="color:var(--gold-light)">🥇 1st</strong>` : `<strong>#${g.final_position}</strong>`)
+                : "—";
+              const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.game_id}`;
+              return `<tr class="clickable" onclick="showGameDetail(${g.game_id})">
+                <td style="font-size:0.8rem;color:var(--text-muted)">${idLabel}</td>
                 <td>${formatDate(g.played_at)}</td>
                 <td>${factionBadge(g.faction, g.game_type)}</td>
-                <td style="text-align:center">${g.final_position != null ? `<strong>#${g.final_position}</strong>` : "—"}</td>
+                <td style="text-align:center">${posCell}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.won ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-completed">Loss</span>'}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
                 <td>${g.tournament_name ? escHtml(g.tournament_name) : "Friendly"}</td>
-              </tr>`).join("")}
+              </tr>`;
+            }).join("")}
           </tbody>
         </table></div>`;
 
@@ -753,6 +763,15 @@ async function showPlayerProfile(userId) {
 }
 function closeProfileModal() { el("profile-modal-overlay").style.display = "none"; }
 
+async function openProfileByName(name) {
+  let players = communityPlayers;
+  if (!players.length) {
+    try { players = communityPlayers = await API.users.community(); } catch { return; }
+  }
+  const p = players.find(p => p.name === name);
+  if (p) showPlayerProfile(p.id);
+}
+
 // Switching game tabs inside the profile modal re-fetches profile for that game type
 function switchProfileGame(userId, game) {
   currentGame = game;
@@ -777,39 +796,88 @@ async function loadGames() {
   }
 }
 
+// Collect unique players from current allGames for the player filter dropdown
+function _gamesUniquePlayers() {
+  const seen = new Set();
+  const out = [];
+  for (const g of allGames) {
+    for (const p of g.players) {
+      if (!seen.has(p.user_id)) { seen.add(p.user_id); out.push({id: p.user_id, name: p.name}); }
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function addPlayerFilter(userId, name) {
+  const uid = parseInt(userId);
+  if (!uid || gamesPlayerFilter.length >= 6) return;
+  if (gamesPlayerFilter.some(p => p.id === uid)) return;
+  gamesPlayerFilter.push({id: uid, name});
+  renderGamesPage();
+}
+
+function removePlayerFilter(userId) {
+  gamesPlayerFilter = gamesPlayerFilter.filter(p => p.id !== parseInt(userId));
+  renderGamesPage();
+}
+
 function renderGamesPage() {
   const cont = el("games-content");
   const cfg  = GAME_CONFIG[currentGame];
   let filtered = allGames.filter(g => {
     if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
     if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
+    if (gamesPlayerFilter.length > 0) {
+      if (!gamesPlayerFilter.every(fp => g.players.some(p => p.user_id === fp.id))) return false;
+    }
     return true;
   });
   if (gamesSortOrder === "oldest") {
-    filtered = [...filtered].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    filtered = [...filtered].sort((a, b) => new Date(a.completed_at ?? a.created_at) - new Date(b.completed_at ?? b.created_at));
   } else {
-    filtered = [...filtered].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    filtered = [...filtered].sort((a, b) => new Date(b.completed_at ?? b.created_at) - new Date(a.completed_at ?? a.created_at));
   }
+
+  const uniquePlayers = _gamesUniquePlayers();
+  const chipsHtml = gamesPlayerFilter.map(p =>
+    `<span class="player-chip">${escHtml(p.name)}<span class="chip-remove" onclick="removePlayerFilter(${p.id})">×</span></span>`
+  ).join("");
+  const playerSelectOpts = uniquePlayers
+    .filter(p => !gamesPlayerFilter.some(fp => fp.id === p.id))
+    .map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join("");
+
+  const VICTORY_SHORT = {
+    standard: "Standard", military: "Military", religious: "Religious",
+    domination: "Domination", time_limit: "Time Limit", catholic_rebellion: "Cath. Rebellion",
+  };
+
   const tableHtml = filtered.length === 0
     ? `<div class="loader">No games match the selected filters.</div>`
     : `<div class="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Date</th><th>Status</th><th>Winner</th><th>Tournament</th><th>Players</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>Date</th><th>Status</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th><th></th></tr></thead>
         <tbody>
-          ${filtered.map(g => `
-            <tr>
+          ${filtered.map(g => {
+            const winnerPlayer = g.players.find(p => p.final_position === 1);
+            const winnerName = winnerPlayer ? escHtml(winnerPlayer.name) : "—";
+            return `<tr>
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
+              <td>
+                ${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}
+                ${winnerPlayer ? `<br><small style="color:var(--text-muted)">${winnerName}</small>` : ""}
+              </td>
+              <td>${g.turn_ended != null ? `T${g.turn_ended}` : "—"}</td>
+              <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_SHORT[g.victory_type] || g.victory_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
-              <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               <td>
                 ${currentUser && g.status === "in_progress" &&
                   (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id))
                   ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
                   : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
               </td>
-            </tr>`).join("")}
+            </tr>`;
+          }).join("")}
         </tbody>
       </table></div>`;
   cont.innerHTML = `
@@ -819,7 +887,6 @@ function renderGamesPage() {
         <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
         <option value="in_progress" ${gamesStatusFilter==="in_progress" ? "selected" : ""}>In progress</option>
         <option value="completed" ${gamesStatusFilter==="completed" ? "selected" : ""}>Completed</option>
-        <option value="cancelled" ${gamesStatusFilter==="cancelled" ? "selected" : ""}>Cancelled</option>
       </select>
       <select onchange="gamesFactionFilter=this.value; renderGamesPage()">
         <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
@@ -830,12 +897,20 @@ function renderGamesPage() {
         <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
       </select>
     </div>
+    <div class="games-player-filter">
+      <select onchange="addPlayerFilter(this.value, this.options[this.selectedIndex].text); this.value=''" ${uniquePlayers.length === 0 ? "disabled" : ""}>
+        <option value="">+ Filter by player…</option>
+        ${playerSelectOpts}
+      </select>
+      <div class="player-chips-row">${chipsHtml}</div>
+    </div>
     ${tableHtml}`;
 }
 
 function switchGamesGame(game) {
   currentGame = game;
   gamesFactionFilter = "";
+  gamesPlayerFilter = [];
   loadGames();
 }
 
@@ -1135,15 +1210,24 @@ async function showGameDetail(gameId) {
       <div class="table-wrap"><table>
         <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
         <tbody>
-          ${g.players.map(p => `
-            <tr>
-              <td style="text-align:center">${p.final_position != null ? `<strong>#${p.final_position}</strong>` : "—"}</td>
-              <td>${escHtml(p.name)}</td>
+          ${g.players.map(p => {
+            const pos1 = p.final_position === 1;
+            const posCell = p.final_position != null
+              ? (pos1 ? `<strong style="color:var(--gold-light)">🥇</strong>` : `<strong>#${p.final_position}</strong>`)
+              : "—";
+            return `<tr>
+              <td style="text-align:center">${posCell}</td>
+              <td>
+                <span class="clickable-link" onclick="closeDetailModal();showPlayerProfile(${p.user_id})">
+                  ${p.country ? flagImg(p.country) + " " : ""}${escHtml(p.name)}
+                </span>
+              </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
               <td>${p.elo_before != null ? Math.round(p.elo_before) : "—"}</td>
               <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
-            </tr>`).join("")}
+            </tr>`;
+          }).join("")}
         </tbody>
       </table></div>
       <div style="margin-top:0.9rem;font-size:0.82rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.2rem">
