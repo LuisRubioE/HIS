@@ -487,17 +487,19 @@ async function loadHome() {
       grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">No games recorded yet — be the first!</p>`;
       return;
     }
-    grid.innerHTML = players.map(p => {
+    // Deduplicate by country code — we only want to show one flag per country
+    const seenCountries = new Set();
+    const uniqueByCountry = players.filter(p => {
       const code = (p.country || "").toLowerCase();
-      if (code) {
-        return `<div class="home-flag-item" title="${escHtml(p.name)}">
-          <span class="fi fi-${code}"></span>
-          <span class="flag-name">${escHtml(p.name.split(" ")[0])}</span>
-        </div>`;
-      }
-      return `<div class="home-flag-item no-country" title="${escHtml(p.name)}">
-        <div class="fi-placeholder">👤</div>
-        <span class="flag-name">${escHtml(p.name.split(" ")[0])}</span>
+      if (!code) return false; // skip players without a country
+      if (seenCountries.has(code)) return false;
+      seenCountries.add(code);
+      return true;
+    });
+    grid.innerHTML = uniqueByCountry.map(p => {
+      const code = (p.country || "").toLowerCase();
+      return `<div class="home-flag-item" title="${escHtml(countryName(p.country))}">
+        <span class="fi fi-${code}"></span>
       </div>`;
     }).join("");
   } catch (_) {

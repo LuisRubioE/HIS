@@ -79,6 +79,11 @@ nav {
   color: var(--gold);
   font-weight: bold;
   letter-spacing: 0.05em;
+  text-decoration: none;
+  cursor: pointer;
+}
+.nav-brand:hover {
+  color: var(--gold-light);
 }
 .nav-links { display: flex; gap: 1.5rem; align-items: center; }
 .nav-links a, .nav-links button {
@@ -716,7 +721,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 
 .home-logo {
-  max-width: min(400px, 88vw);
+  max-width: min(600px, 92vw);
   height: auto;
   filter: drop-shadow(0 6px 28px rgba(200, 168, 75, 0.35));
 }
@@ -848,7 +853,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   flex-direction: column;
   align-items: center;
   gap: 0.35rem;
-  width: 68px;
+  width: 52px;
 }
 
 .home-flag-item .fi {

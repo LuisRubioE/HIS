@@ -84,7 +84,7 @@
      ============================================================ -->
 <div id="app" style="display:flex;flex-direction:column;min-height:100vh">
   <nav>
-    <span class="nav-brand">⚔️ Here I Stand</span>
+    <a href="#" class="nav-brand" onclick="navigate('page-home')">⚔️ Here I Stand</a>
     <button class="hamburger" id="nav-hamburger" onclick="toggleMobileNav()" aria-label="Menu">
       <span></span><span></span><span></span>
     </button>
@@ -117,12 +117,11 @@
             <div style="font-size:0.75rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--gold-dark);font-weight:600">International</div>
           </div>
         </div>
-        <h1 class="home-hero-title">International Here I Stand Federation</h1>
         <p class="home-hero-subtitle">
-          A global community dedicated to epic multiplayer historical strategy.<br>
-          Competitive tracking, ELO ratings and tournaments for
-          <em>Here I Stand</em>, <em>Virgin Queen</em> and <em>Tanto Monta</em> —
-          the acclaimed series by Ed Beach (GMT Games).
+          A welcoming community for players of all levels — from curious newcomers to seasoned veterans.<br>
+          We organise friendly games, tournaments and track ratings for
+          <em>Here I Stand</em>, <em>Virgin Queen</em> and <em>Tanto Monta</em>.
+          Whether you're learning the ropes or chasing the top of the ranking, there's a place for you here.
         </p>
         <div class="home-hero-cta">
           <button class="btn btn-primary" onclick="navigate('page-ranking')">View Ranking</button>
@@ -153,7 +152,7 @@
       <!-- Community players flags -->
       <section class="home-community">
         <h2>Our Global Community</h2>
-        <p class="home-community-sub">Players from around the world competing in HIS, VQ and Tanto Monta</p>
+        <p class="home-community-sub">Players from around the world competing in HIS, VQ and TM</p>
         <div id="home-flags" class="home-flags-grid">
           <div class="loader"><div class="spinner"></div></div>
         </div>
@@ -178,7 +177,7 @@
               The game that started it all.
             </p>
             <div class="home-game-factions">
-              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottoman</span>
+              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
               <span class="faction-hapsburg"><span class="faction-dot dot-hapsburg"></span>Hapsburg</span>
               <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
               <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
@@ -188,7 +187,8 @@
             <div class="home-game-meta">
               <span>👥 6 players</span>
               <span>🔄 Up to 9 turns</span>
-              <span>⏱ 4–6 hours</span>
+              <span>⏱ 6–9 hours</span>
+              <span>✏️ Ed Beach</span>
             </div>
           </div>
 
@@ -215,7 +215,8 @@
             <div class="home-game-meta">
               <span>👥 6 players</span>
               <span>🔄 Up to 7 turns</span>
-              <span>⏱ 4–6 hours</span>
+              <span>⏱ 6–9 hours</span>
+              <span>✏️ Ed Beach</span>
             </div>
           </div>
 
@@ -223,7 +224,7 @@
           <div class="home-game-card tm">
             <div class="home-game-badge">TM</div>
             <h3 class="home-game-title">Tanto Monta</h3>
-            <p class="home-game-period">Late 15th Century &middot; The Iberian Peninsula</p>
+            <p class="home-game-period">1470–1516 &middot; The Iberian Peninsula</p>
             <p class="home-game-desc">
               Named for the motto of <em>Los Reyes Católicos</em> — Ferdinand and Isabella —
               this game captures the decisive era in which a unified Spain was forged.
@@ -241,7 +242,8 @@
             <div class="home-game-meta">
               <span>👥 4 players</span>
               <span>🔄 Up to 7 turns</span>
-              <span>⏱ 3–4 hours</span>
+              <span>⏱ 6–9 hours</span>
+              <span>✏️ Carlos Diaz & Ed Beach</span>
             </div>
           </div>
 
