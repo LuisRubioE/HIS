@@ -351,6 +351,7 @@ class PlayerProfile(BaseModel):
     user: UserPublic
     recent_games: List[PlayerGameEntry]
     wins_by_faction: dict
+    games_by_faction: dict = {}
     avg_victory_points: Optional[float]
 
 

@@ -699,12 +699,16 @@ async function showPlayerProfile(userId) {
     const elo     = u[cfg.eloField] || 0;
     const winRate = played > 0 ? Math.round(won / played * 100) : 0;
 
-    const factionWinsHtml = cfg.factions.map(f => `
-      <div class="faction-win-card">
+    const factionWinsHtml = cfg.factions.map(f => {
+      const wins  = p.wins_by_faction[f]  || 0;
+      const games = p.games_by_faction[f] || 0;
+      const pct   = games > 0 ? Math.round(wins / games * 100) : null;
+      return `<div class="faction-win-card">
         <div>${factionBadge(f, currentGame)}</div>
-        <div class="wins">${p.wins_by_faction[f] || 0}</div>
-        <div style="color:var(--text-muted);font-size:0.75rem">wins</div>
-      </div>`).join("");
+        <div class="wins">${wins}</div>
+        <div style="color:var(--text-muted);font-size:0.75rem">${games > 0 ? `${games} games · ${pct}% win` : "wins"}</div>
+      </div>`;
+    }).join("");
 
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
@@ -1339,6 +1343,11 @@ async function loadAdmin() {
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const users = await API.users.listAll();
+    const sorted = [...users].sort((a, b) => a.display_name.localeCompare(b.display_name));
+    const activePlayers = sorted.filter(u => u.is_active && u.role !== "admin");
+    const avgHis = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating, 0) / activePlayers.length).toFixed(2) : "—";
+    const avgVq  = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating_vq, 0) / activePlayers.length).toFixed(2) : "—";
+    const avgTm  = activePlayers.length ? (activePlayers.reduce((s,u) => s + u.elo_rating_tm, 0) / activePlayers.length).toFixed(2) : "—";
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
@@ -1347,24 +1356,33 @@ async function loadAdmin() {
         </div>
         <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
       </div>
+      <div class="card" style="margin-bottom:1rem;display:flex;gap:2rem;flex-wrap:wrap;padding:0.9rem 1.2rem">
+        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg HIS rating</span><br><strong>${avgHis}</strong></div>
+        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg VQ rating</span><br><strong>${avgVq}</strong></div>
+        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
+        <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(active non-admin players, ${activePlayers.length} total)</div>
+      </div>
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Rating</th><th>Games</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th></th></tr></thead>
         <tbody>
-          ${users.map(u => `
+          ${sorted.map(u => {
+            const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
+            const canDelete = !hasGames && u.role !== "admin";
+            return `
             <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
               <td>${escHtml(u.display_name)}</td>
               <td>${escHtml(u.email)}</td>
               <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
-              <td>${Math.round(u.elo_rating)}</td>
-              <td>${u.games_played}</td>
+              <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
               <td style="display:flex;gap:0.4rem">
                 <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
-                ${u.games_played === 0 && u.role !== "admin"
+                ${canDelete
                   ? `<button class="btn btn-ghost" style="color:#e74c3c" onclick="deletePlayer(${u.id}, '${escHtml(u.display_name).replace(/'/g, "\\'")}')">Delete</button>`
                   : ""}
               </td>
-            </tr>`).join("")}
+            </tr>`;
+          }).join("")}
         </tbody>
       </table></div></div>
 

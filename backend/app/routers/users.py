@@ -126,12 +126,15 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
     )
 
     valid_factions = GAME_FACTIONS.get(game, [])
-    wins_by_faction = {f: 0 for f in valid_factions}
+    wins_by_faction  = {f: 0 for f in valid_factions}
+    games_by_faction = {f: 0 for f in valid_factions}
 
-    # Count wins across ALL games (not just the 20 most recent)
+    # Count wins and games per faction across ALL completed games
     for gp in all_game_players:
         g = gp.game
         faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
+        if faction_str in games_by_faction:
+            games_by_faction[faction_str] += 1
         if g.winning_faction == faction_str and faction_str in wins_by_faction:
             wins_by_faction[faction_str] += 1
 
@@ -158,6 +161,7 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         user=schemas.UserPublic.model_validate(user),
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
+        games_by_faction=games_by_faction,
         avg_victory_points=avg_vp,
     )
 

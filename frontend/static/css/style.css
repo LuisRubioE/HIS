@@ -968,6 +968,18 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   margin-top: auto;
 }
 
+.home-game-gmt-link {
+  display: inline-block;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--gold);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: opacity 0.15s;
+}
+.home-game-gmt-link:hover { opacity: 0.75; }
+
 /* Mobile adjustments */
 @media (max-width: 600px) {
   .home-wa-inner { flex-direction: column; text-align: center; }
