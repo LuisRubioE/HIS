@@ -630,10 +630,16 @@ async function loadRanking() {
     cont.innerHTML = `
       <div class="game-tabs">${gameTabs("setCurrentGame")}</div>
       <div class="ranking-filters">
-        <input id="rank-search" type="text" placeholder="Search by name…" oninput="filterRanking()">
+        <input id="rank-search" type="text" name="rank-player-search" autocomplete="off" placeholder="Search by name…" oninput="filterRanking()">
         <select id="rank-country" onchange="filterRanking()">
           <option value="">All countries</option>
           ${countryOpts}
+        </select>
+        <select id="rank-active-since" onchange="filterRanking()">
+          <option value="">All time</option>
+          <option value="6">Active last 6 months</option>
+          <option value="12">Active last year</option>
+          <option value="24">Active last 2 years</option>
         </select>
       </div>
       <div class="table-wrap">
@@ -646,6 +652,7 @@ async function loadRanking() {
               <th>Games</th>
               <th>Wins</th>
               <th>Win %</th>
+              <th>Last game</th>
               <th>Karma</th>
             </tr>
           </thead>
@@ -660,12 +667,18 @@ async function loadRanking() {
 }
 
 function filterRanking() {
-  const search = (el("rank-search")?.value || "").toLowerCase();
-  const country = (el("rank-country")?.value || "").toUpperCase();
+  const search      = (el("rank-search")?.value || "").toLowerCase();
+  const country     = (el("rank-country")?.value || "").toUpperCase();
+  const activeSince = parseInt(el("rank-active-since")?.value || "0") || 0;
+  const cutoff      = activeSince ? new Date(Date.now() - activeSince * 30.44 * 24 * 3600 * 1000) : null;
   const filtered = fullRanking.filter(u => {
-    const nameOk  = !search  || (u.display_name || "").toLowerCase().includes(search);
-    const countryOk = !country || (u.country || "").toUpperCase() === country;
-    return nameOk && countryOk;
+    if (search && !(u.display_name || "").toLowerCase().includes(search)) return false;
+    if (country && (u.country || "").toUpperCase() !== country) return false;
+    if (cutoff) {
+      if (!u.last_game_at) return false;
+      if (new Date(u.last_game_at) < cutoff) return false;
+    }
+    return true;
   });
   renderRankingRows(filtered);
 }
@@ -674,7 +687,7 @@ function renderRankingRows(players) {
   const tbody = el("ranking-tbody");
   if (!tbody) return;
   if (players.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text-muted)">No players found.</td></tr>`;
     return;
   }
   const cfg = GAME_CONFIG[currentGame];
@@ -685,6 +698,7 @@ function renderRankingRows(players) {
     const elo     = u[cfg.eloField] || 0;
     const winRate = played > 0 ? Math.round(won / played * 100) : 0;
     const isMe    = currentUser && u.id === currentUser.id;
+    const lastGame = u.last_game_at ? formatDate(u.last_game_at) : `<span style="color:var(--text-muted)">—</span>`;
     return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
       <td class="col-rank"><span class="rank-num">${rank}</span></td>
       <td class="player-name-cell">
@@ -695,6 +709,7 @@ function renderRankingRows(players) {
       <td>${played}</td>
       <td>${won}</td>
       <td>${winRate}%</td>
+      <td style="font-size:0.82rem;color:var(--text-muted)">${lastGame}</td>
       <td>${karmaDisplay(u.karma_score)}</td>
     </tr>`;
   }).join("");
@@ -879,11 +894,13 @@ function renderGamesPage() {
   const tableHtml = filtered.length === 0
     ? `<div class="loader">No games match the selected filters.</div>`
     : `<div class="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Date</th><th>Winning faction</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>Date</th><th>Winning faction</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th>${currentUser ? "<th></th>" : ""}</tr></thead>
         <tbody>
           ${pageSlice.map(g => {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
-            return `<tr>
+            const canReport = currentUser && g.status === "in_progress" &&
+              (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id));
+            return `<tr class="clickable" onclick="showGameDetail(${g.id})" style="cursor:pointer">
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
               <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
@@ -891,12 +908,9 @@ function renderGamesPage() {
               <td>${g.turn_ended != null ? `T${g.turn_ended}` : "—"}</td>
               <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_LABEL[g.victory_type] || g.victory_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
-              <td>
-                ${currentUser && g.status === "in_progress" &&
-                  (currentUser.role === "admin" || g.players.some(p => p.user_id === currentUser.id))
-                  ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>`
-                  : `<button class="btn btn-ghost" onclick="showGameDetail(${g.id})">View</button>`}
-              </td>
+              ${currentUser ? `<td onclick="event.stopPropagation()">
+                ${canReport ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>` : ""}
+              </td>` : ""}
             </tr>`;
           }).join("")}
         </tbody>
@@ -1685,12 +1699,6 @@ async function openUserModal(userId) {
         <option value="admin" ${user?.role === "admin" ? "selected" : ""}>Admin</option>
       </select>
     </div>
-    ${userId ? `
-    <div class="form-group">
-      <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer">
-        <input type="checkbox" id="um-active" ${user?.is_active ? "checked" : ""}> Active account
-      </label>
-    </div>` : ""}
     <div style="display:flex;gap:0.8rem;margin-top:1rem">
       <button class="btn btn-primary" onclick="submitUserModal()">Save</button>
       <button class="btn btn-ghost" onclick="closeUserModal()">Cancel</button>
@@ -1709,7 +1717,6 @@ async function submitUserModal() {
   };
   const pw = el("um-password").value;
   if (pw) body.password = pw;
-  if (editingUserId) body.is_active = el("um-active").checked;
 
   if (!body.first_name || !body.last_name || !body.email) {
     showAlert("user-modal-alert", "First name, last name and email are required."); return;

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import func as sa_func
 from typing import List, Optional
 
 from ..database import get_db
@@ -54,12 +55,32 @@ def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
         "vq":  models.User.games_played_vq,
         "tm":  models.User.games_played_tm,
     }.get(game, models.User.games_played)
-    return (
+    users = (
         db.query(models.User)
         .filter(models.User.is_active == True, played_col > 0)
         .order_by(sort_col.desc())
         .all()
     )
+    if not users:
+        return []
+    # Inject last completed game date for the selected game type
+    last_game_rows = (
+        db.query(
+            models.GamePlayer.user_id,
+            sa_func.max(sa_func.coalesce(models.Game.completed_at, models.Game.created_at)).label("lg")
+        )
+        .join(models.Game, models.Game.id == models.GamePlayer.game_id)
+        .filter(
+            models.Game.status == models.GameStatus.completed,
+            models.Game.game_type == (game if game in ("his", "vq", "tm") else "his"),
+        )
+        .group_by(models.GamePlayer.user_id)
+        .all()
+    )
+    last_game_map = {row.user_id: row.lg for row in last_game_rows}
+    for u in users:
+        u.last_game_at = last_game_map.get(u.id)
+    return users
 
 
 @router.post("/", response_model=schemas.UserPublic, status_code=201)

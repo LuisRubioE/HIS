@@ -166,6 +166,8 @@ class UserSummary(BaseModel):
     games_won_tm: int = 0
     # Global karma
     karma_score: Optional[float] = None
+    # Last completed game date (injected by the ranking endpoint)
+    last_game_at: Optional[datetime] = None
 
     @computed_field
     @property

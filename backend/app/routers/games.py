@@ -341,6 +341,7 @@ def list_games(
     user_id: Optional[int] = Query(None, description="Filter to games where this player participated"),
     db: Session = Depends(get_db),
 ):
+    from collections import defaultdict
     q = db.query(models.Game)
     if game and game in ("his", "vq", "tm"):
         q = q.filter(models.Game.game_type == game)
@@ -349,7 +350,68 @@ def list_games(
              .filter(models.GamePlayer.user_id == user_id)
     sort_date = sa_func.coalesce(models.Game.completed_at, models.Game.created_at)
     games = q.order_by(sort_date.desc()).offset(skip).limit(limit).all()
-    return [_game_out(g, db) for g in games]
+    if not games:
+        return []
+
+    game_ids = [g.id for g in games]
+
+    # Batch-load all game players in one query
+    all_gps = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id.in_(game_ids)
+    ).all()
+    gps_by_game: dict = defaultdict(list)
+    for gp in all_gps:
+        gps_by_game[gp.game_id].append(gp)
+
+    # Batch-load all referenced users (players + reported/edited-by)
+    player_uids = {gp.user_id for gp in all_gps}
+    meta_uids = {g.reported_by_id for g in games if g.reported_by_id} | \
+                {g.edited_by_id for g in games if g.edited_by_id}
+    all_uids = player_uids | meta_uids
+    users_map = {u.id: u for u in db.query(models.User).filter(
+        models.User.id.in_(all_uids)
+    ).all()} if all_uids else {}
+
+    # Batch-load all referenced tournaments
+    t_ids = {g.tournament_id for g in games if g.tournament_id}
+    tournaments_map = {t.id: t for t in db.query(models.Tournament).filter(
+        models.Tournament.id.in_(t_ids)
+    ).all()} if t_ids else {}
+
+    result = []
+    for g in games:
+        gps_sorted = sorted(gps_by_game[g.id], key=lambda gp: (gp.final_position or 99, gp.id))
+        players_out = [
+            schemas.GamePlayerOut(
+                user_id=gp.user_id,
+                name=users_map[gp.user_id].display_name if gp.user_id in users_map else "?",
+                country=users_map[gp.user_id].country if gp.user_id in users_map else None,
+                faction=gp.faction,
+                final_position=gp.final_position,
+                victory_points=gp.victory_points,
+                elo_before=gp.elo_before,
+                elo_after=gp.elo_after,
+            )
+            for gp in gps_sorted
+        ]
+        t_name = tournaments_map[g.tournament_id].name if g.tournament_id and g.tournament_id in tournaments_map else None
+        rb = users_map.get(g.reported_by_id)
+        eb = users_map.get(g.edited_by_id)
+        result.append(schemas.GameOut(
+            id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
+            created_by_id=g.created_by_id, status=g.status,
+            winning_faction=g.winning_faction, turn_ended=g.turn_ended,
+            victory_type=g.victory_type, notes=g.notes,
+            tournament_id=g.tournament_id, tournament_name=t_name,
+            created_at=g.created_at, completed_at=g.completed_at,
+            reported_by_id=g.reported_by_id,
+            reported_by_name=rb.display_name if rb else None,
+            reported_at=g.reported_at,
+            edited_by_id=g.edited_by_id,
+            edited_by_name=eb.display_name if eb else None,
+            edited_at=g.edited_at, players=players_out,
+        ))
+    return result
 
 
 @router.get("/{game_id}", response_model=schemas.GameOut)
