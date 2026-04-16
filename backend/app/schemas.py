@@ -279,6 +279,7 @@ class GamePlayerOut(BaseModel):
 
 class GameOut(BaseModel):
     id: int
+    external_id: Optional[str] = None
     game_type: str = "his"
     created_by_id: int
     status: GameStatus

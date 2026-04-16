@@ -155,6 +155,7 @@ class Game(Base):
     __tablename__ = "games"
 
     id              = Column(Integer, primary_key=True, index=True)
+    external_id     = Column(String(40), nullable=True)   # user-defined reference (from CSV game_id)
     game_type       = Column(String(10), default="his", nullable=False)  # his / vq / tm
     created_by_id   = Column(Integer, ForeignKey("users.id"), nullable=False)
     status          = Column(Enum(GameStatus), default=GameStatus.pending, nullable=False)

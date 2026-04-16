@@ -556,6 +556,7 @@ async def import_games(
                 break
 
         game = models.Game(
+            external_id     = game_id_ref if game_id_ref and not game_id_ref.startswith("row-") else None,
             created_by_id   = admin.id,
             status          = status,
             game_type       = game_type,

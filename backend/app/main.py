@@ -107,6 +107,7 @@ def _migrate_schema():
                 ("game_type",      "VARCHAR(10) NOT NULL DEFAULT 'his'"),
                 ("is_tournament",  "BOOLEAN NOT NULL DEFAULT FALSE"),
                 ("pre_migration",  "BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("external_id",    "VARCHAR(40)"),
             ]:
                 if col not in game_cols:
                     conn.execute(text(f"ALTER TABLE games ADD COLUMN {col} {ddl}"))

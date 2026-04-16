@@ -795,7 +795,7 @@ function renderGamesPage() {
         <tbody>
           ${filtered.map(g => `
             <tr>
-              <td>#${g.id}</td>
+              <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.created_at)}</td>
               <td>${statusBadge(g.status)}</td>
               <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
@@ -1119,7 +1119,8 @@ async function showGameDetail(gameId) {
   el("detail-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const g = await API.games.get(gameId);
-    el("detail-modal-title").textContent = `Game #${g.id}`;
+    const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
+    el("detail-modal-title").innerHTML = `Game ${idLabel}`;
     const victoryInfo = g.victory_type ? ` &nbsp;·&nbsp; ${VICTORY_LABEL[g.victory_type] || g.victory_type}` : "";
     const turnInfo    = g.turn_ended   ? ` &nbsp;·&nbsp; Turn ${g.turn_ended}` : "";
     const canEditResult = currentUser?.role === "admin" && g.status === "completed";
