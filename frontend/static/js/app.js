@@ -344,6 +344,7 @@ function navigate(pageId) {
     return;
   }
   showPage(pageId);
+  if (pageId === "page-home")        loadHome();
   if (pageId === "page-dashboard")   loadDashboard();
   if (pageId === "page-ranking")     loadRanking();
   if (pageId === "page-games")       loadGames();
@@ -469,6 +470,39 @@ function handleLogout() {
   el("nav-karma").style.display = "none";
   updateNav();
   navigate("page-ranking");
+}
+
+// ---- Home / Landing ----
+async function loadHome() {
+  // Hide "Sign in" button if already logged in
+  const signinBtn = el("home-signin-btn");
+  if (signinBtn) signinBtn.style.display = currentUser ? "none" : "";
+
+  const grid = el("home-flags");
+  if (!grid) return;
+
+  try {
+    const players = await API.users.community();
+    if (!players.length) {
+      grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">No games recorded yet — be the first!</p>`;
+      return;
+    }
+    grid.innerHTML = players.map(p => {
+      const code = (p.country || "").toLowerCase();
+      if (code) {
+        return `<div class="home-flag-item" title="${escHtml(p.name)}">
+          <span class="fi fi-${code}"></span>
+          <span class="flag-name">${escHtml(p.name.split(" ")[0])}</span>
+        </div>`;
+      }
+      return `<div class="home-flag-item no-country" title="${escHtml(p.name)}">
+        <div class="fi-placeholder">👤</div>
+        <span class="flag-name">${escHtml(p.name.split(" ")[0])}</span>
+      </div>`;
+    }).join("");
+  } catch (_) {
+    grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
+  }
 }
 
 // ---- Dashboard (My stats) ----

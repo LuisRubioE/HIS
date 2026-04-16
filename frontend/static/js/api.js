@@ -37,8 +37,9 @@ const API = {
     changePassword: (body) => apiFetch("/api/auth/me/password",    { method: "PUT",  body }),
   },
   users: {
-    list:    ()               => apiFetch("/api/users/"),
-    listAll: ()               => apiFetch("/api/users/?include_inactive=true"),
+    list:      ()               => apiFetch("/api/users/"),
+    listAll:   ()               => apiFetch("/api/users/?include_inactive=true"),
+    community: ()               => apiFetch("/api/users/community"),
     ranking: (game="his")     => apiFetch(`/api/users/ranking?game=${game}`),
     get:     (id)             => apiFetch(`/api/users/${id}`),
     profile: (id, game="his") => apiFetch(`/api/users/${id}/profile?game=${game}`),

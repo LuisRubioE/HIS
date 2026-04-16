@@ -30,6 +30,22 @@ def list_users(
     return q.order_by(models.User.elo_rating.desc()).all()
 
 
+@router.get("/community")
+def community_players(db: Session = Depends(get_db)):
+    """Public: players who have appeared in at least one game (any status, any game type)."""
+    player_ids = db.query(models.GamePlayer.user_id).distinct().subquery()
+    users = (
+        db.query(models.User)
+        .filter(models.User.id.in_(player_ids), models.User.is_active == True)
+        .order_by(models.User.country.nullslast(), models.User.last_name)
+        .all()
+    )
+    return [
+        {"id": u.id, "name": f"{u.first_name} {u.last_name}".strip(), "country": u.country}
+        for u in users
+    ]
+
+
 @router.get("/ranking", response_model=List[schemas.UserSummary])
 def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
     sort_col = _ELO_SORT_COL.get(game, models.User.elo_rating)

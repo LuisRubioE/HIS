@@ -105,84 +105,149 @@
   <main>
     <!-- Home / Landing page (default for guests) -->
     <div id="page-home" class="page active">
-      <div class="landing-hero">
-        <div class="landing-crest">⚔️</div>
-        <h1 class="landing-title">Here I Stand</h1>
-        <p class="landing-subtitle">Competitive Game Tracker</p>
-        <p class="landing-desc">
-          Track ELO ratings, game history, karma and tournaments for your competitive
-          <em>Here I Stand</em> group.
+
+      <!-- Hero -->
+      <section class="home-hero">
+        <div class="home-logo-wrap">
+          <img src="/static/images/ihisf-logo.png" alt="International Here I Stand Federation"
+               class="home-logo"
+               onerror="this.style.display='none';document.getElementById('home-logo-fallback').style.display='flex'">
+          <div id="home-logo-fallback" style="display:none;flex-direction:column;align-items:center;gap:0.5rem">
+            <div style="font-size:4rem;filter:drop-shadow(0 2px 12px rgba(200,168,75,0.5))">⚔️</div>
+            <div style="font-size:0.75rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--gold-dark);font-weight:600">International</div>
+          </div>
+        </div>
+        <h1 class="home-hero-title">International Here I Stand Federation</h1>
+        <p class="home-hero-subtitle">
+          A global community dedicated to epic multiplayer historical strategy.<br>
+          Competitive tracking, ELO ratings and tournaments for
+          <em>Here I Stand</em>, <em>Virgin Queen</em> and <em>Tanto Monta</em> —
+          the acclaimed series by Ed Beach (GMT Games).
         </p>
-        <div class="landing-cta">
+        <div class="home-hero-cta">
           <button class="btn btn-primary" onclick="navigate('page-ranking')">View Ranking</button>
-          <button class="btn btn-ghost" onclick="navigate('page-info')">Info &amp; Resources</button>
+          <button class="btn btn-ghost" onclick="navigate('page-games')">Recent Games</button>
+          <button class="btn btn-ghost" id="home-signin-btn" onclick="openLoginModal()">Sign in</button>
         </div>
-      </div>
+      </section>
 
-      <div class="landing-features">
-        <div class="card landing-feature">
-          <div class="feature-icon">📊</div>
-          <h3>ELO Rating</h3>
-          <p>Ratings update automatically after each game, weighted by faction win rates across all recorded history.</p>
+      <!-- WhatsApp CTA -->
+      <section class="home-wa-section">
+        <div class="home-wa-inner">
+          <div class="home-wa-icon">💬</div>
+          <div class="home-wa-text">
+            <h2>Join our WhatsApp community</h2>
+            <p>
+              Our <strong>main and preferred communication channel</strong> is WhatsApp.
+              We <strong>strongly recommend</strong> all players join the group — it's where games
+              are organised, tournament news breaks, strategies are discussed, and the community lives.
+              Don't miss out!
+            </p>
+          </div>
+          <a href="https://tinyurl.com/HISVQ" target="_blank" rel="noopener" class="btn home-wa-btn">
+            📲 Join WhatsApp Group
+          </a>
         </div>
-        <div class="card landing-feature">
-          <div class="feature-icon">📜</div>
-          <h3>Game History</h3>
-          <p>Every game is recorded: factions, final standings, victory points, turn, victory type, and ELO deltas.</p>
-        </div>
-        <div class="card landing-feature">
-          <div class="feature-icon">🎭</div>
-          <h3>Karma</h3>
-          <p>After each game, rate whether you'd play again with each opponent. Karma scores reflect your reputation as a player.</p>
-        </div>
-        <div class="card landing-feature">
-          <div class="feature-icon">🏆</div>
-          <h3>Tournaments</h3>
-          <p>Organise competitive leagues. Tournament games are tracked separately from friendly games.</p>
-        </div>
-      </div>
+      </section>
 
-      <div class="card" style="margin-top:1.5rem">
-        <h2>The Six Powers</h2>
-        <div class="faction-overview-grid">
-          <div class="faction-overview-card">
-            <div class="faction-ottoman" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-ottoman"></span>Ottoman Empire
-            </div>
-            <p>Commands vast armies and a powerful fleet. Threatens Europe from the east and dominates the Mediterranean.</p>
-          </div>
-          <div class="faction-overview-card">
-            <div class="faction-hapsburg" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-hapsburg"></span>Hapsburg
-            </div>
-            <p>The dominant Catholic power. Controls Spain, the Holy Roman Empire, and the Americas. Must fight on every front.</p>
-          </div>
-          <div class="faction-overview-card">
-            <div class="faction-england" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-england"></span>England
-            </div>
-            <p>An island nation with Henry VIII at the helm. Pursues dynastic ambitions and navigates the religious divide.</p>
-          </div>
-          <div class="faction-overview-card">
-            <div class="faction-france" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-france"></span>France
-            </div>
-            <p>Catholic rival to the Hapsburgs. Willing to ally with Protestants and Ottomans to check their power.</p>
-          </div>
-          <div class="faction-overview-card">
-            <div class="faction-papacy" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-papacy"></span>Papacy
-            </div>
-            <p>Defends Catholic orthodoxy through the Inquisition, Jesuit missions, and the Council of Trent.</p>
-          </div>
-          <div class="faction-overview-card">
-            <div class="faction-protestant" style="font-size:1.1rem;font-weight:bold;margin-bottom:0.3rem">
-              <span class="faction-dot dot-protestant"></span>Protestants
-            </div>
-            <p>Spreads Luther's Reformation across Europe. Fights for religious freedom and political recognition.</p>
-          </div>
+      <!-- Community players flags -->
+      <section class="home-community">
+        <h2>Our Global Community</h2>
+        <p class="home-community-sub">Players from around the world competing in HIS, VQ and Tanto Monta</p>
+        <div id="home-flags" class="home-flags-grid">
+          <div class="loader"><div class="spinner"></div></div>
         </div>
-      </div>
+      </section>
+
+      <!-- The Three Games -->
+      <section class="home-games">
+        <h2>The Games</h2>
+        <div class="home-games-grid">
+
+          <!-- Here I Stand -->
+          <div class="home-game-card his">
+            <div class="home-game-badge">HIS</div>
+            <h3 class="home-game-title">Here I Stand</h3>
+            <p class="home-game-period">1517–1555 &middot; The Age of Reformation</p>
+            <p class="home-game-desc">
+              The defining political, religious and military struggle of the early 16th century.
+              Six great powers clash across Europe for supremacy. Luther's Reformation shakes
+              papal authority, the Ottoman Empire sweeps into the Balkans, Spain conquers the
+              Americas, and England and France manoeuvre for dynastic advantage. Every card
+              played, every battle fought and every key is a step toward victory — or ruin.
+              The game that started it all.
+            </p>
+            <div class="home-game-factions">
+              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottoman</span>
+              <span class="faction-hapsburg"><span class="faction-dot dot-hapsburg"></span>Hapsburg</span>
+              <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
+              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+              <span class="faction-papacy"><span class="faction-dot dot-papacy"></span>Papacy</span>
+              <span class="faction-protestant"><span class="faction-dot dot-protestant"></span>Protestants</span>
+            </div>
+            <div class="home-game-meta">
+              <span>👥 6 players</span>
+              <span>🔄 Up to 9 turns</span>
+              <span>⏱ 4–6 hours</span>
+            </div>
+          </div>
+
+          <!-- Virgin Queen -->
+          <div class="home-game-card vq">
+            <div class="home-game-badge">VQ</div>
+            <h3 class="home-game-title">Virgin Queen</h3>
+            <p class="home-game-period">1559–1598 &middot; The Elizabethan Age</p>
+            <p class="home-game-desc">
+              The acclaimed sequel to Here I Stand, covering the second half of a turbulent century.
+              The Spanish Armada sails, the Dutch revolt against Habsburg rule, the French Wars
+              of Religion tear a kingdom apart, and England rises as a maritime power.
+              Six powers navigate espionage, piracy, New World exploration and royal succession
+              in one of the most dramatic eras of European history. New mechanics, same epic scope.
+            </p>
+            <div class="home-game-factions">
+              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
+              <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
+              <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
+              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+              <span class="faction-hre"><span class="faction-dot dot-hre"></span>HRE</span>
+              <span class="faction-protestant-vq"><span class="faction-dot dot-protestant-vq"></span>Protestants</span>
+            </div>
+            <div class="home-game-meta">
+              <span>👥 6 players</span>
+              <span>🔄 Up to 7 turns</span>
+              <span>⏱ 4–6 hours</span>
+            </div>
+          </div>
+
+          <!-- Tanto Monta -->
+          <div class="home-game-card tm">
+            <div class="home-game-badge">TM</div>
+            <h3 class="home-game-title">Tanto Monta</h3>
+            <p class="home-game-period">Late 15th Century &middot; The Iberian Peninsula</p>
+            <p class="home-game-desc">
+              Named for the motto of <em>Los Reyes Católicos</em> — Ferdinand and Isabella —
+              this game captures the decisive era in which a unified Spain was forged.
+              Muslims, Portugal, Spain and France compete for dominance of the Iberian
+              Peninsula in the fateful decades that preceded Columbus's voyage and the
+              beginning of Europe's global expansion. A tightly balanced four-power struggle
+              full of diplomatic intrigue and shifting alliances.
+            </p>
+            <div class="home-game-factions">
+              <span class="faction-muslim"><span class="faction-dot dot-muslim"></span>Muslims</span>
+              <span class="faction-portugal"><span class="faction-dot dot-portugal"></span>Portugal</span>
+              <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
+              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+            </div>
+            <div class="home-game-meta">
+              <span>👥 4 players</span>
+              <span>🔄 Up to 7 turns</span>
+              <span>⏱ 3–4 hours</span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
     </div>
 
     <!-- Info & Links -->
