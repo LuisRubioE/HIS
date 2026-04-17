@@ -934,7 +934,7 @@ function renderGamesPage() {
         <option value="completed" ${gamesStatusFilter==="completed" ? "selected" : ""}>Completed</option>
       </select>
       <select onchange="gamesFactionFilter=this.value; gamesPage=1; renderGamesPage()">
-        <option value="" ${!gamesFactionFilter ? "selected" : ""}>All factions</option>
+        <option value="" ${!gamesFactionFilter ? "selected" : ""}>All winning powers</option>
         ${cfg.factions.map(f => `<option value="${f}" ${gamesFactionFilter===f ? "selected" : ""}>${cfg.factionNames[f]}</option>`).join("")}
       </select>
       <select onchange="gamesVictoryFilter=this.value; gamesPage=1; renderGamesPage()">
@@ -1325,16 +1325,103 @@ async function deleteGame(gameId, label) {
   } catch (err) { alert(err.message); }
 }
 
+let _patchGameId = null;
+let _patchGameType = null;
+
 async function openPatchGame(gameId) {
-  const g = await API.games.get(gameId);
-  const newNotes = prompt("Notes:", g.notes || "");
-  if (newNotes === null) return;
-  const newExtId = prompt("External ID (CSV game ID):", g.external_id || "");
-  if (newExtId === null) return;
+  _patchGameId = gameId;
+  el("patch-game-alert").innerHTML = "";
+  el("patch-game-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading…</div>`;
+  el("patch-game-modal-overlay").style.display = "";
   try {
-    await API.games.patch(gameId, { notes: newNotes, external_id: newExtId });
-    showGameDetail(gameId);
-  } catch (err) { alert(err.message); }
+    const [g, users, tournaments] = await Promise.all([
+      API.games.get(gameId),
+      API.users.list(),
+      API.tournaments.list(),
+    ]);
+    _patchGameType = g.game_type || "his";
+    const cfg = GAME_CONFIG[_patchGameType];
+    const eligible = users.filter(u => !u.email.endsWith("@no-email.his"));
+    const factionToUser = {};
+    g.players.forEach(p => { factionToUser[p.faction] = p.user_id; });
+
+    const playerSlots = cfg.factions.map(faction => {
+      const cur = factionToUser[faction] || "";
+      const opts = eligible.map(u => {
+        const elo = Math.round(u[cfg.eloField] || 5000);
+        return `<option value="${u.id}" ${u.id == cur ? "selected" : ""}>${escHtml(u.display_name)} (${elo})</option>`;
+      }).join("");
+      return `<div class="player-slot">
+        <div class="player-slot-title">${factionBadge(faction, _patchGameType)}</div>
+        <select id="patch-slot-${faction}">
+          <option value="">— Select player —</option>
+          ${opts}
+        </select>
+      </div>`;
+    }).join("");
+
+    const activeTournaments = tournaments.filter(
+      t => t.status === "in_progress" && (t.game_type === _patchGameType || t.game_type === "multigame")
+    );
+    const tOpts = activeTournaments.map(t =>
+      `<option value="${t.id}" ${g.tournament_id === t.id ? "selected" : ""}>${escHtml(t.name)}</option>`
+    ).join("");
+
+    el("patch-modal-title").textContent = `Edit game ${g.external_id || "#" + g.id}`;
+    el("patch-game-body").innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:0.8rem">
+        <div class="form-group" style="margin:0">
+          <label>External ID</label>
+          <input id="patch-ext-id" value="${escHtml(g.external_id || "")}">
+        </div>
+        <div class="form-group" style="margin:0">
+          <label>Tournament</label>
+          <select id="patch-tournament">
+            <option value="0" ${!g.tournament_id ? "selected" : ""}>Friendly game</option>
+            ${tOpts}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Players</label>
+        <div class="players-grid">${playerSlots}</div>
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <textarea id="patch-notes" rows="2">${escHtml(g.notes || "")}</textarea>
+      </div>`;
+  } catch (err) {
+    el("patch-game-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function closePatchModal() {
+  el("patch-game-modal-overlay").style.display = "none";
+}
+
+async function submitPatchGame() {
+  clearAlert("patch-game-alert");
+  const cfg = GAME_CONFIG[_patchGameType];
+  const players = cfg.factions.map(faction => ({
+    user_id: parseInt(el(`patch-slot-${faction}`)?.value || "0"),
+    faction,
+  }));
+  if (players.some(p => !p.user_id)) {
+    showAlert("patch-game-alert", "Please assign a player to every faction.");
+    return;
+  }
+  const payload = {
+    notes:         el("patch-notes").value,
+    external_id:   el("patch-ext-id").value.trim() || null,
+    tournament_id: parseInt(el("patch-tournament").value || "0") || -1,
+    players,
+  };
+  try {
+    await API.games.patch(_patchGameId, payload);
+    closePatchModal();
+    showGameDetail(_patchGameId);
+    loadGames();
+  } catch (err) { showAlert("patch-game-alert", err.message); }
 }
 
 // ---- Tournaments ----
@@ -1441,6 +1528,12 @@ async function loadAdmin() {
     const avgVq  = users.length ? (users.reduce((s,u) => s + u.elo_rating_vq, 0) / users.length).toFixed(2) : "—";
     const avgTm  = users.length ? (users.reduce((s,u) => s + u.elo_rating_tm, 0) / users.length).toFixed(2) : "—";
     const activePlayers = sorted.filter(u => u.is_active && u.role !== "admin");
+    const ONLINE_MS = 30 * 60 * 1000; // 30 min threshold
+    const now = Date.now();
+    const onlineUsers = sorted.filter(u => u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS));
+    const onlineSummary = onlineUsers.length
+      ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => escHtml(u.display_name)).join(", ")}`
+      : `<span style="color:var(--text-muted)">No users online right now.</span>`;
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
@@ -1449,11 +1542,12 @@ async function loadAdmin() {
         </div>
         <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
       </div>
-      <div class="card" style="margin-bottom:1rem;display:flex;gap:2rem;flex-wrap:wrap;padding:0.9rem 1.2rem">
+      <div class="card" style="margin-bottom:1rem;display:flex;gap:2rem;flex-wrap:wrap;padding:0.9rem 1.2rem;align-items:flex-start">
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg HIS rating</span><br><strong>${avgHis}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg VQ rating</span><br><strong>${avgVq}</strong></div>
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
         <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
+        <div style="flex:1;min-width:200px;font-size:0.85rem;align-self:center">${onlineSummary}</div>
       </div>
       <div class="card"><div class="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
@@ -1461,6 +1555,10 @@ async function loadAdmin() {
           ${sorted.map(u => {
             const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
             const canDelete = !hasGames && u.role !== "admin" && u.role !== "moderator";
+            const online = u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS);
+            const loginCell = online
+              ? `<span style="color:#27ae60;font-weight:600;font-size:0.8rem">● Online now</span>`
+              : `<span style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</span>`;
             return `
             <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
               <td>${escHtml(u.display_name)}</td>
@@ -1468,7 +1566,7 @@ async function loadAdmin() {
               <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
-              <td style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</td>
+              <td>${loginCell}</td>
               <td style="display:flex;gap:0.4rem">
                 <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
                 ${canDelete

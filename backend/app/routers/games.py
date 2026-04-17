@@ -97,6 +97,11 @@ def _user_name(user_id: int | None, db: Session) -> str | None:
     return u.display_name if u else "?"
 
 
+def _game_label(game: models.Game) -> str:
+    """Human-readable game reference including external_id when available."""
+    return f"#{game.id} ({game.external_id})" if game.external_id else f"#{game.id}"
+
+
 def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
     game_players_sorted = sorted(game_players, key=lambda gp: (gp.final_position or 99, gp.id))
@@ -196,7 +201,7 @@ def create_game(
         )
         db.add(gp)
 
-    log_action(db, current_user, f"Created game #{game.id} ({game.game_type.upper()})", "game", game.id)
+    log_action(db, current_user, f"Created game {_game_label(game)} ({game.game_type.upper()})", "game", game.id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -269,7 +274,7 @@ def report_result(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
-    log_action(db, current_user, f"Reported result for game #{game_id} (winner: {game.winning_faction})", "game", game_id)
+    log_action(db, current_user, f"Reported result for game {_game_label(game)} (winner: {game.winning_faction})", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -328,7 +333,7 @@ def edit_result(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
-    log_action(db, moderator, f"Edited result for game #{game_id} (winner: {game.winning_faction})", "game", game_id)
+    log_action(db, moderator, f"Edited result for game {_game_label(game)} (winner: {game.winning_faction})", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -374,7 +379,7 @@ def reopen_game(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
-    log_action(db, moderator, f"Reopened game #{game_id}", "game", game_id)
+    log_action(db, moderator, f"Reopened game {_game_label(game)}", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -390,15 +395,98 @@ def patch_game(
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
+
+    gt = game.game_type or "his"
+
+    # --- Simple field edits ---
     if data.notes is not None:
         game.notes = data.notes
     if data.external_id is not None:
         game.external_id = data.external_id or None
     if data.tournament_id is not None:
         game.tournament_id = data.tournament_id if data.tournament_id > 0 else None
+
+    # --- Player / faction reassignment ---
+    needs_recalc = False
+    if data.players is not None:
+        expected_count = GAME_PLAYER_COUNT[gt]
+        valid_factions = set(GAME_FACTIONS[gt])
+        if len(data.players) != expected_count:
+            raise HTTPException(status_code=422, detail=f"A {gt.upper()} game requires exactly {expected_count} players")
+        factions = [p.faction.value for p in data.players]
+        if set(factions) != valid_factions:
+            raise HTTPException(status_code=422, detail=f"Invalid faction selection for {gt.upper()}")
+        if len(set(p.user_id for p in data.players)) != expected_count:
+            raise HTTPException(status_code=422, detail="Duplicate players are not allowed")
+        for p in data.players:
+            pl = db.query(models.User).filter(models.User.id == p.user_id, models.User.is_active == True).first()
+            if not pl:
+                raise HTTPException(status_code=404, detail=f"Player {p.user_id} not found")
+            if pl.email.endswith("@no-email.his"):
+                raise HTTPException(status_code=422, detail=f"Player '{pl.display_name}' has no real email")
+
+        old_gps = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
+        elo_attr = GAME_ELO_ATTR[gt]
+
+        if game.status == models.GameStatus.completed:
+            # Preserve per-faction positions/VPs; recompute stats
+            played_attr, won_attr = GAME_STATS_ATTRS[gt]
+            old_winner_uid = next((gp.user_id for gp in old_gps if gp.final_position == 1), None)
+            faction_pos = {gp.faction: gp.final_position for gp in old_gps}
+            faction_vp  = {gp.faction: gp.victory_points  for gp in old_gps}
+
+            # Remove old stats
+            for gp in old_gps:
+                u = db.query(models.User).filter(models.User.id == gp.user_id).first()
+                if u:
+                    setattr(u, played_attr, max(0, getattr(u, played_attr) - 1))
+                    if gp.user_id == old_winner_uid:
+                        setattr(u, won_attr, max(0, getattr(u, won_attr) - 1))
+
+            for gp in old_gps:
+                db.delete(gp)
+            db.flush()
+
+            new_winner_uid = None
+            for p in data.players:
+                pos = faction_pos.get(p.faction.value)
+                u = db.query(models.User).filter(models.User.id == p.user_id).first()
+                db.add(models.GamePlayer(
+                    game_id=game_id, user_id=p.user_id, faction=p.faction.value,
+                    final_position=pos, victory_points=faction_vp.get(p.faction.value),
+                    elo_before=getattr(u, elo_attr) if u else None,
+                ))
+                if pos == 1:
+                    new_winner_uid = p.user_id
+                    game.winning_faction = p.faction.value
+            db.flush()
+
+            for p in data.players:
+                u = db.query(models.User).filter(models.User.id == p.user_id).first()
+                if u:
+                    setattr(u, played_attr, getattr(u, played_attr) + 1)
+                    if p.user_id == new_winner_uid:
+                        setattr(u, won_attr, getattr(u, won_attr) + 1)
+            needs_recalc = True
+        else:
+            for gp in old_gps:
+                db.delete(gp)
+            db.flush()
+            for p in data.players:
+                u = db.query(models.User).filter(models.User.id == p.user_id).first()
+                db.add(models.GamePlayer(
+                    game_id=game_id, user_id=p.user_id, faction=p.faction.value,
+                    elo_before=getattr(u, elo_attr) if u else None,
+                ))
+
     game.edited_by_id = moderator.id
     game.edited_at    = datetime.now(timezone.utc)
-    log_action(db, moderator, f"Edited details of game #{game_id}", "game", game_id)
+
+    if needs_recalc:
+        db.flush()
+        _recalculate_ratings_for_game(db, gt)
+
+    log_action(db, moderator, f"Edited details of game {_game_label(game)}", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -427,7 +515,7 @@ def delete_game(
                 if gp.user_id == old_winner_uid:
                     setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
 
-    log_action(db, moderator, f"Deleted game #{game_id} ({gt.upper()}, status: {game.status.value})", "game", game_id)
+    log_action(db, moderator, f"Deleted game {_game_label(game)} ({gt.upper()}, status: {game.status.value})", "game", game_id)
 
     for gp in game_players:
         db.delete(gp)

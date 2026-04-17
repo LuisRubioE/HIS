@@ -223,7 +223,8 @@ class PlayerResultIn(BaseModel):
 class GamePatch(BaseModel):
     notes: Optional[str] = None
     external_id: Optional[str] = None
-    tournament_id: Optional[int] = None
+    tournament_id: Optional[int] = None   # ≤0 means "friendly" (clear tournament)
+    players: Optional[List[GamePlayerIn]] = None  # None = don't change players
 
 
 class GameResult(BaseModel):
