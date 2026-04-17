@@ -5,6 +5,7 @@ from typing import List
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..models import GAME_PLAYER_COUNT
+from ..audit import log_action
 
 router = APIRouter(prefix="/api/karma", tags=["karma"])
 
@@ -116,5 +117,6 @@ def submit_karma(
         if total_count > 0:
             target_user.karma_score = round(yes_count / total_count * 100, 1)
 
+    log_action(db, current_user, f"Submitted karma votes for game #{game_id}", "game", game_id)
     db.commit()
     return {"message": "Karma votes submitted successfully"}

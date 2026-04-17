@@ -6,6 +6,7 @@ from typing import List, Optional
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_ELO_ATTR
+from ..audit import log_action
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -84,7 +85,7 @@ def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.UserPublic, status_code=201)
-def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.require_admin)):
+def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), admin: models.User = Depends(auth_utils.require_admin)):
     if db.query(models.User).filter(models.User.email == data.email.lower()).first():
         raise HTTPException(status_code=400, detail="Email is already registered")
     user = models.User(
@@ -92,7 +93,10 @@ def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), _: mode
         email=data.email.lower(), phone=data.phone, country=data.country,
         hashed_password=auth_utils.hash_password(data.password), role=data.role,
     )
-    db.add(user); db.commit(); db.refresh(user)
+    db.add(user)
+    db.flush()
+    log_action(db, admin, f"Created user '{user.display_name}' ({data.role.value})", "user", user.id)
+    db.commit(); db.refresh(user)
     return user
 
 
@@ -124,6 +128,7 @@ def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(ge
             raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
         user.is_active = data.is_active
     if data.password: user.hashed_password = auth_utils.hash_password(data.password)
+    log_action(db, admin, f"Updated user '{user.display_name}'", "user", user.id)
     db.commit(); db.refresh(user)
     return user
 
@@ -206,6 +211,7 @@ def delete_user(
             status_code=400,
             detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
         )
+    log_action(db, admin, f"Deleted user '{user.display_name}' ({user.email})", "user", user_id)
     db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()
     db.delete(user)
     db.commit()

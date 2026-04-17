@@ -244,3 +244,15 @@ class KarmaVote(Base):
     __table_args__ = (
         UniqueConstraint("game_id", "voter_id", "target_id", name="uq_karma_vote"),
     )
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    user_id     = Column(Integer, nullable=True)    # no FK — survives user deletion
+    user_name   = Column(String(120), nullable=True)
+    action      = Column(String(300), nullable=False)
+    entity_type = Column(String(30), nullable=True)
+    entity_id   = Column(Integer, nullable=True)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)

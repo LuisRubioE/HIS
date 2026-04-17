@@ -160,7 +160,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -320,6 +320,7 @@ function updateNav() {
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
+  el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
   if (!loggedIn) el("nav-karma").style.display = "none";
   if (el("games-new-btn")) el("games-new-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
@@ -368,6 +369,7 @@ function navigate(pageId) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-admin")       loadAdmin();
+  if (pageId === "page-log")         loadLog();
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -989,8 +991,9 @@ function onNewGameTypeChange() {
 function renderNewGameForm() {
   const cfg = GAME_CONFIG[newGameType];
 
-  // Build user options showing the relevant ELO
+  // Build user options — exclude placeholder accounts (no real email)
   const userOptions = allUsers
+    .filter(u => !u.email.endsWith("@no-email.his"))
     .map(u => {
       const elo = Math.round(u[cfg.eloField] || 5000);
       return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
@@ -1591,6 +1594,38 @@ async function deletePlayer(userId, displayName) {
     loadAdmin();
   } catch (err) {
     alert(err.message);
+  }
+}
+
+async function loadLog() {
+  const cont = el("log-content");
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    const entries = await API.adminLog.list();
+    if (!entries.length) {
+      cont.innerHTML = `<p style="color:var(--text-muted)">No activity recorded yet.</p>`;
+      return;
+    }
+    cont.innerHTML = `
+      <table class="table" style="font-size:0.88rem">
+        <thead>
+          <tr>
+            <th style="white-space:nowrap">Date</th>
+            <th>User</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${entries.map(e => `
+            <tr>
+              <td style="white-space:nowrap;color:var(--text-muted)">${formatDate(e.created_at)}</td>
+              <td style="white-space:nowrap">${escHtml(e.user_name || '—')}</td>
+              <td>${escHtml(e.action)}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>`;
+  } catch (err) {
+    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
 

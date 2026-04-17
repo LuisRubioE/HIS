@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, auth as auth_utils
+from ..audit import log_action
 
 router = APIRouter(prefix="/api/admin/import", tags=["admin-import"])
 
@@ -432,6 +433,7 @@ async def import_players(
                 "email": actual_email, "temp_password": temp_pw,
             })
 
+    log_action(db, admin, f"Imported {len(results)} players via CSV", "import", None)
     db.commit()
     return {
         "imported": len(results), "results": results,
@@ -600,6 +602,7 @@ async def import_games(
             "players": len(player_data),
         })
 
+    log_action(db, admin, f"Imported {len(results)} {game_type.upper()} games via CSV", "import", None)
     db.commit()
     return {
         "imported":  len(results),
@@ -649,7 +652,7 @@ def download_backup(
 async def restore_backup(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    admin: models.User = Depends(auth_utils.require_admin),
 ):
     from sqlalchemy import text
     content = await file.read()
@@ -698,6 +701,7 @@ async def restore_backup(
         except Exception:
             pass
 
-    db.commit()
     total = sum(len(v) for v in tables.values())
+    log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)
+    db.commit()
     return {"message": f"Restored {total} rows across {len(tables)} tables"}

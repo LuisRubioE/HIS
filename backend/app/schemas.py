@@ -387,6 +387,20 @@ class KarmaPendingGame(BaseModel):
     players: List[KarmaPendingPlayer]
 
 
+# --- Audit Log ---
+
+class AuditLogEntry(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    user_name: Optional[str] = None
+    action: str
+    entity_type: Optional[str] = None
+    entity_id: Optional[int] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 # --- Self-service password change ---
 
 class ChangePassword(BaseModel):

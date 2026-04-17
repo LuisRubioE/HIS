@@ -101,6 +101,7 @@
         <div class="nav-user-dropdown" id="nav-user-dropdown">
           <a href="#" onclick="toggleUserMenu();navigate('page-dashboard')">My stats</a>
           <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
+          <a href="#" id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-log')">Log</a>
           <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
         </div>
       </div>
@@ -409,6 +410,14 @@
     <div id="page-admin" class="page">
       <h2>User management</h2>
       <div id="admin-content"></div>
+    </div>
+
+    <!-- Activity Log (admin only) -->
+    <div id="page-log" class="page">
+      <div class="page-header" style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem">
+        <h2 style="margin:0">Activity Log</h2>
+      </div>
+      <div id="log-content"></div>
     </div>
   </main>
 </div>

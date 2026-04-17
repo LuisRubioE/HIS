@@ -8,6 +8,7 @@ import math
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_PLAYER_COUNT, GAME_BASE_ELO, GAME_ELO_ATTR, GAME_STATS_ATTRS
+from ..audit import log_action
 
 router = APIRouter(prefix="/api/games", tags=["games"])
 
@@ -149,10 +150,16 @@ def create_game(
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
     for p in data.players:
-        if not db.query(models.User).filter(
+        player = db.query(models.User).filter(
             models.User.id == p.user_id, models.User.is_active == True
-        ).first():
+        ).first()
+        if not player:
             raise HTTPException(status_code=404, detail=f"Player {p.user_id} not found")
+        if player.email.endswith("@no-email.his"):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Player '{player.display_name}' has no real email and cannot join new games. Update their email first.",
+            )
 
     if data.tournament_id:
         t = db.query(models.Tournament).filter(models.Tournament.id == data.tournament_id).first()
@@ -189,6 +196,7 @@ def create_game(
         )
         db.add(gp)
 
+    log_action(db, current_user, f"Created game #{game.id} ({game.game_type.upper()})", "game", game.id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -261,6 +269,7 @@ def report_result(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
+    log_action(db, current_user, f"Reported result for game #{game_id} (winner: {game.winning_faction})", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -319,6 +328,7 @@ def edit_result(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
+    log_action(db, moderator, f"Edited result for game #{game_id} (winner: {game.winning_faction})", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -364,6 +374,7 @@ def reopen_game(
 
     db.flush()
     _recalculate_ratings_for_game(db, gt)
+    log_action(db, moderator, f"Reopened game #{game_id}", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -387,6 +398,7 @@ def patch_game(
         game.tournament_id = data.tournament_id if data.tournament_id > 0 else None
     game.edited_by_id = moderator.id
     game.edited_at    = datetime.now(timezone.utc)
+    log_action(db, moderator, f"Edited details of game #{game_id}", "game", game_id)
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -414,6 +426,8 @@ def delete_game(
                 setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
                 if gp.user_id == old_winner_uid:
                     setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
+
+    log_action(db, moderator, f"Deleted game #{game_id} ({gt.upper()}, status: {game.status.value})", "game", game_id)
 
     for gp in game_players:
         db.delete(gp)

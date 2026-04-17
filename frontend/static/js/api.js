@@ -69,6 +69,9 @@ const API = {
     pending: ()         => apiFetch("/api/karma/pending"),
     submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
   },
+  adminLog: {
+    list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
+  },
   adminImport: {
     upload: async (endpoint, file) => {
       const token = getToken();

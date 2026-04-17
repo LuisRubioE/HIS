@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +357,7 @@ app.include_router(tournaments.router)
 app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
+app.include_router(admin_log.router)
 
 
 @app.get("/health", include_in_schema=False)
