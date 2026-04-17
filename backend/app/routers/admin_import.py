@@ -611,3 +611,93 @@ async def import_games(
             "Run 'Recalculate ratings' from the admin panel after all imports."
         ),
     }
+
+
+import json
+from fastapi.responses import StreamingResponse
+import io
+
+@router.get("/backup")
+def download_backup(
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    from sqlalchemy import inspect as sa_inspect, text
+    inspector = sa_inspect(db.bind)
+    table_names = ["tournament_series", "users", "tournaments", "games", "game_players", "karma_votes", "password_reset_tokens"]
+
+    backup = {"version": 1, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    for table in table_names:
+        if not inspector.has_table(table):
+            continue
+        rows = db.execute(text(f"SELECT * FROM {table}")).mappings().all()
+        backup["tables"][table] = [
+            {k: (v.isoformat() if hasattr(v, 'isoformat') else v) for k, v in row.items()}
+            for row in rows
+        ]
+
+    content = json.dumps(backup, ensure_ascii=False, indent=2)
+    filename = f"his_backup_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
+    return StreamingResponse(
+        io.BytesIO(content.encode()),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/restore")
+async def restore_backup(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    from sqlalchemy import text
+    content = await file.read()
+    try:
+        backup = json.loads(content)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON backup file")
+
+    if backup.get("version") != 1:
+        raise HTTPException(status_code=400, detail="Unsupported backup version")
+
+    tables = backup.get("tables", {})
+
+    # Delete in reverse FK order
+    delete_order = ["karma_votes", "password_reset_tokens", "game_players", "games", "tournaments", "tournament_series", "users"]
+    for table in delete_order:
+        try:
+            db.execute(text(f"DELETE FROM {table}"))
+        except Exception:
+            db.rollback()
+            raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
+
+    # Insert in FK order
+    insert_order = ["tournament_series", "users", "tournaments", "games", "game_players", "karma_votes", "password_reset_tokens"]
+    for table in insert_order:
+        rows = tables.get(table, [])
+        if not rows:
+            continue
+        cols = list(rows[0].keys())
+        col_list = ", ".join(cols)
+        placeholders = ", ".join([f":{c}" for c in cols])
+        for row in rows:
+            db.execute(text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"), row)
+
+    # Reset PostgreSQL sequences
+    seq_tables = {
+        "users": "users_id_seq",
+        "games": "games_id_seq",
+        "game_players": "game_players_id_seq",
+        "tournaments": "tournaments_id_seq",
+        "tournament_series": "tournament_series_id_seq",
+    }
+    for table, seq in seq_tables.items():
+        try:
+            db.execute(text(f"SELECT setval('{seq}', COALESCE((SELECT MAX(id) FROM {table}), 1))"))
+        except Exception:
+            pass
+
+    db.commit()
+    total = sum(len(v) for v in tables.values())
+    return {"message": f"Restored {total} rows across {len(tables)} tables"}

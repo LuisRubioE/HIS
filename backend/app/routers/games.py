@@ -323,6 +323,109 @@ def edit_result(
     return _game_out(game, db)
 
 
+@router.post("/{game_id}/reopen", response_model=schemas.GameOut)
+def reopen_game(
+    game_id: int,
+    db: Session = Depends(get_db),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != models.GameStatus.completed:
+        raise HTTPException(status_code=400, detail="Game is not completed")
+
+    gt = game.game_type or "his"
+    game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
+    played_attr, won_attr = GAME_STATS_ATTRS[gt]
+    old_winner_uid = next((gp.user_id for gp in game_players if gp.final_position == 1), None)
+
+    for gp in game_players:
+        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+        if user:
+            setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
+            if gp.user_id == old_winner_uid:
+                setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
+        gp.final_position = None
+        gp.victory_points = None
+        gp.elo_before = None
+        gp.elo_after = None
+
+    game.status          = models.GameStatus.in_progress
+    game.winning_faction = None
+    game.turn_ended      = None
+    game.victory_type    = None
+    game.completed_at    = None
+    game.reported_by_id  = None
+    game.reported_at     = None
+    game.edited_by_id    = None
+    game.edited_at       = None
+
+    db.flush()
+    _recalculate_ratings_for_game(db, gt)
+    db.commit()
+    db.refresh(game)
+    return _game_out(game, db)
+
+
+@router.patch("/{game_id}", response_model=schemas.GameOut)
+def patch_game(
+    game_id: int,
+    data: schemas.GamePatch,
+    db: Session = Depends(get_db),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if data.notes is not None:
+        game.notes = data.notes
+    if data.external_id is not None:
+        game.external_id = data.external_id or None
+    if data.tournament_id is not None:
+        game.tournament_id = data.tournament_id if data.tournament_id > 0 else None
+    game.edited_by_id = moderator.id
+    game.edited_at    = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(game)
+    return _game_out(game, db)
+
+
+@router.delete("/{game_id}", status_code=204)
+def delete_game(
+    game_id: int,
+    db: Session = Depends(get_db),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    gt = game.game_type or "his"
+    game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
+
+    if game.status == models.GameStatus.completed:
+        played_attr, won_attr = GAME_STATS_ATTRS[gt]
+        old_winner_uid = next((gp.user_id for gp in game_players if gp.final_position == 1), None)
+        for gp in game_players:
+            user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+            if user:
+                setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
+                if gp.user_id == old_winner_uid:
+                    setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
+
+    for gp in game_players:
+        db.delete(gp)
+    db.flush()
+    db.delete(game)
+    db.flush()
+
+    if game.status == models.GameStatus.completed:
+        _recalculate_ratings_for_game(db, gt)
+
+    db.commit()
+
+
 @router.post("/recalculate-ratings")
 def recalculate_ratings(
     db: Session = Depends(get_db),

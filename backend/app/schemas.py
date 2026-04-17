@@ -136,6 +136,7 @@ class UserPublic(BaseModel):
     karma_score: Optional[float] = None
     is_active: bool
     created_at: datetime
+    last_login_at: Optional[datetime] = None
 
     @computed_field
     @property
@@ -166,6 +167,9 @@ class UserSummary(BaseModel):
     games_won_tm: int = 0
     # Global karma
     karma_score: Optional[float] = None
+    # Last completed game date (injected by the ranking endpoint)
+    last_game_at: Optional[datetime] = None
+    last_login_at: Optional[datetime] = None
 
     @computed_field
     @property
@@ -214,6 +218,12 @@ class PlayerResultIn(BaseModel):
     user_id: int
     final_position: int
     victory_points: Optional[int] = None
+
+
+class GamePatch(BaseModel):
+    notes: Optional[str] = None
+    external_id: Optional[str] = None
+    tournament_id: Optional[int] = None
 
 
 class GameResult(BaseModel):
