@@ -1330,6 +1330,7 @@ let _patchGameType = null;
 
 async function openPatchGame(gameId) {
   _patchGameId = gameId;
+  closeDetailModal();   // close the game detail modal so the edit form isn't buried behind it
   el("patch-game-alert").innerHTML = "";
   el("patch-game-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading…</div>`;
   el("patch-game-modal-overlay").style.display = "";
@@ -1531,9 +1532,19 @@ async function loadAdmin() {
     const ONLINE_MS = 30 * 60 * 1000; // 30 min threshold
     const now = Date.now();
     const onlineUsers = sorted.filter(u => u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS));
+    const recentlyActive = [...sorted]
+      .filter(u => u.last_login_at)
+      .sort((a, b) => new Date(b.last_login_at) - new Date(a.last_login_at))
+      .slice(0, 8);
+    const lastSeenHtml = recentlyActive.length
+      ? recentlyActive.map(u => {
+          const isOn = now - new Date(u.last_login_at).getTime() < ONLINE_MS;
+          return `<span style="white-space:nowrap">${isOn ? "🟢" : "⚫"} ${escHtml(u.display_name)} <span style="color:var(--text-muted);font-size:0.78rem">(${formatDate(u.last_login_at)})</span></span>`;
+        }).join(" &nbsp;·&nbsp; ")
+      : `<span style="color:var(--text-muted)">No login data yet.</span>`;
     const onlineSummary = onlineUsers.length
       ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => escHtml(u.display_name)).join(", ")}`
-      : `<span style="color:var(--text-muted)">No users online right now.</span>`;
+      : `<span style="color:var(--text-muted)">No users online right now (last 30 min).</span>`;
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
@@ -1548,6 +1559,10 @@ async function loadAdmin() {
         <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
         <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
         <div style="flex:1;min-width:200px;font-size:0.85rem;align-self:center">${onlineSummary}</div>
+      </div>
+      <div class="card" style="margin-bottom:1rem;padding:0.9rem 1.2rem;font-size:0.83rem">
+        <span style="color:var(--text-muted);font-size:0.8rem;display:block;margin-bottom:0.4rem">Last connected (top 8)</span>
+        ${lastSeenHtml}
       </div>
       <div class="card"><div class="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>

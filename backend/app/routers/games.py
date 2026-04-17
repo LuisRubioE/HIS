@@ -98,8 +98,10 @@ def _user_name(user_id: int | None, db: Session) -> str | None:
 
 
 def _game_label(game: models.Game) -> str:
-    """Human-readable game reference including external_id when available."""
-    return f"#{game.id} ({game.external_id})" if game.external_id else f"#{game.id}"
+    """Human-readable game reference prioritising the external code."""
+    if game.external_id:
+        return f"'{game.external_id}' (#{game.id})"
+    return f"#{game.id}"
 
 
 def _game_out(game: models.Game, db: Session) -> schemas.GameOut:

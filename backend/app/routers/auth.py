@@ -32,7 +32,12 @@ def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
 
 
 @router.get("/me", response_model=schemas.UserPublic)
-def me(current_user: models.User = Depends(auth_utils.get_current_user)):
+def me(
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    db: Session = Depends(get_db),
+):
+    current_user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
     return current_user
 
 
