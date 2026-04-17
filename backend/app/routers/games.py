@@ -168,13 +168,23 @@ def create_game(
                 detail=f"Player '{player.display_name}' has no real email and cannot join new games. Update their email first.",
             )
 
+    if data.external_id:
+        conflict = db.query(models.Game).filter(
+            models.Game.external_id == data.external_id,
+            models.Game.game_type == data.game_type.value,
+        ).first()
+        if conflict:
+            raise HTTPException(
+                status_code=409,
+                detail=f"A {data.game_type.value.upper()} game with code '{data.external_id}' already exists (#{conflict.id})",
+            )
+
     if data.tournament_id:
         t = db.query(models.Tournament).filter(models.Tournament.id == data.tournament_id).first()
         if not t:
             raise HTTPException(status_code=404, detail="Tournament not found")
         if t.status != models.TournamentStatus.in_progress:
             raise HTTPException(status_code=400, detail="Tournament is not currently active")
-        # Validate game-type compatibility
         if t.game_type != "multigame" and t.game_type != data.game_type.value:
             raise HTTPException(
                 status_code=400,
@@ -187,6 +197,7 @@ def create_game(
         game_type=data.game_type.value,
         created_by_id=current_user.id,
         status=models.GameStatus.in_progress,
+        external_id=data.external_id or None,
         tournament_id=data.tournament_id,
         notes=data.notes,
     )

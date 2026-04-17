@@ -1035,6 +1035,12 @@ function renderNewGameForm() {
         </select>
       </div>
     </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem">
+      <div class="form-group" style="margin-bottom:0">
+        <label>Game code (optional)</label>
+        <input id="game-ext-id" placeholder="e.g. IHISL-S3-G04" maxlength="40">
+      </div>
+    </div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
@@ -1063,6 +1069,7 @@ async function submitNewGame() {
       game_type: newGameType,
       players,
       tournament_id: tournamentId,
+      external_id: el("game-ext-id").value.trim() || null,
       notes: el("game-notes").value || null,
     });
     showAlert("new-game-alert", `Game #${game.id} registered successfully.`, "success");

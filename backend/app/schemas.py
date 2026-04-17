@@ -190,6 +190,7 @@ class GameCreate(BaseModel):
     game_type: GameType = GameType.his
     players: List[GamePlayerIn]
     tournament_id: Optional[int] = None
+    external_id: Optional[str] = None
     notes: Optional[str] = None
 
     @model_validator(mode="after")
