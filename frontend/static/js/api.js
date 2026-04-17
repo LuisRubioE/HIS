@@ -54,6 +54,9 @@ const API = {
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
     editResult:   (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "PUT",  body }),
     recalculate:  ()                  => apiFetch("/api/games/recalculate-ratings", { method: "POST" }),
+    reopen:     (id)        => apiFetch(`/api/games/${id}/reopen`, { method: "POST" }),
+    patch:      (id, body)  => apiFetch(`/api/games/${id}`,        { method: "PATCH", body }),
+    delete:     (id)        => apiFetch(`/api/games/${id}`,        { method: "DELETE" }),
   },
   tournaments: {
     list:   ()     => apiFetch("/api/tournaments/"),
@@ -103,5 +106,11 @@ const API = {
         return data;
       });
     },
+    backup:  () => fetch("/api/admin/import/backup", { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(async res => {
+        if (!res.ok) throw new Error("Backup failed");
+        return res;
+      }),
+    restore: (file) => API.adminImport.upload("/api/admin/import/restore", file),
   },
 };

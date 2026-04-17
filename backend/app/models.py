@@ -130,6 +130,7 @@ class User(Base):
     import_seq   = Column(String(4), nullable=True, unique=True)    # alphanumeric ref from CSV (max 4 chars)
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
+    last_login_at = Column(DateTime(timezone=True), nullable=True)
 
     game_players = relationship("GamePlayer", back_populates="user")
     reset_tokens = relationship("PasswordResetToken", back_populates="user")

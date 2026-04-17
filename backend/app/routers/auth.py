@@ -24,6 +24,9 @@ def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+
     token = auth_utils.create_access_token({"sub": user.email})
     return {"access_token": token, "token_type": "bearer"}
 

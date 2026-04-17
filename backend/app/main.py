@@ -203,6 +203,15 @@ def _migrate_schema():
             except Exception as e:
                 logger.warning("Could not migrate users.role: %s", e)
 
+    # v5: add last_login_at to users
+    if inspector.has_table("users"):
+        u_cols = {c["name"] for c in inspector.get_columns("users")}
+        if "last_login_at" not in u_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_login_at TIMESTAMPTZ"))
+                conn.commit()
+                logger.info("Added last_login_at to users.")
+
     Base.metadata.create_all(bind=engine)
 
 

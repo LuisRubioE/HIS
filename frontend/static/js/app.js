@@ -1252,7 +1252,8 @@ async function showGameDetail(gameId) {
     const g = await API.games.get(gameId);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
-    const canEditResult = (currentUser?.role === "admin" || currentUser?.role === "moderator") && g.status === "completed";
+    const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
+    const canEditResult = isPrivilegedUser && g.status === "completed";
     el("detail-modal-body").innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
@@ -1289,12 +1290,49 @@ async function showGameDetail(gameId) {
         ${g.reported_by_name ? `<span>Reported by <strong>${escHtml(g.reported_by_name)}</strong> · ${formatDate(g.reported_at)}</span>` : ""}
         ${g.edited_by_name   ? `<span>Edited by <strong>${escHtml(g.edited_by_name)}</strong> · ${formatDate(g.edited_at)}</span>` : ""}
       </div>
-      ${canEditResult ? `<div style="margin-top:0.8rem"><button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button></div>` : ""}`;
+      ${isPrivilegedUser ? `
+<div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:1rem">
+  ${canEditResult ? `<button class="btn btn-ghost" onclick="closeDetailModal();openEditResult(${g.id})">✏️ Edit result</button>` : ""}
+  ${canEditResult ? `<button class="btn btn-ghost" onclick="reopenGame(${g.id})">↩ Reopen game</button>` : ""}
+  <button class="btn btn-ghost" onclick="openPatchGame(${g.id})">✏️ Edit details</button>
+  <button class="btn btn-ghost" style="color:#e74c3c" onclick="deleteGame(${g.id}, '${g.external_id ? escHtml(g.external_id) : '#'+g.id}')">🗑 Delete game</button>
+</div>` : ""}`;
   } catch (err) {
     el("detail-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
 function closeDetailModal() { el("detail-modal-overlay").style.display = "none"; }
+
+async function reopenGame(gameId) {
+  if (!confirm("Reopen this game? The result will be cancelled and it will return to In Progress.")) return;
+  try {
+    await API.games.reopen(gameId);
+    closeDetailModal();
+    if (document.getElementById("page-games")?.classList.contains("active")) loadGames();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteGame(gameId, label) {
+  if (!confirm(`Delete game ${label}? This cannot be undone.`)) return;
+  if (!confirm("Second confirmation: all results and ratings for this game will be removed. Continue?")) return;
+  try {
+    await API.games.delete(gameId);
+    closeDetailModal();
+    if (document.getElementById("page-games")?.classList.contains("active")) loadGames();
+  } catch (err) { alert(err.message); }
+}
+
+async function openPatchGame(gameId) {
+  const g = await API.games.get(gameId);
+  const newNotes = prompt("Notes:", g.notes || "");
+  if (newNotes === null) return;
+  const newExtId = prompt("External ID (CSV game ID):", g.external_id || "");
+  if (newExtId === null) return;
+  try {
+    await API.games.patch(gameId, { notes: newNotes, external_id: newExtId });
+    showGameDetail(gameId);
+  } catch (err) { alert(err.message); }
+}
 
 // ---- Tournaments ----
 async function loadTournaments() {
@@ -1415,7 +1453,7 @@ async function loadAdmin() {
         <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
       </div>
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
         <tbody>
           ${sorted.map(u => {
             const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
@@ -1427,6 +1465,7 @@ async function loadAdmin() {
               <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
+              <td style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</td>
               <td style="display:flex;gap:0.4rem">
                 <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
                 ${canDelete
@@ -1437,6 +1476,18 @@ async function loadAdmin() {
           }).join("")}
         </tbody>
       </table></div></div>
+
+      <div class="card" style="margin-top:2rem">
+  <h3 style="margin-bottom:1rem">Database Backup</h3>
+  <div style="display:flex;gap:0.8rem;flex-wrap:wrap;align-items:center">
+    <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
+    <label class="btn btn-ghost" style="cursor:pointer">
+      ⬆ Restore from backup
+      <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)">
+    </label>
+    <span id="backup-msg" style="font-size:0.85rem;color:var(--text-muted)"></span>
+  </div>
+</div>
 
       <!-- CSV Data Import (initial load) -->
       <div class="card" style="margin-top:2rem">
@@ -1541,6 +1592,35 @@ async function deletePlayer(userId, displayName) {
   } catch (err) {
     alert(err.message);
   }
+}
+
+async function downloadBackup() {
+  try {
+    const res = await API.adminImport.backup();
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition") || "";
+    const fn = cd.match(/filename="([^"]+)"/)?.[1] || "his_backup.json";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = fn;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  } catch (err) { alert("Backup failed: " + err.message); }
+}
+
+async function restoreBackup(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!confirm("⚠ This will REPLACE ALL DATA in the database with the backup file.\n\nAre you sure?")) { input.value = ""; return; }
+  if (!confirm("Second confirmation: all current data will be permanently replaced. Continue?")) { input.value = ""; return; }
+  const msg = document.getElementById("backup-msg");
+  if (msg) msg.textContent = "Restoring…";
+  try {
+    const data = await API.adminImport.restore(file);
+    if (msg) { msg.textContent = data.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
+    setTimeout(() => loadAdmin(), 1200);
+  } catch (err) {
+    if (msg) { msg.textContent = "Error: " + err.message; msg.style.color = "#e74c3c"; }
+  }
+  input.value = "";
 }
 
 async function resetForReimport() {
