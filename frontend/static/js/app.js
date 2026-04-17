@@ -991,9 +991,10 @@ function onNewGameTypeChange() {
 function renderNewGameForm() {
   const cfg = GAME_CONFIG[newGameType];
 
-  // Build user options — exclude placeholder accounts (no real email)
+  // Build user options — exclude placeholder accounts, sorted alphabetically
   const userOptions = allUsers
     .filter(u => !u.email.endsWith("@no-email.his"))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name))
     .map(u => {
       const elo = Math.round(u[cfg.eloField] || 5000);
       return `<option value="${u.id}">${escHtml(u.display_name)} (${cfg.shortName} rating: ${elo})</option>`;
@@ -1351,7 +1352,9 @@ async function openPatchGame(gameId) {
     ]);
     _patchGameType = g.game_type || "his";
     const cfg = GAME_CONFIG[_patchGameType];
-    const eligible = users.filter(u => !u.email.endsWith("@no-email.his"));
+    const eligible = users
+      .filter(u => !u.email.endsWith("@no-email.his"))
+      .sort((a, b) => a.display_name.localeCompare(b.display_name));
     const factionToUser = {};
     g.players.forEach(p => { factionToUser[p.faction] = p.user_id; });
 
