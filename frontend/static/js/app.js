@@ -1037,8 +1037,8 @@ function renderNewGameForm() {
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem">
       <div class="form-group" style="margin-bottom:0">
-        <label>Game code (optional)</label>
-        <input id="game-ext-id" placeholder="e.g. IHISL-S3-G04" maxlength="40">
+        <label>Game code</label>
+        <input id="game-ext-id" placeholder='e.g. "Table 109" or "L045"' maxlength="40" required>
       </div>
     </div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
@@ -1063,13 +1063,15 @@ async function submitNewGame() {
   if (new Set(players.map(p => p.user_id)).size !== cfg.playerCount) {
     showAlert("new-game-alert", "Each player can only control one faction — no duplicates."); return;
   }
+  const extId = el("game-ext-id").value.trim();
+  if (!extId) { showAlert("new-game-alert", "Game code is required."); return; }
   const tournamentId = el("game-tournament").value ? parseInt(el("game-tournament").value) : null;
   try {
     const game = await API.games.create({
       game_type: newGameType,
       players,
       tournament_id: tournamentId,
-      external_id: el("game-ext-id").value.trim() || null,
+      external_id: extId,
       notes: el("game-notes").value || null,
     });
     showAlert("new-game-alert", `Game #${game.id} registered successfully.`, "success");
