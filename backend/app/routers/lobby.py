@@ -1,0 +1,386 @@
+import random
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from typing import List
+
+from ..database import get_db
+from .. import models, schemas, auth as auth_utils
+from ..models import GAME_FACTIONS, GAME_PLAYER_COUNT, GAME_ELO_ATTR
+from ..audit import log_action
+
+router = APIRouter(prefix="/api/lobby", tags=["lobby"])
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _table_out(table: models.LobbyTable, db: Session) -> schemas.LobbyTableOut:
+    creator = db.query(models.User).filter(models.User.id == table.created_by_id).first()
+    seats_out = []
+    for s in table.seats:
+        if s.status == "declined":
+            continue
+        u = db.query(models.User).filter(models.User.id == s.user_id).first()
+        seats_out.append(schemas.LobbyTableSeatOut(
+            user_id=s.user_id,
+            user_name=u.display_name if u else "?",
+            country=u.country if u else None,
+            faction=s.faction,
+            status=s.status,
+        ))
+    return schemas.LobbyTableOut(
+        id=table.id,
+        code=table.code,
+        game_type=table.game_type,
+        created_by_id=table.created_by_id,
+        created_by_name=creator.display_name if creator else "?",
+        status=table.status,
+        min_karma=table.min_karma,
+        min_rating=table.min_rating,
+        description=table.description,
+        created_at=table.created_at,
+        started_at=table.started_at,
+        total_seats=GAME_PLAYER_COUNT.get(table.game_type, 6),
+        seats=seats_out,
+        game_id=table.game_id,
+    )
+
+
+def _active_seat_count(table: models.LobbyTable) -> int:
+    return sum(1 for s in table.seats if s.status in ("confirmed", "invited"))
+
+
+def _try_start_game(table: models.LobbyTable, db: Session) -> None:
+    """Start game if all seats are confirmed and table is full."""
+    gt = table.game_type
+    total = GAME_PLAYER_COUNT[gt]
+    confirmed = [s for s in table.seats if s.status == "confirmed"]
+    invited   = [s for s in table.seats if s.status == "invited"]
+
+    if len(confirmed) != total or len(invited) > 0:
+        return  # not ready yet
+
+    # Assign factions to players who left theirs open
+    taken    = {s.faction for s in confirmed if s.faction}
+    all_facs = list(GAME_FACTIONS[gt])
+    free     = [f for f in all_facs if f not in taken]
+    random.shuffle(free)
+
+    open_seats = [s for s in confirmed if not s.faction]
+    for seat, faction in zip(open_seats, free):
+        seat.faction = faction
+
+    # Create the Game
+    elo_attr = GAME_ELO_ATTR[gt]
+    creator  = db.query(models.User).filter(models.User.id == table.created_by_id).first()
+    game = models.Game(
+        game_type=gt,
+        created_by_id=table.created_by_id,
+        status=models.GameStatus.in_progress,
+        external_id=table.code,
+    )
+    db.add(game)
+    db.flush()
+
+    for seat in confirmed:
+        user = db.query(models.User).filter(models.User.id == seat.user_id).first()
+        db.add(models.GamePlayer(
+            game_id=game.id,
+            user_id=seat.user_id,
+            faction=seat.faction,
+            elo_before=getattr(user, elo_attr) if user else None,
+        ))
+
+    now = datetime.now(timezone.utc)
+    table.status     = "started"
+    table.game_id    = game.id
+    table.started_at = now
+
+    # Notify all players
+    for seat in confirmed:
+        db.add(models.Notification(
+            user_id=seat.user_id,
+            type="game_started",
+            entity_type="game",
+            entity_id=game.id,
+            message=f"Your friendly game {table.code} ({gt.upper()}) has started! All players are ready.",
+        ))
+
+    log_action(db, creator, f"Lobby table {table.code} started — game #{game.id} created", "game", game.id)
+
+
+def _notify_invite(table: models.LobbyTable, invited_user: models.User, db: Session) -> None:
+    db.add(models.Notification(
+        user_id=invited_user.id,
+        type="table_invite",
+        entity_type="lobby_table",
+        entity_id=table.id,
+        message=f"You've been invited to join lobby table {table.code} ({table.game_type.upper()}). Accept or decline in Find Game.",
+    ))
+
+
+def _player_meets_criteria(table: models.LobbyTable, user: models.User) -> bool:
+    if table.min_karma is not None:
+        if user.karma_score is None or user.karma_score < table.min_karma:
+            return False
+    if table.min_rating is not None:
+        elo_attr = GAME_ELO_ATTR.get(table.game_type, "elo_rating")
+        if getattr(user, elo_attr, 0) < table.min_rating:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+@router.get("/", response_model=schemas.LobbyListOut)
+def list_lobby(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    all_open = db.query(models.LobbyTable).filter(
+        models.LobbyTable.status == "open"
+    ).order_by(models.LobbyTable.created_at.desc()).all()
+
+    my_seat_table_ids = {
+        s.table_id for s in db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.user_id == current_user.id,
+            models.LobbyTableSeat.status.in_(["confirmed", "invited"]),
+        ).all()
+    }
+
+    my_tables   = [t for t in all_open if t.id in my_seat_table_ids]
+    available   = [
+        t for t in all_open
+        if t.id not in my_seat_table_ids
+        and _active_seat_count(t) < GAME_PLAYER_COUNT.get(t.game_type, 6)
+        and _player_meets_criteria(t, current_user)
+    ]
+
+    return schemas.LobbyListOut(
+        my_seats=[_table_out(t, db) for t in my_tables],
+        available=[_table_out(t, db) for t in available],
+    )
+
+
+@router.post("/", response_model=schemas.LobbyTableOut, status_code=201)
+def create_table(
+    data: schemas.LobbyTableCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    gt = data.game_type.value
+    valid_factions = set(GAME_FACTIONS[gt])
+
+    if data.faction and data.faction not in valid_factions:
+        raise HTTPException(status_code=422, detail=f"Invalid faction for {gt.upper()}")
+
+    if current_user.email.endswith("@no-email.his"):
+        raise HTTPException(status_code=422, detail="Your account has no real email and cannot create lobby tables")
+
+    total_seats = GAME_PLAYER_COUNT[gt]
+    if len(data.invited_user_ids) >= total_seats:
+        raise HTTPException(status_code=422, detail=f"Cannot invite {len(data.invited_user_ids)} players — game only has {total_seats} seats (including you)")
+
+    # Create table; code = F{id:03d} assigned after flush
+    table = models.LobbyTable(
+        code="TMP",
+        game_type=gt,
+        created_by_id=current_user.id,
+        status="open",
+        min_karma=data.min_karma,
+        min_rating=data.min_rating,
+        description=data.description,
+    )
+    db.add(table)
+    db.flush()
+    table.code = f"F{table.id:03d}"
+
+    now = datetime.now(timezone.utc)
+
+    # Creator seat (confirmed)
+    db.add(models.LobbyTableSeat(
+        table_id=table.id,
+        user_id=current_user.id,
+        faction=data.faction,
+        status="confirmed",
+        responded_at=now,
+    ))
+
+    # Invited seats
+    seen_ids = {current_user.id}
+    for uid in data.invited_user_ids:
+        if uid in seen_ids:
+            continue
+        invited = db.query(models.User).filter(models.User.id == uid, models.User.is_active == True).first()
+        if not invited:
+            raise HTTPException(status_code=404, detail=f"User {uid} not found")
+        seen_ids.add(uid)
+        db.add(models.LobbyTableSeat(
+            table_id=table.id,
+            user_id=uid,
+            faction=None,
+            status="invited",
+            invited_at=now,
+        ))
+        _notify_invite(table, invited, db)
+
+    log_action(db, current_user, f"Created lobby table {table.code} ({gt.upper()})", "lobby_table", table.id)
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.post("/{table_id}/join", response_model=schemas.LobbyTableOut)
+def join_table(
+    table_id: int,
+    data: schemas.LobbyJoinIn,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is not open")
+
+    existing = db.query(models.LobbyTableSeat).filter(
+        models.LobbyTableSeat.table_id == table_id,
+        models.LobbyTableSeat.user_id == current_user.id,
+    ).first()
+    if existing and existing.status in ("confirmed", "invited"):
+        raise HTTPException(status_code=400, detail="You already have a seat at this table")
+
+    if not _player_meets_criteria(table, current_user):
+        raise HTTPException(status_code=403, detail="You do not meet this table's requirements")
+
+    if _active_seat_count(table) >= GAME_PLAYER_COUNT[table.game_type]:
+        raise HTTPException(status_code=400, detail="Table is full")
+
+    gt = table.game_type
+    if data.faction:
+        if data.faction not in GAME_FACTIONS[gt]:
+            raise HTTPException(status_code=422, detail=f"Invalid faction for {gt.upper()}")
+        taken = {s.faction for s in table.seats if s.status in ("confirmed", "invited") and s.faction}
+        if data.faction in taken:
+            raise HTTPException(status_code=400, detail=f"Faction '{data.faction}' is already taken")
+
+    if existing:  # previously declined — reuse row
+        existing.faction = data.faction
+        existing.status = "confirmed"
+        existing.responded_at = datetime.now(timezone.utc)
+    else:
+        db.add(models.LobbyTableSeat(
+            table_id=table_id,
+            user_id=current_user.id,
+            faction=data.faction,
+            status="confirmed",
+            responded_at=datetime.now(timezone.utc),
+        ))
+
+    db.flush()
+    db.refresh(table)
+    _try_start_game(table, db)
+    log_action(db, current_user, f"Joined lobby table {table.code}", "lobby_table", table.id)
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.post("/{table_id}/respond", response_model=schemas.LobbyTableOut)
+def respond_to_invite(
+    table_id: int,
+    data: schemas.LobbyRespondIn,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is no longer open")
+
+    seat = db.query(models.LobbyTableSeat).filter(
+        models.LobbyTableSeat.table_id == table_id,
+        models.LobbyTableSeat.user_id == current_user.id,
+        models.LobbyTableSeat.status == "invited",
+    ).first()
+    if not seat:
+        raise HTTPException(status_code=404, detail="No pending invitation for you at this table")
+
+    now = datetime.now(timezone.utc)
+
+    if data.accept:
+        gt = table.game_type
+        if data.faction:
+            if data.faction not in GAME_FACTIONS[gt]:
+                raise HTTPException(status_code=422, detail=f"Invalid faction for {gt.upper()}")
+            taken = {s.faction for s in table.seats if s.status in ("confirmed", "invited") and s.faction and s.user_id != current_user.id}
+            if data.faction in taken:
+                raise HTTPException(status_code=400, detail=f"Faction '{data.faction}' is already taken")
+        seat.faction      = data.faction
+        seat.status       = "confirmed"
+        seat.responded_at = now
+        db.flush()
+        db.refresh(table)
+        _try_start_game(table, db)
+        log_action(db, current_user, f"Accepted invitation to lobby table {table.code}", "lobby_table", table.id)
+    else:
+        seat.status       = "declined"
+        seat.responded_at = now
+        log_action(db, current_user, f"Declined invitation to lobby table {table.code}", "lobby_table", table.id)
+
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.delete("/{table_id}/leave", response_model=schemas.LobbyTableOut)
+def leave_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is no longer open")
+
+    seat = db.query(models.LobbyTableSeat).filter(
+        models.LobbyTableSeat.table_id == table_id,
+        models.LobbyTableSeat.user_id == current_user.id,
+        models.LobbyTableSeat.status == "confirmed",
+    ).first()
+    if not seat:
+        raise HTTPException(status_code=404, detail="You do not have a confirmed seat at this table")
+
+    db.delete(seat)
+    db.flush()
+    db.refresh(table)
+
+    remaining = _active_seat_count(table)
+    if remaining == 0:
+        table.status = "cancelled"
+        log_action(db, current_user, f"Left (and cancelled) lobby table {table.code}", "lobby_table", table.id)
+    else:
+        log_action(db, current_user, f"Left lobby table {table.code}", "lobby_table", table.id)
+
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.get("/{table_id}", response_model=schemas.LobbyTableOut)
+def get_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.get_current_user),
+):
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    return _table_out(table, db)

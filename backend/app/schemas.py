@@ -422,6 +422,80 @@ class AuditLogEntry(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# --- Lobby ---
+
+class LobbyTableCreate(BaseModel):
+    game_type: GameType
+    description: Optional[str] = None
+    min_karma: Optional[float] = None
+    min_rating: Optional[float] = None
+    faction: Optional[str] = None          # creator's own faction; None = open
+    invited_user_ids: List[int] = []
+
+
+class LobbyJoinIn(BaseModel):
+    faction: Optional[str] = None          # None = open
+
+
+class LobbyRespondIn(BaseModel):
+    accept: bool
+    faction: Optional[str] = None          # chosen faction when accepting; None = open
+
+
+class LobbyTableSeatOut(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    faction: Optional[str]
+    status: str                            # invited | confirmed
+
+    model_config = {"from_attributes": True}
+
+
+class LobbyTableOut(BaseModel):
+    id: int
+    code: str
+    game_type: str
+    created_by_id: int
+    created_by_name: str
+    status: str                            # open | started | cancelled
+    min_karma: Optional[float]
+    min_rating: Optional[float]
+    description: Optional[str]
+    created_at: datetime
+    started_at: Optional[datetime]
+    total_seats: int
+    seats: List[LobbyTableSeatOut]
+    game_id: Optional[int] = None
+
+    model_config = {"from_attributes": True}
+
+
+class LobbyListOut(BaseModel):
+    my_seats: List[LobbyTableOut]          # tables where I have a seat
+    available: List[LobbyTableOut]         # open tables I can join
+
+
+# --- Notifications ---
+
+class NotificationOut(BaseModel):
+    id: int
+    type: str
+    entity_type: Optional[str]
+    entity_id: Optional[int]
+    message: str
+    read: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class NotificationCountOut(BaseModel):
+    total: int
+    karma_pending: int
+    unread_notifications: int
+
+
 # --- Self-service password change ---
 
 class ChangePassword(BaseModel):

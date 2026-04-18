@@ -71,6 +71,20 @@ const API = {
     pending: ()         => apiFetch("/api/karma/pending"),
     submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
   },
+  lobby: {
+    list:    ()              => apiFetch("/api/lobby/"),
+    get:     (id)            => apiFetch(`/api/lobby/${id}`),
+    create:  (body)          => apiFetch("/api/lobby/",                 { method: "POST",   body }),
+    join:    (id, body)      => apiFetch(`/api/lobby/${id}/join`,       { method: "POST",   body }),
+    respond: (id, body)      => apiFetch(`/api/lobby/${id}/respond`,    { method: "POST",   body }),
+    leave:   (id)            => apiFetch(`/api/lobby/${id}/leave`,      { method: "DELETE" }),
+  },
+  notifications: {
+    count:   ()   => apiFetch("/api/notifications/count"),
+    list:    ()   => apiFetch("/api/notifications/"),
+    read:    (id) => apiFetch(`/api/notifications/${id}/read`, { method: "PUT" }),
+    readAll: ()   => apiFetch("/api/notifications/read-all",   { method: "PUT" }),
+  },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
   },

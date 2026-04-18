@@ -160,7 +160,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -317,12 +317,15 @@ function countrySelectOptions(selected) {
 function updateNav() {
   const loggedIn = !!currentUser;
   const isAdmin = currentUser?.role === "admin";
+  const isPrivileged = isAdmin || currentUser?.role === "moderator";
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
+  el("nav-notifications").style.display = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
   el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
   if (!loggedIn) el("nav-karma").style.display = "none";
-  if (el("games-new-btn")) el("games-new-btn").style.display = loggedIn ? "" : "none";
+  if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
+  if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
   }
@@ -370,6 +373,7 @@ function navigate(pageId) {
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-admin")       loadAdmin();
   if (pageId === "page-log")         loadLog();
+  if (pageId === "page-lobby")       loadLobby();
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -413,7 +417,7 @@ async function checkAuth() {
   }
 
   updateNav();
-  if (currentUser) checkKarmaPending();
+  if (currentUser) { checkKarmaPending(); refreshNotifBadge(); }
 
   // Navigate to home (landing) by default for guests; dashboard if logged in
   const defaultPage = currentUser ? "page-dashboard" : "page-home";
@@ -487,6 +491,7 @@ function handleLogout() {
   karmaVotes = {};
   currentKarmaGameId = null;
   el("nav-karma").style.display = "none";
+  el("nav-notifications").style.display = "none";
   updateNav();
   navigate("page-ranking");
 }
@@ -2173,6 +2178,307 @@ function closeKarmaModal() {
   el("karma-modal-overlay").style.display = "none";
   karmaVotes = {};
   currentKarmaGameId = null;
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+async function refreshNotifBadge() {
+  try {
+    const data = await API.notifications.count();
+    const badge = el("notif-badge");
+    if (data.total > 0) {
+      badge.textContent = data.total;
+      badge.style.display = "";
+    } else {
+      badge.style.display = "none";
+    }
+  } catch { /* non-critical */ }
+}
+
+function toggleNotifPanel() {
+  const panel = el("notif-panel");
+  if (panel.style.display === "none") {
+    panel.style.display = "";
+    loadNotifPanel();
+  } else {
+    panel.style.display = "none";
+  }
+}
+
+document.addEventListener("click", e => {
+  const wrap = el("nav-notifications");
+  if (wrap && !wrap.contains(e.target)) el("notif-panel").style.display = "none";
+});
+
+async function loadNotifPanel() {
+  const list = el("notif-list");
+  list.innerHTML = `<div style="color:var(--text-muted);font-size:0.85rem;padding:0.5rem">Loading…</div>`;
+  try {
+    const [notifs, karma] = await Promise.all([API.notifications.list(), API.karma.pending()]);
+    let html = "";
+
+    // Karma pending items
+    for (const form of karma) {
+      html += `<div style="padding:0.55rem 0.5rem;border-bottom:1px solid var(--border);font-size:0.85rem;display:flex;justify-content:space-between;align-items:center">
+        <span>🎭 <strong>Karma pending</strong> — Game #${form.game_id}</span>
+        <button class="btn btn-ghost" style="font-size:0.75rem;padding:0.2rem 0.5rem" onclick="toggleNotifPanel();openKarmaModal()">Vote</button>
+      </div>`;
+    }
+
+    // Stored notifications
+    for (const n of notifs) {
+      const readStyle = n.read ? "opacity:0.55" : "font-weight:600";
+      const icon = n.type === "table_invite" ? "📨" : n.type === "game_started" ? "🎮" : "🔔";
+      let actionHtml = "";
+      if (n.type === "table_invite" && n.entity_id) {
+        actionHtml = `<div style="display:flex;gap:0.4rem;margin-top:0.3rem">
+          <button class="btn btn-primary" style="font-size:0.75rem;padding:0.2rem 0.6rem" onclick="notifAcceptInvite(${n.entity_id},${n.id})">Accept</button>
+          <button class="btn btn-ghost"   style="font-size:0.75rem;padding:0.2rem 0.6rem" onclick="notifDeclineInvite(${n.entity_id},${n.id})">Decline</button>
+        </div>`;
+      } else if (n.type === "game_started" && n.entity_id) {
+        actionHtml = `<button class="btn btn-ghost" style="font-size:0.75rem;padding:0.2rem 0.5rem;margin-top:0.3rem" onclick="toggleNotifPanel();showGameDetail(${n.entity_id});API.notifications.read(${n.id}).then(refreshNotifBadge)">View game</button>`;
+      }
+      html += `<div style="padding:0.55rem 0.5rem;border-bottom:1px solid var(--border);font-size:0.85rem;${readStyle}" onclick="API.notifications.read(${n.id}).then(refreshNotifBadge)">
+        <div>${icon} ${escHtml(n.message)}</div>
+        <div style="font-size:0.75rem;color:var(--text-muted)">${formatDate(n.created_at)}</div>
+        ${actionHtml}
+      </div>`;
+    }
+
+    if (!html) html = `<div style="color:var(--text-muted);font-size:0.85rem;padding:0.7rem 0.5rem">No notifications</div>`;
+    list.innerHTML = html;
+  } catch (err) {
+    list.innerHTML = `<div class="alert alert-error" style="margin:0.5rem">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function markAllNotifsRead() {
+  try {
+    await API.notifications.readAll();
+    refreshNotifBadge();
+    loadNotifPanel();
+  } catch { /* ignore */ }
+}
+
+async function notifAcceptInvite(tableId, notifId) {
+  try {
+    await API.lobby.respond(tableId, { accept: true });
+    await API.notifications.read(notifId);
+    refreshNotifBadge();
+    loadNotifPanel();
+  } catch (err) { alert(err.message); }
+}
+
+async function notifDeclineInvite(tableId, notifId) {
+  try {
+    await API.lobby.respond(tableId, { accept: false });
+    await API.notifications.read(notifId);
+    refreshNotifBadge();
+    loadNotifPanel();
+  } catch (err) { alert(err.message); }
+}
+
+// ============================================================
+// LOBBY
+// ============================================================
+
+const LOBBY_FACTION_OPTIONS = (gameType) => {
+  const cfg = GAME_CONFIG[gameType] || GAME_CONFIG["his"];
+  return `<option value="">— Any faction —</option>` +
+    cfg.factions.map(f => `<option value="${f}">${f.charAt(0).toUpperCase()+f.slice(1)}</option>`).join("");
+};
+
+async function loadLobby() {
+  const c = el("lobby-content");
+  c.innerHTML = `<div style="color:var(--text-muted)">Loading…</div>`;
+  try {
+    const [data, users] = await Promise.all([API.lobby.list(), API.users.list()]);
+    const eligibleUsers = (users || []).filter(u => !u.email?.endsWith("@no-email.his"))
+      .sort((a,b) => a.display_name.localeCompare(b.display_name));
+
+    c.innerHTML = `
+      ${renderMyLobbyTables(data.my_seats)}
+      ${renderAvailableTables(data.available)}
+      ${renderCreateTableForm(eligibleUsers)}
+    `;
+  } catch (err) {
+    c.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function renderLobbyTable(t, showActions) {
+  const cfg = GAME_CONFIG[t.game_type] || GAME_CONFIG["his"];
+  const confirmedSeats = t.seats.filter(s => s.status === "confirmed");
+  const invitedSeats   = t.seats.filter(s => s.status === "invited");
+  const filled = confirmedSeats.length + invitedSeats.length;
+  const myConfirmed = t.seats.find(s => s.user_id === currentUser?.id && s.status === "confirmed");
+  const myInvited   = t.seats.find(s => s.user_id === currentUser?.id && s.status === "invited");
+
+  const seatRows = t.seats.map(s => `
+    <div style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0">
+      ${s.faction ? factionBadge(s.faction, t.game_type) : `<span style="color:var(--text-muted);font-size:0.8rem">Any faction</span>`}
+      <span>${escHtml(s.user_name)}</span>
+      <span class="badge" style="font-size:0.7rem;background:${s.status==='confirmed'?'#27ae60':'#e67e22'};color:#fff;padding:0.1rem 0.4rem;border-radius:4px">${s.status}</span>
+    </div>`).join("");
+
+  const emptySlots = t.total_seats - filled;
+  const emptyHtml  = emptySlots > 0
+    ? `<div style="color:var(--text-muted);font-size:0.85rem;padding:0.2rem 0">${emptySlots} open slot${emptySlots!==1?'s':''}</div>`
+    : "";
+
+  const reqs = [];
+  if (t.min_karma  != null) reqs.push(`Karma ≥ ${t.min_karma}%`);
+  if (t.min_rating != null) reqs.push(`Rating ≥ ${t.min_rating}`);
+
+  let actionsHtml = "";
+  if (showActions) {
+    if (myInvited) {
+      actionsHtml = `
+        <div id="lobby-respond-alert-${t.id}"></div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem">
+          <select id="lobby-respond-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type)}</select>
+          <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyRespond(${t.id},true)">✓ Accept</button>
+          <button class="btn btn-ghost"   style="font-size:0.85rem;color:#e74c3c" onclick="lobbyRespond(${t.id},false)">✗ Decline</button>
+        </div>`;
+    } else if (myConfirmed) {
+      actionsHtml = `<button class="btn btn-ghost" style="margin-top:0.5rem;font-size:0.85rem;color:#e74c3c" onclick="lobbyLeave(${t.id})">↩ Leave table</button>`;
+    } else if (t.status === "open" && filled < t.total_seats) {
+      actionsHtml = `
+        <div id="lobby-join-alert-${t.id}"></div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;align-items:center">
+          <select id="lobby-join-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type)}</select>
+          <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyJoin(${t.id})">Join</button>
+        </div>`;
+    }
+  }
+
+  return `<div class="card" style="margin-bottom:1rem;padding:1rem">
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:0.5rem">
+      <span class="game-type-badge">${(cfg.shortName||t.game_type).toUpperCase()}</span>
+      <strong>${escHtml(t.code)}</strong>
+      <span style="color:var(--text-muted);font-size:0.85rem">by ${escHtml(t.created_by_name)}</span>
+      <span style="color:var(--text-muted);font-size:0.82rem">${formatDate(t.created_at)}</span>
+      ${t.status !== "open" ? `<span class="badge" style="background:#555;color:#fff;font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px">${t.status}</span>` : ""}
+    </div>
+    ${t.description ? `<p style="font-style:italic;margin:0.3rem 0;font-size:0.88rem">${escHtml(t.description)}</p>` : ""}
+    ${reqs.length ? `<p style="font-size:0.82rem;color:var(--text-muted);margin:0.2rem 0">Requirements: ${reqs.join(" · ")}</p>` : ""}
+    <div style="margin:0.5rem 0">${seatRows}${emptyHtml}</div>
+    ${t.game_id ? `<a href="#" onclick="closeNotifPanel();showGameDetail(${t.game_id})" style="font-size:0.85rem">▶ View started game</a>` : ""}
+    ${actionsHtml}
+  </div>`;
+}
+
+function renderMyLobbyTables(tables) {
+  if (!tables.length) return "";
+  return `<h3 style="margin-bottom:0.5rem">Your tables</h3>
+    ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
+}
+
+function renderAvailableTables(tables) {
+  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No open tables available right now. Create one below!</div>`;
+  return `<h3 style="margin-bottom:0.5rem">Open tables</h3>
+    ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
+}
+
+function renderCreateTableForm(eligibleUsers) {
+  const gameTypeOpts = ["his","vq","tm"].map(g =>
+    `<option value="${g}">${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
+  ).join("");
+  const userOpts = eligibleUsers.map(u =>
+    `<option value="${u.id}">${escHtml(u.display_name)}</option>`
+  ).join("");
+
+  return `<h3 style="margin-bottom:0.5rem">Create a new table</h3>
+  <div class="card" style="padding:1rem">
+    <div id="lobby-create-alert"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.8rem">
+      <div class="form-group" style="margin:0">
+        <label>Game type</label>
+        <select id="lobby-create-game-type" onchange="updateLobbyFactionOpts()">${gameTypeOpts}</select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Your faction (optional)</label>
+        <select id="lobby-create-faction">${LOBBY_FACTION_OPTIONS("his")}</select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Min karma score (%)</label>
+        <input id="lobby-create-min-karma" type="number" min="0" max="100" placeholder="e.g. 70" style="width:100%">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Min rating</label>
+        <input id="lobby-create-min-rating" type="number" min="0" placeholder="e.g. 4800" style="width:100%">
+      </div>
+    </div>
+    <div class="form-group" style="margin-top:0.8rem">
+      <label>Description / comments</label>
+      <input id="lobby-create-desc" type="text" placeholder="e.g. Async game, live session on June 19 at 15:00 London time…" style="width:100%">
+    </div>
+    <div class="form-group" style="margin-top:0.8rem">
+      <label>Invite players (optional, hold Ctrl/Cmd to select multiple)</label>
+      <select id="lobby-create-invites" multiple style="height:100px">${userOpts}</select>
+    </div>
+    <button class="btn btn-primary" style="margin-top:0.8rem" onclick="lobbyCreate()">🎯 Create table</button>
+  </div>`;
+}
+
+function updateLobbyFactionOpts() {
+  const gt = el("lobby-create-game-type")?.value || "his";
+  const sel = el("lobby-create-faction");
+  if (sel) sel.innerHTML = LOBBY_FACTION_OPTIONS(gt);
+}
+
+async function lobbyCreate() {
+  const gt       = el("lobby-create-game-type")?.value;
+  const faction  = el("lobby-create-faction")?.value || null;
+  const minKarma = el("lobby-create-min-karma")?.value ? parseFloat(el("lobby-create-min-karma").value) : null;
+  const minRating= el("lobby-create-min-rating")?.value ? parseFloat(el("lobby-create-min-rating").value) : null;
+  const desc     = el("lobby-create-desc")?.value?.trim() || null;
+  const inviteSel= el("lobby-create-invites");
+  const invites  = inviteSel ? [...inviteSel.selectedOptions].map(o => parseInt(o.value)) : [];
+
+  try {
+    await API.lobby.create({ game_type: gt, faction, min_karma: minKarma, min_rating: minRating, description: desc, invited_user_ids: invites });
+    loadLobby();
+    refreshNotifBadge();
+  } catch (err) {
+    const alertEl = el("lobby-create-alert");
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function lobbyJoin(tableId) {
+  const faction  = el(`lobby-join-faction-${tableId}`)?.value || null;
+  const alertEl  = el(`lobby-join-alert-${tableId}`);
+  try {
+    await API.lobby.join(tableId, { faction });
+    loadLobby();
+    refreshNotifBadge();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function lobbyRespond(tableId, accept) {
+  const faction  = el(`lobby-respond-faction-${tableId}`)?.value || null;
+  const alertEl  = el(`lobby-respond-alert-${tableId}`);
+  try {
+    await API.lobby.respond(tableId, { accept, faction: accept ? faction : null });
+    loadLobby();
+    refreshNotifBadge();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function lobbyLeave(tableId) {
+  if (!confirm("Leave this table? If you're the last player, the table will be cancelled.")) return;
+  try {
+    await API.lobby.leave(tableId);
+    loadLobby();
+    refreshNotifBadge();
+  } catch (err) { alert(err.message); }
 }
 
 // ---- Bootstrap ----

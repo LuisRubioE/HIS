@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +230,51 @@ def _migrate_schema():
             conn.commit()
             logger.info("Created game_substitutions table.")
 
+    # v7: lobby and notification tables
+    for tbl_name, ddl in [
+        ("lobby_tables", """
+            CREATE TABLE lobby_tables (
+                id SERIAL PRIMARY KEY,
+                code VARCHAR(10) UNIQUE NOT NULL,
+                game_type VARCHAR(10) NOT NULL,
+                created_by_id INTEGER NOT NULL REFERENCES users(id),
+                status VARCHAR(20) NOT NULL DEFAULT 'open',
+                min_karma FLOAT,
+                min_rating FLOAT,
+                description TEXT,
+                game_id INTEGER REFERENCES games(id),
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                started_at TIMESTAMPTZ
+            )"""),
+        ("lobby_table_seats", """
+            CREATE TABLE lobby_table_seats (
+                id SERIAL PRIMARY KEY,
+                table_id INTEGER NOT NULL REFERENCES lobby_tables(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                faction VARCHAR(20),
+                status VARCHAR(20) NOT NULL,
+                invited_at TIMESTAMPTZ,
+                responded_at TIMESTAMPTZ,
+                UNIQUE(table_id, user_id)
+            )"""),
+        ("notifications", """
+            CREATE TABLE notifications (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                type VARCHAR(30) NOT NULL,
+                entity_type VARCHAR(20),
+                entity_id INTEGER,
+                message VARCHAR(300) NOT NULL,
+                read BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )"""),
+    ]:
+        if not inspector.has_table(tbl_name):
+            with engine.connect() as conn:
+                conn.execute(text(ddl))
+                conn.commit()
+                logger.info(f"Created {tbl_name} table.")
+
     Base.metadata.create_all(bind=engine)
 
 
@@ -376,6 +421,8 @@ app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
 app.include_router(admin_log.router)
+app.include_router(lobby.router)
+app.include_router(notifications.router)
 
 
 @app.get("/health", include_in_schema=False)

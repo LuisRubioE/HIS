@@ -93,7 +93,18 @@
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
-      <a href="#" id="nav-karma" onclick="openKarmaModal()" style="display:none;color:#f39c12;font-weight:600">🎭 Karma (<span id="karma-count">0</span>)</a>
+      <div id="nav-notifications" style="display:none;position:relative">
+        <button class="btn btn-ghost" style="position:relative;padding:0.35rem 0.7rem" onclick="toggleNotifPanel()" id="nav-notif-btn">
+          🔔 <span id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:#e74c3c;color:#fff;border-radius:50%;font-size:0.65rem;min-width:1.1rem;height:1.1rem;line-height:1.1rem;text-align:center;padding:0 2px"></span>
+        </button>
+        <div id="notif-panel" style="display:none;position:absolute;right:0;top:calc(100% + 6px);width:340px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,0.4);z-index:1000;max-height:480px;overflow-y:auto">
+          <div style="padding:0.7rem 1rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:0.9rem">Notifications</strong>
+            <button class="btn btn-ghost" style="font-size:0.75rem;padding:0.2rem 0.5rem" onclick="markAllNotifsRead()">Mark all read</button>
+          </div>
+          <div id="notif-list" style="padding:0.5rem"></div>
+        </div>
+      </div>
       <div id="nav-user-menu" class="nav-user-menu" style="display:none">
         <button class="nav-user-btn" onclick="toggleUserMenu()" id="nav-user-btn">
           <span id="nav-username"></span> <span class="nav-user-caret">▾</span>
@@ -382,9 +393,21 @@
     <div id="page-games" class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <h2 style="margin-bottom:0;border:none;padding:0">Games</h2>
-        <button id="games-new-btn" class="btn btn-primary" onclick="navigate('page-new-game')" style="display:none">+ New game</button>
+        <div style="display:flex;gap:0.5rem;align-items:center">
+          <button id="games-lobby-btn" class="btn btn-ghost" onclick="navigate('page-lobby')" style="display:none">🎯 Find Game</button>
+          <button id="games-new-btn" class="btn btn-primary" onclick="navigate('page-new-game')" style="display:none">+ New game</button>
+        </div>
       </div>
       <div class="card" id="games-content"></div>
+    </div>
+
+    <!-- Lobby / Find Game (requires login) -->
+    <div id="page-lobby" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <h2 style="margin-bottom:0;border:none;padding:0">🎯 Find Game</h2>
+        <button class="btn btn-ghost" onclick="navigate('page-games')">← Back to Games</button>
+      </div>
+      <div id="lobby-content"></div>
     </div>
 
     <!-- Tournaments (public, admin actions require login) -->

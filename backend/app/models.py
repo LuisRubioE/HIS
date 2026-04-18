@@ -275,3 +275,55 @@ class GameSubstitution(Base):
     out_user       = relationship("User", foreign_keys=[out_user_id])
     in_user        = relationship("User", foreign_keys=[in_user_id])
     substituted_by = relationship("User", foreign_keys=[substituted_by_id])
+
+
+class LobbyTable(Base):
+    __tablename__ = "lobby_tables"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    code          = Column(String(10), unique=True, nullable=False)   # F001, F002…
+    game_type     = Column(String(10), nullable=False)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    status        = Column(String(20), default="open", nullable=False)  # open | started | cancelled
+    min_karma     = Column(Float, nullable=True)
+    min_rating    = Column(Float, nullable=True)
+    description   = Column(Text, nullable=True)
+    game_id       = Column(Integer, ForeignKey("games.id"), nullable=True)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    started_at    = Column(DateTime(timezone=True), nullable=True)
+
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    seats      = relationship("LobbyTableSeat", back_populates="table", cascade="all, delete-orphan")
+    game       = relationship("Game", foreign_keys=[game_id])
+
+
+class LobbyTableSeat(Base):
+    __tablename__ = "lobby_table_seats"
+
+    id           = Column(Integer, primary_key=True, index=True)
+    table_id     = Column(Integer, ForeignKey("lobby_tables.id"), nullable=False)
+    user_id      = Column(Integer, ForeignKey("users.id"), nullable=False)
+    faction      = Column(String(20), nullable=True)   # None = player left it open
+    status       = Column(String(20), nullable=False)  # invited | confirmed | declined
+    invited_at   = Column(DateTime(timezone=True), nullable=True)
+    responded_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("table_id", "user_id", name="uq_lobby_seat"),)
+
+    table = relationship("LobbyTable", back_populates="seats")
+    user  = relationship("User", foreign_keys=[user_id])
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    user_id     = Column(Integer, ForeignKey("users.id"), nullable=False)
+    type        = Column(String(30), nullable=False)   # table_invite | game_started
+    entity_type = Column(String(20), nullable=True)
+    entity_id   = Column(Integer, nullable=True)
+    message     = Column(String(300), nullable=False)
+    read        = Column(Boolean, default=False, nullable=False)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    user = relationship("User", foreign_keys=[user_id])
