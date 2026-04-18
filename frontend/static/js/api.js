@@ -64,8 +64,16 @@ const API = {
     list:   ()     => apiFetch("/api/tournaments/"),
     get:    (id)   => apiFetch(`/api/tournaments/${id}`),
     create: (body) => apiFetch("/api/tournaments/",       { method: "POST",  body }),
-    start:  (id)   => apiFetch(`/api/tournaments/${id}/start`, { method: "PATCH" }),
-    end:    (id)   => apiFetch(`/api/tournaments/${id}/end`,   { method: "PATCH" }),
+    delete: (id)   => apiFetch(`/api/tournaments/${id}`,  { method: "DELETE" }),
+    start:  (id)   => apiFetch(`/api/tournaments/${id}/start`,  { method: "PATCH" }),
+    close:  (id, body) => apiFetch(`/api/tournaments/${id}/close`,  { method: "POST", body }),
+    reopen: (id)   => apiFetch(`/api/tournaments/${id}/reopen`, { method: "POST" }),
+    addPlayer:    (id, userId) => apiFetch(`/api/tournaments/${id}/players${userId ? "?user_id="+userId : ""}`, { method: "POST" }),
+    removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
+  },
+  series: {
+    list: () => apiFetch("/api/tournament-series/"),
+    create: (body) => apiFetch("/api/tournament-series/", { method: "POST", body }),
   },
   karma: {
     pending: ()         => apiFetch("/api/karma/pending"),

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
@@ -11,7 +11,10 @@ router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
 series_router = APIRouter(prefix="/api/tournament-series", tags=["tournament-series"])
 
 
-def _tournament_out(t: models.Tournament) -> schemas.TournamentOut:
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.TournamentOut:
+    cnt = player_count if player_count is not None else len(t.players)
     return schemas.TournamentOut(
         id=t.id,
         name=t.name,
@@ -19,6 +22,7 @@ def _tournament_out(t: models.Tournament) -> schemas.TournamentOut:
         season=t.season,
         series_id=t.series_id,
         series_code=t.series.code if t.series else None,
+        series_name=t.series.name if t.series else None,
         description=t.description,
         game_type=t.game_type or "his",
         created_by_id=t.created_by_id,
@@ -26,10 +30,46 @@ def _tournament_out(t: models.Tournament) -> schemas.TournamentOut:
         created_at=t.created_at,
         started_at=t.started_at,
         ended_at=t.ended_at,
+        player_count=cnt,
     )
 
 
-# ---- Tournament Series ----
+def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
+    return schemas.TournamentPlayerOut(
+        user_id=tp.user_id,
+        user_name=tp.user.display_name if tp.user else str(tp.user_id),
+        country=tp.user.country if tp.user else None,
+        final_position=tp.final_position,
+        disqualified=tp.disqualified,
+        joined_at=tp.joined_at,
+    )
+
+
+def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
+    game_count = len(t.games)
+    completed = sum(1 for g in t.games if g.status == models.GameStatus.completed)
+    return schemas.TournamentDetailOut(
+        id=t.id,
+        name=t.name,
+        code=t.code,
+        season=t.season,
+        series_id=t.series_id,
+        series_code=t.series.code if t.series else None,
+        series_name=t.series.name if t.series else None,
+        description=t.description,
+        game_type=t.game_type or "his",
+        created_by_id=t.created_by_id,
+        status=t.status,
+        created_at=t.created_at,
+        started_at=t.started_at,
+        ended_at=t.ended_at,
+        players=[_tp_out(p) for p in sorted(t.players, key=lambda p: (p.final_position or 9999, p.joined_at))],
+        game_count=game_count,
+        completed_game_count=completed,
+    )
+
+
+# ── Tournament Series ─────────────────────────────────────────────────────────
 
 @series_router.post("/", response_model=schemas.TournamentSeriesOut, status_code=201)
 def create_series(
@@ -57,45 +97,150 @@ def list_series(db: Session = Depends(get_db)):
     return db.query(models.TournamentSeries).order_by(models.TournamentSeries.code).all()
 
 
-# ---- Seasons (Tournament) ----
+# ── Seasons (Tournament editions) ─────────────────────────────────────────────
 
 @router.post("/", response_model=schemas.TournamentOut, status_code=201)
 def create_tournament(
     data: schemas.TournamentCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(auth_utils.require_admin),
+    admin: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
+    series = db.query(models.TournamentSeries).filter(models.TournamentSeries.id == data.series_id).first()
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+
     t = models.Tournament(
-        name=data.name,
+        series_id=series.id,
+        name=data.name.strip(),
+        season=data.season,
         description=data.description,
-        game_type=data.game_type.value,
+        game_type=series.game_type,
         created_by_id=admin.id,
     )
     db.add(t)
     db.commit()
     db.refresh(t)
-    return _tournament_out(t)
+    return _t_out(t, player_count=0)
 
 
 @router.get("/", response_model=List[schemas.TournamentOut])
 def list_tournaments(db: Session = Depends(get_db)):
     ts = db.query(models.Tournament).order_by(models.Tournament.created_at.desc()).all()
-    return [_tournament_out(t) for t in ts]
+    return [_t_out(t) for t in ts]
 
 
-@router.get("/{tournament_id}", response_model=schemas.TournamentOut)
+@router.get("/{tournament_id}", response_model=schemas.TournamentDetailOut)
 def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
-    return _tournament_out(t)
+    return _t_detail(t)
 
+
+@router.delete("/{tournament_id}", status_code=204)
+def delete_tournament(
+    tournament_id: int,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    if t.games:
+        raise HTTPException(status_code=400, detail="Cannot delete a tournament that has games")
+    db.query(models.TournamentPlayer).filter(models.TournamentPlayer.tournament_id == tournament_id).delete()
+    db.delete(t)
+    db.commit()
+
+
+# ── Players ───────────────────────────────────────────────────────────────────
+
+@router.post("/{tournament_id}/players", response_model=schemas.TournamentPlayerOut, status_code=201)
+def add_player(
+    tournament_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    user_id: Optional[int] = None,
+):
+    """Admin/mod can add any player. A regular player can self-register (user_id omitted)."""
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+
+    is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+
+    if user_id is None:
+        # Self-registration
+        if t.status != models.TournamentStatus.upcoming:
+            raise HTTPException(status_code=400, detail="Self-registration only available for upcoming tournaments")
+        target_id = current_user.id
+    else:
+        if not is_staff:
+            raise HTTPException(status_code=403, detail="Only admin/moderator can add other players")
+        if t.status == models.TournamentStatus.completed:
+            raise HTTPException(status_code=400, detail="Tournament is already completed")
+        target_id = user_id
+
+    user = db.query(models.User).filter(models.User.id == target_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    existing = db.query(models.TournamentPlayer).filter(
+        models.TournamentPlayer.tournament_id == tournament_id,
+        models.TournamentPlayer.user_id == target_id,
+    ).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="Player already registered in this tournament")
+
+    tp = models.TournamentPlayer(tournament_id=tournament_id, user_id=target_id)
+    db.add(tp)
+    db.commit()
+    db.refresh(tp)
+    return _tp_out(tp)
+
+
+@router.delete("/{tournament_id}/players/{user_id}", status_code=204)
+def remove_or_disqualify_player(
+    tournament_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+
+    tp = db.query(models.TournamentPlayer).filter(
+        models.TournamentPlayer.tournament_id == tournament_id,
+        models.TournamentPlayer.user_id == user_id,
+    ).first()
+    if not tp:
+        raise HTTPException(status_code=404, detail="Player not registered in this tournament")
+
+    is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+    is_self = current_user.id == user_id
+
+    if t.status == models.TournamentStatus.upcoming:
+        if not is_staff and not is_self:
+            raise HTTPException(status_code=403, detail="Not authorized")
+        db.delete(tp)
+    elif t.status == models.TournamentStatus.in_progress:
+        if not is_staff:
+            raise HTTPException(status_code=403, detail="Only admin/moderator can disqualify players")
+        tp.disqualified = True
+    else:
+        raise HTTPException(status_code=400, detail="Cannot modify players of a completed tournament")
+
+    db.commit()
+
+
+# ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 @router.patch("/{tournament_id}/start", response_model=schemas.TournamentOut)
 def start_tournament(
     tournament_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
@@ -106,11 +251,46 @@ def start_tournament(
     t.started_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(t)
-    return _tournament_out(t)
+    return _t_out(t)
 
 
-@router.patch("/{tournament_id}/end", response_model=schemas.TournamentOut)
-def end_tournament(
+@router.post("/{tournament_id}/close", response_model=schemas.TournamentDetailOut)
+def close_tournament(
+    tournament_id: int,
+    data: schemas.TournamentClose,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    if t.status != models.TournamentStatus.in_progress:
+        raise HTTPException(status_code=400, detail="Tournament is not in progress")
+
+    # All tournament games must be completed
+    incomplete = [g for g in t.games if g.status != models.GameStatus.completed]
+    if incomplete:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{len(incomplete)} game(s) are not yet completed",
+        )
+
+    # Apply rankings
+    player_map = {tp.user_id: tp for tp in t.players if not tp.disqualified}
+    for r in data.rankings:
+        tp = player_map.get(r.user_id)
+        if tp:
+            tp.final_position = r.final_position
+
+    t.status = models.TournamentStatus.completed
+    t.ended_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(t)
+    return _t_detail(t)
+
+
+@router.post("/{tournament_id}/reopen", response_model=schemas.TournamentDetailOut)
+def reopen_tournament(
     tournament_id: int,
     db: Session = Depends(get_db),
     _: models.User = Depends(auth_utils.require_admin),
@@ -118,10 +298,14 @@ def end_tournament(
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
-    if t.status != models.TournamentStatus.in_progress:
-        raise HTTPException(status_code=400, detail="Tournament is not in progress")
-    t.status = models.TournamentStatus.completed
-    t.ended_at = datetime.now(timezone.utc)
+    if t.status != models.TournamentStatus.completed:
+        raise HTTPException(status_code=400, detail="Tournament is not completed")
+
+    # Clear rankings
+    for tp in t.players:
+        tp.final_position = None
+    t.status = models.TournamentStatus.in_progress
+    t.ended_at = None
     db.commit()
     db.refresh(t)
-    return _tournament_out(t)
+    return _t_detail(t)

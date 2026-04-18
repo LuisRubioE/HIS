@@ -795,7 +795,26 @@ async function showPlayerProfile(userId) {
       <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
       <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
-      ${gamesHtml}`;
+      ${gamesHtml}
+      ${p.tournaments && p.tournaments.length > 0 ? `
+        <h3 style="margin:1.2rem 0 0.6rem">Tournament history</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Tournament</th><th>Game</th><th>Season</th><th>Status</th><th>Position</th></tr></thead>
+          <tbody>
+            ${p.tournaments.map(t => {
+              const medal = POSITION_MEDAL[t.final_position] || "";
+              const pos = t.disqualified ? `<span style="color:var(--error)">DQ</span>`
+                : (t.final_position ? `<strong style="color:var(--gold-light)">${medal} ${t.final_position}</strong>` : "—");
+              return `<tr>
+                <td><strong>${escHtml(t.tournament_name)}</strong>${t.series_code ? ` <span style="color:var(--text-muted);font-size:0.8rem">(${escHtml(t.series_code)})</span>` : ""}</td>
+                <td><span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span></td>
+                <td>${t.season ? "S"+t.season : "—"}</td>
+                <td>${statusBadge(t.status)}</td>
+                <td>${pos}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>` : ""}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -1524,52 +1543,94 @@ async function submitPatchGame() {
 }
 
 // ---- Tournaments ----
+const POSITION_MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" };
+
 async function loadTournaments() {
   const cont = el("tournaments-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const list = await API.tournaments.list();
-    const isAdmin = currentUser && currentUser.role === "admin";
-    const adminSection = isAdmin ? `
-      <div class="card" style="margin-bottom:1.5rem">
-        <h3>Create tournament</h3>
-        <div id="tournament-create-alert"></div>
-        <div class="form-group"><label>Name</label><input id="t-name" placeholder="Tournament name"></div>
-        <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
-        <div class="form-group">
-          <label>Game type</label>
-          <select id="t-game-type">
-            <option value="his">Here I Stand (HIS)</option>
-            <option value="vq">Virgin Queen (VQ)</option>
-            <option value="tm">Tanto Monta (TM)</option>
-            <option value="multigame">Multi-game</option>
-          </select>
-        </div>
-        <button class="btn btn-primary" onclick="createTournament()">Create</button>
-      </div>` : "";
-    if (list.length === 0) {
-      cont.innerHTML = adminSection + `<div class="loader">No tournaments yet.</div>`; return;
+    const isStaff = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
+
+    const completed  = list.filter(t => t.status === "completed");
+    const active     = list.filter(t => t.status === "in_progress");
+    const upcoming   = list.filter(t => t.status === "upcoming");
+
+    // Palmarés
+    let palmaresHtml = "";
+    if (completed.length > 0) {
+      palmaresHtml = `<h3 style="margin-bottom:0.8rem">Palmarés</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:2rem">
+          ${completed.map(t => `
+            <div class="card clickable" style="min-width:200px;flex:1;cursor:pointer" onclick="viewTournamentDetail(${t.id})">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.25rem">
+                ${t.series_code ? escHtml(t.series_code) : ""} ${t.season ? "S" + t.season : ""} &nbsp;
+                <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
+              </div>
+              <div style="font-weight:600;margin-bottom:0.5rem">${escHtml(t.name)}</div>
+              <div style="font-size:0.85rem;color:var(--text-muted)">${t.player_count} player${t.player_count!==1?"s":""} &nbsp;·&nbsp; ${formatDate(t.ended_at||t.created_at)}</div>
+            </div>`).join("")}
+        </div>`;
     }
-    cont.innerHTML = adminSection + `
-      <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Game</th><th>Status</th><th>Description</th><th>Created</th><th></th></tr></thead>
-        <tbody>
-          ${list.map(t => `
-            <tr>
-              <td><strong>${escHtml(t.name)}</strong></td>
-              <td><span class="game-type-badge">${(t.game_type || "his").toUpperCase()}</span></td>
-              <td>${statusBadge(t.status)}</td>
-              <td>${t.description ? escHtml(t.description) : "—"}</td>
-              <td>${formatDate(t.created_at)}</td>
-              <td>
-                ${isAdmin && t.status === "upcoming"
-                  ? `<button class="btn btn-primary" onclick="startTournament(${t.id})">Start</button>` : ""}
-                ${isAdmin && t.status === "in_progress"
-                  ? `<button class="btn btn-danger" onclick="endTournament(${t.id})">End</button>` : ""}
-              </td>
-            </tr>`).join("")}
-        </tbody>
-      </table></div></div>`;
+
+    // Active + Upcoming combined
+    const liveList = [...active, ...upcoming];
+    let liveHtml = "";
+    if (liveList.length > 0) {
+      liveHtml = `<h3 style="margin-bottom:0.8rem">Active &amp; Upcoming</h3>
+        <div class="card" style="margin-bottom:2rem"><div class="table-wrap"><table>
+          <thead><tr><th>Name</th><th>Series</th><th>Game</th><th>Status</th><th>Players</th><th></th></tr></thead>
+          <tbody>
+            ${liveList.map(t => {
+              const canSelfReg = currentUser && t.status === "upcoming";
+              return `<tr class="clickable" onclick="viewTournamentDetail(${t.id})">
+                <td><strong>${escHtml(t.name)}</strong></td>
+                <td style="color:var(--text-muted);font-size:0.85rem">${t.series_code ? escHtml(t.series_code) : "—"}</td>
+                <td><span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span></td>
+                <td>${statusBadge(t.status)}</td>
+                <td>${t.player_count}</td>
+                <td onclick="event.stopPropagation()">
+                  ${isStaff && t.status === "upcoming"
+                    ? `<button class="btn btn-primary btn-sm" onclick="startTournament(${t.id})">Start</button>` : ""}
+                  ${isStaff && t.status === "in_progress"
+                    ? `<button class="btn btn-warning btn-sm" onclick="viewTournamentDetail(${t.id})">Manage</button>` : ""}
+                  ${canSelfReg && t.status === "upcoming"
+                    ? `<button class="btn btn-sm" onclick="selfRegisterTournament(${t.id},this)">Register</button>` : ""}
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div></div>`;
+    }
+
+    // Create form (admin/mod)
+    let createHtml = "";
+    if (isStaff) {
+      let seriesList = [];
+      try { seriesList = await API.series.list(); } catch {}
+      const seriesOpts = seriesList.length === 0
+        ? `<option value="">— no series yet —</option>`
+        : seriesList.map(s => `<option value="${s.id}">[${escHtml(s.code)}] ${escHtml(s.name)}</option>`).join("");
+      createHtml = `
+        <h3 style="margin-bottom:0.8rem">New tournament edition</h3>
+        <div class="card" style="margin-bottom:2rem">
+          <div id="tournament-create-alert"></div>
+          <div class="form-group">
+            <label>Series</label>
+            <select id="t-series">${seriesOpts}</select>
+          </div>
+          <div class="form-group"><label>Name</label><input id="t-name" placeholder="e.g. IHISL Season 3"></div>
+          <div class="form-group"><label>Season #</label><input id="t-season" type="number" min="1" placeholder="optional"></div>
+          <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
+          <button class="btn btn-primary" onclick="createTournament()">Create</button>
+        </div>`;
+    }
+
+    if (list.length === 0 && !isStaff) {
+      cont.innerHTML = `<div class="loader">No tournaments yet.</div>`;
+      return;
+    }
+    cont.innerHTML = palmaresHtml + liveHtml + createHtml;
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -1577,24 +1638,217 @@ async function loadTournaments() {
 
 async function createTournament() {
   clearAlert("tournament-create-alert");
+  const seriesId = parseInt(el("t-series")?.value);
   const name = el("t-name").value.trim();
+  if (!seriesId) { showAlert("tournament-create-alert", "Select a series."); return; }
   if (!name) { showAlert("tournament-create-alert", "Name is required."); return; }
   try {
     await API.tournaments.create({
+      series_id: seriesId,
       name,
-      description: el("t-desc").value || null,
-      game_type: el("t-game-type")?.value || "his",
+      season: el("t-season")?.value ? parseInt(el("t-season").value) : null,
+      description: el("t-desc")?.value || null,
     });
     showAlert("tournament-create-alert", "Tournament created.", "success");
-    setTimeout(() => loadTournaments(), 1000);
+    setTimeout(() => loadTournaments(), 800);
   } catch (err) { showAlert("tournament-create-alert", err.message); }
 }
+
 async function startTournament(id) {
   try { await API.tournaments.start(id); loadTournaments(); } catch (err) { alert(err.message); }
 }
-async function endTournament(id) {
-  if (!confirm("End this tournament?")) return;
-  try { await API.tournaments.end(id); loadTournaments(); } catch (err) { alert(err.message); }
+
+async function selfRegisterTournament(id, btn) {
+  btn.disabled = true;
+  try {
+    await API.tournaments.addPlayer(id, null);
+    loadTournaments();
+  } catch (err) { alert(err.message); btn.disabled = false; }
+}
+
+// ---- Tournament Detail Modal ----
+let _tournDetailId = null;
+
+async function viewTournamentDetail(id) {
+  _tournDetailId = id;
+  el("tourn-detail-overlay").style.display = "flex";
+  el("tourn-detail-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  await _renderTournamentDetail(id);
+}
+
+async function _renderTournamentDetail(id) {
+  try {
+    const [t, allUsers] = await Promise.all([
+      API.tournaments.get(id),
+      currentUser ? API.users.list().catch(()=>[]) : Promise.resolve([]),
+    ]);
+    const isStaff = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
+    const isAdmin = currentUser && currentUser.role === "admin";
+    const myId = currentUser?.id;
+
+    el("tourn-detail-title").textContent = t.name;
+
+    // Players table
+    const registeredIds = new Set(t.players.map(p => p.user_id));
+    const playersHtml = t.players.length === 0
+      ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
+      : `<div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>Player</th><th>Country</th><th>Status</th>${isStaff ? "<th></th>" : ""}</tr></thead>
+          <tbody>
+            ${t.players.map(p => {
+              const medal = POSITION_MEDAL[p.final_position] || "";
+              const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
+              const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
+              return `<tr>
+                <td style="${statusStyle}">${pos}</td>
+                <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">${escHtml(p.user_name)}</td>
+                <td>${p.country ? flagImg(p.country) : "—"}</td>
+                <td style="${statusStyle}">${p.disqualified ? "Disqualified" : (p.final_position ? "Ranked" : "Registered")}</td>
+                ${isStaff ? `<td>
+                  ${(t.status === "upcoming" || t.status === "in_progress")
+                    ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">
+                        ${t.status === "upcoming" ? "Remove" : "DQ"}
+                       </button>` : ""}
+                </td>` : ""}
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`;
+
+    // Add player form (staff only, in_progress or upcoming)
+    let addPlayerHtml = "";
+    if (isStaff && t.status !== "completed") {
+      const eligibleUsers = allUsers.filter(u => !registeredIds.has(u.id));
+      const opts = eligibleUsers.map(u => `<option value="${u.id}">${escHtml(u.display_name || (u.first_name+" "+u.last_name))}</option>`).join("");
+      addPlayerHtml = `
+        <div style="margin-top:0.8rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap">
+          <select id="tourn-add-user" style="flex:1;min-width:160px">
+            <option value="">— select player —</option>${opts}
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="_addPlayerToTournament(${t.id})">Add player</button>
+        </div>`;
+    }
+
+    // Self-registration (upcoming)
+    let selfRegHtml = "";
+    if (currentUser && t.status === "upcoming" && !registeredIds.has(myId)) {
+      selfRegHtml = `<button class="btn btn-sm" style="margin-top:0.6rem" onclick="_selfRegDetail(${t.id})">Register myself</button>`;
+    }
+    if (currentUser && t.status === "upcoming" && registeredIds.has(myId)) {
+      selfRegHtml = `<button class="btn btn-danger btn-sm" style="margin-top:0.6rem" onclick="_removePlayerFromTournament(${t.id},${myId})">Unregister</button>`;
+    }
+
+    // Games list
+    const gamesHtml = t.game_count === 0
+      ? `<p style="color:var(--text-muted)">No games yet.</p>`
+      : `<p style="color:var(--text-muted)">${t.game_count} game${t.game_count!==1?"s":""} (${t.completed_game_count} completed)</p>
+         <button class="btn btn-sm" onclick="closeTournamentDetail();navigate('page-games')">View games</button>`;
+
+    // Close form (staff + in_progress + all games completed)
+    let closeFormHtml = "";
+    if (isStaff && t.status === "in_progress" && t.game_count > 0 && t.game_count === t.completed_game_count) {
+      const rankingInputs = t.players.filter(p => !p.disqualified).map((p, i) => `
+        <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.4rem">
+          <span style="min-width:160px">${escHtml(p.user_name)}</span>
+          <input type="number" min="1" max="${t.players.length}" placeholder="Position"
+            id="rank-${p.user_id}" value="${p.final_position||""}" style="width:80px">
+        </div>`).join("");
+      closeFormHtml = `
+        <div style="margin-top:1.5rem;border-top:1px solid var(--border);padding-top:1rem">
+          <h4 style="margin-bottom:0.8rem">Close tournament &amp; set final ranking</h4>
+          <div id="tourn-close-alert"></div>
+          ${rankingInputs}
+          <button class="btn btn-danger" style="margin-top:0.8rem" onclick="_submitCloseTournament(${t.id},${t.players.filter(p=>!p.disqualified).map(p=>p.user_id).join(",")})">
+            Close tournament
+          </button>
+        </div>`;
+    }
+
+    // Reopen (admin + completed)
+    let reopenHtml = "";
+    if (isAdmin && t.status === "completed") {
+      reopenHtml = `<button class="btn btn-warning btn-sm" style="margin-top:1rem" onclick="_reopenTournament(${t.id})">Reopen tournament</button>`;
+    }
+
+    el("tourn-detail-body").innerHTML = `
+      <div style="margin-bottom:0.5rem;color:var(--text-muted);font-size:0.85rem">
+        ${t.series_code ? `<strong>${escHtml(t.series_code)}</strong> ` : ""}
+        ${t.season ? `Season ${t.season} &nbsp;·&nbsp; ` : ""}
+        <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
+        &nbsp;·&nbsp; ${statusBadge(t.status)}
+      </div>
+      ${t.description ? `<p style="margin-bottom:1rem">${escHtml(t.description)}</p>` : ""}
+
+      <h4 style="margin-bottom:0.5rem">Players (${t.players.length})</h4>
+      ${playersHtml}
+      ${addPlayerHtml}
+      ${selfRegHtml}
+
+      <h4 style="margin:1.2rem 0 0.5rem">Games</h4>
+      ${gamesHtml}
+
+      ${closeFormHtml}
+      ${reopenHtml}`;
+  } catch (err) {
+    el("tourn-detail-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function closeTournamentDetail() {
+  el("tourn-detail-overlay").style.display = "none";
+  _tournDetailId = null;
+}
+
+async function _addPlayerToTournament(tid) {
+  const uid = parseInt(el("tourn-add-user")?.value);
+  if (!uid) return;
+  try {
+    await API.tournaments.addPlayer(tid, uid);
+    await _renderTournamentDetail(tid);
+  } catch (err) { alert(err.message); }
+}
+
+async function _selfRegDetail(tid) {
+  try {
+    await API.tournaments.addPlayer(tid, null);
+    await _renderTournamentDetail(tid);
+    loadTournaments();
+  } catch (err) { alert(err.message); }
+}
+
+async function _removePlayerFromTournament(tid, uid) {
+  try {
+    await API.tournaments.removePlayer(tid, uid);
+    await _renderTournamentDetail(tid);
+    loadTournaments();
+  } catch (err) { alert(err.message); }
+}
+
+async function _submitCloseTournament(tid, ...userIds) {
+  clearAlert("tourn-close-alert");
+  const rankings = userIds.map(uid => ({
+    user_id: uid,
+    final_position: parseInt(el(`rank-${uid}`)?.value || "0"),
+  })).filter(r => r.final_position > 0);
+
+  if (rankings.length === 0) { showAlert("tourn-close-alert", "Enter at least one ranking position."); return; }
+  const positions = rankings.map(r => r.final_position);
+  if (new Set(positions).size !== positions.length) { showAlert("tourn-close-alert", "Duplicate positions."); return; }
+
+  try {
+    await API.tournaments.close(tid, { rankings });
+    await _renderTournamentDetail(tid);
+    loadTournaments();
+  } catch (err) { showAlert("tourn-close-alert", err.message); }
+}
+
+async function _reopenTournament(tid) {
+  if (!confirm("Reopen this tournament? Rankings will be cleared.")) return;
+  try {
+    await API.tournaments.reopen(tid);
+    await _renderTournamentDetail(tid);
+    loadTournaments();
+  } catch (err) { alert(err.message); }
 }
 
 // ---- Admin ----

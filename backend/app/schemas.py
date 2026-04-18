@@ -337,9 +337,10 @@ class GameOut(BaseModel):
 # --- Tournament ---
 
 class TournamentCreate(BaseModel):
+    series_id: int
     name: str
+    season: Optional[int] = None
     description: Optional[str] = None
-    game_type: TournamentType = TournamentType.his
 
 
 class TournamentOut(BaseModel):
@@ -349,6 +350,7 @@ class TournamentOut(BaseModel):
     season: Optional[int] = None
     series_id: Optional[int] = None
     series_code: Optional[str] = None   # populated manually from relationship
+    series_name: Optional[str] = None
     description: Optional[str]
     game_type: str = "his"
     created_by_id: int
@@ -356,8 +358,63 @@ class TournamentOut(BaseModel):
     created_at: datetime
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
+    player_count: int = 0
 
     model_config = {"from_attributes": True}
+
+
+class TournamentPlayerOut(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    final_position: Optional[int]
+    disqualified: bool
+    joined_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentDetailOut(BaseModel):
+    id: int
+    name: str
+    code: Optional[str] = None
+    season: Optional[int] = None
+    series_id: Optional[int] = None
+    series_code: Optional[str] = None
+    series_name: Optional[str] = None
+    description: Optional[str]
+    game_type: str = "his"
+    created_by_id: int
+    status: TournamentStatus
+    created_at: datetime
+    started_at: Optional[datetime]
+    ended_at: Optional[datetime]
+    players: List[TournamentPlayerOut] = []
+    game_count: int = 0
+    completed_game_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentRanking(BaseModel):
+    user_id: int
+    final_position: int
+
+
+class TournamentClose(BaseModel):
+    rankings: List[TournamentRanking]
+
+
+class PlayerTournamentEntry(BaseModel):
+    tournament_id: int
+    tournament_name: str
+    series_code: Optional[str] = None
+    game_type: str
+    season: Optional[int] = None
+    status: str
+    final_position: Optional[int] = None
+    disqualified: bool = False
+    ended_at: Optional[datetime] = None
 
 
 # --- Player profile ---
@@ -384,6 +441,7 @@ class PlayerProfile(BaseModel):
     wins_by_faction: dict
     games_by_faction: dict = {}
     avg_victory_points: Optional[float]
+    tournaments: List[PlayerTournamentEntry] = []
 
 
 # --- Karma ---

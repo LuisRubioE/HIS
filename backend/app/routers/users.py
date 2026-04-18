@@ -183,12 +183,37 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
 
     vp_values = [gp.victory_points for gp in all_game_players if gp.victory_points is not None]
     avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
+
+    # Tournament history
+    tp_rows = (
+        db.query(models.TournamentPlayer)
+        .filter(models.TournamentPlayer.user_id == user_id)
+        .join(models.Tournament, models.Tournament.id == models.TournamentPlayer.tournament_id)
+        .order_by(models.Tournament.created_at.desc())
+        .all()
+    )
+    tournament_entries = []
+    for tp in tp_rows:
+        t = tp.tournament
+        tournament_entries.append(schemas.PlayerTournamentEntry(
+            tournament_id=t.id,
+            tournament_name=t.name,
+            series_code=t.series.code if t.series else None,
+            game_type=t.game_type or "his",
+            season=t.season,
+            status=t.status.value,
+            final_position=tp.final_position,
+            disqualified=tp.disqualified,
+            ended_at=t.ended_at,
+        ))
+
     return schemas.PlayerProfile(
         user=schemas.UserPublic.model_validate(user),
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
         games_by_faction=games_by_faction,
         avg_victory_points=avg_vp,
+        tournaments=tournament_entries,
     )
 
 

@@ -275,6 +275,23 @@ def _migrate_schema():
                 conn.commit()
                 logger.info(f"Created {tbl_name} table.")
 
+    # v8: tournament_players table
+    if not inspector.has_table("tournament_players"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE tournament_players (
+                    id SERIAL PRIMARY KEY,
+                    tournament_id INTEGER NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    final_position INTEGER,
+                    disqualified BOOLEAN NOT NULL DEFAULT FALSE,
+                    joined_at TIMESTAMPTZ DEFAULT NOW(),
+                    UNIQUE(tournament_id, user_id)
+                )
+            """))
+            conn.commit()
+            logger.info("Created tournament_players table.")
+
     Base.metadata.create_all(bind=engine)
 
 

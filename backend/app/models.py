@@ -230,6 +230,24 @@ class Tournament(Base):
     series     = relationship("TournamentSeries", back_populates="seasons")
     created_by = relationship("User", foreign_keys=[created_by_id])
     games      = relationship("Game", back_populates="tournament")
+    players    = relationship("TournamentPlayer", back_populates="tournament", cascade="all, delete-orphan")
+
+
+class TournamentPlayer(Base):
+    """A player registered to compete in a tournament edition."""
+    __tablename__ = "tournament_players"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    tournament_id  = Column(Integer, ForeignKey("tournaments.id"), nullable=False)
+    user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
+    final_position = Column(Integer, nullable=True)
+    disqualified   = Column(Boolean, default=False, nullable=False)
+    joined_at      = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("tournament_id", "user_id", name="uq_tournament_player"),)
+
+    tournament = relationship("Tournament", back_populates="players")
+    user       = relationship("User", foreign_keys=[user_id])
 
 
 class KarmaVote(Base):
