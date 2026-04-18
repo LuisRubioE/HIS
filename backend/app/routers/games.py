@@ -20,6 +20,52 @@ _K_6 = {1: 400, 2: 0, 3: -65, 4: -100, 5: -115, 6: -120}
 _K_4 = {1: 250, 2: 0, 3: -100, 4: -150}
 
 
+def _build_subs_by_faction(game_id: int, db: Session) -> dict:
+    subs = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id == game_id
+    ).order_by(models.GameSubstitution.seq).all()
+    result: dict = {}
+    for s in subs:
+        result.setdefault(s.faction, []).append(s)
+    return result
+
+
+def _elo_recipient(faction: str, winning_faction: str, subs_by_faction: dict, finisher_uid: int) -> int:
+    """Who gets ELO/stats for this faction: finisher if won, original player if lost."""
+    f_subs = subs_by_faction.get(faction, [])
+    if not f_subs:
+        return finisher_uid
+    return finisher_uid if faction == winning_faction else f_subs[0].out_user_id
+
+
+def _player_intervals(game_id: int, db: Session) -> dict:
+    """Returns {user_id: (start_seq, end_seq_or_None)} for every player who touched this game."""
+    subs = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id == game_id
+    ).order_by(models.GameSubstitution.seq).all()
+    game_players = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id == game_id
+    ).all()
+    intervals: dict = {gp.user_id: [0, None] for gp in game_players}
+    for s in subs:
+        if s.out_user_id not in intervals:
+            intervals[s.out_user_id] = [0, s.seq]
+        else:
+            intervals[s.out_user_id][1] = s.seq
+        if s.in_user_id not in intervals:
+            intervals[s.in_user_id] = [s.seq, None]
+        else:
+            intervals[s.in_user_id][0] = s.seq
+    return {uid: (s, e) for uid, (s, e) in intervals.items()}
+
+
+def _coexist(a: tuple, b: tuple) -> bool:
+    """True if two play-intervals overlap (strict inequality, None = infinity)."""
+    a_start, a_end = a
+    b_start, b_end = b
+    return ((b_end is None) or (a_start < b_end)) and ((a_end is None) or (b_start < a_end))
+
+
 def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     """Recalculate ELO ratings for one game type from scratch."""
     completed_games = (
@@ -58,6 +104,15 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     _epoch  = datetime(1970, 1, 1, tzinfo=timezone.utc)
     ordered = sorted(completed_games, key=lambda g: g.completed_at or g.reported_at or _epoch)
 
+    # Batch-load all substitutions for these games
+    valid_ids = [g.id for g in ordered if g.winning_faction]
+    all_game_subs = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id.in_(valid_ids)
+    ).order_by(models.GameSubstitution.seq).all() if valid_ids else []
+    subs_by_game_id: dict = {}
+    for s in all_game_subs:
+        subs_by_game_id.setdefault(s.game_id, {}).setdefault(s.faction, []).append(s)
+
     for game in ordered:
         if not game.winning_faction:
             continue
@@ -70,16 +125,19 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
         win_pct = faction_wins.get(wf, 0) / total
         R = 1.0 / math.sqrt(win_pct * n_players)
 
-        before = {gp.user_id: ratings.get(gp.user_id, base_elo) for gp in gps}
+        sbf = subs_by_game_id.get(game.id, {})
+        recipients = {gp.id: _elo_recipient(gp.faction, wf, sbf, gp.user_id) for gp in gps}
+        before = {gp.id: ratings.get(recipients[gp.id], base_elo) for gp in gps}
         avg    = sum(before.values()) / n_players
 
         for gp in gps:
-            gp.elo_before = before[gp.user_id]
+            rid = recipients[gp.id]
+            gp.elo_before = before[gp.id]
             k = K.get(gp.final_position, 0)
-            delta = k * R + (avg - before[gp.user_id]) / 12
-            gp.elo_after = before[gp.user_id] + delta  # store full precision
-            ratings[gp.user_id] = gp.elo_after
-            u = user_obj.get(gp.user_id)
+            delta = k * R + (avg - before[gp.id]) / 12
+            gp.elo_after = before[gp.id] + delta
+            ratings[rid] = gp.elo_after
+            u = user_obj.get(rid)
             if u:
                 setattr(u, elo_attr, gp.elo_after)
 
@@ -300,11 +358,15 @@ def report_result(
         gp.victory_points = r.victory_points
 
     played_attr, won_attr = GAME_STATS_ATTRS[gt]
+    sbf = _build_subs_by_faction(game_id, db)
+    winner_faction = winner_gp.faction
     for gp in game_players:
-        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
-        setattr(user, played_attr, getattr(user, played_attr) + 1)
-        if gp.user_id == winner_result.user_id:
-            setattr(user, won_attr, getattr(user, won_attr) + 1)
+        rid = _elo_recipient(gp.faction, winner_faction, sbf, gp.user_id)
+        user = db.query(models.User).filter(models.User.id == rid).first()
+        if user:
+            setattr(user, played_attr, getattr(user, played_attr) + 1)
+            if gp.faction == winner_faction:
+                setattr(user, won_attr, getattr(user, won_attr) + 1)
 
     now = datetime.now(timezone.utc)
     game.status          = models.GameStatus.completed
@@ -399,13 +461,15 @@ def reopen_game(
     gt = game.game_type or "his"
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
     played_attr, won_attr = GAME_STATS_ATTRS[gt]
-    old_winner_uid = next((gp.user_id for gp in game_players if gp.final_position == 1), None)
+    old_winner_faction = game.winning_faction
+    sbf = _build_subs_by_faction(game_id, db)
 
     for gp in game_players:
-        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+        rid = _elo_recipient(gp.faction, old_winner_faction, sbf, gp.user_id)
+        user = db.query(models.User).filter(models.User.id == rid).first()
         if user:
             setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
-            if gp.user_id == old_winner_uid:
+            if gp.faction == old_winner_faction:
                 setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
         gp.final_position = None
         gp.victory_points = None
@@ -476,18 +540,21 @@ def patch_game(
         if game.status == models.GameStatus.completed:
             # Preserve per-faction positions/VPs; recompute stats
             played_attr, won_attr = GAME_STATS_ATTRS[gt]
-            old_winner_uid = next((gp.user_id for gp in old_gps if gp.final_position == 1), None)
+            old_winner_faction = game.winning_faction
+            sbf = _build_subs_by_faction(game_id, db)
             faction_pos = {gp.faction: gp.final_position for gp in old_gps}
             faction_vp  = {gp.faction: gp.victory_points  for gp in old_gps}
 
-            # Remove old stats
+            # Remove old stats (substitution-aware)
             for gp in old_gps:
-                u = db.query(models.User).filter(models.User.id == gp.user_id).first()
+                rid = _elo_recipient(gp.faction, old_winner_faction, sbf, gp.user_id)
+                u = db.query(models.User).filter(models.User.id == rid).first()
                 if u:
                     setattr(u, played_attr, max(0, getattr(u, played_attr) - 1))
-                    if gp.user_id == old_winner_uid:
+                    if gp.faction == old_winner_faction:
                         setattr(u, won_attr, max(0, getattr(u, won_attr) - 1))
 
+            db.query(models.GameSubstitution).filter(models.GameSubstitution.game_id == game_id).delete()
             for gp in old_gps:
                 db.delete(gp)
             db.flush()
@@ -514,6 +581,7 @@ def patch_game(
                         setattr(u, won_attr, getattr(u, won_attr) + 1)
             needs_recalc = True
         else:
+            db.query(models.GameSubstitution).filter(models.GameSubstitution.game_id == game_id).delete()
             for gp in old_gps:
                 db.delete(gp)
             db.flush()
@@ -552,16 +620,19 @@ def delete_game(
 
     if game.status == models.GameStatus.completed:
         played_attr, won_attr = GAME_STATS_ATTRS[gt]
-        old_winner_uid = next((gp.user_id for gp in game_players if gp.final_position == 1), None)
+        old_winner_faction = game.winning_faction
+        sbf = _build_subs_by_faction(game_id, db)
         for gp in game_players:
-            user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+            rid = _elo_recipient(gp.faction, old_winner_faction, sbf, gp.user_id)
+            user = db.query(models.User).filter(models.User.id == rid).first()
             if user:
                 setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
-                if gp.user_id == old_winner_uid:
+                if gp.faction == old_winner_faction:
                     setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
 
     log_action(db, moderator, f"Deleted game {_game_label(game)} ({gt.upper()}, status: {game.status.value})", "game", game_id)
 
+    db.query(models.GameSubstitution).filter(models.GameSubstitution.game_id == game_id).delete()
     for gp in game_players:
         db.delete(gp)
     db.flush()

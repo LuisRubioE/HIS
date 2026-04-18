@@ -212,6 +212,24 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added last_login_at to users.")
 
+    # v6: create game_substitutions table for existing databases
+    if not inspector.has_table("game_substitutions"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE game_substitutions (
+                    id SERIAL PRIMARY KEY,
+                    game_id INTEGER NOT NULL REFERENCES games(id),
+                    faction VARCHAR(20) NOT NULL,
+                    out_user_id INTEGER NOT NULL REFERENCES users(id),
+                    in_user_id INTEGER NOT NULL REFERENCES users(id),
+                    substituted_by_id INTEGER NOT NULL REFERENCES users(id),
+                    seq INTEGER NOT NULL,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """))
+            conn.commit()
+            logger.info("Created game_substitutions table.")
+
     Base.metadata.create_all(bind=engine)
 
 
