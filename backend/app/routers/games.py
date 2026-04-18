@@ -769,7 +769,7 @@ def add_substitution(
     game_id: int,
     data: schemas.SubstituteIn,
     db: Session = Depends(get_db),
-    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+    moderator: models.User = Depends(auth_utils.require_admin),
 ):
     """Record a player substitution for a faction in an in-progress game."""
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
@@ -831,7 +831,7 @@ def remove_substitution(
     game_id: int,
     sub_id: int,
     db: Session = Depends(get_db),
-    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+    moderator: models.User = Depends(auth_utils.require_admin),
 ):
     """Remove the most-recent substitution for a game, restoring the previous player."""
     game = db.query(models.Game).filter(models.Game.id == game_id).first()

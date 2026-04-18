@@ -1270,7 +1270,7 @@ async function showGameDetail(gameId) {
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
     const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const canEditResult = isPrivilegedUser && g.status === "completed";
-    const canSubstitute = isPrivilegedUser && g.status === "in_progress";
+    const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
 
     // Substitution history section
     const subsHtml = g.substitutions && g.substitutions.length > 0
