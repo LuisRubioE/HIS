@@ -793,9 +793,22 @@ def add_substitution(
     ).first()
     if not in_user:
         raise HTTPException(status_code=404, detail="Incoming player not found")
+    if in_user.email.endswith("@no-email.his"):
+        raise HTTPException(status_code=422, detail=f"Player '{in_user.display_name}' has no real email")
 
     # The current player for this faction is the out_user
     out_user_id = gp.user_id
+
+    if data.in_user_id == out_user_id:
+        raise HTTPException(status_code=400, detail="Cannot substitute a player with themselves")
+
+    # Check the incoming player is not already active in this game (in any faction)
+    already_in = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id == game_id,
+        models.GamePlayer.user_id == data.in_user_id,
+    ).first()
+    if already_in:
+        raise HTTPException(status_code=400, detail=f"Player '{in_user.display_name}' is already in this game")
 
     # Determine next seq for this game
     last_seq = db.query(sa_func.max(models.GameSubstitution.seq)).filter(
