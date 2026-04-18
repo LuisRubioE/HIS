@@ -175,9 +175,10 @@ class Game(Base):
     edited_by_id    = Column(Integer, ForeignKey("users.id"), nullable=True)
     edited_at       = Column(DateTime(timezone=True), nullable=True)
 
-    created_by = relationship("User", foreign_keys=[created_by_id])
-    players    = relationship("GamePlayer", back_populates="game")
-    tournament = relationship("Tournament", back_populates="games")
+    created_by    = relationship("User", foreign_keys=[created_by_id])
+    players       = relationship("GamePlayer", back_populates="game")
+    substitutions = relationship("GameSubstitution", back_populates="game")
+    tournament    = relationship("Tournament", back_populates="games")
 
 
 class GamePlayer(Base):
@@ -256,3 +257,21 @@ class AuditLog(Base):
     entity_type = Column(String(30), nullable=True)
     entity_id   = Column(Integer, nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class GameSubstitution(Base):
+    __tablename__ = "game_substitutions"
+
+    id                = Column(Integer, primary_key=True, index=True)
+    game_id           = Column(Integer, ForeignKey("games.id"), nullable=False)
+    faction           = Column(String(20), nullable=False)
+    out_user_id       = Column(Integer, ForeignKey("users.id"), nullable=False)
+    in_user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
+    substituted_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    seq               = Column(Integer, nullable=False)   # 1-based, sequential within the game
+    created_at        = Column(DateTime(timezone=True), server_default=func.now())
+
+    game           = relationship("Game", back_populates="substitutions")
+    out_user       = relationship("User", foreign_keys=[out_user_id])
+    in_user        = relationship("User", foreign_keys=[in_user_id])
+    substituted_by = relationship("User", foreign_keys=[substituted_by_id])

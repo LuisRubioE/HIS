@@ -290,6 +290,24 @@ class GamePlayerOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SubstituteIn(BaseModel):
+    faction: str
+    in_user_id: int
+
+
+class SubstitutionOut(BaseModel):
+    id: int
+    faction: str
+    out_user_id: int
+    out_user_name: str
+    in_user_id: int
+    in_user_name: str
+    seq: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class GameOut(BaseModel):
     id: int
     external_id: Optional[str] = None
@@ -311,6 +329,7 @@ class GameOut(BaseModel):
     edited_by_name: Optional[str] = None
     edited_at: Optional[datetime] = None
     players: List[GamePlayerOut]
+    substitutions: List[SubstitutionOut] = []
 
     model_config = {"from_attributes": True}
 
