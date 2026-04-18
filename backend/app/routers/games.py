@@ -107,13 +107,27 @@ def _game_label(game: models.Game) -> str:
 def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
     game_players_sorted = sorted(game_players, key=lambda gp: (gp.final_position or 99, gp.id))
+
+    # Build a user lookup for all referenced user IDs
+    all_uids: set[int] = {gp.user_id for gp in game_players}
+    subs = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id == game.id
+    ).order_by(models.GameSubstitution.seq).all()
+    for s in subs:
+        all_uids.update([s.out_user_id, s.in_user_id, s.substituted_by_id])
+    if game.reported_by_id:
+        all_uids.add(game.reported_by_id)
+    if game.edited_by_id:
+        all_uids.add(game.edited_by_id)
+    users_map = {u.id: u for u in db.query(models.User).filter(models.User.id.in_(all_uids)).all()} if all_uids else {}
+
     players_out = []
     for gp in game_players_sorted:
-        user = db.query(models.User).filter(models.User.id == gp.user_id).first()
+        u = users_map.get(gp.user_id)
         players_out.append(schemas.GamePlayerOut(
             user_id=gp.user_id,
-            name=user.display_name if user else "?",
-            country=user.country if user else None,
+            name=u.display_name if u else "?",
+            country=u.country if u else None,
             faction=gp.faction,
             final_position=gp.final_position,
             victory_points=gp.victory_points,
@@ -121,10 +135,27 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
             elo_after=gp.elo_after,
         ))
 
+    substitutions_out = [
+        schemas.SubstitutionOut(
+            id=s.id,
+            faction=s.faction,
+            out_user_id=s.out_user_id,
+            out_user_name=users_map[s.out_user_id].display_name if s.out_user_id in users_map else "?",
+            in_user_id=s.in_user_id,
+            in_user_name=users_map[s.in_user_id].display_name if s.in_user_id in users_map else "?",
+            seq=s.seq,
+            created_at=s.created_at,
+        )
+        for s in subs
+    ]
+
     tournament_name = None
     if game.tournament_id:
         t = db.query(models.Tournament).filter(models.Tournament.id == game.tournament_id).first()
         tournament_name = t.name if t else None
+
+    rb = users_map.get(game.reported_by_id)
+    eb = users_map.get(game.edited_by_id)
 
     return schemas.GameOut(
         id=game.id,
@@ -141,12 +172,13 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         created_at=game.created_at,
         completed_at=game.completed_at,
         reported_by_id=game.reported_by_id,
-        reported_by_name=_user_name(game.reported_by_id, db),
+        reported_by_name=rb.display_name if rb else None,
         reported_at=game.reported_at,
         edited_by_id=game.edited_by_id,
-        edited_by_name=_user_name(game.edited_by_id, db),
+        edited_by_name=eb.display_name if eb else None,
         edited_at=game.edited_at,
         players=players_out,
+        substitutions=substitutions_out,
     )
 
 
@@ -597,6 +629,20 @@ def list_games(
         models.Tournament.id.in_(t_ids)
     ).all()} if t_ids else {}
 
+    # Batch-load substitutions
+    all_subs = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id.in_(game_ids)
+    ).order_by(models.GameSubstitution.game_id, models.GameSubstitution.seq).all()
+    subs_by_game: dict = defaultdict(list)
+    for s in all_subs:
+        subs_by_game[s.game_id].append(s)
+    # Add substitution user IDs to users_map if missing
+    sub_uids = {uid for s in all_subs for uid in (s.out_user_id, s.in_user_id, s.substituted_by_id)}
+    missing_uids = sub_uids - set(users_map.keys())
+    if missing_uids:
+        extra = db.query(models.User).filter(models.User.id.in_(missing_uids)).all()
+        users_map.update({u.id: u for u in extra})
+
     result = []
     for g in games:
         gps_sorted = sorted(gps_by_game[g.id], key=lambda gp: (gp.final_position or 99, gp.id))
@@ -612,6 +658,19 @@ def list_games(
                 elo_after=gp.elo_after,
             )
             for gp in gps_sorted
+        ]
+        substitutions_out = [
+            schemas.SubstitutionOut(
+                id=s.id,
+                faction=s.faction,
+                out_user_id=s.out_user_id,
+                out_user_name=users_map[s.out_user_id].display_name if s.out_user_id in users_map else "?",
+                in_user_id=s.in_user_id,
+                in_user_name=users_map[s.in_user_id].display_name if s.in_user_id in users_map else "?",
+                seq=s.seq,
+                created_at=s.created_at,
+            )
+            for s in subs_by_game[g.id]
         ]
         t_name = tournaments_map[g.tournament_id].name if g.tournament_id and g.tournament_id in tournaments_map else None
         rb = users_map.get(g.reported_by_id)
@@ -629,8 +688,121 @@ def list_games(
             edited_by_id=g.edited_by_id,
             edited_by_name=eb.display_name if eb else None,
             edited_at=g.edited_at, players=players_out,
+            substitutions=substitutions_out,
         ))
     return result
+
+
+@router.post("/{game_id}/substitutions", response_model=schemas.GameOut)
+def add_substitution(
+    game_id: int,
+    data: schemas.SubstituteIn,
+    db: Session = Depends(get_db),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Record a player substitution for a faction in an in-progress game."""
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status != models.GameStatus.in_progress:
+        raise HTTPException(status_code=400, detail="Substitutions can only be added to in-progress games")
+
+    # Validate faction is actually in this game
+    gp = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id == game_id,
+        models.GamePlayer.faction == data.faction,
+    ).first()
+    if not gp:
+        raise HTTPException(status_code=400, detail=f"Faction '{data.faction}' is not part of this game")
+
+    # Validate the incoming player exists and is active
+    in_user = db.query(models.User).filter(
+        models.User.id == data.in_user_id,
+        models.User.is_active == True,
+    ).first()
+    if not in_user:
+        raise HTTPException(status_code=404, detail="Incoming player not found")
+
+    # The current player for this faction is the out_user
+    out_user_id = gp.user_id
+
+    # Determine next seq for this game
+    last_seq = db.query(sa_func.max(models.GameSubstitution.seq)).filter(
+        models.GameSubstitution.game_id == game_id
+    ).scalar() or 0
+
+    sub = models.GameSubstitution(
+        game_id=game_id,
+        faction=data.faction,
+        out_user_id=out_user_id,
+        in_user_id=data.in_user_id,
+        substituted_by_id=moderator.id,
+        seq=last_seq + 1,
+    )
+    db.add(sub)
+
+    # Update the game_players row so the new player is the active one
+    gp.user_id = data.in_user_id
+
+    log_action(
+        db, moderator,
+        f"Substitution in game {_game_label(game)}: {data.faction} "
+        f"out={out_user_id} in={data.in_user_id}",
+        "game", game_id,
+    )
+    db.commit()
+    db.refresh(game)
+    return _game_out(game, db)
+
+
+@router.delete("/{game_id}/substitutions/{sub_id}", response_model=schemas.GameOut)
+def remove_substitution(
+    game_id: int,
+    sub_id: int,
+    db: Session = Depends(get_db),
+    moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Remove the most-recent substitution for a game, restoring the previous player."""
+    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    sub = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.id == sub_id,
+        models.GameSubstitution.game_id == game_id,
+    ).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Substitution not found")
+
+    # Only allow removing the latest substitution for this faction to keep history consistent
+    latest = db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id == game_id,
+        models.GameSubstitution.faction == sub.faction,
+    ).order_by(models.GameSubstitution.seq.desc()).first()
+    if latest.id != sub_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Only the most recent substitution for a faction can be removed"
+        )
+
+    # Restore the out_user to the game_players row
+    gp = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id == game_id,
+        models.GamePlayer.faction == sub.faction,
+    ).first()
+    if gp:
+        gp.user_id = sub.out_user_id
+
+    log_action(
+        db, moderator,
+        f"Removed substitution #{sub.seq} in game {_game_label(game)} "
+        f"({sub.faction}: restored player {sub.out_user_id})",
+        "game", game_id,
+    )
+    db.delete(sub)
+    db.commit()
+    db.refresh(game)
+    return _game_out(game, db)
 
 
 @router.get("/{game_id}", response_model=schemas.GameOut)

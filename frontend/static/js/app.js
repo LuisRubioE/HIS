@@ -1262,11 +1262,67 @@ async function showGameDetail(gameId) {
   el("detail-modal-overlay").style.display = "flex";
   el("detail-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const g = await API.games.get(gameId);
+    const [g, allUsers] = await Promise.all([
+      API.games.get(gameId),
+      API.users.list(),
+    ]);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
     const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const canEditResult = isPrivilegedUser && g.status === "completed";
+    const canSubstitute = isPrivilegedUser && g.status === "in_progress";
+
+    // Substitution history section
+    const subsHtml = g.substitutions && g.substitutions.length > 0
+      ? `<div style="margin-top:0.9rem">
+           <strong style="font-size:0.9rem">Substitutions</strong>
+           <div class="table-wrap" style="margin-top:0.4rem"><table>
+             <thead><tr><th>#</th><th>Faction</th><th>Out</th><th>In</th><th>When</th>${isPrivilegedUser ? "<th></th>" : ""}</tr></thead>
+             <tbody>
+               ${g.substitutions.map(s => `<tr>
+                 <td>${s.seq}</td>
+                 <td>${factionBadge(s.faction, g.game_type)}</td>
+                 <td>${escHtml(s.out_user_name)}</td>
+                 <td>${escHtml(s.in_user_name)}</td>
+                 <td style="font-size:0.8rem;color:var(--text-muted)">${formatDate(s.created_at)}</td>
+                 ${isPrivilegedUser ? `<td><button class="btn btn-ghost" style="padding:0.1rem 0.4rem;font-size:0.75rem;color:#e74c3c" onclick="removeSubstitution(${g.id},${s.id})">✕</button></td>` : ""}
+               </tr>`).join("")}
+             </tbody>
+           </table></div>
+         </div>`
+      : "";
+
+    // Add-substitution form (for in-progress games, privileged users only)
+    const eligibleUsers = allUsers
+      .filter(u => !u.email.endsWith("@no-email.his"))
+      .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    const cfg = GAME_CONFIG[g.game_type] || GAME_CONFIG["his"];
+    const factionOpts = cfg.factions
+      .map(f => `<option value="${f}">${f}</option>`)
+      .join("");
+    const userOpts = eligibleUsers
+      .map(u => `<option value="${u.id}">${escHtml(u.display_name)}</option>`)
+      .join("");
+    const addSubHtml = canSubstitute ? `
+      <div style="margin-top:1rem;padding:0.8rem;background:var(--bg-card);border-radius:6px;border:1px solid var(--border)">
+        <strong style="font-size:0.9rem">Record substitution</strong>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-top:0.5rem">
+          <div class="form-group" style="margin:0">
+            <label style="font-size:0.8rem">Faction</label>
+            <select id="sub-faction-${g.id}">${factionOpts}</select>
+          </div>
+          <div class="form-group" style="margin:0">
+            <label style="font-size:0.8rem">New player</label>
+            <select id="sub-user-${g.id}">
+              <option value="">— Select player —</option>
+              ${userOpts}
+            </select>
+          </div>
+        </div>
+        <div id="sub-alert-${g.id}" style="margin-top:0.4rem"></div>
+        <button class="btn btn-primary" style="margin-top:0.5rem;font-size:0.85rem" onclick="submitSubstitution(${g.id})">Add substitution</button>
+      </div>` : "";
+
     el("detail-modal-body").innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
@@ -1299,6 +1355,8 @@ async function showGameDetail(gameId) {
           }).join("")}
         </tbody>
       </table></div>
+      ${subsHtml}
+      ${addSubHtml}
       <div style="margin-top:0.9rem;font-size:0.82rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.2rem">
         ${g.reported_by_name ? `<span>Reported by <strong>${escHtml(g.reported_by_name)}</strong> · ${formatDate(g.reported_at)}</span>` : ""}
         ${g.edited_by_name   ? `<span>Edited by <strong>${escHtml(g.edited_by_name)}</strong> · ${formatDate(g.edited_at)}</span>` : ""}
@@ -1315,6 +1373,29 @@ async function showGameDetail(gameId) {
   }
 }
 function closeDetailModal() { el("detail-modal-overlay").style.display = "none"; }
+
+async function submitSubstitution(gameId) {
+  const faction = el(`sub-faction-${gameId}`)?.value;
+  const inUserId = parseInt(el(`sub-user-${gameId}`)?.value || "0");
+  const alertEl = el(`sub-alert-${gameId}`);
+  if (!faction) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">Select a faction.</div>`; return; }
+  if (!inUserId) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">Select a player.</div>`; return; }
+  if (alertEl) alertEl.innerHTML = "";
+  try {
+    await API.games.addSubstitution(gameId, { faction, in_user_id: inUserId });
+    showGameDetail(gameId);
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function removeSubstitution(gameId, subId) {
+  if (!confirm("Remove this substitution? The previous player will be restored as the active player for that faction.")) return;
+  try {
+    await API.games.removeSubstitution(gameId, subId);
+    showGameDetail(gameId);
+  } catch (err) { alert(err.message); }
+}
 
 async function reopenGame(gameId) {
   if (!confirm("Reopen this game? The result will be cancelled and it will return to In Progress.")) return;
