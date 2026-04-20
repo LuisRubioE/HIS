@@ -29,7 +29,19 @@ def list_users(
             raise HTTPException(status_code=403, detail="Admin only")
     else:
         q = q.filter(models.User.is_active == True)
-    return q.order_by(models.User.elo_rating.desc()).all()
+    users = q.order_by(models.User.elo_rating.desc()).all()
+
+    tourn_counts = dict(
+        db.query(models.TournamentPlayer.user_id, sa_func.count(models.TournamentPlayer.id))
+        .group_by(models.TournamentPlayer.user_id)
+        .all()
+    )
+    result = []
+    for u in users:
+        row = schemas.UserSummary.model_validate(u)
+        row.tournaments_count = tourn_counts.get(u.id, 0)
+        result.append(row)
+    return result
 
 
 @router.get("/community")
@@ -257,6 +269,12 @@ def delete_user(
         raise HTTPException(
             status_code=400,
             detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
+        )
+    tourn_count = db.query(models.TournamentPlayer).filter(models.TournamentPlayer.user_id == user_id).count()
+    if tourn_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete: player is registered in {tourn_count} tournament(s). Remove them from tournaments first.",
         )
     log_action(db, admin, f"Deleted user '{user.display_name}' ({user.email})", "user", user_id)
     db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()

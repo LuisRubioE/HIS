@@ -1996,7 +1996,8 @@ async function loadAdmin() {
         <tbody>
           ${sorted.map(u => {
             const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
-            const canDelete = !hasGames && u.role !== "admin" && u.role !== "moderator";
+            const hasTournaments = (u.tournaments_count || 0) > 0;
+            const canDelete = !hasGames && !hasTournaments && u.role !== "admin" && u.role !== "moderator";
             const online = u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS);
             const loginCell = online
               ? `<span style="color:#27ae60;font-weight:600;font-size:0.8rem">● Online now</span>`

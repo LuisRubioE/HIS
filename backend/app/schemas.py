@@ -170,6 +170,7 @@ class UserSummary(BaseModel):
     # Last completed game date (injected by the ranking endpoint)
     last_game_at: Optional[datetime] = None
     last_login_at: Optional[datetime] = None
+    tournaments_count: int = 0
 
     @computed_field
     @property
