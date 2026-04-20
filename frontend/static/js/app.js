@@ -483,9 +483,10 @@ async function handleForgot(e) {
   try {
     const res = await API.auth.forgotPassword({ email: el("forgot-email").value.trim() });
     showAlert("forgot-alert", res.message, "success");
+    btn.textContent = "Sent";
+    // Keep disabled on success to prevent duplicate sends
   } catch (err) {
     showAlert("forgot-alert", err.message);
-  } finally {
     btn.disabled = false; btn.textContent = "Send reset link";
   }
 }
