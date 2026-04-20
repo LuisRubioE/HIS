@@ -15,6 +15,10 @@ series_router = APIRouter(prefix="/api/tournament-series", tags=["tournament-ser
 
 def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.TournamentOut:
     cnt = player_count if player_count is not None else len(t.players)
+    top = sorted(
+        [p for p in t.players if p.final_position is not None and not p.disqualified],
+        key=lambda p: p.final_position,
+    )[:3]
     return schemas.TournamentOut(
         id=t.id,
         name=t.name,
@@ -31,6 +35,7 @@ def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.
         started_at=t.started_at,
         ended_at=t.ended_at,
         player_count=cnt,
+        top_players=[_tp_out(p) for p in top],
     )
 
 
@@ -43,6 +48,19 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         disqualified=tp.disqualified,
         joined_at=tp.joined_at,
     )
+
+
+def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
+    """Auto-add any player who appeared in a tournament game but isn't registered. Returns True if rows were added."""
+    registered = {tp.user_id for tp in t.players}
+    added = False
+    for g in t.games:
+        for gp in g.players:
+            if gp.user_id not in registered:
+                db.add(models.TournamentPlayer(tournament_id=t.id, user_id=gp.user_id))
+                registered.add(gp.user_id)
+                added = True
+    return added
 
 
 def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
@@ -126,6 +144,11 @@ def create_tournament(
 @router.get("/", response_model=List[schemas.TournamentOut])
 def list_tournaments(db: Session = Depends(get_db)):
     ts = db.query(models.Tournament).order_by(models.Tournament.created_at.desc()).all()
+    changed = any(_sync_players_from_games(db, t) for t in ts)
+    if changed:
+        db.commit()
+        for t in ts:
+            db.refresh(t)
     return [_t_out(t) for t in ts]
 
 
@@ -134,6 +157,9 @@ def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
+    if _sync_players_from_games(db, t):
+        db.commit()
+        db.refresh(t)
     return _t_detail(t)
 
 

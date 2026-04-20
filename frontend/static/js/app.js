@@ -174,6 +174,7 @@ let allGames = [];
 let communityPlayers = [];
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
+let currentTournamentFilter = null; // {id, name} or null
 let gamesVictoryFilter = "";
 let gamesTurnFilter = "";
 let gamesSortOrder = "newest";
@@ -775,7 +776,7 @@ async function showPlayerProfile(userId) {
     const gamesHtml = p.recent_games.length === 0
       ? `<div class="loader">No completed ${cfg.shortName} games yet.</div>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th><th>Tournament</th></tr></thead>
+          <thead><tr><th>ID</th><th>Date</th><th>Faction</th><th style="text-align:center">Pos.</th><th>VP</th><th>Rating</th></tr></thead>
           <tbody>
             ${p.recent_games.map(g => {
               const pos1 = g.final_position === 1;
@@ -790,7 +791,6 @@ async function showPlayerProfile(userId) {
                 <td style="text-align:center">${posCell}</td>
                 <td>${g.victory_points != null ? g.victory_points : "—"}</td>
                 <td>${g.elo_after != null ? Math.round(g.elo_after) + eloChange(g.elo_before, g.elo_after) : "—"}</td>
-                <td>${g.tournament_name ? escHtml(g.tournament_name) : "Friendly"}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -818,6 +818,25 @@ async function showPlayerProfile(userId) {
         ${p.avg_victory_points != null ? `<div class="stat-card"><div class="stat-value">${p.avg_victory_points}</div><div class="stat-label">Avg VP</div></div>` : ""}
         ${u.karma_score != null ? `<div class="stat-card"><div class="stat-value">${karmaDisplay(u.karma_score)}</div><div class="stat-label">Karma</div></div>` : ""}
       </div>
+      ${(() => {
+        const honours = (p.tournaments || []).filter(t => t.final_position && t.final_position <= 3 && !t.disqualified);
+        if (!honours.length) return "";
+        return `<div class="profile-honours">
+          ${honours.map(t => {
+            const medal = POSITION_MEDAL[t.final_position];
+            const label = t.final_position === 1 ? "Winner" : t.final_position === 2 ? "Runner-up" : "3rd place";
+            const tname = t.series_name || t.tournament_name;
+            const season = t.season ? ` S${t.season}` : "";
+            return `<div class="honour-badge">
+              <span class="honour-medal">${medal}</span>
+              <div>
+                <div class="honour-label">${label}</div>
+                <div class="honour-tournament">${escHtml(tname)}${season} <span class="game-type-badge" style="font-size:0.65rem;padding:0.1rem 0.3rem">${(t.game_type||"his").toUpperCase()}</span></div>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>`;
+      })()}
       <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
       <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
@@ -825,17 +844,19 @@ async function showPlayerProfile(userId) {
       ${p.tournaments && p.tournaments.length > 0 ? `
         <h3 style="margin:1.2rem 0 0.6rem">Tournament history</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>Tournament</th><th>Game</th><th>Season</th><th>Status</th><th>Position</th></tr></thead>
+          <thead><tr><th>Tournament</th><th>Season</th><th>Game</th><th>Games</th><th>Victories</th><th>Position</th></tr></thead>
           <tbody>
             ${p.tournaments.map(t => {
               const medal = POSITION_MEDAL[t.final_position] || "";
               const pos = t.disqualified ? `<span style="color:var(--error)">DQ</span>`
-                : (t.final_position ? `<strong style="color:var(--gold-light)">${medal} ${t.final_position}</strong>` : "—");
-              return `<tr>
-                <td><strong>${escHtml(t.tournament_name)}</strong>${t.series_code ? ` <span style="color:var(--text-muted);font-size:0.8rem">(${escHtml(t.series_code)})</span>` : ""}</td>
-                <td><span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span></td>
+                : (t.final_position ? `<strong style="color:var(--gold-light)">${medal} ${t.final_position}</strong>`
+                : (t.status === "in_progress" ? `<span style="color:var(--text-muted)">Active</span>` : "—"));
+              return `<tr class="clickable" onclick="closeProfileModal();viewTournamentDetail(${t.tournament_id})">
+                <td><strong>${escHtml(t.series_name || t.tournament_name)}</strong></td>
                 <td>${t.season ? "S"+t.season : "—"}</td>
-                <td>${statusBadge(t.status)}</td>
+                <td><span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span></td>
+                <td>${t.games_count || 0}</td>
+                <td>${t.wins_count || 0}</td>
                 <td>${pos}</td>
               </tr>`;
             }).join("")}
@@ -873,10 +894,10 @@ async function loadGames() {
   const cont = el("games-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    // When a player filter is set, fetch server-side by that player to get all their games
     const primaryUserId = gamesPlayerFilter.length > 0 ? gamesPlayerFilter[0].id : null;
-    const limit = primaryUserId ? 2000 : 200;
-    allGames = await API.games.list(0, limit, currentGame, primaryUserId);
+    const tid = currentTournamentFilter?.id || null;
+    const limit = (primaryUserId || tid) ? 2000 : 200;
+    allGames = await API.games.list(0, limit, tid ? null : currentGame, primaryUserId, tid);
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -974,8 +995,16 @@ function renderGamesPage() {
         <button class="btn btn-ghost" onclick="gamesPage++; renderGamesPage()" ${gamesPage >= totalPages ? "disabled" : ""}>Next →</button>
       </div>` : `<div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.5rem;text-align:right">${filtered.length} games</div>`}`;
 
+  const tournBanner = currentTournamentFilter
+    ? `<div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:0.8rem;padding:0.5rem 0.8rem;background:var(--bg-card);border:1px solid var(--gold-dark);border-radius:var(--radius);font-size:0.9rem">
+        <strong style="color:var(--gold-light)">🏆 ${escHtml(currentTournamentFilter.name)}</strong>
+        <button class="btn btn-ghost btn-sm" style="font-size:0.8rem;padding:0.15rem 0.5rem" onclick="currentTournamentFilter=null;loadGames()">✕ Clear filter</button>
+       </div>`
+    : "";
+
   cont.innerHTML = `
-    <div class="game-tabs" style="margin-bottom:0.8rem">${gameTabs("switchGamesGame")}</div>
+    ${currentTournamentFilter ? "" : `<div class="game-tabs" style="margin-bottom:0.8rem">${gameTabs("switchGamesGame")}</div>`}
+    ${tournBanner}
     <div class="games-filters">
       <select onchange="gamesStatusFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesStatusFilter ? "selected" : ""}>All statuses</option>
@@ -1016,6 +1045,7 @@ function switchGamesGame(game) {
   gamesTurnFilter = "";
   gamesPlayerFilter = [];
   gamesPage = 1;
+  currentTournamentFilter = null;
   loadGames();
 }
 
@@ -1583,20 +1613,34 @@ async function loadTournaments() {
     const active     = list.filter(t => t.status === "in_progress");
     const upcoming   = list.filter(t => t.status === "upcoming");
 
-    // Palmarés
+    // Hall of Fame
     let palmaresHtml = "";
     if (completed.length > 0) {
-      palmaresHtml = `<h3 style="margin-bottom:0.8rem">Hall of Fame</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:2rem">
-          ${completed.map(t => `
-            <div class="card clickable" style="min-width:200px;flex:1;cursor:pointer" onclick="viewTournamentDetail(${t.id})">
-              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.25rem">
-                ${t.series_code ? escHtml(t.series_code) : ""} ${t.season ? "S" + t.season : ""} &nbsp;
+      const podiumMedals = ["🥇","🥈","🥉"];
+      palmaresHtml = `<h3 style="margin-bottom:1rem">🏆 Hall of Fame</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:1.2rem;margin-bottom:2rem">
+          ${completed.map(t => {
+            const podiumHtml = t.top_players && t.top_players.length > 0
+              ? t.top_players.map((p, i) => `
+                  <div style="display:flex;align-items:center;gap:0.4rem;margin-top:${i===0?"0.7":"0.3"}rem">
+                    <span style="font-size:${i===0?"1.5":"1.1"}rem">${podiumMedals[i]}</span>
+                    <span style="${i===0?"font-size:1.05rem;font-weight:700;color:var(--gold-light)":"font-size:0.9rem;color:var(--text-muted)"}"
+                      class="clickable-link" onclick="event.stopPropagation();closeTournamentDetail();showPlayerProfile(${p.user_id})">
+                      ${escHtml(p.user_name)}
+                    </span>
+                  </div>`).join("")
+              : `<div style="color:var(--text-muted);font-size:0.85rem;margin-top:0.5rem">No ranking yet</div>`;
+            return `
+            <div class="card clickable hof-card" onclick="viewTournamentDetail(${t.id})">
+              <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.3rem">
                 <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
+                <span style="font-size:0.8rem;color:var(--text-muted)">${t.series_code ? escHtml(t.series_code) : ""} ${t.season ? "S"+t.season : ""}</span>
+                <span style="font-size:0.8rem;color:var(--text-muted);margin-left:auto">${formatDate(t.ended_at||t.created_at)}</span>
               </div>
-              <div style="font-weight:600;margin-bottom:0.5rem">${escHtml(t.name)}</div>
-              <div style="font-size:0.85rem;color:var(--text-muted)">${t.player_count} player${t.player_count!==1?"s":""} &nbsp;·&nbsp; ${formatDate(t.ended_at||t.created_at)}</div>
-            </div>`).join("")}
+              <div style="font-size:1.1rem;font-weight:700">${escHtml(t.series_name || t.name)}</div>
+              ${podiumHtml}
+            </div>`;
+          }).join("")}
         </div>`;
     }
 
@@ -1769,7 +1813,7 @@ async function _renderTournamentDetail(id) {
     const gamesHtml = t.game_count === 0
       ? `<p style="color:var(--text-muted)">No games yet.</p>`
       : `<p style="color:var(--text-muted)">${t.game_count} game${t.game_count!==1?"s":""} (${t.completed_game_count} completed)</p>
-         <button class="btn btn-sm" onclick="closeTournamentDetail();navigate('page-games')">View games</button>`;
+         <button class="btn btn-sm" onclick="currentTournamentFilter={id:${t.id},name:${JSON.stringify(t.name)}};closeTournamentDetail();navigate('page-games')">View games</button>`;
 
     // Close form (staff + in_progress + all games completed)
     let closeFormHtml = "";

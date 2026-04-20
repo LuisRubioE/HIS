@@ -184,7 +184,7 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
     vp_values = [gp.victory_points for gp in all_game_players if gp.victory_points is not None]
     avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
 
-    # Tournament history
+    # Tournament history — with per-tournament games/wins counts
     tp_rows = (
         db.query(models.TournamentPlayer)
         .filter(models.TournamentPlayer.user_id == user_id)
@@ -192,12 +192,32 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         .order_by(models.Tournament.created_at.desc())
         .all()
     )
+    # Count completed games and wins per tournament for this player
+    t_game_rows = (
+        db.query(models.Game.tournament_id, models.GamePlayer.faction, models.Game.winning_faction)
+        .join(models.GamePlayer, models.GamePlayer.game_id == models.Game.id)
+        .filter(
+            models.GamePlayer.user_id == user_id,
+            models.Game.status == models.GameStatus.completed,
+            models.Game.tournament_id.isnot(None),
+        )
+        .all()
+    )
+    t_stats: dict = {}
+    for tid, faction, winning_faction in t_game_rows:
+        s = t_stats.setdefault(tid, {"games": 0, "wins": 0})
+        s["games"] += 1
+        if faction == winning_faction:
+            s["wins"] += 1
+
     tournament_entries = []
     for tp in tp_rows:
         t = tp.tournament
+        stats = t_stats.get(t.id, {"games": 0, "wins": 0})
         tournament_entries.append(schemas.PlayerTournamentEntry(
             tournament_id=t.id,
             tournament_name=t.name,
+            series_name=t.series.name if t.series else None,
             series_code=t.series.code if t.series else None,
             game_type=t.game_type or "his",
             season=t.season,
@@ -205,6 +225,8 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
             final_position=tp.final_position,
             disqualified=tp.disqualified,
             ended_at=t.ended_at,
+            games_count=stats["games"],
+            wins_count=stats["wins"],
         ))
 
     return schemas.PlayerProfile(

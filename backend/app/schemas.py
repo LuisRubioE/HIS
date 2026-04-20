@@ -359,6 +359,7 @@ class TournamentOut(BaseModel):
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
     player_count: int = 0
+    top_players: List["TournamentPlayerOut"] = []
 
     model_config = {"from_attributes": True}
 
@@ -408,6 +409,7 @@ class TournamentClose(BaseModel):
 class PlayerTournamentEntry(BaseModel):
     tournament_id: int
     tournament_name: str
+    series_name: Optional[str] = None
     series_code: Optional[str] = None
     game_type: str
     season: Optional[int] = None
@@ -415,6 +417,8 @@ class PlayerTournamentEntry(BaseModel):
     final_position: Optional[int] = None
     disqualified: bool = False
     ended_at: Optional[datetime] = None
+    games_count: int = 0
+    wins_count: int = 0
 
 
 # --- Player profile ---
