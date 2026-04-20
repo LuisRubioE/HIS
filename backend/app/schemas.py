@@ -221,6 +221,13 @@ class PlayerResultIn(BaseModel):
     final_position: int
     victory_points: Optional[int] = None
 
+    @field_validator("victory_points")
+    @classmethod
+    def vp_valid(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and v > 99:
+            raise ValueError("Victory points value is too high")
+        return v
+
 
 class GamePatch(BaseModel):
     notes: Optional[str] = None

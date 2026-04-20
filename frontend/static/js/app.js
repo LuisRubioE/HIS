@@ -1302,6 +1302,7 @@ async function submitReport() {
     const vpVal = el(`pos-vp-${pos}`).value;
     if (vpVal === "") { showAlert("report-alert", `Enter VP for position ${pos}.`); return; }
     vps[pos] = parseInt(vpVal);
+    if (vps[pos] > 99) { showAlert("report-alert", `VP for position ${pos} is too high.`); return; }
     player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
   }
 
