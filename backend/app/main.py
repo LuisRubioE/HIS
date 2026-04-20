@@ -294,6 +294,24 @@ def _migrate_schema():
 
     Base.metadata.create_all(bind=engine)
 
+    # Always: resync all PG sequences to avoid UniqueViolation after data imports
+    if engine.dialect.name == "postgresql":
+        tables_with_serial = [
+            "users", "password_reset_tokens", "games", "game_players",
+            "game_substitutions", "tournaments", "tournament_series",
+            "tournament_players", "karma_votes", "audit_logs",
+            "lobby_tables", "lobby_table_seats", "notifications",
+        ]
+        with engine.connect() as conn:
+            for tbl in tables_with_serial:
+                if inspector.has_table(tbl):
+                    conn.execute(text(
+                        f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'),"
+                        f" COALESCE((SELECT MAX(id) FROM {tbl}), 1))"
+                    ))
+            conn.commit()
+        logger.info("Resynced PG sequences.")
+
 
 def _bootstrap_admin():
     """Create the first admin user from env vars if no users exist yet."""
