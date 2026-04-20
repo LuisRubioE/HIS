@@ -1407,7 +1407,7 @@ async function showGameDetail(gameId) {
     el("detail-modal-body").innerHTML = `
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
-        ${g.tournament_name ? `<strong>${escHtml(g.tournament_name)}</strong>` : `<span style="color:var(--text-muted)">Friendly</span>`}
+        ${g.tournament_name ? `<a href="#" class="clickable-link" onclick="closeDetailModal();viewTournamentDetail(${g.tournament_id});return false"><strong>${escHtml(g.tournament_name)}</strong></a>` : `<span style="color:var(--text-muted)">Friendly</span>`}
         <span style="color:var(--text-muted)">${formatDate(g.completed_at ?? g.created_at)}</span>
         ${g.turn_ended ? `<span style="color:var(--text-muted)">Turn ${g.turn_ended}</span>` : ""}
         ${g.victory_type ? `<span style="color:var(--text-muted)">${VICTORY_LABEL[g.victory_type] || g.victory_type}</span>` : ""}
