@@ -59,7 +59,7 @@ const ALL_VICTORY_TYPES = {
   religious:          "✝️ Religious",
   domination:         "👑 Domination",
   time_limit:         "⏳ Time Limit",
-  catholic_rebellion: "⚔️ Catholic Rebellion",
+  catholic_rebellion: "🙏 Catholic Rebellion",
 };
 const VICTORY_LABEL = ALL_VICTORY_TYPES;
 
