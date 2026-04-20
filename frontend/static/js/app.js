@@ -1765,7 +1765,7 @@ async function _renderTournamentDetail(id) {
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>#</th><th>Player</th><th>Status</th>${isStaff ? "<th></th>" : ""}</tr></thead>
+          <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Victories</th>${isStaff ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${t.players.map(p => {
               const medal = POSITION_MEDAL[p.final_position] || "";
@@ -1776,7 +1776,8 @@ async function _renderTournamentDetail(id) {
                 <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">
                   <div style="display:flex;align-items:center;gap:0.4rem">${p.country ? flagLgImg(p.country) : ""}${escHtml(p.user_name)}</div>
                 </td>
-                <td style="${statusStyle}">${p.disqualified ? "Disqualified" : (p.final_position ? "Ranked" : "Registered")}</td>
+                <td>${p.games_count||0}</td>
+                <td>${p.wins_count||0}</td>
                 ${isStaff ? `<td>
                   ${(t.status === "upcoming" || t.status === "in_progress")
                     ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">

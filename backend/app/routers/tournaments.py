@@ -66,6 +66,31 @@ def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
 def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
     game_count = len(t.games)
     completed = sum(1 for g in t.games if g.status == models.GameStatus.completed)
+
+    # Per-player games/wins counts within this tournament
+    stats: dict = {}
+    for g in t.games:
+        if g.status != models.GameStatus.completed:
+            continue
+        for gp in g.players:
+            s = stats.setdefault(gp.user_id, {"games": 0, "wins": 0})
+            s["games"] += 1
+            if gp.faction == g.winning_faction:
+                s["wins"] += 1
+
+    def _tp(p: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
+        st = stats.get(p.user_id, {"games": 0, "wins": 0})
+        return schemas.TournamentPlayerOut(
+            user_id=p.user_id,
+            user_name=p.user.display_name if p.user else str(p.user_id),
+            country=p.user.country if p.user else None,
+            final_position=p.final_position,
+            disqualified=p.disqualified,
+            joined_at=p.joined_at,
+            games_count=st["games"],
+            wins_count=st["wins"],
+        )
+
     return schemas.TournamentDetailOut(
         id=t.id,
         name=t.name,
@@ -81,7 +106,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         created_at=t.created_at,
         started_at=t.started_at,
         ended_at=t.ended_at,
-        players=[_tp_out(p) for p in sorted(t.players, key=lambda p: (p.final_position or 9999, p.joined_at))],
+        players=[_tp(p) for p in sorted(t.players, key=lambda p: (p.final_position or 9999, p.joined_at))],
         game_count=game_count,
         completed_game_count=completed,
     )

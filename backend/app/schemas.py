@@ -371,6 +371,8 @@ class TournamentPlayerOut(BaseModel):
     final_position: Optional[int]
     disqualified: bool
     joined_at: datetime
+    games_count: int = 0
+    wins_count: int = 0
 
     model_config = {"from_attributes": True}
 
