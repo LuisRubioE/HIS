@@ -732,9 +732,11 @@ function renderRankingRows(players) {
     const lastGame = u.last_game_at ? formatDate(u.last_game_at) : `<span style="color:var(--text-muted)">—</span>`;
     return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
       <td class="col-rank"><span class="rank-num">${rank}</span></td>
-      <td class="player-name-cell">
-        ${flagLgImg(u.country)}
-        <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+      <td>
+        <div class="player-name-cell">
+          ${flagLgImg(u.country)}
+          <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+        </div>
       </td>
       <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>
       <td style="white-space:nowrap">${played}</td>
