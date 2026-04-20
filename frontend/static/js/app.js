@@ -11,12 +11,13 @@ const GAME_CONFIG = {
       ottoman: "Ottomans", hapsburg: "Hapsburg", england: "England",
       france: "France", papacy: "Papacy", protestant: "Protestants",
     },
-    // colorKey → CSS class suffix (.faction-X / .dot-X)
     factionColorKey: {
       ottoman: "ottoman", hapsburg: "hapsburg", england: "england",
       france: "france", papacy: "papacy", protestant: "protestant",
     },
     eloField: "elo_rating", playedField: "games_played", wonField: "games_won",
+    maxTurn: 9,
+    victoryTypes: ["standard", "military", "religious", "domination", "time_limit"],
   },
   vq: {
     name: "Virgin Queen", shortName: "VQ", playerCount: 6,
@@ -30,6 +31,8 @@ const GAME_CONFIG = {
       france: "france", hre: "hre", protestant: "protestant-vq",
     },
     eloField: "elo_rating_vq", playedField: "games_played_vq", wonField: "games_won_vq",
+    maxTurn: 7,
+    victoryTypes: ["standard", "military", "religious", "domination", "time_limit", "catholic_rebellion"],
   },
   tm: {
     name: "Tanto Monta", shortName: "TM", playerCount: 4,
@@ -41,6 +44,8 @@ const GAME_CONFIG = {
       muslim: "muslim", portugal: "portugal", spain: "spain", france: "france",
     },
     eloField: "elo_rating_tm", playedField: "games_played_tm", wonField: "games_won_tm",
+    maxTurn: 7,
+    victoryTypes: ["standard", "military", "domination", "time_limit"],
   },
 };
 
@@ -48,14 +53,33 @@ const GAME_CONFIG = {
 const FACTIONS = GAME_CONFIG.his.factions;
 const FACTION_NAMES = GAME_CONFIG.his.factionNames;
 
-const VICTORY_TYPES = [
-  ["standard",   "🥇 Standard (≥25 VP)"],
-  ["military",   "⚔️ Military"],
-  ["religious",  "✝️ Religious"],
-  ["domination", "👑 Domination (≥ Turn 4)"],
-  ["time_limit", "⏳ Time Limit (Turn 9)"],
-];
-const VICTORY_LABEL = Object.fromEntries(VICTORY_TYPES);
+const ALL_VICTORY_TYPES = {
+  standard:           "🥇 Standard",
+  military:           "⚔️ Military",
+  religious:          "✝️ Religious",
+  domination:         "👑 Domination",
+  time_limit:         "⏳ Time Limit",
+  catholic_rebellion: "⚔️ Catholic Rebellion",
+};
+const VICTORY_LABEL = ALL_VICTORY_TYPES;
+
+function victoryOptsForGame(gt) {
+  const types = GAME_CONFIG[gt]?.victoryTypes || Object.keys(ALL_VICTORY_TYPES);
+  return types.map(v => `<option value="${v}">${ALL_VICTORY_TYPES[v]}</option>`).join("");
+}
+
+function victoryFilterOptsForGame(gt, current) {
+  const types = GAME_CONFIG[gt]?.victoryTypes || Object.keys(ALL_VICTORY_TYPES);
+  return types.map(v =>
+    `<option value="${v}" ${current === v ? "selected" : ""}>${ALL_VICTORY_TYPES[v]}</option>`
+  ).join("");
+}
+
+function turnOptsForGame(gt) {
+  const max = GAME_CONFIG[gt]?.maxTurn || 9;
+  return Array.from({length: max}, (_, i) => i + 1)
+    .map(t => `<option value="${t}">Turn ${t}</option>`).join("");
+}
 
 function ordinal(n) { return ["st","nd","rd","th","th","th"][n - 1] || "th"; }
 
@@ -963,7 +987,7 @@ function renderGamesPage() {
       </select>
       <select onchange="gamesVictoryFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesVictoryFilter ? "selected" : ""}>All victory types</option>
-        ${VICTORY_TYPES.map(([v, l]) => `<option value="${v}" ${gamesVictoryFilter===v ? "selected" : ""}>${l}</option>`).join("")}
+        ${victoryFilterOptsForGame(currentGame, gamesVictoryFilter)}
       </select>
       <select onchange="gamesTurnFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesTurnFilter ? "selected" : ""}>All turns</option>
@@ -1157,10 +1181,9 @@ function renderReportModal() {
       <td><input type="number" id="pos-vp-${pos}" min="0" max="99" step="1" placeholder="VP" required style="width:64px"></td>
     </tr>`).join("");
 
-  const turnOpts = [1,2,3,4,5,6,7,8,9]
-    .map(t => `<option value="${t}">Turn ${t}</option>`).join("");
-  const victoryOpts = VICTORY_TYPES
-    .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  const gt = g?.game_type || "his";
+  const turnOpts = turnOptsForGame(gt);
+  const victoryOpts = victoryOptsForGame(gt);
 
   el("report-modal-body").innerHTML = `
     <div id="report-alert"></div>
@@ -1208,8 +1231,10 @@ function renderReportModal() {
 function onVictoryTypeChange() {
   const type = el("report-victory-type").value;
   const turnSel = el("report-turn");
+  const gt = reportingGame?.game_type || "his";
+  const maxTurn = GAME_CONFIG[gt]?.maxTurn || 9;
   if (type === "time_limit") {
-    turnSel.value = "9";
+    turnSel.value = String(maxTurn);
     turnSel.disabled = true;
   } else {
     turnSel.disabled = false;
@@ -1229,8 +1254,9 @@ async function submitReport() {
   if (victoryType === "domination" && turn < 4) {
     showAlert("report-alert", "Domination victory requires turn 4 or later."); return;
   }
-  if (victoryType === "time_limit" && turn !== 9) {
-    showAlert("report-alert", "Time Limit victory can only occur on turn 9."); return;
+  const maxTurn = GAME_CONFIG[gt]?.maxTurn || 9;
+  if (victoryType === "time_limit" && turn !== maxTurn) {
+    showAlert("report-alert", `Time Limit victory can only occur on turn ${maxTurn}.`); return;
   }
 
   const player_results = [];
@@ -1559,7 +1585,7 @@ async function loadTournaments() {
     // Palmarés
     let palmaresHtml = "";
     if (completed.length > 0) {
-      palmaresHtml = `<h3 style="margin-bottom:0.8rem">Palmarés</h3>
+      palmaresHtml = `<h3 style="margin-bottom:0.8rem">Hall of Fame</h3>
         <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:2rem">
           ${completed.map(t => `
             <div class="card clickable" style="min-width:200px;flex:1;cursor:pointer" onclick="viewTournamentDetail(${t.id})">
