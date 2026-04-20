@@ -1992,7 +1992,7 @@ async function loadAdmin() {
         ${lastSeenHtml}
       </div>
       <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
         <tbody>
           ${sorted.map(u => {
             const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
@@ -2003,9 +2003,8 @@ async function loadAdmin() {
               : `<span style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</span>`;
             return `
             <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
-              <td>${escHtml(u.display_name)}</td>
+              <td><div style="display:flex;align-items:center;gap:0.4rem">${u.country ? flagImg(u.country) : ""}${escHtml(u.display_name)}</div></td>
               <td>${escHtml(u.email)}</td>
-              <td>${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span>` : "—"}</td>
               <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
               <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
               <td>${loginCell}</td>
