@@ -1622,10 +1622,11 @@ async function loadTournaments() {
           ${completed.map(t => {
             const podiumHtml = t.top_players && t.top_players.length > 0
               ? t.top_players.map((p, i) => `
-                  <div style="display:flex;align-items:center;gap:0.4rem;margin-top:${i===0?"0.7":"0.3"}rem">
+                  <div style="display:flex;align-items:center;gap:0.45rem;margin-top:${i===0?"0.7":"0.3"}rem">
                     <span style="font-size:${i===0?"1.5":"1.1"}rem">${podiumMedals[i]}</span>
+                    ${p.country ? `<span style="font-size:${i===0?"18":"14"}px;flex-shrink:0">${flagLgImg(p.country)}</span>` : ""}
                     <span style="${i===0?"font-size:1.05rem;font-weight:700;color:var(--gold-light)":"font-size:0.9rem;color:var(--text-muted)"}"
-                      class="clickable-link" onclick="event.stopPropagation();closeTournamentDetail();showPlayerProfile(${p.user_id})">
+                      class="clickable-link" onclick="event.stopPropagation();showPlayerProfile(${p.user_id})">
                       ${escHtml(p.user_name)}
                     </span>
                   </div>`).join("")
@@ -1764,7 +1765,7 @@ async function _renderTournamentDetail(id) {
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>#</th><th>Player</th><th>Country</th><th>Status</th>${isStaff ? "<th></th>" : ""}</tr></thead>
+          <thead><tr><th>#</th><th>Player</th><th>Status</th>${isStaff ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${t.players.map(p => {
               const medal = POSITION_MEDAL[p.final_position] || "";
@@ -1772,8 +1773,9 @@ async function _renderTournamentDetail(id) {
               const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
               return `<tr>
                 <td style="${statusStyle}">${pos}</td>
-                <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">${escHtml(p.user_name)}</td>
-                <td>${p.country ? flagImg(p.country) : "—"}</td>
+                <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">
+                  <div style="display:flex;align-items:center;gap:0.4rem">${p.country ? flagLgImg(p.country) : ""}${escHtml(p.user_name)}</div>
+                </td>
                 <td style="${statusStyle}">${p.disqualified ? "Disqualified" : (p.final_position ? "Ranked" : "Registered")}</td>
                 ${isStaff ? `<td>
                   ${(t.status === "upcoming" || t.status === "in_progress")
@@ -1813,7 +1815,7 @@ async function _renderTournamentDetail(id) {
     const gamesHtml = t.game_count === 0
       ? `<p style="color:var(--text-muted)">No games yet.</p>`
       : `<p style="color:var(--text-muted)">${t.game_count} game${t.game_count!==1?"s":""} (${t.completed_game_count} completed)</p>
-         <button class="btn btn-sm" onclick="currentTournamentFilter={id:${t.id},name:${JSON.stringify(t.name)}};closeTournamentDetail();navigate('page-games')">View games</button>`;
+         <button class="btn btn-sm" onclick="currentTournamentFilter={id:${t.id},name:${escHtml(JSON.stringify(t.series_name||t.name))}};closeTournamentDetail();navigate('page-games')">View games</button>`;
 
     // Close form (staff + in_progress + all games completed)
     let closeFormHtml = "";
