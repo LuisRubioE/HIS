@@ -344,10 +344,12 @@ function updateNav() {
   const isPrivileged = isAdmin || currentUser?.role === "moderator";
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
-  el("nav-notifications").style.display = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
   el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
-  if (!loggedIn) { const k = el("nav-karma"); if (k) k.style.display = "none"; }
+  if (!loggedIn) {
+    const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
+    const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
+  }
   if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
@@ -441,7 +443,7 @@ async function checkAuth() {
   }
 
   updateNav();
-  if (currentUser) { checkKarmaPending(); refreshNotifBadge(); }
+  if (currentUser) { refreshNavIndicators(); }
 
   // Navigate to home (landing) by default for guests; dashboard if logged in
   const defaultPage = currentUser ? "page-dashboard" : "page-home";
@@ -514,8 +516,6 @@ function handleLogout() {
   pendingKarmaForms = [];
   karmaVotes = {};
   currentKarmaGameId = null;
-  el("nav-karma").style.display = "none";
-  el("nav-notifications").style.display = "none";
   updateNav();
   navigate("page-ranking");
 }
@@ -1299,7 +1299,7 @@ async function submitReport() {
     }
     closeReportModal();
     navigate("page-games");
-    if (currentUser) checkKarmaPending();
+    if (currentUser) refreshNavIndicators();
   } catch (err) { showAlert("report-alert", err.message); }
 }
 function closeReportModal() {
@@ -2369,19 +2369,19 @@ async function changePassword() {
 }
 
 // ---- Karma ----
-async function checkKarmaPending() {
+async function refreshNavIndicators() {
+  if (!currentUser) return;
   try {
-    pendingKarmaForms = await API.karma.pending();
-    const count = pendingKarmaForms.length;
-    if (count > 0) {
-      el("karma-count").textContent = count;
-      el("nav-karma").style.display = "";
-    } else {
-      el("nav-karma").style.display = "none";
-    }
-  } catch {
-    // Silently ignore — karma is non-critical
-  }
+    const [karma, lobby] = await Promise.all([API.karma.pending(), API.lobby.list()]);
+    pendingKarmaForms = karma;
+
+    const ki = el("nav-karma-indicator");
+    if (ki) { ki.textContent = `Karma (${karma.length})`; ki.style.display = karma.length > 0 ? "" : "none"; }
+
+    const inviteCount = lobby.filter(t => t.seats?.some(s => s.user_id === currentUser.id && s.status === "invited")).length;
+    const ii = el("nav-invite-indicator");
+    if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
+  } catch { /* non-critical */ }
 }
 
 function openKarmaModal() {
@@ -2444,10 +2444,10 @@ async function submitKarmaForm() {
       currentKarmaGameId = pendingKarmaForms[0].game_id;
       renderKarmaForm(pendingKarmaForms[0]);
     } else {
-      el("nav-karma").style.display = "none";
       closeKarmaModal();
     }
-    el("karma-count").textContent = pendingKarmaForms.length;
+    const ki = el("nav-karma-indicator");
+    if (ki) { ki.textContent = `Karma (${pendingKarmaForms.length})`; ki.style.display = pendingKarmaForms.length > 0 ? "" : "none"; }
     // Refresh ranking so updated karma scores show immediately
     loadRanking();
   } catch (err) {
@@ -2465,101 +2465,6 @@ function closeKarmaModal() {
 // NOTIFICATIONS
 // ============================================================
 
-async function refreshNotifBadge() {
-  try {
-    const data = await API.notifications.count();
-    const badge = el("notif-badge");
-    if (data.total > 0) {
-      badge.textContent = data.total;
-      badge.style.display = "";
-    } else {
-      badge.style.display = "none";
-    }
-  } catch { /* non-critical */ }
-}
-
-function toggleNotifPanel() {
-  const panel = el("notif-panel");
-  if (panel.style.display === "none") {
-    panel.style.display = "";
-    loadNotifPanel();
-  } else {
-    panel.style.display = "none";
-  }
-}
-
-document.addEventListener("click", e => {
-  const wrap = el("nav-notifications");
-  if (wrap && !wrap.contains(e.target)) el("notif-panel").style.display = "none";
-});
-
-async function loadNotifPanel() {
-  const list = el("notif-list");
-  list.innerHTML = `<div style="color:var(--text-muted);font-size:0.85rem;padding:0.5rem">Loading…</div>`;
-  try {
-    const [notifs, karma] = await Promise.all([API.notifications.list(), API.karma.pending()]);
-    let html = "";
-
-    // Karma pending items
-    for (const form of karma) {
-      html += `<div style="padding:0.55rem 0.5rem;border-bottom:1px solid var(--border);font-size:0.85rem;display:flex;justify-content:space-between;align-items:center">
-        <span>🎭 <strong>Karma pending</strong> — Game #${form.game_id}</span>
-        <button class="btn btn-ghost" style="font-size:0.75rem;padding:0.2rem 0.5rem" onclick="toggleNotifPanel();openKarmaModal()">Vote</button>
-      </div>`;
-    }
-
-    // Stored notifications
-    for (const n of notifs) {
-      const readStyle = n.read ? "opacity:0.55" : "font-weight:600";
-      const icon = n.type === "table_invite" ? "📨" : n.type === "game_started" ? "🎮" : "🔔";
-      let actionHtml = "";
-      if (n.type === "table_invite" && n.entity_id) {
-        actionHtml = `<div style="display:flex;gap:0.4rem;margin-top:0.3rem">
-          <button class="btn btn-primary" style="font-size:0.75rem;padding:0.2rem 0.6rem" onclick="notifAcceptInvite(${n.entity_id},${n.id})">Accept</button>
-          <button class="btn btn-ghost"   style="font-size:0.75rem;padding:0.2rem 0.6rem" onclick="notifDeclineInvite(${n.entity_id},${n.id})">Decline</button>
-        </div>`;
-      } else if (n.type === "game_started" && n.entity_id) {
-        actionHtml = `<button class="btn btn-ghost" style="font-size:0.75rem;padding:0.2rem 0.5rem;margin-top:0.3rem" onclick="toggleNotifPanel();showGameDetail(${n.entity_id});API.notifications.read(${n.id}).then(refreshNotifBadge)">View game</button>`;
-      }
-      html += `<div style="padding:0.55rem 0.5rem;border-bottom:1px solid var(--border);font-size:0.85rem;${readStyle}" onclick="API.notifications.read(${n.id}).then(refreshNotifBadge)">
-        <div>${icon} ${escHtml(n.message)}</div>
-        <div style="font-size:0.75rem;color:var(--text-muted)">${formatDate(n.created_at)}</div>
-        ${actionHtml}
-      </div>`;
-    }
-
-    if (!html) html = `<div style="color:var(--text-muted);font-size:0.85rem;padding:0.7rem 0.5rem">No notifications</div>`;
-    list.innerHTML = html;
-  } catch (err) {
-    list.innerHTML = `<div class="alert alert-error" style="margin:0.5rem">${escHtml(err.message)}</div>`;
-  }
-}
-
-async function markAllNotifsRead() {
-  try {
-    await API.notifications.readAll();
-    refreshNotifBadge();
-    loadNotifPanel();
-  } catch { /* ignore */ }
-}
-
-async function notifAcceptInvite(tableId, notifId) {
-  try {
-    await API.lobby.respond(tableId, { accept: true });
-    await API.notifications.read(notifId);
-    refreshNotifBadge();
-    loadNotifPanel();
-  } catch (err) { alert(err.message); }
-}
-
-async function notifDeclineInvite(tableId, notifId) {
-  try {
-    await API.lobby.respond(tableId, { accept: false });
-    await API.notifications.read(notifId);
-    refreshNotifBadge();
-    loadNotifPanel();
-  } catch (err) { alert(err.message); }
-}
 
 // ============================================================
 // LOBBY
