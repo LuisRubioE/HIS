@@ -253,8 +253,8 @@ select option { background: var(--bg-card); }
 .alert-info { background: #0d2030; border-color: #2980b9; color: #70b8f0; }
 
 /* ---- Tables ---- */
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; min-width: max-content; border-collapse: collapse; font-size: 0.92rem; }
 th {
   background: var(--bg-card2);
   color: var(--gold);

@@ -736,12 +736,12 @@ function renderRankingRows(players) {
         ${flagLgImg(u.country)}
         <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
       </td>
-      <td><span class="elo-badge">${Math.round(elo)}</span></td>
-      <td>${played}</td>
-      <td>${won}</td>
-      <td>${winRate}%</td>
-      <td style="font-size:0.82rem;color:var(--text-muted)">${lastGame}</td>
-      <td>${karmaDisplay(u.karma_score)}</td>
+      <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>
+      <td style="white-space:nowrap">${played}</td>
+      <td style="white-space:nowrap">${won}</td>
+      <td style="white-space:nowrap">${winRate}%</td>
+      <td style="white-space:nowrap;font-size:0.82rem;color:var(--text-muted)">${lastGame}</td>
+      <td style="white-space:nowrap">${karmaDisplay(u.karma_score)}</td>
     </tr>`;
   }).join("");
 }
