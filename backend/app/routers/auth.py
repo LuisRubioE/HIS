@@ -68,6 +68,9 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     logger.warning("[RESET] token created user_id=%s prefix=%s", user.id, token[:8])
 
     try:
+        import os as _os
+        _app_url = _os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
+        logger.warning("[RESET] link url=%s/?reset_token=%s...", _app_url, token[:8])
         send_password_reset_email(user.email, token, user.display_name)
         logger.warning("[RESET] email sent to %s", user.email)
     except Exception as e:
