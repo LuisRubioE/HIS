@@ -52,6 +52,7 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     ok_msg = {"message": "If an account with that email exists, a reset link has been sent."}
 
     if not user or not user.is_active:
+        logger.warning("forgot_password: user not found or inactive for email=%s", data.email.lower())
         return ok_msg
 
     token = secrets.token_urlsafe(32)
@@ -64,6 +65,7 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     )
     db.add(reset_token)
     db.commit()
+    logger.info("forgot_password: token created for user_id=%s token_prefix=%s", user.id, token[:8])
 
     try:
         send_password_reset_email(user.email, token, user.display_name)
@@ -74,12 +76,18 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
 
 @router.post("/reset-password")
 def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
+    token_prefix = data.token[:8] if data.token else "(empty)"
+    logger.info("reset_password: attempt with token_prefix=%s token_len=%s", token_prefix, len(data.token or ""))
+
     token_obj = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == data.token,
     ).first()
 
     if not token_obj:
+        logger.warning("reset_password: token not found in DB for prefix=%s", token_prefix)
         raise HTTPException(status_code=400, detail="Invalid reset link. Please request a new one.")
+
+    logger.info("reset_password: token found user_id=%s used=%s expires=%s", token_obj.user_id, token_obj.used, token_obj.expires_at)
 
     if token_obj.used:
         raise HTTPException(status_code=400, detail="This reset link has already been used. Please request a new one.")
@@ -97,6 +105,41 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Password reset successfully. You can now sign in."}
+
+
+@router.get("/debug-reset-tokens", include_in_schema=False)
+def debug_reset_tokens(
+    email: str,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    """Admin-only: inspect recent reset tokens for a given email."""
+    user = db.query(models.User).filter(models.User.email == email.lower()).first()
+    if not user:
+        return {"error": "user not found", "email_queried": email.lower()}
+    tokens = (
+        db.query(models.PasswordResetToken)
+        .filter(models.PasswordResetToken.user_id == user.id)
+        .order_by(models.PasswordResetToken.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    return {
+        "user_id": user.id,
+        "email_in_db": user.email,
+        "tokens": [
+            {
+                "id": t.id,
+                "prefix": t.token[:8],
+                "used": t.used,
+                "expires_at": t.expires_at.isoformat(),
+                "expired": (t.expires_at.replace(tzinfo=timezone.utc) if t.expires_at.tzinfo is None else t.expires_at) < now,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in tokens
+        ],
+    }
 
 
 @router.get("/smtp-check", include_in_schema=False)
