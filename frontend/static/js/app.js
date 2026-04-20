@@ -1181,7 +1181,6 @@ function renderReportModal() {
       <td><input type="number" id="pos-vp-${pos}" min="0" max="99" step="1" placeholder="VP" required style="width:64px"></td>
     </tr>`).join("");
 
-  const gt = g?.game_type || "his";
   const turnOpts = turnOptsForGame(gt);
   const victoryOpts = victoryOptsForGame(gt);
 
