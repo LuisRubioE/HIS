@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func as sa_func
+from sqlalchemy import func as sa_func, nulls_last
 from typing import List, Optional
 
 from ..database import get_db
@@ -29,7 +29,19 @@ def list_users(
             raise HTTPException(status_code=403, detail="Admin only")
     else:
         q = q.filter(models.User.is_active == True)
-    return q.order_by(models.User.elo_rating.desc()).all()
+    users = q.order_by(models.User.elo_rating.desc()).all()
+
+    tourn_counts = dict(
+        db.query(models.TournamentPlayer.user_id, sa_func.count(models.TournamentPlayer.id))
+        .group_by(models.TournamentPlayer.user_id)
+        .all()
+    )
+    result = []
+    for u in users:
+        row = schemas.UserSummary.model_validate(u)
+        row.tournaments_count = tourn_counts.get(u.id, 0)
+        result.append(row)
+    return result
 
 
 @router.get("/community")
@@ -39,7 +51,7 @@ def community_players(db: Session = Depends(get_db)):
     users = (
         db.query(models.User)
         .filter(models.User.id.in_(player_ids), models.User.is_active == True)
-        .order_by(models.User.country.nullslast(), models.User.last_name)
+        .order_by(nulls_last(models.User.country), models.User.last_name)
         .all()
     )
     return [
@@ -183,12 +195,59 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
 
     vp_values = [gp.victory_points for gp in all_game_players if gp.victory_points is not None]
     avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
+
+    # Tournament history — with per-tournament games/wins counts
+    tp_rows = (
+        db.query(models.TournamentPlayer)
+        .filter(models.TournamentPlayer.user_id == user_id)
+        .join(models.Tournament, models.Tournament.id == models.TournamentPlayer.tournament_id)
+        .order_by(models.Tournament.created_at.desc())
+        .all()
+    )
+    # Count completed games and wins per tournament for this player
+    t_game_rows = (
+        db.query(models.Game.tournament_id, models.GamePlayer.faction, models.Game.winning_faction)
+        .join(models.GamePlayer, models.GamePlayer.game_id == models.Game.id)
+        .filter(
+            models.GamePlayer.user_id == user_id,
+            models.Game.status == models.GameStatus.completed,
+            models.Game.tournament_id.isnot(None),
+        )
+        .all()
+    )
+    t_stats: dict = {}
+    for tid, faction, winning_faction in t_game_rows:
+        s = t_stats.setdefault(tid, {"games": 0, "wins": 0})
+        s["games"] += 1
+        if faction == winning_faction:
+            s["wins"] += 1
+
+    tournament_entries = []
+    for tp in tp_rows:
+        t = tp.tournament
+        stats = t_stats.get(t.id, {"games": 0, "wins": 0})
+        tournament_entries.append(schemas.PlayerTournamentEntry(
+            tournament_id=t.id,
+            tournament_name=t.name,
+            series_name=t.series.name if t.series else None,
+            series_code=t.series.code if t.series else None,
+            game_type=t.game_type or "his",
+            season=t.season,
+            status=t.status.value,
+            final_position=tp.final_position,
+            disqualified=tp.disqualified,
+            ended_at=t.ended_at,
+            games_count=stats["games"],
+            wins_count=stats["wins"],
+        ))
+
     return schemas.PlayerProfile(
         user=schemas.UserPublic.model_validate(user),
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
         games_by_faction=games_by_faction,
         avg_victory_points=avg_vp,
+        tournaments=tournament_entries,
     )
 
 
@@ -210,6 +269,12 @@ def delete_user(
         raise HTTPException(
             status_code=400,
             detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
+        )
+    tourn_count = db.query(models.TournamentPlayer).filter(models.TournamentPlayer.user_id == user_id).count()
+    if tourn_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete: player is registered in {tourn_count} tournament(s). Remove them from tournaments first.",
         )
     log_action(db, admin, f"Deleted user '{user.display_name}' ({user.email})", "user", user_id)
     db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()

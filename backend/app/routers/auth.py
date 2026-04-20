@@ -1,4 +1,5 @@
 import secrets
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,6 +8,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -51,12 +54,6 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     if not user or not user.is_active:
         return ok_msg
 
-    # Invalidate previous unused tokens
-    db.query(models.PasswordResetToken).filter(
-        models.PasswordResetToken.user_id == user.id,
-        models.PasswordResetToken.used == False,
-    ).update({"used": True})
-
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
 
@@ -68,7 +65,10 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     db.add(reset_token)
     db.commit()
 
-    send_password_reset_email(user.email, token, user.display_name)
+    try:
+        send_password_reset_email(user.email, token, user.display_name)
+    except Exception as e:
+        logger.error("Unexpected error sending password reset email to %s: %s", user.email, e)
     return ok_msg
 
 
@@ -76,18 +76,20 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
 def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
     token_obj = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == data.token,
-        models.PasswordResetToken.used == False,
     ).first()
 
     if not token_obj:
-        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+        raise HTTPException(status_code=400, detail="Invalid reset link. Please request a new one.")
+
+    if token_obj.used:
+        raise HTTPException(status_code=400, detail="This reset link has already been used. Please request a new one.")
 
     # Compare timezone-aware datetimes
     expires = token_obj.expires_at
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
     if expires < datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="Reset link has expired")
+        raise HTTPException(status_code=400, detail="Reset link has expired. Please request a new one.")
 
     user = db.query(models.User).filter(models.User.id == token_obj.user_id).first()
     user.hashed_password = auth_utils.hash_password(data.new_password)
@@ -97,23 +99,45 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
     return {"message": "Password reset successfully. You can now sign in."}
 
 
+@router.get("/debug-reset-tokens", include_in_schema=False)
+def debug_reset_tokens(
+    email: str,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    """Admin-only: inspect recent reset tokens for a given email."""
+    user = db.query(models.User).filter(models.User.email == email.lower()).first()
+    if not user:
+        return {"error": "user not found", "email_queried": email.lower()}
+    tokens = (
+        db.query(models.PasswordResetToken)
+        .filter(models.PasswordResetToken.user_id == user.id)
+        .order_by(models.PasswordResetToken.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    return {
+        "user_id": user.id,
+        "email_in_db": user.email,
+        "tokens": [
+            {
+                "id": t.id,
+                "prefix": t.token[:8],
+                "used": t.used,
+                "expires_at": t.expires_at.isoformat(),
+                "expired": (t.expires_at.replace(tzinfo=timezone.utc) if t.expires_at.tzinfo is None else t.expires_at) < now,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in tokens
+        ],
+    }
+
+
 @router.get("/smtp-check", include_in_schema=False)
 def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
     """Admin-only: returns current SMTP config (no password) for diagnostics."""
     return smtp_config_summary()
-
-
-@router.put("/me/password")
-def change_password(
-    data: schemas.ChangePassword,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth_utils.get_current_user),
-):
-    if not auth_utils.verify_password(data.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
-    current_user.hashed_password = auth_utils.hash_password(data.new_password)
-    db.commit()
-    return {"message": "Password updated successfully"}
 
 
 @router.put("/me/password")

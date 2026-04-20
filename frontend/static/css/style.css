@@ -107,6 +107,7 @@ nav {
 }
 .nav-links a:hover, .nav-links button:hover { color: var(--gold); text-decoration: none; }
 .nav-links .active-link { color: var(--gold); border-bottom: 2px solid var(--gold); }
+.nav-alert-link { color: var(--gold-light) !important; font-weight: 600; }
 
 /* ---- User dropdown menu ---- */
 .nav-user-menu { position: relative; }
@@ -148,6 +149,8 @@ main { flex: 1; padding: 2rem; max-width: 1100px; margin: 0 auto; width: 100%; }
   box-shadow: var(--shadow);
 }
 .card + .card { margin-top: 1.5rem; }
+.hof-card { min-width: 220px; flex: 1; cursor: pointer; padding: 1rem 1.2rem; transition: border-color 0.2s; }
+.hof-card:hover { border-color: var(--gold); }
 
 /* ---- Auth pages ---- */
 .auth-wrapper {
@@ -253,8 +256,8 @@ select option { background: var(--bg-card); }
 .alert-info { background: #0d2030; border-color: #2980b9; color: #70b8f0; }
 
 /* ---- Tables ---- */
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; min-width: max-content; border-collapse: collapse; font-size: 0.92rem; }
 th {
   background: var(--bg-card2);
   color: var(--gold);
@@ -461,6 +464,21 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 .faction-win-card .wins { font-size: 1.3rem; font-weight: bold; color: var(--gold); }
 
+/* ---- Profile tournament honours ---- */
+.profile-honours {
+  display: flex; flex-wrap: wrap; gap: 0.7rem;
+  margin: 1rem 0 1.2rem;
+}
+.honour-badge {
+  display: flex; align-items: center; gap: 0.6rem;
+  background: var(--bg-card2); border: 1px solid var(--gold-dark);
+  border-radius: var(--radius); padding: 0.55rem 0.9rem;
+  flex: 1; min-width: 200px;
+}
+.honour-medal { font-size: 2rem; line-height: 1; flex-shrink: 0; }
+.honour-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.honour-tournament { font-size: 0.95rem; font-weight: 700; color: var(--gold-light); margin-top: 0.1rem; }
+
 /* ---- Country flag (flag-icons library) ---- */
 .flag-img {
   font-size: 13px;   /* fi uses em units — this controls the rendered size */
@@ -498,6 +516,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
 }
 
 /* Large flags for ranking table */

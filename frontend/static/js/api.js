@@ -9,23 +9,40 @@ function setToken(t)      { localStorage.setItem("his_token", t); }
 function clearToken()     { localStorage.removeItem("his_token"); }
 
 async function apiFetch(path, options = {}) {
-  const token = getToken();
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const token  = getToken();
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  // Only set Content-Type for requests that carry a body (POST/PUT/PATCH).
+  // Sending it on GET triggers a CORS preflight that can hang without auth.
+  if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
+    headers["Content-Type"] = "application/json";
+  }
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 20000);
 
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data.detail || `Error ${res.status}`;
-    throw new Error(Array.isArray(msg) ? msg.map(e => e.msg).join(", ") : msg);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      method,
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+    });
+    clearTimeout(tid);
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data.detail || `Error ${res.status}`;
+      throw new Error(Array.isArray(msg) ? msg.map(e => e.msg).join(", ") : msg);
+    }
+    return data;
+  } catch (err) {
+    clearTimeout(tid);
+    if (err.name === "AbortError") throw new Error("Request timed out — please try again");
+    throw err;
   }
-  return data;
 }
 
 const API = {
@@ -48,7 +65,7 @@ const API = {
     delete:  (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
   },
   games: {
-    list:         (skip=0, limit=100, game=null, userId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}`),
+    list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}`),
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
@@ -64,12 +81,35 @@ const API = {
     list:   ()     => apiFetch("/api/tournaments/"),
     get:    (id)   => apiFetch(`/api/tournaments/${id}`),
     create: (body) => apiFetch("/api/tournaments/",       { method: "POST",  body }),
-    start:  (id)   => apiFetch(`/api/tournaments/${id}/start`, { method: "PATCH" }),
-    end:    (id)   => apiFetch(`/api/tournaments/${id}/end`,   { method: "PATCH" }),
+    delete: (id)   => apiFetch(`/api/tournaments/${id}`,  { method: "DELETE" }),
+    start:  (id)   => apiFetch(`/api/tournaments/${id}/start`,  { method: "PATCH" }),
+    close:  (id, body) => apiFetch(`/api/tournaments/${id}/close`,  { method: "POST", body }),
+    reopen: (id)   => apiFetch(`/api/tournaments/${id}/reopen`, { method: "POST" }),
+    addPlayer:    (id, userId) => apiFetch(`/api/tournaments/${id}/players${userId ? "?user_id="+userId : ""}`, { method: "POST" }),
+    removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
+  },
+  series: {
+    list: () => apiFetch("/api/tournament-series/"),
+    create: (body) => apiFetch("/api/tournament-series/", { method: "POST", body }),
   },
   karma: {
     pending: ()         => apiFetch("/api/karma/pending"),
     submit:  (id, body) => apiFetch(`/api/karma/${id}`, { method: "POST", body }),
+  },
+  lobby: {
+    list:    ()              => apiFetch("/api/lobby/"),
+    get:     (id)            => apiFetch(`/api/lobby/${id}`),
+    create:  (body)          => apiFetch("/api/lobby/",                 { method: "POST",   body }),
+    join:    (id, body)      => apiFetch(`/api/lobby/${id}/join`,       { method: "POST",   body }),
+    respond: (id, body)      => apiFetch(`/api/lobby/${id}/respond`,    { method: "POST",   body }),
+    leave:   (id)            => apiFetch(`/api/lobby/${id}/leave`,      { method: "DELETE" }),
+    kickSeat:(id, userId)   => apiFetch(`/api/lobby/${id}/seats/${userId}`, { method: "DELETE" }),
+  },
+  notifications: {
+    count:   ()   => apiFetch("/api/notifications/count"),
+    list:    ()   => apiFetch("/api/notifications/"),
+    read:    (id) => apiFetch(`/api/notifications/${id}/read`, { method: "PUT" }),
+    readAll: ()   => apiFetch("/api/notifications/read-all",   { method: "PUT" }),
   },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),

@@ -170,6 +170,7 @@ class UserSummary(BaseModel):
     # Last completed game date (injected by the ranking endpoint)
     last_game_at: Optional[datetime] = None
     last_login_at: Optional[datetime] = None
+    tournaments_count: int = 0
 
     @computed_field
     @property
@@ -219,6 +220,13 @@ class PlayerResultIn(BaseModel):
     user_id: int
     final_position: int
     victory_points: Optional[int] = None
+
+    @field_validator("victory_points")
+    @classmethod
+    def vp_valid(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and v > 99:
+            raise ValueError("Victory points value is too high")
+        return v
 
 
 class GamePatch(BaseModel):
@@ -337,9 +345,10 @@ class GameOut(BaseModel):
 # --- Tournament ---
 
 class TournamentCreate(BaseModel):
+    series_id: int
     name: str
+    season: Optional[int] = None
     description: Optional[str] = None
-    game_type: TournamentType = TournamentType.his
 
 
 class TournamentOut(BaseModel):
@@ -349,6 +358,7 @@ class TournamentOut(BaseModel):
     season: Optional[int] = None
     series_id: Optional[int] = None
     series_code: Optional[str] = None   # populated manually from relationship
+    series_name: Optional[str] = None
     description: Optional[str]
     game_type: str = "his"
     created_by_id: int
@@ -356,8 +366,69 @@ class TournamentOut(BaseModel):
     created_at: datetime
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
+    player_count: int = 0
+    top_players: List["TournamentPlayerOut"] = []
 
     model_config = {"from_attributes": True}
+
+
+class TournamentPlayerOut(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    final_position: Optional[int]
+    disqualified: bool
+    joined_at: datetime
+    games_count: int = 0
+    wins_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentDetailOut(BaseModel):
+    id: int
+    name: str
+    code: Optional[str] = None
+    season: Optional[int] = None
+    series_id: Optional[int] = None
+    series_code: Optional[str] = None
+    series_name: Optional[str] = None
+    description: Optional[str]
+    game_type: str = "his"
+    created_by_id: int
+    status: TournamentStatus
+    created_at: datetime
+    started_at: Optional[datetime]
+    ended_at: Optional[datetime]
+    players: List[TournamentPlayerOut] = []
+    game_count: int = 0
+    completed_game_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentRanking(BaseModel):
+    user_id: int
+    final_position: int
+
+
+class TournamentClose(BaseModel):
+    rankings: List[TournamentRanking]
+
+
+class PlayerTournamentEntry(BaseModel):
+    tournament_id: int
+    tournament_name: str
+    series_name: Optional[str] = None
+    series_code: Optional[str] = None
+    game_type: str
+    season: Optional[int] = None
+    status: str
+    final_position: Optional[int] = None
+    disqualified: bool = False
+    ended_at: Optional[datetime] = None
+    games_count: int = 0
+    wins_count: int = 0
 
 
 # --- Player profile ---
@@ -384,6 +455,7 @@ class PlayerProfile(BaseModel):
     wins_by_faction: dict
     games_by_faction: dict = {}
     avg_victory_points: Optional[float]
+    tournaments: List[PlayerTournamentEntry] = []
 
 
 # --- Karma ---
@@ -420,6 +492,80 @@ class AuditLogEntry(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Lobby ---
+
+class LobbyTableCreate(BaseModel):
+    game_type: GameType
+    description: Optional[str] = None
+    min_karma: Optional[float] = None
+    min_rating: Optional[float] = None
+    faction: Optional[str] = None          # creator's own faction; None = open
+    invited_user_ids: List[int] = []
+
+
+class LobbyJoinIn(BaseModel):
+    faction: Optional[str] = None          # None = open
+
+
+class LobbyRespondIn(BaseModel):
+    accept: bool
+    faction: Optional[str] = None          # chosen faction when accepting; None = open
+
+
+class LobbyTableSeatOut(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    faction: Optional[str]
+    status: str                            # invited | confirmed
+
+    model_config = {"from_attributes": True}
+
+
+class LobbyTableOut(BaseModel):
+    id: int
+    code: str
+    game_type: str
+    created_by_id: int
+    created_by_name: str
+    status: str                            # open | started | cancelled
+    min_karma: Optional[float]
+    min_rating: Optional[float]
+    description: Optional[str]
+    created_at: datetime
+    started_at: Optional[datetime]
+    total_seats: int
+    seats: List[LobbyTableSeatOut]
+    game_id: Optional[int] = None
+
+    model_config = {"from_attributes": True}
+
+
+class LobbyListOut(BaseModel):
+    my_seats: List[LobbyTableOut]          # tables where I have a seat
+    available: List[LobbyTableOut]         # open tables I can join
+
+
+# --- Notifications ---
+
+class NotificationOut(BaseModel):
+    id: int
+    type: str
+    entity_type: Optional[str]
+    entity_id: Optional[int]
+    message: str
+    read: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class NotificationCountOut(BaseModel):
+    total: int
+    karma_pending: int
+    unread_notifications: int
 
 
 # --- Self-service password change ---

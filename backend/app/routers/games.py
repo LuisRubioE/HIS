@@ -661,6 +661,7 @@ def list_games(
     limit: int = 20,
     game: Optional[str] = Query(None, description="Filter by game type: his, vq, tm"),
     user_id: Optional[int] = Query(None, description="Filter to games where this player participated"),
+    tournament_id: Optional[int] = Query(None, description="Filter to games in this tournament"),
     db: Session = Depends(get_db),
 ):
     from collections import defaultdict
@@ -670,6 +671,8 @@ def list_games(
     if user_id:
         q = q.join(models.GamePlayer, models.GamePlayer.game_id == models.Game.id) \
              .filter(models.GamePlayer.user_id == user_id)
+    if tournament_id:
+        q = q.filter(models.Game.tournament_id == tournament_id)
     sort_date = sa_func.coalesce(models.Game.completed_at, models.Game.created_at)
     games = q.order_by(sort_date.desc()).offset(skip).limit(limit).all()
     if not games:

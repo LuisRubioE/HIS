@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +230,87 @@ def _migrate_schema():
             conn.commit()
             logger.info("Created game_substitutions table.")
 
+    # v7: lobby and notification tables
+    for tbl_name, ddl in [
+        ("lobby_tables", """
+            CREATE TABLE lobby_tables (
+                id SERIAL PRIMARY KEY,
+                code VARCHAR(10) UNIQUE NOT NULL,
+                game_type VARCHAR(10) NOT NULL,
+                created_by_id INTEGER NOT NULL REFERENCES users(id),
+                status VARCHAR(20) NOT NULL DEFAULT 'open',
+                min_karma FLOAT,
+                min_rating FLOAT,
+                description TEXT,
+                game_id INTEGER REFERENCES games(id),
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                started_at TIMESTAMPTZ
+            )"""),
+        ("lobby_table_seats", """
+            CREATE TABLE lobby_table_seats (
+                id SERIAL PRIMARY KEY,
+                table_id INTEGER NOT NULL REFERENCES lobby_tables(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                faction VARCHAR(20),
+                status VARCHAR(20) NOT NULL,
+                invited_at TIMESTAMPTZ,
+                responded_at TIMESTAMPTZ,
+                UNIQUE(table_id, user_id)
+            )"""),
+        ("notifications", """
+            CREATE TABLE notifications (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                type VARCHAR(30) NOT NULL,
+                entity_type VARCHAR(20),
+                entity_id INTEGER,
+                message VARCHAR(300) NOT NULL,
+                read BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )"""),
+    ]:
+        if not inspector.has_table(tbl_name):
+            with engine.connect() as conn:
+                conn.execute(text(ddl))
+                conn.commit()
+                logger.info(f"Created {tbl_name} table.")
+
+    # v8: tournament_players table
+    if not inspector.has_table("tournament_players"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE tournament_players (
+                    id SERIAL PRIMARY KEY,
+                    tournament_id INTEGER NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    final_position INTEGER,
+                    disqualified BOOLEAN NOT NULL DEFAULT FALSE,
+                    joined_at TIMESTAMPTZ DEFAULT NOW(),
+                    UNIQUE(tournament_id, user_id)
+                )
+            """))
+            conn.commit()
+            logger.info("Created tournament_players table.")
+
     Base.metadata.create_all(bind=engine)
+
+    # Always: resync all PG sequences to avoid UniqueViolation after data imports
+    if engine.dialect.name == "postgresql":
+        tables_with_serial = [
+            "users", "password_reset_tokens", "games", "game_players",
+            "game_substitutions", "tournaments", "tournament_series",
+            "tournament_players", "karma_votes", "audit_logs",
+            "lobby_tables", "lobby_table_seats", "notifications",
+        ]
+        with engine.connect() as conn:
+            for tbl in tables_with_serial:
+                if inspector.has_table(tbl):
+                    conn.execute(text(
+                        f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'),"
+                        f" COALESCE((SELECT MAX(id) FROM {tbl}), 1))"
+                    ))
+            conn.commit()
+        logger.info("Resynced PG sequences.")
 
 
 def _bootstrap_admin():
@@ -260,96 +340,9 @@ def _bootstrap_admin():
         db.close()
 
 
-def _migrate_from_old_db():
-    """
-    One-shot data migration from a source database to this one.
-    Triggered only when MIGRATE_FROM_DB env var is set.
-    Skipped automatically if the target DB already has users (idempotent).
-    """
-    import re
-
-    def _safe(u):
-        return re.sub(r":([^@]+)@", ":***@", u) if u else "(not set)"
-
-    old_url     = os.getenv("MIGRATE_FROM_DB", "").strip()
-    current_url = os.getenv("DATABASE_URL", "")
-
-    # print() always appears in Railway Deploy Logs regardless of log level
-    print(f"[STARTUP] DATABASE_URL    = {_safe(current_url)}", flush=True)
-    print(f"[STARTUP] MIGRATE_FROM_DB = {_safe(old_url) if old_url else '(not set — skipping migration)'}", flush=True)
-
-    if not old_url:
-        return
-
-    # Don't overwrite an existing database
-    try:
-        with engine.connect() as conn:
-            existing = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
-            if existing > 0:
-                print(f"[MIGRATE] Skipped — target already has {existing} users.", flush=True)
-                return
-    except Exception:
-        pass  # tables don't exist yet → proceed
-
-    print("[MIGRATE] Starting copy from old database…", flush=True)
-
-    from sqlalchemy import create_engine as _create_engine
-    old_engine = _create_engine(old_url, connect_args={"connect_timeout": 30})
-
-    tables = [
-        "users",
-        "password_reset_tokens",
-        "tournaments",
-        "games",
-        "game_players",
-        "karma_votes",
-    ]
-
-    for table in tables:
-        try:
-            with old_engine.connect() as old_conn:
-                rows = old_conn.execute(text(f"SELECT * FROM {table}")).mappings().all()
-
-            if not rows:
-                print(f"[MIGRATE]   {table} — empty, skipping.", flush=True)
-                continue
-
-            cols    = list(rows[0].keys())
-            col_sql = ", ".join(f'"{c}"' for c in cols)
-            val_sql = ", ".join(f":{c}" for c in cols)
-            stmt    = text(
-                f"INSERT INTO {table} ({col_sql}) VALUES ({val_sql}) ON CONFLICT DO NOTHING"
-            )
-
-            with engine.connect() as new_conn:
-                for row in rows:
-                    new_conn.execute(stmt, {
-                        k: (v.value if hasattr(v, "value") else v)
-                        for k, v in dict(row).items()
-                    })
-                new_conn.commit()
-
-            # Reset PG sequence so future auto-IDs don't clash
-            with engine.connect() as new_conn:
-                new_conn.execute(text(
-                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
-                    f" COALESCE((SELECT MAX(id) FROM {table}), 1))"
-                ))
-                new_conn.commit()
-
-            print(f"[MIGRATE]   {table} — {len(rows)} rows copied.", flush=True)
-
-        except Exception as exc:
-            print(f"[MIGRATE]   {table} — ERROR: {exc}", flush=True)
-
-    old_engine.dispose()
-    print("[MIGRATE] Done. Remove MIGRATE_FROM_DB variable now.", flush=True)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
-    _migrate_from_old_db()
     _bootstrap_admin()
     yield
 
@@ -376,6 +369,8 @@ app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
 app.include_router(admin_log.router)
+app.include_router(lobby.router)
+app.include_router(notifications.router)
 
 
 @app.get("/health", include_in_schema=False)
