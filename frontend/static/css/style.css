@@ -498,6 +498,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  white-space: nowrap;
 }
 
 /* Large flags for ranking table */
