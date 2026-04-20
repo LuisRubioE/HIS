@@ -374,6 +374,39 @@ def leave_table(
     return _table_out(table, db)
 
 
+@router.delete("/{table_id}/seats/{user_id}", response_model=schemas.LobbyTableOut)
+def kick_invited_player(
+    table_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """A confirmed player (or admin) can remove an uninvited player who hasn't responded."""
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is no longer open")
+
+    is_admin = current_user.role == models.UserRole.admin
+    caller_confirmed = any(
+        s.user_id == current_user.id and s.status == "confirmed" for s in table.seats
+    )
+    if not caller_confirmed and not is_admin:
+        raise HTTPException(status_code=403, detail="Only confirmed players at this table can remove pending invitees")
+
+    target = next(
+        (s for s in table.seats if s.user_id == user_id and s.status == "invited"), None
+    )
+    if not target:
+        raise HTTPException(status_code=404, detail="No pending invite found for that player")
+
+    db.delete(target)
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
 @router.get("/{table_id}", response_model=schemas.LobbyTableOut)
 def get_table(
     table_id: int,

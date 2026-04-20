@@ -2546,12 +2546,16 @@ function renderLobbyTable(t, showActions) {
   const myConfirmed = t.seats.find(s => s.user_id === currentUser?.id && s.status === "confirmed");
   const myInvited   = t.seats.find(s => s.user_id === currentUser?.id && s.status === "invited");
 
-  const seatRows = t.seats.map(s => `
+  const seatRows = t.seats.map(s => {
+    const canKick = myConfirmed && s.status === "invited" && s.user_id !== currentUser?.id;
+    return `
     <div style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0">
       ${s.faction ? factionBadge(s.faction, t.game_type) : `<span style="color:var(--text-muted);font-size:0.8rem">Any faction</span>`}
       <span>${escHtml(s.user_name)}</span>
       <span class="badge" style="font-size:0.7rem;background:${s.status==='confirmed'?'#27ae60':'#e67e22'};color:#fff;padding:0.1rem 0.4rem;border-radius:4px">${s.status}</span>
-    </div>`).join("");
+      ${canKick ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove non-responding invitee">✕ Remove</button>` : ""}
+    </div>`;
+  }).join("");
 
   const emptySlots = t.total_seats - filled;
   const emptyHtml  = emptySlots > 0
@@ -2671,7 +2675,7 @@ async function lobbyCreate() {
   try {
     await API.lobby.create({ game_type: gt, faction, min_karma: minKarma, min_rating: minRating, description: desc, invited_user_ids: invites });
     loadLobby();
-    refreshNotifBadge();
+    refreshNavIndicators();
   } catch (err) {
     const alertEl = el("lobby-create-alert");
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -2684,7 +2688,7 @@ async function lobbyJoin(tableId) {
   try {
     await API.lobby.join(tableId, { faction });
     loadLobby();
-    refreshNotifBadge();
+    refreshNavIndicators();
   } catch (err) {
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -2696,7 +2700,7 @@ async function lobbyRespond(tableId, accept) {
   try {
     await API.lobby.respond(tableId, { accept, faction: accept ? faction : null });
     loadLobby();
-    refreshNotifBadge();
+    refreshNavIndicators();
   } catch (err) {
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -2707,7 +2711,14 @@ async function lobbyLeave(tableId) {
   try {
     await API.lobby.leave(tableId);
     loadLobby();
-    refreshNotifBadge();
+  } catch (err) { alert(err.message); }
+}
+
+async function lobbyKickSeat(tableId, userId) {
+  try {
+    await API.lobby.kickSeat(tableId, userId);
+    loadLobby();
+    refreshNavIndicators();
   } catch (err) { alert(err.message); }
 }
 
