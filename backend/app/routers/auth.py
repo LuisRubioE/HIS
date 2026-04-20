@@ -52,7 +52,6 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     ok_msg = {"message": "If an account with that email exists, a reset link has been sent."}
 
     if not user or not user.is_active:
-        logger.warning("forgot_password: user not found or inactive for email=%s", data.email.lower())
         return ok_msg
 
     token = secrets.token_urlsafe(32)
@@ -65,14 +64,9 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     )
     db.add(reset_token)
     db.commit()
-    logger.warning("[RESET] token created user_id=%s prefix=%s", user.id, token[:8])
 
     try:
-        import os as _os
-        _app_url = _os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
-        logger.warning("[RESET] link url=%s/?reset_token=%s...", _app_url, token[:8])
         send_password_reset_email(user.email, token, user.display_name)
-        logger.warning("[RESET] email sent to %s", user.email)
     except Exception as e:
         logger.error("Unexpected error sending password reset email to %s: %s", user.email, e)
     return ok_msg
@@ -80,25 +74,12 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
 
 @router.post("/reset-password")
 def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
-    token_prefix = data.token[:8] if data.token else "(empty)"
-    token_len = len(data.token or "")
-    logger.warning("[RESET] attempt prefix=%s len=%s", token_prefix, token_len)
-
     token_obj = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == data.token,
     ).first()
 
     if not token_obj:
-        # Log all tokens for this prefix to compare
-        all_tokens = db.query(models.PasswordResetToken).order_by(
-            models.PasswordResetToken.id.desc()
-        ).limit(3).all()
-        logger.warning("[RESET] NOT FOUND prefix=%s — recent tokens: %s",
-            token_prefix,
-            [(t.token[:8], t.used, str(t.expires_at)[:19]) for t in all_tokens])
         raise HTTPException(status_code=400, detail="Invalid reset link. Please request a new one.")
-
-    logger.warning("[RESET] found user_id=%s used=%s expires=%s", token_obj.user_id, token_obj.used, token_obj.expires_at)
 
     if token_obj.used:
         raise HTTPException(status_code=400, detail="This reset link has already been used. Please request a new one.")
