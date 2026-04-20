@@ -426,7 +426,6 @@ async function checkAuth() {
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get("reset_token");
   if (resetToken) {
-    window.history.replaceState({}, "", "/");
     el("reset-form").dataset.token = resetToken;
     showAuthView("reset");
     el("login-modal-overlay").style.display = "flex";
@@ -503,6 +502,7 @@ async function handleReset(e) {
   btn.disabled = true; btn.textContent = "Saving...";
   try {
     const res = await API.auth.resetPassword({ token, new_password: pw });
+    window.history.replaceState({}, "", "/");
     showAlert("reset-alert", res.message + " You can now sign in.", "success");
     setTimeout(() => showAuthView("login"), 2000);
   } catch (err) {
