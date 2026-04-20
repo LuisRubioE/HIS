@@ -938,8 +938,7 @@ function renderGamesPage() {
     .filter(p => !gamesPlayerFilter.some(fp => fp.id === p.id))
     .map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join("");
 
-  // Unique turns in filtered results for turn filter
-  const usedTurns = [...new Set(filtered.map(g => g.turn_ended).filter(t => t != null))].sort((a,b) => a-b);
+  const maxTurnForFilter = GAME_CONFIG[currentGame]?.maxTurn || 9;
 
   const tableHtml = filtered.length === 0
     ? `<div class="loader">No games match the selected filters.</div>`
@@ -991,7 +990,7 @@ function renderGamesPage() {
       </select>
       <select onchange="gamesTurnFilter=this.value; gamesPage=1; renderGamesPage()">
         <option value="" ${!gamesTurnFilter ? "selected" : ""}>All turns</option>
-        ${usedTurns.map(t => `<option value="${t}" ${gamesTurnFilter===String(t) ? "selected" : ""}>Turn ${t}</option>`).join("")}
+        ${Array.from({length: maxTurnForFilter}, (_,i) => i+1).map(t => `<option value="${t}" ${gamesTurnFilter===String(t) ? "selected" : ""}>Turn ${t}</option>`).join("")}
       </select>
       <select onchange="gamesSortOrder=this.value; gamesPage=1; renderGamesPage()">
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>

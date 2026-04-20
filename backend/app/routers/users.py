@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func as sa_func
+from sqlalchemy import func as sa_func, nulls_last
 from typing import List, Optional
 
 from ..database import get_db
@@ -39,7 +39,7 @@ def community_players(db: Session = Depends(get_db)):
     users = (
         db.query(models.User)
         .filter(models.User.id.in_(player_ids), models.User.is_active == True)
-        .order_by(models.User.country.nullslast(), models.User.last_name)
+        .order_by(nulls_last(models.User.country), models.User.last_name)
         .all()
     )
     return [

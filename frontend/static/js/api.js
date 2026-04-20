@@ -13,19 +13,29 @@ async function apiFetch(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 20000);
 
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data.detail || `Error ${res.status}`;
-    throw new Error(Array.isArray(msg) ? msg.map(e => e.msg).join(", ") : msg);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+    });
+    clearTimeout(tid);
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data.detail || `Error ${res.status}`;
+      throw new Error(Array.isArray(msg) ? msg.map(e => e.msg).join(", ") : msg);
+    }
+    return data;
+  } catch (err) {
+    clearTimeout(tid);
+    if (err.name === "AbortError") throw new Error("Request timed out — please try again");
+    throw err;
   }
-  return data;
 }
 
 const API = {
