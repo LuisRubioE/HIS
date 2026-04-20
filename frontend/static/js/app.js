@@ -347,7 +347,7 @@ function updateNav() {
   el("nav-notifications").style.display = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
   el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
-  if (!loggedIn) el("nav-karma").style.display = "none";
+  if (!loggedIn) { const k = el("nav-karma"); if (k) k.style.display = "none"; }
   if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
