@@ -1310,9 +1310,10 @@ async function showGameDetail(gameId) {
   el("detail-modal-overlay").style.display = "flex";
   el("detail-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
+    const isAdmin = currentUser?.role === "admin";
     const [g, allUsers] = await Promise.all([
       API.games.get(gameId),
-      API.users.list(),
+      isAdmin ? API.users.list() : Promise.resolve([]),
     ]);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
