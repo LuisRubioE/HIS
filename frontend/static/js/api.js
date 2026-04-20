@@ -9,8 +9,14 @@ function setToken(t)      { localStorage.setItem("his_token", t); }
 function clearToken()     { localStorage.removeItem("his_token"); }
 
 async function apiFetch(path, options = {}) {
-  const token = getToken();
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const token  = getToken();
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  // Only set Content-Type for requests that carry a body (POST/PUT/PATCH).
+  // Sending it on GET triggers a CORS preflight that can hang without auth.
+  if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
+    headers["Content-Type"] = "application/json";
+  }
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
@@ -19,6 +25,7 @@ async function apiFetch(path, options = {}) {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
+      method,
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
