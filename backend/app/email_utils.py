@@ -59,9 +59,9 @@ def _send_via_resend(api_key: str, from_addr: str, to_email: str,
         "text": text,
         "html": html,
     }).encode()
-    ctx = ssl.create_default_context()
-    conn = http.client.HTTPSConnection("api.resend.com", timeout=15, context=ctx)
     try:
+        ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection("api.resend.com", timeout=15, context=ctx)
         conn.request("POST", "/emails", body=payload, headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -70,6 +70,7 @@ def _send_via_resend(api_key: str, from_addr: str, to_email: str,
         })
         resp = conn.getresponse()
         body = resp.read()
+        conn.close()
         if resp.status in (200, 201):
             data = json.loads(body)
             logger.info("Resend API: email sent to %s, id=%s", to_email, data.get("id"))
@@ -81,8 +82,6 @@ def _send_via_resend(api_key: str, from_addr: str, to_email: str,
     except Exception as e:
         logger.error("Resend API error sending to %s — %s: %s", to_email, type(e).__name__, e)
         return False
-    finally:
-        conn.close()
 
 
 def _send_via_smtp(host: str, port: int, user: str, password: str,
@@ -143,7 +142,7 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
 
     # --- Mode 2: Generic SMTP ---
     host     = os.getenv("SMTP_HOST", "")
-    port     = int(os.getenv("SMTP_PORT", "587"))
+    port     = int(os.getenv("SMTP_PORT") or "587")
     user     = os.getenv("SMTP_USER", "")
     password = os.getenv("SMTP_PASSWORD", "")
 

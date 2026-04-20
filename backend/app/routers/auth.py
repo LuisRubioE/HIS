@@ -1,4 +1,5 @@
 import secrets
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,6 +8,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -68,7 +71,10 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
     db.add(reset_token)
     db.commit()
 
-    send_password_reset_email(user.email, token, user.display_name)
+    try:
+        send_password_reset_email(user.email, token, user.display_name)
+    except Exception as e:
+        logger.error("Unexpected error sending password reset email to %s: %s", user.email, e)
     return ok_msg
 
 
@@ -101,19 +107,6 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
 def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
     """Admin-only: returns current SMTP config (no password) for diagnostics."""
     return smtp_config_summary()
-
-
-@router.put("/me/password")
-def change_password(
-    data: schemas.ChangePassword,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth_utils.get_current_user),
-):
-    if not auth_utils.verify_password(data.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
-    current_user.hashed_password = auth_utils.hash_password(data.new_password)
-    db.commit()
-    return {"message": "Password updated successfully"}
 
 
 @router.put("/me/password")
