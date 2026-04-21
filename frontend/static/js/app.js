@@ -1806,17 +1806,16 @@ async function changePassword() {
 // ---- Karma ----
 async function checkKarmaPending() {
   try {
-    pendingKarmaForms = await API.karma.pending();
-    const count = pendingKarmaForms.length;
-    if (count > 0) {
-      el("karma-count").textContent = count;
-      el("nav-karma").style.display = "";
-    } else {
-      el("nav-karma").style.display = "none";
-    }
-  } catch {
-    // Silently ignore — karma is non-critical
-  }
+    const [karma, lobby] = await Promise.all([API.karma.pending(), API.lobby.list()]);
+    pendingKarmaForms = karma;
+
+    const ki = el("nav-karma-indicator");
+    if (ki) { ki.textContent = `Karma (${karma.length})`; ki.style.display = karma.length > 0 ? "" : "none"; }
+
+    const inviteCount = (lobby.my_seats || []).filter(t => t.seats?.some(s => s.user_id === currentUser.id && s.status === "invited")).length;
+    const ii = el("nav-invite-indicator");
+    if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
+  } catch { /* non-critical */ }
 }
 
 function openKarmaModal() {
