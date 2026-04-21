@@ -2519,10 +2519,10 @@ function closeKarmaModal() {
 // LOBBY
 // ============================================================
 
-const LOBBY_FACTION_OPTIONS = (gameType) => {
+const LOBBY_FACTION_OPTIONS = (gameType, selected = "") => {
   const cfg = GAME_CONFIG[gameType] || GAME_CONFIG["his"];
-  return `<option value="">— Any faction —</option>` +
-    cfg.factions.map(f => `<option value="${f}">${f.charAt(0).toUpperCase()+f.slice(1)}</option>`).join("");
+  return `<option value="" ${!selected ? "selected" : ""}>— Any faction —</option>` +
+    cfg.factions.map(f => `<option value="${f}" ${f === selected ? "selected" : ""}>${f.charAt(0).toUpperCase()+f.slice(1)}</option>`).join("");
 };
 
 async function loadLobby() {
@@ -2577,7 +2577,7 @@ function renderLobbyTable(t, showActions) {
       actionsHtml = `
         <div id="lobby-respond-alert-${t.id}"></div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem">
-          <select id="lobby-respond-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type)}</select>
+          <select id="lobby-respond-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type, myInvited.faction || "")}</select>
           <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyRespond(${t.id},true)">✓ Accept</button>
           <button class="btn btn-ghost"   style="font-size:0.85rem;color:#e74c3c" onclick="lobbyRespond(${t.id},false)">✗ Decline</button>
         </div>`;

@@ -321,7 +321,8 @@ def respond_to_invite(
             taken = {s.faction for s in table.seats if s.status in ("confirmed", "invited") and s.faction and s.user_id != current_user.id}
             if data.faction in taken:
                 raise HTTPException(status_code=400, detail=f"Faction '{data.faction}' is already taken")
-        seat.faction      = data.faction
+            seat.faction = data.faction
+        # If no faction chosen, keep the one assigned in the invite (seat.faction unchanged)
         seat.status       = "confirmed"
         seat.responded_at = now
         db.flush()
