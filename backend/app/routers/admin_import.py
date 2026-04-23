@@ -54,19 +54,32 @@ def reset_for_reimport(
     # 1. karma_votes
     kv_count = db.query(models.KarmaVote).delete(synchronize_session=False)
 
-    # 2. game_players
+    # 2. notifications
+    db.query(models.Notification).delete(synchronize_session=False)
+
+    # 3. lobby seats → lobby tables
+    db.query(models.LobbyTableSeat).delete(synchronize_session=False)
+    db.query(models.LobbyTable).delete(synchronize_session=False)
+
+    # 4. game substitutions
+    db.query(models.GameSubstitution).delete(synchronize_session=False)
+
+    # 5. game_players
     gp_count = db.query(models.GamePlayer).delete(synchronize_session=False)
 
-    # 3. games
+    # 6. games
     g_count = db.query(models.Game).delete(synchronize_session=False)
 
-    # 4. seasons (Tournament)
+    # 7. tournament players → seasons → series
+    db.query(models.TournamentPlayer).delete(synchronize_session=False)
+
+    # 8. seasons (Tournament)
     t_count = db.query(models.Tournament).delete(synchronize_session=False)
 
-    # 5. series
+    # 9. series
     s_count = db.query(models.TournamentSeries).delete(synchronize_session=False)
 
-    # 6. password_reset_tokens for non-admin users
+    # 10. password_reset_tokens for non-admin users
     non_admin_ids = [
         u.id for u in db.query(models.User)
         .filter(models.User.role != models.UserRole.admin)
@@ -77,7 +90,7 @@ def reset_for_reimport(
             models.PasswordResetToken.user_id.in_(non_admin_ids)
         ).delete(synchronize_session=False)
 
-    # 7. non-admin users
+    # 11. non-admin users
     u_count = db.query(models.User).filter(
         models.User.role != models.UserRole.admin
     ).delete(synchronize_session=False)
@@ -333,7 +346,7 @@ async def import_tournaments_alias(
 async def import_players(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _admin: models.User = Depends(auth_utils.require_admin),
+    admin: models.User = Depends(auth_utils.require_admin),
 ):
     """
     Import players from CSV.
