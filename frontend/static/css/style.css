@@ -670,16 +670,9 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 
   .report-meta-grid { grid-template-columns: 1fr; }
 
-  /* Mobile: user dropdown flows inline instead of absolute-positioned */
-  .nav-user-dropdown {
-    position: static;
-    border: none;
-    box-shadow: none;
-    background: transparent;
-    padding: 0.1rem 0 0 0.8rem;
-    min-width: auto;
-    border-left: 2px solid var(--gold-dark);
-  }
+  /* Mobile: user dropdown – expand container full-width so dropdown doesn't clip off left edge */
+  .nav-user-menu { width: 100%; }
+  .nav-user-dropdown { left: 0; right: auto; min-width: 0; width: 100%; }
 
   /* Stack 2-col form grids on mobile */
   .modal-box [style*="grid-template-columns:1fr 1fr"],

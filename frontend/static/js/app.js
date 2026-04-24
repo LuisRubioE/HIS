@@ -173,6 +173,7 @@ let currentKarmaGameId = null;
 let allGames = [];
 let communityPlayers = [];
 let _lobbyUsers = [];
+let _lobbyUsersByName = {};
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
 let currentTournamentFilter = null; // {id, name} or null
@@ -1163,7 +1164,7 @@ function renderNewGameForm() {
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
       <label>Notes (optional)</label>
-      <textarea id="game-notes" rows="4" autocomplete="off" placeholder='e.g. "Newbie-friendly game. Looking for 2+ moves per day pace."'></textarea>
+      <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game, live session on June 19 at 15:00 London time" or "Newbie-friendly, looking for 2+ moves/day pace"'></textarea>
     </div>
     <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>`;
 }
@@ -1894,7 +1895,7 @@ async function _renderTournamentDetail(id) {
     }
 
     const editDescHtml = isStaff ? `
-      <div id="tourn-edit-desc-panel-${t.id}" style="display:none;margin:0.8rem 0;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface2,#f5f5f5)">
+      <div id="tourn-edit-desc-panel-${t.id}" style="display:none;margin:0.8rem 0;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-card2)">
         <div id="tourn-edit-desc-alert-${t.id}"></div>
         <textarea id="tourn-edit-desc-${t.id}" rows="3" style="width:100%;font-size:0.9rem;margin-bottom:0.5rem" autocomplete="off" placeholder="Tournament description…">${escHtml(t.description || '')}</textarea>
         <div style="display:flex;gap:0.5rem">
@@ -2611,6 +2612,8 @@ async function loadLobby() {
     const eligibleUsers = (users || []).filter(u => !u.email?.endsWith("@no-email.his"))
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
     _lobbyUsers = eligibleUsers;
+    _lobbyUsersByName = {};
+    eligibleUsers.forEach(u => { _lobbyUsersByName[u.display_name] = u.id; });
 
     const gt = currentGame || "his";
     const mySeats   = (data.my_seats  || []).filter(t => t.game_type === gt);
@@ -2661,15 +2664,15 @@ function renderLobbyTable(t, showActions) {
 
   const seatedIds = new Set(t.seats.filter(s => s.status !== "declined").map(s => s.user_id));
   const invitableUsers = _lobbyUsers.filter(u => !seatedIds.has(u.id));
-  const inviteOpts = invitableUsers.map(u => `<option value="${u.id}">${escHtml(u.display_name)}</option>`).join("");
+  const inviteDatalistOpts = invitableUsers.map(u => `<option value="${escHtml(u.display_name)}"></option>`).join("");
 
   const staffEditPanel = isStaffUser && t.status === "open" ? `
-    <div id="lobby-edit-panel-${t.id}" style="display:none;margin-top:0.75rem;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface2,#f5f5f5)">
+    <div id="lobby-edit-panel-${t.id}" style="display:none;margin-top:0.75rem;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-card2)">
       <div id="lobby-edit-alert-${t.id}"></div>
       <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Edit table</div>
       <div style="display:grid;gap:0.5rem">
         <label style="font-size:0.85rem">Description
-          <input id="lobby-edit-desc-${t.id}" type="text" class="input" style="width:100%;font-size:0.85rem;margin-top:0.2rem" value="${escHtml(t.description || '')}" placeholder="Table description…">
+          <input id="lobby-edit-desc-${t.id}" type="text" class="input" autocomplete="off" style="width:100%;font-size:0.85rem;margin-top:0.2rem" value="${escHtml(t.description || '')}" placeholder="Table description…">
         </label>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
           <label style="font-size:0.85rem">Min karma %
@@ -2689,7 +2692,9 @@ function renderLobbyTable(t, showActions) {
       <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Invite player</div>
       <div id="lobby-invite-alert-${t.id}"></div>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
-        <select id="lobby-invite-user-${t.id}" class="input" style="font-size:0.85rem;padding:0.3rem;flex:1;min-width:140px">${inviteOpts}</select>
+        <input id="lobby-invite-user-${t.id}" type="text" list="lobby-invite-list-${t.id}" class="input"
+          style="font-size:0.85rem;padding:0.35rem;flex:1;min-width:140px" placeholder="Type a name…" autocomplete="off">
+        <datalist id="lobby-invite-list-${t.id}">${inviteDatalistOpts}</datalist>
         <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyInvitePlayer(${t.id})">Invite</button>
       </div>` : `<p style="font-size:0.82rem;color:var(--text-muted);margin:0.5rem 0 0">All eligible players are already seated.</p>`}
     </div>` : "";
@@ -2785,7 +2790,7 @@ function renderCreateTableForm(eligibleUsers) {
     </div>
     <div class="form-group" style="margin-top:0.8rem">
       <label>Description / comments</label>
-      <input id="lobby-create-desc" type="text" placeholder="e.g. Async game, live session on June 19 at 15:00 London time…" style="width:100%">
+      <input id="lobby-create-desc" type="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game, live session on June 19 at 15:00 London" or "Newbie-friendly, 2+ moves/day"' style="width:100%">
     </div>
     <div class="form-group" style="margin-top:0.8rem">
       <label>Invite players (optional, hold Ctrl/Cmd to select multiple)</label>
@@ -2895,10 +2900,12 @@ async function lobbyEditSave(tableId) {
 
 async function lobbyInvitePlayer(tableId) {
   const alertEl = document.getElementById(`lobby-invite-alert-${tableId}`);
-  const sel = document.getElementById(`lobby-invite-user-${tableId}`);
-  if (!sel) return;
-  const userId = parseInt(sel.value, 10);
-  if (!userId) return;
+  const input = document.getElementById(`lobby-invite-user-${tableId}`);
+  if (!input) return;
+  const typed = input.value.trim();
+  if (!typed) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">Please type a player name.</div>`; return; }
+  const userId = _lobbyUsersByName[typed];
+  if (!userId) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">No player found with that name. Select from the suggestions.</div>`; return; }
   try {
     await API.lobby.invite(tableId, { user_id: userId });
     loadLobby();
