@@ -351,6 +351,10 @@ class TournamentCreate(BaseModel):
     description: Optional[str] = None
 
 
+class TournamentPatch(BaseModel):
+    description: Optional[str] = None
+
+
 class TournamentOut(BaseModel):
     id: int
     name: str

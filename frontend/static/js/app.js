@@ -326,6 +326,7 @@ function setCurrentGame(game) {
   const activePage = document.querySelector(".page.active");
   if (activePage?.id === "page-ranking")  loadRanking();
   if (activePage?.id === "page-games")    loadGames();
+  if (activePage?.id === "page-lobby")    loadLobby();
 }
 
 function avatarInitials(user) {
@@ -1162,7 +1163,7 @@ function renderNewGameForm() {
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
       <label>Notes (optional)</label>
-      <textarea id="game-notes" rows="2" placeholder="Any notes about this game..."></textarea>
+      <textarea id="game-notes" rows="4" autocomplete="off" placeholder='e.g. "Newbie-friendly game. Looking for 2+ moves per day pace."'></textarea>
     </div>
     <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>`;
 }
@@ -1824,10 +1825,13 @@ async function _renderTournamentDetail(id) {
                 <td>${p.games_count||0}</td>
                 <td>${p.wins_count||0}</td>
                 ${isStaff ? `<td>
-                  ${(t.status === "upcoming" || t.status === "in_progress")
-                    ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">
-                        ${t.status === "upcoming" ? "Remove" : "DQ"}
-                       </button>` : ""}
+                  ${t.status === "upcoming"
+                    ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>`
+                    : t.status === "in_progress"
+                      ? p.disqualified
+                        ? `<button class="btn btn-sm" onclick="_undisqualifyPlayer(${t.id},${p.user_id})">Un-DQ</button>`
+                        : `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">DQ</button>`
+                      : ""}
                 </td>` : ""}
               </tr>`;
             }).join("")}
@@ -1889,14 +1893,26 @@ async function _renderTournamentDetail(id) {
       reopenHtml = `<button class="btn btn-warning btn-sm" style="margin-top:1rem" onclick="_reopenTournament(${t.id})">Reopen tournament</button>`;
     }
 
+    const editDescHtml = isStaff ? `
+      <div id="tourn-edit-desc-panel-${t.id}" style="display:none;margin:0.8rem 0;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface2,#f5f5f5)">
+        <div id="tourn-edit-desc-alert-${t.id}"></div>
+        <textarea id="tourn-edit-desc-${t.id}" rows="3" style="width:100%;font-size:0.9rem;margin-bottom:0.5rem" autocomplete="off" placeholder="Tournament description…">${escHtml(t.description || '')}</textarea>
+        <div style="display:flex;gap:0.5rem">
+          <button class="btn btn-primary btn-sm" onclick="_saveTournamentDesc(${t.id})">Save</button>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='none'">Cancel</button>
+        </div>
+      </div>` : "";
+
     el("tourn-detail-body").innerHTML = `
       <div style="margin-bottom:0.5rem;color:var(--text-muted);font-size:0.85rem">
         ${t.series_code ? `<strong>${escHtml(t.series_code)}</strong> ` : ""}
         ${t.season ? `Season ${t.season} &nbsp;·&nbsp; ` : ""}
         <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
         &nbsp;·&nbsp; ${statusBadge(t.status)}
+        ${isStaff ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.5rem;font-size:0.78rem" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='block'">✎ Edit description</button>` : ""}
       </div>
-      ${t.description ? `<p style="margin-bottom:1rem">${escHtml(t.description)}</p>` : ""}
+      ${t.description ? `<p style="margin-bottom:0.5rem">${escHtml(t.description)}</p>` : ""}
+      ${editDescHtml}
 
       <h4 style="margin-bottom:0.5rem">Players (${t.players.length})</h4>
       ${playersHtml}
@@ -1941,6 +1957,25 @@ async function _removePlayerFromTournament(tid, uid) {
     await _renderTournamentDetail(tid);
     loadTournaments();
   } catch (err) { alert(err.message); }
+}
+
+async function _undisqualifyPlayer(tid, uid) {
+  try {
+    await API.tournaments.undisqualify(tid, uid);
+    await _renderTournamentDetail(tid);
+  } catch (err) { alert(err.message); }
+}
+
+async function _saveTournamentDesc(tid) {
+  const alertEl = document.getElementById(`tourn-edit-desc-alert-${tid}`);
+  const textarea = document.getElementById(`tourn-edit-desc-${tid}`);
+  if (!textarea) return;
+  try {
+    await API.tournaments.patch(tid, { description: textarea.value.trim() || null });
+    await _renderTournamentDetail(tid);
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
 }
 
 async function _submitCloseTournament(tid, ...userIds) {
@@ -2577,9 +2612,14 @@ async function loadLobby() {
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
     _lobbyUsers = eligibleUsers;
 
+    const gt = currentGame || "his";
+    const mySeats   = (data.my_seats  || []).filter(t => t.game_type === gt);
+    const available = (data.available || []).filter(t => t.game_type === gt);
+
     c.innerHTML = `
-      ${renderMyLobbyTables(data.my_seats)}
-      ${renderAvailableTables(data.available)}
+      <div class="game-tabs" style="margin-bottom:1rem">${gameTabs("setCurrentGame")}</div>
+      ${renderMyLobbyTables(mySeats)}
+      ${renderAvailableTables(available, gt)}
       ${renderCreateTableForm(eligibleUsers)}
     `;
   } catch (err) {
@@ -2706,15 +2746,17 @@ function renderMyLobbyTables(tables) {
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
-function renderAvailableTables(tables) {
-  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No open tables available right now. Create one below!</div>`;
+function renderAvailableTables(tables, gameType) {
+  const gtLabel = (GAME_CONFIG[gameType]?.shortName || gameType || "").toUpperCase();
+  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
   return `<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
 function renderCreateTableForm(eligibleUsers) {
+  const gt = currentGame || "his";
   const gameTypeOpts = ["his","vq","tm"].map(g =>
-    `<option value="${g}">${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
+    `<option value="${g}" ${g === gt ? "selected" : ""}>${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
   ).join("");
   const userOpts = eligibleUsers.map(u =>
     `<option value="${u.id}">${escHtml(u.display_name)}</option>`

@@ -348,6 +348,24 @@ def delete_user(
             status_code=400,
             detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
         )
+    sub_count = db.query(models.GameSubstitution).filter(
+        (models.GameSubstitution.in_user_id == user_id) |
+        (models.GameSubstitution.out_user_id == user_id)
+    ).count()
+    if sub_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete: player was involved in {sub_count} substitution(s).",
+        )
+    karma_count = db.query(models.KarmaVote).filter(
+        (models.KarmaVote.voter_id == user_id) |
+        (models.KarmaVote.target_id == user_id)
+    ).count()
+    if karma_count > 0 or (user.karma_yes_before or 0) > 0 or (user.karma_no_before or 0) > 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete: player has karma vote history.",
+        )
     tourn_count = db.query(models.TournamentPlayer).filter(models.TournamentPlayer.user_id == user_id).count()
     if tourn_count > 0:
         raise HTTPException(
