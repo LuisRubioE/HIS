@@ -2798,7 +2798,7 @@ function renderCreateTableForm(eligibleUsers) {
       <label>Invite players (optional)</label>
       <div id="lobby-invite-chips" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem"></div>
       <input type="text" id="lobby-create-invite-input" list="lobby-create-invite-list"
-        placeholder="Type a name and select…" autocomplete="off"
+        placeholder="Type a name and select…" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"
         style="width:100%;font-size:0.88rem" oninput="onLobbyInviteInput()">
       <datalist id="lobby-create-invite-list">${userOpts}</datalist>
     </div>
