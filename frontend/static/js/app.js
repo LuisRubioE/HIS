@@ -2763,24 +2763,18 @@ function renderAvailableTables(tables, gameType) {
 
 function renderCreateTableForm(eligibleUsers) {
   const gt = currentGame || "his";
-  const gameTypeOpts = ["his","vq","tm"].map(g =>
-    `<option value="${g}" ${g === gt ? "selected" : ""}>${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
-  ).join("");
+  const gtLabel = (GAME_CONFIG[gt]?.name || gt.toUpperCase());
   const userOpts = eligibleUsers.map(u =>
     `<option value="${escHtml(u.display_name)}"></option>`
   ).join("");
 
-  return `<h3 style="margin-bottom:0.5rem">Create a new table</h3>
+  return `<h3 style="margin-bottom:0.5rem">Create a new ${gtLabel} table</h3>
   <div class="card" style="padding:1rem">
     <div id="lobby-create-alert"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.8rem">
       <div class="form-group" style="margin:0">
-        <label>Game type</label>
-        <select id="lobby-create-game-type" onchange="updateLobbyFactionOpts()">${gameTypeOpts}</select>
-      </div>
-      <div class="form-group" style="margin:0">
         <label>Your faction (optional)</label>
-        <select id="lobby-create-faction">${LOBBY_FACTION_OPTIONS("his")}</select>
+        <select id="lobby-create-faction">${LOBBY_FACTION_OPTIONS(gt)}</select>
       </div>
       <div class="form-group" style="margin:0">
         <label>Min karma score (%)</label>
@@ -2848,14 +2842,8 @@ function updateLobbyCreateDatalist() {
     .join("");
 }
 
-function updateLobbyFactionOpts() {
-  const gt = el("lobby-create-game-type")?.value || "his";
-  const sel = el("lobby-create-faction");
-  if (sel) sel.innerHTML = LOBBY_FACTION_OPTIONS(gt);
-}
-
 async function lobbyCreate() {
-  const gt       = el("lobby-create-game-type")?.value;
+  const gt       = currentGame || "his";
   const faction  = el("lobby-create-faction")?.value || null;
   const minKarma = el("lobby-create-min-karma")?.value ? parseFloat(el("lobby-create-min-karma").value) : null;
   const minRating= el("lobby-create-min-rating")?.value ? parseFloat(el("lobby-create-min-rating").value) : null;
