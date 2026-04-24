@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func as sa_func, nulls_last
 from typing import List, Optional
+from datetime import datetime, timezone
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
@@ -152,7 +153,7 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
 
-    # Fetch ALL completed games — needed for accurate faction win counts
+    # Fetch ALL completed games where user is the current finisher
     all_game_players = (
         db.query(models.GamePlayer).join(models.Game)
         .filter(
@@ -163,12 +164,54 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         .order_by(models.Game.completed_at.desc()).all()
     )
 
+    # --- Substitution-aware corrections ---
+    # Find all subs in completed games of this type involving this user
+    user_subs = (
+        db.query(models.GameSubstitution)
+        .join(models.Game, models.Game.id == models.GameSubstitution.game_id)
+        .filter(
+            models.Game.status == models.GameStatus.completed,
+            models.Game.game_type == game,
+            (models.GameSubstitution.in_user_id == user_id) |
+            (models.GameSubstitution.out_user_id == user_id),
+        )
+        .all()
+    )
+
+    # Cache games used by substitutions
+    sub_game_ids = {s.game_id for s in user_subs}
+    games_cache: dict = {}
+    if sub_game_ids:
+        for g in db.query(models.Game).filter(models.Game.id.in_(sub_game_ids)).all():
+            games_cache[g.id] = g
+
+    # Games where user was subbed IN for a non-winning faction → exclude from user's stats
+    in_sub_non_win_ids: set = set()
+    # Games where user was subbed OUT from a non-winning faction → add to user's stats
+    out_sub_entries: list = []  # (sub, game, finisher_gp)
+
+    for s in user_subs:
+        g = games_cache.get(s.game_id)
+        if not g:
+            continue
+        wf = g.winning_faction
+        if s.in_user_id == user_id and s.faction != wf:
+            in_sub_non_win_ids.add(s.game_id)
+        if s.out_user_id == user_id and s.faction != wf:
+            finisher_gp = db.query(models.GamePlayer).filter(
+                models.GamePlayer.game_id == s.game_id,
+                models.GamePlayer.faction == s.faction,
+            ).first()
+            out_sub_entries.append((s, g, finisher_gp))
+
     valid_factions = GAME_FACTIONS.get(game, [])
     wins_by_faction  = {f: 0 for f in valid_factions}
     games_by_faction = {f: 0 for f in valid_factions}
 
-    # Count wins and games per faction across ALL completed games
+    # Count wins/games per faction, excluding non-winning-sub-finisher games
     for gp in all_game_players:
+        if gp.game_id in in_sub_non_win_ids:
+            continue
         g = gp.game
         faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
         if faction_str in games_by_faction:
@@ -176,24 +219,59 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         if g.winning_faction == faction_str and faction_str in wins_by_faction:
             wins_by_faction[faction_str] += 1
 
-    # Build display list from the latest 5 only
+    # Add games where user was the original player (subbed out, non-winning)
+    for s, g, finisher_gp in out_sub_entries:
+        faction_str = s.faction
+        if faction_str in games_by_faction:
+            games_by_faction[faction_str] += 1
+
+    # Build effective game list for recent_games
+    _epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+    def _played_at(entry):
+        g = entry[2]
+        return g.completed_at or g.created_at or _epoch
+
+    effective: list = []
+    for gp in all_game_players:
+        if gp.game_id in in_sub_non_win_ids:
+            continue
+        effective.append(("regular", gp, gp.game, None))
+    for s, g, finisher_gp in out_sub_entries:
+        effective.append(("subbed_out", finisher_gp, g, s))
+    effective.sort(key=_played_at, reverse=True)
+
     recent_games = []
-    for gp in all_game_players[:5]:
-        g = gp.game
-        faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
-        won = g.winning_faction == faction_str
+    for kind, gp, g, s in effective[:5]:
         tournament_name = None
         if g.tournament_id:
             t = db.query(models.Tournament).filter(models.Tournament.id == g.tournament_id).first()
             tournament_name = t.name if t else None
-        recent_games.append(schemas.PlayerGameEntry(
-            game_id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
-            faction=gp.faction, final_position=gp.final_position,
-            victory_points=gp.victory_points, elo_before=gp.elo_before, elo_after=gp.elo_after,
-            won=won, played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
-        ))
+        if kind == "regular":
+            faction_str = gp.faction if isinstance(gp.faction, str) else gp.faction.value
+            recent_games.append(schemas.PlayerGameEntry(
+                game_id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
+                faction=gp.faction, final_position=gp.final_position,
+                victory_points=gp.victory_points, elo_before=gp.elo_before, elo_after=gp.elo_after,
+                won=g.winning_faction == faction_str,
+                played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
+            ))
+        else:  # subbed_out: gp is the finisher's record (contains original player's ELO values)
+            recent_games.append(schemas.PlayerGameEntry(
+                game_id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
+                faction=s.faction,
+                final_position=gp.final_position if gp else None,
+                victory_points=gp.victory_points if gp else None,
+                elo_before=gp.elo_before if gp else None,
+                elo_after=gp.elo_after if gp else None,
+                won=False,
+                played_at=g.completed_at or g.created_at, tournament_name=tournament_name,
+            ))
 
     vp_values = [gp.victory_points for gp in all_game_players if gp.victory_points is not None]
+    for s, g, finisher_gp in out_sub_entries:
+        if finisher_gp and finisher_gp.victory_points is not None:
+            vp_values.append(finisher_gp.victory_points)
     avg_vp = round(sum(vp_values) / len(vp_values), 1) if vp_values else None
 
     # Tournament history — with per-tournament games/wins counts
@@ -269,6 +347,24 @@ def delete_user(
         raise HTTPException(
             status_code=400,
             detail=f"Cannot delete: player has {game_count} game(s). Remove their games first.",
+        )
+    sub_count = db.query(models.GameSubstitution).filter(
+        (models.GameSubstitution.in_user_id == user_id) |
+        (models.GameSubstitution.out_user_id == user_id)
+    ).count()
+    if sub_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete: player was involved in {sub_count} substitution(s).",
+        )
+    karma_count = db.query(models.KarmaVote).filter(
+        (models.KarmaVote.voter_id == user_id) |
+        (models.KarmaVote.target_id == user_id)
+    ).count()
+    if karma_count > 0 or (user.karma_yes_before or 0) > 0 or (user.karma_no_before or 0) > 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete: player has karma vote history.",
         )
     tourn_count = db.query(models.TournamentPlayer).filter(models.TournamentPlayer.user_id == user_id).count()
     if tourn_count > 0:

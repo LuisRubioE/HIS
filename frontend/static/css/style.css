@@ -23,7 +23,7 @@
 
   /* Faction colors */
   --ottoman:    #27ae60;   /* green   */
-  --hapsburg:   #f39c12;   /* yellow  */
+  --hapsburg:   #fbe559;   /* yellow  */
   --england:    #c0392b;   /* red     */
   --france:     #2980b9;   /* blue    */
   --papacy:     #8e44ad;   /* purple  */
@@ -669,6 +669,10 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   .faction-wins-grid { grid-template-columns: repeat(2, 1fr); }
 
   .report-meta-grid { grid-template-columns: 1fr; }
+
+  /* Mobile: user dropdown – expand container full-width so dropdown doesn't clip off left edge */
+  .nav-user-menu { width: 100%; }
+  .nav-user-dropdown { left: 0; right: auto; min-width: 0; width: 100%; }
 
   /* Stack 2-col form grids on mobile */
   .modal-box [style*="grid-template-columns:1fr 1fr"],

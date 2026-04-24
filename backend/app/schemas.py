@@ -351,6 +351,10 @@ class TournamentCreate(BaseModel):
     description: Optional[str] = None
 
 
+class TournamentPatch(BaseModel):
+    description: Optional[str] = None
+
+
 class TournamentOut(BaseModel):
     id: int
     name: str
@@ -503,6 +507,16 @@ class LobbyTableCreate(BaseModel):
     min_rating: Optional[float] = None
     faction: Optional[str] = None          # creator's own faction; None = open
     invited_user_ids: List[int] = []
+
+
+class LobbyTableEdit(BaseModel):
+    description: Optional[str] = None
+    min_karma: Optional[float] = None
+    min_rating: Optional[float] = None
+
+
+class LobbyInviteIn(BaseModel):
+    user_id: int
 
 
 class LobbyJoinIn(BaseModel):

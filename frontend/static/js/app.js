@@ -172,6 +172,9 @@ let karmaVotes = {};
 let currentKarmaGameId = null;
 let allGames = [];
 let communityPlayers = [];
+let _lobbyUsers = [];
+let _lobbyUsersByName = {};
+let _lobbyCreateInvites = [];  // [{id, name}]
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
 let currentTournamentFilter = null; // {id, name} or null
@@ -185,7 +188,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -325,6 +328,7 @@ function setCurrentGame(game) {
   const activePage = document.querySelector(".page.active");
   if (activePage?.id === "page-ranking")  loadRanking();
   if (activePage?.id === "page-games")    loadGames();
+  if (activePage?.id === "page-lobby")    loadLobby();
 }
 
 function avatarInitials(user) {
@@ -401,6 +405,7 @@ function navigate(pageId) {
   if (pageId === "page-admin")       loadAdmin();
   if (pageId === "page-log")         loadLog();
   if (pageId === "page-lobby")       loadLobby();
+  if (pageId === "page-profile")     loadProfile();
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -464,6 +469,7 @@ async function handleLogin(e) {
     setToken(data.access_token);
     currentUser = await API.auth.me();
     updateNav();
+    refreshNavIndicators();
     closeLoginModal();
     navigate("page-dashboard");
   } catch (err) {
@@ -639,6 +645,40 @@ async function loadDashboard() {
     el("dash-recent").after(pwCard);
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+// ---- My Profile ----
+async function loadProfile() {
+  const c = el("profile-content");
+  if (!c) return;
+  c.innerHTML = `
+    <div class="card" style="max-width:480px">
+      <h3 style="margin-bottom:1rem">Change password</h3>
+      <div id="profile-pw-alert"></div>
+      <div class="form-group"><label>Current password</label><input type="password" id="profile-pw-current" autocomplete="current-password"></div>
+      <div class="form-group"><label>New password</label><input type="password" id="profile-pw-new" minlength="6" autocomplete="new-password"></div>
+      <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
+      <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
+    </div>`;
+}
+
+async function changeProfilePassword() {
+  const current = el("profile-pw-current")?.value;
+  const newPw   = el("profile-pw-new")?.value;
+  const confirm = el("profile-pw-confirm")?.value;
+  const alertEl = el("profile-pw-alert");
+  if (!current || !newPw || !confirm) { showAlert("profile-pw-alert", "All fields are required."); return; }
+  if (newPw !== confirm) { showAlert("profile-pw-alert", "New passwords do not match."); return; }
+  if (newPw.length < 6)  { showAlert("profile-pw-alert", "Password must be at least 6 characters."); return; }
+  try {
+    await API.auth.changePassword({ current_password: current, new_password: newPw });
+    el("profile-pw-current").value = "";
+    el("profile-pw-new").value     = "";
+    el("profile-pw-confirm").value = "";
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-success">Password updated successfully.</div>`;
+  } catch (err) {
+    showAlert("profile-pw-alert", err.message);
   }
 }
 
@@ -1126,7 +1166,7 @@ function renderNewGameForm() {
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
       <label>Notes (optional)</label>
-      <textarea id="game-notes" rows="2" placeholder="Any notes about this game..."></textarea>
+      <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"'></textarea>
     </div>
     <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>`;
 }
@@ -1423,6 +1463,13 @@ async function showGameDetail(gameId) {
             const posCell = p.final_position != null
               ? (pos1 ? `<strong style="color:var(--gold-light)">🥇</strong>` : `<strong>#${p.final_position}</strong>`)
               : "—";
+            // If player was subbed IN and their faction didn't win, ELO belongs to original player
+            const isNonWinningSub = (g.substitutions || []).some(
+              s => s.in_user_id === p.user_id && s.faction === p.faction && p.faction !== g.winning_faction
+            );
+            const eloBefore = isNonWinningSub ? "—" : (p.elo_before != null ? Math.round(p.elo_before) : "—");
+            const eloAfterStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="ELO credited to original player">—</span>`
+              : (p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—");
             return `<tr>
               <td style="text-align:center">${posCell}</td>
               <td>
@@ -1432,8 +1479,8 @@ async function showGameDetail(gameId) {
               </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
-              <td>${p.elo_before != null ? Math.round(p.elo_before) : "—"}</td>
-              <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
+              <td>${eloBefore}</td>
+              <td>${eloAfterStr}</td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -1781,10 +1828,13 @@ async function _renderTournamentDetail(id) {
                 <td>${p.games_count||0}</td>
                 <td>${p.wins_count||0}</td>
                 ${isStaff ? `<td>
-                  ${(t.status === "upcoming" || t.status === "in_progress")
-                    ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">
-                        ${t.status === "upcoming" ? "Remove" : "DQ"}
-                       </button>` : ""}
+                  ${t.status === "upcoming"
+                    ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>`
+                    : t.status === "in_progress"
+                      ? p.disqualified
+                        ? `<button class="btn btn-sm" onclick="_undisqualifyPlayer(${t.id},${p.user_id})">Un-DQ</button>`
+                        : `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">DQ</button>`
+                      : ""}
                 </td>` : ""}
               </tr>`;
             }).join("")}
@@ -1846,14 +1896,26 @@ async function _renderTournamentDetail(id) {
       reopenHtml = `<button class="btn btn-warning btn-sm" style="margin-top:1rem" onclick="_reopenTournament(${t.id})">Reopen tournament</button>`;
     }
 
+    const editDescHtml = isStaff ? `
+      <div id="tourn-edit-desc-panel-${t.id}" style="display:none;margin:0.8rem 0;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-card2)">
+        <div id="tourn-edit-desc-alert-${t.id}"></div>
+        <textarea id="tourn-edit-desc-${t.id}" rows="3" style="width:100%;font-size:0.9rem;margin-bottom:0.5rem" autocomplete="off" placeholder="Tournament description…">${escHtml(t.description || '')}</textarea>
+        <div style="display:flex;gap:0.5rem">
+          <button class="btn btn-primary btn-sm" onclick="_saveTournamentDesc(${t.id})">Save</button>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='none'">Cancel</button>
+        </div>
+      </div>` : "";
+
     el("tourn-detail-body").innerHTML = `
       <div style="margin-bottom:0.5rem;color:var(--text-muted);font-size:0.85rem">
         ${t.series_code ? `<strong>${escHtml(t.series_code)}</strong> ` : ""}
         ${t.season ? `Season ${t.season} &nbsp;·&nbsp; ` : ""}
         <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
         &nbsp;·&nbsp; ${statusBadge(t.status)}
+        ${isStaff ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.5rem;font-size:0.78rem" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='block'">✎ Edit description</button>` : ""}
       </div>
-      ${t.description ? `<p style="margin-bottom:1rem">${escHtml(t.description)}</p>` : ""}
+      ${t.description ? `<p style="margin-bottom:0.5rem">${escHtml(t.description)}</p>` : ""}
+      ${editDescHtml}
 
       <h4 style="margin-bottom:0.5rem">Players (${t.players.length})</h4>
       ${playersHtml}
@@ -1898,6 +1960,25 @@ async function _removePlayerFromTournament(tid, uid) {
     await _renderTournamentDetail(tid);
     loadTournaments();
   } catch (err) { alert(err.message); }
+}
+
+async function _undisqualifyPlayer(tid, uid) {
+  try {
+    await API.tournaments.undisqualify(tid, uid);
+    await _renderTournamentDetail(tid);
+  } catch (err) { alert(err.message); }
+}
+
+async function _saveTournamentDesc(tid) {
+  const alertEl = document.getElementById(`tourn-edit-desc-alert-${tid}`);
+  const textarea = document.getElementById(`tourn-edit-desc-${tid}`);
+  if (!textarea) return;
+  try {
+    await API.tournaments.patch(tid, { description: textarea.value.trim() || null });
+    await _renderTournamentDetail(tid);
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
 }
 
 async function _submitCloseTournament(tid, ...userIds) {
@@ -2532,10 +2613,19 @@ async function loadLobby() {
     const [data, users] = await Promise.all([API.lobby.list(), API.users.list()]);
     const eligibleUsers = (users || []).filter(u => !u.email?.endsWith("@no-email.his"))
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
+    _lobbyUsers = eligibleUsers;
+    _lobbyUsersByName = {};
+    _lobbyCreateInvites = [];
+    eligibleUsers.forEach(u => { _lobbyUsersByName[u.display_name] = u.id; });
+
+    const gt = currentGame || "his";
+    const mySeats   = (data.my_seats  || []).filter(t => t.game_type === gt);
+    const available = (data.available || []).filter(t => t.game_type === gt);
 
     c.innerHTML = `
-      ${renderMyLobbyTables(data.my_seats)}
-      ${renderAvailableTables(data.available)}
+      <div class="game-tabs" style="margin-bottom:1rem">${gameTabs("setCurrentGame")}</div>
+      ${renderMyLobbyTables(mySeats)}
+      ${renderAvailableTables(available, gt)}
       ${renderCreateTableForm(eligibleUsers)}
     `;
   } catch (err) {
@@ -2550,15 +2640,19 @@ function renderLobbyTable(t, showActions) {
   const filled = confirmedSeats.length + invitedSeats.length;
   const myConfirmed = t.seats.find(s => s.user_id === currentUser?.id && s.status === "confirmed");
   const myInvited   = t.seats.find(s => s.user_id === currentUser?.id && s.status === "invited");
+  const isStaffUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
 
   const seatRows = t.seats.map(s => {
-    const canKick = myConfirmed && s.status === "invited" && s.user_id !== currentUser?.id;
+    const isMe = s.user_id === currentUser?.id;
+    const canRemove = !isMe && t.status === "open" && (
+      isStaffUser || (myConfirmed && s.status === "invited")
+    );
     return `
     <div style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0">
       ${s.faction ? factionBadge(s.faction, t.game_type) : `<span style="color:var(--text-muted);font-size:0.8rem">Any faction</span>`}
       <span>${escHtml(s.user_name)}</span>
       <span class="badge" style="font-size:0.7rem;background:${s.status==='confirmed'?'#27ae60':'#e67e22'};color:#fff;padding:0.1rem 0.4rem;border-radius:4px">${s.status}</span>
-      ${canKick ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove non-responding invitee">✕ Remove</button>` : ""}
+      ${canRemove ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove player from table">✕ Remove</button>` : ""}
     </div>`;
   }).join("");
 
@@ -2570,6 +2664,43 @@ function renderLobbyTable(t, showActions) {
   const reqs = [];
   if (t.min_karma  != null) reqs.push(`Karma ≥ ${t.min_karma}%`);
   if (t.min_rating != null) reqs.push(`Rating ≥ ${t.min_rating}`);
+
+  const seatedIds = new Set(t.seats.filter(s => s.status !== "declined").map(s => s.user_id));
+  const invitableUsers = _lobbyUsers.filter(u => !seatedIds.has(u.id));
+  const inviteDatalistOpts = invitableUsers.map(u => `<option value="${escHtml(u.display_name)}"></option>`).join("");
+
+  const staffEditPanel = isStaffUser && t.status === "open" ? `
+    <div id="lobby-edit-panel-${t.id}" style="display:none;margin-top:0.75rem;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-card2)">
+      <div id="lobby-edit-alert-${t.id}"></div>
+      <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Edit table</div>
+      <div style="display:grid;gap:0.5rem">
+        <label style="font-size:0.85rem">Description
+          <input id="lobby-edit-desc-${t.id}" type="text" class="input" autocomplete="off" style="width:100%;font-size:0.85rem;margin-top:0.2rem" value="${escHtml(t.description || '')}" placeholder="Table description…">
+        </label>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
+          <label style="font-size:0.85rem">Min karma %
+            <input id="lobby-edit-karma-${t.id}" type="number" class="input" style="width:80px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_karma ?? ''}" placeholder="—" min="0" max="100">
+          </label>
+          <label style="font-size:0.85rem">Min rating
+            <input id="lobby-edit-rating-${t.id}" type="number" class="input" style="width:90px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_rating ?? ''}" placeholder="—" min="0">
+          </label>
+        </div>
+        <div style="display:flex;gap:0.5rem;margin-top:0.1rem">
+          <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyEditSave(${t.id})">Save</button>
+          <button class="btn btn-ghost" style="font-size:0.85rem" onclick="lobbyToggleEdit(${t.id})">Cancel</button>
+        </div>
+      </div>
+      ${invitableUsers.length > 0 ? `
+      <hr style="margin:0.75rem 0;border-color:var(--border)">
+      <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Invite player</div>
+      <div id="lobby-invite-alert-${t.id}"></div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
+        <input id="lobby-invite-user-${t.id}" type="text" list="lobby-invite-list-${t.id}" class="input"
+          style="font-size:0.85rem;padding:0.35rem;flex:1;min-width:140px" placeholder="Type a name…" autocomplete="off">
+        <datalist id="lobby-invite-list-${t.id}">${inviteDatalistOpts}</datalist>
+        <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyInvitePlayer(${t.id})">Invite</button>
+      </div>` : `<p style="font-size:0.82rem;color:var(--text-muted);margin:0.5rem 0 0">All eligible players are already seated.</p>`}
+    </div>` : "";
 
   let actionsHtml = "";
   if (showActions) {
@@ -2590,6 +2721,14 @@ function renderLobbyTable(t, showActions) {
           <select id="lobby-join-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type)}</select>
           <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyJoin(${t.id})">Join</button>
         </div>`;
+    }
+    if (isStaffUser && t.status === "open") {
+      actionsHtml += `
+        <div style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap">
+          <button class="btn btn-ghost" style="font-size:0.8rem" onclick="lobbyToggleEdit(${t.id})">✎ Edit table</button>
+          <button class="btn btn-ghost" style="font-size:0.8rem;color:#e74c3c" onclick="lobbyCancel(${t.id})">✕ Cancel table</button>
+        </div>
+        ${staffEditPanel}`;
     }
   }
 
@@ -2615,18 +2754,20 @@ function renderMyLobbyTables(tables) {
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
-function renderAvailableTables(tables) {
-  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No open tables available right now. Create one below!</div>`;
+function renderAvailableTables(tables, gameType) {
+  const gtLabel = (GAME_CONFIG[gameType]?.shortName || gameType || "").toUpperCase();
+  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
   return `<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
 function renderCreateTableForm(eligibleUsers) {
+  const gt = currentGame || "his";
   const gameTypeOpts = ["his","vq","tm"].map(g =>
-    `<option value="${g}">${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
+    `<option value="${g}" ${g === gt ? "selected" : ""}>${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
   ).join("");
   const userOpts = eligibleUsers.map(u =>
-    `<option value="${u.id}">${escHtml(u.display_name)}</option>`
+    `<option value="${escHtml(u.display_name)}"></option>`
   ).join("");
 
   return `<h3 style="margin-bottom:0.5rem">Create a new table</h3>
@@ -2652,14 +2793,59 @@ function renderCreateTableForm(eligibleUsers) {
     </div>
     <div class="form-group" style="margin-top:0.8rem">
       <label>Description / comments</label>
-      <input id="lobby-create-desc" type="text" placeholder="e.g. Async game, live session on June 19 at 15:00 London time…" style="width:100%">
+      <input id="lobby-create-desc" type="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"' style="width:100%">
     </div>
     <div class="form-group" style="margin-top:0.8rem">
-      <label>Invite players (optional, hold Ctrl/Cmd to select multiple)</label>
-      <select id="lobby-create-invites" multiple style="height:100px">${userOpts}</select>
+      <label>Invite players (optional)</label>
+      <div id="lobby-invite-chips" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem"></div>
+      <input type="text" id="lobby-create-invite-input" list="lobby-create-invite-list"
+        placeholder="Type a name and select…" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')"
+        style="width:100%;font-size:0.88rem" oninput="onLobbyInviteInput()">
+      <datalist id="lobby-create-invite-list">${userOpts}</datalist>
     </div>
     <button class="btn btn-primary" style="margin-top:0.8rem" onclick="lobbyCreate()">🎯 Create table</button>
   </div>`;
+}
+
+function onLobbyInviteInput() {
+  const input = el("lobby-create-invite-input");
+  if (!input) return;
+  const name = input.value;
+  const userId = _lobbyUsersByName[name];
+  if (!userId) return;
+  if (!_lobbyCreateInvites.find(u => u.id === userId)) {
+    _lobbyCreateInvites.push({ id: userId, name });
+    renderLobbyCreateChips();
+    updateLobbyCreateDatalist();
+  }
+  input.value = "";
+}
+
+function removeLobbyCreateInvite(userId) {
+  _lobbyCreateInvites = _lobbyCreateInvites.filter(u => u.id !== userId);
+  renderLobbyCreateChips();
+  updateLobbyCreateDatalist();
+}
+
+function renderLobbyCreateChips() {
+  const container = el("lobby-invite-chips");
+  if (!container) return;
+  container.innerHTML = _lobbyCreateInvites.map(u =>
+    `<span style="display:inline-flex;align-items:center;gap:0.3rem;background:var(--gold-dark);color:var(--bg-dark);border-radius:20px;padding:0.2rem 0.6rem;font-size:0.82rem;font-weight:600">
+      ${escHtml(u.name)}
+      <button onclick="removeLobbyCreateInvite(${u.id})" style="background:none;border:none;cursor:pointer;color:inherit;padding:0;font-size:1rem;line-height:1;opacity:0.7" title="Remove">×</button>
+    </span>`
+  ).join("");
+}
+
+function updateLobbyCreateDatalist() {
+  const dl = document.getElementById("lobby-create-invite-list");
+  if (!dl) return;
+  const selectedIds = new Set(_lobbyCreateInvites.map(u => u.id));
+  dl.innerHTML = _lobbyUsers
+    .filter(u => !selectedIds.has(u.id))
+    .map(u => `<option value="${escHtml(u.display_name)}"></option>`)
+    .join("");
 }
 
 function updateLobbyFactionOpts() {
@@ -2673,9 +2859,8 @@ async function lobbyCreate() {
   const faction  = el("lobby-create-faction")?.value || null;
   const minKarma = el("lobby-create-min-karma")?.value ? parseFloat(el("lobby-create-min-karma").value) : null;
   const minRating= el("lobby-create-min-rating")?.value ? parseFloat(el("lobby-create-min-rating").value) : null;
-  const desc     = el("lobby-create-desc")?.value?.trim() || null;
-  const inviteSel= el("lobby-create-invites");
-  const invites  = inviteSel ? [...inviteSel.selectedOptions].map(o => parseInt(o.value)) : [];
+  const desc    = el("lobby-create-desc")?.value?.trim() || null;
+  const invites = _lobbyCreateInvites.map(u => u.id);
 
   try {
     await API.lobby.create({ game_type: gt, faction, min_karma: minKarma, min_rating: minRating, description: desc, invited_user_ids: invites });
@@ -2725,6 +2910,56 @@ async function lobbyKickSeat(tableId, userId) {
     loadLobby();
     refreshNavIndicators();
   } catch (err) { alert(err.message); }
+}
+
+async function lobbyCancel(tableId) {
+  if (!confirm("Cancel this table? All players will be removed.")) return;
+  try {
+    await API.lobby.cancel(tableId);
+    loadLobby();
+    refreshNavIndicators();
+  } catch (err) { alert(err.message); }
+}
+
+function lobbyToggleEdit(tableId) {
+  const panel = document.getElementById(`lobby-edit-panel-${tableId}`);
+  if (panel) panel.style.display = panel.style.display === "none" ? "block" : "none";
+}
+
+async function lobbyEditSave(tableId) {
+  const alertEl = document.getElementById(`lobby-edit-alert-${tableId}`);
+  const descEl  = document.getElementById(`lobby-edit-desc-${tableId}`);
+  const karmaEl = document.getElementById(`lobby-edit-karma-${tableId}`);
+  const ratingEl = document.getElementById(`lobby-edit-rating-${tableId}`);
+  if (!descEl) return;
+  const body = {
+    description: descEl.value.trim() || null,
+    min_karma:   karmaEl.value !== "" ? parseFloat(karmaEl.value) : null,
+    min_rating:  ratingEl.value !== "" ? parseFloat(ratingEl.value) : null,
+  };
+  try {
+    await API.lobby.edit(tableId, body);
+    loadLobby();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function lobbyInvitePlayer(tableId) {
+  const alertEl = document.getElementById(`lobby-invite-alert-${tableId}`);
+  const input = document.getElementById(`lobby-invite-user-${tableId}`);
+  if (!input) return;
+  const typed = input.value.trim();
+  if (!typed) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">Please type a player name.</div>`; return; }
+  const userId = _lobbyUsersByName[typed];
+  if (!userId) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">No player found with that name. Select from the suggestions.</div>`; return; }
+  try {
+    await API.lobby.invite(tableId, { user_id: userId });
+    loadLobby();
+    refreshNavIndicators();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
 }
 
 // ---- Bootstrap ----

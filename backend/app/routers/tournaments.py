@@ -340,6 +340,47 @@ def close_tournament(
     return _t_detail(t)
 
 
+@router.patch("/{tournament_id}", response_model=schemas.TournamentOut)
+def patch_tournament(
+    tournament_id: int,
+    data: schemas.TournamentPatch,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Admin or moderator can update tournament description (any status)."""
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    if "description" in data.model_fields_set:
+        t.description = data.description or None
+    db.commit()
+    db.refresh(t)
+    return _t_out(t)
+
+
+@router.post("/{tournament_id}/players/{user_id}/undisqualify", status_code=204)
+def undisqualify_player(
+    tournament_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Admin or moderator can reverse a disqualification."""
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    tp = db.query(models.TournamentPlayer).filter(
+        models.TournamentPlayer.tournament_id == tournament_id,
+        models.TournamentPlayer.user_id == user_id,
+    ).first()
+    if not tp:
+        raise HTTPException(status_code=404, detail="Player not found in tournament")
+    if not tp.disqualified:
+        raise HTTPException(status_code=400, detail="Player is not disqualified")
+    tp.disqualified = False
+    db.commit()
+
+
 @router.post("/{tournament_id}/reopen", response_model=schemas.TournamentDetailOut)
 def reopen_tournament(
     tournament_id: int,

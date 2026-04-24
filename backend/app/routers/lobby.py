@@ -185,7 +185,7 @@ def create_table(
     if len(data.invited_user_ids) >= total_seats:
         raise HTTPException(status_code=422, detail=f"Cannot invite {len(data.invited_user_ids)} players — game only has {total_seats} seats (including you)")
 
-    # Create table; code = F{id:03d} assigned after flush
+    # Create table; code assigned after flush (reusing cancelled slots if available)
     table = models.LobbyTable(
         code="TMP",
         game_type=gt,
@@ -197,7 +197,25 @@ def create_table(
     )
     db.add(table)
     db.flush()
-    table.code = f"F{table.id:03d}"
+
+    # Reuse the lowest cancelled code that never started a game
+    spare = (
+        db.query(models.LobbyTable)
+        .filter(
+            models.LobbyTable.status == "cancelled",
+            models.LobbyTable.game_id == None,
+            models.LobbyTable.id < table.id,
+        )
+        .order_by(models.LobbyTable.id.asc())
+        .first()
+    )
+    if spare:
+        reclaimed_code = spare.code
+        db.delete(spare)
+        db.flush()
+        table.code = reclaimed_code
+    else:
+        table.code = f"F{table.id:03d}"
 
     now = datetime.now(timezone.utc)
 
@@ -389,20 +407,35 @@ def kick_invited_player(
     if table.status != "open":
         raise HTTPException(status_code=400, detail="Table is no longer open")
 
-    is_admin = current_user.role == models.UserRole.admin
+    is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
     caller_confirmed = any(
         s.user_id == current_user.id and s.status == "confirmed" for s in table.seats
     )
-    if not caller_confirmed and not is_admin:
-        raise HTTPException(status_code=403, detail="Only confirmed players at this table can remove pending invitees")
+    if not caller_confirmed and not is_staff:
+        raise HTTPException(status_code=403, detail="Only confirmed players at this table can remove invitees")
 
-    target = next(
-        (s for s in table.seats if s.user_id == user_id and s.status == "invited"), None
-    )
+    if is_staff:
+        # Staff can remove any seat (confirmed or invited)
+        target = next((s for s in table.seats if s.user_id == user_id), None)
+    else:
+        # Regular confirmed players can only remove pending invitees
+        target = next(
+            (s for s in table.seats if s.user_id == user_id and s.status == "invited"), None
+        )
     if not target:
-        raise HTTPException(status_code=404, detail="No pending invite found for that player")
+        raise HTTPException(status_code=404, detail="Seat not found for that player")
 
     db.delete(target)
+    db.flush()
+    db.refresh(table)
+
+    remaining = _active_seat_count(table)
+    if remaining == 0:
+        table.status = "cancelled"
+        log_action(db, current_user, f"Removed player {user_id} from (and cancelled) lobby table {table.code}", "lobby_table", table.id)
+    else:
+        log_action(db, current_user, f"Removed player {user_id} from lobby table {table.code}", "lobby_table", table.id)
+
     db.commit()
     db.refresh(table)
     return _table_out(table, db)
@@ -417,4 +450,98 @@ def get_table(
     table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
+    return _table_out(table, db)
+
+
+@router.post("/{table_id}/cancel", response_model=schemas.LobbyTableOut)
+def cancel_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Admin or moderator can cancel any open lobby table."""
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is not open")
+    table.status = "cancelled"
+    log_action(db, current_user, f"Cancelled lobby table {table.code}", "lobby_table", table.id)
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.post("/{table_id}/invite", response_model=schemas.LobbyTableOut)
+def invite_player(
+    table_id: int,
+    data: schemas.LobbyInviteIn,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Admin or moderator can invite any player to an existing open table."""
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is not open")
+    if _active_seat_count(table) >= GAME_PLAYER_COUNT[table.game_type]:
+        raise HTTPException(status_code=400, detail="Table is full")
+
+    invited_user = db.query(models.User).filter(
+        models.User.id == data.user_id, models.User.is_active == True
+    ).first()
+    if not invited_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    existing = db.query(models.LobbyTableSeat).filter(
+        models.LobbyTableSeat.table_id == table_id,
+        models.LobbyTableSeat.user_id == data.user_id,
+    ).first()
+    if existing and existing.status in ("confirmed", "invited"):
+        raise HTTPException(status_code=400, detail="User already has a seat at this table")
+
+    now = datetime.now(timezone.utc)
+    if existing:  # previously declined — reuse row
+        existing.status = "invited"
+        existing.faction = None
+        existing.invited_at = now
+    else:
+        db.add(models.LobbyTableSeat(
+            table_id=table_id,
+            user_id=data.user_id,
+            faction=None,
+            status="invited",
+            invited_at=now,
+        ))
+
+    _notify_invite(table, invited_user, db)
+    log_action(db, current_user, f"Invited {invited_user.display_name} to lobby table {table.code}", "lobby_table", table.id)
+    db.commit()
+    db.refresh(table)
+    return _table_out(table, db)
+
+
+@router.patch("/{table_id}", response_model=schemas.LobbyTableOut)
+def edit_table(
+    table_id: int,
+    data: schemas.LobbyTableEdit,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Admin or moderator can edit an open lobby table."""
+    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    if not table:
+        raise HTTPException(status_code=404, detail="Table not found")
+    if table.status != "open":
+        raise HTTPException(status_code=400, detail="Table is not open")
+    if "description" in data.model_fields_set:
+        table.description = data.description or None
+    if "min_karma" in data.model_fields_set:
+        table.min_karma = data.min_karma
+    if "min_rating" in data.model_fields_set:
+        table.min_rating = data.min_rating
+    log_action(db, current_user, f"Edited lobby table {table.code}", "lobby_table", table.id)
+    db.commit()
+    db.refresh(table)
     return _table_out(table, db)
