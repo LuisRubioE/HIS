@@ -511,6 +511,10 @@ class LobbyTableEdit(BaseModel):
     min_rating: Optional[float] = None
 
 
+class LobbyInviteIn(BaseModel):
+    user_id: int
+
+
 class LobbyJoinIn(BaseModel):
     faction: Optional[str] = None          # None = open
 

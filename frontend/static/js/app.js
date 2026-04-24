@@ -172,6 +172,7 @@ let karmaVotes = {};
 let currentKarmaGameId = null;
 let allGames = [];
 let communityPlayers = [];
+let _lobbyUsers = [];
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
 let currentTournamentFilter = null; // {id, name} or null
@@ -2574,6 +2575,7 @@ async function loadLobby() {
     const [data, users] = await Promise.all([API.lobby.list(), API.users.list()]);
     const eligibleUsers = (users || []).filter(u => !u.email?.endsWith("@no-email.his"))
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
+    _lobbyUsers = eligibleUsers;
 
     c.innerHTML = `
       ${renderMyLobbyTables(data.my_seats)}
@@ -2592,15 +2594,19 @@ function renderLobbyTable(t, showActions) {
   const filled = confirmedSeats.length + invitedSeats.length;
   const myConfirmed = t.seats.find(s => s.user_id === currentUser?.id && s.status === "confirmed");
   const myInvited   = t.seats.find(s => s.user_id === currentUser?.id && s.status === "invited");
+  const isStaffUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
 
   const seatRows = t.seats.map(s => {
-    const canKick = myConfirmed && s.status === "invited" && s.user_id !== currentUser?.id;
+    const isMe = s.user_id === currentUser?.id;
+    const canRemove = !isMe && t.status === "open" && (
+      isStaffUser || (myConfirmed && s.status === "invited")
+    );
     return `
     <div style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0">
       ${s.faction ? factionBadge(s.faction, t.game_type) : `<span style="color:var(--text-muted);font-size:0.8rem">Any faction</span>`}
       <span>${escHtml(s.user_name)}</span>
       <span class="badge" style="font-size:0.7rem;background:${s.status==='confirmed'?'#27ae60':'#e67e22'};color:#fff;padding:0.1rem 0.4rem;border-radius:4px">${s.status}</span>
-      ${canKick ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove non-responding invitee">✕ Remove</button>` : ""}
+      ${canRemove ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove player from table">✕ Remove</button>` : ""}
     </div>`;
   }).join("");
 
@@ -2613,7 +2619,40 @@ function renderLobbyTable(t, showActions) {
   if (t.min_karma  != null) reqs.push(`Karma ≥ ${t.min_karma}%`);
   if (t.min_rating != null) reqs.push(`Rating ≥ ${t.min_rating}`);
 
-  const isStaffUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
+  const seatedIds = new Set(t.seats.filter(s => s.status !== "declined").map(s => s.user_id));
+  const invitableUsers = _lobbyUsers.filter(u => !seatedIds.has(u.id));
+  const inviteOpts = invitableUsers.map(u => `<option value="${u.id}">${escHtml(u.display_name)}</option>`).join("");
+
+  const staffEditPanel = isStaffUser && t.status === "open" ? `
+    <div id="lobby-edit-panel-${t.id}" style="display:none;margin-top:0.75rem;padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--surface2,#f5f5f5)">
+      <div id="lobby-edit-alert-${t.id}"></div>
+      <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Edit table</div>
+      <div style="display:grid;gap:0.5rem">
+        <label style="font-size:0.85rem">Description
+          <input id="lobby-edit-desc-${t.id}" type="text" class="input" style="width:100%;font-size:0.85rem;margin-top:0.2rem" value="${escHtml(t.description || '')}" placeholder="Table description…">
+        </label>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
+          <label style="font-size:0.85rem">Min karma %
+            <input id="lobby-edit-karma-${t.id}" type="number" class="input" style="width:80px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_karma ?? ''}" placeholder="—" min="0" max="100">
+          </label>
+          <label style="font-size:0.85rem">Min rating
+            <input id="lobby-edit-rating-${t.id}" type="number" class="input" style="width:90px;font-size:0.85rem;margin-top:0.2rem;display:block" value="${t.min_rating ?? ''}" placeholder="—" min="0">
+          </label>
+        </div>
+        <div style="display:flex;gap:0.5rem;margin-top:0.1rem">
+          <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyEditSave(${t.id})">Save</button>
+          <button class="btn btn-ghost" style="font-size:0.85rem" onclick="lobbyToggleEdit(${t.id})">Cancel</button>
+        </div>
+      </div>
+      ${invitableUsers.length > 0 ? `
+      <hr style="margin:0.75rem 0;border-color:var(--border)">
+      <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem">Invite player</div>
+      <div id="lobby-invite-alert-${t.id}"></div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
+        <select id="lobby-invite-user-${t.id}" class="input" style="font-size:0.85rem;padding:0.3rem;flex:1;min-width:140px">${inviteOpts}</select>
+        <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyInvitePlayer(${t.id})">Invite</button>
+      </div>` : `<p style="font-size:0.82rem;color:var(--text-muted);margin:0.5rem 0 0">All eligible players are already seated.</p>`}
+    </div>` : "";
 
   let actionsHtml = "";
   if (showActions) {
@@ -2638,8 +2677,10 @@ function renderLobbyTable(t, showActions) {
     if (isStaffUser && t.status === "open") {
       actionsHtml += `
         <div style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap">
+          <button class="btn btn-ghost" style="font-size:0.8rem" onclick="lobbyToggleEdit(${t.id})">✎ Edit table</button>
           <button class="btn btn-ghost" style="font-size:0.8rem;color:#e74c3c" onclick="lobbyCancel(${t.id})">✕ Cancel table</button>
-        </div>`;
+        </div>
+        ${staffEditPanel}`;
     }
   }
 
@@ -2784,6 +2825,45 @@ async function lobbyCancel(tableId) {
     loadLobby();
     refreshNavIndicators();
   } catch (err) { alert(err.message); }
+}
+
+function lobbyToggleEdit(tableId) {
+  const panel = document.getElementById(`lobby-edit-panel-${tableId}`);
+  if (panel) panel.style.display = panel.style.display === "none" ? "block" : "none";
+}
+
+async function lobbyEditSave(tableId) {
+  const alertEl = document.getElementById(`lobby-edit-alert-${tableId}`);
+  const descEl  = document.getElementById(`lobby-edit-desc-${tableId}`);
+  const karmaEl = document.getElementById(`lobby-edit-karma-${tableId}`);
+  const ratingEl = document.getElementById(`lobby-edit-rating-${tableId}`);
+  if (!descEl) return;
+  const body = {
+    description: descEl.value.trim() || null,
+    min_karma:   karmaEl.value !== "" ? parseFloat(karmaEl.value) : null,
+    min_rating:  ratingEl.value !== "" ? parseFloat(ratingEl.value) : null,
+  };
+  try {
+    await API.lobby.edit(tableId, body);
+    loadLobby();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function lobbyInvitePlayer(tableId) {
+  const alertEl = document.getElementById(`lobby-invite-alert-${tableId}`);
+  const sel = document.getElementById(`lobby-invite-user-${tableId}`);
+  if (!sel) return;
+  const userId = parseInt(sel.value, 10);
+  if (!userId) return;
+  try {
+    await API.lobby.invite(tableId, { user_id: userId });
+    loadLobby();
+    refreshNavIndicators();
+  } catch (err) {
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
+  }
 }
 
 // ---- Bootstrap ----
