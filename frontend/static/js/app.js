@@ -1164,7 +1164,7 @@ function renderNewGameForm() {
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
       <label>Notes (optional)</label>
-      <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game, live session on June 19 at 15:00 London time" or "Newbie-friendly, looking for 2+ moves/day pace"'></textarea>
+      <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"'></textarea>
     </div>
     <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>`;
 }
@@ -2790,14 +2790,22 @@ function renderCreateTableForm(eligibleUsers) {
     </div>
     <div class="form-group" style="margin-top:0.8rem">
       <label>Description / comments</label>
-      <input id="lobby-create-desc" type="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game, live session on June 19 at 15:00 London" or "Newbie-friendly, 2+ moves/day"' style="width:100%">
+      <input id="lobby-create-desc" type="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"' style="width:100%">
     </div>
     <div class="form-group" style="margin-top:0.8rem">
-      <label>Invite players (optional, hold Ctrl/Cmd to select multiple)</label>
+      <label>Invite players (optional — hold Ctrl/Cmd to select multiple)</label>
+      <input type="text" id="lobby-create-invites-filter" placeholder="Filter by name…" oninput="filterLobbyCreateInvites()" autocomplete="off" style="width:100%;margin-bottom:0.3rem;font-size:0.88rem">
       <select id="lobby-create-invites" multiple style="height:100px">${userOpts}</select>
     </div>
     <button class="btn btn-primary" style="margin-top:0.8rem" onclick="lobbyCreate()">🎯 Create table</button>
   </div>`;
+}
+
+function filterLobbyCreateInvites() {
+  const q = (el("lobby-create-invites-filter")?.value || "").toLowerCase();
+  const sel = el("lobby-create-invites");
+  if (!sel) return;
+  [...sel.options].forEach(opt => { opt.hidden = !!q && !opt.text.toLowerCase().includes(q); });
 }
 
 function updateLobbyFactionOpts() {
