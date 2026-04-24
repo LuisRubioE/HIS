@@ -469,6 +469,7 @@ async function handleLogin(e) {
     setToken(data.access_token);
     currentUser = await API.auth.me();
     updateNav();
+    refreshNavIndicators();
     closeLoginModal();
     navigate("page-dashboard");
   } catch (err) {
