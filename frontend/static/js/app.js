@@ -185,7 +185,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -401,6 +401,7 @@ function navigate(pageId) {
   if (pageId === "page-admin")       loadAdmin();
   if (pageId === "page-log")         loadLog();
   if (pageId === "page-lobby")       loadLobby();
+  if (pageId === "page-profile")     loadProfile();
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -639,6 +640,40 @@ async function loadDashboard() {
     el("dash-recent").after(pwCard);
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+// ---- My Profile ----
+async function loadProfile() {
+  const c = el("profile-content");
+  if (!c) return;
+  c.innerHTML = `
+    <div class="card" style="max-width:480px">
+      <h3 style="margin-bottom:1rem">Change password</h3>
+      <div id="profile-pw-alert"></div>
+      <div class="form-group"><label>Current password</label><input type="password" id="profile-pw-current" autocomplete="current-password"></div>
+      <div class="form-group"><label>New password</label><input type="password" id="profile-pw-new" minlength="6" autocomplete="new-password"></div>
+      <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
+      <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
+    </div>`;
+}
+
+async function changeProfilePassword() {
+  const current = el("profile-pw-current")?.value;
+  const newPw   = el("profile-pw-new")?.value;
+  const confirm = el("profile-pw-confirm")?.value;
+  const alertEl = el("profile-pw-alert");
+  if (!current || !newPw || !confirm) { showAlert("profile-pw-alert", "All fields are required."); return; }
+  if (newPw !== confirm) { showAlert("profile-pw-alert", "New passwords do not match."); return; }
+  if (newPw.length < 6)  { showAlert("profile-pw-alert", "Password must be at least 6 characters."); return; }
+  try {
+    await API.auth.changePassword({ current_password: current, new_password: newPw });
+    el("profile-pw-current").value = "";
+    el("profile-pw-new").value     = "";
+    el("profile-pw-confirm").value = "";
+    if (alertEl) alertEl.innerHTML = `<div class="alert alert-success">Password updated successfully.</div>`;
+  } catch (err) {
+    showAlert("profile-pw-alert", err.message);
   }
 }
 
@@ -1423,6 +1458,13 @@ async function showGameDetail(gameId) {
             const posCell = p.final_position != null
               ? (pos1 ? `<strong style="color:var(--gold-light)">🥇</strong>` : `<strong>#${p.final_position}</strong>`)
               : "—";
+            // If player was subbed IN and their faction didn't win, ELO belongs to original player
+            const isNonWinningSub = (g.substitutions || []).some(
+              s => s.in_user_id === p.user_id && s.faction === p.faction && p.faction !== g.winning_faction
+            );
+            const eloBefore = isNonWinningSub ? "—" : (p.elo_before != null ? Math.round(p.elo_before) : "—");
+            const eloAfterStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="ELO credited to original player">—</span>`
+              : (p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—");
             return `<tr>
               <td style="text-align:center">${posCell}</td>
               <td>
@@ -1432,8 +1474,8 @@ async function showGameDetail(gameId) {
               </td>
               <td>${factionBadge(p.faction, g.game_type)}</td>
               <td>${p.victory_points != null ? p.victory_points : "—"}</td>
-              <td>${p.elo_before != null ? Math.round(p.elo_before) : "—"}</td>
-              <td>${p.elo_after != null ? Math.round(p.elo_after) + eloChange(p.elo_before, p.elo_after) : "—"}</td>
+              <td>${eloBefore}</td>
+              <td>${eloAfterStr}</td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -2571,6 +2613,8 @@ function renderLobbyTable(t, showActions) {
   if (t.min_karma  != null) reqs.push(`Karma ≥ ${t.min_karma}%`);
   if (t.min_rating != null) reqs.push(`Rating ≥ ${t.min_rating}`);
 
+  const isStaffUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
+
   let actionsHtml = "";
   if (showActions) {
     if (myInvited) {
@@ -2589,6 +2633,12 @@ function renderLobbyTable(t, showActions) {
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;align-items:center">
           <select id="lobby-join-faction-${t.id}" style="font-size:0.85rem;padding:0.3rem">${LOBBY_FACTION_OPTIONS(t.game_type)}</select>
           <button class="btn btn-primary" style="font-size:0.85rem" onclick="lobbyJoin(${t.id})">Join</button>
+        </div>`;
+    }
+    if (isStaffUser && t.status === "open") {
+      actionsHtml += `
+        <div style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap">
+          <button class="btn btn-ghost" style="font-size:0.8rem;color:#e74c3c" onclick="lobbyCancel(${t.id})">✕ Cancel table</button>
         </div>`;
     }
   }
@@ -2722,6 +2772,15 @@ async function lobbyLeave(tableId) {
 async function lobbyKickSeat(tableId, userId) {
   try {
     await API.lobby.kickSeat(tableId, userId);
+    loadLobby();
+    refreshNavIndicators();
+  } catch (err) { alert(err.message); }
+}
+
+async function lobbyCancel(tableId) {
+  if (!confirm("Cancel this table? All players will be removed.")) return;
+  try {
+    await API.lobby.cancel(tableId);
     loadLobby();
     refreshNavIndicators();
   } catch (err) { alert(err.message); }

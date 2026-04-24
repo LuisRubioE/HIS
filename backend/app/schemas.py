@@ -505,6 +505,12 @@ class LobbyTableCreate(BaseModel):
     invited_user_ids: List[int] = []
 
 
+class LobbyTableEdit(BaseModel):
+    description: Optional[str] = None
+    min_karma: Optional[float] = None
+    min_rating: Optional[float] = None
+
+
 class LobbyJoinIn(BaseModel):
     faction: Optional[str] = None          # None = open
 

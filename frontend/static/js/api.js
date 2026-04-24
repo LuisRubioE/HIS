@@ -104,6 +104,8 @@ const API = {
     respond: (id, body)      => apiFetch(`/api/lobby/${id}/respond`,    { method: "POST",   body }),
     leave:   (id)            => apiFetch(`/api/lobby/${id}/leave`,      { method: "DELETE" }),
     kickSeat:(id, userId)   => apiFetch(`/api/lobby/${id}/seats/${userId}`, { method: "DELETE" }),
+    cancel:  (id)            => apiFetch(`/api/lobby/${id}/cancel`,     { method: "POST" }),
+    edit:    (id, body)      => apiFetch(`/api/lobby/${id}`,            { method: "PATCH",  body }),
   },
   notifications: {
     count:   ()   => apiFetch("/api/notifications/count"),

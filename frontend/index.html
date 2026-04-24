@@ -101,6 +101,7 @@
         </button>
         <div class="nav-user-dropdown" id="nav-user-dropdown">
           <a href="#" onclick="toggleUserMenu();navigate('page-dashboard')">My stats</a>
+          <a href="#" onclick="toggleUserMenu();navigate('page-profile')">My profile</a>
           <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
           <a href="#" id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-log')">Log</a>
           <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
@@ -444,6 +445,14 @@
       </div>
       <div id="log-content"></div>
     </div>
+
+    <!-- My Profile -->
+    <div id="page-profile" class="page">
+      <div class="page-header" style="margin-bottom:1rem">
+        <h2 style="margin:0">My profile</h2>
+      </div>
+      <div id="profile-content"></div>
+    </div>
   </main>
 </div>
 
@@ -549,7 +558,7 @@
   </div>
 </div>
 
-<script src="/static/js/api.js?v=20260421a"></script>
-<script src="/static/js/app.js?v=20260421a"></script>
+<script src="/static/js/api.js?v=20260424a"></script>
+<script src="/static/js/app.js?v=20260424a"></script>
 </body>
 </html>
