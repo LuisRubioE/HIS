@@ -174,6 +174,7 @@ let allGames = [];
 let communityPlayers = [];
 let _lobbyUsers = [];
 let _lobbyUsersByName = {};
+let _lobbyCreateInvites = [];  // [{id, name}]
 let gamesStatusFilter = "completed";
 let gamesFactionFilter = "";
 let currentTournamentFilter = null; // {id, name} or null
@@ -2613,6 +2614,7 @@ async function loadLobby() {
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
     _lobbyUsers = eligibleUsers;
     _lobbyUsersByName = {};
+    _lobbyCreateInvites = [];
     eligibleUsers.forEach(u => { _lobbyUsersByName[u.display_name] = u.id; });
 
     const gt = currentGame || "his";
@@ -2764,7 +2766,7 @@ function renderCreateTableForm(eligibleUsers) {
     `<option value="${g}" ${g === gt ? "selected" : ""}>${(GAME_CONFIG[g]?.shortName||g).toUpperCase()}</option>`
   ).join("");
   const userOpts = eligibleUsers.map(u =>
-    `<option value="${u.id}">${escHtml(u.display_name)}</option>`
+    `<option value="${escHtml(u.display_name)}"></option>`
   ).join("");
 
   return `<h3 style="margin-bottom:0.5rem">Create a new table</h3>
@@ -2793,19 +2795,56 @@ function renderCreateTableForm(eligibleUsers) {
       <input id="lobby-create-desc" type="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"' style="width:100%">
     </div>
     <div class="form-group" style="margin-top:0.8rem">
-      <label>Invite players (optional — hold Ctrl/Cmd to select multiple)</label>
-      <input type="text" id="lobby-create-invites-filter" placeholder="Filter by name…" oninput="filterLobbyCreateInvites()" autocomplete="off" style="width:100%;margin-bottom:0.3rem;font-size:0.88rem">
-      <select id="lobby-create-invites" multiple style="height:100px">${userOpts}</select>
+      <label>Invite players (optional)</label>
+      <div id="lobby-invite-chips" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem"></div>
+      <input type="text" id="lobby-create-invite-input" list="lobby-create-invite-list"
+        placeholder="Type a name and select…" autocomplete="off"
+        style="width:100%;font-size:0.88rem" oninput="onLobbyInviteInput()">
+      <datalist id="lobby-create-invite-list">${userOpts}</datalist>
     </div>
     <button class="btn btn-primary" style="margin-top:0.8rem" onclick="lobbyCreate()">🎯 Create table</button>
   </div>`;
 }
 
-function filterLobbyCreateInvites() {
-  const q = (el("lobby-create-invites-filter")?.value || "").toLowerCase();
-  const sel = el("lobby-create-invites");
-  if (!sel) return;
-  [...sel.options].forEach(opt => { opt.hidden = !!q && !opt.text.toLowerCase().includes(q); });
+function onLobbyInviteInput() {
+  const input = el("lobby-create-invite-input");
+  if (!input) return;
+  const name = input.value;
+  const userId = _lobbyUsersByName[name];
+  if (!userId) return;
+  if (!_lobbyCreateInvites.find(u => u.id === userId)) {
+    _lobbyCreateInvites.push({ id: userId, name });
+    renderLobbyCreateChips();
+    updateLobbyCreateDatalist();
+  }
+  input.value = "";
+}
+
+function removeLobbyCreateInvite(userId) {
+  _lobbyCreateInvites = _lobbyCreateInvites.filter(u => u.id !== userId);
+  renderLobbyCreateChips();
+  updateLobbyCreateDatalist();
+}
+
+function renderLobbyCreateChips() {
+  const container = el("lobby-invite-chips");
+  if (!container) return;
+  container.innerHTML = _lobbyCreateInvites.map(u =>
+    `<span style="display:inline-flex;align-items:center;gap:0.3rem;background:var(--gold-dark);color:var(--bg-dark);border-radius:20px;padding:0.2rem 0.6rem;font-size:0.82rem;font-weight:600">
+      ${escHtml(u.name)}
+      <button onclick="removeLobbyCreateInvite(${u.id})" style="background:none;border:none;cursor:pointer;color:inherit;padding:0;font-size:1rem;line-height:1;opacity:0.7" title="Remove">×</button>
+    </span>`
+  ).join("");
+}
+
+function updateLobbyCreateDatalist() {
+  const dl = document.getElementById("lobby-create-invite-list");
+  if (!dl) return;
+  const selectedIds = new Set(_lobbyCreateInvites.map(u => u.id));
+  dl.innerHTML = _lobbyUsers
+    .filter(u => !selectedIds.has(u.id))
+    .map(u => `<option value="${escHtml(u.display_name)}"></option>`)
+    .join("");
 }
 
 function updateLobbyFactionOpts() {
@@ -2819,9 +2858,8 @@ async function lobbyCreate() {
   const faction  = el("lobby-create-faction")?.value || null;
   const minKarma = el("lobby-create-min-karma")?.value ? parseFloat(el("lobby-create-min-karma").value) : null;
   const minRating= el("lobby-create-min-rating")?.value ? parseFloat(el("lobby-create-min-rating").value) : null;
-  const desc     = el("lobby-create-desc")?.value?.trim() || null;
-  const inviteSel= el("lobby-create-invites");
-  const invites  = inviteSel ? [...inviteSel.selectedOptions].map(o => parseInt(o.value)) : [];
+  const desc    = el("lobby-create-desc")?.value?.trim() || null;
+  const invites = _lobbyCreateInvites.map(u => u.id);
 
   try {
     await API.lobby.create({ game_type: gt, faction, min_karma: minKarma, min_rating: minRating, description: desc, invited_user_ids: invites });
