@@ -3,6 +3,7 @@ import csv
 import json
 import os
 import re
+import unicodedata
 
 router = APIRouter(prefix="/api/cities", tags=["cities"])
 
@@ -190,6 +191,21 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Mahe": "Indian/Mahe", "Maldives": "Indian/Maldives",
     "Mauritius": "Indian/Mauritius", "Mayotte": "Indian/Mayotte",
     "Reunion": "Indian/Reunion",
+    # America – extra entries from user dataset
+    "Guatemala_City":  "America/Guatemala",   # vs plain "Guatemala" already present
+    "Nuuk":            "America/Nuuk",         # Greenland capital (was America/Godthab)
+    "Saint-Pierre":    "America/Miquelon",     # Saint-Pierre-et-Miquelon
+    "Fernando_de_Noronha": "America/Noronha",  # after stripping "(Distrito Estadual)"
+    # Atlantic – extra
+    "Praia":          "Atlantic/Cape_Verde",   # capital of Cabo Verde
+    "Ponta_Delgada":  "Atlantic/Azores",       # Azores capital
+    # Asia – alternate spellings
+    "Kamtsjatka":     "Asia/Kamchatka",        # Dutch/Norwegian spelling
+    # Pacific – extra
+    "Howland_Island":           "Pacific/Howland",
+    "Marquesas_Islands":        "Pacific/Marquesas",  # vs plain "Marquesas" already present
+    "Rikitea":                  "Pacific/Gambier",    # main settlement of Gambier/Mangareva
+    "Christmas_Island,_Kiribati": "Pacific/Kiritimati",  # UTC+14, ≠ Indian/Christmas (UTC+7)
     # Pacific
     "Apia": "Pacific/Apia", "Auckland": "Pacific/Auckland",
     "Bougainville": "Pacific/Bougainville", "Chatham": "Pacific/Chatham",
@@ -216,13 +232,43 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
 _TZ_PREFIX_RE = re.compile(r"^([^:]+):")
 
 
+def _strip_accents(s: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", s)
+        if unicodedata.category(c) != "Mn"
+    )
+
+
 def _resolve_iana(tz_display: str) -> str | None:
-    """Extract the city-name prefix from a display tz string and map it to IANA."""
+    """Map a display tz string like 'Los_Angeles: UTC-8(-7)' to an IANA timezone.
+
+    Lookup order:
+      1. Exact prefix (text before ':')
+      2. Accent-stripped prefix          — covers São_Paulo → Sao_Paulo
+      3. Prefix truncated at '(' or ','  — covers 'Fernando_de_Noronha_(…)' → 'Fernando_de_Noronha'
+      4. Same truncation + accent strip
+    """
     if not tz_display:
         return None
     m = _TZ_PREFIX_RE.match(tz_display.strip())
     key = m.group(1).strip() if m else tz_display.strip()
-    return _TZ_NAME_TO_IANA.get(key)
+
+    if key in _TZ_NAME_TO_IANA:
+        return _TZ_NAME_TO_IANA[key]
+
+    stripped = _strip_accents(key)
+    if stripped in _TZ_NAME_TO_IANA:
+        return _TZ_NAME_TO_IANA[stripped]
+
+    short = re.split(r"[,(]", key)[0].strip()
+    if short != key:
+        if short in _TZ_NAME_TO_IANA:
+            return _TZ_NAME_TO_IANA[short]
+        short_stripped = _strip_accents(short)
+        if short_stripped in _TZ_NAME_TO_IANA:
+            return _TZ_NAME_TO_IANA[short_stripped]
+
+    return None
 
 
 def _load_from_csv(path: str) -> list:
