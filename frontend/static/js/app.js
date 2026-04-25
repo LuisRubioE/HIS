@@ -3281,10 +3281,10 @@ async function lobbyInvitePlayer(tableId) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _FACTION_COLORS = {
-  ottoman:    "#c0392b", hapsburg: "#d4a017", england: "#e74c3c",
-  france:     "#1565c0", papacy:   "#7b1fa2", protestant: "#2e7d32",
-  spain:      "#d4a017", hre:      "#e65100",
-  muslim:     "#00695c", portugal: "#1b5e20",
+  ottoman:    "#27ae60", hapsburg:   "#fbe559", england:    "#c0392b",
+  france:     "#2980b9", papacy:     "#8e44ad", protestant: "#7b4f2e",
+  spain:      "#fbe559", hre:        "#555555",
+  muslim:     "#27ae60", portugal:   "#b0394a",
 };
 
 function _factionColor(f) { return _FACTION_COLORS[f] || "#888"; }
