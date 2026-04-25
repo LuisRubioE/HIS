@@ -1455,3 +1455,33 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .city-option-name  { font-weight: 600; color: var(--text); }
 .city-option-region { color: var(--muted); font-size: 0.8rem; }
 .city-option-tz    { color: var(--gold-light); font-size: 0.78rem; margin-left: auto; }
+
+/* ── Stats drill-down panel ─────────────────────────────────────────────── */
+.stats-detail-panel {
+  background: var(--bg-card2);
+  border: 1px solid var(--gold-dark);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  animation: fadeIn 0.2s ease;
+}
+.stats-detail-header {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--gold-light);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.stats-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.stats-detail-table td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid rgba(90,62,27,0.3);
+  vertical-align: middle;
+}
+.stats-detail-table tr:last-child td { border-bottom: none; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

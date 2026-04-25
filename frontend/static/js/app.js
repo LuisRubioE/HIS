@@ -3296,18 +3296,20 @@ function setStatsGame(gt) {
   loadStats();
 }
 
+let _statsData = null;   // cached for drill-down
+
 async function loadStats() {
   const cont = el("stats-content");
   if (!cont) return;
   cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div><div class="loader"><div class="spinner"></div> Loading…</div></div>`;
-
-  // Destroy any existing charts to avoid canvas reuse errors
   Object.values(_statsCharts).forEach(ch => { try { ch.destroy(); } catch {} });
   _statsCharts = {};
+  _statsData = null;
 
   try {
     const data = await API.stats.get(_statsGame);
-    const cfg  = GAME_CONFIG[_statsGame];
+    _statsData  = data;
+    const cfg   = GAME_CONFIG[_statsGame];
 
     if (data.total_games === 0) {
       cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
@@ -3315,49 +3317,23 @@ async function loadStats() {
       return;
     }
 
-    const factionNamesArr = cfg.factions.map(f => cfg.factionNames[f] || f);
+    const factionNamesArr  = cfg.factions.map(f => cfg.factionNames[f] || f);
     const factionColorsArr = cfg.factions.map(f => _factionColor(f));
-
-    const vtLabels = data.victory_type_stats.map(v => {
-      const vt = v.type;
-      return ALL_VICTORY_TYPES[vt] || vt;
-    });
-    const vtData    = data.victory_type_stats.map(v => v.count);
-    const vtColors  = ["#3498db","#e74c3c","#9b59b6","#f39c12","#1abc9c","#e67e22"];
-
-    const turnLabels = data.turn_stats.map(t => `Turn ${t.turn}`);
-    const turnData   = data.turn_stats.map(t => t.count);
-
-    // Faction × victory cross-table HTML
-    const vtTypes   = [...new Set(data.victory_type_stats.map(v => v.type))];
-    const crossRows = cfg.factions.map(f => {
-      const fByV = data.faction_by_victory[f] || {};
-      const cells = vtTypes.map(vt => `<td style="text-align:center">${fByV[vt] || 0}</td>`).join("");
-      return `<tr>
-        <td>${factionBadge(f, _statsGame)}</td>
-        ${cells}
-        <td style="text-align:center"><strong>${data.faction_stats.find(fs=>fs.faction===f)?.wins||0}</strong></td>
-      </tr>`;
-    }).join("");
-
-    const avgTurnRows = cfg.factions.map(f => {
-      const avgT = data.faction_avg_turn?.[f];
-      const wins = data.faction_stats.find(fs=>fs.faction===f)?.wins||0;
-      const wPct = data.faction_stats.find(fs=>fs.faction===f)?.win_pct||0;
-      return `<tr>
-        <td>${factionBadge(f, _statsGame)}</td>
-        <td style="text-align:center">${wins} <span style="color:var(--text-muted);font-size:0.8rem">(${wPct}%)</span></td>
-        <td style="text-align:center">${avgT != null ? avgT : "—"}</td>
-      </tr>`;
-    }).join("");
+    const vtTypes  = data.victory_type_stats.map(v => v.type);
+    const vtLabels = vtTypes.map(vt => ALL_VICTORY_TYPES[vt] || vt);
+    const vtData   = data.victory_type_stats.map(v => v.count);
+    const vtColors = ["#3498db","#e74c3c","#9b59b6","#f39c12","#1abc9c","#e67e22"];
+    const turnNums    = data.turn_stats.map(t => t.turn);
+    const turnLabels  = turnNums.map(t => `Turn ${t}`);
+    const turnData    = data.turn_stats.map(t => t.count);
 
     cont.innerHTML = `
       <div class="card">
         <div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
         <p style="color:var(--text-muted);margin:0.5rem 0 1.2rem;font-size:0.9rem">
           Based on <strong>${data.total_games}</strong> completed ${cfg.name} games.
+          <span style="font-size:0.8rem;margin-left:0.5rem;color:var(--gold-light)">Click any bar or segment to drill down.</span>
         </p>
-
         <div class="stats-charts-grid">
           <div class="stats-chart-card">
             <h4>Faction win rate</h4>
@@ -3372,31 +3348,9 @@ async function loadStats() {
             <canvas id="chart-turn" height="220"></canvas>
           </div>
         </div>
-
-        <h4 style="margin:1.5rem 0 0.6rem">Faction summary</h4>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Faction</th><th style="text-align:center">Wins</th><th style="text-align:center">Win %</th><th style="text-align:center">Avg. ending turn</th></tr></thead>
-            <tbody>${avgTurnRows}</tbody>
-          </table>
-        </div>
-
-        <h4 style="margin:1.5rem 0 0.6rem">Faction wins by victory type</h4>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Faction</th>
-                ${vtTypes.map(vt=>`<th style="text-align:center;font-size:0.8rem">${ALL_VICTORY_TYPES[vt]||vt}</th>`).join("")}
-                <th style="text-align:center">Total</th>
-              </tr>
-            </thead>
-            <tbody>${crossRows}</tbody>
-          </table>
-        </div>
+        <div id="stats-detail" style="margin-top:1.2rem"></div>
       </div>`;
 
-    // Render charts after DOM is ready
     requestAnimationFrame(() => {
       const fc = el("chart-faction");
       if (fc) {
@@ -3404,15 +3358,13 @@ async function loadStats() {
           type: "bar",
           data: {
             labels: factionNamesArr,
-            datasets: [{
-              label: "Wins",
+            datasets: [{ label: "Wins",
               data: cfg.factions.map(f => data.faction_stats.find(fs=>fs.faction===f)?.wins||0),
-              backgroundColor: factionColorsArr,
-              borderRadius: 4,
-            }]
+              backgroundColor: factionColorsArr, borderRadius: 4 }]
           },
           options: {
             indexAxis: "y",
+            onClick: (_, items) => { if (items.length) _statsShowDetail("faction", cfg.factions[items[0].index], data, cfg); },
             plugins: { legend: { display: false },
               tooltip: { callbacks: { label: ctx => ` ${ctx.raw} wins (${data.faction_stats[ctx.dataIndex]?.win_pct||0}%)` }}},
             scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
@@ -3426,6 +3378,7 @@ async function loadStats() {
           type: "doughnut",
           data: { labels: vtLabels, datasets: [{ data: vtData, backgroundColor: vtColors, borderWidth: 2 }] },
           options: {
+            onClick: (_, items) => { if (items.length) _statsShowDetail("vtype", vtTypes[items[0].index], data, cfg); },
             plugins: {
               legend: { position: "bottom", labels: { font: { size: 11 }, boxWidth: 14 } },
               tooltip: { callbacks: { label: ctx => ` ${ctx.raw} games (${data.victory_type_stats[ctx.dataIndex]?.pct||0}%)` }},
@@ -3438,11 +3391,10 @@ async function loadStats() {
       if (tc && turnData.length) {
         _statsCharts.turn = new Chart(tc, {
           type: "bar",
-          data: {
-            labels: turnLabels,
-            datasets: [{ label: "Games", data: turnData, backgroundColor: "#3498db", borderRadius: 4 }]
-          },
+          data: { labels: turnLabels,
+            datasets: [{ label: "Games", data: turnData, backgroundColor: "#3498db", borderRadius: 4 }] },
           options: {
+            onClick: (_, items) => { if (items.length) _statsShowDetail("turn", turnNums[items[0].index], data, cfg); },
             plugins: { legend: { display: false },
               tooltip: { callbacks: { label: ctx => ` ${ctx.raw} games (${data.turn_stats[ctx.dataIndex]?.pct||0}%)` }}},
             scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
@@ -3455,6 +3407,104 @@ async function loadStats() {
     cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
       <div class="alert alert-error" style="margin-top:1rem">${escHtml(err.message)}</div></div>`;
   }
+}
+
+function _statsShowDetail(type, key, data, cfg) {
+  const panel = el("stats-detail");
+  if (!panel) return;
+
+  const pct = (n, total) => total ? Math.round(n / total * 100) : 0;
+  const bar = (n, max, color) => max
+    ? `<div style="display:inline-block;width:${Math.round(n/max*120)}px;height:10px;background:${color};border-radius:3px;vertical-align:middle;margin-right:4px"></div>`
+    : "";
+
+  let html = "";
+
+  if (type === "faction") {
+    const fStats  = data.faction_stats.find(fs => fs.faction === key) || {};
+    const fByV    = data.faction_by_victory[key] || {};
+    const fByT    = data.faction_by_turn[key]    || {};
+    const wins    = fStats.wins || 0;
+    const avgT    = data.faction_avg_turn?.[key];
+    const name    = cfg.factionNames[key] || key;
+
+    const vtRows = data.victory_type_stats.map(v => {
+      const n = fByV[v.type] || 0;
+      return `<tr>
+        <td>${ALL_VICTORY_TYPES[v.type] || v.type}</td>
+        <td>${bar(n, wins, _factionColor(key))}<strong>${n}</strong></td>
+        <td style="color:var(--muted)">${pct(n, wins)}%</td>
+      </tr>`;
+    }).join("");
+
+    const turnRows = Object.entries(fByT).sort((a,b)=>a[0]-b[0]).map(([t,n]) =>
+      `<tr><td>Turn ${t}</td><td>${bar(n, wins, _factionColor(key))}<strong>${n}</strong></td><td style="color:var(--muted)">${pct(n,wins)}%</td></tr>`
+    ).join("");
+
+    html = `<div class="stats-detail-panel">
+      <div class="stats-detail-header">${factionBadge(key, _statsGame)} ${escHtml(name)} — ${wins} win${wins!==1?"s":""} out of ${data.total_games} games (${fStats.win_pct||0}%)${avgT!=null?` · avg ending turn: ${avgT}`:""}
+        <button class="btn btn-ghost" style="float:right;padding:0.2rem 0.6rem;font-size:0.8rem" onclick="el('stats-detail').innerHTML=''">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:0.8rem">
+        <div>
+          <h5 style="color:var(--gold-light);margin-bottom:0.4rem">By victory type</h5>
+          <table class="stats-detail-table"><tbody>${vtRows}</tbody></table>
+        </div>
+        <div>
+          <h5 style="color:var(--gold-light);margin-bottom:0.4rem">By turn</h5>
+          <table class="stats-detail-table"><tbody>${turnRows || "<tr><td colspan='3' style='color:var(--muted)'>No data</td></tr>"}</tbody></table>
+        </div>
+      </div>
+    </div>`;
+
+  } else if (type === "vtype") {
+    const vtStat  = data.victory_type_stats.find(v => v.type === key) || {};
+    const total   = vtStat.count || 0;
+    const label   = ALL_VICTORY_TYPES[key] || key;
+    const fRows   = cfg.factions.map(f => {
+      const n = (data.faction_by_victory[f] || {})[key] || 0;
+      return { f, n };
+    }).sort((a,b)=>b.n-a.n).map(({f,n}) =>
+      `<tr>
+        <td>${factionBadge(f, _statsGame)} ${cfg.factionNames[f]||f}</td>
+        <td>${bar(n, total, _factionColor(f))}<strong>${n}</strong></td>
+        <td style="color:var(--muted)">${pct(n,total)}%</td>
+      </tr>`
+    ).join("");
+
+    html = `<div class="stats-detail-panel">
+      <div class="stats-detail-header">${escHtml(label)} — ${total} game${total!==1?"s":""} (${vtStat.pct||0}% of all games)
+        <button class="btn btn-ghost" style="float:right;padding:0.2rem 0.6rem;font-size:0.8rem" onclick="el('stats-detail').innerHTML=''">✕</button>
+      </div>
+      <h5 style="color:var(--gold-light);margin:0.8rem 0 0.4rem">Wins by faction</h5>
+      <table class="stats-detail-table"><tbody>${fRows}</tbody></table>
+    </div>`;
+
+  } else if (type === "turn") {
+    const turnStat = data.turn_stats.find(t => t.turn === key) || {};
+    const total    = turnStat.count || 0;
+    const fRows    = cfg.factions.map(f => {
+      const n = (data.faction_by_turn[f] || {})[key] || 0;
+      return { f, n };
+    }).sort((a,b)=>b.n-a.n).map(({f,n}) =>
+      `<tr>
+        <td>${factionBadge(f, _statsGame)} ${cfg.factionNames[f]||f}</td>
+        <td>${bar(n, total, _factionColor(f))}<strong>${n}</strong></td>
+        <td style="color:var(--muted)">${pct(n,total)}%</td>
+      </tr>`
+    ).join("");
+
+    html = `<div class="stats-detail-panel">
+      <div class="stats-detail-header">Turn ${key} — ${total} game${total!==1?"s":""} ended here (${turnStat.pct||0}% of all games)
+        <button class="btn btn-ghost" style="float:right;padding:0.2rem 0.6rem;font-size:0.8rem" onclick="el('stats-detail').innerHTML=''">✕</button>
+      </div>
+      <h5 style="color:var(--gold-light);margin:0.8rem 0 0.4rem">Wins by faction</h5>
+      <table class="stats-detail-table"><tbody>${fRows || "<tr><td colspan='3' style='color:var(--muted)'>No data</td></tr>"}</tbody></table>
+    </div>`;
+  }
+
+  panel.innerHTML = html;
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 
@@ -3521,22 +3571,66 @@ function _helpContent(gt) {
     </div>
   </div>
 
-  <h4>⚙️ How a Turn Works</h4>
+  <h4>⚙️ Turn Structure</h4>
   <ol class="help-steps">
-    <li><strong>Card Draw</strong> — Each faction draws cards from the shared deck. Cards represent historical events and can be played for their event text or for Command Points (CP) to take actions.</li>
-    <li><strong>Mandatory Events</strong> — Some cards trigger automatic historical events regardless of who holds them.</li>
-    <li><strong>Impulses</strong> — Players alternate taking impulses (playing cards for CP or events) until all have passed. This creates a dynamic back-and-forth negotiation and opportunistic play.</li>
-    <li><strong>Resolve Actions</strong> — Use CP to move armies, recruit troops, build fleets, explore New World spaces, spread the Reformation, or attempt royal marriages.</li>
-    <li><strong>Winter Recess</strong> — Turn ends with housekeeping: reinforcements, epidemics, and VP scoring for special achievements.</li>
+    <li><strong>Card Deal</strong> — Each faction draws a hand of cards (size varies by faction and situation). Cards represent historical figures, events, and operations.</li>
+    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns (e.g. the Diet of Worms on Turn 1, Columbus on Turn 1, etc.).</li>
+    <li><strong>Impulse Phase</strong> — Players take turns clockwise. On your impulse you either play a card for its <em>Event</em> (the text triggers), or spend its <em>Command Points (CP)</em> value to take actions. After you pass, you're done for the turn. The impulse phase continues until all six players have passed.</li>
+    <li><strong>End of Turn</strong> — Reinforcements arrive, epidemics are checked, VP are scored for special conditions (exploration, control of the Papacy, etc.), and the turn marker advances.</li>
   </ol>
 
-  <h4>🏆 How to Win</h4>
+  <h4>⚔️ Military Operations</h4>
+  <p style="color:var(--muted);margin-bottom:0.6rem">All military actions are paid for with CP from a card you play.</p>
   <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Reach 25+ Victory Points before the end of turn 9.</li>
-    <li><strong>Military Victory</strong> — Control key capitals and locations to claim an outright military triumph.</li>
-    <li><strong>Religious Victory</strong> — Control the religious balance so decisively that victory is automatic.</li>
-    <li><strong>Domination Victory</strong> — Hold a significant VP lead over all other players (from Turn 4 onwards).</li>
-    <li><strong>Time Limit</strong> — If no one wins by Turn 9, the player with the most VP wins.</li>
+    <li><strong>Moving armies</strong> — 1 CP moves an entire stack one space (land), or across one sea zone. You may move through friendly spaces freely; enemy-controlled spaces require combat.</li>
+    <li><strong>Raising troops</strong> — 1 CP recruits 2 regular infantry (or 1 mercenary/cavalry, depending on space). Troops must be raised in spaces you control with a key (fortress/city icon).</li>
+    <li><strong>Battle</strong> — When your army enters a space containing an enemy army, battle occurs. Both sides roll dice equal to their combat strength (number of units, modified by generals). Each 5 or 6 is a hit. Hits are allocated as casualties. The loser (most hits, or tied and defending) must retreat one space. If they can't retreat, units are eliminated. A routed army that is surrounded is destroyed.</li>
+    <li><strong>Interception</strong> — When enemy troops move through or into a space adjacent to your own troops, you may <em>attempt</em> to intercept. Roll 1 die: success on 4+ (modified by the intercepting general's rating). A successful interception moves your forces into the battle space before combat resolves. A failed interception lets the enemy pass unopposed.</li>
+    <li><strong>Retreat before battle</strong> — Before dice are rolled, the defending player may choose to retreat. They pick a retreat path; the attacker may pursue (roll pursuit, casualties possible).</li>
+    <li><strong>Siege — Starvation</strong> — If you move into a space with an enemy-controlled fortress but no field army, you begin a siege. Each turn you maintain the siege, the garrison loses 1 step (starvation). The space surrenders when the garrison reaches 0. Slow but safe.</li>
+    <li><strong>Siege — Assault</strong> — Instead of waiting, spend 2 CP to attempt an assault. Roll dice against the assault table (depends on your army size vs. garrison strength). Success captures the space immediately; failure costs you casualties. High risk, high reward — important when time pressure is critical.</li>
+    <li><strong>Generals</strong> — A general card (e.g. Charles V, Suleiman, Francis I) adds bonus dice to battle or assault, enables interception bonuses, and grants a free move. Generals can be killed — roll after a lost battle.</li>
+  </ul>
+
+  <h4>🌊 Naval Operations</h4>
+  <ul class="help-tips">
+    <li><strong>Sea zones</strong> — The map has a grid of sea zones. Controlling a sea zone (by having more squadrons there than any opponent) allows you to transport troops across it.</li>
+    <li><strong>Naval battles</strong> — Work like land battles: each squadron is 1 die, 5–6 = hit. Sunk squadrons are removed. The loser retreats their fleet to a home port.</li>
+    <li><strong>Piracy (England/Ottoman)</strong> — Some factions can spend CP to attempt piracy against enemy trade routes, earning VP or disrupting their opponent's card draws.</li>
+    <li><strong>Amphibious landings</strong> — Moving troops across a sea zone requires you to control it (or roll for contested landing). Contested landings incur casualties.</li>
+  </ul>
+
+  <h4>✝️ Religious Operations (Papacy &amp; Protestants)</h4>
+  <ul class="help-tips">
+    <li><strong>Protestant spread</strong> — The Protestant player spends CP to place Protestant influence cubes in German electorate spaces. Each cube can later be converted. The more cubes, the harder Catholic reconversion becomes.</li>
+    <li><strong>Reformation spread via events</strong> — Many event cards cause automatic Protestant spread as a mandatory effect, even when played by Catholic powers for their CP.</li>
+    <li><strong>Catholic response</strong> — The Papacy spends CP to place Catholic influence, remove Protestant cubes (requiring a successful roll), or call a Jesuit College to counter.</li>
+    <li><strong>Theological Debates</strong> — Event cards trigger formal debates between named reformers (Luther, Calvin, Zwingli) and Catholic theologians. Winning a debate scores VP and may flip spaces.</li>
+    <li><strong>Index of Prohibited Books / Council of Trent</strong> — Late-game Catholic events that can swing the religious balance significantly.</li>
+    <li><strong>Jesuit cards</strong> — Allow the Papacy to reconvert spaces without a roll. Essential for the Counter-Reformation.</li>
+  </ul>
+
+  <h4>🌍 Exploration (Hapsburg, France, England)</h4>
+  <ul class="help-tips">
+    <li>Spend CP to move explorer pawns along the New World exploration track. Reaching a new space scores VP and earns bonus cards.</li>
+    <li>Hapsburg earns large VP from the Americas (Aztec/Inca conquests). England and France compete for North America. First to reach certain zones gets a permanent VP bonus.</li>
+  </ul>
+
+  <h4>💍 Diplomacy &amp; Marriages (England / Hapsburg)</h4>
+  <ul class="help-tips">
+    <li>Marriage events connect royal houses, preventing war between those powers for the rest of the game (or until a divorce event).</li>
+    <li>Henry VIII's succession crisis is unique to England: if Henry dies without a male heir, a civil war/regency event can devastate England's position.</li>
+    <li>The Hapsburg player manages the <em>Holy Roman Empire</em>: keeping German princes aligned prevents Protestant spread and provides VP.</li>
+  </ul>
+
+  <h4>🏆 Victory Conditions</h4>
+  <ul class="help-tips">
+    <li><strong>Standard (25 VP)</strong> — Any faction reaching 25+ VP at the end of any impulse wins immediately. Most common outcome.</li>
+    <li><strong>Domination (Turn 4+)</strong> — A faction leading all others by 5+ VP at the end of Turn 4, 5, 6, 7, 8 or 9 wins immediately.</li>
+    <li><strong>Military Victory</strong> — Capturing all of an opponent's home key spaces triggers immediate military victory for the attacker.</li>
+    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control 8+ electorate spaces, they win a religious victory at turn end.</li>
+    <li><strong>Religious Victory (Papacy)</strong> — If no electorate space is Protestant and Papacy has 20+ VP, immediate Papal religious victory.</li>
+    <li><strong>Time Limit</strong> — End of Turn 9 with no winner: highest VP wins (tiebreaker: most keys).</li>
   </ul>
 
   <h4>💡 Tips for Beginners</h4>
@@ -3546,6 +3640,8 @@ function _helpContent(gt) {
     <li>Don't spread too thin. Overextension is the most common beginner mistake.</li>
     <li>Watch the VP track constantly — the game ends as soon as anyone hits 25 VP.</li>
     <li>The Protestants and Papacy play a zero-sum religious game; ignoring religion lets one of them run away.</li>
+    <li>Generals are critical — never leave your army without one when attacking. A great general can turn a defeat into a rout.</li>
+    <li>Interception is often underused by beginners. A well-timed interception can destroy an exposed army before it reaches safety.</li>
     <li>Playing online via ACTS and Vassal is the standard way the community plays. Join the WhatsApp group to find a game!</li>
   </ul>
 </div>`,

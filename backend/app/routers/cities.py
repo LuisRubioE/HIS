@@ -318,19 +318,34 @@ def _get_cached_cities() -> list:
 # ---------------------------------------------------------------------------
 
 def _geolocate_ip(ip: str) -> tuple[float, float] | None:
-    """Return (lat, lon) for an IP using ip-api.com (free, no key needed).
-    Returns None on failure or for private/loopback addresses."""
-    if not ip or ip in ("127.0.0.1", "::1", "localhost"):
+    """Return (lat, lon) for an IP.  Tries ipapi.co (HTTPS) first, then ipinfo.io as fallback."""
+    if not ip or ip in ("127.0.0.1", "::1", "localhost") or ip.startswith("192.168.") or ip.startswith("10."):
         return None
-    # ip-api.com requires HTTP (HTTPS is paid tier); safe for server-side use
-    url = f"http://ip-api.com/json/{ip}?fields=status,lat,lon"
+
+    # Primary: ipapi.co — HTTPS, free, 1k req/day
     try:
-        with _urllib.urlopen(url, timeout=4) as resp:
+        url = f"https://ipapi.co/{ip}/json/"
+        with _urllib.urlopen(url, timeout=5) as resp:
             data = json.loads(resp.read())
-        if data.get("status") == "success":
-            return float(data["lat"]), float(data["lon"])
+        lat = data.get("latitude")
+        lon = data.get("longitude")
+        if lat is not None and lon is not None and not data.get("error"):
+            return float(lat), float(lon)
     except Exception:
         pass
+
+    # Fallback: ipinfo.io — HTTPS, free, 50k req/month; loc is "lat,lon"
+    try:
+        url = f"https://ipinfo.io/{ip}/json"
+        with _urllib.urlopen(url, timeout=5) as resp:
+            data = json.loads(resp.read())
+        loc = data.get("loc", "")
+        if "," in loc:
+            lat_s, lon_s = loc.split(",", 1)
+            return float(lat_s), float(lon_s)
+    except Exception:
+        pass
+
     return None
 
 
