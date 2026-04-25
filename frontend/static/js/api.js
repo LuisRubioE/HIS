@@ -122,7 +122,9 @@ const API = {
   },
   cities: {
     list:   () => apiFetch("/api/cities/"),
-    nearMe: () => apiFetch("/api/cities/near-me"),
+    nearMe: (lat, lon) => apiFetch(
+      "/api/cities/near-me" + (lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : "")
+    ),
   },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),

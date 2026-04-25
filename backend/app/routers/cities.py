@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
+from typing import Optional
 import csv
 import json
 import math
@@ -372,26 +373,28 @@ def get_cities():
 def cities_near_me(
     request: Request,
     n: int = 5,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    """Return the N cities closest to the caller's IP address.
+    """Return the N cities closest to the given coordinates (or caller's IP if no coords given).
 
     Also returns the user's currently saved city so the frontend can decide
     whether to include a 'keep current' option.
     """
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else (
-        request.client.host if request.client else ""
-    )
+    if lat is None or lon is None:
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        ip = forwarded.split(",")[0].strip() if forwarded else (
+            request.client.host if request.client else ""
+        )
+        geo = _geolocate_ip(ip)
+        if not geo:
+            return {
+                "lat": None, "lon": None,
+                "nearest": [], "current_city": current_user.city,
+            }
+        lat, lon = geo
 
-    geo = _geolocate_ip(ip)
-    if not geo:
-        return {
-            "ip_lat": None, "ip_lon": None,
-            "nearest": [], "current_city": current_user.city,
-        }
-
-    lat, lon = geo
     all_cities = _get_cached_cities()
     nearest = sorted(
         all_cities,
@@ -399,7 +402,7 @@ def cities_near_me(
     )[:n]
 
     return {
-        "ip_lat": lat, "ip_lon": lon,
+        "lat": lat, "lon": lon,
         "nearest": nearest,
         "current_city": current_user.city,
     }

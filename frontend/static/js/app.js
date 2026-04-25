@@ -749,7 +749,17 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
 
   let nearest = [];
   try {
-    const data = await API.cities.nearMe();
+    let lat = null, lon = null;
+    if (navigator.geolocation) {
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
+        });
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+      } catch { /* user denied or timeout — fall back to IP */ }
+    }
+    const data = await API.cities.nearMe(lat, lon);
     nearest = data.nearest || [];
   } catch { /* geolocation unavailable */ }
 
@@ -1392,7 +1402,7 @@ async function loadNewGame() {
   const cont = el("new-game-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading players...</div>`;
   try {
-    [allUsers, allTournaments] = await Promise.all([API.users.list(), API.tournaments.list()]);
+    [allUsers, allTournaments] = await Promise.all([API.users.listAll(), API.tournaments.list()]);
     newGameType = currentGame;  // default to current game context
     renderNewGameForm();
   } catch (err) {
@@ -1408,9 +1418,8 @@ function onNewGameTypeChange() {
 function renderNewGameForm() {
   const cfg = GAME_CONFIG[newGameType];
 
-  // Build user options — exclude placeholder accounts, sorted alphabetically
+  // Build user options sorted alphabetically
   const userOptions = allUsers
-    .filter(u => !u.email.endsWith("@no-email.his"))
     .sort((a, b) => a.display_name.localeCompare(b.display_name))
     .map(u => {
       const elo = Math.round(u[cfg.eloField] || 5000);
@@ -1693,7 +1702,7 @@ async function showGameDetail(gameId) {
     const isAdmin = currentUser?.role === "admin";
     const [g, allUsers] = await Promise.all([
       API.games.get(gameId),
-      isAdmin ? API.users.list() : Promise.resolve([]),
+      isAdmin ? API.users.listAll() : Promise.resolve([]),
     ]);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
@@ -1723,7 +1732,6 @@ async function showGameDetail(gameId) {
 
     // Add-substitution form (for in-progress games, privileged users only)
     const eligibleUsers = allUsers
-      .filter(u => !u.email.endsWith("@no-email.his"))
       .sort((a, b) => a.display_name.localeCompare(b.display_name));
     const cfg = GAME_CONFIG[g.game_type] || GAME_CONFIG["his"];
     const factionOpts = cfg.factions
@@ -1865,13 +1873,12 @@ async function openPatchGame(gameId) {
   try {
     const [g, users, tournaments] = await Promise.all([
       API.games.get(gameId),
-      API.users.list(),
+      API.users.listAll(),
       API.tournaments.list(),
     ]);
     _patchGameType = g.game_type || "his";
     const cfg = GAME_CONFIG[_patchGameType];
     const eligible = users
-      .filter(u => !u.email.endsWith("@no-email.his"))
       .sort((a, b) => a.display_name.localeCompare(b.display_name));
     const factionToUser = {};
     g.players.forEach(p => { factionToUser[p.faction] = p.user_id; });
@@ -2930,8 +2937,8 @@ async function loadLobby() {
   const c = el("lobby-content");
   c.innerHTML = `<div style="color:var(--text-muted)">Loading…</div>`;
   try {
-    const [data, users] = await Promise.all([API.lobby.list(), API.users.list()]);
-    const eligibleUsers = (users || []).filter(u => !u.email?.endsWith("@no-email.his"))
+    const [data, users] = await Promise.all([API.lobby.list(), API.users.listAll()]);
+    const eligibleUsers = (users || [])
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
     _lobbyUsers = eligibleUsers;
     _lobbyUsersByName = {};
