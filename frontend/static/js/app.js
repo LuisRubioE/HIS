@@ -662,9 +662,34 @@ async function loadDashboard() {
 
 // ---- My Profile ----
 // Silently detect city from IP and save it if user has none.
+async function _geolocateByIP() {
+  // Ask ipapi.co with no IP arg — it detects the browser's real IP directly,
+  // bypassing any server-side proxy issues.
+  try {
+    const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(5000) });
+    const d = await r.json();
+    if (d.latitude != null && d.longitude != null && !d.error) {
+      return [parseFloat(d.latitude), parseFloat(d.longitude)];
+    }
+  } catch { /* try fallback */ }
+  // Fallback: ipinfo.io
+  try {
+    const r = await fetch("https://ipinfo.io/json", { signal: AbortSignal.timeout(5000) });
+    const d = await r.json();
+    if (d.loc) {
+      const [lat, lon] = d.loc.split(",").map(Number);
+      if (!isNaN(lat) && !isNaN(lon)) return [lat, lon];
+    }
+  } catch { /* give up */ }
+  return null;
+}
+
 async function _autoFillCityFromIP() {
   try {
-    const data = await API.cities.nearMe();
+    const coords = await _geolocateByIP();
+    const data = coords
+      ? await API.cities.nearMe(coords[0], coords[1])
+      : await API.cities.nearMe();
     const top = data.nearest?.[0];
     if (!top) return;
     const updated = await API.users.updateMyProfile({
@@ -749,17 +774,10 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
 
   let nearest = [];
   try {
-    let lat = null, lon = null;
-    if (navigator.geolocation) {
-      try {
-        const pos = await new Promise((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
-        });
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-      } catch { /* user denied or timeout — fall back to IP */ }
-    }
-    const data = await API.cities.nearMe(lat, lon);
+    const coords = await _geolocateByIP();
+    const data = coords
+      ? await API.cities.nearMe(coords[0], coords[1])
+      : await API.cities.nearMe();
     nearest = data.nearest || [];
   } catch { /* geolocation unavailable */ }
 
