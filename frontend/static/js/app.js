@@ -766,19 +766,33 @@ function selectCity(cityJson) {
   startLocalTimeClock(city.tz);
 }
 
+// Parse UTC offset in hours from strings like "Los_Angeles: UTC-8(-7)", "UTC+5.5", "UTC±0"
+function _parseUtcOffset(tzStr) {
+  if (!tzStr) return null;
+  const m = tzStr.match(/UTC([+\-±])(\d+(?:\.\d+)?)/i);
+  if (!m) return null;
+  if (m[1] === "±") return 0;
+  return (m[1] === "+" ? 1 : -1) * parseFloat(m[2]);
+}
+
+function _utcOffsetClock(offsetHours) {
+  const d = new Date(Date.now() + offsetHours * 3600000);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  const ss = String(d.getUTCSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
 let _localTimeInterval = null;
 function startLocalTimeClock(tz) {
   if (_localTimeInterval) clearInterval(_localTimeInterval);
+  const offsetHours = _parseUtcOffset(tz);
+  if (offsetHours === null) return;
+  const hasDst = /\([-+]?\d/.test(tz);
   const show = () => {
     const timeEl = el("profile-local-time");
-    if (!timeEl || !tz) return;
-    try {
-      const now = new Intl.DateTimeFormat("en-GB", {
-        timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit",
-        day: "2-digit", month: "short", year: "numeric"
-      }).format(new Date());
-      timeEl.textContent = `🕐 Current local time (${tz}): ${now}`;
-    } catch { timeEl.textContent = ""; }
+    if (!timeEl) { clearInterval(_localTimeInterval); return; }
+    timeEl.textContent = `🕐 Local time: ${_utcOffsetClock(offsetHours)}${hasDst ? " (approx.)" : ""}`;
   };
   show();
   _localTimeInterval = setInterval(show, 1000);
@@ -982,12 +996,12 @@ async function showPlayerProfile(userId) {
       let parts = [];
       if (u.city)       parts.push(`📍 ${escHtml(u.city)}`);
       if (u.timezone) {
-        try {
-          const localTime = new Intl.DateTimeFormat("en-GB", {
-            timeZone: u.timezone, hour: "2-digit", minute: "2-digit"
-          }).format(new Date());
-          parts.push(`🕐 ${escHtml(u.timezone)} · ${localTime}`);
-        } catch { parts.push(`🕐 ${escHtml(u.timezone)}`); }
+        const off = _parseUtcOffset(u.timezone);
+        const hasDst = /\([-+]?\d/.test(u.timezone);
+        const localTime = off !== null
+          ? `${_utcOffsetClock(off).slice(0,5)}${hasDst ? " (approx.)" : ""}`
+          : "";
+        parts.push(`🕐 ${escHtml(u.timezone)}${localTime ? " · " + localTime : ""}`);
       }
       if (u.birth_date) {
         const bd = new Date(u.birth_date);
