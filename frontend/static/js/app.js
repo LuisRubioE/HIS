@@ -772,21 +772,60 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
   const section = el("city-picker-section");
   if (!section) return;
 
+  // --- DEBUG ---
+  const dbg = [];
+  const log = (msg) => { dbg.push(msg); };
+
   let nearest = [];
+  let coords = null;
   try {
-    const coords = await _geolocateByIP();
-    const data = coords
-      ? await API.cities.nearMe(coords[0], coords[1])
-      : await API.cities.nearMe();
-    nearest = data.nearest || [];
-  } catch { /* geolocation unavailable */ }
+    // Step 1: ipapi.co
+    let ipapiRaw = null, ipapiErr = null;
+    try {
+      const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(5000) });
+      ipapiRaw = await r.json();
+      log(`[1] ipapi.co → HTTP ${r.status}, ip=${ipapiRaw.ip}, lat=${ipapiRaw.latitude}, lon=${ipapiRaw.longitude}, error=${ipapiRaw.error||"none"}, reason=${ipapiRaw.reason||""}`);
+    } catch(e) { ipapiErr = e; log(`[1] ipapi.co → fetch error: ${e.message}`); }
+
+    if (ipapiRaw && ipapiRaw.latitude != null && !ipapiRaw.error) {
+      coords = [parseFloat(ipapiRaw.latitude), parseFloat(ipapiRaw.longitude)];
+      log(`[2] coords from ipapi.co: ${coords}`);
+    } else {
+      log(`[2] ipapi.co failed — trying ipinfo.io fallback`);
+      try {
+        const r2 = await fetch("https://ipinfo.io/json", { signal: AbortSignal.timeout(5000) });
+        const d2 = await r2.json();
+        log(`[3] ipinfo.io → HTTP ${r2.status}, ip=${d2.ip}, loc=${d2.loc}`);
+        if (d2.loc) {
+          const [la, lo] = d2.loc.split(",").map(Number);
+          if (!isNaN(la) && !isNaN(lo)) { coords = [la, lo]; log(`[4] coords from ipinfo.io: ${coords}`); }
+          else log(`[4] ipinfo.io loc parse failed`);
+        }
+      } catch(e2) { log(`[3] ipinfo.io → fetch error: ${e2.message}`); }
+    }
+
+    if (coords) {
+      log(`[5] calling /api/cities/near-me?lat=${coords[0]}&lon=${coords[1]}`);
+      const data = await API.cities.nearMe(coords[0], coords[1]);
+      log(`[6] backend returned ${data.nearest?.length ?? 0} cities`);
+      nearest = data.nearest || [];
+    } else {
+      log(`[5] no coords — calling /api/cities/near-me (IP fallback)`);
+      const data = await API.cities.nearMe();
+      log(`[6] backend returned ${data.nearest?.length ?? 0} cities`);
+      nearest = data.nearest || [];
+    }
+  } catch(e) { log(`[!] exception: ${e.message}`); }
 
   // "Keep current" is always default when there is a saved city
   const showKeep   = !!savedCity;
   // Exclude saved city from nearest list to avoid duplication
   const candidates = showKeep ? nearest.filter(c => c.name !== savedCity) : nearest;
 
+  const debugHtml = `<pre style="font-size:0.7rem;background:var(--bg-card);border:1px solid var(--border);padding:0.5rem;border-radius:4px;white-space:pre-wrap;margin:0.4rem 0">${escHtml(dbg.join("\n"))}</pre>`;
+
   let html = `<label>City of residence</label>
+    ${debugHtml}
     <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.5rem">
       ${nearest.length ? "5 nearest cities to your current location" : "Geolocation unavailable — using saved value"}
     </p>
