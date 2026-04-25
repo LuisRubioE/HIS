@@ -294,121 +294,122 @@ def _migrate_schema():
             conn.commit()
             logger.info("Created tournament_players table.")
 
-    # v9: CASTLE tables
-    if not inspector.has_table("castle_games"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_games (
-                    id SERIAL PRIMARY KEY,
-                    game_type_code VARCHAR(20) NOT NULL,
-                    name VARCHAR(200) NOT NULL,
-                    status VARCHAR(20) NOT NULL DEFAULT 'setup',
-                    created_by_id INTEGER NOT NULL REFERENCES users(id),
-                    current_turn INTEGER NOT NULL DEFAULT 1,
-                    max_turns INTEGER,
-                    created_at TIMESTAMPTZ DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ DEFAULT NOW(),
-                    completed_at TIMESTAMPTZ
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_games table.")
+    # v9: CASTLE tables — explicit DDL only for PostgreSQL; create_all handles SQLite
+    if engine.dialect.name == "postgresql":
+        if not inspector.has_table("castle_games"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_games (
+                        id SERIAL PRIMARY KEY,
+                        game_type_code VARCHAR(20) NOT NULL,
+                        name VARCHAR(200) NOT NULL,
+                        status VARCHAR(20) NOT NULL DEFAULT 'setup',
+                        created_by_id INTEGER NOT NULL REFERENCES users(id),
+                        current_turn INTEGER NOT NULL DEFAULT 1,
+                        max_turns INTEGER,
+                        created_at TIMESTAMPTZ DEFAULT NOW(),
+                        updated_at TIMESTAMPTZ DEFAULT NOW(),
+                        completed_at TIMESTAMPTZ
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_games table.")
 
-    if not inspector.has_table("castle_game_players"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_game_players (
-                    id SERIAL PRIMARY KEY,
-                    game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
-                    user_id INTEGER NOT NULL REFERENCES users(id),
-                    faction VARCHAR(30),
-                    seat_order INTEGER,
-                    status VARCHAR(20) NOT NULL DEFAULT 'invited',
-                    joined_at TIMESTAMPTZ,
-                    current_vp INTEGER NOT NULL DEFAULT 0,
-                    cards_next_turn INTEGER NOT NULL DEFAULT 0,
-                    extra_state JSON NOT NULL DEFAULT '{}',
-                    UNIQUE(game_id, user_id)
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_game_players table.")
+        if not inspector.has_table("castle_game_players"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_players (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        user_id INTEGER NOT NULL REFERENCES users(id),
+                        faction VARCHAR(30),
+                        seat_order INTEGER,
+                        status VARCHAR(20) NOT NULL DEFAULT 'invited',
+                        joined_at TIMESTAMPTZ,
+                        current_vp INTEGER NOT NULL DEFAULT 0,
+                        cards_next_turn INTEGER NOT NULL DEFAULT 0,
+                        extra_state JSON NOT NULL DEFAULT '{}',
+                        UNIQUE(game_id, user_id)
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_players table.")
 
-    if not inspector.has_table("castle_game_state"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_game_state (
-                    id SERIAL PRIMARY KEY,
-                    game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE UNIQUE,
-                    current_turn INTEGER NOT NULL DEFAULT 1,
-                    active_phase VARCHAR(50),
-                    papal_ally_player_id INTEGER REFERENCES castle_game_players(id),
-                    extra_state JSON NOT NULL DEFAULT '{}'
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_game_state table.")
+        if not inspector.has_table("castle_game_state"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_state (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE UNIQUE,
+                        current_turn INTEGER NOT NULL DEFAULT 1,
+                        active_phase VARCHAR(50),
+                        papal_ally_player_id INTEGER REFERENCES castle_game_players(id),
+                        extra_state JSON NOT NULL DEFAULT '{}'
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_state table.")
 
-    if not inspector.has_table("castle_cards"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_cards (
-                    id SERIAL PRIMARY KEY,
-                    game_type_code VARCHAR(20) NOT NULL,
-                    card_natural_id VARCHAR(20) NOT NULL,
-                    name VARCHAR(200) NOT NULL,
-                    deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
-                    ops_value INTEGER NOT NULL DEFAULT 0,
-                    ops_value_headline INTEGER,
-                    is_home_card BOOLEAN NOT NULL DEFAULT FALSE,
-                    home_card_faction VARCHAR(30),
-                    home_card_condition VARCHAR(50),
-                    available_from_turn INTEGER NOT NULL DEFAULT 1,
-                    available_condition VARCHAR(100),
-                    after_event_action VARCHAR(20) NOT NULL DEFAULT 'discard',
-                    mandatory_event BOOLEAN NOT NULL DEFAULT FALSE,
-                    UNIQUE(game_type_code, card_natural_id)
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_cards table.")
+        if not inspector.has_table("castle_cards"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_cards (
+                        id SERIAL PRIMARY KEY,
+                        game_type_code VARCHAR(20) NOT NULL,
+                        card_natural_id VARCHAR(20) NOT NULL,
+                        name VARCHAR(200) NOT NULL,
+                        deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
+                        ops_value INTEGER NOT NULL DEFAULT 0,
+                        ops_value_headline INTEGER,
+                        is_home_card BOOLEAN NOT NULL DEFAULT FALSE,
+                        home_card_faction VARCHAR(30),
+                        home_card_condition VARCHAR(50),
+                        available_from_turn INTEGER NOT NULL DEFAULT 1,
+                        available_condition VARCHAR(100),
+                        after_event_action VARCHAR(20) NOT NULL DEFAULT 'discard',
+                        mandatory_event BOOLEAN NOT NULL DEFAULT FALSE,
+                        UNIQUE(game_type_code, card_natural_id)
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_cards table.")
 
-    if not inspector.has_table("castle_game_card_instances"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_game_card_instances (
-                    id SERIAL PRIMARY KEY,
-                    game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
-                    card_id INTEGER NOT NULL REFERENCES castle_cards(id),
-                    deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
-                    state VARCHAR(20) NOT NULL DEFAULT 'in_deck',
-                    held_by_player_id INTEGER REFERENCES castle_game_players(id),
-                    turn_entered INTEGER NOT NULL DEFAULT 1,
-                    drawn_at TIMESTAMPTZ,
-                    played_at TIMESTAMPTZ
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_game_card_instances table.")
+        if not inspector.has_table("castle_game_card_instances"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_card_instances (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        card_id INTEGER NOT NULL REFERENCES castle_cards(id),
+                        deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
+                        state VARCHAR(20) NOT NULL DEFAULT 'in_deck',
+                        held_by_player_id INTEGER REFERENCES castle_game_players(id),
+                        turn_entered INTEGER NOT NULL DEFAULT 1,
+                        drawn_at TIMESTAMPTZ,
+                        played_at TIMESTAMPTZ
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_card_instances table.")
 
-    if not inspector.has_table("castle_action_log"):
-        with engine.connect() as conn:
-            conn.execute(text("""
-                CREATE TABLE castle_action_log (
-                    id SERIAL PRIMARY KEY,
-                    game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
-                    turn_number INTEGER NOT NULL DEFAULT 1,
-                    user_id INTEGER,
-                    user_name VARCHAR(200) NOT NULL,
-                    action_type VARCHAR(50) NOT NULL,
-                    card_instance_id INTEGER,
-                    action_data JSON NOT NULL DEFAULT '{}',
-                    sequence_number INTEGER NOT NULL,
-                    created_at TIMESTAMPTZ DEFAULT NOW()
-                )
-            """))
-            conn.commit()
-            logger.info("Created castle_action_log table.")
+        if not inspector.has_table("castle_action_log"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_action_log (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        turn_number INTEGER NOT NULL DEFAULT 1,
+                        user_id INTEGER,
+                        user_name VARCHAR(200) NOT NULL,
+                        action_type VARCHAR(50) NOT NULL,
+                        card_instance_id INTEGER,
+                        action_data JSON NOT NULL DEFAULT '{}',
+                        sequence_number INTEGER NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_action_log table.")
 
     Base.metadata.create_all(bind=engine)
 
