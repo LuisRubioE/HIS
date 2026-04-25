@@ -772,105 +772,43 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
   const section = el("city-picker-section");
   if (!section) return;
 
-  const dbgLines = [];
-  const show = (line) => {
-    dbgLines.push(line);
-    section.innerHTML = `<label>City of residence</label>
-      <div style="background:#1a1a2e;color:#00ff88;font-family:monospace;font-size:0.75rem;padding:0.6rem;border-radius:4px;white-space:pre-wrap;margin:0.3rem 0">${dbgLines.join("\n")}</div>`;
-  };
-
-  show("▶ _loadCityPicker started");
-
   let nearest = [];
-  let coords = null;
   try {
-    show("→ fetching https://ipapi.co/json/ ...");
-    let ipapiRaw = null;
-    try {
-      const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(6000) });
-      ipapiRaw = await r.json();
-      show(`[1] ipapi.co HTTP ${r.status} | ip=${ipapiRaw.ip} | lat=${ipapiRaw.latitude} | lon=${ipapiRaw.longitude} | error=${ipapiRaw.error||"none"} | reason=${ipapiRaw.reason||""}`);
-    } catch(e) { show(`[1] ipapi.co FAILED: ${e.message}`); }
+    const coords = await _geolocateByIP();
+    const data = coords
+      ? await API.cities.nearMe(coords[0], coords[1])
+      : await API.cities.nearMe();
+    nearest = data.nearest || [];
+  } catch { /* geolocation unavailable */ }
 
-    if (ipapiRaw?.latitude != null && !ipapiRaw?.error) {
-      coords = [parseFloat(ipapiRaw.latitude), parseFloat(ipapiRaw.longitude)];
-      show(`[2] ✓ coords = ${coords[0]}, ${coords[1]}`);
-    } else {
-      show(`[2] ipapi.co gave no coords — trying ipinfo.io ...`);
-      try {
-        const r2 = await fetch("https://ipinfo.io/json", { signal: AbortSignal.timeout(6000) });
-        const d2 = await r2.json();
-        show(`[3] ipinfo.io HTTP ${r2.status} | ip=${d2.ip} | loc=${d2.loc}`);
-        if (d2.loc) {
-          const [la, lo] = d2.loc.split(",").map(Number);
-          if (!isNaN(la) && !isNaN(lo)) { coords = [la, lo]; show(`[4] ✓ coords = ${la}, ${lo}`); }
-          else show(`[4] loc parse failed`);
-        } else { show(`[4] no loc field`); }
-      } catch(e2) { show(`[3] ipinfo.io FAILED: ${e2.message}`); }
-    }
-
-    if (coords) {
-      show(`[5] calling /api/cities/near-me?lat=${coords[0]}&lon=${coords[1]}`);
-      const data = await API.cities.nearMe(coords[0], coords[1]);
-      nearest = data.nearest || [];
-      show(`[6] ✓ backend returned ${nearest.length} cities`);
-    } else {
-      show(`[5] no coords — calling /api/cities/near-me (IP fallback)`);
-      const data = await API.cities.nearMe();
-      nearest = data.nearest || [];
-      show(`[6] backend returned ${nearest.length} cities`);
-    }
-  } catch(e) { show(`[!] EXCEPTION: ${e.message}`); }
-
-  // "Keep current" is always default when there is a saved city
   const showKeep   = !!savedCity;
-  // Exclude saved city from nearest list to avoid duplication
   const candidates = showKeep ? nearest.filter(c => c.name !== savedCity) : nearest;
 
-  show(`▶ rendering final UI (nearest=${nearest.length}, savedCity=${savedCity||"none"})`);
-
-  let html = `<label>City of residence</label>
-    <div style="background:#1a1a2e;color:#00ff88;font-family:monospace;font-size:0.75rem;padding:0.6rem;border-radius:4px;white-space:pre-wrap;margin:0.3rem 0">${escHtml(dbgLines.join("\n"))}</div>
-    <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.5rem">
-      ${nearest.length ? "5 nearest cities to your current location" : "Geolocation unavailable — using saved value"}
-    </p>
-    <div class="city-radio-group">`;
-
+  let opts = "";
   if (showKeep) {
-    html += `<label class="city-option">
-      <input type="radio" name="city-pick" value="_keep" checked>
-      <span class="city-option-name">Keep current:</span>
-      <strong>${escHtml(savedCity)}</strong>
-      <span class="city-option-tz">${escHtml(savedTz)}</span>
-    </label>`;
+    opts += `<option value="_keep" selected>${escHtml(savedCity)} — keep current (${escHtml(savedTz || "")})</option>`;
   }
-
   candidates.forEach((c, i) => {
-    const checked = !showKeep && i === 0 ? "checked" : "";
-    html += `<label class="city-option">
-      <input type="radio" name="city-pick" value="${escHtml(JSON.stringify(c))}" ${checked}
-        onchange="_onCityRadioChange(this)">
-      <span class="city-option-name">${escHtml(c.name)}</span>
-      <span class="city-option-region">${escHtml(c.region)}, ${escHtml(c.country)}</span>
-      <span class="city-option-tz">${escHtml(c.tz || "")}</span>
-    </label>`;
+    const sel = !showKeep && i === 0 ? " selected" : "";
+    opts += `<option value="${escHtml(JSON.stringify(c))}"${sel}>${escHtml(c.name)}, ${escHtml(c.region)} (${escHtml(c.tz || "")})</option>`;
   });
-
-  if (!nearest.length && !showKeep) {
-    // No geo + no saved city: show a simple text note
-    html += `<p style="color:var(--text-muted);font-size:0.85rem">No options available.</p>`;
+  if (!opts) {
+    opts = `<option value="_keep" selected>${showKeep ? escHtml(savedCity) + " — keep current" : "No location detected"}</option>`;
   }
 
-  html += `</div>`;
-  section.innerHTML = html;
+  const hint = nearest.length
+    ? "5 nearest cities detected from your IP"
+    : (showKeep ? "Could not detect location — keeping saved value" : "Could not detect your location");
+
+  section.innerHTML = `
+    <label>City of residence</label>
+    <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">${hint}</p>
+    <select id="city-pick-select" onchange="_onCitySelectChange(this)">${opts}</select>`;
 
   // Initialise clock for the pre-selected option
-  const checked = section.querySelector('input[name="city-pick"]:checked');
-  if (checked && checked.value !== "_keep") {
-    try {
-      const city = JSON.parse(checked.value);
-      _applyCitySelection(city);
-    } catch { /* ignore parse error */ }
+  const sel = section.querySelector('#city-pick-select');
+  if (sel && sel.value !== "_keep") {
+    try { _applyCitySelection(JSON.parse(sel.value)); } catch { /* ignore */ }
   }
 }
 
@@ -882,9 +820,9 @@ function _applyCitySelection(city) {
   startLocalTimeClock(city.tz, city.tz_iana);
 }
 
-function _onCityRadioChange(radio) {
-  if (radio.value === "_keep") return;
-  try { _applyCitySelection(JSON.parse(radio.value)); } catch { /* ignore */ }
+function _onCitySelectChange(sel) {
+  if (sel.value === "_keep") return;
+  try { _applyCitySelection(JSON.parse(sel.value)); } catch { /* ignore */ }
 }
 
 function onCityInput(val) {
@@ -971,18 +909,17 @@ async function saveProfileInfo() {
   const bio = el("profile-bio")?.value?.trim() || null;
   const bd  = el("profile-birthdate")?.value || null;
 
-  // Resolve city from radio picker
+  // Resolve city from select picker
   let city = null, timezone = null, timezone_iana = null;
-  const pickedRadio = document.querySelector('input[name="city-pick"]:checked');
-  if (pickedRadio && pickedRadio.value !== "_keep") {
+  const pickedSel = el("city-pick-select");
+  if (pickedSel && pickedSel.value !== "_keep") {
     try {
-      const picked = JSON.parse(pickedRadio.value);
+      const picked = JSON.parse(pickedSel.value);
       city          = picked.name      || null;
       timezone      = picked.tz        || null;
       timezone_iana = picked.tz_iana   || null;
     } catch { /* ignore parse error */ }
   } else {
-    // Keep current — read from the display fields (already populated)
     city          = currentUser.city          || null;
     timezone      = el("profile-timezone")?.value?.trim() || currentUser.timezone || null;
     timezone_iana = el("profile-timezone-iana")?.value?.trim() || currentUser.timezone_iana || null;
