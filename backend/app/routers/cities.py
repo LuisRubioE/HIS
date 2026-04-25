@@ -272,21 +272,30 @@ def _resolve_iana(tz_display: str) -> str | None:
 # City catalogue loading
 # ---------------------------------------------------------------------------
 
+def _safe_float(val, default=0.0):
+    try:
+        return float(val) if val not in (None, "", "N/A") else default
+    except (ValueError, TypeError):
+        return default
+
+
 def _load_from_csv(path: str) -> list:
     cities = []
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         for i, row in enumerate(reader, 1):
+            # Support both "ID" (uppercase) and "id" (lowercase) header
+            raw_id = row.get("id") or row.get("ID") or i
             tz_display = row.get("tz", "").strip()
             cities.append({
-                "id":      int(row.get("id", i)),
+                "id":      int(raw_id) if str(raw_id).isdigit() else i,
                 "name":    row.get("name", "").strip(),
                 "region":  row.get("region", "").strip(),
                 "country": row.get("country", "").strip(),
                 "tz":      tz_display,
                 "tz_iana": _resolve_iana(tz_display),
-                "lat":     float(row.get("lat", 0) or 0),
-                "lon":     float(row.get("lon", 0) or 0),
+                "lat":     _safe_float(row.get("lat")),
+                "lon":     _safe_float(row.get("lon")),
             })
     return cities
 
