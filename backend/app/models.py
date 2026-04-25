@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Enum, Text, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -132,6 +132,12 @@ class User(Base):
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
     last_login_at = Column(DateTime(timezone=True), nullable=True)
 
+    # Profile extras (Feature 4)
+    birth_date   = Column(Date, nullable=True)
+    city         = Column(String(100), nullable=True)
+    timezone     = Column(String(50), nullable=True)
+    bio          = Column(Text, nullable=True)
+
     game_players = relationship("GamePlayer", back_populates="user")
     reset_tokens = relationship("PasswordResetToken", back_populates="user")
 
@@ -170,12 +176,14 @@ class Game(Base):
     tournament_id   = Column(Integer, ForeignKey("tournaments.id"), nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     completed_at    = Column(DateTime(timezone=True), nullable=True)
-    reported_by_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
-    reported_at     = Column(DateTime(timezone=True), nullable=True)
-    edited_by_id    = Column(Integer, ForeignKey("users.id"), nullable=True)
-    edited_at       = Column(DateTime(timezone=True), nullable=True)
+    reported_by_id       = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reported_at          = Column(DateTime(timezone=True), nullable=True)
+    edited_by_id         = Column(Integer, ForeignKey("users.id"), nullable=True)
+    edited_at            = Column(DateTime(timezone=True), nullable=True)
+    table_moderator_id   = Column(Integer, ForeignKey("users.id"), nullable=True)
 
-    created_by    = relationship("User", foreign_keys=[created_by_id])
+    created_by       = relationship("User", foreign_keys=[created_by_id])
+    table_moderator  = relationship("User", foreign_keys=[table_moderator_id])
     players       = relationship("GamePlayer", back_populates="game")
     substitutions = relationship("GameSubstitution", back_populates="game")
     tournament    = relationship("Tournament", back_populates="games")

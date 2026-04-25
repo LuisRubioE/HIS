@@ -9,7 +9,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +292,33 @@ def _migrate_schema():
             conn.commit()
             logger.info("Created tournament_players table.")
 
+    # v9: table_moderator_id on games
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "table_moderator_id" not in game_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE games ADD COLUMN table_moderator_id INTEGER REFERENCES users(id)"))
+                conn.commit()
+                logger.info("Added table_moderator_id to games.")
+
+    # v10: user profile extras
+    if inspector.has_table("users"):
+        u_cols = {c["name"] for c in inspector.get_columns("users")}
+        with engine.connect() as conn:
+            altered = False
+            for col, ddl in [
+                ("birth_date", "DATE"),
+                ("city",       "VARCHAR(100)"),
+                ("timezone",   "VARCHAR(50)"),
+                ("bio",        "TEXT"),
+            ]:
+                if col not in u_cols:
+                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
+                    altered = True
+            if altered:
+                conn.commit()
+                logger.info("Added profile extra columns to users.")
+
     Base.metadata.create_all(bind=engine)
 
     # Always: resync all PG sequences to avoid UniqueViolation after data imports
@@ -371,6 +398,8 @@ app.include_router(admin_import.router)
 app.include_router(admin_log.router)
 app.include_router(lobby.router)
 app.include_router(notifications.router)
+app.include_router(stats.router)
+app.include_router(cities.router)
 
 
 @app.get("/health", include_in_schema=False)

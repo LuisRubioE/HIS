@@ -388,6 +388,12 @@ function toggleMobileNav() {
   el("nav-links").classList.toggle("open");
 }
 
+// ---- Extra global state ----
+let _statsGame    = "his";
+let _helpGame     = "his";
+let _citiesCache  = null;
+let _statsCharts  = {};
+
 function navigate(pageId) {
   // Close mobile nav on navigation
   el("nav-links")?.classList.remove("open");
@@ -402,6 +408,8 @@ function navigate(pageId) {
   if (pageId === "page-games")       loadGames();
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
+  if (pageId === "page-stats")       loadStats();
+  if (pageId === "page-help")        loadHelp();
   if (pageId === "page-admin")       loadAdmin();
   if (pageId === "page-log")         loadLog();
   if (pageId === "page-lobby")       loadLobby();
@@ -652,15 +660,147 @@ async function loadDashboard() {
 async function loadProfile() {
   const c = el("profile-content");
   if (!c) return;
+
+  // Load cities if not cached yet
+  if (!_citiesCache) {
+    try { _citiesCache = await API.cities.list(); } catch { _citiesCache = []; }
+  }
+
+  const u = currentUser;
+  const cityVal   = u.city || "";
+  const tzVal     = u.timezone || "";
+  const bioVal    = u.bio || "";
+  const bdVal     = u.birth_date ? u.birth_date.split("T")[0] : "";
+
   c.innerHTML = `
-    <div class="card" style="max-width:480px">
-      <h3 style="margin-bottom:1rem">Change password</h3>
-      <div id="profile-pw-alert"></div>
-      <div class="form-group"><label>Current password</label><input type="password" id="profile-pw-current" autocomplete="current-password"></div>
-      <div class="form-group"><label>New password</label><input type="password" id="profile-pw-new" minlength="6" autocomplete="new-password"></div>
-      <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
-      <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start;flex-wrap:wrap">
+      <!-- LEFT: Bio & Profile -->
+      <div>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Public profile</h3>
+          <div id="profile-info-alert"></div>
+          <div class="form-group">
+            <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(visible to everyone)</span></label>
+            <textarea id="profile-bio" rows="4" maxlength="500" readonly onfocus="this.removeAttribute('readonly')"
+              placeholder="Tell the community a bit about yourself…">${escHtml(bioVal)}</textarea>
+          </div>
+          <h4 style="margin:1rem 0 0.6rem">Location &amp; timezone</h4>
+          <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:0.6rem">
+            Visible to logged-in users on your profile.
+          </p>
+          <div class="form-group" style="position:relative">
+            <label>City of residence</label>
+            <input id="profile-city-input" type="text" autocomplete="off"
+              value="${escHtml(cityVal)}"
+              placeholder="Type to search…"
+              oninput="onCityInput(this.value)"
+              onfocus="onCityInput(this.value)">
+            <div id="city-suggestions" class="city-suggest-dropdown" style="display:none"></div>
+          </div>
+          <div class="form-group">
+            <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(auto-filled from city)</span></label>
+            <input id="profile-timezone" type="text" readonly value="${escHtml(tzVal)}"
+              style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+          </div>
+          <div id="profile-local-time" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.8rem"></div>
+          <div class="form-group">
+            <label>Date of birth <span style="color:var(--text-muted);font-size:0.8rem">(visible to logged-in users)</span></label>
+            <input id="profile-birthdate" type="date" value="${escHtml(bdVal)}" max="${new Date().toISOString().split('T')[0]}">
+          </div>
+          <button class="btn btn-primary" onclick="saveProfileInfo()">Save profile info</button>
+        </div>
+      </div>
+      <!-- RIGHT: Password -->
+      <div>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Change password</h3>
+          <div id="profile-pw-alert"></div>
+          <div class="form-group"><label>Current password</label><input type="password" id="profile-pw-current" autocomplete="current-password"></div>
+          <div class="form-group"><label>New password</label><input type="password" id="profile-pw-new" minlength="6" autocomplete="new-password"></div>
+          <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
+          <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
+        </div>
+      </div>
     </div>`;
+
+  // Start clock if timezone is set
+  if (tzVal) startLocalTimeClock(tzVal);
+
+  // Close city suggestions on outside click
+  document.addEventListener("click", closeCitySuggestOnOutside, { once: false });
+}
+
+function closeCitySuggestOnOutside(e) {
+  if (!e.target.closest("#profile-city-input") && !e.target.closest("#city-suggestions")) {
+    const d = el("city-suggestions");
+    if (d) d.style.display = "none";
+  }
+}
+
+function onCityInput(val) {
+  const d = el("city-suggestions");
+  if (!d || !_citiesCache) return;
+  const q = val.trim().toLowerCase();
+  if (!q || q.length < 2) { d.style.display = "none"; return; }
+  const matches = _citiesCache
+    .filter(c => c.name.toLowerCase().includes(q))
+    .slice(0, 10);
+  if (!matches.length) { d.style.display = "none"; return; }
+  d.innerHTML = matches.map(c =>
+    `<div class="city-suggest-item" onclick="selectCity(${JSON.stringify(JSON.stringify(c))})">
+      <strong>${escHtml(c.name)}</strong>
+      <span style="color:var(--text-muted);font-size:0.8rem"> ${c.region ? escHtml(c.region) + ", " : ""}${escHtml(c.country)}</span>
+    </div>`
+  ).join("");
+  d.style.display = "block";
+}
+
+function selectCity(cityJson) {
+  const city = JSON.parse(cityJson);
+  const inp  = el("profile-city-input");
+  const tz   = el("profile-timezone");
+  const d    = el("city-suggestions");
+  if (inp) inp.value = city.name;
+  if (tz)  tz.value  = city.tz || "";
+  if (d)   d.style.display = "none";
+  startLocalTimeClock(city.tz);
+}
+
+let _localTimeInterval = null;
+function startLocalTimeClock(tz) {
+  if (_localTimeInterval) clearInterval(_localTimeInterval);
+  const show = () => {
+    const timeEl = el("profile-local-time");
+    if (!timeEl || !tz) return;
+    try {
+      const now = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit",
+        day: "2-digit", month: "short", year: "numeric"
+      }).format(new Date());
+      timeEl.textContent = `🕐 Current local time (${tz}): ${now}`;
+    } catch { timeEl.textContent = ""; }
+  };
+  show();
+  _localTimeInterval = setInterval(show, 1000);
+}
+
+async function saveProfileInfo() {
+  const bio      = el("profile-bio")?.value?.trim() || null;
+  const city     = el("profile-city-input")?.value?.trim() || null;
+  const timezone = el("profile-timezone")?.value?.trim() || null;
+  const bd       = el("profile-birthdate")?.value || null;
+  try {
+    const updated = await API.users.updateMyProfile({
+      bio,
+      city:       city || null,
+      timezone:   timezone || null,
+      birth_date: bd || null,
+    });
+    currentUser = updated;
+    showAlert("profile-info-alert", "Profile updated successfully.", "success");
+  } catch (err) {
+    showAlert("profile-info-alert", err.message);
+  }
 }
 
 async function changeProfilePassword() {
@@ -837,6 +977,26 @@ async function showPlayerProfile(userId) {
           </tbody>
         </table></div>`;
 
+    // Build private location block (logged-in users only)
+    const privateInfoHtml = currentUser && (u.city || u.timezone || u.birth_date) ? (() => {
+      let parts = [];
+      if (u.city)       parts.push(`📍 ${escHtml(u.city)}`);
+      if (u.timezone) {
+        try {
+          const localTime = new Intl.DateTimeFormat("en-GB", {
+            timeZone: u.timezone, hour: "2-digit", minute: "2-digit"
+          }).format(new Date());
+          parts.push(`🕐 ${escHtml(u.timezone)} · ${localTime}`);
+        } catch { parts.push(`🕐 ${escHtml(u.timezone)}`); }
+      }
+      if (u.birth_date) {
+        const bd = new Date(u.birth_date);
+        const age = Math.floor((new Date() - bd) / (365.25 * 24 * 3600 * 1000));
+        parts.push(`🎂 ${bd.toLocaleDateString("en-GB", {day:"numeric",month:"long",year:"numeric"})} (${age} years old)`);
+      }
+      return `<div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.2rem;font-size:0.85rem;color:var(--text-muted)">${parts.map(p=>`<span>${p}</span>`).join("")}</div>`;
+    })() : "";
+
     el("profile-modal-title").textContent = u.display_name;
     el("profile-modal-body").innerHTML = `
       <div class="profile-header">
@@ -848,8 +1008,10 @@ async function showPlayerProfile(userId) {
             ${currentUser ? escHtml(u.email) : ""}
             ${currentUser && u.phone ? ` &nbsp;·&nbsp; <a href="https://wa.me/${u.phone.replace(/\D/g,'')}" target="_blank" rel="noopener" style="color:#25d366;text-decoration:none;display:inline-flex;align-items:center;gap:0.25rem" title="WhatsApp"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="#25d366" style="flex-shrink:0"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>${escHtml(u.phone)}</a>` : ""}
           </div>
+          ${privateInfoHtml}
         </div>
       </div>
+      ${p.bio ? `<blockquote class="player-bio">${escHtml(p.bio)}</blockquote>` : ""}
       <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
         <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
@@ -1165,6 +1327,13 @@ function renderNewGameForm() {
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
     <div class="players-grid">${playerSlots}</div>
     <div class="form-group" style="margin-top:1rem">
+      <label>Table moderator <span style="color:var(--text-muted);font-size:0.8rem">(optional — a 7th person who moderates but doesn't play)</span></label>
+      <select id="game-table-mod">
+        <option value="">— None —</option>
+        ${userOptions}
+      </select>
+    </div>
+    <div class="form-group">
       <label>Notes (optional)</label>
       <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"'></textarea>
     </div>
@@ -1187,6 +1356,7 @@ async function submitNewGame() {
   const extId = el("game-ext-id").value.trim();
   if (!extId) { showAlert("new-game-alert", "Game code is required."); return; }
   const tournamentId = el("game-tournament").value ? parseInt(el("game-tournament").value) : null;
+  const tmId = el("game-table-mod")?.value ? parseInt(el("game-table-mod").value) : null;
   try {
     const game = await API.games.create({
       game_type: newGameType,
@@ -1194,6 +1364,7 @@ async function submitNewGame() {
       tournament_id: tournamentId,
       external_id: extId,
       notes: el("game-notes").value || null,
+      table_moderator_id: tmId || null,
     });
     showAlert("new-game-alert", `Game #${game.id} registered successfully.`, "success");
     setTimeout(() => navigate("page-games"), 1200);
@@ -1454,6 +1625,7 @@ async function showGameDetail(gameId) {
         ${g.turn_ended ? `<span style="color:var(--text-muted)">Turn ${g.turn_ended}</span>` : ""}
         ${g.victory_type ? `<span style="color:var(--text-muted)">${VICTORY_LABEL[g.victory_type] || g.victory_type}</span>` : ""}
       </div>
+      ${g.table_moderator_name ? `<div style="margin-bottom:0.5rem;font-size:0.9rem;display:flex;align-items:center;gap:0.4rem"><span title="Table moderator" style="font-size:1rem">🛡</span><span>Table moderator: <strong>${escHtml(g.table_moderator_name)}</strong></span></div>` : ""}
       ${g.notes ? `<p style="font-style:italic;margin-bottom:0.8rem">${escHtml(g.notes)}</p>` : ""}
       <div class="table-wrap"><table>
         <thead><tr><th style="width:3rem">Pos.</th><th>Player</th><th>Faction</th><th>VP</th><th>Rating before</th><th>Rating after</th></tr></thead>
@@ -1591,6 +1763,10 @@ async function openPatchGame(gameId) {
       `<option value="${t.id}" ${g.tournament_id === t.id ? "selected" : ""}>${escHtml(t.name)}</option>`
     ).join("");
 
+    const tmOpts = eligible.map(u =>
+      `<option value="${u.id}" ${g.table_moderator_id === u.id ? "selected" : ""}>${escHtml(u.display_name)}</option>`
+    ).join("");
+
     el("patch-modal-title").textContent = `Edit game ${g.external_id || "#" + g.id}`;
     el("patch-game-body").innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:0.8rem">
@@ -1605,6 +1781,13 @@ async function openPatchGame(gameId) {
             ${tOpts}
           </select>
         </div>
+      </div>
+      <div class="form-group">
+        <label>Table moderator <span style="color:var(--text-muted);font-size:0.8rem">(optional 7th person, not a player)</span></label>
+        <select id="patch-table-mod">
+          <option value="0">— None —</option>
+          ${tmOpts}
+        </select>
       </div>
       <div class="form-group">
         <label>Players</label>
@@ -1634,10 +1817,12 @@ async function submitPatchGame() {
     showAlert("patch-game-alert", "Please assign a player to every faction.");
     return;
   }
+  const tmVal = parseInt(el("patch-table-mod")?.value || "0");
   const payload = {
-    notes:         el("patch-notes").value,
-    external_id:   el("patch-ext-id").value.trim() || null,
-    tournament_id: parseInt(el("patch-tournament").value || "0") || -1,
+    notes:              el("patch-notes").value,
+    external_id:        el("patch-ext-id").value.trim() || null,
+    tournament_id:      parseInt(el("patch-tournament").value || "0") || -1,
+    table_moderator_id: tmVal > 0 ? tmVal : -1,
     players,
   };
   try {
@@ -2949,6 +3134,422 @@ async function lobbyInvitePlayer(tableId) {
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error" style="font-size:0.85rem">${escHtml(err.message)}</div>`;
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATS PAGE
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _FACTION_COLORS = {
+  ottoman:    "#c0392b", hapsburg: "#d4a017", england: "#e74c3c",
+  france:     "#1565c0", papacy:   "#7b1fa2", protestant: "#2e7d32",
+  spain:      "#d4a017", hre:      "#e65100",
+  muslim:     "#00695c", portugal: "#1b5e20",
+};
+
+function _factionColor(f) { return _FACTION_COLORS[f] || "#888"; }
+
+function _statsGameTabs(active) {
+  return ["his","vq","tm"].map(gt => {
+    const cfg = GAME_CONFIG[gt];
+    return `<button class="game-tab${active === gt ? " active" : ""}"
+      onclick="setStatsGame('${gt}')">${cfg.shortName}</button>`;
+  }).join("");
+}
+
+function setStatsGame(gt) {
+  _statsGame = gt;
+  loadStats();
+}
+
+async function loadStats() {
+  const cont = el("stats-content");
+  if (!cont) return;
+  cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div><div class="loader"><div class="spinner"></div> Loading…</div></div>`;
+
+  // Destroy any existing charts to avoid canvas reuse errors
+  Object.values(_statsCharts).forEach(ch => { try { ch.destroy(); } catch {} });
+  _statsCharts = {};
+
+  try {
+    const data = await API.stats.get(_statsGame);
+    const cfg  = GAME_CONFIG[_statsGame];
+
+    if (data.total_games === 0) {
+      cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
+        <p style="color:var(--text-muted);margin-top:1rem">No completed ${cfg.name} games yet.</p></div>`;
+      return;
+    }
+
+    const factionNamesArr = cfg.factions.map(f => cfg.factionNames[f] || f);
+    const factionColorsArr = cfg.factions.map(f => _factionColor(f));
+
+    const vtLabels = data.victory_type_stats.map(v => {
+      const vt = v.type;
+      return ALL_VICTORY_TYPES[vt] || vt;
+    });
+    const vtData    = data.victory_type_stats.map(v => v.count);
+    const vtColors  = ["#3498db","#e74c3c","#9b59b6","#f39c12","#1abc9c","#e67e22"];
+
+    const turnLabels = data.turn_stats.map(t => `Turn ${t.turn}`);
+    const turnData   = data.turn_stats.map(t => t.count);
+
+    // Faction × victory cross-table HTML
+    const vtTypes   = [...new Set(data.victory_type_stats.map(v => v.type))];
+    const crossRows = cfg.factions.map(f => {
+      const fByV = data.faction_by_victory[f] || {};
+      const cells = vtTypes.map(vt => `<td style="text-align:center">${fByV[vt] || 0}</td>`).join("");
+      return `<tr>
+        <td>${factionBadge(f, _statsGame)}</td>
+        ${cells}
+        <td style="text-align:center"><strong>${data.faction_stats.find(fs=>fs.faction===f)?.wins||0}</strong></td>
+      </tr>`;
+    }).join("");
+
+    const avgTurnRows = cfg.factions.map(f => {
+      const avgT = data.faction_avg_turn?.[f];
+      const wins = data.faction_stats.find(fs=>fs.faction===f)?.wins||0;
+      const wPct = data.faction_stats.find(fs=>fs.faction===f)?.win_pct||0;
+      return `<tr>
+        <td>${factionBadge(f, _statsGame)}</td>
+        <td style="text-align:center">${wins} <span style="color:var(--text-muted);font-size:0.8rem">(${wPct}%)</span></td>
+        <td style="text-align:center">${avgT != null ? avgT : "—"}</td>
+      </tr>`;
+    }).join("");
+
+    cont.innerHTML = `
+      <div class="card">
+        <div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
+        <p style="color:var(--text-muted);margin:0.5rem 0 1.2rem;font-size:0.9rem">
+          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games.
+        </p>
+
+        <div class="stats-charts-grid">
+          <div class="stats-chart-card">
+            <h4>Faction win rate</h4>
+            <canvas id="chart-faction" height="220"></canvas>
+          </div>
+          <div class="stats-chart-card">
+            <h4>Victory type distribution</h4>
+            <canvas id="chart-vtype" height="220"></canvas>
+          </div>
+          <div class="stats-chart-card">
+            <h4>Turn when game ended</h4>
+            <canvas id="chart-turn" height="220"></canvas>
+          </div>
+        </div>
+
+        <h4 style="margin:1.5rem 0 0.6rem">Faction summary</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Faction</th><th style="text-align:center">Wins</th><th style="text-align:center">Win %</th><th style="text-align:center">Avg. ending turn</th></tr></thead>
+            <tbody>${avgTurnRows}</tbody>
+          </table>
+        </div>
+
+        <h4 style="margin:1.5rem 0 0.6rem">Faction wins by victory type</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Faction</th>
+                ${vtTypes.map(vt=>`<th style="text-align:center;font-size:0.8rem">${ALL_VICTORY_TYPES[vt]||vt}</th>`).join("")}
+                <th style="text-align:center">Total</th>
+              </tr>
+            </thead>
+            <tbody>${crossRows}</tbody>
+          </table>
+        </div>
+      </div>`;
+
+    // Render charts after DOM is ready
+    requestAnimationFrame(() => {
+      const fc = el("chart-faction");
+      if (fc) {
+        _statsCharts.faction = new Chart(fc, {
+          type: "bar",
+          data: {
+            labels: factionNamesArr,
+            datasets: [{
+              label: "Wins",
+              data: cfg.factions.map(f => data.faction_stats.find(fs=>fs.faction===f)?.wins||0),
+              backgroundColor: factionColorsArr,
+              borderRadius: 4,
+            }]
+          },
+          options: {
+            indexAxis: "y",
+            plugins: { legend: { display: false },
+              tooltip: { callbacks: { label: ctx => ` ${ctx.raw} wins (${data.faction_stats[ctx.dataIndex]?.win_pct||0}%)` }}},
+            scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+          }
+        });
+      }
+
+      const vc = el("chart-vtype");
+      if (vc && vtData.length) {
+        _statsCharts.vtype = new Chart(vc, {
+          type: "doughnut",
+          data: { labels: vtLabels, datasets: [{ data: vtData, backgroundColor: vtColors, borderWidth: 2 }] },
+          options: {
+            plugins: {
+              legend: { position: "bottom", labels: { font: { size: 11 }, boxWidth: 14 } },
+              tooltip: { callbacks: { label: ctx => ` ${ctx.raw} games (${data.victory_type_stats[ctx.dataIndex]?.pct||0}%)` }},
+            }
+          }
+        });
+      }
+
+      const tc = el("chart-turn");
+      if (tc && turnData.length) {
+        _statsCharts.turn = new Chart(tc, {
+          type: "bar",
+          data: {
+            labels: turnLabels,
+            datasets: [{ label: "Games", data: turnData, backgroundColor: "#3498db", borderRadius: 4 }]
+          },
+          options: {
+            plugins: { legend: { display: false },
+              tooltip: { callbacks: { label: ctx => ` ${ctx.raw} games (${data.turn_stats[ctx.dataIndex]?.pct||0}%)` }}},
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+          }
+        });
+      }
+    });
+
+  } catch (err) {
+    cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
+      <div class="alert alert-error" style="margin-top:1rem">${escHtml(err.message)}</div></div>`;
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELP PAGE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _helpGameTabs(active) {
+  return ["his","vq","tm"].map(gt => {
+    const cfg = GAME_CONFIG[gt];
+    return `<button class="game-tab${active === gt ? " active" : ""}"
+      onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`;
+  }).join("");
+}
+
+function setHelpGame(gt) {
+  _helpGame = gt;
+  loadHelp();
+}
+
+function loadHelp() {
+  const cont = el("help-content");
+  if (!cont) return;
+  cont.innerHTML = `<div class="card"><div class="game-tabs">${_helpGameTabs(_helpGame)}</div>${_helpContent(_helpGame)}</div>`;
+}
+
+function _helpContent(gt) {
+  const content = {
+    his: `
+<div class="help-section">
+  <h3>🏰 Here I Stand (HIS) — Beginner's Guide</h3>
+  <p class="help-intro">
+    <em>Here I Stand</em> (Ed Beach, GMT Games) is a card-driven strategy game for six players set in the tumultuous
+    first half of the 16th century — the Age of the Reformation. It is widely regarded as one of the finest
+    multiplayer board games ever designed. Each player controls one of the six great powers competing for
+    dominance across politics, religion, exploration, and military conquest.
+  </p>
+
+  <h4>🎭 The Six Factions</h4>
+  <div class="help-factions">
+    <div class="help-faction-card">
+      ${factionBadge("ottoman","his")}<strong>Ottomans</strong>
+      <p>The most powerful military force in the game. Seek to conquer Eastern Europe, the Mediterranean, and push towards Vienna. Win by accumulating Victory Points through conquests and maintaining naval superiority.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("hapsburg","his")}<strong>Hapsburg</strong>
+      <p>The dominant power in Central Europe and rulers of Spain and the Americas. Must manage simultaneous wars on multiple fronts — France, the Ottomans, and the Protestant Reformation. Their New World exploration generates vital wealth.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("england","his")}<strong>England</strong>
+      <p>An island power that benefits from royal marriages, exploration, and naval power. Their unique mechanic involves Henry VIII's succession crisis — managing marriages and heirs is crucial to their strategy.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("france","his")}<strong>France</strong>
+      <p>Surrounded by Hapsburg lands, France must use diplomacy and military prowess to avoid encirclement. Control of Italy is central to French ambitions, and they often ally opportunistically with the Ottomans.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("papacy","his")}<strong>Papacy</strong>
+      <p>Controls the religious establishment of Catholic Europe. Must counter the Protestant Reformation by converting territories and launching the Counter-Reformation. The Papacy wins by suppressing heresy and maintaining Catholic dominance.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("protestant","his")}<strong>Protestants</strong>
+      <p>Born from Martin Luther's revolt, the Protestants spread the Reformation across Germany and beyond. They win by spreading their faith to enough territories — a "snowball" strategy that accelerates over time.</p>
+    </div>
+  </div>
+
+  <h4>⚙️ How a Turn Works</h4>
+  <ol class="help-steps">
+    <li><strong>Card Draw</strong> — Each faction draws cards from the shared deck. Cards represent historical events and can be played for their event text or for Command Points (CP) to take actions.</li>
+    <li><strong>Mandatory Events</strong> — Some cards trigger automatic historical events regardless of who holds them.</li>
+    <li><strong>Impulses</strong> — Players alternate taking impulses (playing cards for CP or events) until all have passed. This creates a dynamic back-and-forth negotiation and opportunistic play.</li>
+    <li><strong>Resolve Actions</strong> — Use CP to move armies, recruit troops, build fleets, explore New World spaces, spread the Reformation, or attempt royal marriages.</li>
+    <li><strong>Winter Recess</strong> — Turn ends with housekeeping: reinforcements, epidemics, and VP scoring for special achievements.</li>
+  </ol>
+
+  <h4>🏆 How to Win</h4>
+  <ul class="help-tips">
+    <li><strong>Standard Victory</strong> — Reach 25+ Victory Points before the end of turn 9.</li>
+    <li><strong>Military Victory</strong> — Control key capitals and locations to claim an outright military triumph.</li>
+    <li><strong>Religious Victory</strong> — Control the religious balance so decisively that victory is automatic.</li>
+    <li><strong>Domination Victory</strong> — Hold a significant VP lead over all other players (from Turn 4 onwards).</li>
+    <li><strong>Time Limit</strong> — If no one wins by Turn 9, the player with the most VP wins.</li>
+  </ul>
+
+  <h4>💡 Tips for Beginners</h4>
+  <ul class="help-tips">
+    <li>Read the victory conditions for your faction before planning — each faction wins in a fundamentally different way.</li>
+    <li>Diplomacy is everything. Negotiate ceasefire agreements to focus on your faction's primary objectives.</li>
+    <li>Don't spread too thin. Overextension is the most common beginner mistake.</li>
+    <li>Watch the VP track constantly — the game ends as soon as anyone hits 25 VP.</li>
+    <li>The Protestants and Papacy play a zero-sum religious game; ignoring religion lets one of them run away.</li>
+    <li>Playing online via ACTS and Vassal is the standard way the community plays. Join the WhatsApp group to find a game!</li>
+  </ul>
+</div>`,
+
+    vq: `
+<div class="help-section">
+  <h3>👑 Virgin Queen (VQ) — Beginner's Guide</h3>
+  <p class="help-intro">
+    <em>Virgin Queen</em> (Ed Beach, GMT Games) is the acclaimed sequel to <em>Here I Stand</em>, covering the
+    second half of the 16th century — the Elizabethan Age. Six powers navigate espionage, piracy, religious
+    wars, and dynastic succession in one of the most dramatic eras of European history.
+    The mechanics build on HIS while adding new systems: spies, pirates, and the New World.
+  </p>
+
+  <h4>🎭 The Six Factions</h4>
+  <div class="help-factions">
+    <div class="help-faction-card">
+      ${factionBadge("ottoman","vq")}<strong>Ottomans</strong>
+      <p>Still the dominant military power of the eastern Mediterranean. Threaten Southern Europe and compete for naval control of the sea lanes. Their strength lies in raw military power, but internal politics can slow them down.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("spain","vq")}<strong>Spain</strong>
+      <p>The superpower of the age, controlling vast wealth from the Americas. Must defend against piracy, manage the revolt in the Netherlands, and project power across Europe. The Spanish Armada is a unique high-risk, high-reward event.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("england","vq")}<strong>England</strong>
+      <p>Elizabeth I's England is a rising maritime power. Profits from piracy, exploration, and Protestant alliances. Managing succession — who Elizabeth marries, or whether she does at all — shapes England's destiny.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("france","vq")}<strong>France</strong>
+      <p>Torn by the Wars of Religion between Catholics and Huguenots. France must manage internal strife while competing for influence in the Low Countries and Italy. The St. Bartholomew's Day Massacre is a pivotal event.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("hre","vq")}<strong>HRE (Holy Roman Empire)</strong>
+      <p>Oversees the fragmented German states and must manage the religious settlement in the Empire. The HRE benefits from stability but can be threatened by Protestant unrest and outside intervention.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("protestant","vq")}<strong>Protestants</strong>
+      <p>Fighting for survival and expansion of the Reformed faith in a hostile continent. The Dutch revolt against Spain is their greatest lever. A successful Protestant strategy creates permanent VP through religious space control.</p>
+    </div>
+  </div>
+
+  <h4>🆕 Key Differences from HIS</h4>
+  <ul class="help-tips">
+    <li><strong>Espionage</strong> — Spies can be placed in courts to intercept opponents' cards, create assassinations, and gather intelligence. A new strategic layer absent from HIS.</li>
+    <li><strong>Piracy</strong> — English and other factions can deploy privateers to raid Spanish treasure fleets and disrupt commerce.</li>
+    <li><strong>Shorter Game</strong> — VQ plays over 7 turns (vs. 9 in HIS), making for a slightly faster, tighter experience.</li>
+    <li><strong>Catholic Rebellion</strong> — A unique victory condition specific to VQ involving religious uprisings.</li>
+    <li><strong>New World</strong> — Exploration and colonisation of the Americas continues, with different territories than HIS.</li>
+  </ul>
+
+  <h4>🏆 How to Win</h4>
+  <ul class="help-tips">
+    <li><strong>Standard Victory</strong> — Reach 25+ Victory Points before turn 7 ends.</li>
+    <li><strong>Military Victory</strong> — Achieve overwhelming military dominance of key territories.</li>
+    <li><strong>Religious Victory</strong> — Control the religious balance decisively in your favour.</li>
+    <li><strong>Domination Victory</strong> — Lead all opponents by 5+ VP from Turn 4 onwards.</li>
+    <li><strong>Time Limit</strong> — If no one wins by Turn 7, the player with the most VP wins.</li>
+    <li><strong>Catholic Rebellion</strong> — A dramatic upset victory through coordinated Catholic resistance.</li>
+  </ul>
+
+  <h4>💡 Tips for Beginners</h4>
+  <ul class="help-tips">
+    <li>VQ rewards flexible, opportunistic play more than rigid long-term planning.</li>
+    <li>Spain is powerful but a target for everyone — expect piracy, rebellion in the Netherlands, and constant pressure.</li>
+    <li>England should use piracy aggressively early and broker marriages cleverly.</li>
+    <li>France's internal religious wars can paralyse them — stabilise early or use the chaos strategically.</li>
+    <li>Watch the espionage game — a well-placed spy at the right moment can swing a turn completely.</li>
+  </ul>
+</div>`,
+
+    tm: `
+<div class="help-section">
+  <h3>⚔️ Tanto Monta — Beginner's Guide</h3>
+  <p class="help-intro">
+    <em>Tanto Monta</em> (Carlos Díaz &amp; Ed Beach, GMT Games) is set in the Iberian Peninsula during the
+    pivotal decades of 1470–1516 — the era of Ferdinand and Isabella, <em>Los Reyes Católicos</em>.
+    It is a tightly balanced four-player game covering the political, military and religious struggle that
+    forged modern Spain, expelled the Moors, and preceded Columbus's voyages to the New World.
+    The title is the personal motto of Ferdinand: "Equal in power" — a reference to the equal authority
+    he and Isabella shared.
+  </p>
+
+  <h4>🎭 The Four Factions</h4>
+  <div class="help-factions">
+    <div class="help-faction-card">
+      ${factionBadge("muslim","tm")}<strong>Muslims (Nasrid Granada)</strong>
+      <p>The last Muslim kingdom on the Iberian Peninsula, fighting for survival. Must hold Granada against the Castilian Reconquista while seeking aid from North Africa and playing the Christian kingdoms against each other. A difficult but rewarding faction to master.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("portugal","tm")}<strong>Portugal</strong>
+      <p>A maritime power focused on Atlantic exploration and trade routes to Africa and beyond. Portugal's unique strength lies in sea exploration and establishing a colonial empire. Avoids the Iberian internal conflicts by looking outward.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("spain","tm")}<strong>Spain (Castile &amp; Aragon)</strong>
+      <p>The central power of the game — the faction that gives the game its name. Must complete the Reconquista of Granada, navigate the Italian Wars, and manage the Inquisition. Spain has the most VP pathways but also the most obligations.</p>
+    </div>
+    <div class="help-faction-card">
+      ${factionBadge("france","tm")}<strong>France</strong>
+      <p>Intervenes in Iberian affairs from outside, primarily through the Italian Wars and support for rival claimants. France aims to prevent Spain from becoming too powerful while opportunistically grabbing territory and influence.</p>
+    </div>
+  </div>
+
+  <h4>⚙️ How a Turn Works</h4>
+  <ol class="help-steps">
+    <li><strong>Card Draw</strong> — Players draw from the shared card deck. Cards represent historical events, key figures, and military actions.</li>
+    <li><strong>Event Resolution</strong> — Mandatory historical events fire at scheduled turns (Columbus, the Inquisition, the expulsion of Jews, etc.).</li>
+    <li><strong>Impulses</strong> — Players take turns playing cards for Command Points or triggering their event text.</li>
+    <li><strong>Actions</strong> — Move armies, recruit troops, conduct sieges, explore sea routes, negotiate marriages, and manage the Inquisition.</li>
+    <li><strong>Turn End</strong> — Reinforcements, VP scoring, and housekeeping wrap up each of the 7 turns.</li>
+  </ol>
+
+  <h4>🏆 How to Win</h4>
+  <ul class="help-tips">
+    <li><strong>Standard Victory</strong> — Accumulate 48+ Victory Points (the highest threshold in the series — reflecting the tighter map).</li>
+    <li><strong>Military Victory</strong> — Achieve overwhelming control of Iberian territories.</li>
+    <li><strong>Domination Victory</strong> — Lead all opponents by 7+ VP (from Turn 4 onwards).</li>
+    <li><strong>Time Limit</strong> — After Turn 7, the player with the most VP wins.</li>
+  </ul>
+
+  <h4>💡 Tips for Beginners</h4>
+  <ul class="help-tips">
+    <li>Tanto Monta is the smallest and most focused game in the series — the map is tight and every territory matters.</li>
+    <li>Spain has many VP paths but also faces the most demands. Prioritise the Reconquista early — taking Granada is worth a lot.</li>
+    <li>Portugal should invest in sea exploration from turn 1 — the African trade routes compound over time.</li>
+    <li>Muslims must play defensively but can score VP through stubborn resistance and diplomacy. Don't give Spain an easy Reconquista.</li>
+    <li>France should focus on the Italian Wars and use marriages to disrupt Spanish consolidation.</li>
+    <li>The Inquisition and the expulsion of Jews are powerful historical events — plan around them, not against them.</li>
+    <li>With only 4 players, alliances shift faster and every card play is more visible. Bluffing and misdirection are key.</li>
+  </ul>
+</div>`
+  };
+  return content[gt] || "";
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bootstrap
+// ─────────────────────────────────────────────────────────────────────────────
 
 // ---- Bootstrap ----
 document.addEventListener("DOMContentLoaded", () => {

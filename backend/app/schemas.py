@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, date
 from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType, GameType, TournamentType
 from .models import GAME_FACTIONS, GAME_PLAYER_COUNT
 
@@ -97,6 +97,10 @@ class UserUpdate(BaseModel):
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
     password: Optional[str] = None
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+    bio: Optional[str] = None
 
     @field_validator("password")
     @classmethod
@@ -137,6 +141,11 @@ class UserPublic(BaseModel):
     is_active: bool
     created_at: datetime
     last_login_at: Optional[datetime] = None
+    # Profile extras
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+    bio: Optional[str] = None
 
     @computed_field
     @property
@@ -180,6 +189,15 @@ class UserSummary(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProfileSelfUpdate(BaseModel):
+    """Fields a player can edit in their own profile (non-admin)."""
+    country: Optional[str] = None
+    bio: Optional[str] = None
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+
+
 # --- Game ---
 
 class GamePlayerIn(BaseModel):
@@ -193,6 +211,7 @@ class GameCreate(BaseModel):
     tournament_id: Optional[int] = None
     external_id: str
     notes: Optional[str] = None
+    table_moderator_id: Optional[int] = None
 
     @model_validator(mode="after")
     def validate_game(self) -> "GameCreate":
@@ -232,8 +251,9 @@ class PlayerResultIn(BaseModel):
 class GamePatch(BaseModel):
     notes: Optional[str] = None
     external_id: Optional[str] = None
-    tournament_id: Optional[int] = None   # ≤0 means "friendly" (clear tournament)
+    tournament_id: Optional[int] = None       # ≤0 means "friendly" (clear tournament)
     players: Optional[List[GamePlayerIn]] = None  # None = don't change players
+    table_moderator_id: Optional[int] = None  # -1 = clear; positive int = set; None = no change
 
 
 class GameResult(BaseModel):
@@ -336,6 +356,8 @@ class GameOut(BaseModel):
     edited_by_id: Optional[int] = None
     edited_by_name: Optional[str] = None
     edited_at: Optional[datetime] = None
+    table_moderator_id: Optional[int] = None
+    table_moderator_name: Optional[str] = None
     players: List[GamePlayerOut]
     substitutions: List[SubstitutionOut] = []
 
@@ -460,6 +482,7 @@ class PlayerProfile(BaseModel):
     games_by_faction: dict = {}
     avg_victory_points: Optional[float]
     tournaments: List[PlayerTournamentEntry] = []
+    bio: Optional[str] = None
 
 
 # --- Karma ---

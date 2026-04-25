@@ -6,7 +6,7 @@
   <title>Here I Stand Series – Community Hub</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/ihisf-logo.png">
-  <link rel="stylesheet" href="/static/css/style.css?v=20260424i">
+  <link rel="stylesheet" href="/static/css/style.css?v=20260425a">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
 <body>
@@ -94,6 +94,8 @@
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
+      <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
+      <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a>
       <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
       <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
       <a id="nav-invite-indicator" href="#" onclick="navigate('page-lobby');return false;" class="nav-alert-link" style="display:none"></a>
@@ -415,6 +417,18 @@
       <div id="lobby-content"></div>
     </div>
 
+    <!-- Global Stats (public) -->
+    <div id="page-stats" class="page">
+      <h2>Statistics</h2>
+      <div id="stats-content"><div class="loader"><div class="spinner"></div> Loading…</div></div>
+    </div>
+
+    <!-- Help / Tutorial (public) -->
+    <div id="page-help" class="page">
+      <h2>Help &amp; Game Guide</h2>
+      <div id="help-content"></div>
+    </div>
+
     <!-- Tournaments (public, admin actions require login) -->
     <div id="page-tournaments" class="page">
       <h2>Tournaments</h2>
@@ -560,7 +574,8 @@
   </div>
 </div>
 
-<script src="/static/js/api.js?v=20260424i"></script>
-<script src="/static/js/app.js?v=20260424i"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="/static/js/api.js?v=20260425a"></script>
+<script src="/static/js/app.js?v=20260425a"></script>
 </body>
 </html>
