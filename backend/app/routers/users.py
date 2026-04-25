@@ -146,6 +146,30 @@ def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(ge
     return user
 
 
+@router.patch("/me/profile", response_model=schemas.UserPublic)
+def update_my_profile(
+    data: schemas.ProfileSelfUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """Authenticated user updates their own non-sensitive profile fields."""
+    if "country" in data.model_fields_set and data.country is not None:
+        current_user.country = data.country.upper() if data.country else None
+    if "bio" in data.model_fields_set:
+        current_user.bio = data.bio
+    if "birth_date" in data.model_fields_set:
+        current_user.birth_date = data.birth_date
+    if "city" in data.model_fields_set:
+        current_user.city = data.city
+    if "timezone" in data.model_fields_set:
+        current_user.timezone = data.timezone
+    if "timezone_iana" in data.model_fields_set:
+        current_user.timezone_iana = data.timezone_iana
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
 @router.get("/{user_id}/profile", response_model=schemas.PlayerProfile)
 def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends(get_db)):
     if game not in ("his", "vq", "tm"):
@@ -326,6 +350,7 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
         games_by_faction=games_by_faction,
         avg_victory_points=avg_vp,
         tournaments=tournament_entries,
+        bio=user.bio,
     )
 
 

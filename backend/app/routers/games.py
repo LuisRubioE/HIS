@@ -215,6 +215,14 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
     rb = users_map.get(game.reported_by_id)
     eb = users_map.get(game.edited_by_id)
 
+    tm_name: str | None = None
+    if game.table_moderator_id:
+        if game.table_moderator_id in users_map:
+            tm_name = users_map[game.table_moderator_id].display_name
+        else:
+            tmu = db.query(models.User).filter(models.User.id == game.table_moderator_id).first()
+            tm_name = tmu.display_name if tmu else "?"
+
     return schemas.GameOut(
         id=game.id,
         external_id=game.external_id,
@@ -235,6 +243,8 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         edited_by_id=game.edited_by_id,
         edited_by_name=eb.display_name if eb else None,
         edited_at=game.edited_at,
+        table_moderator_id=game.table_moderator_id,
+        table_moderator_name=tm_name,
         players=players_out,
         substitutions=substitutions_out,
     )
@@ -283,6 +293,19 @@ def create_game(
 
     elo_attr = GAME_ELO_ATTR[data.game_type.value]
 
+    # Resolve optional table moderator (only meaningful for tournament games)
+    table_mod_id: int | None = None
+    if data.table_moderator_id:
+        is_privileged = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+        if not is_privileged:
+            raise HTTPException(status_code=403, detail="Only admins/mods can assign a table moderator")
+        tmu = db.query(models.User).filter(
+            models.User.id == data.table_moderator_id, models.User.is_active == True
+        ).first()
+        if not tmu:
+            raise HTTPException(status_code=404, detail="Table moderator user not found")
+        table_mod_id = tmu.id
+
     game = models.Game(
         game_type=data.game_type.value,
         created_by_id=current_user.id,
@@ -290,6 +313,7 @@ def create_game(
         external_id=data.external_id or None,
         tournament_id=data.tournament_id,
         notes=data.notes,
+        table_moderator_id=table_mod_id,
     )
     db.add(game)
     db.flush()
@@ -327,10 +351,11 @@ def report_result(
 
     gp_ids = {gp.user_id for gp in game_players}
     is_privileged = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
-    if current_user.id not in gp_ids and not is_privileged:
+    is_table_mod = game.table_moderator_id == current_user.id
+    if current_user.id not in gp_ids and not is_privileged and not is_table_mod:
         raise HTTPException(
             status_code=403,
-            detail="Only a player in this game, a moderator, or an admin can report the result",
+            detail="Only a player in this game, the table moderator, or an admin/mod can report the result",
         )
 
     res_ids = {r.user_id for r in result.player_results}
@@ -514,6 +539,16 @@ def patch_game(
         game.external_id = data.external_id or None
     if data.tournament_id is not None:
         game.tournament_id = data.tournament_id if data.tournament_id > 0 else None
+    if data.table_moderator_id is not None:
+        if data.table_moderator_id <= 0:
+            game.table_moderator_id = None
+        else:
+            tmu = db.query(models.User).filter(
+                models.User.id == data.table_moderator_id, models.User.is_active == True
+            ).first()
+            if not tmu:
+                raise HTTPException(status_code=404, detail="Table moderator user not found")
+            game.table_moderator_id = tmu.id
 
     # --- Player / faction reassignment ---
     needs_recalc = False
