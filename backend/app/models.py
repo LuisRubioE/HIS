@@ -133,10 +133,11 @@ class User(Base):
     last_login_at = Column(DateTime(timezone=True), nullable=True)
 
     # Profile extras (Feature 4)
-    birth_date   = Column(Date, nullable=True)
-    city         = Column(String(100), nullable=True)
-    timezone     = Column(String(50), nullable=True)
-    bio          = Column(Text, nullable=True)
+    birth_date    = Column(Date, nullable=True)
+    city          = Column(String(100), nullable=True)
+    timezone      = Column(String(100), nullable=True)   # display format e.g. "Los_Angeles: UTC-8(-7)"
+    timezone_iana = Column(String(100), nullable=True)   # IANA e.g. "America/Los_Angeles"
+    bio           = Column(Text, nullable=True)
 
     game_players = relationship("GamePlayer", back_populates="user")
     reset_tokens = relationship("PasswordResetToken", back_populates="user")

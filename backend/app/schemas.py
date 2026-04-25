@@ -145,6 +145,7 @@ class UserPublic(BaseModel):
     birth_date: Optional[date] = None
     city: Optional[str] = None
     timezone: Optional[str] = None
+    timezone_iana: Optional[str] = None
     bio: Optional[str] = None
 
     @computed_field
@@ -196,6 +197,7 @@ class ProfileSelfUpdate(BaseModel):
     birth_date: Optional[date] = None
     city: Optional[str] = None
     timezone: Optional[str] = None
+    timezone_iana: Optional[str] = None
 
 
 # --- Game ---

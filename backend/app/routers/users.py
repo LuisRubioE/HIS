@@ -163,6 +163,8 @@ def update_my_profile(
         current_user.city = data.city
     if "timezone" in data.model_fields_set:
         current_user.timezone = data.timezone
+    if "timezone_iana" in data.model_fields_set:
+        current_user.timezone_iana = data.timezone_iana
     db.commit()
     db.refresh(current_user)
     return current_user

@@ -667,10 +667,11 @@ async function loadProfile() {
   }
 
   const u = currentUser;
-  const cityVal   = u.city || "";
-  const tzVal     = u.timezone || "";
-  const bioVal    = u.bio || "";
-  const bdVal     = u.birth_date ? u.birth_date.split("T")[0] : "";
+  const cityVal    = u.city || "";
+  const tzVal      = u.timezone || "";
+  const tzIanaVal  = u.timezone_iana || "";
+  const bioVal     = u.bio || "";
+  const bdVal      = u.birth_date ? u.birth_date.split("T")[0] : "";
 
   c.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start;flex-wrap:wrap">
@@ -701,6 +702,7 @@ async function loadProfile() {
             <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(auto-filled from city)</span></label>
             <input id="profile-timezone" type="text" readonly value="${escHtml(tzVal)}"
               style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+            <input id="profile-timezone-iana" type="hidden" value="${escHtml(tzIanaVal)}">
           </div>
           <div id="profile-local-time" style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.8rem"></div>
           <div class="form-group">
@@ -724,7 +726,7 @@ async function loadProfile() {
     </div>`;
 
   // Start clock if timezone is set
-  if (tzVal) startLocalTimeClock(tzVal);
+  if (tzVal) startLocalTimeClock(tzVal, tzIanaVal);
 
   // Close city suggestions on outside click
   document.addEventListener("click", closeCitySuggestOnOutside, { once: false });
@@ -756,14 +758,16 @@ function onCityInput(val) {
 }
 
 function selectCity(cityJson) {
-  const city = JSON.parse(cityJson);
-  const inp  = el("profile-city-input");
-  const tz   = el("profile-timezone");
-  const d    = el("city-suggestions");
-  if (inp) inp.value = city.name;
-  if (tz)  tz.value  = city.tz || "";
-  if (d)   d.style.display = "none";
-  startLocalTimeClock(city.tz);
+  const city    = JSON.parse(cityJson);
+  const inp     = el("profile-city-input");
+  const tz      = el("profile-timezone");
+  const tzIana  = el("profile-timezone-iana");
+  const d       = el("city-suggestions");
+  if (inp)    inp.value    = city.name;
+  if (tz)     tz.value     = city.tz      || "";
+  if (tzIana) tzIana.value = city.tz_iana || "";
+  if (d)      d.style.display = "none";
+  startLocalTimeClock(city.tz, city.tz_iana);
 }
 
 // Parse UTC offset in hours from strings like "Los_Angeles: UTC-8(-7)", "UTC+5.5", "UTC±0"
@@ -784,31 +788,50 @@ function _utcOffsetClock(offsetHours) {
 }
 
 let _localTimeInterval = null;
-function startLocalTimeClock(tz) {
+function startLocalTimeClock(tz, tzIana) {
   if (_localTimeInterval) clearInterval(_localTimeInterval);
-  const offsetHours = _parseUtcOffset(tz);
-  if (offsetHours === null) return;
-  const hasDst = /\([-+]?\d/.test(tz);
-  const show = () => {
-    const timeEl = el("profile-local-time");
-    if (!timeEl) { clearInterval(_localTimeInterval); return; }
-    timeEl.textContent = `🕐 Local time: ${_utcOffsetClock(offsetHours)}${hasDst ? " (approx.)" : ""}`;
-  };
-  show();
-  _localTimeInterval = setInterval(show, 1000);
+  if (!tz) return;
+
+  if (tzIana) {
+    // Accurate clock via IANA — handles DST correctly
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tzIana, hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+    const show = () => {
+      const timeEl = el("profile-local-time");
+      if (!timeEl) { clearInterval(_localTimeInterval); return; }
+      timeEl.textContent = `🕐 Local time: ${fmt.format(new Date())}`;
+    };
+    show();
+    _localTimeInterval = setInterval(show, 1000);
+  } else {
+    // Fallback: derive time from UTC offset in display string
+    const offsetHours = _parseUtcOffset(tz);
+    if (offsetHours === null) return;
+    const hasDst = /\([-+]?\d/.test(tz);
+    const show = () => {
+      const timeEl = el("profile-local-time");
+      if (!timeEl) { clearInterval(_localTimeInterval); return; }
+      timeEl.textContent = `🕐 Local time: ${_utcOffsetClock(offsetHours)}${hasDst ? " (approx.)" : ""}`;
+    };
+    show();
+    _localTimeInterval = setInterval(show, 1000);
+  }
 }
 
 async function saveProfileInfo() {
-  const bio      = el("profile-bio")?.value?.trim() || null;
-  const city     = el("profile-city-input")?.value?.trim() || null;
-  const timezone = el("profile-timezone")?.value?.trim() || null;
-  const bd       = el("profile-birthdate")?.value || null;
+  const bio           = el("profile-bio")?.value?.trim() || null;
+  const city          = el("profile-city-input")?.value?.trim() || null;
+  const timezone      = el("profile-timezone")?.value?.trim() || null;
+  const timezone_iana = el("profile-timezone-iana")?.value?.trim() || null;
+  const bd            = el("profile-birthdate")?.value || null;
   try {
     const updated = await API.users.updateMyProfile({
       bio,
-      city:       city || null,
-      timezone:   timezone || null,
-      birth_date: bd || null,
+      city:          city          || null,
+      timezone:      timezone      || null,
+      timezone_iana: timezone_iana || null,
+      birth_date:    bd            || null,
     });
     currentUser = updated;
     showAlert("profile-info-alert", "Profile updated successfully.", "success");
@@ -996,11 +1019,18 @@ async function showPlayerProfile(userId) {
       let parts = [];
       if (u.city)       parts.push(`📍 ${escHtml(u.city)}`);
       if (u.timezone) {
-        const off = _parseUtcOffset(u.timezone);
-        const hasDst = /\([-+]?\d/.test(u.timezone);
-        const localTime = off !== null
-          ? `${_utcOffsetClock(off).slice(0,5)}${hasDst ? " (approx.)" : ""}`
-          : "";
+        let localTime = "";
+        if (u.timezone_iana) {
+          try {
+            localTime = new Intl.DateTimeFormat("en-GB", {
+              timeZone: u.timezone_iana, hour: "2-digit", minute: "2-digit",
+            }).format(new Date());
+          } catch { /* ignore */ }
+        } else {
+          const off = _parseUtcOffset(u.timezone);
+          const hasDst = /\([-+]?\d/.test(u.timezone);
+          if (off !== null) localTime = `${_utcOffsetClock(off).slice(0,5)}${hasDst ? " (approx.)" : ""}`;
+        }
         parts.push(`🕐 ${escHtml(u.timezone)}${localTime ? " · " + localTime : ""}`);
       }
       if (u.birth_date) {

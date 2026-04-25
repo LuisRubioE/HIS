@@ -2,11 +2,227 @@ from fastapi import APIRouter
 import csv
 import json
 import os
+import re
 
 router = APIRouter(prefix="/api/cities", tags=["cities"])
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 _CACHE: list | None = None
+
+# Maps the city-name prefix used in display timezone strings (e.g. "Los_Angeles"
+# from "Los_Angeles: UTC-8(-7)") to an IANA timezone identifier.  Coverage is
+# intentionally broad; unknown names fall back to offset-based display only.
+_TZ_NAME_TO_IANA: dict[str, str] = {
+    # UTC / GMT
+    "UTC": "UTC", "GMT": "UTC",
+    # Africa
+    "Abidjan": "Africa/Abidjan", "Accra": "Africa/Accra",
+    "Addis_Ababa": "Africa/Addis_Ababa", "Algiers": "Africa/Algiers",
+    "Asmara": "Africa/Asmara", "Bamako": "Africa/Bamako",
+    "Bangui": "Africa/Bangui", "Banjul": "Africa/Banjul",
+    "Bissau": "Africa/Bissau", "Blantyre": "Africa/Blantyre",
+    "Brazzaville": "Africa/Brazzaville", "Bujumbura": "Africa/Bujumbura",
+    "Cairo": "Africa/Cairo", "Casablanca": "Africa/Casablanca",
+    "Ceuta": "Africa/Ceuta", "Conakry": "Africa/Conakry",
+    "Dakar": "Africa/Dakar", "Dar_es_Salaam": "Africa/Dar_es_Salaam",
+    "Djibouti": "Africa/Djibouti", "Douala": "Africa/Douala",
+    "El_Aaiun": "Africa/El_Aaiun", "Freetown": "Africa/Freetown",
+    "Gaborone": "Africa/Gaborone", "Harare": "Africa/Harare",
+    "Johannesburg": "Africa/Johannesburg", "Juba": "Africa/Juba",
+    "Kampala": "Africa/Kampala", "Khartoum": "Africa/Khartoum",
+    "Kigali": "Africa/Kigali", "Kinshasa": "Africa/Kinshasa",
+    "Lagos": "Africa/Lagos", "Libreville": "Africa/Libreville",
+    "Lome": "Africa/Lome", "Luanda": "Africa/Luanda",
+    "Lubumbashi": "Africa/Lubumbashi", "Lusaka": "Africa/Lusaka",
+    "Malabo": "Africa/Malabo", "Maputo": "Africa/Maputo",
+    "Maseru": "Africa/Maseru", "Mbabane": "Africa/Mbabane",
+    "Mogadishu": "Africa/Mogadishu", "Monrovia": "Africa/Monrovia",
+    "Nairobi": "Africa/Nairobi", "Ndjamena": "Africa/Ndjamena",
+    "Niamey": "Africa/Niamey", "Nouakchott": "Africa/Nouakchott",
+    "Ouagadougou": "Africa/Ouagadougou", "Porto-Novo": "Africa/Porto-Novo",
+    "Sao_Tome": "Africa/Sao_Tome", "Tripoli": "Africa/Tripoli",
+    "Tunis": "Africa/Tunis", "Windhoek": "Africa/Windhoek",
+    # America – North
+    "Adak": "America/Adak", "Anchorage": "America/Anchorage",
+    "Boise": "America/Boise", "Cambridge_Bay": "America/Cambridge_Bay",
+    "Chicago": "America/Chicago", "Dallas": "America/Chicago",
+    "Denver": "America/Denver", "Detroit": "America/Detroit",
+    "Edmonton": "America/Edmonton", "Halifax": "America/Halifax",
+    "Houston": "America/Chicago", "Indianapolis": "America/Indiana/Indianapolis",
+    "Juneau": "America/Juneau", "Los_Angeles": "America/Los_Angeles",
+    "Miami": "America/New_York", "Minneapolis": "America/Chicago",
+    "Montreal": "America/Toronto", "New_York": "America/New_York",
+    "Nome": "America/Nome", "Phoenix": "America/Phoenix",
+    "San_Francisco": "America/Los_Angeles", "Seattle": "America/Los_Angeles",
+    "St_Johns": "America/St_Johns", "Toronto": "America/Toronto",
+    "Vancouver": "America/Vancouver", "Whitehorse": "America/Whitehorse",
+    "Winnipeg": "America/Winnipeg", "Yellowknife": "America/Yellowknife",
+    # America – Mexico & Central
+    "Belize": "America/Belize", "Costa_Rica": "America/Costa_Rica",
+    "El_Salvador": "America/El_Salvador", "Guatemala": "America/Guatemala",
+    "Havana": "America/Havana", "Honduras": "America/Tegucigalpa",
+    "Jamaica": "America/Jamaica", "Managua": "America/Managua",
+    "Mexico_City": "America/Mexico_City", "Monterrey": "America/Monterrey",
+    "Nassau": "America/Nassau", "Panama": "America/Panama",
+    "Port-au-Prince": "America/Port-au-Prince", "Puerto_Rico": "America/Puerto_Rico",
+    "San_Jose": "America/Costa_Rica", "Tegucigalpa": "America/Tegucigalpa",
+    "Tijuana": "America/Tijuana",
+    # America – Caribbean
+    "Anguilla": "America/Anguilla", "Antigua": "America/Antigua",
+    "Aruba": "America/Aruba", "Barbados": "America/Barbados",
+    "Curacao": "America/Curacao", "Dominica": "America/Dominica",
+    "Grenada": "America/Grenada", "Guadeloupe": "America/Guadeloupe",
+    "Martinique": "America/Martinique", "Montserrat": "America/Montserrat",
+    "Port_of_Spain": "America/Port_of_Spain", "Santo_Domingo": "America/Santo_Domingo",
+    "St_Kitts": "America/St_Kitts", "St_Lucia": "America/St_Lucia",
+    "St_Vincent": "America/St_Vincent", "Tortola": "America/Tortola",
+    # America – South
+    "Asuncion": "America/Asuncion", "Bogota": "America/Bogota",
+    "Buenos_Aires": "America/Argentina/Buenos_Aires", "Caracas": "America/Caracas",
+    "Cayenne": "America/Cayenne", "Cordoba": "America/Argentina/Cordoba",
+    "Guayaquil": "America/Guayaquil", "Guyana": "America/Guyana",
+    "La_Paz": "America/La_Paz", "Lima": "America/Lima",
+    "Maceio": "America/Maceio", "Manaus": "America/Manaus",
+    "Mendoza": "America/Argentina/Mendoza", "Montevideo": "America/Montevideo",
+    "Paramaribo": "America/Paramaribo", "Recife": "America/Recife",
+    "Rio_Branco": "America/Rio_Branco", "Santiago": "America/Santiago",
+    "Sao_Paulo": "America/Sao_Paulo", "Suriname": "America/Paramaribo",
+    # Antarctica
+    "Antarctica/McMurdo": "Antarctica/McMurdo",
+    # Arctic
+    "Longyearbyen": "Arctic/Longyearbyen",
+    # Asia
+    "Aden": "Asia/Aden", "Almaty": "Asia/Almaty",
+    "Amman": "Asia/Amman", "Anadyr": "Asia/Anadyr",
+    "Aqtau": "Asia/Aqtau", "Aqtobe": "Asia/Aqtobe",
+    "Ashgabat": "Asia/Ashgabat", "Atyrau": "Asia/Atyrau",
+    "Baghdad": "Asia/Baghdad", "Bahrain": "Asia/Bahrain",
+    "Baku": "Asia/Baku", "Bangkok": "Asia/Bangkok",
+    "Barnaul": "Asia/Barnaul", "Beirut": "Asia/Beirut",
+    "Bishkek": "Asia/Bishkek", "Brunei": "Asia/Brunei",
+    "Chita": "Asia/Chita", "Choibalsan": "Asia/Choibalsan",
+    "Colombo": "Asia/Colombo", "Damascus": "Asia/Damascus",
+    "Dhaka": "Asia/Dhaka", "Dili": "Asia/Dili",
+    "Dubai": "Asia/Dubai", "Dushanbe": "Asia/Dushanbe",
+    "Famagusta": "Asia/Famagusta", "Gaza": "Asia/Gaza",
+    "Hebron": "Asia/Hebron", "Ho_Chi_Minh": "Asia/Ho_Chi_Minh",
+    "Hong_Kong": "Asia/Hong_Kong", "Hovd": "Asia/Hovd",
+    "Irkutsk": "Asia/Irkutsk", "Istanbul": "Europe/Istanbul",
+    "Jakarta": "Asia/Jakarta", "Jayapura": "Asia/Jayapura",
+    "Jerusalem": "Asia/Jerusalem", "Kabul": "Asia/Kabul",
+    "Kamchatka": "Asia/Kamchatka", "Karachi": "Asia/Karachi",
+    "Kathmandu": "Asia/Kathmandu", "Khandyga": "Asia/Khandyga",
+    "Kolkata": "Asia/Kolkata", "Krasnoyarsk": "Asia/Krasnoyarsk",
+    "Kuala_Lumpur": "Asia/Kuala_Lumpur", "Kuching": "Asia/Kuching",
+    "Kuwait": "Asia/Kuwait", "Macau": "Asia/Macau",
+    "Magadan": "Asia/Magadan", "Makassar": "Asia/Makassar",
+    "Manila": "Asia/Manila", "Muscat": "Asia/Muscat",
+    "Mumbai": "Asia/Kolkata", "New_Delhi": "Asia/Kolkata",
+    "Delhi": "Asia/Kolkata", "Nicosia": "Asia/Nicosia",
+    "Novokuznetsk": "Asia/Novokuznetsk", "Novosibirsk": "Asia/Novosibirsk",
+    "Omsk": "Asia/Omsk", "Oral": "Asia/Oral",
+    "Phnom_Penh": "Asia/Phnom_Penh", "Pontianak": "Asia/Pontianak",
+    "Pyongyang": "Asia/Pyongyang", "Qatar": "Asia/Qatar",
+    "Qostanay": "Asia/Qostanay", "Qyzylorda": "Asia/Qyzylorda",
+    "Riyadh": "Asia/Riyadh", "Sakhalin": "Asia/Sakhalin",
+    "Samarkand": "Asia/Samarkand", "Seoul": "Asia/Seoul",
+    "Shanghai": "Asia/Shanghai", "Beijing": "Asia/Shanghai",
+    "Singapore": "Asia/Singapore", "Srednekolymsk": "Asia/Srednekolymsk",
+    "Taipei": "Asia/Taipei", "Tashkent": "Asia/Tashkent",
+    "Tbilisi": "Asia/Tbilisi", "Tehran": "Asia/Tehran",
+    "Tel_Aviv": "Asia/Jerusalem", "Thimphu": "Asia/Thimphu",
+    "Tokyo": "Asia/Tokyo", "Tomsk": "Asia/Tomsk",
+    "Ulaanbaatar": "Asia/Ulaanbaatar", "Urumqi": "Asia/Urumqi",
+    "Ust-Nera": "Asia/Ust-Nera", "Vientiane": "Asia/Vientiane",
+    "Vladivostok": "Asia/Vladivostok", "Yakutsk": "Asia/Yakutsk",
+    "Yangon": "Asia/Yangon", "Yekaterinburg": "Asia/Yekaterinburg",
+    "Yerevan": "Asia/Yerevan",
+    # Atlantic
+    "Azores": "Atlantic/Azores", "Bermuda": "Atlantic/Bermuda",
+    "Canary": "Atlantic/Canary", "Cape_Verde": "Atlantic/Cape_Verde",
+    "Faroe": "Atlantic/Faroe", "Madeira": "Atlantic/Madeira",
+    "Reykjavik": "Atlantic/Reykjavik", "South_Georgia": "Atlantic/South_Georgia",
+    "Stanley": "Atlantic/Stanley", "St_Helena": "Atlantic/St_Helena",
+    # Australia
+    "Adelaide": "Australia/Adelaide", "Brisbane": "Australia/Brisbane",
+    "Broken_Hill": "Australia/Broken_Hill", "Darwin": "Australia/Darwin",
+    "Eucla": "Australia/Eucla", "Hobart": "Australia/Hobart",
+    "Lindeman": "Australia/Lindeman", "Lord_Howe": "Australia/Lord_Howe",
+    "Melbourne": "Australia/Melbourne", "Perth": "Australia/Perth",
+    "Sydney": "Australia/Sydney", "Canberra": "Australia/Sydney",
+    # Europe
+    "Amsterdam": "Europe/Amsterdam", "Andorra": "Europe/Andorra",
+    "Astrakhan": "Europe/Astrakhan", "Athens": "Europe/Athens",
+    "Barcelona": "Europe/Madrid", "Belgrade": "Europe/Belgrade",
+    "Berlin": "Europe/Berlin", "Bratislava": "Europe/Bratislava",
+    "Brussels": "Europe/Brussels", "Bucharest": "Europe/Bucharest",
+    "Budapest": "Europe/Budapest", "Busingen": "Europe/Busingen",
+    "Chisinau": "Europe/Chisinau", "Copenhagen": "Europe/Copenhagen",
+    "Dublin": "Europe/Dublin", "Frankfurt": "Europe/Berlin",
+    "Geneva": "Europe/Zurich", "Guernsey": "Europe/Guernsey",
+    "Helsinki": "Europe/Helsinki", "Isle_of_Man": "Europe/Isle_of_Man",
+    "Istanbul": "Europe/Istanbul", "Jersey": "Europe/Jersey",
+    "Kaliningrad": "Europe/Kaliningrad", "Kiev": "Europe/Kyiv",
+    "Kirov": "Europe/Kirov", "Kyiv": "Europe/Kyiv",
+    "Lisbon": "Europe/Lisbon", "Ljubljana": "Europe/Ljubljana",
+    "London": "Europe/London", "Luxembourg": "Europe/Luxembourg",
+    "Madrid": "Europe/Madrid", "Malta": "Europe/Malta",
+    "Mariehamn": "Europe/Mariehamn", "Minsk": "Europe/Minsk",
+    "Monaco": "Europe/Monaco", "Moscow": "Europe/Moscow",
+    "Munich": "Europe/Berlin", "Nicosia": "Asia/Nicosia",
+    "Oslo": "Europe/Oslo", "Paris": "Europe/Paris",
+    "Podgorica": "Europe/Podgorica", "Prague": "Europe/Prague",
+    "Riga": "Europe/Riga", "Rome": "Europe/Rome",
+    "Samara": "Europe/Samara", "San_Marino": "Europe/San_Marino",
+    "Sarajevo": "Europe/Sarajevo", "Saratov": "Europe/Saratov",
+    "Simferopol": "Europe/Simferopol", "Skopje": "Europe/Skopje",
+    "Sofia": "Europe/Sofia", "Stockholm": "Europe/Stockholm",
+    "Tallinn": "Europe/Tallinn", "Tirana": "Europe/Tirane",
+    "Ulyanovsk": "Europe/Ulyanovsk", "Vaduz": "Europe/Vaduz",
+    "Vatican": "Europe/Vatican", "Vienna": "Europe/Vienna",
+    "Vilnius": "Europe/Vilnius", "Volgograd": "Europe/Volgograd",
+    "Warsaw": "Europe/Warsaw", "Zagreb": "Europe/Zagreb",
+    "Zurich": "Europe/Zurich",
+    # Indian Ocean
+    "Antananarivo": "Indian/Antananarivo", "Chagos": "Indian/Chagos",
+    "Christmas": "Indian/Christmas", "Cocos": "Indian/Cocos",
+    "Comoro": "Indian/Comoro", "Kerguelen": "Indian/Kerguelen",
+    "Mahe": "Indian/Mahe", "Maldives": "Indian/Maldives",
+    "Mauritius": "Indian/Mauritius", "Mayotte": "Indian/Mayotte",
+    "Reunion": "Indian/Reunion",
+    # Pacific
+    "Apia": "Pacific/Apia", "Auckland": "Pacific/Auckland",
+    "Bougainville": "Pacific/Bougainville", "Chatham": "Pacific/Chatham",
+    "Chuuk": "Pacific/Chuuk", "Easter": "Pacific/Easter",
+    "Efate": "Pacific/Efate", "Enderbury": "Pacific/Enderbury",
+    "Fakaofo": "Pacific/Fakaofo", "Fiji": "Pacific/Fiji",
+    "Funafuti": "Pacific/Funafuti", "Galapagos": "Pacific/Galapagos",
+    "Gambier": "Pacific/Gambier", "Guadalcanal": "Pacific/Guadalcanal",
+    "Guam": "Pacific/Guam", "Honolulu": "Pacific/Honolulu",
+    "Kanton": "Pacific/Kanton", "Kiritimati": "Pacific/Kiritimati",
+    "Kosrae": "Pacific/Kosrae", "Kwajalein": "Pacific/Kwajalein",
+    "Majuro": "Pacific/Majuro", "Marquesas": "Pacific/Marquesas",
+    "Midway": "Pacific/Midway", "Nauru": "Pacific/Nauru",
+    "Niue": "Pacific/Niue", "Norfolk": "Pacific/Norfolk",
+    "Noumea": "Pacific/Noumea", "Pago_Pago": "Pacific/Pago_Pago",
+    "Palau": "Pacific/Palau", "Pitcairn": "Pacific/Pitcairn",
+    "Pohnpei": "Pacific/Pohnpei", "Port_Moresby": "Pacific/Port_Moresby",
+    "Rarotonga": "Pacific/Rarotonga", "Saipan": "Pacific/Saipan",
+    "Tahiti": "Pacific/Tahiti", "Tarawa": "Pacific/Tarawa",
+    "Tongatapu": "Pacific/Tongatapu", "Wake": "Pacific/Wake",
+    "Wallis": "Pacific/Wallis",
+}
+
+_TZ_PREFIX_RE = re.compile(r"^([^:]+):")
+
+
+def _resolve_iana(tz_display: str) -> str | None:
+    """Extract the city-name prefix from a display tz string and map it to IANA."""
+    if not tz_display:
+        return None
+    m = _TZ_PREFIX_RE.match(tz_display.strip())
+    key = m.group(1).strip() if m else tz_display.strip()
+    return _TZ_NAME_TO_IANA.get(key)
 
 
 def _load_from_csv(path: str) -> list:
@@ -14,15 +230,26 @@ def _load_from_csv(path: str) -> list:
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         for i, row in enumerate(reader, 1):
+            tz_display = row.get("tz", "").strip()
             cities.append({
-                "id":      int(row.get("id", i)),
-                "name":    row.get("name", "").strip(),
-                "region":  row.get("region", "").strip(),
-                "country": row.get("country", "").strip(),
-                "tz":      row.get("tz", "").strip(),
-                "lat":     float(row.get("lat", 0) or 0),
-                "lon":     float(row.get("lon", 0) or 0),
+                "id":        int(row.get("id", i)),
+                "name":      row.get("name", "").strip(),
+                "region":    row.get("region", "").strip(),
+                "country":   row.get("country", "").strip(),
+                "tz":        tz_display,
+                "tz_iana":   _resolve_iana(tz_display),
+                "lat":       float(row.get("lat", 0) or 0),
+                "lon":       float(row.get("lon", 0) or 0),
             })
+    return cities
+
+
+def _load_from_json(path: str) -> list:
+    with open(path, encoding="utf-8") as f:
+        cities = json.load(f)
+    for c in cities:
+        if "tz_iana" not in c:
+            c["tz_iana"] = _resolve_iana(c.get("tz", ""))
     return cities
 
 
@@ -36,8 +263,7 @@ def get_cities():
         if os.path.isfile(csv_path):
             _CACHE = _load_from_csv(csv_path)
         elif os.path.isfile(json_path):
-            with open(json_path, encoding="utf-8") as f:
-                _CACHE = json.load(f)
+            _CACHE = _load_from_json(json_path)
         else:
             _CACHE = []
     return _CACHE
