@@ -772,60 +772,65 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
   const section = el("city-picker-section");
   if (!section) return;
 
-  // --- DEBUG ---
-  const dbg = [];
-  const log = (msg) => { dbg.push(msg); };
+  const dbgLines = [];
+  const show = (line) => {
+    dbgLines.push(line);
+    section.innerHTML = `<label>City of residence</label>
+      <div style="background:#1a1a2e;color:#00ff88;font-family:monospace;font-size:0.75rem;padding:0.6rem;border-radius:4px;white-space:pre-wrap;margin:0.3rem 0">${dbgLines.join("\n")}</div>`;
+  };
+
+  show("▶ _loadCityPicker started");
 
   let nearest = [];
   let coords = null;
   try {
-    // Step 1: ipapi.co
-    let ipapiRaw = null, ipapiErr = null;
+    show("→ fetching https://ipapi.co/json/ ...");
+    let ipapiRaw = null;
     try {
-      const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(5000) });
+      const r = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(6000) });
       ipapiRaw = await r.json();
-      log(`[1] ipapi.co → HTTP ${r.status}, ip=${ipapiRaw.ip}, lat=${ipapiRaw.latitude}, lon=${ipapiRaw.longitude}, error=${ipapiRaw.error||"none"}, reason=${ipapiRaw.reason||""}`);
-    } catch(e) { ipapiErr = e; log(`[1] ipapi.co → fetch error: ${e.message}`); }
+      show(`[1] ipapi.co HTTP ${r.status} | ip=${ipapiRaw.ip} | lat=${ipapiRaw.latitude} | lon=${ipapiRaw.longitude} | error=${ipapiRaw.error||"none"} | reason=${ipapiRaw.reason||""}`);
+    } catch(e) { show(`[1] ipapi.co FAILED: ${e.message}`); }
 
-    if (ipapiRaw && ipapiRaw.latitude != null && !ipapiRaw.error) {
+    if (ipapiRaw?.latitude != null && !ipapiRaw?.error) {
       coords = [parseFloat(ipapiRaw.latitude), parseFloat(ipapiRaw.longitude)];
-      log(`[2] coords from ipapi.co: ${coords}`);
+      show(`[2] ✓ coords = ${coords[0]}, ${coords[1]}`);
     } else {
-      log(`[2] ipapi.co failed — trying ipinfo.io fallback`);
+      show(`[2] ipapi.co gave no coords — trying ipinfo.io ...`);
       try {
-        const r2 = await fetch("https://ipinfo.io/json", { signal: AbortSignal.timeout(5000) });
+        const r2 = await fetch("https://ipinfo.io/json", { signal: AbortSignal.timeout(6000) });
         const d2 = await r2.json();
-        log(`[3] ipinfo.io → HTTP ${r2.status}, ip=${d2.ip}, loc=${d2.loc}`);
+        show(`[3] ipinfo.io HTTP ${r2.status} | ip=${d2.ip} | loc=${d2.loc}`);
         if (d2.loc) {
           const [la, lo] = d2.loc.split(",").map(Number);
-          if (!isNaN(la) && !isNaN(lo)) { coords = [la, lo]; log(`[4] coords from ipinfo.io: ${coords}`); }
-          else log(`[4] ipinfo.io loc parse failed`);
-        }
-      } catch(e2) { log(`[3] ipinfo.io → fetch error: ${e2.message}`); }
+          if (!isNaN(la) && !isNaN(lo)) { coords = [la, lo]; show(`[4] ✓ coords = ${la}, ${lo}`); }
+          else show(`[4] loc parse failed`);
+        } else { show(`[4] no loc field`); }
+      } catch(e2) { show(`[3] ipinfo.io FAILED: ${e2.message}`); }
     }
 
     if (coords) {
-      log(`[5] calling /api/cities/near-me?lat=${coords[0]}&lon=${coords[1]}`);
+      show(`[5] calling /api/cities/near-me?lat=${coords[0]}&lon=${coords[1]}`);
       const data = await API.cities.nearMe(coords[0], coords[1]);
-      log(`[6] backend returned ${data.nearest?.length ?? 0} cities`);
       nearest = data.nearest || [];
+      show(`[6] ✓ backend returned ${nearest.length} cities`);
     } else {
-      log(`[5] no coords — calling /api/cities/near-me (IP fallback)`);
+      show(`[5] no coords — calling /api/cities/near-me (IP fallback)`);
       const data = await API.cities.nearMe();
-      log(`[6] backend returned ${data.nearest?.length ?? 0} cities`);
       nearest = data.nearest || [];
+      show(`[6] backend returned ${nearest.length} cities`);
     }
-  } catch(e) { log(`[!] exception: ${e.message}`); }
+  } catch(e) { show(`[!] EXCEPTION: ${e.message}`); }
 
   // "Keep current" is always default when there is a saved city
   const showKeep   = !!savedCity;
   // Exclude saved city from nearest list to avoid duplication
   const candidates = showKeep ? nearest.filter(c => c.name !== savedCity) : nearest;
 
-  const debugHtml = `<pre style="font-size:0.7rem;background:var(--bg-card);border:1px solid var(--border);padding:0.5rem;border-radius:4px;white-space:pre-wrap;margin:0.4rem 0">${escHtml(dbg.join("\n"))}</pre>`;
+  show(`▶ rendering final UI (nearest=${nearest.length}, savedCity=${savedCity||"none"})`);
 
   let html = `<label>City of residence</label>
-    ${debugHtml}
+    <div style="background:#1a1a2e;color:#00ff88;font-family:monospace;font-size:0.75rem;padding:0.6rem;border-radius:4px;white-space:pre-wrap;margin:0.3rem 0">${escHtml(dbgLines.join("\n"))}</div>
     <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.5rem">
       ${nearest.length ? "5 nearest cities to your current location" : "Geolocation unavailable — using saved value"}
     </p>
