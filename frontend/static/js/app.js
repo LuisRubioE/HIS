@@ -456,7 +456,10 @@ async function checkAuth() {
   }
 
   updateNav();
-  if (currentUser) { refreshNavIndicators(); }
+  if (currentUser) {
+    refreshNavIndicators();
+    if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
+  }
 
   // Navigate to home (landing) by default for guests; dashboard if logged in
   const defaultPage = currentUser ? "page-dashboard" : "page-home";
@@ -478,6 +481,7 @@ async function handleLogin(e) {
     currentUser = await API.auth.me();
     updateNav();
     refreshNavIndicators();
+    if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
     closeLoginModal();
     navigate("page-dashboard");
   } catch (err) {
@@ -657,14 +661,24 @@ async function loadDashboard() {
 }
 
 // ---- My Profile ----
+// Silently detect city from IP and save it if user has none.
+async function _autoFillCityFromIP() {
+  try {
+    const data = await API.cities.nearMe();
+    const top = data.nearest?.[0];
+    if (!top) return;
+    const updated = await API.users.updateMyProfile({
+      city:          top.name,
+      timezone:      top.tz      || null,
+      timezone_iana: top.tz_iana || null,
+    });
+    currentUser = updated;
+  } catch { /* silent — non-critical */ }
+}
+
 async function loadProfile() {
   const c = el("profile-content");
   if (!c) return;
-
-  // Load cities if not cached yet
-  if (!_citiesCache) {
-    try { _citiesCache = await API.cities.list(); } catch { _citiesCache = []; }
-  }
 
   const u = currentUser;
   const cityVal    = u.city || "";
@@ -689,17 +703,14 @@ async function loadProfile() {
           <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:0.6rem">
             Visible to logged-in users on your profile.
           </p>
-          <div class="form-group" style="position:relative">
+          <div class="form-group" id="city-picker-section">
             <label>City of residence</label>
-            <input id="profile-city-input" type="text" autocomplete="off"
-              value="${escHtml(cityVal)}"
-              placeholder="Type to search…"
-              oninput="onCityInput(this.value)"
-              onfocus="onCityInput(this.value)">
-            <div id="city-suggestions" class="city-suggest-dropdown" style="display:none"></div>
+            <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">
+              Detecting nearest cities…
+            </p>
           </div>
           <div class="form-group">
-            <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(auto-filled from city)</span></label>
+            <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
             <input id="profile-timezone" type="text" readonly value="${escHtml(tzVal)}"
               style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
             <input id="profile-timezone-iana" type="hidden" value="${escHtml(tzIanaVal)}">
@@ -725,18 +736,83 @@ async function loadProfile() {
       </div>
     </div>`;
 
-  // Start clock if timezone is set
+  // Start clock if timezone already saved
   if (tzVal) startLocalTimeClock(tzVal, tzIanaVal);
 
-  // Close city suggestions on outside click
-  document.addEventListener("click", closeCitySuggestOnOutside, { once: false });
+  // Load nearest-cities picker asynchronously
+  _loadCityPicker(cityVal, tzVal, tzIanaVal);
 }
 
-function closeCitySuggestOnOutside(e) {
-  if (!e.target.closest("#profile-city-input") && !e.target.closest("#city-suggestions")) {
-    const d = el("city-suggestions");
-    if (d) d.style.display = "none";
+async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
+  const section = el("city-picker-section");
+  if (!section) return;
+
+  let nearest = [];
+  try {
+    const data = await API.cities.nearMe();
+    nearest = data.nearest || [];
+  } catch { /* geolocation unavailable */ }
+
+  // "Keep current" is always default when there is a saved city
+  const showKeep   = !!savedCity;
+  // Exclude saved city from nearest list to avoid duplication
+  const candidates = showKeep ? nearest.filter(c => c.name !== savedCity) : nearest;
+
+  let html = `<label>City of residence</label>
+    <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.5rem">
+      ${nearest.length ? "5 nearest cities to your current location" : "Geolocation unavailable — using saved value"}
+    </p>
+    <div class="city-radio-group">`;
+
+  if (showKeep) {
+    html += `<label class="city-option">
+      <input type="radio" name="city-pick" value="_keep" checked>
+      <span class="city-option-name">Keep current:</span>
+      <strong>${escHtml(savedCity)}</strong>
+      <span class="city-option-tz">${escHtml(savedTz)}</span>
+    </label>`;
   }
+
+  candidates.forEach((c, i) => {
+    const checked = !showKeep && i === 0 ? "checked" : "";
+    html += `<label class="city-option">
+      <input type="radio" name="city-pick" value="${escHtml(JSON.stringify(c))}" ${checked}
+        onchange="_onCityRadioChange(this)">
+      <span class="city-option-name">${escHtml(c.name)}</span>
+      <span class="city-option-region">${escHtml(c.region)}, ${escHtml(c.country)}</span>
+      <span class="city-option-tz">${escHtml(c.tz || "")}</span>
+    </label>`;
+  });
+
+  if (!nearest.length && !showKeep) {
+    // No geo + no saved city: show a simple text note
+    html += `<p style="color:var(--text-muted);font-size:0.85rem">No options available.</p>`;
+  }
+
+  html += `</div>`;
+  section.innerHTML = html;
+
+  // Initialise clock for the pre-selected option
+  const checked = section.querySelector('input[name="city-pick"]:checked');
+  if (checked && checked.value !== "_keep") {
+    try {
+      const city = JSON.parse(checked.value);
+      _applyCitySelection(city);
+    } catch { /* ignore parse error */ }
+  }
+}
+
+function _applyCitySelection(city) {
+  const tz    = el("profile-timezone");
+  const tzIana = el("profile-timezone-iana");
+  if (tz)     tz.value     = city.tz      || "";
+  if (tzIana) tzIana.value = city.tz_iana || "";
+  startLocalTimeClock(city.tz, city.tz_iana);
+}
+
+function _onCityRadioChange(radio) {
+  if (radio.value === "_keep") return;
+  try { _applyCitySelection(JSON.parse(radio.value)); } catch { /* ignore */ }
 }
 
 function onCityInput(val) {
@@ -820,18 +896,33 @@ function startLocalTimeClock(tz, tzIana) {
 }
 
 async function saveProfileInfo() {
-  const bio           = el("profile-bio")?.value?.trim() || null;
-  const city          = el("profile-city-input")?.value?.trim() || null;
-  const timezone      = el("profile-timezone")?.value?.trim() || null;
-  const timezone_iana = el("profile-timezone-iana")?.value?.trim() || null;
-  const bd            = el("profile-birthdate")?.value || null;
+  const bio = el("profile-bio")?.value?.trim() || null;
+  const bd  = el("profile-birthdate")?.value || null;
+
+  // Resolve city from radio picker
+  let city = null, timezone = null, timezone_iana = null;
+  const pickedRadio = document.querySelector('input[name="city-pick"]:checked');
+  if (pickedRadio && pickedRadio.value !== "_keep") {
+    try {
+      const picked = JSON.parse(pickedRadio.value);
+      city          = picked.name      || null;
+      timezone      = picked.tz        || null;
+      timezone_iana = picked.tz_iana   || null;
+    } catch { /* ignore parse error */ }
+  } else {
+    // Keep current — read from the display fields (already populated)
+    city          = currentUser.city          || null;
+    timezone      = el("profile-timezone")?.value?.trim() || currentUser.timezone || null;
+    timezone_iana = el("profile-timezone-iana")?.value?.trim() || currentUser.timezone_iana || null;
+  }
+
   try {
     const updated = await API.users.updateMyProfile({
       bio,
-      city:          city          || null,
-      timezone:      timezone      || null,
-      timezone_iana: timezone_iana || null,
-      birth_date:    bd            || null,
+      city,
+      timezone,
+      timezone_iana,
+      birth_date: bd || null,
     });
     currentUser = updated;
     showAlert("profile-info-alert", "Profile updated successfully.", "success");

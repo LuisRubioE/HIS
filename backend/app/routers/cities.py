@@ -1,18 +1,27 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
 import csv
 import json
+import math
 import os
 import re
 import unicodedata
+import urllib.request as _urllib
+
+from ..database import get_db
+from .. import models, auth as auth_utils
 
 router = APIRouter(prefix="/api/cities", tags=["cities"])
 
-_DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
+# CSV / JSON live at backend/app/  (one level up from this routers/ directory)
+_DATA_DIR = os.path.join(os.path.dirname(__file__), "..")
 _CACHE: list | None = None
 
-# Maps the city-name prefix used in display timezone strings (e.g. "Los_Angeles"
-# from "Los_Angeles: UTC-8(-7)") to an IANA timezone identifier.  Coverage is
-# intentionally broad; unknown names fall back to offset-based display only.
+# ---------------------------------------------------------------------------
+# IANA lookup table
+# Maps the city-name prefix used in display tz strings (e.g. "Los_Angeles"
+# from "Los_Angeles: UTC-8(-7)") to an IANA timezone identifier.
+# ---------------------------------------------------------------------------
 _TZ_NAME_TO_IANA: dict[str, str] = {
     # UTC / GMT
     "UTC": "UTC", "GMT": "UTC",
@@ -60,7 +69,8 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Winnipeg": "America/Winnipeg", "Yellowknife": "America/Yellowknife",
     # America – Mexico & Central
     "Belize": "America/Belize", "Costa_Rica": "America/Costa_Rica",
-    "El_Salvador": "America/El_Salvador", "Guatemala": "America/Guatemala",
+    "El_Salvador": "America/El_Salvador",
+    "Guatemala": "America/Guatemala", "Guatemala_City": "America/Guatemala",
     "Havana": "America/Havana", "Honduras": "America/Tegucigalpa",
     "Jamaica": "America/Jamaica", "Managua": "America/Managua",
     "Mexico_City": "America/Mexico_City", "Monterrey": "America/Monterrey",
@@ -68,13 +78,15 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Port-au-Prince": "America/Port-au-Prince", "Puerto_Rico": "America/Puerto_Rico",
     "San_Jose": "America/Costa_Rica", "Tegucigalpa": "America/Tegucigalpa",
     "Tijuana": "America/Tijuana",
-    # America – Caribbean
+    # America – Caribbean & Atlantic islands
     "Anguilla": "America/Anguilla", "Antigua": "America/Antigua",
     "Aruba": "America/Aruba", "Barbados": "America/Barbados",
     "Curacao": "America/Curacao", "Dominica": "America/Dominica",
     "Grenada": "America/Grenada", "Guadeloupe": "America/Guadeloupe",
-    "Martinique": "America/Martinique", "Montserrat": "America/Montserrat",
-    "Port_of_Spain": "America/Port_of_Spain", "Santo_Domingo": "America/Santo_Domingo",
+    "Martinique": "America/Martinique", "Miquelon": "America/Miquelon",
+    "Saint-Pierre": "America/Miquelon", "Montserrat": "America/Montserrat",
+    "Nuuk": "America/Nuuk", "Port_of_Spain": "America/Port_of_Spain",
+    "Santo_Domingo": "America/Santo_Domingo",
     "St_Kitts": "America/St_Kitts", "St_Lucia": "America/St_Lucia",
     "St_Vincent": "America/St_Vincent", "Tortola": "America/Tortola",
     # America – South
@@ -85,13 +97,18 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "La_Paz": "America/La_Paz", "Lima": "America/Lima",
     "Maceio": "America/Maceio", "Manaus": "America/Manaus",
     "Mendoza": "America/Argentina/Mendoza", "Montevideo": "America/Montevideo",
+    "Noronha": "America/Noronha", "Fernando_de_Noronha": "America/Noronha",
     "Paramaribo": "America/Paramaribo", "Recife": "America/Recife",
     "Rio_Branco": "America/Rio_Branco", "Santiago": "America/Santiago",
-    "Sao_Paulo": "America/Sao_Paulo", "Suriname": "America/Paramaribo",
-    # Antarctica
-    "Antarctica/McMurdo": "Antarctica/McMurdo",
-    # Arctic
-    "Longyearbyen": "Arctic/Longyearbyen",
+    "Sao_Paulo": "America/Sao_Paulo", "South_Georgia": "Atlantic/South_Georgia",
+    # Atlantic
+    "Azores": "Atlantic/Azores", "Bermuda": "Atlantic/Bermuda",
+    "Canary": "Atlantic/Canary", "Cape_Verde": "Atlantic/Cape_Verde",
+    "Faroe": "Atlantic/Faroe", "Madeira": "Atlantic/Madeira",
+    "Pitcairn": "Pacific/Pitcairn", "Praia": "Atlantic/Cape_Verde",
+    "Ponta_Delgada": "Atlantic/Azores",
+    "Reykjavik": "Atlantic/Reykjavik", "St_Helena": "Atlantic/St_Helena",
+    "Stanley": "Atlantic/Stanley",
     # Asia
     "Aden": "Asia/Aden", "Almaty": "Asia/Almaty",
     "Amman": "Asia/Amman", "Anadyr": "Asia/Anadyr",
@@ -111,46 +128,40 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Irkutsk": "Asia/Irkutsk", "Istanbul": "Europe/Istanbul",
     "Jakarta": "Asia/Jakarta", "Jayapura": "Asia/Jayapura",
     "Jerusalem": "Asia/Jerusalem", "Kabul": "Asia/Kabul",
-    "Kamchatka": "Asia/Kamchatka", "Karachi": "Asia/Karachi",
-    "Kathmandu": "Asia/Kathmandu", "Khandyga": "Asia/Khandyga",
-    "Kolkata": "Asia/Kolkata", "Krasnoyarsk": "Asia/Krasnoyarsk",
-    "Kuala_Lumpur": "Asia/Kuala_Lumpur", "Kuching": "Asia/Kuching",
-    "Kuwait": "Asia/Kuwait", "Macau": "Asia/Macau",
-    "Magadan": "Asia/Magadan", "Makassar": "Asia/Makassar",
-    "Manila": "Asia/Manila", "Muscat": "Asia/Muscat",
-    "Mumbai": "Asia/Kolkata", "New_Delhi": "Asia/Kolkata",
-    "Delhi": "Asia/Kolkata", "Nicosia": "Asia/Nicosia",
-    "Novokuznetsk": "Asia/Novokuznetsk", "Novosibirsk": "Asia/Novosibirsk",
-    "Omsk": "Asia/Omsk", "Oral": "Asia/Oral",
-    "Phnom_Penh": "Asia/Phnom_Penh", "Pontianak": "Asia/Pontianak",
-    "Pyongyang": "Asia/Pyongyang", "Qatar": "Asia/Qatar",
-    "Qostanay": "Asia/Qostanay", "Qyzylorda": "Asia/Qyzylorda",
-    "Riyadh": "Asia/Riyadh", "Sakhalin": "Asia/Sakhalin",
-    "Samarkand": "Asia/Samarkand", "Seoul": "Asia/Seoul",
-    "Shanghai": "Asia/Shanghai", "Beijing": "Asia/Shanghai",
-    "Singapore": "Asia/Singapore", "Srednekolymsk": "Asia/Srednekolymsk",
-    "Taipei": "Asia/Taipei", "Tashkent": "Asia/Tashkent",
-    "Tbilisi": "Asia/Tbilisi", "Tehran": "Asia/Tehran",
-    "Tel_Aviv": "Asia/Jerusalem", "Thimphu": "Asia/Thimphu",
-    "Tokyo": "Asia/Tokyo", "Tomsk": "Asia/Tomsk",
-    "Ulaanbaatar": "Asia/Ulaanbaatar", "Urumqi": "Asia/Urumqi",
-    "Ust-Nera": "Asia/Ust-Nera", "Vientiane": "Asia/Vientiane",
-    "Vladivostok": "Asia/Vladivostok", "Yakutsk": "Asia/Yakutsk",
-    "Yangon": "Asia/Yangon", "Yekaterinburg": "Asia/Yekaterinburg",
-    "Yerevan": "Asia/Yerevan",
-    # Atlantic
-    "Azores": "Atlantic/Azores", "Bermuda": "Atlantic/Bermuda",
-    "Canary": "Atlantic/Canary", "Cape_Verde": "Atlantic/Cape_Verde",
-    "Faroe": "Atlantic/Faroe", "Madeira": "Atlantic/Madeira",
-    "Reykjavik": "Atlantic/Reykjavik", "South_Georgia": "Atlantic/South_Georgia",
-    "Stanley": "Atlantic/Stanley", "St_Helena": "Atlantic/St_Helena",
+    "Kamchatka": "Asia/Kamchatka", "Kamtsjatka": "Asia/Kamchatka",
+    "Karachi": "Asia/Karachi", "Kathmandu": "Asia/Kathmandu",
+    "Khandyga": "Asia/Khandyga", "Kolkata": "Asia/Kolkata",
+    "Krasnoyarsk": "Asia/Krasnoyarsk", "Kuala_Lumpur": "Asia/Kuala_Lumpur",
+    "Kuching": "Asia/Kuching", "Kuwait": "Asia/Kuwait",
+    "Macau": "Asia/Macau", "Magadan": "Asia/Magadan",
+    "Makassar": "Asia/Makassar", "Manila": "Asia/Manila",
+    "Muscat": "Asia/Muscat", "Mumbai": "Asia/Kolkata",
+    "New_Delhi": "Asia/Kolkata", "Delhi": "Asia/Kolkata",
+    "Nicosia": "Asia/Nicosia", "Novokuznetsk": "Asia/Novokuznetsk",
+    "Novosibirsk": "Asia/Novosibirsk", "Omsk": "Asia/Omsk",
+    "Oral": "Asia/Oral", "Phnom_Penh": "Asia/Phnom_Penh",
+    "Pontianak": "Asia/Pontianak", "Pyongyang": "Asia/Pyongyang",
+    "Qatar": "Asia/Qatar", "Qostanay": "Asia/Qostanay",
+    "Qyzylorda": "Asia/Qyzylorda", "Riyadh": "Asia/Riyadh",
+    "Sakhalin": "Asia/Sakhalin", "Samarkand": "Asia/Samarkand",
+    "Seoul": "Asia/Seoul", "Shanghai": "Asia/Shanghai",
+    "Beijing": "Asia/Shanghai", "Singapore": "Asia/Singapore",
+    "Srednekolymsk": "Asia/Srednekolymsk", "Taipei": "Asia/Taipei",
+    "Tashkent": "Asia/Tashkent", "Tbilisi": "Asia/Tbilisi",
+    "Tehran": "Asia/Tehran", "Tel_Aviv": "Asia/Jerusalem",
+    "Thimphu": "Asia/Thimphu", "Tokyo": "Asia/Tokyo",
+    "Tomsk": "Asia/Tomsk", "Ulaanbaatar": "Asia/Ulaanbaatar",
+    "Urumqi": "Asia/Urumqi", "Ust-Nera": "Asia/Ust-Nera",
+    "Vientiane": "Asia/Vientiane", "Vladivostok": "Asia/Vladivostok",
+    "Yakutsk": "Asia/Yakutsk", "Yangon": "Asia/Yangon",
+    "Yekaterinburg": "Asia/Yekaterinburg", "Yerevan": "Asia/Yerevan",
     # Australia
     "Adelaide": "Australia/Adelaide", "Brisbane": "Australia/Brisbane",
-    "Broken_Hill": "Australia/Broken_Hill", "Darwin": "Australia/Darwin",
-    "Eucla": "Australia/Eucla", "Hobart": "Australia/Hobart",
-    "Lindeman": "Australia/Lindeman", "Lord_Howe": "Australia/Lord_Howe",
-    "Melbourne": "Australia/Melbourne", "Perth": "Australia/Perth",
-    "Sydney": "Australia/Sydney", "Canberra": "Australia/Sydney",
+    "Broken_Hill": "Australia/Broken_Hill", "Canberra": "Australia/Sydney",
+    "Darwin": "Australia/Darwin", "Eucla": "Australia/Eucla",
+    "Hobart": "Australia/Hobart", "Lindeman": "Australia/Lindeman",
+    "Lord_Howe": "Australia/Lord_Howe", "Melbourne": "Australia/Melbourne",
+    "Perth": "Australia/Perth", "Sydney": "Australia/Sydney",
     # Europe
     "Amsterdam": "Europe/Amsterdam", "Andorra": "Europe/Andorra",
     "Astrakhan": "Europe/Astrakhan", "Athens": "Europe/Athens",
@@ -162,15 +173,14 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Dublin": "Europe/Dublin", "Frankfurt": "Europe/Berlin",
     "Geneva": "Europe/Zurich", "Guernsey": "Europe/Guernsey",
     "Helsinki": "Europe/Helsinki", "Isle_of_Man": "Europe/Isle_of_Man",
-    "Istanbul": "Europe/Istanbul", "Jersey": "Europe/Jersey",
-    "Kaliningrad": "Europe/Kaliningrad", "Kiev": "Europe/Kyiv",
-    "Kirov": "Europe/Kirov", "Kyiv": "Europe/Kyiv",
-    "Lisbon": "Europe/Lisbon", "Ljubljana": "Europe/Ljubljana",
-    "London": "Europe/London", "Luxembourg": "Europe/Luxembourg",
-    "Madrid": "Europe/Madrid", "Malta": "Europe/Malta",
-    "Mariehamn": "Europe/Mariehamn", "Minsk": "Europe/Minsk",
-    "Monaco": "Europe/Monaco", "Moscow": "Europe/Moscow",
-    "Munich": "Europe/Berlin", "Nicosia": "Asia/Nicosia",
+    "Jersey": "Europe/Jersey", "Kaliningrad": "Europe/Kaliningrad",
+    "Kiev": "Europe/Kyiv", "Kirov": "Europe/Kirov",
+    "Kyiv": "Europe/Kyiv", "Lisbon": "Europe/Lisbon",
+    "Ljubljana": "Europe/Ljubljana", "London": "Europe/London",
+    "Luxembourg": "Europe/Luxembourg", "Madrid": "Europe/Madrid",
+    "Malta": "Europe/Malta", "Mariehamn": "Europe/Mariehamn",
+    "Minsk": "Europe/Minsk", "Monaco": "Europe/Monaco",
+    "Moscow": "Europe/Moscow", "Munich": "Europe/Berlin",
     "Oslo": "Europe/Oslo", "Paris": "Europe/Paris",
     "Podgorica": "Europe/Podgorica", "Prague": "Europe/Prague",
     "Riga": "Europe/Riga", "Rome": "Europe/Rome",
@@ -191,42 +201,31 @@ _TZ_NAME_TO_IANA: dict[str, str] = {
     "Mahe": "Indian/Mahe", "Maldives": "Indian/Maldives",
     "Mauritius": "Indian/Mauritius", "Mayotte": "Indian/Mayotte",
     "Reunion": "Indian/Reunion",
-    # America – extra entries from user dataset
-    "Guatemala_City":  "America/Guatemala",   # vs plain "Guatemala" already present
-    "Nuuk":            "America/Nuuk",         # Greenland capital (was America/Godthab)
-    "Saint-Pierre":    "America/Miquelon",     # Saint-Pierre-et-Miquelon
-    "Fernando_de_Noronha": "America/Noronha",  # after stripping "(Distrito Estadual)"
-    # Atlantic – extra
-    "Praia":          "Atlantic/Cape_Verde",   # capital of Cabo Verde
-    "Ponta_Delgada":  "Atlantic/Azores",       # Azores capital
-    # Asia – alternate spellings
-    "Kamtsjatka":     "Asia/Kamchatka",        # Dutch/Norwegian spelling
-    # Pacific – extra
-    "Howland_Island":           "Pacific/Howland",
-    "Marquesas_Islands":        "Pacific/Marquesas",  # vs plain "Marquesas" already present
-    "Rikitea":                  "Pacific/Gambier",    # main settlement of Gambier/Mangareva
-    "Christmas_Island,_Kiribati": "Pacific/Kiritimati",  # UTC+14, ≠ Indian/Christmas (UTC+7)
     # Pacific
     "Apia": "Pacific/Apia", "Auckland": "Pacific/Auckland",
-    "Bougainville": "Pacific/Bougainville", "Chatham": "Pacific/Chatham",
+    "Bougainville": "Pacific/Bougainville",
+    "Chatham": "Pacific/Chatham", "Chatham_Islands": "Pacific/Chatham",
     "Chuuk": "Pacific/Chuuk", "Easter": "Pacific/Easter",
     "Efate": "Pacific/Efate", "Enderbury": "Pacific/Enderbury",
     "Fakaofo": "Pacific/Fakaofo", "Fiji": "Pacific/Fiji",
     "Funafuti": "Pacific/Funafuti", "Galapagos": "Pacific/Galapagos",
     "Gambier": "Pacific/Gambier", "Guadalcanal": "Pacific/Guadalcanal",
     "Guam": "Pacific/Guam", "Honolulu": "Pacific/Honolulu",
-    "Kanton": "Pacific/Kanton", "Kiritimati": "Pacific/Kiritimati",
+    "Howland_Island": "Pacific/Howland", "Kanton": "Pacific/Kanton",
+    "Kiritimati": "Pacific/Kiritimati",
+    "Christmas_Island,_Kiribati": "Pacific/Kiritimati",
     "Kosrae": "Pacific/Kosrae", "Kwajalein": "Pacific/Kwajalein",
     "Majuro": "Pacific/Majuro", "Marquesas": "Pacific/Marquesas",
+    "Marquesas_Islands": "Pacific/Marquesas",
     "Midway": "Pacific/Midway", "Nauru": "Pacific/Nauru",
     "Niue": "Pacific/Niue", "Norfolk": "Pacific/Norfolk",
     "Noumea": "Pacific/Noumea", "Pago_Pago": "Pacific/Pago_Pago",
     "Palau": "Pacific/Palau", "Pitcairn": "Pacific/Pitcairn",
     "Pohnpei": "Pacific/Pohnpei", "Port_Moresby": "Pacific/Port_Moresby",
-    "Rarotonga": "Pacific/Rarotonga", "Saipan": "Pacific/Saipan",
-    "Tahiti": "Pacific/Tahiti", "Tarawa": "Pacific/Tarawa",
-    "Tongatapu": "Pacific/Tongatapu", "Wake": "Pacific/Wake",
-    "Wallis": "Pacific/Wallis",
+    "Rarotonga": "Pacific/Rarotonga", "Rikitea": "Pacific/Gambier",
+    "Saipan": "Pacific/Saipan", "Tahiti": "Pacific/Tahiti",
+    "Tarawa": "Pacific/Tarawa", "Tongatapu": "Pacific/Tongatapu",
+    "Wake": "Pacific/Wake", "Wallis": "Pacific/Wallis",
 }
 
 _TZ_PREFIX_RE = re.compile(r"^([^:]+):")
@@ -242,11 +241,11 @@ def _strip_accents(s: str) -> str:
 def _resolve_iana(tz_display: str) -> str | None:
     """Map a display tz string like 'Los_Angeles: UTC-8(-7)' to an IANA timezone.
 
-    Lookup order:
-      1. Exact prefix (text before ':')
-      2. Accent-stripped prefix          — covers São_Paulo → Sao_Paulo
-      3. Prefix truncated at '(' or ','  — covers 'Fernando_de_Noronha_(…)' → 'Fernando_de_Noronha'
-      4. Same truncation + accent strip
+    Tries in order:
+      1. Exact prefix
+      2. Accent-stripped prefix        (São_Paulo → Sao_Paulo)
+      3. Truncated at first ( or ,     (Fernando_de_Noronha_(…) → Fernando_de_Noronha)
+      4. Truncated + accent-stripped
     """
     if not tz_display:
         return None
@@ -255,11 +254,9 @@ def _resolve_iana(tz_display: str) -> str | None:
 
     if key in _TZ_NAME_TO_IANA:
         return _TZ_NAME_TO_IANA[key]
-
     stripped = _strip_accents(key)
     if stripped in _TZ_NAME_TO_IANA:
         return _TZ_NAME_TO_IANA[stripped]
-
     short = re.split(r"[,(]", key)[0].strip()
     if short != key:
         if short in _TZ_NAME_TO_IANA:
@@ -267,9 +264,12 @@ def _resolve_iana(tz_display: str) -> str | None:
         short_stripped = _strip_accents(short)
         if short_stripped in _TZ_NAME_TO_IANA:
             return _TZ_NAME_TO_IANA[short_stripped]
-
     return None
 
+
+# ---------------------------------------------------------------------------
+# City catalogue loading
+# ---------------------------------------------------------------------------
 
 def _load_from_csv(path: str) -> list:
     cities = []
@@ -278,14 +278,14 @@ def _load_from_csv(path: str) -> list:
         for i, row in enumerate(reader, 1):
             tz_display = row.get("tz", "").strip()
             cities.append({
-                "id":        int(row.get("id", i)),
-                "name":      row.get("name", "").strip(),
-                "region":    row.get("region", "").strip(),
-                "country":   row.get("country", "").strip(),
-                "tz":        tz_display,
-                "tz_iana":   _resolve_iana(tz_display),
-                "lat":       float(row.get("lat", 0) or 0),
-                "lon":       float(row.get("lon", 0) or 0),
+                "id":      int(row.get("id", i)),
+                "name":    row.get("name", "").strip(),
+                "region":  row.get("region", "").strip(),
+                "country": row.get("country", "").strip(),
+                "tz":      tz_display,
+                "tz_iana": _resolve_iana(tz_display),
+                "lat":     float(row.get("lat", 0) or 0),
+                "lon":     float(row.get("lon", 0) or 0),
             })
     return cities
 
@@ -299,9 +299,7 @@ def _load_from_json(path: str) -> list:
     return cities
 
 
-@router.get("/")
-def get_cities():
-    """Return the world cities catalogue. Prefers cities.csv, falls back to cities.json."""
+def _get_cached_cities() -> list:
     global _CACHE
     if _CACHE is None:
         csv_path  = os.path.join(_DATA_DIR, "cities.csv")
@@ -313,3 +311,80 @@ def get_cities():
         else:
             _CACHE = []
     return _CACHE
+
+
+# ---------------------------------------------------------------------------
+# Geolocation helpers
+# ---------------------------------------------------------------------------
+
+def _geolocate_ip(ip: str) -> tuple[float, float] | None:
+    """Return (lat, lon) for an IP using ip-api.com (free, no key needed).
+    Returns None on failure or for private/loopback addresses."""
+    if not ip or ip in ("127.0.0.1", "::1", "localhost"):
+        return None
+    # ip-api.com requires HTTP (HTTPS is paid tier); safe for server-side use
+    url = f"http://ip-api.com/json/{ip}?fields=status,lat,lon"
+    try:
+        with _urllib.urlopen(url, timeout=4) as resp:
+            data = json.loads(resp.read())
+        if data.get("status") == "success":
+            return float(data["lat"]), float(data["lon"])
+    except Exception:
+        pass
+    return None
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    R = 6371.0
+    φ1, φ2 = math.radians(lat1), math.radians(lat2)
+    Δφ = math.radians(lat2 - lat1)
+    Δλ = math.radians(lon2 - lon1)
+    a = math.sin(Δφ / 2) ** 2 + math.cos(φ1) * math.cos(φ2) * math.sin(Δλ / 2) ** 2
+    return R * 2 * math.asin(math.sqrt(a))
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@router.get("/")
+def get_cities():
+    """Return the full world cities catalogue."""
+    return _get_cached_cities()
+
+
+@router.get("/near-me")
+def cities_near_me(
+    request: Request,
+    n: int = 5,
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """Return the N cities closest to the caller's IP address.
+
+    Also returns the user's currently saved city so the frontend can decide
+    whether to include a 'keep current' option.
+    """
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else (
+        request.client.host if request.client else ""
+    )
+
+    geo = _geolocate_ip(ip)
+    if not geo:
+        return {
+            "ip_lat": None, "ip_lon": None,
+            "nearest": [], "current_city": current_user.city,
+        }
+
+    lat, lon = geo
+    all_cities = _get_cached_cities()
+    nearest = sorted(
+        all_cities,
+        key=lambda c: _haversine_km(lat, lon, c.get("lat", 0.0), c.get("lon", 0.0)),
+    )[:n]
+
+    return {
+        "ip_lat": lat, "ip_lon": lon,
+        "nearest": nearest,
+        "current_city": current_user.city,
+    }

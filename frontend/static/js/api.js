@@ -121,7 +121,8 @@ const API = {
     get: (gameType) => apiFetch(`/api/stats/${gameType}`),
   },
   cities: {
-    list: () => apiFetch("/api/cities/"),
+    list:   () => apiFetch("/api/cities/"),
+    nearMe: () => apiFetch("/api/cities/near-me"),
   },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
