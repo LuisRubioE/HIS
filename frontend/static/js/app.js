@@ -786,11 +786,11 @@ async function _loadCityPicker(savedCity, savedTz, savedTzIana) {
 
   let opts = "";
   if (showKeep) {
-    opts += `<option value="_keep" selected>${escHtml(savedCity)} — keep current (${escHtml(savedTz || "")})</option>`;
+    opts += `<option value="_keep" selected>${escHtml(savedCity)} — keep current</option>`;
   }
   candidates.forEach((c, i) => {
     const sel = !showKeep && i === 0 ? " selected" : "";
-    opts += `<option value="${escHtml(JSON.stringify(c))}"${sel}>${escHtml(c.name)}, ${escHtml(c.region)} (${escHtml(c.tz || "")})</option>`;
+    opts += `<option value="${escHtml(JSON.stringify(c))}"${sel}>${escHtml(c.name)}, ${escHtml(c.region)}</option>`;
   });
   if (!opts) {
     opts = `<option value="_keep" selected>${showKeep ? escHtml(savedCity) + " — keep current" : "No location detected"}</option>`;
