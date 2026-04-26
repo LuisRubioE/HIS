@@ -96,7 +96,7 @@
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
       <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a>
-      <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
+      <a href="#" data-page="page-info" onclick="navigate('page-info')">Links</a>
       <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
       <a id="nav-invite-indicator" href="#" onclick="navigate('page-lobby');return false;" class="nav-alert-link" style="display:none"></a>
       <div id="nav-user-menu" class="nav-user-menu" style="display:none">
@@ -269,11 +269,29 @@
         </div>
       </section>
 
+      <!-- Council -->
+      <section class="home-community" style="margin-top:2rem">
+        <h2>IHISF Council</h2>
+        <p class="home-community-sub">The council members who govern the federation</p>
+        <div class="council-grid">
+          <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
+          <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
+          <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
+          <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
+          <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
+          <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
+          <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
+          <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
+          <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
+          <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
+        </div>
+      </section>
+
     </div>
 
-    <!-- Info & Links -->
+    <!-- Links -->
     <div id="page-info" class="page">
-      <h2>Info &amp; Links</h2>
+      <h2>Links</h2>
 
       <!-- Federation intro -->
       <div class="card info-section">
@@ -370,23 +388,6 @@
         </div>
       </div>
 
-      <!-- Council -->
-      <div class="card info-section">
-        <h3>IHISF Council</h3>
-        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1rem">The council members who govern the federation.</p>
-        <div class="council-grid">
-          <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
-          <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
-          <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
-          <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
-          <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
-          <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
-        </div>
-      </div>
     </div>
 
     <div id="page-ranking" class="page">
