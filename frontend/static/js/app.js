@@ -3649,13 +3649,13 @@ function _helpContent(gt) {
     <li><strong>Venice</strong> — Controls key Italian territories and the Adriatic. A contested prize between Hapsburg and Ottoman ambitions in Italy.</li>
     <li><strong>Genoa</strong> — A wealthy trading city aligned with the Hapsburg. Provides access to Genoese financing and Mediterranean ports.</li>
     <li><strong>Barbary Pirates</strong> — Ottoman-aligned corsairs raiding Christian Mediterranean coasts. The Ottoman player can activate them to disrupt enemy sea zones and earn VP.</li>
-    <li><strong>German Princes / Electors</strong> — The seven Prince-Electors of the Holy Roman Empire are the central battlefield of the religious war. Their faith determines who wins the religious struggle.</li>
+    <li><strong>German Princes / Electors</strong> — The six Prince-Electors of the Holy Roman Empire are key religious battlegrounds. Their faith heavily influences the balance between Papacy and Protestants.</li>
   </ul>
 
   <h4>⚙️ Turn Structure</h4>
   <ol class="help-steps">
     <li><strong>Card Deal</strong> — Each faction draws a hand of cards (size varies by faction and situation). Cards represent historical figures, events, and operations.</li>
-    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns (e.g. the Diet of Worms on Turn 1, the Peace of Augsburg, etc.). Other historical events — like Columbus — are powerful <em>event cards</em> that a player must choose to play, not automatic triggers.</li>
+    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns regardless of who plays them (e.g. the Diet of Worms on Turn 1, the Peace of Augsburg, etc.).</li>
     <li><strong>Impulse Phase</strong> — Players take turns clockwise. On your impulse you either play a card for its <em>Event</em> (the text triggers), or spend its <em>Command Points (CP)</em> value to take actions. After you pass, you're done for the turn. The impulse phase continues until all six players have passed.</li>
     <li><strong>End of Turn</strong> — Reinforcements arrive, epidemics are checked, VP are scored for special conditions (exploration, control of the Papacy, etc.), and the turn marker advances.</li>
   </ol>
@@ -3709,7 +3709,7 @@ function _helpContent(gt) {
     <li><strong>Standard (25 VP)</strong> — Any faction reaching 25+ VP at the end of any impulse wins immediately. The most common outcome.</li>
     <li><strong>Domination</strong> — A faction leading all others by 5+ VP at the end of any turn from Turn 4 onwards wins immediately.</li>
     <li><strong>Military Victory</strong> — Capturing all of an opponent's home key spaces triggers an immediate military victory for the attacker.</li>
-    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control a majority of the 7 German electorates at turn end (from Turn 4), they achieve a religious victory.</li>
+    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control 50 or more spaces on the map at turn end, they achieve a religious victory.</li>
     <li><strong>Religious Victory (Papacy)</strong> — If no electorate space is Protestant and the Papacy meets its VP threshold, an immediate Papal religious victory is declared.</li>
     <li><strong>Time Limit</strong> — End of Turn 9 with no winner: highest VP wins (tiebreaker: most keys).</li>
   </ul>
@@ -3865,7 +3865,7 @@ function _helpContent(gt) {
 
   <h4>🏆 How to Win</h4>
   <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Be the first to reach the VP threshold printed on the track (higher than HIS/VQ, reflecting the tighter, more intensive map).</li>
+    <li><strong>Standard Victory</strong> — Be the first to reach <strong>48 Victory Points</strong>.</li>
     <li><strong>Military Victory</strong> — Achieve overwhelming control of key Iberian territories.</li>
     <li><strong>Domination Victory</strong> — Lead all opponents by a set margin from Turn 4 onwards.</li>
     <li><strong>Time Limit</strong> — After the final turn, the player with the most VP wins.</li>
