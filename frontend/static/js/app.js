@@ -3612,38 +3612,50 @@ function _helpContent(gt) {
     dominance across politics, religion, exploration, and military conquest.
   </p>
 
-  <h4>🎭 The Six Factions</h4>
+  <h4>🎭 The Six Major Powers</h4>
   <div class="help-factions">
     <div class="help-faction-card">
-      ${factionBadge("ottoman","his")}<strong>Ottomans</strong>
+      ${factionBadge("ottoman","his")}
       <p>The most powerful military force in the game. Seek to conquer Eastern Europe, the Mediterranean, and push towards Vienna. Win by accumulating Victory Points through conquests and maintaining naval superiority.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("hapsburg","his")}<strong>Hapsburg</strong>
-      <p>The dominant power in Central Europe and rulers of Spain and the Americas. Must manage simultaneous wars on multiple fronts — France, the Ottomans, and the Protestant Reformation. Their New World exploration generates vital wealth.</p>
+      ${factionBadge("hapsburg","his")}
+      <p>The dominant power in Central Europe, rulers of Spain and the Americas. Must manage simultaneous wars on multiple fronts — France, the Ottomans, and the Protestant Reformation. New World exploration and the Columbus event card generate vital wealth and VP.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("england","his")}<strong>England</strong>
-      <p>An island power that benefits from royal marriages, exploration, and naval power. Their unique mechanic involves Henry VIII's succession crisis — managing marriages and heirs is crucial to their strategy.</p>
+      ${factionBadge("england","his")}
+      <p>An island power built around royal marriages, exploration, and naval control. Their unique mechanic is Henry VIII's succession crisis — managing marriages and heirs shapes England's entire game arc.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("france","his")}<strong>France</strong>
+      ${factionBadge("france","his")}
       <p>Surrounded by Hapsburg lands, France must use diplomacy and military prowess to avoid encirclement. Control of Italy is central to French ambitions, and they often ally opportunistically with the Ottomans.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("papacy","his")}<strong>Papacy</strong>
-      <p>Controls the religious establishment of Catholic Europe. Must counter the Protestant Reformation by converting territories and launching the Counter-Reformation. The Papacy wins by suppressing heresy and maintaining Catholic dominance.</p>
+      ${factionBadge("papacy","his")}
+      <p>Controls the religious establishment of Catholic Europe. Must counter the Protestant Reformation by converting territories and launching the Counter-Reformation. Wins by suppressing heresy and maintaining Catholic dominance in the German electorates.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("protestant","his")}<strong>Protestants</strong>
-      <p>Born from Martin Luther's revolt, the Protestants spread the Reformation across Germany and beyond. They win by spreading their faith to enough territories — a "snowball" strategy that accelerates over time.</p>
+      ${factionBadge("protestant","his")}
+      <p>Born from Martin Luther's revolt, the Protestants spread the Reformation across Germany and beyond. A "snowball" strategy — the more spaces converted, the harder Catholic reconversion becomes. Victory comes from dominating the German electorates.</p>
     </div>
   </div>
+
+  <h4>🏙️ Minor Powers</h4>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
+    Beyond the six player factions, the map contains <strong>Minor Powers</strong> — independent states that major powers can control, ally with, or fight over. They are not player-controlled but play a significant role in strategy.
+  </p>
+  <ul class="help-tips">
+    <li><strong>Scotland</strong> — Bound to France by the Auld Alliance. Used to threaten England's northern border and force England to fight on two fronts.</li>
+    <li><strong>Venice</strong> — Controls key Italian territories and the Adriatic. A contested prize between Hapsburg and Ottoman ambitions in Italy.</li>
+    <li><strong>Genoa</strong> — A wealthy trading city aligned with the Hapsburg. Provides access to Genoese financing and Mediterranean ports.</li>
+    <li><strong>Barbary Pirates</strong> — Ottoman-aligned corsairs raiding Christian Mediterranean coasts. The Ottoman player can activate them to disrupt enemy sea zones and earn VP.</li>
+    <li><strong>German Princes / Electors</strong> — The seven Prince-Electors of the Holy Roman Empire are the central battlefield of the religious war. Their faith determines who wins the religious struggle.</li>
+  </ul>
 
   <h4>⚙️ Turn Structure</h4>
   <ol class="help-steps">
     <li><strong>Card Deal</strong> — Each faction draws a hand of cards (size varies by faction and situation). Cards represent historical figures, events, and operations.</li>
-    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns (e.g. the Diet of Worms on Turn 1, Columbus on Turn 1, etc.).</li>
+    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns (e.g. the Diet of Worms on Turn 1, the Peace of Augsburg, etc.). Other historical events — like Columbus — are powerful <em>event cards</em> that a player must choose to play, not automatic triggers.</li>
     <li><strong>Impulse Phase</strong> — Players take turns clockwise. On your impulse you either play a card for its <em>Event</em> (the text triggers), or spend its <em>Command Points (CP)</em> value to take actions. After you pass, you're done for the turn. The impulse phase continues until all six players have passed.</li>
     <li><strong>End of Turn</strong> — Reinforcements arrive, epidemics are checked, VP are scored for special conditions (exploration, control of the Papacy, etc.), and the turn marker advances.</li>
   </ol>
@@ -3665,7 +3677,7 @@ function _helpContent(gt) {
   <ul class="help-tips">
     <li><strong>Sea zones</strong> — The map has a grid of sea zones. Controlling a sea zone (by having more squadrons there than any opponent) allows you to transport troops across it.</li>
     <li><strong>Naval battles</strong> — Work like land battles: each squadron is 1 die, 5–6 = hit. Sunk squadrons are removed. The loser retreats their fleet to a home port.</li>
-    <li><strong>Piracy (England/Ottoman)</strong> — Some factions can spend CP to attempt piracy against enemy trade routes, earning VP or disrupting their opponent's card draws.</li>
+    <li><strong>Ottoman Piracy</strong> — The Ottomans can activate Barbary Corsairs to raid Christian sea zones, earning VP and disrupting enemy naval operations in the Mediterranean.</li>
     <li><strong>Amphibious landings</strong> — Moving troops across a sea zone requires you to control it (or roll for contested landing). Contested landings incur casualties.</li>
   </ul>
 
@@ -3694,11 +3706,11 @@ function _helpContent(gt) {
 
   <h4>🏆 Victory Conditions</h4>
   <ul class="help-tips">
-    <li><strong>Standard (25 VP)</strong> — Any faction reaching 25+ VP at the end of any impulse wins immediately. Most common outcome.</li>
-    <li><strong>Domination (Turn 4+)</strong> — A faction leading all others by 5+ VP at the end of Turn 4, 5, 6, 7, 8 or 9 wins immediately.</li>
-    <li><strong>Military Victory</strong> — Capturing all of an opponent's home key spaces triggers immediate military victory for the attacker.</li>
-    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control 8+ electorate spaces, they win a religious victory at turn end.</li>
-    <li><strong>Religious Victory (Papacy)</strong> — If no electorate space is Protestant and Papacy has 20+ VP, immediate Papal religious victory.</li>
+    <li><strong>Standard (25 VP)</strong> — Any faction reaching 25+ VP at the end of any impulse wins immediately. The most common outcome.</li>
+    <li><strong>Domination</strong> — A faction leading all others by 5+ VP at the end of any turn from Turn 4 onwards wins immediately.</li>
+    <li><strong>Military Victory</strong> — Capturing all of an opponent's home key spaces triggers an immediate military victory for the attacker.</li>
+    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control a majority of the 7 German electorates at turn end (from Turn 4), they achieve a religious victory.</li>
+    <li><strong>Religious Victory (Papacy)</strong> — If no electorate space is Protestant and the Papacy meets its VP threshold, an immediate Papal religious victory is declared.</li>
     <li><strong>Time Limit</strong> — End of Turn 9 with no winner: highest VP wins (tiebreaker: most keys).</li>
   </ul>
 
@@ -3725,33 +3737,44 @@ function _helpContent(gt) {
     The mechanics build on HIS while adding new systems: spies, pirates, and the New World.
   </p>
 
-  <h4>🎭 The Six Factions</h4>
+  <h4>🎭 The Six Major Powers</h4>
   <div class="help-factions">
     <div class="help-faction-card">
-      ${factionBadge("ottoman","vq")}<strong>Ottomans</strong>
+      ${factionBadge("ottoman","vq")}
       <p>Still the dominant military power of the eastern Mediterranean. Threaten Southern Europe and compete for naval control of the sea lanes. Their strength lies in raw military power, but internal politics can slow them down.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("spain","vq")}<strong>Spain</strong>
+      ${factionBadge("spain","vq")}
       <p>The superpower of the age, controlling vast wealth from the Americas. Must defend against piracy, manage the revolt in the Netherlands, and project power across Europe. The Spanish Armada is a unique high-risk, high-reward event.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("england","vq")}<strong>England</strong>
+      ${factionBadge("england","vq")}
       <p>Elizabeth I's England is a rising maritime power. Profits from piracy, exploration, and Protestant alliances. Managing succession — who Elizabeth marries, or whether she does at all — shapes England's destiny.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("france","vq")}<strong>France</strong>
+      ${factionBadge("france","vq")}
       <p>Torn by the Wars of Religion between Catholics and Huguenots. France must manage internal strife while competing for influence in the Low Countries and Italy. The St. Bartholomew's Day Massacre is a pivotal event.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("hre","vq")}<strong>HRE (Holy Roman Empire)</strong>
-      <p>Oversees the fragmented German states and must manage the religious settlement in the Empire. The HRE benefits from stability but can be threatened by Protestant unrest and outside intervention.</p>
+      ${factionBadge("hre","vq")}
+      <p>Oversees the fragmented German states and must manage the religious settlement in the Empire following the Peace of Augsburg. The HRE benefits from stability but is threatened by Protestant unrest and outside intervention.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("protestant","vq")}<strong>Protestants</strong>
-      <p>Fighting for survival and expansion of the Reformed faith in a hostile continent. The Dutch revolt against Spain is their greatest lever. A successful Protestant strategy creates permanent VP through religious space control.</p>
+      ${factionBadge("protestant","vq")}
+      <p>Fighting for survival and expansion of the Reformed faith. The Dutch revolt against Spain is their greatest lever. A successful Protestant strategy creates permanent VP through religious space control across the Low Countries and Germany.</p>
     </div>
   </div>
+
+  <h4>🏙️ Minor Powers</h4>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
+    VQ retains the minor power system from HIS. Key independent states include:
+  </p>
+  <ul class="help-tips">
+    <li><strong>Scotland</strong> — Still allied with France, a persistent thorn in England's side.</li>
+    <li><strong>The Dutch Rebels</strong> — The Protestant revolt in the Spanish Netherlands is a central mechanic of the game, controlled by the Protestant faction.</li>
+    <li><strong>Italian States</strong> (Venice, Genoa, Papal States) — Contested territories in the continuing struggle over the Italian peninsula.</li>
+    <li><strong>Barbary Pirates</strong> — Still active in the Mediterranean under Ottoman patronage.</li>
+  </ul>
 
   <h4>🆕 Key Differences from HIS</h4>
   <ul class="help-tips">
@@ -3794,25 +3817,42 @@ function _helpContent(gt) {
     he and Isabella shared.
   </p>
 
-  <h4>🎭 The Four Factions</h4>
+  <div class="help-tips" style="background:var(--bg-card2);border-left:3px solid var(--gold-dark);padding:0.6rem 0.9rem;margin-bottom:1rem;border-radius:4px">
+    <strong>Key difference from HIS and VQ:</strong> TM has <strong>4 players</strong> but <strong>8 major powers</strong> on the map.
+    Each player controls one playable faction, but there are additional major kingdoms and powers present as independent actors —
+    making the game denser and more diplomatically complex than the player count suggests.
+  </div>
+
+  <h4>🎭 The Four Player Factions</h4>
   <div class="help-factions">
     <div class="help-faction-card">
-      ${factionBadge("muslim","tm")}<strong>Muslims (Nasrid Granada)</strong>
-      <p>The last Muslim kingdom on the Iberian Peninsula, fighting for survival. Must hold Granada against the Castilian Reconquista while seeking aid from North Africa and playing the Christian kingdoms against each other. A difficult but rewarding faction to master.</p>
+      ${factionBadge("muslim","tm")}
+      <p>The last Muslim kingdom on the Iberian Peninsula (Nasrid Granada), fighting for survival. Must hold Granada against the Castilian Reconquista while seeking aid from North Africa and playing the Christian kingdoms against each other. A difficult but rewarding faction to master.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("portugal","tm")}<strong>Portugal</strong>
-      <p>A maritime power focused on Atlantic exploration and trade routes to Africa and beyond. Portugal's unique strength lies in sea exploration and establishing a colonial empire. Avoids the Iberian internal conflicts by looking outward.</p>
+      ${factionBadge("portugal","tm")}
+      <p>A maritime power focused on Atlantic exploration and trade routes to Africa and beyond. Portugal's unique strength lies in sea exploration and establishing a colonial empire. Avoids many Iberian internal conflicts by looking outward.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("spain","tm")}<strong>Spain (Castile &amp; Aragon)</strong>
-      <p>The central power of the game — the faction that gives the game its name. Must complete the Reconquista of Granada, navigate the Italian Wars, and manage the Inquisition. Spain has the most VP pathways but also the most obligations.</p>
+      ${factionBadge("spain","tm")}
+      <p>The central power of the game — Castile and Aragon united under Ferdinand and Isabella. Must complete the Reconquista of Granada, navigate the Italian Wars, and manage the Inquisition. Spain has the most VP pathways but also the most obligations.</p>
     </div>
     <div class="help-faction-card">
-      ${factionBadge("france","tm")}<strong>France</strong>
+      ${factionBadge("france","tm")}
       <p>Intervenes in Iberian affairs from outside, primarily through the Italian Wars and support for rival claimants. France aims to prevent Spain from becoming too powerful while opportunistically grabbing territory and influence.</p>
     </div>
   </div>
+
+  <h4>🏙️ Major &amp; Minor Powers on the Map</h4>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
+    Beyond the 4 player factions, the map features additional major and minor powers that shape the game:
+  </p>
+  <ul class="help-tips">
+    <li><strong>Navarre</strong> — Small Pyrenean kingdom caught between France and Spain, a frequent diplomatic flashpoint.</li>
+    <li><strong>Kingdom of Naples</strong> — The Italian prize contested between Spain and France in the Italian Wars.</li>
+    <li><strong>North African states</strong> — Muslim allies and potential reinforcements for Granada's resistance.</li>
+    <li><strong>The Papacy</strong> — Present as a political actor, involved in legitimising marriages, wars, and the Inquisition.</li>
+  </ul>
 
   <h4>⚙️ How a Turn Works</h4>
   <ol class="help-steps">
@@ -3825,10 +3865,10 @@ function _helpContent(gt) {
 
   <h4>🏆 How to Win</h4>
   <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Accumulate 48+ Victory Points (the highest threshold in the series — reflecting the tighter map).</li>
-    <li><strong>Military Victory</strong> — Achieve overwhelming control of Iberian territories.</li>
-    <li><strong>Domination Victory</strong> — Lead all opponents by 7+ VP (from Turn 4 onwards).</li>
-    <li><strong>Time Limit</strong> — After Turn 7, the player with the most VP wins.</li>
+    <li><strong>Standard Victory</strong> — Be the first to reach the VP threshold printed on the track (higher than HIS/VQ, reflecting the tighter, more intensive map).</li>
+    <li><strong>Military Victory</strong> — Achieve overwhelming control of key Iberian territories.</li>
+    <li><strong>Domination Victory</strong> — Lead all opponents by a set margin from Turn 4 onwards.</li>
+    <li><strong>Time Limit</strong> — After the final turn, the player with the most VP wins.</li>
   </ul>
 
   <h4>💡 Tips for Beginners</h4>
