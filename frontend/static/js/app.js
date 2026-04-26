@@ -2190,12 +2190,12 @@ async function _renderTournamentDetail(id) {
       selfRegHtml = `<button class="btn btn-danger btn-sm" style="margin-top:0.6rem" onclick="_removePlayerFromTournament(${t.id},${myId})">Unregister</button>`;
     }
 
-    // Standings table (shown for in_progress and completed tournaments with at least one game)
+    // Standings table (in_progress and completed only)
     let standingsHtml = "";
-    if (t.standings && t.standings.length > 0) {
+    if (t.status !== "upcoming") {
       const showRound = isAdmin && t.status === "in_progress";
       const cols = `<th>#</th><th>Player</th><th>Round</th><th>Games</th><th>Points</th><th>Avg</th><th>Buchholtz</th>`;
-      const rows = t.standings.map((s, i) => {
+      const rows = (t.standings || []).map((s, i) => {
         const rowStyle = s.disqualified ? "color:var(--error);opacity:0.6" : "";
         const dq = s.disqualified ? " <span style='font-size:0.7rem;color:var(--error)'>DQ</span>" : "";
         const roundCell = showRound
@@ -2217,10 +2217,9 @@ async function _renderTournamentDetail(id) {
       }).join("");
       standingsHtml = `
         <h4 style="margin:1.2rem 0 0.5rem">Standings</h4>
-        <div class="table-wrap"><table>
-          <thead><tr>${cols}</tr></thead>
-          <tbody>${rows}</tbody>
-        </table></div>`;
+        ${rows
+          ? `<div class="table-wrap"><table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`
+          : `<p style="color:var(--text-muted)">No players registered yet.</p>`}`;
     }
 
     // Games list
