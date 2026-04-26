@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js';
+import { CastleAPI } from './castle-api.js?v=3';
 
 // ── State ─────────────────────────────────────────────────────────────────
 let currentUser = null;
