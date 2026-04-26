@@ -61,47 +61,50 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
 
 
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
-    """Compute live standings: points, avg_points (sub-aware), Buchholtz."""
+    """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
     pt_table = _POINTS.get(t.game_type or "his", _POINTS["his"])
-    tp_map = {tp.user_id: tp for tp in t.players}
+    tp_map   = {tp.user_id: tp for tp in t.players}
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
 
     # Phase 1 – per-player raw data
-    # player_id → list of {position, is_sub, won, opp_ids}
     pgames: dict = {}
     for g in completed:
         sub_finishers = {s.in_user_id for s in g.substitutions}
         finisher_ids  = [gp.user_id for gp in g.players]
         for gp in g.players:
-            uid  = gp.user_id
-            entry = {
+            uid = gp.user_id
+            pgames.setdefault(uid, []).append({
                 "position": gp.final_position or 999,
+                "vp":       gp.victory_points or 0,
                 "is_sub":   uid in sub_finishers,
                 "won":      gp.faction == g.winning_faction,
                 "opp_ids":  [f for f in finisher_ids if f != uid],
-            }
-            pgames.setdefault(uid, []).append(entry)
+            })
 
-    # Phase 2 – aggregate points & avg denominator
+    # Phase 2 – aggregate
     pstats: dict = {}
     for uid, games in pgames.items():
-        total_pts  = sum(pt_table.get(e["position"], 0) for e in games)
-        avg_denom  = sum(1 for e in games if not e["is_sub"] or e["won"])
-        pstats[uid] = {"pts": total_pts, "denom": avg_denom, "cnt": len(games)}
+        total_pts = sum(pt_table.get(e["position"], 0) for e in games)
+        total_vp  = sum(e["vp"] for e in games)
+        avg_denom = sum(1 for e in games if not e["is_sub"] or e["won"])
+        avg_vp    = sum(e["vp"] for e in games if not e["is_sub"] or e["won"])
+        pstats[uid] = {"pts": total_pts, "vp": total_vp, "denom": avg_denom,
+                       "avg_vp": avg_vp, "cnt": len(games)}
 
-    # Phase 3 – Buchholtz = sum of all opponents' total points
+    # Phase 3 – Buchholtz + build rows
     rows = []
     all_ids = {tp.user_id for tp in t.players} | set(pgames.keys())
     for uid in all_ids:
         tp   = tp_map.get(uid)
         user = tp.user if tp else None
-        st   = pstats.get(uid, {"pts": 0, "denom": 0, "cnt": 0})
+        st   = pstats.get(uid, {"pts": 0, "vp": 0, "denom": 0, "avg_vp": 0, "cnt": 0})
         buch = sum(
             pstats.get(opp, {}).get("pts", 0)
             for e in pgames.get(uid, [])
             for opp in e["opp_ids"]
         )
-        avg = round(st["pts"] / st["denom"], 1) if st["denom"] else 0.0
+        avg_pts = round(st["pts"] / st["denom"], 1) if st["denom"] else 0.0
+        avg_vp  = round(st["avg_vp"] / st["denom"], 1) if st["denom"] else 0.0
         rows.append(schemas.TournamentStandingRow(
             user_id=uid,
             user_name=user.display_name if user else str(uid),
@@ -109,12 +112,27 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             round=tp.round if (tp and tp.round is not None) else 1,
             games_count=st["cnt"],
             points=st["pts"],
-            avg_points=avg,
+            avg_points=avg_pts,
             buchholtz=buch,
+            total_vp=st["vp"],
+            avg_vp=avg_vp,
             disqualified=tp.disqualified if tp else False,
         ))
 
-    rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.avg_points))
+    # Sort: only apply criteria sort for unranked tournaments
+    has_ranking = any(tp.final_position is not None for tp in t.players)
+    series_code = (t.series.code or "").upper() if t.series else ""
+    if not has_ranking:
+        if series_code == "IHISC":
+            rows.sort(key=lambda r: (r.disqualified, -r.round, -r.avg_points, -r.avg_vp))
+        elif series_code == "IHISL":
+            rows.sort(key=lambda r: (r.disqualified, -r.round, -r.points, -r.total_vp))
+        elif series_code == "IHIST":
+            rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.total_vp))
+        else:
+            rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.avg_points))
+    else:
+        rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.avg_points))
     return rows
 
 

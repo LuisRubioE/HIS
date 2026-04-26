@@ -2139,9 +2139,36 @@ async function _renderTournamentDetail(id) {
     const registeredIds = new Set(t.players.map(p => p.user_id));
     const standingsMap = Object.fromEntries((t.standings || []).map(s => [s.user_id, s]));
     const showStandingCols = t.status !== "upcoming";
-    const showRound = isAdmin && t.status === "in_progress";
-    const standingHeaders = showStandingCols
-      ? `<th>Round</th><th>Points</th><th>Avg</th><th>Buchholtz</th>` : "";
+    const hasRanking = t.players.some(p => p.final_position != null);
+    const seriesCode = (t.series_code || "").toUpperCase();
+    // Determine column set based on series code (only for unranked in-progress tournaments)
+    let colSet = "all";
+    if (!hasRanking && t.status === "in_progress") {
+      if (seriesCode === "IHISC") colSet = "IHISC";
+      else if (seriesCode === "IHISL") colSet = "IHISL";
+      else if (seriesCode === "IHIST") colSet = "IHIST";
+    }
+    const showRound     = isAdmin && t.status === "in_progress" && colSet !== "IHIST";
+    // Each series shows exactly 3 cols (+ Round when applicable):
+    // IHISC: Round(admin), AvgPts, AvgVP
+    // IHISL: Round(admin), TotalPts, TotalVP
+    // IHIST: TotalPts, Buchholtz, TotalVP
+    // all:   Round(admin), TotalPts, AvgPts, Buchholtz, TotalVP, AvgVP
+    const showRoundCol    = showStandingCols && colSet !== "IHIST";
+    const showTotalPtsCol = showStandingCols && (colSet === "IHISL" || colSet === "IHIST" || colSet === "all");
+    const showAvgPtsCol   = showStandingCols && (colSet === "IHISC" || colSet === "all");
+    const showBuchholtzCol= showStandingCols && (colSet === "IHIST" || colSet === "all");
+    const showTotalVPCol  = showStandingCols && (colSet === "IHISL" || colSet === "IHIST" || colSet === "all");
+    const showAvgVPCol    = showStandingCols && (colSet === "IHISC" || colSet === "all");
+
+    const standingHeaders = showStandingCols ? [
+      showRoundCol     ? `<th>Round</th>`    : "",
+      showTotalPtsCol  ? `<th>Points</th>`   : "",
+      showAvgPtsCol    ? `<th>Avg Pts</th>`  : "",
+      showBuchholtzCol ? `<th>Buchholtz</th>`: "",
+      showTotalVPCol   ? `<th>Total VP</th>` : "",
+      showAvgVPCol     ? `<th>Avg VP</th>`   : "",
+    ].join("") : "";
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="table-wrap"><table>
@@ -2152,16 +2179,22 @@ async function _renderTournamentDetail(id) {
               const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
               const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
               const st = standingsMap[p.user_id];
+              const roundCell = showRoundCol
+                ? `<td>${showRound
+                    ? `<div style="display:flex;gap:0.3rem;align-items:center">
+                         <input type="number" min="1" value="${st?.round ?? 1}" id="round-${p.user_id}" style="width:50px;text-align:center">
+                         <button class="btn btn-sm" onclick="_updatePlayerRound(${t.id},${p.user_id},el('round-${p.user_id}').value)">✓</button>
+                       </div>`
+                    : (st?.round ?? 1)}</td>`
+                : "";
               const standingCells = showStandingCols ? `
-                <td>${showRound
-                  ? `<div style="display:flex;gap:0.3rem;align-items:center">
-                       <input type="number" min="1" value="${st?.round ?? 1}" id="round-${p.user_id}" style="width:50px;text-align:center">
-                       <button class="btn btn-sm" onclick="_updatePlayerRound(${t.id},${p.user_id},el('round-${p.user_id}').value)">✓</button>
-                     </div>`
-                  : (st?.round ?? 1)}</td>
-                <td><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>
-                <td>${(st?.avg_points ?? 0).toFixed(1)}</td>
-                <td>${(st?.buchholtz ?? 0).toLocaleString()}</td>` : "";
+                ${roundCell}
+                ${showTotalPtsCol  ? `<td><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>` : ""}
+                ${showAvgPtsCol    ? `<td>${(st?.avg_points ?? 0).toFixed(1)}</td>`                    : ""}
+                ${showBuchholtzCol ? `<td>${(st?.buchholtz ?? 0).toLocaleString()}</td>`               : ""}
+                ${showTotalVPCol   ? `<td>${(st?.total_vp ?? 0).toLocaleString()}</td>`                : ""}
+                ${showAvgVPCol     ? `<td>${(st?.avg_vp ?? 0).toFixed(2)}</td>`                        : ""}
+              ` : "";
               return `<tr>
                 <td style="${statusStyle}">${pos}</td>
                 <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">
