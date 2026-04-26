@@ -2154,7 +2154,10 @@ async function _renderTournamentDetail(id) {
               const st = standingsMap[p.user_id];
               const standingCells = showStandingCols ? `
                 <td>${showRound
-                  ? `<input type="number" min="1" value="${st?.round ?? 1}" style="width:52px;text-align:center" onchange="_updatePlayerRound(${t.id},${p.user_id},this.value)">`
+                  ? `<div style="display:flex;gap:0.3rem;align-items:center">
+                       <input type="number" min="1" value="${st?.round ?? 1}" id="round-${p.user_id}" style="width:50px;text-align:center">
+                       <button class="btn btn-sm" onclick="_updatePlayerRound(${t.id},${p.user_id},el('round-${p.user_id}').value)">✓</button>
+                     </div>`
                   : (st?.round ?? 1)}</td>
                 <td><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>
                 <td>${(st?.avg_points ?? 0).toFixed(1)}</td>
