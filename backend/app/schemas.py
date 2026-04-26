@@ -427,6 +427,8 @@ class TournamentStandingRow(BaseModel):
     points: int = 0
     avg_points: float = 0.0
     buchholtz: int = 0
+    total_vp: int = 0
+    avg_vp: float = 0.0
     disqualified: bool = False
 
     model_config = {"from_attributes": True}
