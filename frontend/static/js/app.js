@@ -2174,12 +2174,14 @@ async function _renderTournamentDetail(id) {
       : `<div class="table-wrap"><table>
           <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Victories</th>${standingHeaders}${isStaff ? "<th></th>" : ""}</tr></thead>
           <tbody>
-            ${(showStandingCols && t.standings?.length
-                ? (() => {
-                    const order = Object.fromEntries(t.standings.map((s, i) => [s.user_id, i]));
-                    return [...t.players].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
-                  })()
-                : t.players
+            ${(hasRanking
+                ? [...t.players].sort((a, b) => (a.final_position ?? 9999) - (b.final_position ?? 9999))
+                : showStandingCols && t.standings?.length
+                  ? (() => {
+                      const order = Object.fromEntries(t.standings.map((s, i) => [s.user_id, i]));
+                      return [...t.players].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
+                    })()
+                  : t.players
               ).map(p => {
               const medal = POSITION_MEDAL[p.final_position] || "";
               const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
