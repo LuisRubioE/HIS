@@ -89,7 +89,8 @@ const API = {
     reopen: (id)   => apiFetch(`/api/tournaments/${id}/reopen`, { method: "POST" }),
     addPlayer:    (id, userId) => apiFetch(`/api/tournaments/${id}/players${userId ? "?user_id="+userId : ""}`, { method: "POST" }),
     removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
-    undisqualify: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
+    undisqualify:  (id, userId)       => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
+    patchPlayer:   (id, userId, body) => apiFetch(`/api/tournaments/${id}/players/${userId}`,             { method: "PATCH", body }),
   },
   series: {
     list: () => apiFetch("/api/tournament-series/"),
