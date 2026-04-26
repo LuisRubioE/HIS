@@ -2137,15 +2137,28 @@ async function _renderTournamentDetail(id) {
 
     // Players table
     const registeredIds = new Set(t.players.map(p => p.user_id));
+    const standingsMap = Object.fromEntries((t.standings || []).map(s => [s.user_id, s]));
+    const showStandingCols = t.status !== "upcoming";
+    const showRound = isAdmin && t.status === "in_progress";
+    const standingHeaders = showStandingCols
+      ? `<th>Round</th><th>Points</th><th>Avg</th><th>Buchholtz</th>` : "";
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="table-wrap"><table>
-          <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Victories</th>${isStaff ? "<th></th>" : ""}</tr></thead>
+          <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Victories</th>${standingHeaders}${isStaff ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${t.players.map(p => {
               const medal = POSITION_MEDAL[p.final_position] || "";
               const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
               const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
+              const st = standingsMap[p.user_id];
+              const standingCells = showStandingCols ? `
+                <td>${showRound
+                  ? `<input type="number" min="1" value="${st?.round ?? 1}" style="width:52px;text-align:center" onchange="_updatePlayerRound(${t.id},${p.user_id},this.value)">`
+                  : (st?.round ?? 1)}</td>
+                <td><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>
+                <td>${(st?.avg_points ?? 0).toFixed(1)}</td>
+                <td>${(st?.buchholtz ?? 0).toLocaleString()}</td>` : "";
               return `<tr>
                 <td style="${statusStyle}">${pos}</td>
                 <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">
@@ -2153,6 +2166,7 @@ async function _renderTournamentDetail(id) {
                 </td>
                 <td>${p.games_count||0}</td>
                 <td>${p.wins_count||0}</td>
+                ${standingCells}
                 ${isStaff ? `<td>
                   ${t.status === "upcoming"
                     ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>`
@@ -2188,38 +2202,6 @@ async function _renderTournamentDetail(id) {
     }
     if (currentUser && t.status === "upcoming" && registeredIds.has(myId)) {
       selfRegHtml = `<button class="btn btn-danger btn-sm" style="margin-top:0.6rem" onclick="_removePlayerFromTournament(${t.id},${myId})">Unregister</button>`;
-    }
-
-    // Standings table (in_progress and completed only)
-    let standingsHtml = "";
-    if (t.status !== "upcoming") {
-      const showRound = isAdmin && t.status === "in_progress";
-      const cols = `<th>#</th><th>Player</th><th>Round</th><th>Games</th><th>Points</th><th>Avg</th><th>Buchholtz</th>`;
-      const rows = (t.standings || []).map((s, i) => {
-        const rowStyle = s.disqualified ? "color:var(--error);opacity:0.6" : "";
-        const dq = s.disqualified ? " <span style='font-size:0.7rem;color:var(--error)'>DQ</span>" : "";
-        const roundCell = showRound
-          ? `<td><input type="number" min="1" value="${s.round}"
-               style="width:52px;text-align:center"
-               onchange="_updatePlayerRound(${t.id},${s.user_id},this.value)"></td>`
-          : `<td>${s.round}</td>`;
-        return `<tr style="${rowStyle}">
-          <td>${s.disqualified ? "DQ" : i + 1}</td>
-          <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${s.user_id})">
-            <div style="display:flex;align-items:center;gap:0.4rem">${s.country ? flagLgImg(s.country) : ""}${escHtml(s.user_name)}${dq}</div>
-          </td>
-          ${roundCell}
-          <td>${s.games_count}</td>
-          <td><strong>${s.points.toLocaleString()}</strong></td>
-          <td>${s.avg_points.toFixed(1)}</td>
-          <td>${s.buchholtz.toLocaleString()}</td>
-        </tr>`;
-      }).join("");
-      standingsHtml = `
-        <h4 style="margin:1.2rem 0 0.5rem">Standings</h4>
-        ${rows
-          ? `<div class="table-wrap"><table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody></table></div>`
-          : `<p style="color:var(--text-muted)">No players registered yet.</p>`}`;
     }
 
     // Games list
@@ -2279,8 +2261,6 @@ async function _renderTournamentDetail(id) {
       ${playersHtml}
       ${addPlayerHtml}
       ${selfRegHtml}
-
-      ${standingsHtml}
 
       <h4 style="margin:1.2rem 0 0.5rem">Games</h4>
       ${gamesHtml}
