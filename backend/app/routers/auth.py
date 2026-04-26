@@ -1,13 +1,17 @@
 import secrets
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
+
+_COOKIE_NAME = "his_session"
+_COOKIE_SECURE = os.getenv("ENVIRONMENT", "development").lower() == "production"
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +21,7 @@ RESET_TOKEN_EXPIRE_HOURS = 1
 
 
 @router.post("/login", response_model=schemas.Token)
-def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
+def login(response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
     user = auth_utils.authenticate_user(db, data.email, data.password)
     if not user:
         raise HTTPException(
@@ -31,7 +35,31 @@ def login(data: schemas.UserLogin, db: Session = Depends(get_db)):
     db.commit()
 
     token = auth_utils.create_access_token({"sub": user.email})
+
+    # SSO cookie: shared across hereistand.app and any subdomain.
+    # HttpOnly prevents JS access; Secure enforces HTTPS in production.
+    response.set_cookie(
+        key=_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=".hereistand.app" if _COOKIE_SECURE else None,
+        max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
+    )
+
     return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response):
+    response.delete_cookie(
+        key=_COOKIE_NAME,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=".hereistand.app" if _COOKIE_SECURE else None,
+    )
 
 
 @router.get("/me", response_model=schemas.UserPublic)

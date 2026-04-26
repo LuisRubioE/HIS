@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CASTLE · hereistand.app</title>
+  <link rel="stylesheet" href="/castle/static/css/castle.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Auth screen (shown when not logged in) ────────────────────────── -->
+  <div id="screen-auth">
+    <main>
+      <div class="card" style="max-width:400px;margin:4rem auto">
+        <h2 style="margin-bottom:1.5rem">
+          <span style="color:var(--accent)">CASTLE</span>
+          <span style="font-size:0.75rem;color:var(--text-muted);display:block;margin-top:0.25rem">
+            The Stronghold of hereistand.app
+          </span>
+        </h2>
+        <form id="login-form">
+          <div class="form-group">
+            <label for="login-email">Email</label>
+            <input id="login-email" type="email" autocomplete="email" required />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" autocomplete="current-password" required />
+          </div>
+          <button type="submit" class="btn-primary" style="width:100%">Sign in</button>
+          <p class="error-msg" id="login-error"></p>
+        </form>
+        <p style="margin-top:1rem;font-size:0.8rem;color:var(--text-muted)">
+          Use your <a href="/" style="color:var(--accent2)">hereistand.app</a> account.
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <!-- ── App shell (shown when logged in) ─────────────────────────────── -->
+  <div id="app-shell" hidden>
+    <header>
+      <h1><span>CASTLE</span></h1>
+      <div id="user-info">
+        Signed in as <strong id="user-display"></strong>
+        <button id="logout-btn" class="btn-secondary btn-sm" style="margin-left:0.75rem">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <nav>
+        <button id="nav-games" class="nav-link active">My Games</button>
+        <button id="nav-new-game" class="nav-link">New Game</button>
+      </nav>
+
+      <!-- Games list -->
+      <div id="screen-games">
+        <h2>My Games</h2>
+        <div id="games-list"></div>
+      </div>
+
+      <!-- Game detail -->
+      <div id="screen-game" hidden>
+        <button id="back-to-games" class="btn-secondary btn-sm" style="margin-bottom:1rem">← Back</button>
+        <h2 id="game-detail-title"></h2>
+        <p id="game-detail-meta" style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.5rem"></p>
+
+        <div class="section-title">Players</div>
+        <div class="card" style="margin-bottom:1.5rem;overflow-x:auto">
+          <table id="players-table">
+            <thead>
+              <tr>
+                <th>Faction</th>
+                <th>User ID</th>
+                <th>Status</th>
+                <th>VP</th>
+                <th>Cards / next turn</th>
+              </tr>
+            </thead>
+            <tbody id="players-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="section-title">Action Log</div>
+        <div class="card">
+          <!-- Quick log-action form -->
+          <form id="log-action-form">
+            <input id="action-type-input" placeholder="action_type  (e.g. play_ops)" required style="width:auto;flex:1;min-width:12rem" />
+            <input id="action-data-input" placeholder='{"note":"optional JSON"}' style="width:auto;flex:2;min-width:14rem" />
+            <button type="submit" class="btn-primary btn-sm">Log action</button>
+          </form>
+          <p class="error-msg" id="action-error"></p>
+          <div id="log-list" style="margin-top:1rem"></div>
+        </div>
+      </div>
+
+      <!-- New game form -->
+      <div id="screen-new-game" hidden>
+        <h2>New Game</h2>
+        <div class="card" style="margin-top:1.5rem;max-width:520px">
+          <form id="new-game-form">
+            <div class="form-group">
+              <label for="game-name">Game name</label>
+              <input id="game-name" placeholder="My VQ Game — Round 1" required />
+            </div>
+            <div class="form-group">
+              <label for="game-type">Game type</label>
+              <select id="game-type">
+                <option value="vq">Virgin Queen (VQ)</option>
+                <option value="tm">Tanto Monta (TM)</option>
+                <option value="his">Here I Stand (HIS)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="max-turns">Max turns (optional)</label>
+              <input id="max-turns" type="number" min="1" max="20" placeholder="7" />
+            </div>
+            <div class="form-group">
+              <label for="player-ids">Invite players by user ID (comma-separated)</label>
+              <input id="player-ids" placeholder="12, 34, 56" />
+            </div>
+            <div style="display:flex;gap:0.75rem;margin-top:1.5rem">
+              <button type="submit" class="btn-primary">Create game</button>
+              <button type="button" id="cancel-new-game" class="btn-secondary">Cancel</button>
+            </div>
+            <p class="error-msg" id="new-game-error"></p>
+          </form>
+        </div>
+      </div>
+
+    </main>
+  </div><!-- /app-shell -->
+
+</div><!-- /app -->
+
+<script type="module" src="/castle/static/js/castle-app.js?v=3"></script>
+</body>
+</html>
