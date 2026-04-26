@@ -40,12 +40,13 @@ qs('#login-form').addEventListener('submit', async (e) => {
   }
 });
 
-qs('#logout-btn').addEventListener('click', () => {
-  CastleAPI.logout();
+qs('#logout-btn').addEventListener('click', async () => {
+  await CastleAPI.logout();
   currentUser = null;
-  qs('#screen-auth').querySelector('#login-email').value = '';
-  qs('#screen-auth').querySelector('#login-password').value = '';
-  showScreen('auth');
+  qs('#login-email').value = '';
+  qs('#login-password').value = '';
+  qs('#app-shell').hidden = true;
+  qs('#screen-auth').hidden = false;
 });
 
 // ── Navigation ─────────────────────────────────────────────────────────────

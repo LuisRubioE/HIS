@@ -51,6 +51,17 @@ def login(response: Response, data: schemas.UserLogin, db: Session = Depends(get
     return {"access_token": token, "token_type": "bearer"}
 
 
+@router.post("/logout", status_code=204)
+def logout(response: Response):
+    response.delete_cookie(
+        key=_COOKIE_NAME,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=".hereistand.app" if _COOKIE_SECURE else None,
+    )
+
+
 @router.get("/me", response_model=schemas.UserPublic)
 def me(
     current_user: models.User = Depends(auth_utils.get_current_user),

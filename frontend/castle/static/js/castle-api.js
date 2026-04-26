@@ -55,7 +55,11 @@ const CastleAPI = {
     _saveToken(data.access_token);
     return data;
   },
-  logout() { _clearToken(); },
+  async logout() {
+    _clearToken();
+    // Expire the HttpOnly SSO cookie server-side (JS cannot touch it directly)
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+  },
 
   // Games
   async listGames()             { return _request('GET', '/games'); },
