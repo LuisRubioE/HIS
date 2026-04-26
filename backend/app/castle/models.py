@@ -34,12 +34,12 @@ class CastleGamePlayer(Base):
     user_id         = Column(Integer, ForeignKey("users.id"), nullable=False)
     faction         = Column(String(30), nullable=True)
     seat_order      = Column(Integer, nullable=True)
-    status          = Column(String(20), nullable=False, default="invited")
-    joined_at       = Column(DateTime(timezone=True), nullable=True)
-    current_vp      = Column(Integer, nullable=False, default=0)
-    cards_next_turn = Column(Integer, nullable=False, default=0)
-    # Flexible per-player state (faction-specific counters, etc.)
-    extra_state     = Column(JSON, nullable=False, default=dict)
+    status               = Column(String(20), nullable=False, default="invited")
+    joined_at            = Column(DateTime(timezone=True), nullable=True)
+    current_vp           = Column(Integer, nullable=False, default=0)
+    cards_next_turn      = Column(Integer, nullable=False, default=0)
+    passed_current_turn  = Column(Boolean, nullable=False, default=False)
+    extra_state          = Column(JSON, nullable=False, default=dict)
 
     game = relationship("CastleGame", back_populates="players")
     user = relationship("User")
@@ -71,21 +71,16 @@ class CastleCard(Base):
     game_type_code      = Column(String(20), nullable=False)
     card_natural_id     = Column(String(20), nullable=False)  # e.g. "VQ_001"
     name                = Column(String(200), nullable=False)
-    deck_type           = Column(String(20), nullable=False, default="main")  # main|treasures|naval|caravan
+    description         = Column(Text, nullable=True)          # event effect description
+    deck_type           = Column(String(20), nullable=False, default="main")
     ops_value           = Column(Integer, nullable=False, default=0)
-    # TM only: different ops value when played as headline support
-    ops_value_headline  = Column(Integer, nullable=True)
+    ops_value_headline  = Column(Integer, nullable=True)       # TM headline support ops
     is_home_card        = Column(Boolean, nullable=False, default=False)
-    # Fixed faction that receives this home card each turn (nullable = not fixed)
     home_card_faction   = Column(String(30), nullable=True)
-    # Condition string for dynamic home cards, e.g. "papal_ally"
-    home_card_condition = Column(String(50), nullable=True)
+    home_card_condition = Column(String(50), nullable=True)    # e.g. "papal_ally"
     available_from_turn = Column(Integer, nullable=False, default=1)
-    # Condition expression for conditional entry into the deck
     available_condition = Column(String(100), nullable=True)
-    # What happens after the card is played as an event
     after_event_action  = Column(String(20), nullable=False, default="discard")  # discard|remove
-    # Must be played as event (not ops). Also blocks end-turn if in hand.
     mandatory_event     = Column(Boolean, nullable=False, default=False)
 
     UniqueConstraint("game_type_code", "card_natural_id", name="uq_castle_cards_type_id")

@@ -11,6 +11,7 @@ class CastleGamePlayerOut(BaseModel):
     status: str
     current_vp: int
     cards_next_turn: int
+    passed_current_turn: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -33,9 +34,7 @@ class CastleGameCreate(BaseModel):
     game_type_code: str
     name: str
     max_turns: Optional[int] = None
-    # user IDs to invite (excluding the creator, who is auto-confirmed)
     player_ids: List[int] = []
-    # optional faction assignments: {user_id: faction_name}
     factions: Optional[Dict[int, str]] = None
 
 
@@ -65,3 +64,62 @@ class CastleMeOut(BaseModel):
     email: str
     display_name: str
     role: str
+
+
+# ── Phase 3: Cards ────────────────────────────────────────────────────────────
+
+class CastleCardOut(BaseModel):
+    id: int
+    game_type_code: str
+    card_natural_id: str
+    name: str
+    description: Optional[str] = None
+    deck_type: str
+    ops_value: int
+    ops_value_headline: Optional[int] = None
+    is_home_card: bool
+    home_card_faction: Optional[str] = None
+    home_card_condition: Optional[str] = None
+    available_from_turn: int
+    available_condition: Optional[str] = None
+    after_event_action: str
+    mandatory_event: bool
+
+    model_config = {"from_attributes": True}
+
+
+class CastleCardInstanceOut(BaseModel):
+    id: int
+    game_id: int
+    card_id: int
+    deck_type: str
+    state: str
+    held_by_player_id: Optional[int] = None
+    turn_entered: int
+    card: CastleCardOut
+
+    model_config = {"from_attributes": True}
+
+
+class CastleDeckStateOut(BaseModel):
+    deck_type: str
+    in_deck: int
+    in_hand: int
+    discarded: int
+    removed: int
+    in_play: int
+
+
+class CastleDrawRequest(BaseModel):
+    deck_type: str = "main"
+
+
+class CastlePlayCardRequest(BaseModel):
+    play_type: str          # 'event' | 'ops'
+    notes: Optional[str] = None
+
+
+class CastleImportResult(BaseModel):
+    added: int
+    updated: int
+    errors: List[str]
