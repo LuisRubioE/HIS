@@ -2115,6 +2115,7 @@ async function selfRegisterTournament(id, btn) {
 
 // ---- Tournament Detail Modal ----
 let _tournDetailId = null;
+let _pendingCloseRankings = null;
 
 async function viewTournamentDetail(id) {
   _tournDetailId = id;
@@ -2257,20 +2258,20 @@ async function _renderTournamentDetail(id) {
     // Close form (staff + in_progress + all games completed)
     let closeFormHtml = "";
     if (isStaff && t.status === "in_progress" && t.game_count > 0 && t.game_count === t.completed_game_count) {
-      const rankingInputs = t.players.filter(p => !p.disqualified).map((p, i) => `
-        <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.4rem">
-          <span style="min-width:160px">${escHtml(p.user_name)}</span>
-          <input type="number" min="1" max="${t.players.length}" placeholder="Position"
-            id="rank-${p.user_id}" value="${p.final_position||""}" style="width:80px">
-        </div>`).join("");
+      const autoRankings = (t.standings || [])
+        .filter(s => !s.disqualified)
+        .map((s, i) => ({ user_id: s.user_id, final_position: i + 1 }));
+      _pendingCloseRankings = autoRankings;
+      const rankingPreview = autoRankings.map(r => {
+        const s = (t.standings || []).find(s => s.user_id === r.user_id);
+        return `<li>${escHtml(s?.user_name || r.user_id)}</li>`;
+      }).join("");
       closeFormHtml = `
         <div style="margin-top:1.5rem;border-top:1px solid var(--border);padding-top:1rem">
-          <h4 style="margin-bottom:0.8rem">Close tournament &amp; set final ranking</h4>
-          <div id="tourn-close-alert"></div>
-          ${rankingInputs}
-          <button class="btn btn-danger" style="margin-top:0.8rem" onclick="_submitCloseTournament(${t.id},${t.players.filter(p=>!p.disqualified).map(p=>p.user_id).join(",")})">
-            Close tournament
-          </button>
+          <h4 style="margin-bottom:0.5rem">Close tournament</h4>
+          <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">Final ranking based on current standings:</p>
+          <ol style="margin:0 0 0.8rem 1.2rem;padding:0;font-size:0.9rem">${rankingPreview}</ol>
+          <button class="btn btn-danger" onclick="_submitCloseTournament(${t.id})">Close tournament</button>
         </div>`;
     }
 
@@ -2376,22 +2377,15 @@ async function _saveTournamentDesc(tid) {
   }
 }
 
-async function _submitCloseTournament(tid, ...userIds) {
-  clearAlert("tourn-close-alert");
-  const rankings = userIds.map(uid => ({
-    user_id: uid,
-    final_position: parseInt(el(`rank-${uid}`)?.value || "0"),
-  })).filter(r => r.final_position > 0);
-
-  if (rankings.length === 0) { showAlert("tourn-close-alert", "Enter at least one ranking position."); return; }
-  const positions = rankings.map(r => r.final_position);
-  if (new Set(positions).size !== positions.length) { showAlert("tourn-close-alert", "Duplicate positions."); return; }
-
+async function _submitCloseTournament(tid) {
+  if (!confirm("Close tournament and set final ranking based on current standings?")) return;
+  const rankings = _pendingCloseRankings || [];
   try {
     await API.tournaments.close(tid, { rankings });
+    _pendingCloseRankings = null;
     await _renderTournamentDetail(tid);
     loadTournaments();
-  } catch (err) { showAlert("tourn-close-alert", err.message); }
+  } catch (err) { alert(err.message); }
 }
 
 async function _reopenTournament(tid) {

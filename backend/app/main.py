@@ -11,6 +11,8 @@ from .database import engine, Base, SessionLocal
 from . import models
 from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities
 from .castle.routers import games as castle_games_router
+from .castle.routers import cards as castle_cards_router
+from .castle.routers import gameplay as castle_gameplay_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 
 logger = logging.getLogger(__name__)
@@ -448,6 +450,26 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added round column to tournament_players.")
 
+    # v13: CASTLE Phase 3 columns
+    if inspector.has_table("castle_cards"):
+        cc_cols = {c["name"] for c in inspector.get_columns("castle_cards")}
+        if "description" not in cc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_cards ADD COLUMN description TEXT"))
+                conn.commit()
+                logger.info("Added description column to castle_cards.")
+
+    if inspector.has_table("castle_game_players"):
+        cgp_cols = {c["name"] for c in inspector.get_columns("castle_game_players")}
+        if "passed_current_turn" not in cgp_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE castle_game_players "
+                    "ADD COLUMN passed_current_turn BOOLEAN NOT NULL DEFAULT FALSE"
+                ))
+                conn.commit()
+                logger.info("Added passed_current_turn column to castle_game_players.")
+
     Base.metadata.create_all(bind=engine)
 
     # Always: resync all PG sequences to avoid UniqueViolation after data imports
@@ -532,6 +554,8 @@ app.include_router(notifications.router)
 app.include_router(stats.router)
 app.include_router(cities.router)
 app.include_router(castle_games_router.router)
+app.include_router(castle_cards_router.router)
+app.include_router(castle_gameplay_router.router)
 
 
 @app.get("/health", include_in_schema=False)

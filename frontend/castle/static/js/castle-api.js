@@ -39,7 +39,7 @@ async function _request(method, path, body = null) {
 
 const CastleAPI = {
   // Auth
-  async me()          { return _request('GET', '/me'); },
+  async me()                    { return _request('GET', '/me'); },
   async login(email, password) {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -68,6 +68,37 @@ const CastleAPI = {
   async getLog(gameId)          { return _request('GET', `/games/${gameId}/log`); },
   async logAction(gameId, payload) {
     return _request('POST', `/games/${gameId}/actions`, payload);
+  },
+
+  // Gameplay
+  async startGame(gameId)       { return _request('POST', `/games/${gameId}/start`); },
+  async getHand(gameId)         { return _request('GET', `/games/${gameId}/hand`); },
+  async getDeckState(gameId)    { return _request('GET', `/games/${gameId}/deck-state`); },
+  async drawCard(gameId, deckType = 'main') {
+    return _request('POST', `/games/${gameId}/draw`, { deck_type: deckType });
+  },
+  async playCard(gameId, instanceId, playType, notes = '') {
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/play`, {
+      play_type: playType, notes,
+    });
+  },
+  async endTurn(gameId)         { return _request('POST', `/games/${gameId}/end-turn`); },
+
+  // Cards catalogue
+  async listCards(gameType)     { return _request('GET', `/cards?game_type=${gameType}`); },
+  async importCards(gameTypeCode, file) {
+    const form = new FormData();
+    form.append('game_type_code', gameTypeCode);
+    form.append('file', file);
+    const headers = {};
+    const token = _getToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE}/admin/cards/import`, {
+      method: 'POST', headers, credentials: 'include', body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.detail || 'Import failed'), { status: res.status });
+    return data;
   },
 };
 

@@ -52,6 +52,7 @@
       <nav>
         <button id="nav-games" class="nav-link active">My Games</button>
         <button id="nav-new-game" class="nav-link">New Game</button>
+        <button id="nav-admin" class="nav-link" hidden>Admin</button>
       </nav>
 
       <!-- Games list -->
@@ -66,6 +67,37 @@
         <h2 id="game-detail-title"></h2>
         <p id="game-detail-meta" style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.5rem"></p>
 
+        <!-- Setup actions -->
+        <div id="game-setup-actions" hidden style="margin-bottom:1.5rem">
+          <button id="start-game-btn" class="btn-primary">▶ Start Game</button>
+          <p class="error-msg" id="start-game-error"></p>
+        </div>
+
+        <!-- Active game controls -->
+        <div id="game-active-controls" hidden style="margin-bottom:1.5rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
+          <select id="draw-deck-select" style="width:auto">
+            <option value="main">Main deck</option>
+            <option value="treasures">Treasures</option>
+            <option value="naval">Naval resources</option>
+            <option value="caravan">Caravan resources</option>
+          </select>
+          <button id="draw-card-btn" class="btn-secondary">Draw card</button>
+          <button id="end-turn-btn" class="btn-primary" style="margin-left:auto">End turn →</button>
+          <p class="error-msg" id="game-action-error" style="width:100%;margin:0"></p>
+        </div>
+
+        <!-- Deck state -->
+        <div id="deck-state-section" hidden style="margin-bottom:1.5rem">
+          <div class="section-title">Decks</div>
+          <div id="deck-state-grid" style="display:flex;gap:.75rem;flex-wrap:wrap"></div>
+        </div>
+
+        <!-- My hand -->
+        <div id="hand-section" hidden style="margin-bottom:1.5rem">
+          <div class="section-title">My hand</div>
+          <div id="hand-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
+        </div>
+
         <div class="section-title">Players</div>
         <div class="card" style="margin-bottom:1.5rem;overflow-x:auto">
           <table id="players-table">
@@ -76,6 +108,7 @@
                 <th>Status</th>
                 <th>VP</th>
                 <th>Cards / next turn</th>
+                <th>Passed</th>
               </tr>
             </thead>
             <tbody id="players-tbody"></tbody>
@@ -84,11 +117,10 @@
 
         <div class="section-title">Action Log</div>
         <div class="card">
-          <!-- Quick log-action form -->
           <form id="log-action-form">
-            <input id="action-type-input" placeholder="action_type  (e.g. play_ops)" required style="width:auto;flex:1;min-width:12rem" />
+            <input id="action-type-input" placeholder="action_type  (e.g. update_vp)" required style="width:auto;flex:1;min-width:12rem" />
             <input id="action-data-input" placeholder='{"note":"optional JSON"}' style="width:auto;flex:2;min-width:14rem" />
-            <button type="submit" class="btn-primary btn-sm">Log action</button>
+            <button type="submit" class="btn-primary btn-sm">Log</button>
           </form>
           <p class="error-msg" id="action-error"></p>
           <div id="log-list" style="margin-top:1rem"></div>
@@ -128,11 +160,34 @@
         </div>
       </div>
 
+      <!-- Admin screen -->
+      <div id="screen-admin" hidden>
+        <h2>Admin — Import Cards</h2>
+        <div class="card" style="margin-top:1.5rem;max-width:520px">
+          <form id="import-cards-form">
+            <div class="form-group">
+              <label for="import-game-type">Game type</label>
+              <select id="import-game-type">
+                <option value="vq">Virgin Queen (VQ)</option>
+                <option value="tm">Tanto Monta (TM)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="import-file">CSV file</label>
+              <input id="import-file" type="file" accept=".csv" required />
+            </div>
+            <button type="submit" class="btn-primary">Upload CSV</button>
+            <p class="error-msg" id="import-error"></p>
+            <div id="import-result" style="margin-top:1rem;font-size:0.85rem;color:var(--text-muted)"></div>
+          </form>
+        </div>
+      </div>
+
     </main>
   </div><!-- /app-shell -->
 
 </div><!-- /app -->
 
-<script type="module" src="/castle/static/js/castle-app.js?v=3"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=4"></script>
 </body>
 </html>

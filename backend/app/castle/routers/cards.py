@@ -1,0 +1,147 @@
+"""
+CASTLE card catalogue — admin CSV import and public card listing.
+"""
+import csv
+import io
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from ...database import get_db
+from ... import models as his_models
+from ..auth import get_castle_user
+from .. import models as castle_models
+from ..schemas import CastleCardOut, CastleImportResult
+
+router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
+
+VALID_DECK_TYPES  = {"main", "treasures", "naval", "caravan"}
+VALID_AFTER_EVENT = {"discard", "remove"}
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _bool(val: str) -> bool:
+    return str(val).strip().upper() in ("TRUE", "1", "YES")
+
+
+def _int(val: str, default: int) -> int:
+    s = str(val).strip()
+    if not s:
+        return default
+    try:
+        return int(s)
+    except ValueError:
+        raise ValueError(f"Expected integer, got: {val!r}")
+
+
+def _opt_int(val: str) -> Optional[int]:
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        return int(s)
+    except ValueError:
+        raise ValueError(f"Expected integer or empty, got: {val!r}")
+
+
+def _opt_str(val: str) -> Optional[str]:
+    s = str(val).strip()
+    return s or None
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+@router.get("/cards", response_model=List[CastleCardOut])
+def list_cards(
+    game_type: str,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    return (
+        db.query(castle_models.CastleCard)
+        .filter(castle_models.CastleCard.game_type_code == game_type)
+        .order_by(
+            castle_models.CastleCard.deck_type,
+            castle_models.CastleCard.card_natural_id,
+        )
+        .all()
+    )
+
+
+@router.post("/admin/cards/import", response_model=CastleImportResult)
+async def import_cards(
+    game_type_code: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(status_code=403, detail="Admin only")
+
+    content = await file.read()
+    # utf-8-sig handles the BOM that Excel adds when saving as CSV
+    text = content.decode("utf-8-sig")
+
+    reader = csv.DictReader(io.StringIO(text))
+    added, updated = 0, 0
+    errors: List[str] = []
+
+    for lineno, row in enumerate(reader, start=2):
+        try:
+            natural_id = row.get("card_natural_id", "").strip()
+            name       = row.get("name", "").strip()
+            if not natural_id:
+                raise ValueError("card_natural_id is required")
+            if not name:
+                raise ValueError("name is required")
+
+            deck_type = _opt_str(row.get("deck_type", "main")) or "main"
+            if deck_type not in VALID_DECK_TYPES:
+                raise ValueError(f"deck_type must be one of {sorted(VALID_DECK_TYPES)}")
+
+            after_event = _opt_str(row.get("after_event_action", "discard")) or "discard"
+            if after_event not in VALID_AFTER_EVENT:
+                raise ValueError(f"after_event_action must be one of {sorted(VALID_AFTER_EVENT)}")
+
+            fields = dict(
+                name                = name,
+                description         = _opt_str(row.get("description", "")),
+                deck_type           = deck_type,
+                ops_value           = _int(row.get("ops_value", "0"), 0),
+                ops_value_headline  = _opt_int(row.get("ops_value_headline", "")),
+                is_home_card        = _bool(row.get("is_home_card", "FALSE")),
+                home_card_faction   = _opt_str(row.get("home_card_faction", "")),
+                home_card_condition = _opt_str(row.get("home_card_condition", "")),
+                available_from_turn = _int(row.get("available_from_turn", "1"), 1),
+                available_condition = _opt_str(row.get("available_condition", "")),
+                after_event_action  = after_event,
+                mandatory_event     = _bool(row.get("mandatory_event", "FALSE")),
+            )
+
+            existing = db.query(castle_models.CastleCard).filter(
+                castle_models.CastleCard.game_type_code == game_type_code,
+                castle_models.CastleCard.card_natural_id == natural_id,
+            ).first()
+
+            if existing:
+                for k, v in fields.items():
+                    setattr(existing, k, v)
+                updated += 1
+            else:
+                db.add(castle_models.CastleCard(
+                    game_type_code=game_type_code,
+                    card_natural_id=natural_id,
+                    **fields,
+                ))
+                added += 1
+
+        except Exception as exc:
+            errors.append(f"Row {lineno}: {exc}")
+
+    if errors and added == 0 and updated == 0:
+        raise HTTPException(status_code=422, detail="\n".join(errors))
+
+    db.commit()
+    return {"added": added, "updated": updated, "errors": errors}
