@@ -3475,7 +3475,7 @@ function _statsShowDetail(type, key, data, cfg) {
   if (type === "faction") {
     const fStats  = data.faction_stats.find(fs => fs.faction === key) || {};
     const fByV    = data.faction_by_victory[key] || {};
-    const fByT    = data.faction_by_turn[key]    || {};
+    const fByT    = data.faction_by_turn[key]?.distribution || {};
     const wins    = fStats.wins || 0;
     const avgT    = data.faction_avg_turn?.[key];
     const name    = cfg.factionNames[key] || key;
@@ -3536,7 +3536,7 @@ function _statsShowDetail(type, key, data, cfg) {
     const turnStat = data.turn_stats.find(t => t.turn === key) || {};
     const total    = turnStat.count || 0;
     const fRows    = cfg.factions.map(f => {
-      const n = (data.faction_by_turn[f] || {})[key] || 0;
+      const n = (data.faction_by_turn[f]?.distribution || {})[key] || 0;
       return { f, n };
     }).sort((a,b)=>b.n-a.n).map(({f,n}) =>
       `<tr>
