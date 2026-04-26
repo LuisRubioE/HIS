@@ -251,6 +251,7 @@ class TournamentPlayer(Base):
     user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
     final_position = Column(Integer, nullable=True)
     disqualified   = Column(Boolean, default=False, nullable=False)
+    round          = Column(Integer, default=1, nullable=False, server_default="1")
     joined_at      = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("tournament_id", "user_id", name="uq_tournament_player"),)

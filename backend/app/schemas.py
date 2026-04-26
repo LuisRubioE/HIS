@@ -406,9 +406,28 @@ class TournamentPlayerOut(BaseModel):
     country: Optional[str] = None
     final_position: Optional[int]
     disqualified: bool
+    round: int = 1
     joined_at: datetime
     games_count: int = 0
     wins_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentPlayerPatch(BaseModel):
+    round: Optional[int] = None
+
+
+class TournamentStandingRow(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    round: int = 1
+    games_count: int = 0
+    points: int = 0
+    avg_points: float = 0.0
+    buchholtz: int = 0
+    disqualified: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -429,6 +448,7 @@ class TournamentDetailOut(BaseModel):
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
     players: List[TournamentPlayerOut] = []
+    standings: List[TournamentStandingRow] = []
     game_count: int = 0
     completed_game_count: int = 0
 

@@ -2190,6 +2190,39 @@ async function _renderTournamentDetail(id) {
       selfRegHtml = `<button class="btn btn-danger btn-sm" style="margin-top:0.6rem" onclick="_removePlayerFromTournament(${t.id},${myId})">Unregister</button>`;
     }
 
+    // Standings table (shown for in_progress and completed tournaments with at least one game)
+    let standingsHtml = "";
+    if (t.standings && t.standings.length > 0) {
+      const showRound = isAdmin && t.status === "in_progress";
+      const cols = `<th>#</th><th>Player</th><th>Round</th><th>Games</th><th>Points</th><th>Avg</th><th>Buchholtz</th>`;
+      const rows = t.standings.map((s, i) => {
+        const rowStyle = s.disqualified ? "color:var(--error);opacity:0.6" : "";
+        const dq = s.disqualified ? " <span style='font-size:0.7rem;color:var(--error)'>DQ</span>" : "";
+        const roundCell = showRound
+          ? `<td><input type="number" min="1" value="${s.round}"
+               style="width:52px;text-align:center"
+               onchange="_updatePlayerRound(${t.id},${s.user_id},this.value)"></td>`
+          : `<td>${s.round}</td>`;
+        return `<tr style="${rowStyle}">
+          <td>${s.disqualified ? "DQ" : i + 1}</td>
+          <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${s.user_id})">
+            <div style="display:flex;align-items:center;gap:0.4rem">${s.country ? flagLgImg(s.country) : ""}${escHtml(s.user_name)}${dq}</div>
+          </td>
+          ${roundCell}
+          <td>${s.games_count}</td>
+          <td><strong>${s.points.toLocaleString()}</strong></td>
+          <td>${s.avg_points.toFixed(1)}</td>
+          <td>${s.buchholtz.toLocaleString()}</td>
+        </tr>`;
+      }).join("");
+      standingsHtml = `
+        <h4 style="margin:1.2rem 0 0.5rem">Standings</h4>
+        <div class="table-wrap"><table>
+          <thead><tr>${cols}</tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>`;
+    }
+
     // Games list
     const gamesHtml = t.game_count === 0
       ? `<p style="color:var(--text-muted)">No games yet.</p>`
@@ -2248,6 +2281,8 @@ async function _renderTournamentDetail(id) {
       ${addPlayerHtml}
       ${selfRegHtml}
 
+      ${standingsHtml}
+
       <h4 style="margin:1.2rem 0 0.5rem">Games</h4>
       ${gamesHtml}
 
@@ -2261,6 +2296,17 @@ async function _renderTournamentDetail(id) {
 function closeTournamentDetail() {
   el("tourn-detail-overlay").style.display = "none";
   _tournDetailId = null;
+}
+
+async function _updatePlayerRound(tournId, userId, value) {
+  const round = parseInt(value, 10);
+  if (isNaN(round) || round < 1) return;
+  try {
+    await API.tournaments.patchPlayer(tournId, userId, { round });
+  } catch (err) {
+    alert(err.message);
+    await _renderTournamentDetail(tournId);
+  }
 }
 
 async function _addPlayerToTournament(tid) {

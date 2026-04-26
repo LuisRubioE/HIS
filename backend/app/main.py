@@ -320,6 +320,15 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added profile extra columns to users.")
 
+    # v11: round column on tournament_players
+    if inspector.has_table("tournament_players"):
+        tp_cols = {c["name"] for c in inspector.get_columns("tournament_players")}
+        if "round" not in tp_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE tournament_players ADD COLUMN round INTEGER NOT NULL DEFAULT 1"))
+                conn.commit()
+                logger.info("Added round column to tournament_players.")
+
     Base.metadata.create_all(bind=engine)
 
     # Always: resync all PG sequences to avoid UniqueViolation after data imports
