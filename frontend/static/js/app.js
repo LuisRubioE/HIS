@@ -2922,10 +2922,25 @@ async function refreshNavIndicators() {
 
 async function diagKarma() {
   try {
-    const karma = await API.karma.pending();
-    alert(`Karma OK — ${karma.length} pending\n${JSON.stringify(karma.map(k => ({id:k.game_id, players:k.players.length})))}`);
+    const [pending, debug] = await Promise.all([
+      API.karma.pending(),
+      apiFetch("/api/karma/debug"),
+    ]);
+    const lines = [`Karma pending: ${pending.length}`, ""];
+    for (const g of debug.slice(0, 15)) {
+      let reason = "✅ in pending";
+      if (!g.in_pending) {
+        if (g.status !== "completed")    reason = `❌ status=${g.status}`;
+        else if (g.pre_migration)        reason = "❌ pre_migration=true";
+        else if (g.already_voted)        reason = "✅ already voted";
+        else if (!g.has_interval)        reason = "❌ no interval";
+        else                             reason = "❌ unknown";
+      }
+      lines.push(`Game #${g.game_id}: ${reason}`);
+    }
+    alert(lines.join("\n"));
   } catch (err) {
-    alert(`Karma ERROR: ${err.message}`);
+    alert(`Diag error: ${err.message}`);
   }
 }
 
