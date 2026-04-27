@@ -2890,17 +2890,23 @@ async function changePassword() {
 // ---- Karma ----
 async function refreshNavIndicators() {
   if (!currentUser) return;
+  // Karma and lobby are fetched independently so a failure in one doesn't hide the other
   try {
-    const [karma, lobby] = await Promise.all([API.karma.pending(), API.lobby.list()]);
+    const karma = await API.karma.pending();
     pendingKarmaForms = karma;
-
     const ki = el("nav-karma-indicator");
     if (ki) { ki.textContent = `Karma (${karma.length})`; ki.style.display = karma.length > 0 ? "" : "none"; }
-
+  } catch (err) {
+    console.warn("[karma] pending fetch failed:", err.message);
+  }
+  try {
+    const lobby = await API.lobby.list();
     const inviteCount = (lobby.my_seats || []).filter(t => t.seats?.some(s => s.user_id === currentUser.id && s.status === "invited")).length;
     const ii = el("nav-invite-indicator");
     if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
-  } catch { /* non-critical */ }
+  } catch (err) {
+    console.warn("[lobby] list fetch failed:", err.message);
+  }
 }
 
 function openKarmaModal() {
