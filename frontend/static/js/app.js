@@ -655,6 +655,15 @@ async function loadDashboard() {
       <div class="form-group"><label>Confirm new password</label><input type="password" id="pw-confirm" autocomplete="new-password"></div>
       <button class="btn btn-primary" onclick="changePassword()">Update password</button>`;
     el("dash-recent").after(pwCard);
+
+    // Temporary karma diagnostics button (admin only)
+    if (currentUser?.role === "admin") {
+      const diagCard = document.createElement("div");
+      diagCard.className = "card";
+      diagCard.style.marginTop = "1rem";
+      diagCard.innerHTML = `<button class="btn btn-ghost btn-sm" onclick="diagKarma()">🔍 Diagnose karma</button>`;
+      pwCard.after(diagCard);
+    }
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -2898,6 +2907,8 @@ async function refreshNavIndicators() {
     if (ki) { ki.textContent = `Karma (${karma.length})`; ki.style.display = karma.length > 0 ? "" : "none"; }
   } catch (err) {
     console.warn("[karma] pending fetch failed:", err.message);
+    const ki = el("nav-karma-indicator");
+    if (ki) { ki.textContent = `Karma (?)`; ki.style.display = ""; ki.title = err.message; }
   }
   try {
     const lobby = await API.lobby.list();
@@ -2906,6 +2917,15 @@ async function refreshNavIndicators() {
     if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
   } catch (err) {
     console.warn("[lobby] list fetch failed:", err.message);
+  }
+}
+
+async function diagKarma() {
+  try {
+    const karma = await API.karma.pending();
+    alert(`Karma OK — ${karma.length} pending\n${JSON.stringify(karma.map(k => ({id:k.game_id, players:k.players.length})))}`);
+  } catch (err) {
+    alert(`Karma ERROR: ${err.message}`);
   }
 }
 
