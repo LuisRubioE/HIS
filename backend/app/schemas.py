@@ -144,6 +144,7 @@ class UserPublic(BaseModel):
     # Profile extras
     birth_date: Optional[date] = None
     city: Optional[str] = None
+    city_region: Optional[str] = None
     timezone: Optional[str] = None
     timezone_iana: Optional[str] = None
     bio: Optional[str] = None
@@ -196,6 +197,7 @@ class ProfileSelfUpdate(BaseModel):
     bio: Optional[str] = None
     birth_date: Optional[date] = None
     city: Optional[str] = None
+    city_region: Optional[str] = None
     timezone: Optional[str] = None
     timezone_iana: Optional[str] = None
 

@@ -161,6 +161,8 @@ def update_my_profile(
         current_user.birth_date = data.birth_date
     if "city" in data.model_fields_set:
         current_user.city = data.city
+    if "city_region" in data.model_fields_set:
+        current_user.city_region = data.city_region
     if "timezone" in data.model_fields_set:
         current_user.timezone = data.timezone
     if "timezone_iana" in data.model_fields_set:

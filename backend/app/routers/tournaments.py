@@ -19,6 +19,10 @@ _POINTS: dict[str, dict[int, int]] = {
     "tm":  {1: 10000, 2: 215,  3: 4,   4: 0},
 }
 
+# Victory types that grant 10 bonus VP to the winner in tournament rankings
+_AUTO_VICTORY_BONUS_VP = 10
+_AUTO_VICTORY_TYPES = {"military", "religious", "catholic_rebellion"}
+
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -71,13 +75,16 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     for g in completed:
         sub_finishers = {s.in_user_id for s in g.substitutions}
         finisher_ids  = [gp.user_id for gp in g.players]
+        is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
             uid = gp.user_id
+            won = gp.faction == g.winning_faction
+            bonus = _AUTO_VICTORY_BONUS_VP if (won and is_auto_victory) else 0
             pgames.setdefault(uid, []).append({
                 "position": gp.final_position or 999,
-                "vp":       gp.victory_points or 0,
+                "vp":       (gp.victory_points or 0) + bonus,
                 "is_sub":   uid in sub_finishers,
-                "won":      gp.faction == g.winning_faction,
+                "won":      won,
                 "opp_ids":  [f for f in finisher_ids if f != uid],
             })
 

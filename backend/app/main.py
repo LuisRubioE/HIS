@@ -313,6 +313,7 @@ def _migrate_schema():
             for col, ddl in [
                 ("birth_date",    "DATE"),
                 ("city",          "VARCHAR(100)"),
+                ("city_region",   "VARCHAR(100)"),
                 ("timezone",      "VARCHAR(100)"),
                 ("timezone_iana", "VARCHAR(100)"),
                 ("bio",           "TEXT"),

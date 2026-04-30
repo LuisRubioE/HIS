@@ -137,6 +137,7 @@ class User(Base):
     city          = Column(String(100), nullable=True)
     timezone      = Column(String(100), nullable=True)   # display format e.g. "Los_Angeles: UTC-8(-7)"
     timezone_iana = Column(String(100), nullable=True)   # IANA e.g. "America/Los_Angeles"
+    city_region   = Column(String(100), nullable=True)   # e.g. "Community of Madrid"
     bio           = Column(Text, nullable=True)
 
     game_players = relationship("GamePlayer", back_populates="user")
