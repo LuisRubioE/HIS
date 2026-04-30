@@ -453,14 +453,12 @@ def _migrate_schema():
                 conn.execute(text(
                     "UPDATE games SET karma_eligible = FALSE WHERE pre_migration = TRUE"
                 ))
-                # Re-enable for pre_migration games whose result was later reported by a non-admin user
-                conn.execute(text("""
-                    UPDATE games SET karma_eligible = TRUE
-                    FROM users
-                    WHERE games.pre_migration = TRUE
-                      AND games.reported_by_id = users.id
-                      AND users.role NOT IN ('admin', 'moderator')
-                """))
+                # Re-enable for pre_migration games whose result was reported on or after 2026-04-25
+                # (these were imported without results and had their result added post-migration)
+                conn.execute(text(
+                    "UPDATE games SET karma_eligible = TRUE"
+                    " WHERE pre_migration = TRUE AND reported_at >= '2026-04-25'"
+                ))
                 conn.commit()
                 logger.info("Added karma_eligible to games.")
 

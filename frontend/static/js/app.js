@@ -1288,10 +1288,11 @@ async function loadGames() {
     if (primaryUserId || tid) {
       allGames = await API.games.list(0, 2000, tid ? null : currentGame, primaryUserId, tid);
     } else {
-      // Always fetch in_progress games separately (they may fall off the 200-game completed list)
+      // Fetch completed games (filtered by game type) + ALL in_progress games (no type filter)
+      // so lobby games like F001/F002 are never excluded by the active tab
       const [completedGames, inProgressGames] = await Promise.all([
         API.games.list(0, 200, currentGame, null, null, "completed"),
-        API.games.list(0, 500, currentGame, null, null, "in_progress"),
+        API.games.list(0, 500, null, null, null, "in_progress"),
       ]);
       const seen = new Set(completedGames.map(g => g.id));
       allGames = [...completedGames, ...inProgressGames.filter(g => !seen.has(g.id))];
@@ -1331,6 +1332,8 @@ function renderGamesPage() {
   const cont = el("games-content");
   const cfg  = GAME_CONFIG[currentGame];
   let filtered = allGames.filter(g => {
+    // Filter by active game-type tab (skip when tournament filter is active — that already scopes it)
+    if (!currentTournamentFilter && g.game_type !== currentGame) return false;
     if (gamesStatusFilter && g.status !== gamesStatusFilter) return false;
     if (gamesFactionFilter && g.winning_faction !== gamesFactionFilter) return false;
     if (gamesVictoryFilter && g.victory_type !== gamesVictoryFilter) return false;
@@ -3082,7 +3085,7 @@ async function loadLobby() {
   const c = el("lobby-content");
   c.innerHTML = `<div style="color:var(--text-muted)">Loading…</div>`;
   try {
-    const [data, users] = await Promise.all([API.lobby.list(), API.users.listAll()]);
+    const [data, users] = await Promise.all([API.lobby.list(), API.users.list()]);
     const eligibleUsers = (users || [])
       .sort((a,b) => a.display_name.localeCompare(b.display_name));
     _lobbyUsers = eligibleUsers;

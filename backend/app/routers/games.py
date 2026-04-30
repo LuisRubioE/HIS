@@ -730,10 +730,11 @@ def list_games(
     for gp in all_gps:
         gps_by_game[gp.game_id].append(gp)
 
-    # Batch-load all referenced users (players + reported/edited-by)
+    # Batch-load all referenced users (players + reported/edited/moderator-by)
     player_uids = {gp.user_id for gp in all_gps}
     meta_uids = {g.reported_by_id for g in games if g.reported_by_id} | \
-                {g.edited_by_id for g in games if g.edited_by_id}
+                {g.edited_by_id for g in games if g.edited_by_id} | \
+                {g.table_moderator_id for g in games if g.table_moderator_id}
     all_uids = player_uids | meta_uids
     users_map = {u.id: u for u in db.query(models.User).filter(
         models.User.id.in_(all_uids)
@@ -791,6 +792,7 @@ def list_games(
         t_name = tournaments_map[g.tournament_id].name if g.tournament_id and g.tournament_id in tournaments_map else None
         rb = users_map.get(g.reported_by_id)
         eb = users_map.get(g.edited_by_id)
+        tm = users_map.get(g.table_moderator_id)
         result.append(schemas.GameOut(
             id=g.id, external_id=g.external_id, game_type=g.game_type or "his",
             created_by_id=g.created_by_id, status=g.status,
@@ -803,7 +805,10 @@ def list_games(
             reported_at=g.reported_at,
             edited_by_id=g.edited_by_id,
             edited_by_name=eb.display_name if eb else None,
-            edited_at=g.edited_at, players=players_out,
+            edited_at=g.edited_at,
+            table_moderator_id=g.table_moderator_id,
+            table_moderator_name=tm.display_name if tm else None,
+            players=players_out,
             substitutions=substitutions_out,
         ))
     return result
