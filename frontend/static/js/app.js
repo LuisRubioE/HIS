@@ -586,6 +586,7 @@ async function loadDashboard() {
   // Remove any previous change-password card to avoid duplicates on re-navigate
   const existingPwCard = document.getElementById("pw-card");
   if (existingPwCard) existingPwCard.remove();
+  if (currentUser && !currentUser.city) _autoFillCityFromIP();
   try {
     const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const [activeAsPlayer, activeAsMod, recentCompleted, ranking] = await Promise.all([
