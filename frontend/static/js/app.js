@@ -1711,18 +1711,34 @@ async function submitReport() {
     player_results.push({ user_id: userId, final_position: pos, victory_points: vps[pos] });
   }
 
-  // VP validations (6-player only)
-  if (n === 6) {
-    if (victoryType === "standard" && vps[1] !== null && vps[1] < 25) {
-      showAlert("report-alert", "Standard victory: winner must have ≥25 VP."); return;
-    }
-    if (victoryType === "domination" && vps[1] !== null && vps[2] !== null && (vps[1] - vps[2]) < 5) {
-      showAlert("report-alert", "Domination victory: winner must lead 2nd place by ≥5 VP."); return;
+  // VP validations
+  const ORD = ["1st","2nd","3rd","4th","5th","6th"];
+  // Victory types where 1st place must have >= VP than 2nd
+  const vpRankedTypes = ["standard", "domination", "time_limit"];
+
+  // Standard: minimum VP threshold (TM: 48, all others: 25)
+  if (victoryType === "standard") {
+    const minVP = gt === "tm" ? 48 : 25;
+    if (vps[1] != null && vps[1] < minVP) {
+      showAlert("report-alert", `Standard victory: winner must have ≥${minVP} VP.`); return;
     }
   }
-  const ORD = ["1st","2nd","3rd","4th","5th","6th"];
+
+  // Domination: winner must lead 2nd by a margin (TM: 7, all others: 5)
+  if (victoryType === "domination" && vps[1] != null && vps[2] != null) {
+    const minGap = gt === "tm" ? 7 : 5;
+    if ((vps[1] - vps[2]) < minGap) {
+      showAlert("report-alert", `Domination victory: winner must lead 2nd place by ≥${minGap} VP.`); return;
+    }
+  }
+
+  // VP ordering:
+  // - 1st vs 2nd: only applies for standard/domination/time_limit (not military/religious/catholic_rebellion)
+  // - 2nd and below: always non-increasing (2nd >= 3rd >= 4th…)
   for (let pos = 1; pos < n; pos++) {
-    if (vps[pos] !== null && vps[pos + 1] !== null && vps[pos] < vps[pos + 1]) {
+    if (vps[pos] == null || vps[pos + 1] == null) continue;
+    if (pos === 1 && !vpRankedTypes.includes(victoryType)) continue;
+    if (vps[pos] < vps[pos + 1]) {
       showAlert("report-alert", `${ORD[pos-1]} place cannot have fewer VP than ${ORD[pos]} place.`); return;
     }
   }
