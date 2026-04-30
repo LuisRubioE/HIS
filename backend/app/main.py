@@ -441,6 +441,29 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Created castle_action_log table.")
 
+    # v12a: karma_eligible on games
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "karma_eligible" not in game_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE games ADD COLUMN karma_eligible BOOLEAN NOT NULL DEFAULT TRUE"
+                ))
+                # Imported-with-results games should NOT trigger karma
+                conn.execute(text(
+                    "UPDATE games SET karma_eligible = FALSE WHERE pre_migration = TRUE"
+                ))
+                # Re-enable for pre_migration games whose result was later reported by a non-admin user
+                conn.execute(text("""
+                    UPDATE games SET karma_eligible = TRUE
+                    FROM users
+                    WHERE games.pre_migration = TRUE
+                      AND games.reported_by_id = users.id
+                      AND users.role NOT IN ('admin', 'moderator')
+                """))
+                conn.commit()
+                logger.info("Added karma_eligible to games.")
+
     # v12: round column on tournament_players
     if inspector.has_table("tournament_players"):
         tp_cols = {c["name"] for c in inspector.get_columns("tournament_players")}

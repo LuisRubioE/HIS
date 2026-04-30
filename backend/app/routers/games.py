@@ -401,6 +401,7 @@ def report_result(
     game.completed_at    = now
     game.reported_by_id  = current_user.id
     game.reported_at     = now
+    game.karma_eligible  = True
     if result.notes:
         game.notes = result.notes
 
@@ -697,6 +698,8 @@ def list_games(
     game: Optional[str] = Query(None, description="Filter by game type: his, vq, tm"),
     user_id: Optional[int] = Query(None, description="Filter to games where this player participated"),
     tournament_id: Optional[int] = Query(None, description="Filter to games in this tournament"),
+    status: Optional[str] = Query(None, description="Filter by status: in_progress, completed"),
+    moderator_id: Optional[int] = Query(None, description="Filter to games where this user is table moderator"),
     db: Session = Depends(get_db),
 ):
     from collections import defaultdict
@@ -708,6 +711,10 @@ def list_games(
              .filter(models.GamePlayer.user_id == user_id)
     if tournament_id:
         q = q.filter(models.Game.tournament_id == tournament_id)
+    if status and status in ("in_progress", "completed", "pending"):
+        q = q.filter(models.Game.status == status)
+    if moderator_id:
+        q = q.filter(models.Game.table_moderator_id == moderator_id)
     sort_date = sa_func.coalesce(models.Game.completed_at, models.Game.created_at)
     games = q.order_by(sort_date.desc()).offset(skip).limit(limit).all()
     if not games:

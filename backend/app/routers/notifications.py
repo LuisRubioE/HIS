@@ -13,9 +13,9 @@ def _karma_pending_count(user_id: int, db: Session) -> int:
         db.query(models.GamePlayer)
         .join(models.Game, models.Game.id == models.GamePlayer.game_id)
         .filter(
-            models.GamePlayer.user_id == user_id,
-            models.Game.status        == models.GameStatus.completed,
-            models.Game.pre_migration == False,  # noqa: E712
+            models.GamePlayer.user_id  == user_id,
+            models.Game.status         == models.GameStatus.completed,
+            models.Game.karma_eligible == True,  # noqa: E712
         )
         .all()
     )

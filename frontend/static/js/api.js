@@ -66,7 +66,7 @@ const API = {
     updateMyProfile: (body)           => apiFetch("/api/users/me/profile", { method: "PATCH", body }),
   },
   games: {
-    list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}`),
+    list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null, status=null, moderatorId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}${status ? "&status="+status : ""}${moderatorId ? "&moderator_id="+moderatorId : ""}`),
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),

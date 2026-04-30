@@ -174,6 +174,7 @@ class Game(Base):
     notes           = Column(Text, nullable=True)
     is_tournament   = Column(Boolean, default=False, nullable=False)
     pre_migration   = Column(Boolean, default=False, nullable=False)
+    karma_eligible  = Column(Boolean, default=True, nullable=False)
     tournament_id   = Column(Integer, ForeignKey("tournaments.id"), nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     completed_at    = Column(DateTime(timezone=True), nullable=True)

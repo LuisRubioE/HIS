@@ -587,9 +587,20 @@ async function loadDashboard() {
   const existingPwCard = document.getElementById("pw-card");
   if (existingPwCard) existingPwCard.remove();
   try {
-    const [games, ranking] = await Promise.all([API.games.list(0, 5, null, currentUser.id), API.users.ranking()]);
-    const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
+    const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
+    const [activeAsPlayer, activeAsMod, recentCompleted, ranking] = await Promise.all([
+      API.games.list(0, 100, null, currentUser.id, null, "in_progress"),
+      isPrivileged ? API.games.list(0, 100, null, null, null, "in_progress", currentUser.id) : Promise.resolve([]),
+      API.games.list(0, 5, null, currentUser.id, null, "completed"),
+      API.users.ranking(),
+    ]);
 
+    // Merge active games (player + moderator), deduplicate
+    const seenActive = new Set(activeAsPlayer.map(g => g.id));
+    const activeGames = [...activeAsPlayer, ...activeAsMod.filter(g => !seenActive.has(g.id))];
+    activeGames.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    const myRank = ranking.findIndex(u => u.id === currentUser.id) + 1;
     const me = ranking.find(u => u.id === currentUser.id);
     el("dash-stats").innerHTML = `
       <div class="stats-grid">
@@ -623,24 +634,55 @@ async function loadDashboard() {
         </div>
       </div>`;
 
-    if (games.length === 0) {
-      el("dash-recent").innerHTML = `<div class="loader">No games recorded yet.</div>`;
-    } else {
-      el("dash-recent").innerHTML = `
-        <h3 style="margin-bottom:0.8rem">Recent games</h3>
+    let dashHtml = "";
+
+    // Active games section (in progress)
+    if (activeGames.length > 0) {
+      dashHtml += `
+        <h3 style="margin-bottom:0.8rem">Active games</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>Date</th><th>Status</th><th>Winner</th><th>Players</th></tr></thead>
+          <thead><tr><th>ID</th><th>Type</th><th>Players</th><th>Role</th><th></th></tr></thead>
           <tbody>
-            ${games.map(g => `
+            ${activeGames.map(g => {
+              const isMod = g.table_moderator_id === currentUser.id && !g.players.some(p => p.user_id === currentUser.id);
+              const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
+              const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
+              return `<tr class="clickable" onclick="showGameDetail(${g.id})">
+                <td style="font-size:0.8rem;color:var(--text-muted)">${idLabel}</td>
+                <td>${(g.game_type || "his").toUpperCase()}</td>
+                <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
+                <td style="font-size:0.8rem;color:var(--text-muted)">${isMod ? "Moderator" : "Player"}</td>
+                <td onclick="event.stopPropagation()">
+                  ${canReport ? `<button class="btn btn-primary btn-sm" onclick="openReportResult(${g.id})">Report</button>` : ""}
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`;
+    }
+
+    // Recent completed games
+    if (recentCompleted.length > 0) {
+      dashHtml += `
+        <h3 style="margin-bottom:0.8rem;${activeGames.length > 0 ? "margin-top:1.5rem" : ""}">Recent games</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Winner</th><th>Players</th></tr></thead>
+          <tbody>
+            ${recentCompleted.map(g => `
               <tr class="clickable" onclick="showGameDetail(${g.id})">
                 <td>${formatDate(g.completed_at ?? g.created_at)}</td>
-                <td>${statusBadge(g.status)}</td>
                 <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
                 <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
               </tr>`).join("")}
           </tbody>
         </table></div>`;
     }
+
+    if (!dashHtml) {
+      dashHtml = `<div class="loader">No games recorded yet.</div>`;
+    }
+
+    el("dash-recent").innerHTML = dashHtml;
 
     // Change password form — always shown, appended once after dash-recent
     const pwCard = document.createElement("div");
@@ -655,15 +697,6 @@ async function loadDashboard() {
       <div class="form-group"><label>Confirm new password</label><input type="password" id="pw-confirm" autocomplete="new-password"></div>
       <button class="btn btn-primary" onclick="changePassword()">Update password</button>`;
     el("dash-recent").after(pwCard);
-
-    // Temporary karma diagnostics button (admin only)
-    if (currentUser?.role === "admin") {
-      const diagCard = document.createElement("div");
-      diagCard.className = "card";
-      diagCard.style.marginTop = "1rem";
-      diagCard.innerHTML = `<button class="btn btn-ghost btn-sm" onclick="diagKarma()">🔍 Diagnose karma</button>`;
-      pwCard.after(diagCard);
-    }
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -1252,8 +1285,17 @@ async function loadGames() {
   try {
     const primaryUserId = gamesPlayerFilter.length > 0 ? gamesPlayerFilter[0].id : null;
     const tid = currentTournamentFilter?.id || null;
-    const limit = (primaryUserId || tid) ? 2000 : 200;
-    allGames = await API.games.list(0, limit, tid ? null : currentGame, primaryUserId, tid);
+    if (primaryUserId || tid) {
+      allGames = await API.games.list(0, 2000, tid ? null : currentGame, primaryUserId, tid);
+    } else {
+      // Always fetch in_progress games separately (they may fall off the 200-game completed list)
+      const [completedGames, inProgressGames] = await Promise.all([
+        API.games.list(0, 200, currentGame, null, null, "completed"),
+        API.games.list(0, 500, currentGame, null, null, "in_progress"),
+      ]);
+      const seen = new Set(completedGames.map(g => g.id));
+      allGames = [...completedGames, ...inProgressGames.filter(g => !seen.has(g.id))];
+    }
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;

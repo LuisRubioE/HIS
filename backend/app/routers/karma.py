@@ -38,14 +38,15 @@ def debug_karma(
         intervals = _player_intervals(gp.game_id, db)
         my_interval = intervals.get(current_user.id)
         result.append({
-            "game_id":       game.id,
-            "status":        game.status.value if game.status else None,
-            "pre_migration": game.pre_migration,
-            "already_voted": voted is not None,
-            "has_interval":  my_interval is not None,
-            "in_pending":    (
+            "game_id":        game.id,
+            "status":         game.status.value if game.status else None,
+            "pre_migration":  game.pre_migration,
+            "karma_eligible": game.karma_eligible,
+            "already_voted":  voted is not None,
+            "has_interval":   my_interval is not None,
+            "in_pending":     (
                 game.status == models.GameStatus.completed
-                and game.pre_migration == False  # noqa: E712
+                and game.karma_eligible == True  # noqa: E712
                 and voted is None
                 and my_interval is not None
             ),
@@ -65,9 +66,9 @@ def get_pending(
         db.query(models.GamePlayer)
         .join(models.Game, models.Game.id == models.GamePlayer.game_id)
         .filter(
-            models.GamePlayer.user_id == current_user.id,
-            models.Game.status        == models.GameStatus.completed,
-            models.Game.pre_migration == False,  # noqa: E712
+            models.GamePlayer.user_id  == current_user.id,
+            models.Game.status         == models.GameStatus.completed,
+            models.Game.karma_eligible == True,  # noqa: E712
         )
         .all()
     )
