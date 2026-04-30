@@ -66,9 +66,10 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
 
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
     """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
-    pt_table = _POINTS.get(t.game_type or "his", _POINTS["his"])
-    tp_map   = {tp.user_id: tp for tp in t.players}
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
+    # Use tournament's game_type; if missing, infer from its games
+    game_type = t.game_type or (completed[0].game_type if completed else None) or "his"
+    pt_table  = _POINTS.get(game_type, _POINTS["his"])
 
     # Phase 1 – per-player raw data
     pgames: dict = {}
