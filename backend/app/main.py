@@ -575,18 +575,12 @@ def _migrate_schema():
             conn.execute(text(
                 "ALTER TABLE users ADD COLUMN city_id INTEGER REFERENCES cities(id)"
             ))
-            # Best-effort match by name (first match wins for homonyms)
-            conn.execute(text("""
-                UPDATE users u
-                SET city_id = (
-                    SELECT c.id FROM cities c
-                    WHERE LOWER(c.name) = LOWER(u.city)
-                    LIMIT 1
-                )
-                WHERE u.city IS NOT NULL AND u.city_id IS NULL
-            """))
+            # Clear legacy city text — users will pick from the proper city list
+            conn.execute(text(
+                "UPDATE users SET city = NULL, timezone = NULL, timezone_iana = NULL"
+            ))
             conn.commit()
-        logger.info("Added city_id FK to users and matched existing city names.")
+        logger.info("Added city_id FK to users; cleared legacy city text fields.")
     # Drop legacy city_region column if it still exists (was briefly added in v12b)
     if "city_region" in u_cols14:
         with engine.connect() as conn:
