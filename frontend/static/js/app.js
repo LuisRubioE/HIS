@@ -586,6 +586,7 @@ async function loadDashboard() {
   // Remove any previous change-password card to avoid duplicates on re-navigate
   const existingPwCard = document.getElementById("pw-card");
   if (existingPwCard) existingPwCard.remove();
+  if (currentUser && !currentUser.city) _autoFillCityFromIP();
   try {
     const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const [activeAsPlayer, activeAsMod, recentCompleted, ranking] = await Promise.all([
@@ -731,11 +732,7 @@ async function _autoFillCityFromIP() {
       : await API.cities.nearMe();
     const top = data.nearest?.[0];
     if (!top) return;
-    const updated = await API.users.updateMyProfile({
-      city:          top.name,
-      timezone:      top.tz      || null,
-      timezone_iana: top.tz_iana || null,
-    });
+    const updated = await API.users.updateMyProfile({ city_id: top.id });
     currentUser = updated;
   } catch { /* silent — non-critical */ }
 }
@@ -948,28 +945,20 @@ async function saveProfileInfo() {
   const bio = el("profile-bio")?.value?.trim() || null;
   const bd  = el("profile-birthdate")?.value || null;
 
-  // Resolve city from select picker
-  let city = null, timezone = null, timezone_iana = null;
+  // Resolve city_id from select picker
+  let city_id = currentUser.city_id || null;
   const pickedSel = el("city-pick-select");
   if (pickedSel && pickedSel.value !== "_keep") {
     try {
       const picked = JSON.parse(pickedSel.value);
-      city          = picked.name      || null;
-      timezone      = picked.tz        || null;
-      timezone_iana = picked.tz_iana   || null;
+      city_id = picked.id || null;
     } catch { /* ignore parse error */ }
-  } else {
-    city          = currentUser.city          || null;
-    timezone      = el("profile-timezone")?.value?.trim() || currentUser.timezone || null;
-    timezone_iana = el("profile-timezone-iana")?.value?.trim() || currentUser.timezone_iana || null;
   }
 
   try {
     const updated = await API.users.updateMyProfile({
       bio,
-      city,
-      timezone,
-      timezone_iana,
+      city_id,
       birth_date: bd || null,
     });
     currentUser = updated;
@@ -1153,31 +1142,27 @@ async function showPlayerProfile(userId) {
           </tbody>
         </table></div>`;
 
-    // Build private location block (logged-in users only)
-    const privateInfoHtml = currentUser && (u.city || u.timezone || u.birth_date) ? (() => {
-      let parts = [];
-      if (u.city)       parts.push(`📍 ${escHtml(u.city)}`);
-      if (u.timezone) {
-        let localTime = "";
-        if (u.timezone_iana) {
-          try {
-            localTime = new Intl.DateTimeFormat("en-GB", {
-              timeZone: u.timezone_iana, hour: "2-digit", minute: "2-digit",
-            }).format(new Date());
-          } catch { /* ignore */ }
-        } else {
-          const off = _parseUtcOffset(u.timezone);
-          const hasDst = /\([-+]?\d/.test(u.timezone);
-          if (off !== null) localTime = `${_utcOffsetClock(off).slice(0,5)}${hasDst ? " (approx.)" : ""}`;
-        }
-        parts.push(`🕐 ${escHtml(u.timezone)}${localTime ? " · " + localTime : ""}`);
+    // Build profile info rows (logged-in users only)
+    const profileInfoRows = currentUser ? (() => {
+      const rows = [];
+      const row = (icon, html) => `<div style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;color:var(--text-muted)">${icon}<span>${html}</span></div>`;
+      if (u.country)
+        rows.push(row(flagImg(u.country), `<span class="country-name">${escHtml(countryName(u.country))}</span>`));
+      if (u.email)
+        rows.push(row(`<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`, `<a href="mailto:${escHtml(u.email)}" style="color:inherit">${escHtml(u.email)}</a>`));
+      if (u.phone)
+        rows.push(row(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="#25d366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>`, `<a href="https://wa.me/${u.phone.replace(/\D/g,'')}" target="_blank" rel="noopener" style="color:#25d366">${escHtml(u.phone)}</a>`));
+      if (u.city) {
+        const cityLabel = u.city_region ? `${escHtml(u.city)}, ${escHtml(u.city_region)}` : escHtml(u.city);
+        rows.push(row(`📍`, cityLabel));
       }
       if (u.birth_date) {
         const bd = new Date(u.birth_date);
         const age = Math.floor((new Date() - bd) / (365.25 * 24 * 3600 * 1000));
-        parts.push(`🎂 ${bd.toLocaleDateString("en-GB", {day:"numeric",month:"long",year:"numeric"})} (${age} years old)`);
+        rows.push(row(`🎂`, `${bd.toLocaleDateString("en-GB", {day:"numeric",month:"long",year:"numeric"})} (${age} years old)`));
       }
-      return `<div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.2rem;font-size:0.85rem;color:var(--text-muted)">${parts.map(p=>`<span>${p}</span>`).join("")}</div>`;
+      if (!rows.length) return "";
+      return `<div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.25rem">${rows.join("")}</div>`;
     })() : "";
 
     el("profile-modal-title").textContent = u.display_name;
@@ -1186,12 +1171,7 @@ async function showPlayerProfile(userId) {
         <div class="profile-avatar">${avatarInitials(u)}</div>
         <div>
           <div class="profile-name">${escHtml(u.display_name)}</div>
-          <div class="profile-meta">
-            ${u.country ? `${flagImg(u.country)}<span class="country-name">${escHtml(countryName(u.country))}</span> &nbsp;` : ""}
-            ${currentUser ? escHtml(u.email) : ""}
-            ${currentUser && u.phone ? ` &nbsp;·&nbsp; <a href="https://wa.me/${u.phone.replace(/\D/g,'')}" target="_blank" rel="noopener" style="color:#25d366;text-decoration:none;display:inline-flex;align-items:center;gap:0.25rem" title="WhatsApp"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="#25d366" style="flex-shrink:0"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>${escHtml(u.phone)}</a>` : ""}
-          </div>
-          ${privateInfoHtml}
+          ${profileInfoRows}
         </div>
       </div>
       ${p.bio ? `<blockquote class="player-bio">${escHtml(p.bio)}</blockquote>` : ""}

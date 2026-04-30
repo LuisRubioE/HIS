@@ -159,12 +159,18 @@ def update_my_profile(
         current_user.bio = data.bio
     if "birth_date" in data.model_fields_set:
         current_user.birth_date = data.birth_date
-    if "city" in data.model_fields_set:
-        current_user.city = data.city
-    if "timezone" in data.model_fields_set:
-        current_user.timezone = data.timezone
-    if "timezone_iana" in data.model_fields_set:
-        current_user.timezone_iana = data.timezone_iana
+    if "city_id" in data.model_fields_set:
+        current_user.city_id = data.city_id
+        if data.city_id:
+            city_obj = db.query(models.City).filter(models.City.id == data.city_id).first()
+            if city_obj:
+                current_user.city_legacy = city_obj.name
+                current_user.timezone    = city_obj.tz
+                current_user.timezone_iana = city_obj.tz_iana
+        else:
+            current_user.city_legacy   = None
+            current_user.timezone      = None
+            current_user.timezone_iana = None
     db.commit()
     db.refresh(current_user)
     return current_user
