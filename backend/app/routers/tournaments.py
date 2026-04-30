@@ -67,22 +67,23 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
     """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
-    # Use tournament's game_type; if missing, infer from its games
-    game_type = t.game_type or (completed[0].game_type if completed else None) or "his"
-    pt_table  = _POINTS.get(game_type, _POINTS["his"])
+    tp_map    = {tp.user_id: tp for tp in t.players}
 
     # Phase 1 – per-player raw data
+    # Points come from each game's own game_type — correct for multigame tournaments
     pgames: dict = {}
     for g in completed:
-        sub_finishers = {s.in_user_id for s in g.substitutions}
-        finisher_ids  = [gp.user_id for gp in g.players]
+        g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        sub_finishers   = {s.in_user_id for s in g.substitutions}
+        finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
-            uid = gp.user_id
-            won = gp.faction == g.winning_faction
+            uid   = gp.user_id
+            won   = gp.faction == g.winning_faction
             bonus = _AUTO_VICTORY_BONUS_VP if (won and is_auto_victory) else 0
             pgames.setdefault(uid, []).append({
                 "position": gp.final_position or 999,
+                "pts":      g_pts.get(gp.final_position or 999, 0),
                 "vp":       (gp.victory_points or 0) + bonus,
                 "is_sub":   uid in sub_finishers,
                 "won":      won,
@@ -92,7 +93,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     # Phase 2 – aggregate
     pstats: dict = {}
     for uid, games in pgames.items():
-        total_pts = sum(pt_table.get(e["position"], 0) for e in games)
+        total_pts = sum(e["pts"] for e in games)
         total_vp  = sum(e["vp"] for e in games)
         avg_denom = sum(1 for e in games if not e["is_sub"] or e["won"])
         avg_vp    = sum(e["vp"] for e in games if not e["is_sub"] or e["won"])
