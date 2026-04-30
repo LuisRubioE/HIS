@@ -285,24 +285,33 @@ class GameResult(BaseModel):
 
         vp = {r.final_position: r.victory_points for r in self.player_results}
 
-        # 6-player game VP rules (HIS / VQ)
-        if n == 6:
-            if self.victory_type == VictoryType.standard and vp.get(1) is not None:
-                if vp[1] < 25:
-                    raise ValueError("Standard victory: winner must have ≥25 VP")
-            if self.victory_type == VictoryType.domination:
-                if vp.get(1) is not None and vp.get(2) is not None:
-                    if vp[1] - vp[2] < 5:
-                        raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
+        # Standard victory: minimum VP threshold (TM=4 players → 48, others → 25)
+        if self.victory_type == VictoryType.standard and vp.get(1) is not None:
+            min_vp = 48 if n == 4 else 25
+            if vp[1] < min_vp:
+                raise ValueError(f"Standard victory: winner must have ≥{min_vp} VP")
 
-        # Monotonic VP ordering (all game sizes)
+        # Domination victory: winner must lead 2nd by a margin (TM → 7, others → 5)
+        if self.victory_type == VictoryType.domination:
+            if vp.get(1) is not None and vp.get(2) is not None:
+                min_gap = 7 if n == 4 else 5
+                if vp[1] - vp[2] < min_gap:
+                    raise ValueError(f"Domination victory: winner must lead 2nd place by ≥{min_gap} VP")
+
+        # VP ordering:
+        # 1st vs 2nd: only for victory types where ranking score matters
+        # 2nd and below: always non-increasing
+        ranked_types = {VictoryType.standard, VictoryType.domination, VictoryType.time_limit}
         ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"]
         for pos in range(1, n):
-            if vp.get(pos) is not None and vp.get(pos + 1) is not None:
-                if vp[pos] < vp[pos + 1]:
-                    raise ValueError(
-                        f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
-                    )
+            if vp.get(pos) is None or vp.get(pos + 1) is None:
+                continue
+            if pos == 1 and self.victory_type not in ranked_types:
+                continue  # 1st may have fewer VP than 2nd in military/religious/catholic_rebellion
+            if vp[pos] < vp[pos + 1]:
+                raise ValueError(
+                    f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
+                )
 
         return self
 
