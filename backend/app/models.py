@@ -1,8 +1,22 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from typing import Optional
 import enum
 from .database import Base
+
+
+class City(Base):
+    __tablename__ = "cities"
+
+    id      = Column(Integer, primary_key=True)
+    name    = Column(String(100), nullable=False, index=True)
+    region  = Column(String(100), nullable=True)
+    country = Column(String(10),  nullable=True, index=True)
+    tz      = Column(String(100), nullable=True)
+    tz_iana = Column(String(100), nullable=True)
+    lat     = Column(Float, nullable=True)
+    lon     = Column(Float, nullable=True)
 
 
 class UserRole(str, enum.Enum):
@@ -132,13 +146,31 @@ class User(Base):
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
     last_login_at = Column(DateTime(timezone=True), nullable=True)
 
-    # Profile extras (Feature 4)
+    # Profile extras
     birth_date    = Column(Date, nullable=True)
-    city          = Column(String(100), nullable=True)
-    timezone      = Column(String(100), nullable=True)   # display format e.g. "Los_Angeles: UTC-8(-7)"
-    timezone_iana = Column(String(100), nullable=True)   # IANA e.g. "America/Los_Angeles"
-    city_region   = Column(String(100), nullable=True)   # e.g. "Community of Madrid"
+    city_legacy   = Column('city', String(100), nullable=True)   # legacy text field; use city_id instead
+    timezone      = Column(String(100), nullable=True)
+    timezone_iana = Column(String(100), nullable=True)
     bio           = Column(Text, nullable=True)
+    city_id       = Column(Integer, ForeignKey("cities.id"), nullable=True)
+
+    city_obj = relationship("City", foreign_keys=[city_id], lazy="joined")
+
+    @property
+    def city(self) -> Optional[str]:
+        return self.city_obj.name if self.city_obj else self.city_legacy
+
+    @property
+    def city_region(self) -> Optional[str]:
+        return self.city_obj.region if self.city_obj else None
+
+    @property
+    def city_lat(self) -> Optional[float]:
+        return self.city_obj.lat if self.city_obj else None
+
+    @property
+    def city_lon(self) -> Optional[float]:
+        return self.city_obj.lon if self.city_obj else None
 
     game_players = relationship("GamePlayer", back_populates="user")
     reset_tokens = relationship("PasswordResetToken", back_populates="user")

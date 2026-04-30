@@ -732,12 +732,7 @@ async function _autoFillCityFromIP() {
       : await API.cities.nearMe();
     const top = data.nearest?.[0];
     if (!top) return;
-    const updated = await API.users.updateMyProfile({
-      city:          top.name,
-      city_region:   top.region  || null,
-      timezone:      top.tz      || null,
-      timezone_iana: top.tz_iana || null,
-    });
+    const updated = await API.users.updateMyProfile({ city_id: top.id });
     currentUser = updated;
   } catch { /* silent — non-critical */ }
 }
@@ -950,32 +945,20 @@ async function saveProfileInfo() {
   const bio = el("profile-bio")?.value?.trim() || null;
   const bd  = el("profile-birthdate")?.value || null;
 
-  // Resolve city from select picker
-  let city = null, timezone = null, timezone_iana = null;
+  // Resolve city_id from select picker
+  let city_id = currentUser.city_id || null;
   const pickedSel = el("city-pick-select");
-  let city_region = null;
   if (pickedSel && pickedSel.value !== "_keep") {
     try {
       const picked = JSON.parse(pickedSel.value);
-      city          = picked.name      || null;
-      city_region   = picked.region    || null;
-      timezone      = picked.tz        || null;
-      timezone_iana = picked.tz_iana   || null;
+      city_id = picked.id || null;
     } catch { /* ignore parse error */ }
-  } else {
-    city          = currentUser.city          || null;
-    city_region   = currentUser.city_region   || null;
-    timezone      = el("profile-timezone")?.value?.trim() || currentUser.timezone || null;
-    timezone_iana = el("profile-timezone-iana")?.value?.trim() || currentUser.timezone_iana || null;
   }
 
   try {
     const updated = await API.users.updateMyProfile({
       bio,
-      city,
-      city_region,
-      timezone,
-      timezone_iana,
+      city_id,
       birth_date: bd || null,
     });
     currentUser = updated;

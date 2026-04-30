@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect as sa_inspect, text
+import csv as csv_mod
 import logging
 import os
 
@@ -16,6 +17,58 @@ from .castle.routers import gameplay as castle_gameplay_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 
 logger = logging.getLogger(__name__)
+
+_CITIES_CSV = os.path.join(os.path.dirname(__file__), "cities.csv")
+_CITIES_JSON = os.path.join(os.path.dirname(__file__), "data", "cities.json")
+
+
+def _seed_cities():
+    """Bulk-insert cities from CSV (or JSON fallback) into the cities table."""
+    from .routers.cities import _resolve_iana, _safe_float
+    rows = []
+    if os.path.isfile(_CITIES_CSV):
+        with open(_CITIES_CSV, encoding="utf-8", newline="") as f:
+            reader = csv_mod.DictReader(f)
+            for i, row in enumerate(reader, 1):
+                raw_id = row.get("id") or row.get("ID") or i
+                rows.append({
+                    "id":      int(raw_id) if str(raw_id).isdigit() else i,
+                    "name":    row.get("name", "").strip(),
+                    "region":  row.get("region", "").strip() or None,
+                    "country": row.get("country", "").strip() or None,
+                    "tz":      row.get("tz", "").strip() or None,
+                    "tz_iana": _resolve_iana(row.get("tz", "")),
+                    "lat":     _safe_float(row.get("lat")),
+                    "lon":     _safe_float(row.get("lon")),
+                })
+    elif os.path.isfile(_CITIES_JSON):
+        import json as json_mod
+        with open(_CITIES_JSON, encoding="utf-8") as f:
+            for c in json_mod.load(f):
+                rows.append({
+                    "id":      c["id"],
+                    "name":    c.get("name", ""),
+                    "region":  c.get("region") or None,
+                    "country": c.get("country") or None,
+                    "tz":      c.get("tz") or None,
+                    "tz_iana": c.get("tz_iana") or _resolve_iana(c.get("tz", "")),
+                    "lat":     c.get("lat"),
+                    "lon":     c.get("lon"),
+                })
+    if not rows:
+        logger.warning("No cities file found — cities table will remain empty.")
+        return
+    with engine.connect() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO cities (id, name, region, country, tz, tz_iana, lat, lon) "
+                "VALUES (:id, :name, :region, :country, :tz, :tz_iana, :lat, :lon) "
+                "ON CONFLICT (id) DO NOTHING"
+            ),
+            rows,
+        )
+        conn.commit()
+    logger.info(f"Seeded {len(rows)} cities into DB.")
 
 
 def _migrate_schema():
@@ -313,7 +366,6 @@ def _migrate_schema():
             for col, ddl in [
                 ("birth_date",    "DATE"),
                 ("city",          "VARCHAR(100)"),
-                ("city_region",   "VARCHAR(100)"),
                 ("timezone",      "VARCHAR(100)"),
                 ("timezone_iana", "VARCHAR(100)"),
                 ("bio",           "TEXT"),
@@ -510,6 +562,38 @@ def _migrate_schema():
 
     Base.metadata.create_all(bind=engine)
 
+    # v14: seed cities table and add city_id FK to users
+    inspector2 = sa_inspect(engine)
+    with engine.connect() as conn:
+        city_count = conn.execute(text("SELECT COUNT(*) FROM cities")).scalar()
+    if city_count == 0:
+        _seed_cities()
+        logger.info("Seeded cities table from CSV.")
+    u_cols14 = {c["name"] for c in inspector2.get_columns("users")}
+    if "city_id" not in u_cols14:
+        with engine.connect() as conn:
+            conn.execute(text(
+                "ALTER TABLE users ADD COLUMN city_id INTEGER REFERENCES cities(id)"
+            ))
+            # Best-effort match by name (first match wins for homonyms)
+            conn.execute(text("""
+                UPDATE users u
+                SET city_id = (
+                    SELECT c.id FROM cities c
+                    WHERE LOWER(c.name) = LOWER(u.city)
+                    LIMIT 1
+                )
+                WHERE u.city IS NOT NULL AND u.city_id IS NULL
+            """))
+            conn.commit()
+        logger.info("Added city_id FK to users and matched existing city names.")
+    # Drop legacy city_region column if it still exists (was briefly added in v12b)
+    if "city_region" in u_cols14:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE users DROP COLUMN city_region"))
+            conn.commit()
+        logger.info("Dropped city_region column from users.")
+
     # Always: resync all PG sequences to avoid UniqueViolation after data imports
     if engine.dialect.name == "postgresql":
         tables_with_serial = [
@@ -519,6 +603,7 @@ def _migrate_schema():
             "lobby_tables", "lobby_table_seats", "notifications",
             "castle_games", "castle_game_players", "castle_game_state",
             "castle_cards", "castle_game_card_instances", "castle_action_log",
+            "cities",
         ]
         with engine.connect() as conn:
             for tbl in tables_with_serial:

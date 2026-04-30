@@ -143,11 +143,14 @@ class UserPublic(BaseModel):
     last_login_at: Optional[datetime] = None
     # Profile extras
     birth_date: Optional[date] = None
-    city: Optional[str] = None
-    city_region: Optional[str] = None
-    timezone: Optional[str] = None
-    timezone_iana: Optional[str] = None
-    bio: Optional[str] = None
+    city_id:      Optional[int]   = None
+    city:         Optional[str]   = None
+    city_region:  Optional[str]   = None
+    city_lat:     Optional[float] = None
+    city_lon:     Optional[float] = None
+    timezone:     Optional[str]   = None
+    timezone_iana: Optional[str]  = None
+    bio:          Optional[str]   = None
 
     @computed_field
     @property
@@ -193,13 +196,10 @@ class UserSummary(BaseModel):
 
 class ProfileSelfUpdate(BaseModel):
     """Fields a player can edit in their own profile (non-admin)."""
-    country: Optional[str] = None
-    bio: Optional[str] = None
+    country:    Optional[str] = None
+    bio:        Optional[str] = None
     birth_date: Optional[date] = None
-    city: Optional[str] = None
-    city_region: Optional[str] = None
-    timezone: Optional[str] = None
-    timezone_iana: Optional[str] = None
+    city_id:    Optional[int] = None
 
 
 # --- Game ---
