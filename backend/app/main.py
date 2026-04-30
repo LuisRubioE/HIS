@@ -462,6 +462,22 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added karma_eligible to games.")
 
+    # v12a-fix: correct karma_eligible for transitional games (pre_migration but reported post-migration)
+    # Runs on every startup but is idempotent — only touches rows still set to FALSE
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "karma_eligible" in game_cols:
+            with engine.connect() as conn:
+                result = conn.execute(text(
+                    "UPDATE games SET karma_eligible = TRUE"
+                    " WHERE pre_migration = TRUE"
+                    " AND karma_eligible = FALSE"
+                    " AND reported_at >= '2026-04-25'"
+                ))
+                if result.rowcount > 0:
+                    conn.commit()
+                    logger.info(f"Fixed karma_eligible for {result.rowcount} transitional pre_migration games.")
+
     # v12: round column on tournament_players
     if inspector.has_table("tournament_players"):
         tp_cols = {c["name"] for c in inspector.get_columns("tournament_players")}

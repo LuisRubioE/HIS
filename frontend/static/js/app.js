@@ -641,17 +641,14 @@ async function loadDashboard() {
       dashHtml += `
         <h3 style="margin-bottom:0.8rem">Active games</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Type</th><th>Players</th><th>Role</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Players</th><th></th></tr></thead>
           <tbody>
             ${activeGames.map(g => {
-              const isMod = g.table_moderator_id === currentUser.id && !g.players.some(p => p.user_id === currentUser.id);
               const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
               const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
               return `<tr class="clickable" onclick="showGameDetail(${g.id})">
                 <td style="font-size:0.8rem;color:var(--text-muted)">${idLabel}</td>
-                <td>${(g.game_type || "his").toUpperCase()}</td>
                 <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
-                <td style="font-size:0.8rem;color:var(--text-muted)">${isMod ? "Moderator" : "Player"}</td>
                 <td onclick="event.stopPropagation()">
                   ${canReport ? `<button class="btn btn-primary btn-sm" onclick="openReportResult(${g.id})">Report</button>` : ""}
                 </td>
@@ -3229,10 +3226,14 @@ function renderMyLobbyTables(tables) {
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
+const _LOBBY_ASYNC_NOTE = `<div style="margin-bottom:1rem;padding:0.6rem 0.9rem;background:var(--bg-card2);border-left:3px solid var(--gold-dark);border-radius:4px;font-size:0.88rem;color:var(--text-muted)">
+  🎮 Games are played <strong>asynchronously</strong> via <strong>WhatsApp + ACTS + Vassal</strong> unless the table description says otherwise.
+</div>`;
+
 function renderAvailableTables(tables, gameType) {
   const gtLabel = (GAME_CONFIG[gameType]?.shortName || gameType || "").toUpperCase();
-  if (!tables.length) return `<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
-  return `<h3 style="margin-bottom:0.5rem">Open tables</h3>
+  if (!tables.length) return `${_LOBBY_ASYNC_NOTE}<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
+  return `${_LOBBY_ASYNC_NOTE}<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
