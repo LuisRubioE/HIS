@@ -527,6 +527,7 @@ class KarmaPendingPlayer(BaseModel):
 
 class KarmaPendingGame(BaseModel):
     game_id: int
+    external_id: Optional[str] = None
     completed_at: Optional[datetime]
     players: List[KarmaPendingPlayer]
 

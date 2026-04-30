@@ -2995,7 +2995,8 @@ function openKarmaModal() {
 }
 
 function renderKarmaForm(form) {
-  el("karma-modal-title").textContent = `Karma – Game #${form.game_id}`;
+  const karmaGameLabel = form.external_id ? form.external_id : `#${form.game_id}`;
+  el("karma-modal-title").textContent = `Karma – ${karmaGameLabel}`;
   const remaining = pendingKarmaForms.length;
   el("karma-modal-body").innerHTML = `
     <p style="color:var(--text-muted);font-size:0.88rem;margin-bottom:1rem">

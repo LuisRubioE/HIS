@@ -99,6 +99,7 @@ def get_pending(
 
         pending.append(schemas.KarmaPendingGame(
             game_id=game.id,
+            external_id=game.external_id,
             completed_at=game.completed_at,
             players=players,
         ))
