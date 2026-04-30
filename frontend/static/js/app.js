@@ -1156,6 +1156,21 @@ async function showPlayerProfile(userId) {
         const cityLabel = u.city_region ? `${escHtml(u.city)}, ${escHtml(u.city_region)}` : escHtml(u.city);
         rows.push(row(`📍`, cityLabel));
       }
+      if (u.timezone) {
+        let localTime = "";
+        if (u.timezone_iana) {
+          try {
+            localTime = new Intl.DateTimeFormat("en-GB", {
+              timeZone: u.timezone_iana, hour: "2-digit", minute: "2-digit",
+            }).format(new Date());
+          } catch { /* ignore */ }
+        } else {
+          const off = _parseUtcOffset(u.timezone);
+          const hasDst = /\([-+]?\d/.test(u.timezone);
+          if (off !== null) localTime = `${_utcOffsetClock(off).slice(0,5)}${hasDst ? " (approx.)" : ""}`;
+        }
+        rows.push(row(`🕐`, `${escHtml(u.timezone)}${localTime ? " · " + localTime : ""}`));
+      }
       if (u.birth_date) {
         const bd = new Date(u.birth_date);
         const age = Math.floor((new Date() - bd) / (365.25 * 24 * 3600 * 1000));
