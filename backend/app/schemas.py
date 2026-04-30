@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, date
 from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType, GameType, TournamentType
 from .models import GAME_FACTIONS, GAME_PLAYER_COUNT
 
@@ -97,6 +97,10 @@ class UserUpdate(BaseModel):
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
     password: Optional[str] = None
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+    bio: Optional[str] = None
 
     @field_validator("password")
     @classmethod
@@ -137,6 +141,12 @@ class UserPublic(BaseModel):
     is_active: bool
     created_at: datetime
     last_login_at: Optional[datetime] = None
+    # Profile extras
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+    timezone_iana: Optional[str] = None
+    bio: Optional[str] = None
 
     @computed_field
     @property
@@ -180,6 +190,16 @@ class UserSummary(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProfileSelfUpdate(BaseModel):
+    """Fields a player can edit in their own profile (non-admin)."""
+    country: Optional[str] = None
+    bio: Optional[str] = None
+    birth_date: Optional[date] = None
+    city: Optional[str] = None
+    timezone: Optional[str] = None
+    timezone_iana: Optional[str] = None
+
+
 # --- Game ---
 
 class GamePlayerIn(BaseModel):
@@ -193,6 +213,7 @@ class GameCreate(BaseModel):
     tournament_id: Optional[int] = None
     external_id: str
     notes: Optional[str] = None
+    table_moderator_id: Optional[int] = None
 
     @model_validator(mode="after")
     def validate_game(self) -> "GameCreate":
@@ -232,8 +253,9 @@ class PlayerResultIn(BaseModel):
 class GamePatch(BaseModel):
     notes: Optional[str] = None
     external_id: Optional[str] = None
-    tournament_id: Optional[int] = None   # ≤0 means "friendly" (clear tournament)
+    tournament_id: Optional[int] = None       # ≤0 means "friendly" (clear tournament)
     players: Optional[List[GamePlayerIn]] = None  # None = don't change players
+    table_moderator_id: Optional[int] = None  # -1 = clear; positive int = set; None = no change
 
 
 class GameResult(BaseModel):
@@ -263,24 +285,33 @@ class GameResult(BaseModel):
 
         vp = {r.final_position: r.victory_points for r in self.player_results}
 
-        # 6-player game VP rules (HIS / VQ)
-        if n == 6:
-            if self.victory_type == VictoryType.standard and vp.get(1) is not None:
-                if vp[1] < 25:
-                    raise ValueError("Standard victory: winner must have ≥25 VP")
-            if self.victory_type == VictoryType.domination:
-                if vp.get(1) is not None and vp.get(2) is not None:
-                    if vp[1] - vp[2] < 5:
-                        raise ValueError("Domination victory: winner must lead 2nd place by ≥5 VP")
+        # Standard victory: minimum VP threshold (TM=4 players → 48, others → 25)
+        if self.victory_type == VictoryType.standard and vp.get(1) is not None:
+            min_vp = 48 if n == 4 else 25
+            if vp[1] < min_vp:
+                raise ValueError(f"Standard victory: winner must have ≥{min_vp} VP")
 
-        # Monotonic VP ordering (all game sizes)
+        # Domination victory: winner must lead 2nd by a margin (TM → 7, others → 5)
+        if self.victory_type == VictoryType.domination:
+            if vp.get(1) is not None and vp.get(2) is not None:
+                min_gap = 7 if n == 4 else 5
+                if vp[1] - vp[2] < min_gap:
+                    raise ValueError(f"Domination victory: winner must lead 2nd place by ≥{min_gap} VP")
+
+        # VP ordering:
+        # 1st vs 2nd: only for victory types where ranking score matters
+        # 2nd and below: always non-increasing
+        ranked_types = {VictoryType.standard, VictoryType.domination, VictoryType.time_limit}
         ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"]
         for pos in range(1, n):
-            if vp.get(pos) is not None and vp.get(pos + 1) is not None:
-                if vp[pos] < vp[pos + 1]:
-                    raise ValueError(
-                        f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
-                    )
+            if vp.get(pos) is None or vp.get(pos + 1) is None:
+                continue
+            if pos == 1 and self.victory_type not in ranked_types:
+                continue  # 1st may have fewer VP than 2nd in military/religious/catholic_rebellion
+            if vp[pos] < vp[pos + 1]:
+                raise ValueError(
+                    f"{ordinals[pos - 1]} place cannot have fewer VP than {ordinals[pos]} place"
+                )
 
         return self
 
@@ -336,6 +367,8 @@ class GameOut(BaseModel):
     edited_by_id: Optional[int] = None
     edited_by_name: Optional[str] = None
     edited_at: Optional[datetime] = None
+    table_moderator_id: Optional[int] = None
+    table_moderator_name: Optional[str] = None
     players: List[GamePlayerOut]
     substitutions: List[SubstitutionOut] = []
 
@@ -382,9 +415,30 @@ class TournamentPlayerOut(BaseModel):
     country: Optional[str] = None
     final_position: Optional[int]
     disqualified: bool
+    round: int = 1
     joined_at: datetime
     games_count: int = 0
     wins_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class TournamentPlayerPatch(BaseModel):
+    round: Optional[int] = None
+
+
+class TournamentStandingRow(BaseModel):
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    round: int = 1
+    games_count: int = 0
+    points: int = 0
+    avg_points: float = 0.0
+    buchholtz: int = 0
+    total_vp: int = 0
+    avg_vp: float = 0.0
+    disqualified: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -405,6 +459,7 @@ class TournamentDetailOut(BaseModel):
     started_at: Optional[datetime]
     ended_at: Optional[datetime]
     players: List[TournamentPlayerOut] = []
+    standings: List[TournamentStandingRow] = []
     game_count: int = 0
     completed_game_count: int = 0
 
@@ -460,6 +515,7 @@ class PlayerProfile(BaseModel):
     games_by_faction: dict = {}
     avg_victory_points: Optional[float]
     tournaments: List[PlayerTournamentEntry] = []
+    bio: Optional[str] = None
 
 
 # --- Karma ---
@@ -480,6 +536,7 @@ class KarmaPendingPlayer(BaseModel):
 
 class KarmaPendingGame(BaseModel):
     game_id: int
+    external_id: Optional[str] = None
     completed_at: Optional[datetime]
     players: List[KarmaPendingPlayer]
 

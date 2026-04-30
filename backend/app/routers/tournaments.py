@@ -11,7 +11,16 @@ router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
 series_router = APIRouter(prefix="/api/tournament-series", tags=["tournament-series"])
 
 
-# ── helpers ──────────────────────────────────────────────────────────────────
+# ── Points tables ─────────────────────────────────────────────────────────────
+
+_POINTS: dict[str, dict[int, int]] = {
+    "his": {1: 10000, 2: 1000, 3: 100, 4: 10, 5: 1, 6: 0},
+    "vq":  {1: 10000, 2: 1000, 3: 100, 4: 10, 5: 1, 6: 0},
+    "tm":  {1: 10000, 2: 215,  3: 4,   4: 0},
+}
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
 
 def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.TournamentOut:
     cnt = player_count if player_count is not None else len(t.players)
@@ -46,8 +55,85 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         country=tp.user.country if tp.user else None,
         final_position=tp.final_position,
         disqualified=tp.disqualified,
+        round=tp.round if tp.round is not None else 1,
         joined_at=tp.joined_at,
     )
+
+
+def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
+    """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
+    pt_table = _POINTS.get(t.game_type or "his", _POINTS["his"])
+    tp_map   = {tp.user_id: tp for tp in t.players}
+    completed = [g for g in t.games if g.status == models.GameStatus.completed]
+
+    # Phase 1 – per-player raw data
+    pgames: dict = {}
+    for g in completed:
+        sub_finishers = {s.in_user_id for s in g.substitutions}
+        finisher_ids  = [gp.user_id for gp in g.players]
+        for gp in g.players:
+            uid = gp.user_id
+            pgames.setdefault(uid, []).append({
+                "position": gp.final_position or 999,
+                "vp":       gp.victory_points or 0,
+                "is_sub":   uid in sub_finishers,
+                "won":      gp.faction == g.winning_faction,
+                "opp_ids":  [f for f in finisher_ids if f != uid],
+            })
+
+    # Phase 2 – aggregate
+    pstats: dict = {}
+    for uid, games in pgames.items():
+        total_pts = sum(pt_table.get(e["position"], 0) for e in games)
+        total_vp  = sum(e["vp"] for e in games)
+        avg_denom = sum(1 for e in games if not e["is_sub"] or e["won"])
+        avg_vp    = sum(e["vp"] for e in games if not e["is_sub"] or e["won"])
+        pstats[uid] = {"pts": total_pts, "vp": total_vp, "denom": avg_denom,
+                       "avg_vp": avg_vp, "cnt": len(games)}
+
+    # Phase 3 – Buchholtz + build rows
+    rows = []
+    all_ids = {tp.user_id for tp in t.players} | set(pgames.keys())
+    for uid in all_ids:
+        tp   = tp_map.get(uid)
+        user = tp.user if tp else None
+        st   = pstats.get(uid, {"pts": 0, "vp": 0, "denom": 0, "avg_vp": 0, "cnt": 0})
+        buch = sum(
+            pstats.get(opp, {}).get("pts", 0)
+            for e in pgames.get(uid, [])
+            for opp in e["opp_ids"]
+        )
+        avg_pts = round(st["pts"] / st["denom"], 1) if st["denom"] else 0.0
+        avg_vp  = round(st["avg_vp"] / st["denom"], 1) if st["denom"] else 0.0
+        rows.append(schemas.TournamentStandingRow(
+            user_id=uid,
+            user_name=user.display_name if user else str(uid),
+            country=user.country if user else None,
+            round=tp.round if (tp and tp.round is not None) else 1,
+            games_count=st["cnt"],
+            points=st["pts"],
+            avg_points=avg_pts,
+            buchholtz=buch,
+            total_vp=st["vp"],
+            avg_vp=avg_vp,
+            disqualified=tp.disqualified if tp else False,
+        ))
+
+    # Sort: only apply criteria sort for unranked tournaments
+    has_ranking = any(tp.final_position is not None for tp in t.players)
+    series_code = (t.series.code or "").upper() if t.series else ""
+    if not has_ranking:
+        if series_code == "IHISC":
+            rows.sort(key=lambda r: (r.disqualified, -r.round, -r.avg_points, -r.avg_vp))
+        elif series_code == "IHISL":
+            rows.sort(key=lambda r: (r.disqualified, -r.round, -r.points, -r.total_vp))
+        elif series_code == "IHIST":
+            rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.total_vp))
+        else:
+            rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.avg_points))
+    else:
+        rows.sort(key=lambda r: (r.disqualified, -r.points, -r.buchholtz, -r.avg_points))
+    return rows
 
 
 def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
@@ -86,6 +172,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             country=p.user.country if p.user else None,
             final_position=p.final_position,
             disqualified=p.disqualified,
+            round=p.round if p.round is not None else 1,
             joined_at=p.joined_at,
             games_count=st["games"],
             wins_count=st["wins"],
@@ -107,6 +194,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         started_at=t.started_at,
         ended_at=t.ended_at,
         players=[_tp(p) for p in sorted(t.players, key=lambda p: (p.final_position or 9999, p.joined_at))],
+        standings=_compute_standings(t),
         game_count=game_count,
         completed_game_count=completed,
     )
@@ -356,6 +444,30 @@ def patch_tournament(
     db.commit()
     db.refresh(t)
     return _t_out(t)
+
+
+@router.patch("/{tournament_id}/players/{user_id}", response_model=schemas.TournamentPlayerOut)
+def patch_tournament_player(
+    tournament_id: int,
+    user_id: int,
+    data: schemas.TournamentPlayerPatch,
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_admin),
+):
+    """Admin can update per-player tournament attributes (e.g. round)."""
+    tp = db.query(models.TournamentPlayer).filter(
+        models.TournamentPlayer.tournament_id == tournament_id,
+        models.TournamentPlayer.user_id == user_id,
+    ).first()
+    if not tp:
+        raise HTTPException(status_code=404, detail="Player not in tournament")
+    if data.round is not None:
+        if data.round < 1:
+            raise HTTPException(status_code=400, detail="Round must be ≥ 1")
+        tp.round = data.round
+    db.commit()
+    db.refresh(tp)
+    return _tp_out(tp)
 
 
 @router.post("/{tournament_id}/players/{user_id}/undisqualify", status_code=204)

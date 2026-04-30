@@ -6,7 +6,7 @@
   <title>Here I Stand Series – Community Hub</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/ihisf-logo.png">
-  <link rel="stylesheet" href="/static/css/style.css?v=20260424i">
+  <link rel="stylesheet" href="/static/css/style.css?v=20260425a">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
 <body>
@@ -94,7 +94,10 @@
       <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
-      <a href="#" data-page="page-info" onclick="navigate('page-info')">Info</a>
+      <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
+      <!-- Help hidden: not ready for production -->
+      <!-- <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a> -->
+      <a href="#" data-page="page-info" onclick="navigate('page-info')">Links</a>
       <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
       <a id="nav-invite-indicator" href="#" onclick="navigate('page-lobby');return false;" class="nav-alert-link" style="display:none"></a>
       <div id="nav-user-menu" class="nav-user-menu" style="display:none">
@@ -267,11 +270,29 @@
         </div>
       </section>
 
+      <!-- Council -->
+      <section class="home-community" style="margin-top:2rem">
+        <h2>IHISF Council</h2>
+        <p class="home-community-sub">The council members who govern the federation</p>
+        <div class="council-grid">
+          <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
+          <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
+          <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
+          <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
+          <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
+          <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
+          <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
+          <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
+          <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
+          <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
+        </div>
+      </section>
+
     </div>
 
-    <!-- Info & Links -->
+    <!-- Links -->
     <div id="page-info" class="page">
-      <h2>Info &amp; Links</h2>
+      <h2>Links</h2>
 
       <!-- Federation intro -->
       <div class="card info-section">
@@ -296,6 +317,10 @@
       <div class="card info-section">
         <h3>Tools &amp; Software</h3>
         <div class="info-links-list">
+          <a class="info-link-btn" href="/castle">
+            <span class="info-link-icon">🏰</span>
+            <span>CASTLE – Card-based Asynchronous Strategy &amp; Tactical Log Engine</span>
+          </a>
           <a class="info-link-btn" href="http://acts.warhorsesim.com/" target="_blank" rel="noopener">
             <span class="info-link-icon">🃏</span>
             <span>ACTS – Automated Card Tracking System</span>
@@ -368,23 +393,6 @@
         </div>
       </div>
 
-      <!-- Council -->
-      <div class="card info-section">
-        <h3>IHISF Council</h3>
-        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1rem">The council members who govern the federation.</p>
-        <div class="council-grid">
-          <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
-          <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
-          <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
-          <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
-          <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
-          <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
-        </div>
-      </div>
     </div>
 
     <div id="page-ranking" class="page">
@@ -413,6 +421,18 @@
         <button class="btn btn-ghost" onclick="navigate('page-games')">← Back to Games</button>
       </div>
       <div id="lobby-content"></div>
+    </div>
+
+    <!-- Global Stats (public) -->
+    <div id="page-stats" class="page">
+      <h2>Statistics</h2>
+      <div id="stats-content"><div class="loader"><div class="spinner"></div> Loading…</div></div>
+    </div>
+
+    <!-- Help / Tutorial (public) -->
+    <div id="page-help" class="page">
+      <h2>Help &amp; Game Guide</h2>
+      <div id="help-content"></div>
     </div>
 
     <!-- Tournaments (public, admin actions require login) -->
@@ -560,7 +580,8 @@
   </div>
 </div>
 
-<script src="/static/js/api.js?v=20260424i"></script>
-<script src="/static/js/app.js?v=20260424i"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="/static/js/api.js?v=20260425a"></script>
+<script src="/static/js/app.js?v=20260425a"></script>
 </body>
 </html>

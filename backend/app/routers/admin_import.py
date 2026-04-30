@@ -582,6 +582,7 @@ async def import_games(
             is_tournament   = is_tournament,
             tournament_id   = tournament_id,
             pre_migration   = True,
+            karma_eligible  = not has_results,
             completed_at    = completed_at,
             reported_by_id  = admin.id,
             reported_at     = completed_at or datetime.now(timezone.utc),

@@ -54,18 +54,19 @@ const API = {
     changePassword: (body) => apiFetch("/api/auth/me/password",    { method: "PUT",  body }),
   },
   users: {
-    list:      ()               => apiFetch("/api/users/"),
-    listAll:   ()               => apiFetch("/api/users/?include_inactive=true"),
-    community: ()               => apiFetch("/api/users/community"),
-    ranking: (game="his")     => apiFetch(`/api/users/ranking?game=${game}`),
-    get:     (id)             => apiFetch(`/api/users/${id}`),
-    profile: (id, game="his") => apiFetch(`/api/users/${id}/profile?game=${game}`),
-    create:  (body)           => apiFetch("/api/users/",    { method: "POST", body }),
-    update:  (id, body)       => apiFetch(`/api/users/${id}`, { method: "PUT",  body }),
-    delete:  (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
+    list:            ()               => apiFetch("/api/users/"),
+    listAll:         ()               => apiFetch("/api/users/?include_inactive=true"),
+    community:       ()               => apiFetch("/api/users/community"),
+    ranking:         (game="his")     => apiFetch(`/api/users/ranking?game=${game}`),
+    get:             (id)             => apiFetch(`/api/users/${id}`),
+    profile:         (id, game="his") => apiFetch(`/api/users/${id}/profile?game=${game}`),
+    create:          (body)           => apiFetch("/api/users/",    { method: "POST", body }),
+    update:          (id, body)       => apiFetch(`/api/users/${id}`, { method: "PUT",  body }),
+    delete:          (id)             => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
+    updateMyProfile: (body)           => apiFetch("/api/users/me/profile", { method: "PATCH", body }),
   },
   games: {
-    list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}`),
+    list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null, status=null, moderatorId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}${status ? "&status="+status : ""}${moderatorId ? "&moderator_id="+moderatorId : ""}`),
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
     reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
@@ -88,7 +89,8 @@ const API = {
     reopen: (id)   => apiFetch(`/api/tournaments/${id}/reopen`, { method: "POST" }),
     addPlayer:    (id, userId) => apiFetch(`/api/tournaments/${id}/players${userId ? "?user_id="+userId : ""}`, { method: "POST" }),
     removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
-    undisqualify: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
+    undisqualify:  (id, userId)       => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
+    patchPlayer:   (id, userId, body) => apiFetch(`/api/tournaments/${id}/players/${userId}`,             { method: "PATCH", body }),
   },
   series: {
     list: () => apiFetch("/api/tournament-series/"),
@@ -115,6 +117,15 @@ const API = {
     list:    ()   => apiFetch("/api/notifications/"),
     read:    (id) => apiFetch(`/api/notifications/${id}/read`, { method: "PUT" }),
     readAll: ()   => apiFetch("/api/notifications/read-all",   { method: "PUT" }),
+  },
+  stats: {
+    get: (gameType) => apiFetch(`/api/stats/${gameType}`),
+  },
+  cities: {
+    list:   () => apiFetch("/api/cities/"),
+    nearMe: (lat, lon) => apiFetch(
+      "/api/cities/near-me" + (lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : "")
+    ),
   },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),

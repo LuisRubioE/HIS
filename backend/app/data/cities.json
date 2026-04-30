@@ -1,0 +1,12 @@
+[
+  {"id":1,"name":"London","region":"England","country":"GB","tz":"Europe/London","lat":51.5074,"lon":-0.1278},
+  {"id":2,"name":"Madrid","region":"Community of Madrid","country":"ES","tz":"Europe/Madrid","lat":40.4168,"lon":-3.7038},
+  {"id":3,"name":"Paris","region":"Île-de-France","country":"FR","tz":"Europe/Paris","lat":48.8566,"lon":2.3522},
+  {"id":4,"name":"Berlin","region":"Berlin","country":"DE","tz":"Europe/Berlin","lat":52.5200,"lon":13.4050},
+  {"id":5,"name":"Rome","region":"Lazio","country":"IT","tz":"Europe/Rome","lat":41.9028,"lon":12.4964},
+  {"id":6,"name":"New York","region":"New York","country":"US","tz":"America/New_York","lat":40.7128,"lon":-74.0060},
+  {"id":7,"name":"Los Angeles","region":"California","country":"US","tz":"America/Los_Angeles","lat":34.0522,"lon":-118.2437},
+  {"id":8,"name":"Tokyo","region":"Tokyo","country":"JP","tz":"Asia/Tokyo","lat":35.6762,"lon":139.6503},
+  {"id":9,"name":"Sydney","region":"New South Wales","country":"AU","tz":"Australia/Sydney","lat":-33.8688,"lon":151.2093},
+  {"id":10,"name":"São Paulo","region":"São Paulo","country":"BR","tz":"America/Sao_Paulo","lat":-23.5505,"lon":-46.6333}
+]

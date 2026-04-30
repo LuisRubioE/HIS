@@ -9,7 +9,11 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities
+from .castle.routers import games as castle_games_router
+from .castle.routers import cards as castle_cards_router
+from .castle.routers import gameplay as castle_gameplay_router
+from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +296,217 @@ def _migrate_schema():
             conn.commit()
             logger.info("Created tournament_players table.")
 
+    # v9: table_moderator_id on games
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "table_moderator_id" not in game_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE games ADD COLUMN table_moderator_id INTEGER REFERENCES users(id)"))
+                conn.commit()
+                logger.info("Added table_moderator_id to games.")
+
+    # v10: user profile extras
+    if inspector.has_table("users"):
+        u_cols = {c["name"] for c in inspector.get_columns("users")}
+        with engine.connect() as conn:
+            altered = False
+            for col, ddl in [
+                ("birth_date",    "DATE"),
+                ("city",          "VARCHAR(100)"),
+                ("timezone",      "VARCHAR(100)"),
+                ("timezone_iana", "VARCHAR(100)"),
+                ("bio",           "TEXT"),
+            ]:
+                if col not in u_cols:
+                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
+                    altered = True
+            if altered:
+                conn.commit()
+                logger.info("Added profile extra columns to users.")
+
+    # v11: CASTLE tables — explicit DDL only for PostgreSQL; create_all handles SQLite
+    if engine.dialect.name == "postgresql":
+        if not inspector.has_table("castle_games"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_games (
+                        id SERIAL PRIMARY KEY,
+                        game_type_code VARCHAR(20) NOT NULL,
+                        name VARCHAR(200) NOT NULL,
+                        status VARCHAR(20) NOT NULL DEFAULT 'setup',
+                        created_by_id INTEGER NOT NULL REFERENCES users(id),
+                        current_turn INTEGER NOT NULL DEFAULT 1,
+                        max_turns INTEGER,
+                        created_at TIMESTAMPTZ DEFAULT NOW(),
+                        updated_at TIMESTAMPTZ DEFAULT NOW(),
+                        completed_at TIMESTAMPTZ
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_games table.")
+
+        if not inspector.has_table("castle_game_players"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_players (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        user_id INTEGER NOT NULL REFERENCES users(id),
+                        faction VARCHAR(30),
+                        seat_order INTEGER,
+                        status VARCHAR(20) NOT NULL DEFAULT 'invited',
+                        joined_at TIMESTAMPTZ,
+                        current_vp INTEGER NOT NULL DEFAULT 0,
+                        cards_next_turn INTEGER NOT NULL DEFAULT 0,
+                        extra_state JSON NOT NULL DEFAULT '{}',
+                        UNIQUE(game_id, user_id)
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_players table.")
+
+        if not inspector.has_table("castle_game_state"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_state (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE UNIQUE,
+                        current_turn INTEGER NOT NULL DEFAULT 1,
+                        active_phase VARCHAR(50),
+                        papal_ally_player_id INTEGER REFERENCES castle_game_players(id),
+                        extra_state JSON NOT NULL DEFAULT '{}'
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_state table.")
+
+        if not inspector.has_table("castle_cards"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_cards (
+                        id SERIAL PRIMARY KEY,
+                        game_type_code VARCHAR(20) NOT NULL,
+                        card_natural_id VARCHAR(20) NOT NULL,
+                        name VARCHAR(200) NOT NULL,
+                        deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
+                        ops_value INTEGER NOT NULL DEFAULT 0,
+                        ops_value_headline INTEGER,
+                        is_home_card BOOLEAN NOT NULL DEFAULT FALSE,
+                        home_card_faction VARCHAR(30),
+                        home_card_condition VARCHAR(50),
+                        available_from_turn INTEGER NOT NULL DEFAULT 1,
+                        available_condition VARCHAR(100),
+                        after_event_action VARCHAR(20) NOT NULL DEFAULT 'discard',
+                        mandatory_event BOOLEAN NOT NULL DEFAULT FALSE,
+                        UNIQUE(game_type_code, card_natural_id)
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_cards table.")
+
+        if not inspector.has_table("castle_game_card_instances"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_game_card_instances (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        card_id INTEGER NOT NULL REFERENCES castle_cards(id),
+                        deck_type VARCHAR(20) NOT NULL DEFAULT 'main',
+                        state VARCHAR(20) NOT NULL DEFAULT 'in_deck',
+                        held_by_player_id INTEGER REFERENCES castle_game_players(id),
+                        turn_entered INTEGER NOT NULL DEFAULT 1,
+                        drawn_at TIMESTAMPTZ,
+                        played_at TIMESTAMPTZ
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_game_card_instances table.")
+
+        if not inspector.has_table("castle_action_log"):
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE castle_action_log (
+                        id SERIAL PRIMARY KEY,
+                        game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                        turn_number INTEGER NOT NULL DEFAULT 1,
+                        user_id INTEGER,
+                        user_name VARCHAR(200) NOT NULL,
+                        action_type VARCHAR(50) NOT NULL,
+                        card_instance_id INTEGER,
+                        action_data JSON NOT NULL DEFAULT '{}',
+                        sequence_number INTEGER NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """))
+                conn.commit()
+                logger.info("Created castle_action_log table.")
+
+    # v12a: karma_eligible on games
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "karma_eligible" not in game_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE games ADD COLUMN karma_eligible BOOLEAN NOT NULL DEFAULT TRUE"
+                ))
+                # Imported-with-results games should NOT trigger karma
+                conn.execute(text(
+                    "UPDATE games SET karma_eligible = FALSE WHERE pre_migration = TRUE"
+                ))
+                # Re-enable for pre_migration games whose result was reported on or after 2026-04-25
+                # (these were imported without results and had their result added post-migration)
+                conn.execute(text(
+                    "UPDATE games SET karma_eligible = TRUE"
+                    " WHERE pre_migration = TRUE AND reported_at >= '2026-04-25'"
+                ))
+                conn.commit()
+                logger.info("Added karma_eligible to games.")
+
+    # v12a-fix: correct karma_eligible for transitional games (pre_migration but reported post-migration)
+    # Runs on every startup but is idempotent — only touches rows still set to FALSE
+    if inspector.has_table("games"):
+        game_cols = {c["name"] for c in inspector.get_columns("games")}
+        if "karma_eligible" in game_cols:
+            with engine.connect() as conn:
+                result = conn.execute(text(
+                    "UPDATE games SET karma_eligible = TRUE"
+                    " WHERE pre_migration = TRUE"
+                    " AND karma_eligible = FALSE"
+                    " AND reported_at >= '2026-04-25'"
+                ))
+                if result.rowcount > 0:
+                    conn.commit()
+                    logger.info(f"Fixed karma_eligible for {result.rowcount} transitional pre_migration games.")
+
+    # v12: round column on tournament_players
+    if inspector.has_table("tournament_players"):
+        tp_cols = {c["name"] for c in inspector.get_columns("tournament_players")}
+        if "round" not in tp_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE tournament_players ADD COLUMN round INTEGER NOT NULL DEFAULT 1"))
+                conn.commit()
+                logger.info("Added round column to tournament_players.")
+
+    # v13: CASTLE Phase 3 columns
+    if inspector.has_table("castle_cards"):
+        cc_cols = {c["name"] for c in inspector.get_columns("castle_cards")}
+        if "description" not in cc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_cards ADD COLUMN description TEXT"))
+                conn.commit()
+                logger.info("Added description column to castle_cards.")
+
+    if inspector.has_table("castle_game_players"):
+        cgp_cols = {c["name"] for c in inspector.get_columns("castle_game_players")}
+        if "passed_current_turn" not in cgp_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE castle_game_players "
+                    "ADD COLUMN passed_current_turn BOOLEAN NOT NULL DEFAULT FALSE"
+                ))
+                conn.commit()
+                logger.info("Added passed_current_turn column to castle_game_players.")
+
     Base.metadata.create_all(bind=engine)
 
     # Always: resync all PG sequences to avoid UniqueViolation after data imports
@@ -301,6 +516,8 @@ def _migrate_schema():
             "game_substitutions", "tournaments", "tournament_series",
             "tournament_players", "karma_votes", "audit_logs",
             "lobby_tables", "lobby_table_seats", "notifications",
+            "castle_games", "castle_game_players", "castle_game_state",
+            "castle_cards", "castle_game_card_instances", "castle_action_log",
         ]
         with engine.connect() as conn:
             for tbl in tables_with_serial:
@@ -371,6 +588,11 @@ app.include_router(admin_import.router)
 app.include_router(admin_log.router)
 app.include_router(lobby.router)
 app.include_router(notifications.router)
+app.include_router(stats.router)
+app.include_router(cities.router)
+app.include_router(castle_games_router.router)
+app.include_router(castle_cards_router.router)
+app.include_router(castle_gameplay_router.router)
 
 
 @app.get("/health", include_in_schema=False)
@@ -380,8 +602,27 @@ def health():
 
 # Serve frontend
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
+castle_dir = os.path.join(frontend_dir, "castle")
 if os.path.isdir(frontend_dir):
     app.mount("/static", StaticFiles(directory=os.path.join(frontend_dir, "static")), name="static")
+
+    if os.path.isdir(castle_dir):
+        app.mount(
+            "/castle/static",
+            StaticFiles(directory=os.path.join(castle_dir, "static")),
+            name="castle-static",
+        )
+
+        @app.get("/castle", include_in_schema=False)
+        def serve_castle_index():
+            return FileResponse(os.path.join(castle_dir, "index.html"))
+
+        @app.get("/castle/{path:path}", include_in_schema=False)
+        def serve_castle_spa(path: str):
+            file_path = os.path.join(castle_dir, path)
+            if os.path.isfile(file_path):
+                return FileResponse(file_path)
+            return FileResponse(os.path.join(castle_dir, "index.html"))
 
     @app.get("/", include_in_schema=False)
     def serve_index():

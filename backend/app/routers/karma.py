@@ -10,6 +10,52 @@ from .games import _player_intervals, _coexist
 router = APIRouter(prefix="/api/karma", tags=["karma"])
 
 
+@router.get("/debug")
+def debug_karma(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """Admin-only: explain why each completed game is or isn't in pending karma."""
+    if current_user.role not in ("admin", "moderator"):
+        raise HTTPException(status_code=403, detail="Admin only")
+
+    my_gps = (
+        db.query(models.GamePlayer)
+        .join(models.Game, models.Game.id == models.GamePlayer.game_id)
+        .filter(models.GamePlayer.user_id == current_user.id)
+        .all()
+    )
+
+    result = []
+    for gp in my_gps:
+        game = db.query(models.Game).filter(models.Game.id == gp.game_id).first()
+        if not game:
+            continue
+        voted = db.query(models.KarmaVote).filter(
+            models.KarmaVote.game_id  == gp.game_id,
+            models.KarmaVote.voter_id == current_user.id,
+        ).first()
+        intervals = _player_intervals(gp.game_id, db)
+        my_interval = intervals.get(current_user.id)
+        result.append({
+            "game_id":        game.id,
+            "status":         game.status.value if game.status else None,
+            "pre_migration":  game.pre_migration,
+            "karma_eligible": game.karma_eligible,
+            "already_voted":  voted is not None,
+            "has_interval":   my_interval is not None,
+            "in_pending":     (
+                game.status == models.GameStatus.completed
+                and game.karma_eligible == True  # noqa: E712
+                and voted is None
+                and my_interval is not None
+            ),
+        })
+
+    result.sort(key=lambda r: r["game_id"], reverse=True)
+    return result
+
+
 @router.get("/pending", response_model=List[schemas.KarmaPendingGame])
 def get_pending(
     db: Session = Depends(get_db),
@@ -20,9 +66,9 @@ def get_pending(
         db.query(models.GamePlayer)
         .join(models.Game, models.Game.id == models.GamePlayer.game_id)
         .filter(
-            models.GamePlayer.user_id == current_user.id,
-            models.Game.status        == models.GameStatus.completed,
-            models.Game.pre_migration == False,  # noqa: E712
+            models.GamePlayer.user_id  == current_user.id,
+            models.Game.status         == models.GameStatus.completed,
+            models.Game.karma_eligible == True,  # noqa: E712
         )
         .all()
     )
@@ -53,6 +99,7 @@ def get_pending(
 
         pending.append(schemas.KarmaPendingGame(
             game_id=game.id,
+            external_id=game.external_id,
             completed_at=game.completed_at,
             players=players,
         ))
