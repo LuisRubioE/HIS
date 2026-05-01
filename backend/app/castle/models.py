@@ -137,7 +137,7 @@ class CastleShownCard(Base):
 
     id               = Column(Integer, primary_key=True)
     game_id          = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
-    from_player_id   = Column(Integer, ForeignKey("castle_game_players.id"), nullable=False)
+    from_player_id   = Column(Integer, ForeignKey("castle_game_players.id", ondelete="CASCADE"), nullable=False)
     to_user_id       = Column(Integer, ForeignKey("users.id"), nullable=False)
     card_instance_id = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
     turn_number      = Column(Integer, nullable=False)

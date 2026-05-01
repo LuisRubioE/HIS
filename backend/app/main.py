@@ -616,6 +616,27 @@ def _migrate_schema():
                 conn.commit()
             logger.info("Added secret column to castle_game_card_instances.")
 
+    # v16: fix castle_shown_cards.from_player_id FK to ON DELETE CASCADE
+    if inspector.has_table("castle_shown_cards") and engine.dialect.name == "postgresql":
+        fks = inspector.get_foreign_keys("castle_shown_cards")
+        from_player_fk = next(
+            (fk for fk in fks if "from_player_id" in fk.get("constrained_columns", [])), None
+        )
+        needs_fix = from_player_fk and from_player_fk.get("options", {}).get("ondelete", "").upper() != "CASCADE"
+        if needs_fix:
+            fk_name = from_player_fk.get("name") or "castle_shown_cards_from_player_id_fkey"
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text(f"ALTER TABLE castle_shown_cards DROP CONSTRAINT IF EXISTS \"{fk_name}\""))
+                    conn.execute(text(
+                        "ALTER TABLE castle_shown_cards ADD CONSTRAINT castle_shown_cards_from_player_id_fkey "
+                        "FOREIGN KEY (from_player_id) REFERENCES castle_game_players(id) ON DELETE CASCADE"
+                    ))
+                    conn.commit()
+                logger.info("Fixed castle_shown_cards.from_player_id FK to ON DELETE CASCADE.")
+            except Exception as e:
+                logger.warning("Could not fix from_player_id FK: %s", e)
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users
