@@ -66,6 +66,9 @@ const CastleAPI = {
 
   async getDiscard(gameId)      { return _request('GET', `/games/${gameId}/discard`); },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
+  async getDeckCards(gameId, deckType = 'main') {
+    return _request('GET', `/games/${gameId}/deck-cards?deck_type=${encodeURIComponent(deckType)}`);
+  },
   async getActiveEvents(gameId) { return _request('GET', `/games/${gameId}/active-events`); },
   async resolveActiveEvent(gameId, instanceId, action, notes = '') {
     return _request('POST', `/games/${gameId}/active-events/${instanceId}/resolve`, { action, notes });
@@ -88,6 +91,14 @@ const CastleAPI = {
   async endTurn(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/end-turn${q}`);
+  },
+  async unpass(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/unpass${q}`);
+  },
+  async advanceTurn(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false) {
     return _request('POST', `/games/${gameId}/cards/give`, {

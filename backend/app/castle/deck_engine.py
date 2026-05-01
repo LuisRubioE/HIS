@@ -172,7 +172,17 @@ def _auto_draw_for_players(
     ]
     drawn_counts = {}
     for player in players:
-        n = player.cards_next_turn
+        # Count regular (non-HC) main-deck cards already in hand (held from previous turn)
+        held = db.query(models.CastleGameCardInstance).join(
+            models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id
+        ).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type == "main",
+            models.CastleCard.is_home_card == False,
+        ).count()
+        n = max(0, player.cards_next_turn - held)
         if n <= 0:
             continue
         available = db.query(models.CastleGameCardInstance).filter(
@@ -631,25 +641,20 @@ def end_turn(
     user_id: int,
     user_name: str,
 ) -> None:
-    """Mark a player as having ended their turn; auto-advance when all players pass."""
+    """Mark a player as having passed their turn (provisional — reversible)."""
     if game.status != "active":
         raise ValueError("Game is not active")
     if player.passed_current_turn:
-        raise ValueError("You have already ended your turn for this round")
+        raise ValueError("You have already passed this round")
 
     blocking = validate_end_turn(db, game, player)
     if blocking:
-        raise ValueError(f"Must play before ending turn: {', '.join(blocking)}")
+        raise ValueError(f"Must play before passing: {', '.join(blocking)}")
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
     db.flush()
-
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
-
-    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
-    if all(p.passed_current_turn for p in confirmed):
-        _advance_turn(db, game, user_id, user_name, turn)
 
 
 def _advance_turn(
@@ -799,3 +804,37 @@ def add_treasure_to_board(
         "faction": "spain",
     }, card_instance_id=inst.id)
     return inst
+
+
+def unpass_turn(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Let a player un-pass so they can play additional cards."""
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    if not player.passed_current_turn:
+        raise ValueError("You have not passed yet")
+    turn = _current_turn(db, game.id)
+    player.passed_current_turn = False
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
+
+
+def advance_turn_manually(
+    db: Session,
+    game: models.CastleGame,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Advance the turn — only works when all confirmed non-moderator players have passed."""
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
+    if not all(p.passed_current_turn for p in confirmed):
+        raise ValueError("All players must pass before the turn can advance")
+    turn = _current_turn(db, game.id)
+    _advance_turn(db, game, user_id, user_name, turn)

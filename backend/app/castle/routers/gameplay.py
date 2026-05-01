@@ -225,25 +225,62 @@ def end_turn(
 ):
     game   = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
-
-    # VQ turn 1: HRE must set religious preference before passing
-    if (game.game_type_code == "vq"
-            and game.current_turn == 1
-            and player.faction == "hre"):
-        gv = game.game_variables or {}
-        if not gv.get("hre_preference"):
-            raise HTTPException(400, "HRE must set religious preference before ending turn 1")
-
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-
     db.commit()
     db.refresh(game)
     return {
-        "message": "Turn ended",
+        "message": "Passed",
         "passed": player.passed_current_turn,
+        "game_status": game.status,
+        "current_turn": game.current_turn,
+    }
+
+
+@router.post("/games/{game_id}/unpass")
+def unpass_turn(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game   = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        deck_engine.unpass_turn(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {"message": "Un-passed", "passed": player.passed_current_turn}
+
+
+@router.post("/games/{game_id}/advance-turn")
+def advance_turn(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Advance the turn — only when all players have passed."""
+    game = _game_or_404(db, game_id)
+    # VQ turn 1: HRE must have set preference before turn can advance
+    if (game.game_type_code == "vq"
+            and game.current_turn == 1):
+        gv = game.game_variables or {}
+        hre_player = next((p for p in game.players if p.faction == "hre"), None)
+        if hre_player and not gv.get("hre_preference"):
+            raise HTTPException(400, "HRE must set religious preference before the turn can advance")
+    try:
+        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {
+        "message": "Turn advanced",
         "game_status": game.status,
         "current_turn": game.current_turn,
     }

@@ -639,6 +639,18 @@ def delete_game(
     )
     if not (is_admin or is_creator or is_moderator):
         raise HTTPException(403, "Not authorized to delete this game")
+
+    # Nullify cross-table FKs that would block cascade deletion
+    db.query(castle_models.CastleGameCardInstance)\
+        .filter(castle_models.CastleGameCardInstance.game_id == game_id)\
+        .update({"held_by_player_id": None}, synchronize_session=False)
+    db.query(castle_models.CastleGameState)\
+        .filter(castle_models.CastleGameState.game_id == game_id)\
+        .update({"papal_ally_player_id": None}, synchronize_session=False)
+    db.query(castle_models.CastleShownCard)\
+        .filter(castle_models.CastleShownCard.game_id == game_id)\
+        .delete(synchronize_session=False)
+    db.flush()
     db.delete(game)
     db.commit()
 
@@ -895,6 +907,30 @@ def reveal_hre_preference(
     _append_log(db, game_id, current_user, "hre_preference_revealed", {"preference": pref})
     db.commit()
     return {"ok": True, "preference": pref}
+
+
+@router.get("/games/{game_id}/deck-cards", response_model=List[CastleCardInstanceOut])
+def get_deck_cards(
+    game_id: int,
+    deck_type: str = Query("main"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Show deck composition to moderator/admin/creator only."""
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_moderator or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only moderator or admin can view the deck")
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_deck",
+            castle_models.CastleGameCardInstance.deck_type == deck_type,
+        )
+        .all()
+    )
 
 
 # ── Spain board treasures ─────────────────────────────────────────────────────
