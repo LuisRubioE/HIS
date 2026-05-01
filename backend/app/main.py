@@ -560,6 +560,50 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added passed_current_turn column to castle_game_players.")
 
+    # v14: CASTLE — card_type, game_variables, fix player unique constraint
+    if inspector.has_table("castle_cards"):
+        cc_cols = {c["name"] for c in inspector.get_columns("castle_cards")}
+        if "card_type" not in cc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_cards ADD COLUMN card_type VARCHAR(20)"))
+                # Backfill from legacy boolean columns
+                conn.execute(text(
+                    "UPDATE castle_cards SET card_type = CASE "
+                    "WHEN is_home_card = TRUE THEN 'home' "
+                    "WHEN mandatory_event = TRUE THEN 'mandatory' "
+                    "ELSE NULL END"
+                ))
+                conn.commit()
+                logger.info("Added card_type column to castle_cards.")
+
+    if inspector.has_table("castle_games"):
+        cg_cols = {c["name"] for c in inspector.get_columns("castle_games")}
+        if "game_variables" not in cg_cols:
+            with engine.connect() as conn:
+                if engine.dialect.name == "postgresql":
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN game_variables JSONB NOT NULL DEFAULT '{}'"))
+                else:
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN game_variables TEXT NOT NULL DEFAULT '{}'"))
+                conn.commit()
+                logger.info("Added game_variables column to castle_games.")
+
+    # Fix unique constraint: (game_id, user_id) → (game_id, faction)
+    if inspector.has_table("castle_game_players") and engine.dialect.name == "postgresql":
+        constraints = inspector.get_unique_constraints("castle_game_players")
+        constraint_names = {c["name"] for c in constraints}
+        old_name = "castle_game_players_game_id_user_id_key"
+        new_name = "uq_castle_game_players_game_faction"
+        if old_name in constraint_names and new_name not in constraint_names:
+            with engine.connect() as conn:
+                conn.execute(text(f"ALTER TABLE castle_game_players DROP CONSTRAINT {old_name}"))
+                conn.execute(text(
+                    "ALTER TABLE castle_game_players "
+                    "ADD CONSTRAINT uq_castle_game_players_game_faction "
+                    "UNIQUE (game_id, faction)"
+                ))
+                conn.commit()
+                logger.info("Replaced castle_game_players unique constraint to (game_id, faction).")
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users
