@@ -731,7 +731,7 @@ const VQ_FACTIONS = [
 ];
 
 const FACTION_DEFAULTS = {
-  ottoman: 5, spain: 5, england: 3, france: 4, hre: 5, protestant: 5, moderator: 0,
+  ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0,
 };
 
 function initNewGameForm() {
