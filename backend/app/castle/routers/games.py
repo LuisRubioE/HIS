@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ...database import get_db
@@ -55,10 +55,12 @@ def search_users(
     query = db.query(his_models.User)
     if q.strip():
         pat = f"%{q.strip()}%"
+        full_name = func.concat(his_models.User.first_name, ' ', his_models.User.last_name)
         query = query.filter(
             or_(
                 his_models.User.first_name.ilike(pat),
                 his_models.User.last_name.ilike(pat),
+                full_name.ilike(pat),
             )
         )
     return query.order_by(his_models.User.first_name, his_models.User.last_name).limit(50).all()

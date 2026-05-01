@@ -200,6 +200,53 @@ def _auto_draw_for_players(
         })
 
 
+_VQ_INITIAL_VP = {
+    "ottoman": 11, "spain": 17, "england": 6,
+    "france": 9, "hre": 8, "protestant": 1,
+}
+
+
+def _vq_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Set VQ initial VP, protestant_spaces, deal starting hands."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    # Set initial VP
+    for faction, vp in _VQ_INITIAL_VP.items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    # Set protestant_spaces game variable
+    gv = dict(game.game_variables or {})
+    gv.setdefault("protestant_spaces", 18)
+    game.game_variables = gv
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each)
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+
+    # Spain gets 1 extra random treasure
+    spain = players.get("spain")
+    if spain:
+        treasure = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "treasures",
+            models.CastleGameCardInstance.state == "in_deck",
+        ).first()
+        if treasure:
+            treasure.state = "in_hand"
+            treasure.held_by_player_id = spain.id
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "treasure_dealt", {
+                "faction": "spain", "card": treasure.card.name,
+            })
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def start_game(
@@ -240,6 +287,10 @@ def start_game(
     db.flush()
 
     _deal_home_cards(db, game, turn, user_id, user_name)
+
+    # VQ-specific setup: initial VP, game variables, and hand deal
+    if game.game_type_code == "vq":
+        _vq_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
