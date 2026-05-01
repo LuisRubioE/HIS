@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ...database import get_db
 from ... import models as his_models
@@ -28,6 +28,10 @@ from ..schemas import (
     CastleMessageRequest,
     CastleGiveCardRequest,
     CastleActiveEventResolve,
+    CastleRandomDiscardRequest,
+    CastleShowCardRequest,
+    CastleHREPreferenceRequest,
+    CastleShownCardOut,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle"])
@@ -154,9 +158,45 @@ def list_games(
 def get_game(
     game_id: int,
     db: Session = Depends(get_db),
-    _: his_models.User = Depends(get_castle_user),
+    current_user: his_models.User = Depends(get_castle_user),
 ):
-    return _get_game_or_404(db, game_id)
+    game = _get_game_or_404(db, game_id)
+
+    # Populate hand counts per player
+    instances = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_hand",
+        ).all()
+    )
+    count_map = {p.id: [0, 0, 0] for p in game.players}  # [hc, regular, treasures]
+    for inst in instances:
+        pid = inst.held_by_player_id
+        if pid not in count_map:
+            continue
+        if inst.deck_type == "treasures":
+            count_map[pid][2] += 1
+        elif inst.card.card_type == "home" or inst.card.is_home_card:
+            count_map[pid][0] += 1
+        else:
+            count_map[pid][1] += 1
+    for p in game.players:
+        c = count_map.get(p.id, [0, 0, 0])
+        p.hand_hc = c[0]
+        p.hand_regular = c[1]
+        p.hand_treasures = c[2]
+
+    # Filter HRE preference: only visible to HRE player and moderator
+    gv = dict(game.game_variables or {})
+    if "hre_preference" in gv:
+        my_factions = {p.faction for p in game.players if p.user_id == current_user.id}
+        if "hre" not in my_factions and "moderator" not in my_factions:
+            gv.pop("hre_preference", None)
+            game.game_variables = gv
+
+    return game
 
 
 @router.get("/games/{game_id}/log", response_model=List[CastleActionLogOut])
@@ -363,20 +403,30 @@ def post_message(
 def get_discard_pile(
     game_id: int,
     db: Session = Depends(get_db),
-    _: his_models.User = Depends(get_castle_user),
+    current_user: his_models.User = Depends(get_castle_user),
 ):
-    from sqlalchemy.orm import joinedload
-    _get_game_or_404(db, game_id)
-    return (
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    )
+    my_player_ids = [p.id for p in game.players if p.user_id == current_user.id]
+
+    q = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
             castle_models.CastleGameCardInstance.state == "discarded",
         )
-        .order_by(castle_models.CastleGameCardInstance.played_at.desc())
-        .all()
     )
+    if not is_moderator:
+        from sqlalchemy import or_ as sq_or
+        q = q.filter(sq_or(
+            castle_models.CastleGameCardInstance.secret == False,
+            castle_models.CastleGameCardInstance.held_by_player_id.in_(my_player_ids),
+        ))
+    return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()
 
 
 @router.get("/games/{game_id}/removed", response_model=List[CastleCardInstanceOut])
@@ -570,6 +620,281 @@ def discard_from_hand(
     db.commit()
     db.refresh(inst)
     return inst
+
+
+# ── Delete game ──────────────────────────────────────────────────────────────
+
+@router.delete("/games/{game_id}", status_code=204)
+def delete_game(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    is_admin     = current_user.role == his_models.UserRole.admin
+    is_creator   = game.created_by_id == current_user.id
+    is_moderator = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    )
+    if not (is_admin or is_creator or is_moderator):
+        raise HTTPException(403, "Not authorized to delete this game")
+    db.delete(game)
+    db.commit()
+
+
+# ── Random discard from own hand ──────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/random-discard", response_model=CastleCardInstanceOut)
+def random_discard(
+    game_id: int,
+    data: CastleRandomDiscardRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game   = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.random_discard_from_hand(
+            db, game, player, data.deck_type,
+            current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Secret HC discard ─────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/{instance_id}/secret-discard", response_model=CastleCardInstanceOut)
+def secret_discard_hc(
+    game_id: int,
+    instance_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    my_players = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.status == "confirmed",
+    ).all()
+    if not my_players:
+        raise HTTPException(403, "You are not a player in this game")
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+
+    player = next((p for p in my_players if p.id == inst.held_by_player_id), None)
+    if not player:
+        raise HTTPException(403, "Card does not belong to you")
+
+    try:
+        deck_engine.secret_discard_hc(db, game, player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Show card / hand to player ────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/{instance_id}/show", status_code=201)
+def show_card(
+    game_id: int,
+    instance_id: int,
+    data: CastleShowCardRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game      = _get_game_or_404(db, game_id)
+    player    = _get_player(db, game_id, current_user.id, faction)
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not in your hand")
+
+    to_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == data.to_faction,
+    ).first()
+    if not to_player:
+        raise HTTPException(404, f"Faction '{data.to_faction}' not found")
+
+    deck_engine.show_cards_to_player(
+        db, game, player, to_player.user_id, [inst], "card",
+        current_user.id, current_user.display_name,
+    )
+    db.commit()
+    return {"ok": True, "shown_to": data.to_faction}
+
+
+@router.post("/games/{game_id}/show-hand", status_code=201)
+def show_hand(
+    game_id: int,
+    data: CastleShowCardRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game   = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+
+    hand = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    if not hand:
+        raise HTTPException(400, "Hand is empty")
+
+    to_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == data.to_faction,
+    ).first()
+    if not to_player:
+        raise HTTPException(404, f"Faction '{data.to_faction}' not found")
+
+    deck_engine.show_cards_to_player(
+        db, game, player, to_player.user_id, hand, "hand",
+        current_user.id, current_user.display_name,
+    )
+    db.commit()
+    return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
+
+
+@router.get("/games/{game_id}/shown-to-me", response_model=List[CastleShownCardOut])
+def get_shown_to_me(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    records = (
+        db.query(castle_models.CastleShownCard)
+        .options(
+            joinedload(castle_models.CastleShownCard.from_player),
+            joinedload(castle_models.CastleShownCard.card_instance)
+            .joinedload(castle_models.CastleGameCardInstance.card),
+        )
+        .filter(
+            castle_models.CastleShownCard.game_id == game_id,
+            castle_models.CastleShownCard.to_user_id == current_user.id,
+            castle_models.CastleShownCard.turn_number == game.current_turn,
+        )
+        .order_by(castle_models.CastleShownCard.created_at.desc())
+        .all()
+    )
+    result = []
+    for r in records:
+        result.append({
+            "id": r.id,
+            "card_instance_id": r.card_instance_id,
+            "card": r.card_instance.card,
+            "from_faction": r.from_player.faction if r.from_player else None,
+            "from_display_name": r.from_player.user_display_name if r.from_player else None,
+            "show_type": r.show_type,
+            "turn_number": r.turn_number,
+            "created_at": r.created_at,
+        })
+    return result
+
+
+# ── HRE religious preference ──────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/hre-preference", status_code=201)
+def set_hre_preference(
+    game_id: int,
+    data: CastleHREPreferenceRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "vq":
+        raise HTTPException(400, "HRE preference only applies to VQ games")
+    if game.current_turn != 1:
+        raise HTTPException(400, "HRE preference can only be set in turn 1")
+
+    hre_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "hre",
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+    ).first()
+    if not hre_player:
+        raise HTTPException(403, "Only the HRE player can set this preference")
+
+    valid = {"catholic", "neutral", "protestant"}
+    if data.preference not in valid:
+        raise HTTPException(400, f"preference must be one of: {', '.join(valid)}")
+
+    gv = dict(game.game_variables or {})
+    if gv.get("hre_preference"):
+        raise HTTPException(400, "HRE preference already set and cannot be changed")
+
+    gv["hre_preference"] = data.preference
+    gv["hre_preference_revealed"] = False
+    game.game_variables = gv
+    _append_log(db, game_id, current_user, "hre_preference_set", {})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/games/{game_id}/hre-preference/reveal", status_code=201)
+def reveal_hre_preference(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    hre_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "hre",
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+    ).first()
+    if not hre_player:
+        raise HTTPException(403, "Only the HRE player can reveal this")
+
+    gv = dict(game.game_variables or {})
+    pref = gv.get("hre_preference")
+    if not pref:
+        raise HTTPException(400, "HRE preference not set yet")
+    if gv.get("hre_preference_revealed"):
+        raise HTTPException(400, "Already revealed")
+
+    gv["hre_preference_revealed"] = True
+    game.game_variables = gv
+    _append_log(db, game_id, current_user, "hre_preference_revealed", {"preference": pref})
+    db.commit()
+    return {"ok": True, "preference": pref}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

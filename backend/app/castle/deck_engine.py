@@ -487,6 +487,104 @@ def resolve_active_event(
     return card_instance
 
 
+def random_discard_from_hand(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    deck_type: str,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Discard a random non-HC card of the given deck_type from the player's hand."""
+    from sqlalchemy.orm import joinedload
+    hand = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type == deck_type,
+        ).all()
+    )
+    eligible = [i for i in hand if not _is_home(i.card)]
+    if not eligible:
+        raise ValueError(f"No eligible {deck_type} cards to discard")
+    inst = random.choice(eligible)
+    turn = _current_turn(db, game.id)
+    inst.state = "discarded"
+    inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "random_discard", {
+        "card_name": inst.card.name,
+        "deck_type": deck_type,
+        "faction": player.faction,
+    }, card_instance_id=inst.id)
+    return inst
+
+
+def secret_discard_hc(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Secretly discard an HC from hand. Only the player and moderator can see it."""
+    if card_instance.state != "in_hand":
+        raise ValueError("Card is not in hand")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("Card does not belong to this player")
+    if not _is_home(card_instance.card):
+        raise ValueError("Secret discard only applies to home cards")
+
+    turn = _current_turn(db, game.id)
+    card_instance.state = "discarded"
+    card_instance.secret = True
+    card_instance.played_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "secret_discard_hc", {
+        "faction": player.faction,
+    }, card_instance_id=card_instance.id)
+    return card_instance
+
+
+def show_cards_to_player(
+    db: Session,
+    game: models.CastleGame,
+    from_player: models.CastleGamePlayer,
+    to_user_id: int,
+    card_instances: list,
+    show_type: str,
+    user_id: int,
+    user_name: str,
+) -> list:
+    """Create CastleShownCard records so to_user_id can privately see the cards."""
+    turn = _current_turn(db, game.id)
+    records = []
+    for inst in card_instances:
+        record = models.CastleShownCard(
+            game_id=game.id,
+            from_player_id=from_player.id,
+            to_user_id=to_user_id,
+            card_instance_id=inst.id,
+            turn_number=turn,
+            show_type=show_type,
+        )
+        db.add(record)
+        records.append(record)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "show_cards", {
+        "to_user_id": to_user_id,
+        "show_type": show_type,
+        "count": len(records),
+        "from_faction": from_player.faction,
+    })
+    return records
+
+
 def validate_end_turn(
     db: Session,
     game: models.CastleGame,
