@@ -111,8 +111,8 @@ async function loadGameDetail(gameId) {
 
     currentGame = game;
 
-    // Check if user plays multiple factions — if so, ask which one
-    const myPlayers = game.players.filter(p => p.user_id === currentUser.id && p.faction !== 'moderator');
+    // Check if user plays multiple factions — if so, ask which one (including moderator)
+    const myPlayers = game.players.filter(p => p.user_id === currentUser.id);
     if (myPlayers.length > 1 && !activeFaction) {
       activeFaction = await promptFactionChoice(myPlayers);
       await loadGameDetail(gameId);
@@ -125,7 +125,7 @@ async function loadGameDetail(gameId) {
     qs('#game-detail-title').textContent = game.name;
     qs('#game-detail-meta').textContent =
       `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}`;
-
+    renderDeleteButton(game);
     renderPlayers(game);
     renderHand(hand, game);
     renderLog(log);
@@ -166,6 +166,28 @@ function promptFactionChoice(players) {
   });
 }
 
+// ── Delete game button ────────────────────────────────────────────────────────
+function renderDeleteButton(game) {
+  let btn = qs('#delete-game-btn');
+  if (!btn) {
+    btn = el('button', 'btn-ghost btn-sm');
+    btn.id = 'delete-game-btn';
+    btn.style.cssText = 'color:var(--accent);border-color:var(--accent);margin-left:.5rem';
+    btn.textContent = 'Delete game';
+    qs('#back-to-games').insertAdjacentElement('afterend', btn);
+  }
+  const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+  const canDel = game.created_by_id === currentUser.id || isMod || currentUser.role === 'admin';
+  btn.hidden = !canDel;
+  btn.onclick = async () => {
+    if (!confirm(`Delete "${game.name}"? This cannot be undone.`)) return;
+    try {
+      await CastleAPI.deleteGame(currentGameId);
+      navigateTo('games');
+    } catch (err) { alert(err.message); }
+  };
+}
+
 // ── Players section ───────────────────────────────────────────────────────────
 function renderPlayers(game) {
   const sec = qs('#game-players-section');
@@ -175,7 +197,8 @@ function renderPlayers(game) {
     <div class="section-title">Players</div>
     <table>
       <thead><tr>
-        <th>Faction</th><th>Player</th><th>VP</th><th>Passed</th>
+        <th>Faction</th><th>Player</th><th>VP</th>
+        <th title="Home Cards + Regular + Treasures">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
     </table>`;
@@ -184,10 +207,13 @@ function renderPlayers(game) {
   for (const p of game.players) {
     const tr = document.createElement('tr');
     const isMe = p.user_id === currentUser.id;
+    const handStr = p.faction === 'moderator' ? '—'
+      : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>${(p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : ''}`;
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
       <td>${p.current_vp}</td>
+      <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
   }
@@ -198,18 +224,30 @@ function renderHand(cards, game) {
   const sec = qs('#hand-section');
   sec.innerHTML = '';
 
+  // Deck options: VQ only allows main + treasures
+  const isVQ = game.game_type_code === 'vq';
+  const deckOptions = isVQ
+    ? `<option value="main">Main</option><option value="treasures">Treasures</option>`
+    : `<option value="main">Main</option><option value="treasures">Treasures</option>
+       <option value="naval">Naval</option><option value="caravan">Caravan</option>`;
+
+  // End Turn only available if all other non-mod players have passed
+  const myId = currentUser.id;
+  const otherPlayers = game.players.filter(p =>
+    p.status === 'confirmed' && p.faction !== 'moderator' && p.user_id !== myId
+  );
+  const allOthersPassed = otherPlayers.length === 0 || otherPlayers.every(p => p.passed_current_turn);
+  const isModerator = activeFaction === 'moderator';
+
   const header = el('div', 'section-title');
   header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
   header.innerHTML = `<span>My Hand</span>
     <div class="flex gap-sm">
-      <select id="draw-deck-select" style="width:auto;font-size:.75rem">
-        <option value="main">Main</option>
-        <option value="treasures">Treasures</option>
-        <option value="naval">Naval</option>
-        <option value="caravan">Caravan</option>
-      </select>
+      ${!isModerator ? `
+      <select id="draw-deck-select" style="width:auto;font-size:.75rem">${deckOptions}</select>
       <button class="btn-secondary btn-sm" id="draw-card-btn">Draw</button>
-      <button class="btn-primary btn-sm" id="end-turn-btn">End Turn →</button>
+      <button class="btn-primary btn-sm" id="end-turn-btn" ${allOthersPassed ? '' : 'disabled title="Waiting for other players to pass"'}>End Turn →</button>
+      ` : '<em class="text-muted text-xs">Moderator view</em>'}
     </div>`;
   sec.appendChild(header);
 
@@ -226,17 +264,19 @@ function renderHand(cards, game) {
     }
   }
 
-  qs('#draw-card-btn').addEventListener('click', async () => {
+  qs('#draw-card-btn')?.addEventListener('click', async () => {
     clearErr('hand-error');
     const deckType = qs('#draw-deck-select').value;
+    if (!confirm(`Draw a card from the ${deckType} deck?`)) return;
     try {
       await CastleAPI.drawCard(currentGameId, deckType, activeFaction);
       await refreshHand();
     } catch (err) { showErr('hand-error', err.message); }
   });
 
-  qs('#end-turn-btn').addEventListener('click', async () => {
+  qs('#end-turn-btn')?.addEventListener('click', async () => {
     clearErr('hand-error');
+    if (!confirm('End your turn? This cannot be undone.')) return;
     try {
       await CastleAPI.endTurn(currentGameId, activeFaction);
       await loadGameDetail(currentGameId);
@@ -273,7 +313,9 @@ function buildHandCard(inst, game) {
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${cardType === 'treasure' ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">Use Treasure</button>` : ''}
       <button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>
+      <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>
+      ${isHome ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     <p class="error-msg card-error"></p>`;
 
@@ -302,6 +344,20 @@ function buildHandCard(inst, game) {
     await openGiveModal(inst, game);
   });
 
+  // Show card privately to another player
+  div.querySelector('.show-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const factions = game.players
+      .filter(p => p.faction && p.faction !== 'moderator' && p.faction !== activeFaction)
+      .map(p => p.faction);
+    const target = await pickFactionModal('Show card to…', factions, game);
+    if (!target) return;
+    try {
+      await CastleAPI.showCard(currentGameId, inst.id, target, activeFaction);
+      div.querySelector('.card-error').textContent = `Shown to ${target} ✓`;
+    } catch (err) { div.querySelector('.card-error').textContent = err.message; }
+  });
+
   // Discard from hand
   div.querySelector('.discard-btn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -310,6 +366,16 @@ function buildHandCard(inst, game) {
       await CastleAPI.discardFromHand(currentGameId, inst.id);
       await refreshHand();
     } catch (err) { showErr(div.querySelector('.card-error'), err.message); }
+  });
+
+  // Secret discard HC
+  div.querySelector('.secret-discard-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!confirm(`Secretly discard "${c.name}"? Only you and the moderator will know.`)) return;
+    try {
+      await CastleAPI.secretDiscardHC(currentGameId, inst.id);
+      await refreshHand();
+    } catch (err) { div.querySelector('.card-error').textContent = err.message; }
   });
 
   return div;
@@ -542,6 +608,111 @@ function renderInfoPanel(game, deckState) {
     });
   }
 
+  // Actions: random discard + show hand
+  if (activeFaction && activeFaction !== 'moderator') {
+    const actDiv = el('div', 'panel mb');
+    actDiv.innerHTML = `<div class="section-title">Actions</div>
+      <div class="flex flex-wrap gap-sm">
+        <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
+        <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
+      </div>
+      <p class="error-msg" id="action-panel-error"></p>`;
+    sec.appendChild(actDiv);
+
+    qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
+      if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'main', activeFaction);
+        await refreshHand();
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
+      if (!confirm('Discard a random treasure from your hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
+        await refreshHand();
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#show-hand-btn', actDiv).addEventListener('click', async () => {
+      const factions = game.players
+        .filter(p => p.faction && p.faction !== activeFaction)
+        .map(p => p.faction);
+      const target = await pickFactionModal('Show hand to…', factions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.showHand(currentGameId, target, activeFaction);
+        qs('#action-panel-error', actDiv).textContent = `Hand shown to ${target} ✓`;
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+  }
+
+  // VQ HRE religious preference (HRE player can set/reveal; moderator can view)
+  const isHRE = activeFaction === 'hre';
+  const isModerator2 = activeFaction === 'moderator';
+  const hreInGame = game.players.some(p => p.faction === 'hre');
+  if (game.game_type_code === 'vq' && hreInGame && (isHRE || isModerator2)) {
+    const pref = game.game_variables?.hre_preference;
+    const revealed = game.game_variables?.hre_preference_revealed;
+    const hreDiv = el('div', 'panel mb');
+    hreDiv.innerHTML = `<div class="section-title">HRE Religious Preference</div>`;
+    if (!pref && isHRE) {
+      hreDiv.innerHTML += `
+        <div class="flex gap-sm" style="flex-wrap:wrap">
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="catholic">Catholic</button>
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="neutral">Neutral</button>
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="protestant">Protestant</button>
+        </div>
+        <p class="text-muted text-xs" style="margin-top:.4rem">Required before end of turn 1.</p>
+        <p class="error-msg" id="hre-error"></p>`;
+    } else if (!pref && isModerator2) {
+      hreDiv.innerHTML += `<p class="text-muted text-sm">Not set yet.</p>`;
+      hreDiv.querySelectorAll('.hre-pref-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await CastleAPI.setHREPreference(currentGameId, btn.dataset.p);
+            currentGame = await CastleAPI.getGame(currentGameId);
+            renderInfoPanel(currentGame, deckState);
+          } catch (err) { qs('#hre-error', hreDiv).textContent = err.message; }
+        });
+      });
+    } else {
+      hreDiv.innerHTML += `<p class="text-sm">Preference: <strong>${esc(pref)}</strong>${revealed ? ' (revealed)' : ' (secret)'}</p>`;
+      if (!revealed) {
+        const revBtn = el('button', 'btn-secondary btn-sm');
+        revBtn.style.marginTop = '.5rem';
+        revBtn.textContent = 'Reveal publicly';
+        revBtn.addEventListener('click', async () => {
+          if (!confirm(`Reveal your religious preference (${pref}) to all players?`)) return;
+          try {
+            await CastleAPI.revealHREPreference(currentGameId);
+            currentGame = await CastleAPI.getGame(currentGameId);
+            renderInfoPanel(currentGame, deckState);
+          } catch (err) { alert(err.message); }
+        });
+        hreDiv.appendChild(revBtn);
+      }
+    }
+    sec.appendChild(hreDiv);
+  }
+
+  // Shown to me this turn
+  (async () => {
+    const shown = await CastleAPI.getShownToMe(currentGameId).catch(() => []);
+    if (shown.length) {
+      const shownDiv = el('div', 'panel mb');
+      shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
+      for (const s of shown) {
+        const c = s.card;
+        const row = el('div', 'pile-card');
+        row.innerHTML = `<div class="pile-card-name"><span class="faction-${esc(s.from_faction || '')}">${esc((s.from_faction || '?').toUpperCase())}</span> → ${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
+          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description.slice(0, 100))}</div>` : ''}`;
+        shownDiv.appendChild(row);
+      }
+      sec.appendChild(shownDiv);
+    }
+  })();
+
   // Player management
   const playerDiv = el('div', 'panel');
   playerDiv.innerHTML = `<div class="section-title">Change Player</div>
@@ -554,6 +725,36 @@ function renderInfoPanel(game, deckState) {
     btn.addEventListener('click', () => openReplaceModal(p, game));
     mgmt.appendChild(btn);
   }
+}
+
+// ── Faction pick modal (reusable) ─────────────────────────────────────────────
+function pickFactionModal(title, factions, game) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'overlay');
+    const box = el('div', 'overlay-box');
+    box.style.maxWidth = '320px';
+    box.innerHTML = `
+      <div class="overlay-header">
+        <h3>${esc(title)}</h3>
+        <button class="btn-ghost btn-sm" id="close-faction-pick">✕</button>
+      </div>
+      <div class="give-card-options">
+        ${factions.map(f => {
+          const name = game.players.find(p => p.faction === f)?.user_display_name || f;
+          return `<button class="btn-secondary" data-f="${esc(f)}">
+            <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+            <span class="text-muted text-xs"> — ${esc(name)}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    box.querySelector('#close-faction-pick').addEventListener('click', () => { overlay.remove(); resolve(null); });
+    overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); resolve(null); } });
+    box.querySelectorAll('button[data-f]').forEach(btn => {
+      btn.addEventListener('click', () => { overlay.remove(); resolve(btn.dataset.f); });
+    });
+  });
 }
 
 // ── Pile modal ────────────────────────────────────────────────────────────────

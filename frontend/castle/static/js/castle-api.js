@@ -1,5 +1,5 @@
 /**
- * CASTLE API client — v5
+ * CASTLE API client — v6
  * Uses HIS SSO cookie (his_session) first, falls back to Bearer token.
  */
 
@@ -96,6 +96,29 @@ const CastleAPI = {
   },
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
+  },
+  async secretDiscardHC(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);
+  },
+  async randomDiscard(gameId, deckType = 'main', faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/random-discard${q}`, { deck_type: deckType });
+  },
+  async showCard(gameId, instanceId, toFaction, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/show${q}`, { to_faction: toFaction });
+  },
+  async showHand(gameId, toFaction, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction });
+  },
+  async getShownToMe(gameId) { return _request('GET', `/games/${gameId}/shown-to-me`); },
+  async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
+  async setHREPreference(gameId, preference) {
+    return _request('POST', `/games/${gameId}/hre-preference`, { preference });
+  },
+  async revealHREPreference(gameId) {
+    return _request('POST', `/games/${gameId}/hre-preference/reveal`);
   },
 
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },

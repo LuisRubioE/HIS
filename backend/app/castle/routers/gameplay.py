@@ -226,6 +226,24 @@ def end_turn(
     game   = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
 
+    # VQ turn 1: HRE must set religious preference before passing
+    if (game.game_type_code == "vq"
+            and game.current_turn == 1
+            and player.faction == "hre"):
+        gv = game.game_variables or {}
+        if not gv.get("hre_preference"):
+            raise HTTPException(400, "HRE must set religious preference before ending turn 1")
+
+    # All other non-moderator players must have already passed
+    others = [
+        p for p in game.players
+        if p.status == "confirmed"
+        and p.faction != "moderator"
+        and p.id != player.id
+    ]
+    if others and not all(p.passed_current_turn for p in others):
+        raise HTTPException(400, "All other players must pass before you can end the turn")
+
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:

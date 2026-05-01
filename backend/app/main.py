@@ -604,6 +604,18 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Replaced castle_game_players unique constraint to (game_id, faction).")
 
+    # v15: CASTLE — secret column on card instances, castle_shown_cards table
+    if inspector.has_table("castle_game_card_instances"):
+        ci_cols = {c["name"] for c in inspector.get_columns("castle_game_card_instances")}
+        if "secret" not in ci_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE castle_game_card_instances "
+                    "ADD COLUMN secret BOOLEAN NOT NULL DEFAULT FALSE"
+                ))
+                conn.commit()
+            logger.info("Added secret column to castle_game_card_instances.")
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users
@@ -641,6 +653,7 @@ def _migrate_schema():
             "lobby_tables", "lobby_table_seats", "notifications",
             "castle_games", "castle_game_players", "castle_game_state",
             "castle_cards", "castle_game_card_instances", "castle_action_log",
+            "castle_shown_cards",
             "cities",
         ]
         with engine.connect() as conn:

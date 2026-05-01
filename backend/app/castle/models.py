@@ -102,6 +102,7 @@ class CastleGameCardInstance(Base):
     deck_type         = Column(String(20), nullable=False, default="main")
     # in_deck | in_hand | discarded | removed | in_play
     state             = Column(String(20), nullable=False, default="in_deck")
+    secret            = Column(Boolean, nullable=False, default=False)
     held_by_player_id = Column(Integer, ForeignKey("castle_game_players.id"), nullable=True)
     turn_entered      = Column(Integer, nullable=False, default=1)
     drawn_at          = Column(DateTime(timezone=True), nullable=True)
@@ -128,3 +129,20 @@ class CastleActionLog(Base):
     created_at       = Column(DateTime(timezone=True), server_default=func.now())
 
     game = relationship("CastleGame", back_populates="action_logs")
+
+
+class CastleShownCard(Base):
+    """Records a card privately shown from one player to another."""
+    __tablename__ = "castle_shown_cards"
+
+    id               = Column(Integer, primary_key=True)
+    game_id          = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    from_player_id   = Column(Integer, ForeignKey("castle_game_players.id"), nullable=False)
+    to_user_id       = Column(Integer, ForeignKey("users.id"), nullable=False)
+    card_instance_id = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
+    turn_number      = Column(Integer, nullable=False)
+    show_type        = Column(String(10), nullable=False, default="card")  # 'card' | 'hand'
+    created_at       = Column(DateTime(timezone=True), server_default=func.now())
+
+    from_player  = relationship("CastleGamePlayer", foreign_keys=[from_player_id])
+    card_instance = relationship("CastleGameCardInstance")

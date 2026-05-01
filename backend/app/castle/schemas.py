@@ -13,6 +13,9 @@ class CastleGamePlayerOut(BaseModel):
     current_vp: int
     cards_next_turn: int
     passed_current_turn: bool = False
+    hand_hc: int = 0
+    hand_regular: int = 0
+    hand_treasures: int = 0
 
     model_config = {"from_attributes": True}
 
@@ -183,3 +186,31 @@ class CastleGiveCardRequest(BaseModel):
 class CastleActiveEventResolve(BaseModel):
     action: str            # 'discard' | 'remove'
     notes: Optional[str] = None
+
+
+# ── New in v15 ────────────────────────────────────────────────────────────────
+
+class CastleRandomDiscardRequest(BaseModel):
+    deck_type: str = "main"    # 'main' | 'treasures'
+
+
+class CastleShowCardRequest(BaseModel):
+    to_faction: str
+    show_type: str = "card"    # 'card' | 'hand'
+
+
+class CastleHREPreferenceRequest(BaseModel):
+    preference: str            # 'catholic' | 'neutral' | 'protestant'
+
+
+class CastleShownCardOut(BaseModel):
+    id: int
+    card_instance_id: int
+    card: "CastleCardOut"
+    from_faction: Optional[str] = None
+    from_display_name: Optional[str] = None
+    show_type: str
+    turn_number: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
