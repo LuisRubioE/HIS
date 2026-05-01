@@ -744,7 +744,7 @@ function initNewGameForm() {
     row.innerHTML = `
       <span class="faction-label faction-${f.id}">${esc(f.label.split(' ')[0])}</span>
       <div class="user-search-wrap" style="position:relative">
-        <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (opcional)' : ''}…" autocomplete="off" />
+        <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (optional)' : ''}…" autocomplete="off" />
         <div class="user-search-result hidden faction-results" data-faction="${f.id}"></div>
       </div>
       <input type="hidden" class="faction-user-id" data-faction="${f.id}" value="" />`;
@@ -763,11 +763,13 @@ function initNewGameForm() {
       timer = setTimeout(async () => {
         const q = input.value.trim();
         if (!q) { resultEl.classList.add('hidden'); return; }
-        let users = [];
-        try { users = await CastleAPI.searchUsers(q); } catch { /* ignore */ }
-        resultEl.innerHTML = users.map(u =>
-          `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
-        ).join('') || '<div class="user-search-item text-muted">No results</div>';
+        let users = [], searchErr = '';
+        try { users = await CastleAPI.searchUsers(q); } catch (e) { searchErr = e.message; }
+        resultEl.innerHTML = searchErr
+          ? `<div class="user-search-item text-muted">${esc(searchErr)}</div>`
+          : users.map(u =>
+              `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
+            ).join('') || '<div class="user-search-item text-muted">No results</div>';
         resultEl.classList.remove('hidden');
         resultEl.querySelectorAll('[data-id]').forEach(item => {
           item.addEventListener('click', () => {

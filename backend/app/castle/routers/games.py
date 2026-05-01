@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ...database import get_db
@@ -51,10 +52,16 @@ def search_users(
     _: his_models.User = Depends(get_castle_user),
 ):
     """Search HIS users by display name for player assignment."""
-    qs = db.query(his_models.User)
+    query = db.query(his_models.User)
     if q.strip():
-        qs = qs.filter(his_models.User.display_name.ilike(f"%{q.strip()}%"))
-    return qs.order_by(his_models.User.display_name).limit(50).all()
+        pat = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                his_models.User.first_name.ilike(pat),
+                his_models.User.last_name.ilike(pat),
+            )
+        )
+    return query.order_by(his_models.User.first_name, his_models.User.last_name).limit(50).all()
 
 
 # ── Games ─────────────────────────────────────────────────────────────────────
