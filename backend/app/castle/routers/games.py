@@ -1,22 +1,38 @@
+"""
+CASTLE game management — create, list, get, log, and all game-level actions.
+"""
+import random
 from datetime import datetime, timezone
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models
+from .. import models as castle_models, deck_engine
 from ..schemas import (
     CastleMeOut,
+    CastleUserOut,
     CastleGameCreate,
     CastleGameOut,
     CastleActionCreate,
     CastleActionLogOut,
+    CastleCardInstanceOut,
+    CastlePlayerReplace,
+    CastleVariablesUpdate,
+    CastleDiceRequest,
+    CastleDiceResult,
+    CastleMessageRequest,
+    CastleGiveCardRequest,
+    CastleActiveEventResolve,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle"])
 
+
+# ── Auth / users ──────────────────────────────────────────────────────────────
 
 @router.get("/me", response_model=CastleMeOut)
 def castle_me(current_user: his_models.User = Depends(get_castle_user)):
@@ -28,67 +44,87 @@ def castle_me(current_user: his_models.User = Depends(get_castle_user)):
     }
 
 
+@router.get("/users", response_model=List[CastleUserOut])
+def search_users(
+    q: str = Query("", description="Search by display name"),
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Search HIS users by display name for player assignment."""
+    qs = db.query(his_models.User)
+    if q.strip():
+        qs = qs.filter(his_models.User.display_name.ilike(f"%{q.strip()}%"))
+    return qs.order_by(his_models.User.display_name).limit(50).all()
+
+
+# ── Games ─────────────────────────────────────────────────────────────────────
+
 @router.post("/games", response_model=CastleGameOut, status_code=201)
 def create_game(
     data: CastleGameCreate,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
+    """Create a game and immediately start it (deck initialized, home cards dealt)."""
     game = castle_models.CastleGame(
         game_type_code=data.game_type_code,
         name=data.name,
         status="setup",
         created_by_id=current_user.id,
         max_turns=data.max_turns,
+        game_variables={},
     )
     db.add(game)
     db.flush()
 
-    seat = 0
-    factions = data.factions or {}
+    # Add all player assignments; creator always included
+    creator_faction = None
+    for seat, assignment in enumerate(data.players):
+        player = castle_models.CastleGamePlayer(
+            game_id=game.id,
+            user_id=assignment.user_id,
+            faction=assignment.faction,
+            seat_order=seat,
+            status="confirmed",
+            joined_at=datetime.now(timezone.utc),
+            cards_next_turn=assignment.cards_next_turn,
+        )
+        db.add(player)
+        if assignment.user_id == current_user.id and creator_faction is None:
+            creator_faction = assignment.faction
 
-    # Creator → auto-confirmed
-    creator_player = castle_models.CastleGamePlayer(
-        game_id=game.id,
-        user_id=current_user.id,
-        faction=factions.get(current_user.id),
-        seat_order=seat,
-        status="confirmed",
-        joined_at=datetime.now(timezone.utc),
-    )
-    db.add(creator_player)
-    seat += 1
-
-    # Invited players
-    for user_id in data.player_ids:
-        if user_id == current_user.id:
-            continue
+    # Ensure creator is in the game even if not explicitly listed
+    factions_with_creator = [a.faction for a in data.players if a.user_id == current_user.id]
+    if not factions_with_creator:
         db.add(castle_models.CastleGamePlayer(
             game_id=game.id,
-            user_id=user_id,
-            faction=factions.get(user_id),
-            seat_order=seat,
-            status="invited",
+            user_id=current_user.id,
+            faction=None,
+            seat_order=len(data.players),
+            status="confirmed",
+            joined_at=datetime.now(timezone.utc),
         ))
-        seat += 1
 
-    # Initial game state
-    db.add(castle_models.CastleGameState(
-        game_id=game.id,
-        current_turn=1,
-    ))
+    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=1))
+    db.flush()
 
-    _append_log(db, game.id, current_user, "game_created", {
-        "game_name": data.name,
-        "game_type": data.game_type_code,
-    })
+    try:
+        deck_engine.start_game(db, game, current_user.id, current_user.display_name)
+    except ValueError:
+        # No cards imported yet — still create game but skip deck init
+        game.status = "active"
+        _append_log(db, game.id, current_user, "game_created", {
+            "game_name": data.name,
+            "game_type": data.game_type_code,
+            "note": "no cards imported yet",
+        })
 
     db.commit()
     db.refresh(game)
     return game
 
 
-@router.get("/games", response_model=list[CastleGameOut])
+@router.get("/games", response_model=List[CastleGameOut])
 def list_games(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
@@ -109,17 +145,16 @@ def list_games(
 def get_game(
     game_id: int,
     db: Session = Depends(get_db),
-    current_user: his_models.User = Depends(get_castle_user),
+    _: his_models.User = Depends(get_castle_user),
 ):
-    game = _get_game_or_404(db, game_id)
-    return game
+    return _get_game_or_404(db, game_id)
 
 
-@router.get("/games/{game_id}/log", response_model=list[CastleActionLogOut])
+@router.get("/games/{game_id}/log", response_model=List[CastleActionLogOut])
 def get_game_log(
     game_id: int,
     db: Session = Depends(get_db),
-    current_user: his_models.User = Depends(get_castle_user),
+    _: his_models.User = Depends(get_castle_user),
 ):
     _get_game_or_404(db, game_id)
     return (
@@ -139,28 +174,403 @@ def log_action(
 ):
     game = _get_game_or_404(db, game_id)
     if game.status not in ("setup", "active"):
-        raise HTTPException(status_code=400, detail="Game is not active")
-
-    entry = _append_log(
-        db, game_id, current_user,
-        data.action_type, data.action_data,
-        card_instance_id=data.card_instance_id,
-    )
+        raise HTTPException(400, "Game is not active")
+    entry = _append_log(db, game_id, current_user, data.action_type, data.action_data,
+                        card_instance_id=data.card_instance_id)
     db.commit()
     db.refresh(entry)
     return entry
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+# ── Player management ─────────────────────────────────────────────────────────
+
+@router.patch("/games/{game_id}/players/{faction}", response_model=CastleGameOut)
+def replace_player(
+    game_id: int,
+    faction: str,
+    data: CastlePlayerReplace,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Replace the player in a faction slot. Allowed by creator, moderator, admin, or self."""
+    game = _get_game_or_404(db, game_id)
+    player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == faction,
+    ).first()
+    if not player:
+        raise HTTPException(404, f"No player in faction '{faction}'")
+
+    # Permission check
+    is_creator = game.created_by_id == current_user.id
+    is_admin   = current_user.role == his_models.UserRole.admin
+    is_moderator_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "moderator",
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+    ).first() is not None
+    is_self = player.user_id == current_user.id
+
+    if not (is_creator or is_admin or is_moderator_player or is_self):
+        raise HTTPException(403, "Not authorized to change this player slot")
+
+    # Verify new user exists
+    new_user = db.query(his_models.User).filter(his_models.User.id == data.new_user_id).first()
+    if not new_user:
+        raise HTTPException(404, "User not found")
+
+    old_name = player.user.display_name if player.user else str(player.user_id)
+    player.user_id = data.new_user_id
+    db.flush()
+
+    _append_log(db, game_id, current_user, "player_replaced", {
+        "faction": faction,
+        "old_user_id": player.user_id,
+        "old_user_name": old_name,
+        "new_user_id": data.new_user_id,
+        "new_user_name": new_user.display_name,
+    })
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+# ── Game variables (VP, hand sizes, custom variables) ─────────────────────────
+
+@router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
+def update_variables(
+    game_id: int,
+    data: CastleVariablesUpdate,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    turn = game.current_turn
+    changes = {}
+
+    # Update game_variables (e.g. catholic_league)
+    if data.game_variables is not None:
+        old_vars = dict(game.game_variables or {})
+        new_vars = {**old_vars, **data.game_variables}
+
+        # If catholic_league just turned True, schedule cards for next turn
+        if (data.game_variables.get("catholic_league") is True
+                and not old_vars.get("catholic_league")):
+            # Cards enter deck at next turn advance — just record the toggle
+            changes["catholic_league_activated"] = True
+
+        game.game_variables = new_vars
+        changes["game_variables"] = data.game_variables
+
+    # Update VP per faction
+    if data.vp is not None:
+        for faction, vp_val in data.vp.items():
+            player = db.query(castle_models.CastleGamePlayer).filter(
+                castle_models.CastleGamePlayer.game_id == game_id,
+                castle_models.CastleGamePlayer.faction == faction,
+            ).first()
+            if player:
+                if data.vp_absolute:
+                    player.current_vp = vp_val
+                else:
+                    player.current_vp += vp_val
+        changes["vp"] = data.vp
+
+    # Update hand sizes
+    if data.hand_sizes is not None:
+        for faction, size in data.hand_sizes.items():
+            player = db.query(castle_models.CastleGamePlayer).filter(
+                castle_models.CastleGamePlayer.game_id == game_id,
+                castle_models.CastleGamePlayer.faction == faction,
+            ).first()
+            if player:
+                player.cards_next_turn = size
+        changes["hand_sizes"] = data.hand_sizes
+
+    db.flush()
+    _append_log(db, game_id, current_user, "variables_updated", changes)
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+# ── Dice roller ───────────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/dice", response_model=CastleDiceResult)
+def roll_dice(
+    game_id: int,
+    data: CastleDiceRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    sides = max(2, min(20, data.sides))
+    count = max(1, min(20, data.count))
+
+    results = [random.randint(1, sides) for _ in range(count)]
+    total = sum(results)
+
+    entry = _append_log(db, game_id, current_user, "dice_roll", {
+        "sides": sides,
+        "count": count,
+        "results": results,
+        "total": total,
+        "comment": data.comment,
+    })
+    db.commit()
+    db.refresh(entry)
+    return {
+        "sides": sides,
+        "count": count,
+        "results": results,
+        "total": total,
+        "comment": data.comment,
+        "log": entry,
+    }
+
+
+# ── Free-form message ─────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/message", response_model=CastleActionLogOut, status_code=201)
+def post_message(
+    game_id: int,
+    data: CastleMessageRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    _get_game_or_404(db, game_id)
+    entry = _append_log(db, game_id, current_user, "message", {
+        "text": data.message,
+        "faction": data.faction,
+    })
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+# ── Card pile views ───────────────────────────────────────────────────────────
+
+@router.get("/games/{game_id}/discard", response_model=List[CastleCardInstanceOut])
+def get_discard_pile(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    _get_game_or_404(db, game_id)
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "discarded",
+        )
+        .order_by(castle_models.CastleGameCardInstance.played_at.desc())
+        .all()
+    )
+
+
+@router.get("/games/{game_id}/removed", response_model=List[CastleCardInstanceOut])
+def get_removed_pile(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    _get_game_or_404(db, game_id)
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "removed",
+        )
+        .order_by(castle_models.CastleGameCardInstance.played_at.desc())
+        .all()
+    )
+
+
+@router.get("/games/{game_id}/active-events", response_model=List[CastleCardInstanceOut])
+def get_active_events(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    _get_game_or_404(db, game_id)
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_play",
+        )
+        .all()
+    )
+
+
+@router.post(
+    "/games/{game_id}/active-events/{instance_id}/resolve",
+    response_model=CastleCardInstanceOut,
+)
+def resolve_active_event(
+    game_id: int,
+    instance_id: int,
+    data: CastleActiveEventResolve,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    game = _get_game_or_404(db, game_id)
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    try:
+        deck_engine.resolve_active_event(
+            db, game, inst, data.action, current_user.id, current_user.display_name,
+            data.notes or ""
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Give card ─────────────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/give", response_model=CastleCardInstanceOut)
+def give_card(
+    game_id: int,
+    data: CastleGiveCardRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    game = _get_game_or_404(db, game_id)
+
+    # Resolve the requesting player (pick faction if multiple)
+    my_players = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.status == "confirmed",
+    ).all()
+    if not my_players:
+        raise HTTPException(403, "You are not a player in this game")
+    # If multiple factions, caller must specify faction via to_faction context
+    from_player = my_players[0]
+
+    # Resolve recipient
+    to_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == data.to_faction,
+    ).first()
+    if not to_player:
+        raise HTTPException(404, f"Faction '{data.to_faction}' not found in game")
+
+    if data.random:
+        # Pick random non-home card from hand
+        hand = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game_id,
+                castle_models.CastleGameCardInstance.state == "in_hand",
+                castle_models.CastleGameCardInstance.held_by_player_id == from_player.id,
+            ).all()
+        )
+        eligible = [i for i in hand if not deck_engine._is_home(i.card)]
+        if not eligible:
+            raise HTTPException(400, "No eligible cards to give")
+        inst = random.choice(eligible)
+    else:
+        if not data.card_instance_id:
+            raise HTTPException(400, "card_instance_id required when random=False")
+        inst = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.id == data.card_instance_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+        )
+        if not inst:
+            raise HTTPException(404, "Card instance not found")
+
+    try:
+        deck_engine.give_card(
+            db, game, from_player, to_player, inst,
+            current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Discard from hand ─────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/{instance_id}/discard-hand", response_model=CastleCardInstanceOut)
+def discard_from_hand(
+    game_id: int,
+    instance_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload
+    game = _get_game_or_404(db, game_id)
+
+    my_players = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.status == "confirmed",
+    ).all()
+    if not my_players:
+        raise HTTPException(403, "You are not a player in this game")
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+
+    # Find which of this user's players holds the card
+    player = next((p for p in my_players if p.id == inst.held_by_player_id), None)
+    if not player:
+        raise HTTPException(403, "Card does not belong to you")
+
+    try:
+        deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:
     game = db.query(castle_models.CastleGame).filter(
         castle_models.CastleGame.id == game_id
     ).first()
     if not game:
-        raise HTTPException(status_code=404, detail="Game not found")
+        raise HTTPException(404, "Game not found")
     return game
 
 
@@ -170,9 +580,8 @@ def _append_log(
     user: his_models.User,
     action_type: str,
     action_data: dict,
-    card_instance_id: int | None = None,
+    card_instance_id: Optional[int] = None,
 ) -> castle_models.CastleActionLog:
-    """Insert one immutable log entry and flush (does not commit)."""
     last = (
         db.query(castle_models.CastleActionLog)
         .filter(castle_models.CastleActionLog.game_id == game_id)

@@ -16,8 +16,9 @@ from ..schemas import CastleCardOut, CastleImportResult
 
 router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
 
-VALID_DECK_TYPES  = {"main", "treasures", "naval", "caravan"}
-VALID_AFTER_EVENT = {"discard", "remove"}
+VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan"}
+VALID_AFTER_EVENT  = {"discard", "remove", "sometimes"}
+VALID_CARD_TYPES   = {"home", "mandatory", "event", "response", "combat", "treasure"}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -78,10 +79,9 @@ async def import_cards(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     if current_user.role != his_models.UserRole.admin:
-        raise HTTPException(status_code=403, detail="Admin only")
+        raise HTTPException(403, "Admin only")
 
     content = await file.read()
-    # utf-8-sig handles the BOM that Excel adds when saving as CSV
     text = content.decode("utf-8-sig")
 
     reader = csv.DictReader(io.StringIO(text))
@@ -105,19 +105,30 @@ async def import_cards(
             if after_event not in VALID_AFTER_EVENT:
                 raise ValueError(f"after_event_action must be one of {sorted(VALID_AFTER_EVENT)}")
 
+            card_type = _opt_str(row.get("type", ""))
+            if card_type and card_type.lower() not in VALID_CARD_TYPES:
+                raise ValueError(f"type must be one of {sorted(VALID_CARD_TYPES)}")
+            if card_type:
+                card_type = card_type.lower()
+
+            # Derive legacy booleans from card_type for backward compat
+            is_home     = card_type == "home" if card_type else _bool(row.get("is_home_card", "FALSE"))
+            is_mandatory = card_type == "mandatory" if card_type else _bool(row.get("mandatory_event", "FALSE"))
+
             fields = dict(
                 name                = name,
                 description         = _opt_str(row.get("description", "")),
+                card_type           = card_type,
                 deck_type           = deck_type,
                 ops_value           = _int(row.get("ops_value", "0"), 0),
                 ops_value_headline  = _opt_int(row.get("ops_value_headline", "")),
-                is_home_card        = _bool(row.get("is_home_card", "FALSE")),
+                is_home_card        = is_home,
                 home_card_faction   = _opt_str(row.get("home_card_faction", "")),
                 home_card_condition = _opt_str(row.get("home_card_condition", "")),
                 available_from_turn = _int(row.get("available_from_turn", "1"), 1),
                 available_condition = _opt_str(row.get("available_condition", "")),
                 after_event_action  = after_event,
-                mandatory_event     = _bool(row.get("mandatory_event", "FALSE")),
+                mandatory_event     = is_mandatory,
             )
 
             existing = db.query(castle_models.CastleCard).filter(
@@ -141,7 +152,7 @@ async def import_cards(
             errors.append(f"Row {lineno}: {exc}")
 
     if errors and added == 0 and updated == 0:
-        raise HTTPException(status_code=422, detail="\n".join(errors))
+        raise HTTPException(422, detail="\n".join(errors))
 
     db.commit()
     return {"added": added, "updated": updated, "errors": errors}
