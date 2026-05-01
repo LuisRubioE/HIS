@@ -897,6 +897,92 @@ def reveal_hre_preference(
     return {"ok": True, "preference": pref}
 
 
+# ── Spain board treasures ─────────────────────────────────────────────────────
+
+@router.get("/games/{game_id}/board-treasures", response_model=List[CastleCardInstanceOut])
+def get_board_treasures(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    is_spain = any(p.user_id == current_user.id and p.faction == "spain" for p in game.players)
+    if not (is_moderator or is_spain or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only Spain and moderator can view board treasures")
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        return []
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "on_board",
+            castle_models.CastleGameCardInstance.held_by_player_id == spain_player.id,
+        )
+        .all()
+    )
+
+
+@router.post("/games/{game_id}/cards/{instance_id}/take-to-hand", response_model=CastleCardInstanceOut)
+def take_board_treasure_to_hand(
+    game_id: int,
+    instance_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+    try:
+        deck_engine.take_board_treasure_to_hand(db, game, player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/board/add-treasure", response_model=CastleCardInstanceOut)
+def add_treasure_to_board(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_moderator or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only moderator or admin can add treasures to the board")
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        raise HTTPException(404, "Spain is not in this game")
+    try:
+        inst = deck_engine.add_treasure_to_board(db, game, spain_player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:

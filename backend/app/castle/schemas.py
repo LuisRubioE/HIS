@@ -126,6 +126,7 @@ class CastleDeckStateOut(BaseModel):
     discarded: int
     removed: int
     in_play: int
+    on_board: int = 0
 
 
 class CastleDrawRequest(BaseModel):

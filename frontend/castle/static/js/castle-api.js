@@ -1,5 +1,5 @@
 /**
- * CASTLE API client — v6
+ * CASTLE API client — v7
  * Uses HIS SSO cookie (his_session) first, falls back to Bearer token.
  */
 
@@ -119,6 +119,18 @@ const CastleAPI = {
   },
   async revealHREPreference(gameId) {
     return _request('POST', `/games/${gameId}/hre-preference/reveal`);
+  },
+
+  async getBoardTreasures(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/board-treasures${q}`);
+  },
+  async takeTreasureToHand(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/take-to-hand${q}`);
+  },
+  async addTreasureToBoard(gameId) {
+    return _request('POST', `/games/${gameId}/board/add-treasure`);
   },
 
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },

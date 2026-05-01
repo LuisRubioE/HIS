@@ -141,7 +141,7 @@ def get_deck_state(
             summary[deck_type] = {
                 "deck_type": deck_type,
                 "in_deck": 0, "in_hand": 0,
-                "discarded": 0, "removed": 0, "in_play": 0,
+                "discarded": 0, "removed": 0, "in_play": 0, "on_board": 0,
             }
         if state in summary[deck_type]:
             summary[deck_type][state] = cnt
@@ -233,16 +233,6 @@ def end_turn(
         gv = game.game_variables or {}
         if not gv.get("hre_preference"):
             raise HTTPException(400, "HRE must set religious preference before ending turn 1")
-
-    # All other non-moderator players must have already passed
-    others = [
-        p for p in game.players
-        if p.status == "confirmed"
-        and p.faction != "moderator"
-        and p.id != player.id
-    ]
-    if others and not all(p.passed_current_turn for p in others):
-        raise HTTPException(400, "All other players must pass before you can end the turn")
 
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
