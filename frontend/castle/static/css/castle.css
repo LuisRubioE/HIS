@@ -352,9 +352,9 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .user-search-wrap { position: relative; }
 
 /* ── Faction colors ─────────────────────────────────────────────── */
-.faction-ottoman    { color: #e05260; }
+.faction-ottoman    { color: #4caf79; }
 .faction-spain      { color: #ffd700; }
-.faction-england    { color: #4caf79; }
+.faction-england    { color: #e05260; }
 .faction-france     { color: #3b82f6; }
 .faction-hre        { color: #a0b0ff; }
 .faction-protestant { color: #f0a500; }

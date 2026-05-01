@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=5';
+import { CastleAPI } from './castle-api.js?v=6';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -722,12 +722,12 @@ function renderLog(entries) {
 // ── New game form ─────────────────────────────────────────────────────────────
 const VQ_FACTIONS = [
   { id: 'ottoman',    label: 'Ottoman' },
-  { id: 'spain',      label: 'Spain (Hapsburgs)' },
+  { id: 'spain',      label: 'Spain' },
   { id: 'england',    label: 'England' },
   { id: 'france',     label: 'France' },
   { id: 'hre',        label: 'Holy Roman Empire' },
   { id: 'protestant', label: 'Protestant' },
-  { id: 'moderator',  label: 'Moderator (optional)' },
+  { id: 'moderator',  label: 'Moderador' },
 ];
 
 const FACTION_DEFAULTS = {
@@ -763,7 +763,8 @@ function initNewGameForm() {
       timer = setTimeout(async () => {
         const q = input.value.trim();
         if (!q) { resultEl.classList.add('hidden'); return; }
-        const users = await CastleAPI.searchUsers(q);
+        let users = [];
+        try { users = await CastleAPI.searchUsers(q); } catch { /* ignore */ }
         resultEl.innerHTML = users.map(u =>
           `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
         ).join('') || '<div class="user-search-item text-muted">No results</div>';
@@ -816,7 +817,7 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
     const game = await CastleAPI.createGame({
       game_type_code: qs('#game-type').value,
       name: qs('#game-name').value.trim(),
-      max_turns: parseInt(qs('#max-turns').value) || null,
+      max_turns: 7,
       players,
     });
     currentGameId = game.id;
