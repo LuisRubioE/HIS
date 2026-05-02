@@ -756,15 +756,6 @@ def _advance_turn(
 
     _shuffle_deck(db, game.id)
 
-    # VQ: deal 4 board treasures to Spain each new turn
-    if game.game_type_code == "vq":
-        spain = next(
-            (p for p in game.players if p.faction == "spain" and p.status == "confirmed"),
-            None,
-        )
-        if spain:
-            _deal_board_treasures(db, game, spain, new_turn, user_id, user_name, count=4)
-
 
 def add_condition_cards(
     db: Session,
