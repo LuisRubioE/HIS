@@ -52,25 +52,33 @@
 
     <main>
       <nav>
-        <button id="nav-games"    class="nav-link active">My Games</button>
-        <button id="nav-new-game" class="nav-link">New Game</button>
-        <button id="nav-admin"    class="nav-link" hidden>Admin</button>
+        <button id="nav-games"     class="nav-link active">My Games</button>
+        <button id="nav-all-games" class="nav-link">All Games</button>
+        <button id="nav-new-game"  class="nav-link">New Game</button>
+        <button id="nav-admin"     class="nav-link" hidden>Admin</button>
       </nav>
 
-      <!-- ── Games list ──────────────────────────────────────────────────── -->
+      <!-- ── My Games list ─────────────────────────────────────────────────── -->
       <div id="screen-games">
         <h2>My Games</h2>
         <div id="games-list"></div>
       </div>
 
+      <!-- ── All Games list ────────────────────────────────────────────────── -->
+      <div id="screen-all-games" hidden>
+        <h2>All Games</h2>
+        <div id="all-games-list"></div>
+      </div>
+
       <!-- ── Game detail ─────────────────────────────────────────────────── -->
       <div id="screen-game" hidden>
-        <div class="flex items-center gap mb" style="margin-bottom:1rem">
+        <div class="flex items-center gap mb" style="margin-bottom:1rem;flex-wrap:wrap">
           <button id="back-to-games" class="btn-secondary btn-sm">← Back</button>
-          <div>
+          <div style="flex:1">
             <h2 id="game-detail-title" style="margin-bottom:.1rem"></h2>
             <p id="game-detail-meta" class="text-muted text-sm"></p>
           </div>
+          <button id="refresh-game-btn" class="btn-ghost btn-sm" title="Refresh game state and log">↻ Refresh</button>
         </div>
 
         <!-- Players summary -->
@@ -157,6 +165,6 @@
 
 </div><!-- /app -->
 
-<script type="module" src="/castle/static/js/castle-app.js?v=13"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=14"></script>
 </body>
 </html>

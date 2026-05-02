@@ -48,6 +48,7 @@ const CastleAPI = {
   async searchUsers(q = '')          { return _request('GET', `/users?q=${encodeURIComponent(q)}`); },
 
   async listGames()                  { return _request('GET', '/games'); },
+  async listAllGames()               { return _request('GET', '/games/all'); },
   async getGame(id)                  { return _request('GET', `/games/${id}`); },
   async createGame(payload)          { return _request('POST', '/games', payload); },
   async getLog(gameId)               { return _request('GET', `/games/${gameId}/log`); },

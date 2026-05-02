@@ -5,6 +5,8 @@ let currentUser   = null;
 let currentGameId = null;
 let currentGame   = null;
 let activeFaction = null;   // used when a user plays multiple factions
+let isObserver    = false;  // true when viewing a game the user is not a player in
+let _backScreen   = 'games'; // which list to go back to from game detail
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
@@ -39,21 +41,32 @@ qs('#logout-btn').addEventListener('click', async () => {
 });
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-qs('#nav-games').addEventListener('click',    () => navigateTo('games'));
-qs('#nav-new-game').addEventListener('click', () => navigateTo('new-game'));
-qs('#nav-admin').addEventListener('click',    () => navigateTo('admin'));
-qs('#back-to-games').addEventListener('click', () => navigateTo('games'));
+qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
+qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
+qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
+qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
+qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
+qs('#refresh-game-btn').addEventListener('click', async () => {
+  const btn = qs('#refresh-game-btn');
+  btn.disabled = true;
+  btn.textContent = '↻ …';
+  try { await loadGameDetail(currentGameId); } finally {
+    btn.disabled = false;
+    btn.textContent = '↻ Refresh';
+  }
+});
 
-const ALL_SCREENS = ['games', 'game', 'new-game', 'admin'];
+const ALL_SCREENS = ['games', 'all-games', 'game', 'new-game', 'admin'];
 
 async function navigateTo(screen) {
-  ['games', 'new-game', 'admin'].forEach(s =>
+  ['games', 'all-games', 'new-game', 'admin'].forEach(s =>
     qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
-  if (screen === 'games')    await loadGamesList();
-  if (screen === 'game')     await loadGameDetail(currentGameId);
-  if (screen === 'new-game') initNewGameForm();
+  if (screen === 'games')     await loadGamesList();
+  if (screen === 'all-games') await loadAllGamesList();
+  if (screen === 'game')      await loadGameDetail(currentGameId);
+  if (screen === 'new-game')  initNewGameForm();
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
@@ -80,6 +93,42 @@ async function loadGamesList() {
       row.addEventListener('click', () => {
         currentGameId = g.id;
         activeFaction = null;
+        isObserver    = false;
+        _backScreen   = 'games';
+        navigateTo('game');
+      });
+      list.appendChild(row);
+    }
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+// ── All Games list ─────────────────────────────────────────────────────────────
+async function loadAllGamesList() {
+  const list = qs('#all-games-list');
+  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  try {
+    const games = await CastleAPI.listAllGames();
+    if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
+    list.innerHTML = '';
+    for (const g of games) {
+      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
+      const faction  = myPlayer?.faction || '';
+      const row = el('div', 'game-row');
+      row.innerHTML = `
+        <span class="badge badge-${g.status}">${g.status}</span>
+        <span class="game-name">${esc(g.name)}</span>
+        <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
+        ${faction
+          ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>`
+          : `<span class="text-muted text-xs" style="font-style:italic">observer</span>`}
+        <span class="game-meta">${g.players.length} players</span>`;
+      row.addEventListener('click', () => {
+        currentGameId = g.id;
+        activeFaction = myPlayer ? null : null;
+        isObserver    = !myPlayer;
+        _backScreen   = 'all-games';
         navigateTo('game');
       });
       list.appendChild(row);
@@ -101,35 +150,49 @@ async function loadGameDetail(gameId) {
   qs('#active-events-bar').hidden = true;
 
   try {
-    const [game, log, hand, deckState, activeEvents] = await Promise.all([
+    const fetches = [
       CastleAPI.getGame(gameId),
       CastleAPI.getLog(gameId),
-      CastleAPI.getHand(gameId, activeFaction).catch(() => []),
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
-    ]);
+    ];
+    if (!isObserver) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+
+    const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
     currentGame = game;
 
-    // Check if user plays multiple factions — if so, ask which one (including moderator)
+    // Auto-detect observer: user is not a player in this game
     const myPlayers = game.players.filter(p => p.user_id === currentUser.id);
-    if (myPlayers.length > 1 && !activeFaction) {
-      activeFaction = await promptFactionChoice(myPlayers);
-      await loadGameDetail(gameId);
-      return;
-    }
-    if (myPlayers.length === 1 && !activeFaction) {
-      activeFaction = myPlayers[0].faction;
+    if (!isObserver && myPlayers.length === 0) isObserver = true;
+
+    if (!isObserver) {
+      // Check if user plays multiple factions — if so, ask which one
+      if (myPlayers.length > 1 && !activeFaction) {
+        activeFaction = await promptFactionChoice(myPlayers);
+        await loadGameDetail(gameId);
+        return;
+      }
+      if (myPlayers.length === 1 && !activeFaction) {
+        activeFaction = myPlayers[0].faction;
+      }
     }
 
     qs('#game-detail-title').textContent = game.name;
     qs('#game-detail-meta').textContent =
-      `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}`;
+      `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
     renderDeleteButton(game);
     renderPlayers(game);
-    renderHand(hand, game);
-    renderLog(log);
-    renderInfoPanel(game, deckState);
+
+    if (isObserver) {
+      renderObserverHand();
+      renderObserverLog(log);
+      renderObserverInfo(game, deckState);
+    } else {
+      renderHand(hand, game);
+      renderLog(log);
+      renderInfoPanel(game, deckState);
+    }
 
     if (activeEvents.length) {
       qs('#active-events-bar').hidden = false;
@@ -166,6 +229,98 @@ function promptFactionChoice(players) {
   });
 }
 
+// ── Observer renders (read-only, no interaction) ─────────────────────────────
+function renderObserverHand() {
+  const sec = qs('#hand-section');
+  sec.innerHTML = '';
+  const div = el('div', 'card');
+  div.innerHTML = `<p class="text-muted text-sm" style="padding:.5rem 0">
+    👁 You are observing this game. Hand contents are private.
+  </p>`;
+  sec.appendChild(div);
+}
+
+function renderObserverLog(entries) {
+  const sec = qs('#log-section');
+  sec.innerHTML = '';
+  const logDiv = el('div', 'card');
+  logDiv.innerHTML = '<div class="section-title">Game Log</div><div id="log-entries-obs"></div>';
+  sec.appendChild(logDiv);
+  const container = qs('#log-entries-obs', logDiv);
+  if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
+
+  const allDesc = [...entries].reverse();
+  function buildEl(e) {
+    const div = el('div', 'log-entry');
+    const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    let content = '';
+    if (e.action_type === 'message') {
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
+      content = faction + esc(e.action_data.text || '');
+    } else if (e.action_type === 'dice_roll') {
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
+      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+    } else {
+      content = esc(formatLogEntry(e));
+    }
+    div.innerHTML = `
+      <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
+      <div class="log-content">${content}</div>`;
+    return div;
+  }
+
+  const preview = allDesc.slice(0, 5);
+  for (const e of preview) container.appendChild(buildEl(e));
+  if (allDesc.length > 5) {
+    const btn = el('button', 'btn-ghost btn-sm');
+    btn.style.cssText = 'margin-top:.5rem;width:100%';
+    btn.textContent = `Show full log (${allDesc.length} entries)`;
+    btn.addEventListener('click', () => { btn.remove(); openFullLogModal(allDesc, buildEl); });
+    logDiv.appendChild(btn);
+  }
+}
+
+function renderObserverInfo(game, deckState) {
+  const sec = qs('#info-section');
+  sec.innerHTML = '';
+
+  // VP (read-only)
+  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sorted = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = _FACTION_ORDER.indexOf(a.faction ?? ''); const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+  const vpDiv = el('div', 'panel mb');
+  vpDiv.innerHTML = `<div class="section-title">Victory Points</div>
+    <table><thead><tr><th>Faction</th><th>Player</th><th>VP</th></tr></thead><tbody></tbody></table>`;
+  sec.appendChild(vpDiv);
+  const tbody = vpDiv.querySelector('tbody');
+  for (const p of sorted) {
+    if (p.faction === 'moderator') continue;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td class="text-muted text-xs">${esc(p.user_display_name || '')}</td>
+      <td><strong>${p.current_vp}</strong></td>`;
+    tbody.appendChild(tr);
+  }
+
+  // Deck state (counts only)
+  if (deckState.length) {
+    const deckDiv = el('div', 'panel mb');
+    deckDiv.innerHTML = '<div class="section-title">Deck State</div>';
+    for (const d of deckState) {
+      const row = el('div', 'text-sm');
+      row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
+      row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+      deckDiv.appendChild(row);
+    }
+    sec.appendChild(deckDiv);
+  }
+}
+
 // ── Delete game button ────────────────────────────────────────────────────────
 function renderDeleteButton(game) {
   let btn = qs('#delete-game-btn');
@@ -177,7 +332,7 @@ function renderDeleteButton(game) {
     qs('#back-to-games').insertAdjacentElement('afterend', btn);
   }
   const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
-  const canDel = game.created_by_id === currentUser.id || isMod || currentUser.role === 'admin';
+  const canDel = !isObserver && (game.created_by_id === currentUser.id || isMod || currentUser.role === 'admin');
   btn.hidden = !canDel;
   btn.onclick = async () => {
     if (!confirm(`Delete "${game.name}"? This cannot be undone.`)) return;
@@ -595,10 +750,10 @@ function renderActiveEvents(events) {
     div.innerHTML = `
       <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
       ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
-      <div class="active-event-actions">
+      ${!isObserver ? `<div class="active-event-actions">
         <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
         <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
-      </div>`;
+      </div>` : ''}`;
     bar.appendChild(div);
   }
 

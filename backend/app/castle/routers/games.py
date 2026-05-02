@@ -155,6 +155,19 @@ def list_games(
     )
 
 
+@router.get("/games/all", response_model=List[CastleGameOut])
+def list_all_games(
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Return all games — used for the observer / all-games view."""
+    return (
+        db.query(castle_models.CastleGame)
+        .order_by(castle_models.CastleGame.created_at.desc())
+        .all()
+    )
+
+
 @router.get("/games/{game_id}", response_model=CastleGameOut)
 def get_game(
     game_id: int,
