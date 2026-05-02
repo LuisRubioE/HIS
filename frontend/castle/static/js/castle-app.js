@@ -288,14 +288,18 @@ function renderHand(cards, game) {
             const c = inst.card;
             const row = el('div', 'pile-card');
             const targets = otherFactions.filter(f => f !== faction);
+            const isHC = c.is_home_card || c.card_type === 'home';
             row.innerHTML = `
               <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
               ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
               <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
-                <button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
-                <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
-                <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
-                ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}
+                ${isHC
+                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove (HC)</button>`
+                  : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
+                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
+                     ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                }
               </div>
               <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
             container.appendChild(row);
@@ -408,7 +412,7 @@ function buildHandCard(inst, game) {
       ${!isMandatory && cardType !== 'treasure' ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${cardType === 'treasure' ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">Use Treasure</button>` : ''}
-      <button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>
+      ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>
       ${isHome ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
