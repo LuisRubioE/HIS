@@ -616,6 +616,15 @@ def _migrate_schema():
                 conn.commit()
             logger.info("Added secret column to castle_game_card_instances.")
 
+    # v17: draw_order column for pre-shuffled deck
+    if inspector.has_table("castle_game_card_instances"):
+        ci_cols = {c["name"] for c in inspector.get_columns("castle_game_card_instances")}
+        if "draw_order" not in ci_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_game_card_instances ADD COLUMN draw_order INTEGER"))
+                conn.commit()
+            logger.info("Added draw_order column to castle_game_card_instances.")
+
     # v16: fix castle_shown_cards.from_player_id FK to ON DELETE CASCADE
     if inspector.has_table("castle_shown_cards") and engine.dialect.name == "postgresql":
         fks = inspector.get_foreign_keys("castle_shown_cards")

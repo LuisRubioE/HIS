@@ -929,6 +929,7 @@ def get_deck_cards(
             castle_models.CastleGameCardInstance.state == "in_deck",
             castle_models.CastleGameCardInstance.deck_type == deck_type,
         )
+        .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
         .all()
     )
 
