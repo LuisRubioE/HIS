@@ -204,7 +204,15 @@ function renderPlayers(game) {
     </table>`;
   sec.appendChild(div);
   const tbody = qs('#players-tbody');
-  for (const p of game.players) {
+  const FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sortedPlayers = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = FACTION_ORDER.indexOf(a.faction ?? '');
+    const bi = FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+  for (const p of sortedPlayers) {
     const tr = document.createElement('tr');
     const isMe = p.faction === activeFaction;
     const handStr = p.faction === 'moderator' ? '—'
@@ -565,6 +573,15 @@ function renderInfoPanel(game, deckState) {
   const sec = qs('#info-section');
   sec.innerHTML = '';
 
+  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sortedInfoPlayers = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = _FACTION_ORDER.indexOf(a.faction ?? '');
+    const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+
   // VP display / editor
   const vpDiv = el('div', 'panel mb');
   const canEditVP = game.created_by_id === currentUser.id
@@ -581,7 +598,7 @@ function renderInfoPanel(game, deckState) {
       <button class="btn-secondary btn-sm mt-sm" id="save-vp-btn" style="margin-top:.6rem">Save VP</button>`;
     sec.appendChild(vpDiv);
     const vpTbody = qs('#vp-tbody', vpDiv);
-    for (const p of game.players) {
+    for (const p of sortedInfoPlayers) {
       if (p.faction === 'moderator') continue;
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -608,7 +625,7 @@ function renderInfoPanel(game, deckState) {
       </table>`;
     sec.appendChild(vpDiv);
     const vtbody = vpDiv.querySelector('tbody');
-    for (const p of game.players) {
+    for (const p of sortedInfoPlayers) {
       if (p.faction === 'moderator') continue;
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -629,12 +646,16 @@ function renderInfoPanel(game, deckState) {
   sec.appendChild(handDiv);
 
   const hsTbody = qs('#hs-tbody', handDiv);
-  for (const p of game.players) {
+  for (const p of sortedInfoPlayers) {
     if (p.faction === 'moderator') continue;
+    const newCards = Math.max(0, (p.cards_next_turn || 0) - (p.hand_regular ?? 0));
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${p.cards_next_turn}" min="0" max="20" /></td>`;
+      <td style="display:flex;align-items:center;gap:.4rem">
+        <input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${p.cards_next_turn}" min="0" max="20" style="width:3.5rem" />
+        <span class="text-muted text-xs" style="white-space:nowrap">→ ${newCards} new</span>
+      </td>`;
     hsTbody.appendChild(tr);
   }
   qs('#save-hs-btn', handDiv).addEventListener('click', async () => {

@@ -103,6 +103,7 @@ class CastleGameCardInstance(Base):
     # in_deck | in_hand | discarded | removed | in_play
     state             = Column(String(20), nullable=False, default="in_deck")
     secret            = Column(Boolean, nullable=False, default=False)
+    draw_order        = Column(Integer, nullable=True)
     held_by_player_id = Column(Integer, ForeignKey("castle_game_players.id"), nullable=True)
     turn_entered      = Column(Integer, nullable=False, default=1)
     drawn_at          = Column(DateTime(timezone=True), nullable=True)

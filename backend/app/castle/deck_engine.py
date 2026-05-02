@@ -185,17 +185,18 @@ def _auto_draw_for_players(
         n = max(0, player.cards_next_turn - held)
         if n <= 0:
             continue
-        available = db.query(models.CastleGameCardInstance).filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "main",
-            models.CastleGameCardInstance.state == "in_deck",
-        ).all()
+        available = (
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "main",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .all()
+        )
         drawn = 0
-        for _ in range(n):
-            if not available:
-                break
-            inst = random.choice(available)
-            available.remove(inst)
+        for inst in available[:n]:
             inst.state = "in_hand"
             inst.held_by_player_id = player.id
             inst.drawn_at = datetime.now(timezone.utc)
@@ -246,6 +247,29 @@ def _vq_initial_setup(
         _deal_board_treasures(db, game, spain, turn, user_id, user_name, count=4)
 
 
+def _shuffle_deck(db: Session, game_id: int) -> None:
+    """Assign random draw_order positions to all in_deck cards (per deck_type)."""
+    from sqlalchemy import distinct
+    deck_types = [
+        row[0] for row in
+        db.query(distinct(models.CastleGameCardInstance.deck_type)).filter(
+            models.CastleGameCardInstance.game_id == game_id,
+            models.CastleGameCardInstance.state == "in_deck",
+        ).all()
+    ]
+    for dt in deck_types:
+        in_deck = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game_id,
+            models.CastleGameCardInstance.state == "in_deck",
+            models.CastleGameCardInstance.deck_type == dt,
+        ).all()
+        positions = list(range(1, len(in_deck) + 1))
+        random.shuffle(positions)
+        for inst, pos in zip(in_deck, positions):
+            inst.draw_order = pos
+    db.flush()
+
+
 def _deal_board_treasures(
     db: Session,
     game: models.CastleGame,
@@ -256,15 +280,18 @@ def _deal_board_treasures(
     count: int = 4,
 ) -> None:
     """Place `count` random treasures on Spain's board from the treasure deck."""
-    available = db.query(models.CastleGameCardInstance).filter(
-        models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.deck_type == "treasures",
-        models.CastleGameCardInstance.state == "in_deck",
-    ).all()
+    available = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "treasures",
+            models.CastleGameCardInstance.state == "in_deck",
+        )
+        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .all()
+    )
     dealt = 0
-    for _ in range(min(count, len(available))):
-        inst = random.choice(available)
-        available.remove(inst)
+    for inst in available[:count]:
         inst.state = "on_board"
         inst.held_by_player_id = spain_player.id
         db.flush()
@@ -320,6 +347,8 @@ def start_game(
     if game.game_type_code == "vq":
         _vq_initial_setup(db, game, turn, user_id, user_name)
 
+    _shuffle_deck(db, game.id)
+
     game.status = "active"
     state = _get_state(db, game.id)
     if state:
@@ -346,16 +375,22 @@ def draw_card(
 
     turn = _current_turn(db, game.id)
 
-    available = db.query(models.CastleGameCardInstance).filter(
-        models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.deck_type == deck_type,
-        models.CastleGameCardInstance.state == "in_deck",
-    ).all()
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == deck_type,
+            models.CastleGameCardInstance.state == "in_deck",
+        )
+        .order_by(
+            models.CastleGameCardInstance.draw_order.asc().nullslast()
+        )
+        .first()
+    )
 
-    if not available:
+    if not inst:
         raise ValueError(f"No cards remaining in the {deck_type} deck")
 
-    inst = random.choice(available)
     inst.state = "in_hand"
     inst.held_by_player_id = player.id
     inst.drawn_at = datetime.now(timezone.utc)
@@ -691,6 +726,8 @@ def _advance_turn(
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
     _deal_home_cards(db, game, new_turn, user_id, user_name)
     _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+
+    _shuffle_deck(db, game.id)
 
     # VQ: deal 4 board treasures to Spain each new turn
     if game.game_type_code == "vq":
