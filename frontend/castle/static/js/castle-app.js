@@ -276,6 +276,7 @@ function renderHand(cards, game) {
       </div>
       <div id="mod-hand-view" style="margin-top:.75rem"></div>`;
     sec.appendChild(modPicker);
+    const otherFactions = factions; // already filtered non-mod
     modPicker.querySelectorAll('.view-hand-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.f;
@@ -286,13 +287,45 @@ function renderHand(cards, game) {
           for (const inst of fhand) {
             const c = inst.card;
             const row = el('div', 'pile-card');
-            row.innerHTML = `<div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description.slice(0, 120))}</div>` : ''}`;
+            const targets = otherFactions.filter(f => f !== faction);
+            row.innerHTML = `
+              <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+              <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
+                <button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
+                <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
+                ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}
+              </div>
+              <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
             container.appendChild(row);
           }
           if (!fhand.length) container.innerHTML += '<p class="text-muted text-sm">Hand is empty.</p>';
+
+          container.querySelectorAll('.mod-mv-btn').forEach(mvBtn => {
+            mvBtn.addEventListener('click', async () => {
+              const errEl = mvBtn.closest('.pile-card').querySelector('.mod-card-err');
+              try {
+                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, mvBtn.dataset.state, mvBtn.dataset.faction || null);
+                // Reload hand view
+                btn.click();
+              } catch (err) { errEl.textContent = err.message; }
+            });
+          });
         } catch (err) { alert(err.message); }
       });
+    });
+    // Reshuffle button
+    const reshuffleBtn = el('button', 'btn-ghost btn-sm');
+    reshuffleBtn.style.cssText = 'margin-top:.6rem';
+    reshuffleBtn.textContent = 'Reshuffle deck';
+    modPicker.appendChild(reshuffleBtn);
+    reshuffleBtn.addEventListener('click', async () => {
+      if (!confirm('Reshuffle the deck? This reassigns draw order randomly.')) return;
+      try {
+        await CastleAPI.reshuffleDeck(currentGameId);
+        reshuffleBtn.textContent = 'Reshuffled ✓';
+      } catch (err) { alert(err.message); }
     });
   }
 
@@ -482,6 +515,26 @@ async function refreshHand() {
   renderPlayers(game);
   renderHand(hand, game);
   renderDeckState(deckState);
+
+  // Auto-pass if hand is now empty (and not already passed)
+  if (activeFaction && activeFaction !== 'moderator') {
+    const myPlayer = game.players.find(p => p.faction === activeFaction);
+    if (myPlayer && !myPlayer.passed_current_turn && hand.length === 0) {
+      try {
+        await CastleAPI.endTurn(currentGameId, activeFaction);
+        // Refresh once more to reflect auto-pass
+        const [hand2, ds2, game2] = await Promise.all([
+          CastleAPI.getHand(currentGameId, activeFaction).catch(() => []),
+          CastleAPI.getDeckState(currentGameId).catch(() => []),
+          CastleAPI.getGame(currentGameId).catch(() => game),
+        ]);
+        currentGame = game2;
+        renderPlayers(game2);
+        renderHand(hand2, game2);
+        renderDeckState(ds2);
+      } catch (_) { /* ignore — might already be passed */ }
+    }
+  }
 }
 
 // ── Give card modal ───────────────────────────────────────────────────────────
@@ -639,11 +692,11 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
-  // Hand sizes
+  // Cards to Deal
   const handDiv = el('div', 'panel mb');
-  handDiv.innerHTML = `<div class="section-title">Hand Sizes <span class="text-muted text-xs">(main deck cards per turn, excl. HC)</span></div>
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)</span></div>
     <table>
-      <thead><tr><th>Faction</th><th>Cards</th></tr></thead>
+      <thead><tr><th>Faction</th><th title="Cards to deal next turn">Deal</th><th title="Currently held + new deal = hand size">→ Hand</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
     </table>
     <button class="btn-secondary btn-sm" id="save-hs-btn" style="margin-top:.6rem">Save</button>`;
@@ -653,13 +706,12 @@ function renderInfoPanel(game, deckState) {
   for (const p of sortedInfoPlayers) {
     if (p.faction === 'moderator') continue;
     const newCards = Math.max(0, (p.cards_next_turn || 0) - (p.hand_regular ?? 0));
+    const totalHand = (p.hand_regular ?? 0) + newCards + (p.hand_hc ?? 0);
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td style="display:flex;align-items:center;gap:.4rem">
-        <input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${p.cards_next_turn}" min="0" max="20" style="width:3.5rem" />
-        <span class="text-muted text-xs" style="white-space:nowrap">→ ${newCards} new</span>
-      </td>`;
+      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${p.cards_next_turn}" min="0" max="20" style="width:3.5rem" /></td>
+      <td class="text-muted text-xs" style="white-space:nowrap">${p.hand_regular ?? 0}held + ${newCards}new + ${p.hand_hc ?? 0}HC = ${totalHand}</td>`;
     hsTbody.appendChild(tr);
   }
   qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
@@ -714,18 +766,31 @@ function renderInfoPanel(game, deckState) {
     deckDiv.appendChild(pileRow);
     sec.appendChild(deckDiv);
 
+    const _modFactions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
+    const _modActions = isMod4 ? [
+      { label: '→ Deck', state: 'in_deck' },
+      { label: '→ Discard', state: 'discarded' },
+      { label: '→ Remove', state: 'removed' },
+      ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
+    ] : [];
+
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getDiscard(currentGameId);
-      openPileModal('Discard Pile', cards);
+      openPileModal('Discard Pile', cards, _modActions);
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);
-      openPileModal('Removed Cards', cards);
+      openPileModal('Removed Cards', cards, _modActions);
     });
     qs('#view-deck-btn', pileRow)?.addEventListener('click', async () => {
       const deckType = qs('#draw-deck-select')?.value || 'main';
       const cards = await CastleAPI.getDeckCards(currentGameId, deckType);
-      openPileModal(`Deck — ${deckType} (${cards.length} cards)`, cards);
+      const deckModActions = isMod4 ? [
+        { label: '→ Discard', state: 'discarded' },
+        { label: '→ Remove', state: 'removed' },
+        ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
+      ] : [];
+      openPileModal(`Deck — ${deckType} (${cards.length} cards)`, cards, deckModActions);
     });
   }
 
@@ -768,7 +833,7 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'main');
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null);
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -823,7 +888,7 @@ function renderInfoPanel(game, deckState) {
             row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
             row.innerHTML = `<div>
               <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description.slice(0, 80))}</div>` : ''}
+              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
             </div>
             ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}" style="white-space:nowrap">Take to hand</button>` : ''}`;
             listEl.appendChild(row);
@@ -912,7 +977,7 @@ function renderInfoPanel(game, deckState) {
         const c = s.card;
         const row = el('div', 'pile-card');
         row.innerHTML = `<div class="pile-card-name"><span class="faction-${esc(s.from_faction || '')}">${esc((s.from_faction || '?').toUpperCase())}</span> → ${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
-          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description.slice(0, 100))}</div>` : ''}`;
+          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
         shownDiv.appendChild(row);
       }
       sec.appendChild(shownDiv);
@@ -964,9 +1029,12 @@ function pickFactionModal(title, factions, game) {
 }
 
 // ── Pile modal ────────────────────────────────────────────────────────────────
-function openPileModal(title, cards) {
+// adminActions: array of {label, state, faction?} — shown as buttons for moderators
+function openPileModal(title, cards, adminActions = []) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
+  box.style.maxHeight = '85vh';
+  box.style.overflowY = 'auto';
   box.innerHTML = `
     <div class="overlay-header">
       <h3>${esc(title)} (${cards.length})</h3>
@@ -976,14 +1044,32 @@ function openPileModal(title, cards) {
   for (const inst of cards) {
     const c = inst.card;
     const div = el('div', 'pile-card');
-    div.innerHTML = `<div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
-      ${c.description ? `<div class="pile-card-desc">${esc(c.description.slice(0, 120))}${c.description.length > 120 ? '…' : ''}</div>` : ''}`;
+    div.innerHTML = `
+      <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+      ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
+      ${adminActions.length ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
+        ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+      </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}`;
     box.appendChild(div);
   }
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   box.querySelector('#close-pile').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  if (adminActions.length) {
+    box.querySelectorAll('.pile-admin-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const errEl = btn.closest('.pile-card').querySelector('.pile-card-err');
+        try {
+          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, btn.dataset.state, btn.dataset.faction || null);
+          btn.closest('.pile-card').style.opacity = '0.4';
+          btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
+          if (errEl) errEl.textContent = 'Moved ✓';
+        } catch (err) { if (errEl) errEl.textContent = err.message; }
+      });
+    });
+  }
 }
 
 // ── Replace player modal ──────────────────────────────────────────────────────
@@ -1114,14 +1200,14 @@ function renderLog(entries) {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
       content = faction + esc(e.action_data.text || '');
     } else if (e.action_type === 'dice_roll') {
-      content = `🎲 ${esc(e.user_name)}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
+      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
       content = esc(formatLogEntry(e));
     }
     div.innerHTML = `
-      <span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span>
-      <span class="log-time">${ts}</span>
-      <span class="log-content">${content}</span>`;
+      <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
+      <div class="log-content">${content}</div>`;
     return div;
   }
 
@@ -1133,12 +1219,73 @@ function renderLog(entries) {
     expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
     expandBtn.textContent = `Show full log (${allDesc.length} entries)`;
     expandBtn.addEventListener('click', () => {
-      container.innerHTML = '';
-      for (const e of allDesc) container.appendChild(buildLogEntryEl(e));
       expandBtn.remove();
+      openFullLogModal(allDesc, buildLogEntryEl);
     });
     logDiv.appendChild(expandBtn);
   }
+}
+
+function openFullLogModal(allDesc, buildLogEntryEl) {
+  const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
+  const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
+  const ACTION_GROUPS = {
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt'],
+    'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
+    'Dice': ['dice_roll'],
+    'Messages': ['message'],
+    'Other': [],
+  };
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.cssText = 'max-width:680px;max-height:90vh;display:flex;flex-direction:column';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Full Log (${allDesc.length})</h3>
+      <button class="btn-ghost btn-sm" id="close-log-modal">✕</button>
+    </div>
+    <div class="flex gap-sm flex-wrap" style="padding:.5rem 0;border-bottom:1px solid var(--border);margin-bottom:.5rem">
+      <select id="log-filter-turn" style="font-size:.78rem">
+        <option value="">All turns</option>
+        ${turns.map(t => `<option value="${t}">Turn ${t}</option>`).join('')}
+      </select>
+      <select id="log-filter-faction" style="font-size:.78rem">
+        <option value="">All factions</option>
+        ${factions.map(f => `<option value="${f}">${f.toUpperCase()}</option>`).join('')}
+      </select>
+      <select id="log-filter-type" style="font-size:.78rem">
+        <option value="">All actions</option>
+        ${Object.keys(ACTION_GROUPS).map(g => `<option value="${g}">${g}</option>`).join('')}
+      </select>
+    </div>
+    <div id="log-modal-entries" style="overflow-y:auto;flex:1"></div>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  box.querySelector('#close-log-modal').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+
+  const entriesEl = qs('#log-modal-entries', box);
+  function applyFilters() {
+    const turnVal  = qs('#log-filter-turn', box).value;
+    const facVal   = qs('#log-filter-faction', box).value;
+    const typeVal  = qs('#log-filter-type', box).value;
+    const filtered = allDesc.filter(e => {
+      if (turnVal && String(e.turn_number) !== turnVal) return false;
+      if (facVal && e.action_data?.faction !== facVal) return false;
+      if (typeVal && typeVal !== 'Other') {
+        const group = ACTION_GROUPS[typeVal] || [];
+        if (!group.includes(e.action_type)) return false;
+      }
+      return true;
+    });
+    entriesEl.innerHTML = '';
+    if (!filtered.length) { entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>'; return; }
+    for (const e of filtered) entriesEl.appendChild(buildLogEntryEl(e));
+  }
+  ['#log-filter-turn','#log-filter-faction','#log-filter-type'].forEach(sel => {
+    qs(sel, box).addEventListener('change', applyFilters);
+  });
+  applyFilters();
 }
 
 function formatLogEntry(e) {
@@ -1164,7 +1311,7 @@ function formatLogEntry(e) {
     case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card: ${d.card_name}`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
-    case 'player_passed':    return `${f(d.faction)} passed their turn`;
+    case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
@@ -1181,6 +1328,9 @@ function formatLogEntry(e) {
         return `Moderator added treasure to Spain's board: ${d.card_name}`;
       return `Moderator added a treasure to Spain's board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
+    case 'admin_move_card':
+      return `[MOD] moved ${d.card_name}: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
+    case 'deck_reshuffled': return '[MOD] deck reshuffled';
     default: return e.action_type.replace(/_/g, ' ');
   }
 }
@@ -1202,6 +1352,8 @@ const FACTION_DEFAULTS = {
 
 function initNewGameForm() {
   const form = qs('#new-game-form');
+  const nameEl = qs('#game-name');
+  if (!nameEl.value) nameEl.value = `Table ${Math.floor(Math.random() * 90) + 10}`;
   const slotsEl = qs('#faction-slots');
   slotsEl.innerHTML = '';
 

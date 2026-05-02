@@ -226,20 +226,20 @@ textarea { resize: vertical; min-height: 4rem; }
 
 /* ── Log ────────────────────────────────────────────────────────── */
 .log-entry {
-  display: grid;
-  grid-template-columns: 2rem 6rem 1fr auto;
-  gap: .4rem;
-  align-items: start;
-  padding: .4rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  padding: .35rem 0;
   border-bottom: 1px solid var(--border);
   font-size: .78rem;
 }
 .log-entry:last-child { border-bottom: none; }
-.log-seq { color: var(--text-muted); text-align: right; }
-.log-user { color: var(--accent2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-meta { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.log-seq { color: var(--text-muted); font-size: .7rem; font-family: monospace; }
+.log-user { color: var(--accent2); font-weight: 600; }
 .log-type { color: var(--warning); font-size: .7rem; text-transform: uppercase; }
-.log-time { color: var(--text-muted); white-space: nowrap; font-size: .72rem; }
-.log-content { grid-column: 1 / -1; color: var(--text-muted); font-size: .76rem; padding-left: 2.4rem; }
+.log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
+.log-content { color: var(--text); font-size: .78rem; }
 
 /* ── Players table ──────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }

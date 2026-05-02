@@ -145,6 +145,13 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/board/add-treasure`);
   },
 
+  async moveCard(gameId, instanceId, targetState, targetFaction = null) {
+    return _request('POST', `/games/${gameId}/admin/move-card`, {
+      instance_id: instanceId, target_state: targetState, target_faction: targetFaction,
+    });
+  },
+  async reshuffleDeck(gameId) { return _request('POST', `/games/${gameId}/admin/reshuffle`); },
+
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },
   async importCards(gameTypeCode, file) {
     const form = new FormData();

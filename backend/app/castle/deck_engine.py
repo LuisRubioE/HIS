@@ -205,6 +205,19 @@ def _auto_draw_for_players(
         if drawn:
             drawn_counts[player.faction or str(player.id)] = drawn
 
+        # Auto-pass players who end up with 0 cards in hand
+        total_in_hand = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).count()
+        if total_in_hand == 0 and not player.passed_current_turn:
+            player.passed_current_turn = True
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "player_passed", {
+                "faction": player.faction, "auto": True,
+            })
+
     if drawn_counts:
         _log(db, game.id, turn, user_id, user_name, "cards_dealt", {
             "drawn": drawn_counts,
@@ -722,6 +735,18 @@ def _advance_turn(
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
 
+    # Recycle discard pile back into deck before adding new cards / shuffling
+    recycled = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "discarded",
+    ).all()
+    for inst in recycled:
+        inst.state = "in_deck"
+        inst.held_by_player_id = None
+        inst.draw_order = None
+    if recycled:
+        db.flush()
+
     game_variables = game.game_variables or {}
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
     _deal_home_cards(db, game, new_turn, user_id, user_name)
@@ -875,3 +900,56 @@ def advance_turn_manually(
         raise ValueError("All players must pass before the turn can advance")
     turn = _current_turn(db, game.id)
     _advance_turn(db, game, user_id, user_name, turn)
+
+
+def move_card_admin(
+    db: Session,
+    game: models.CastleGame,
+    card_instance: models.CastleGameCardInstance,
+    target_state: str,
+    target_player: Optional[models.CastleGamePlayer],
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator/admin: forcibly move any card to any state/player."""
+    valid_states = {"in_deck", "in_hand", "discarded", "removed", "in_play", "on_board"}
+    if target_state not in valid_states:
+        raise ValueError(f"Invalid target_state: {target_state}")
+    if target_state == "in_hand" and not target_player:
+        raise ValueError("target_faction required when moving to in_hand")
+
+    turn = _current_turn(db, game.id)
+    old_state = card_instance.state
+    old_faction = None
+    if card_instance.held_by_player_id:
+        old_p = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == card_instance.held_by_player_id
+        ).first()
+        if old_p:
+            old_faction = old_p.faction
+
+    card_instance.state = target_state
+    card_instance.held_by_player_id = target_player.id if target_player else None
+    if target_state == "in_deck":
+        card_instance.draw_order = None
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "admin_move_card", {
+        "card_name": card_instance.card.name,
+        "from_state": old_state,
+        "to_state": target_state,
+        "from_faction": old_faction,
+        "to_faction": target_player.faction if target_player else None,
+    })
+
+
+def reshuffle_deck(
+    db: Session,
+    game: models.CastleGame,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator: reassign random draw_order to all in_deck cards."""
+    turn = _current_turn(db, game.id)
+    _shuffle_deck(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "deck_reshuffled", {})
