@@ -1,8 +1,12 @@
-import { CastleAPI } from './castle-api.js?v=4';
+import { CastleAPI } from './castle-api.js?v=7';
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let currentUser = null;
+let currentUser   = null;
 let currentGameId = null;
+let currentGame   = null;
+let activeFaction = null;   // used when a user plays multiple factions
+let isObserver    = false;  // true when viewing a game the user is not a player in
+let _backScreen   = 'games'; // which list to go back to from game detail
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
@@ -10,23 +14,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     currentUser = await CastleAPI.me();
     showApp();
     navigateTo('games');
-  } catch (e) {
-    qs('#screen-auth').hidden = false;
+  } catch {
+    showScreen('auth');
   }
 });
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 qs('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  clearError('login-error');
+  clearErr('login-error');
   try {
     await CastleAPI.login(qs('#login-email').value.trim(), qs('#login-password').value);
     currentUser = await CastleAPI.me();
     showApp();
     navigateTo('games');
-  } catch (err) {
-    showError('login-error', err.message);
-  }
+  } catch (err) { showErr('login-error', err.message); }
 });
 
 qs('#logout-btn').addEventListener('click', async () => {
@@ -39,42 +41,96 @@ qs('#logout-btn').addEventListener('click', async () => {
 });
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-qs('#nav-games').addEventListener('click',    () => navigateTo('games'));
-qs('#nav-new-game').addEventListener('click', () => navigateTo('new-game'));
-qs('#nav-admin').addEventListener('click',    () => navigateTo('admin'));
-qs('#back-to-games').addEventListener('click', () => navigateTo('games'));
+qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
+qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
+qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
+qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
+qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
+qs('#refresh-game-btn').addEventListener('click', async () => {
+  const btn = qs('#refresh-game-btn');
+  btn.disabled = true;
+  btn.textContent = '↻ …';
+  try { await loadGameDetail(currentGameId); } finally {
+    btn.disabled = false;
+    btn.textContent = '↻ Refresh';
+  }
+});
 
-const ALL_SCREENS = ['games', 'game', 'new-game', 'admin'];
+const ALL_SCREENS = ['games', 'all-games', 'game', 'new-game', 'admin'];
 
 async function navigateTo(screen) {
-  ['games', 'new-game', 'admin'].forEach(s =>
+  ['games', 'all-games', 'new-game', 'admin'].forEach(s =>
     qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
-
-  if (screen === 'games')    await loadGamesList();
-  if (screen === 'game')     await loadGameDetail(currentGameId);
+  if (screen === 'games')     await loadGamesList();
+  if (screen === 'all-games') await loadAllGamesList();
+  if (screen === 'game')      await loadGameDetail(currentGameId);
+  if (screen === 'new-game')  initNewGameForm();
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
 async function loadGamesList() {
   const list = qs('#games-list');
-  list.innerHTML = '<p style="color:var(--text-muted)">Loading…</p>';
+  list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
     const games = await CastleAPI.listGames();
     if (!games.length) {
-      list.innerHTML = '<p style="color:var(--text-muted)">No games yet. Create one!</p>';
+      list.innerHTML = '<p class="text-muted">No games yet. Create one!</p>';
       return;
     }
     list.innerHTML = '';
     for (const g of games) {
+      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
+      const faction  = myPlayer?.faction || '';
       const row = el('div', 'game-row');
       row.innerHTML = `
         <span class="badge badge-${g.status}">${g.status}</span>
         <span class="game-name">${esc(g.name)}</span>
         <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
+        ${faction ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>` : ''}
         <span class="game-meta">${g.players.length} players</span>`;
-      row.addEventListener('click', () => { currentGameId = g.id; navigateTo('game'); });
+      row.addEventListener('click', () => {
+        currentGameId = g.id;
+        activeFaction = null;
+        isObserver    = false;
+        _backScreen   = 'games';
+        navigateTo('game');
+      });
+      list.appendChild(row);
+    }
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+// ── All Games list ─────────────────────────────────────────────────────────────
+async function loadAllGamesList() {
+  const list = qs('#all-games-list');
+  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  try {
+    const games = await CastleAPI.listAllGames();
+    if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
+    list.innerHTML = '';
+    for (const g of games) {
+      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
+      const faction  = myPlayer?.faction || '';
+      const row = el('div', 'game-row');
+      row.innerHTML = `
+        <span class="badge badge-${g.status}">${g.status}</span>
+        <span class="game-name">${esc(g.name)}</span>
+        <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
+        ${faction
+          ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>`
+          : `<span class="text-muted text-xs" style="font-style:italic">observer</span>`}
+        <span class="game-meta">${g.players.length} players</span>`;
+      row.addEventListener('click', () => {
+        currentGameId = g.id;
+        activeFaction = myPlayer ? null : null;
+        isObserver    = !myPlayer;
+        _backScreen   = 'all-games';
+        navigateTo('game');
+      });
       list.appendChild(row);
     }
   } catch (err) {
@@ -85,265 +141,1533 @@ async function loadGamesList() {
 // ── Game detail ───────────────────────────────────────────────────────────────
 async function loadGameDetail(gameId) {
   qs('#game-detail-title').textContent = 'Loading…';
-  qs('#game-setup-actions').hidden = true;
-  qs('#game-active-controls').hidden = true;
-  qs('#deck-state-section').hidden = true;
-  qs('#hand-section').hidden = true;
+  qs('#game-detail-meta').textContent = '';
+  qs('#game-players-section').innerHTML = '';
+  qs('#hand-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  qs('#log-section').innerHTML  = '<p class="text-muted text-sm">Loading…</p>';
+  qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  qs('#active-events-bar').innerHTML = '';
+  qs('#active-events-bar').hidden = true;
 
   try {
-    const game = await CastleAPI.getGame(gameId);
+    const fetches = [
+      CastleAPI.getGame(gameId),
+      CastleAPI.getLog(gameId),
+      CastleAPI.getDeckState(gameId).catch(() => []),
+      CastleAPI.getActiveEvents(gameId).catch(() => []),
+    ];
+    if (!isObserver) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+
+    const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
+
+    currentGame = game;
+
+    // Auto-detect observer: user is not a player in this game
+    const myPlayers = game.players.filter(p => p.user_id === currentUser.id);
+    if (!isObserver && myPlayers.length === 0) isObserver = true;
+
+    if (!isObserver) {
+      // Check if user plays multiple factions — if so, ask which one
+      if (myPlayers.length > 1 && !activeFaction) {
+        activeFaction = await promptFactionChoice(myPlayers);
+        await loadGameDetail(gameId);
+        return;
+      }
+      if (myPlayers.length === 1 && !activeFaction) {
+        activeFaction = myPlayers[0].faction;
+      }
+    }
+
     qs('#game-detail-title').textContent = game.name;
     qs('#game-detail-meta').textContent =
-      `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}`;
+      `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
+    renderDeleteButton(game);
+    renderPlayers(game);
 
-    // Players table
-    const tbody = qs('#players-tbody');
-    tbody.innerHTML = '';
-    const myPlayer = game.players.find(p => p.user_id === currentUser.id);
-    for (const p of game.players) {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td>${esc(p.faction || '—')}</td>
-        <td>${p.user_id}${p.user_id === currentUser.id ? ' <em>(you)</em>' : ''}</td>
-        <td><span class="badge badge-${p.status}">${p.status}</span></td>
-        <td>${p.current_vp}</td>
-        <td>${p.cards_next_turn}</td>
-        <td>${p.passed_current_turn ? '✓' : '—'}</td>`;
-      tbody.appendChild(tr);
+    if (isObserver) {
+      renderObserverHand();
+      renderObserverLog(log);
+      renderObserverInfo(game, deckState);
+    } else {
+      renderHand(hand, game);
+      renderLog(log);
+      renderInfoPanel(game, deckState);
     }
 
-    // Status-specific controls
-    if (game.status === 'setup') {
-      const isCreator = game.created_by_id === currentUser.id;
-      const isAdmin   = currentUser.role === 'admin';
-      if (isCreator || isAdmin) qs('#game-setup-actions').hidden = false;
+    if (activeEvents.length) {
+      qs('#active-events-bar').hidden = false;
+      renderActiveEvents(activeEvents);
     }
 
-    if (game.status === 'active') {
-      qs('#game-active-controls').hidden = false;
-      qs('#game-active-controls').style.display = 'flex';
-      qs('#deck-state-section').hidden = false;
-      qs('#hand-section').hidden = false;
-      await Promise.all([loadHand(gameId), loadDeckState(gameId)]);
-    }
-
-    const log = await CastleAPI.getLog(gameId);
-    renderLog(log);
   } catch (err) {
     qs('#game-detail-title').textContent = 'Error';
     qs('#game-detail-meta').textContent = err.message;
   }
 }
 
-// ── Hand ──────────────────────────────────────────────────────────────────────
-async function loadHand(gameId) {
-  try {
-    const hand = await CastleAPI.getHand(gameId);
-    renderHand(hand);
-  } catch (err) {
-    qs('#hand-list').innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+function promptFactionChoice(players) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'overlay');
+    const box = el('div', 'overlay-box');
+    box.style.maxWidth = '360px';
+    box.innerHTML = `
+      <div class="overlay-header"><h3>Which faction are you playing now?</h3></div>
+      <div class="give-card-options">
+        ${players.map(p => `
+          <button class="btn-secondary" data-f="${esc(p.faction)}">
+            <span class="faction-${esc(p.faction)}">${esc(p.faction.toUpperCase())}</span>
+          </button>`).join('')}
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    box.querySelectorAll('button[data-f]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        overlay.remove();
+        resolve(btn.dataset.f);
+      });
+    });
+  });
+}
+
+// ── Observer renders (read-only, no interaction) ─────────────────────────────
+function renderObserverHand() {
+  const sec = qs('#hand-section');
+  sec.innerHTML = '';
+  const div = el('div', 'card');
+  div.innerHTML = `<p class="text-muted text-sm" style="padding:.5rem 0">
+    👁 You are observing this game. Hand contents are private.
+  </p>`;
+  sec.appendChild(div);
+}
+
+function renderObserverLog(entries) {
+  const sec = qs('#log-section');
+  sec.innerHTML = '';
+  const logDiv = el('div', 'card');
+  logDiv.innerHTML = '<div class="section-title">Game Log</div><div id="log-entries-obs"></div>';
+  sec.appendChild(logDiv);
+  const container = qs('#log-entries-obs', logDiv);
+  if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
+
+  const allDesc = [...entries].reverse();
+  function buildEl(e) {
+    const div = el('div', 'log-entry');
+    const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    let content = '';
+    if (e.action_type === 'message') {
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
+      content = faction + esc(e.action_data.text || '');
+    } else if (e.action_type === 'dice_roll') {
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
+      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+    } else {
+      content = esc(formatLogEntry(e));
+    }
+    div.innerHTML = `
+      <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
+      <div class="log-content">${content}</div>`;
+    return div;
+  }
+
+  const preview = allDesc.slice(0, 5);
+  for (const e of preview) container.appendChild(buildEl(e));
+  if (allDesc.length > 5) {
+    const btn = el('button', 'btn-ghost btn-sm');
+    btn.style.cssText = 'margin-top:.5rem;width:100%';
+    btn.textContent = `Show full log (${allDesc.length} entries)`;
+    btn.addEventListener('click', () => { btn.remove(); openFullLogModal(allDesc, buildEl); });
+    logDiv.appendChild(btn);
   }
 }
 
-function renderHand(cards) {
-  const list = qs('#hand-list');
-  list.innerHTML = '';
-  if (!cards.length) {
-    list.innerHTML = '<p style="color:var(--text-muted);font-size:.85rem">Hand is empty.</p>';
-    return;
+function renderObserverInfo(game, deckState) {
+  const sec = qs('#info-section');
+  sec.innerHTML = '';
+
+  // VP (read-only)
+  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sorted = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = _FACTION_ORDER.indexOf(a.faction ?? ''); const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+  const vpDiv = el('div', 'panel mb');
+  vpDiv.innerHTML = `<div class="section-title">Victory Points</div>
+    <table><thead><tr><th>Faction</th><th>Player</th><th>VP</th></tr></thead><tbody></tbody></table>`;
+  sec.appendChild(vpDiv);
+  const tbody = vpDiv.querySelector('tbody');
+  for (const p of sorted) {
+    if (p.faction === 'moderator') continue;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td class="text-muted text-xs">${esc(p.user_display_name || '')}</td>
+      <td><strong>${p.current_vp}</strong></td>`;
+    tbody.appendChild(tr);
   }
+
+  // Deck state (counts only)
+  if (deckState.length) {
+    const deckDiv = el('div', 'panel mb');
+    deckDiv.innerHTML = '<div class="section-title">Deck State</div>';
+    for (const d of deckState) {
+      const row = el('div', 'text-sm');
+      row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
+      row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+      deckDiv.appendChild(row);
+    }
+    sec.appendChild(deckDiv);
+  }
+}
+
+// ── Delete game button ────────────────────────────────────────────────────────
+function renderDeleteButton(game) {
+  let btn = qs('#delete-game-btn');
+  if (!btn) {
+    btn = el('button', 'btn-ghost btn-sm');
+    btn.id = 'delete-game-btn';
+    btn.style.cssText = 'color:var(--accent);border-color:var(--accent);margin-left:.5rem';
+    btn.textContent = 'Delete game';
+    qs('#back-to-games').insertAdjacentElement('afterend', btn);
+  }
+  const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+  const canDel = !isObserver && (game.created_by_id === currentUser.id || isMod || currentUser.role === 'admin');
+  btn.hidden = !canDel;
+  btn.onclick = async () => {
+    if (!confirm(`Delete "${game.name}"? This cannot be undone.`)) return;
+    try {
+      await CastleAPI.deleteGame(currentGameId);
+      navigateTo('games');
+    } catch (err) { alert(err.message); }
+  };
+}
+
+// ── Players section ───────────────────────────────────────────────────────────
+function renderPlayers(game) {
+  const sec = qs('#game-players-section');
+  sec.innerHTML = '';
+  const div = el('div', 'card');
+  div.innerHTML = `
+    <div class="section-title">Players</div>
+    <table>
+      <thead><tr>
+        <th>Faction</th><th>Player</th>
+        <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
+      </tr></thead>
+      <tbody id="players-tbody"></tbody>
+    </table>`;
+  sec.appendChild(div);
+  const tbody = qs('#players-tbody');
+  const FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sortedPlayers = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = FACTION_ORDER.indexOf(a.faction ?? '');
+    const bi = FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+  for (const p of sortedPlayers) {
+    const tr = document.createElement('tr');
+    const isMe = p.faction === activeFaction;
+    const handStr = p.faction === 'moderator' ? '—'
+      : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>${(p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : ''}`;
+    tr.innerHTML = `
+      <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
+      <td class="text-sm">${handStr}</td>
+      <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+// ── Hand ──────────────────────────────────────────────────────────────────────
+function renderHand(cards, game) {
+  const sec = qs('#hand-section');
+  sec.innerHTML = '';
+
+  // Deck options: VQ only allows main + treasures
+  const isVQ = game.game_type_code === 'vq';
+  const deckOptions = isVQ
+    ? `<option value="main">Main</option><option value="treasures">Treasures</option>`
+    : `<option value="main">Main</option><option value="treasures">Treasures</option>
+       <option value="naval">Naval</option><option value="caravan">Caravan</option>`;
+
+  const isModerator = activeFaction === 'moderator';
+
+  // Find if the active player has already passed
+  const myPlayer = game.players.find(p => p.faction === activeFaction);
+  const alreadyPassed = myPlayer?.passed_current_turn ?? false;
+  const allPassed = game.players
+    .filter(p => p.status === 'confirmed' && p.faction !== 'moderator')
+    .every(p => p.passed_current_turn);
+
+  const header = el('div', 'section-title');
+  header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
+  header.innerHTML = `<span>My Hand</span>
+    <div class="flex gap-sm" style="flex-wrap:wrap;justify-content:flex-end">
+      ${!isModerator ? `
+      <select id="draw-deck-select" style="width:auto;font-size:.75rem">${deckOptions}</select>
+      <button class="btn-secondary btn-sm" id="draw-card-btn">Draw</button>
+      ${alreadyPassed
+        ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
+           <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
+        : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
+      <button class="btn-primary btn-sm" id="advance-turn-btn" ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
+      ` : '<em class="text-muted text-xs">Moderator view</em>'}
+    </div>`;
+  sec.appendChild(header);
+
+  // Moderator: faction hand viewer
+  if (isModerator) {
+    const modPicker = el('div', 'panel mb');
+    modPicker.style.marginBottom = '1rem';
+    const factions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
+    modPicker.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">View player hand</div>
+      <div class="flex gap-sm flex-wrap">
+        ${factions.map(f => `<button class="btn-ghost btn-sm view-hand-btn" data-f="${esc(f)}">
+          <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+        </button>`).join('')}
+      </div>
+      <div id="mod-hand-view" style="margin-top:.75rem"></div>`;
+    sec.appendChild(modPicker);
+    const otherFactions = factions; // already filtered non-mod
+    modPicker.querySelectorAll('.view-hand-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.f;
+        try {
+          const fhand = await CastleAPI.getHand(currentGameId, faction);
+          const container = qs('#mod-hand-view', modPicker);
+          container.innerHTML = `<div class="text-sm text-muted" style="margin-bottom:.4rem">${esc(faction.toUpperCase())} hand — ${fhand.length} card(s)</div>`;
+          for (const inst of fhand) {
+            const c = inst.card;
+            const row = el('div', 'pile-card');
+            const targets = otherFactions.filter(f => f !== faction);
+            const isHC = c.is_home_card || c.card_type === 'home';
+            row.innerHTML = `
+              <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+              <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
+                ${isHC
+                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove (HC)</button>`
+                  : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
+                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
+                     ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                }
+              </div>
+              <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
+            container.appendChild(row);
+          }
+          if (!fhand.length) container.innerHTML += '<p class="text-muted text-sm">Hand is empty.</p>';
+
+          container.querySelectorAll('.mod-mv-btn').forEach(mvBtn => {
+            mvBtn.addEventListener('click', async () => {
+              const errEl = mvBtn.closest('.pile-card').querySelector('.mod-card-err');
+              try {
+                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, mvBtn.dataset.state, mvBtn.dataset.faction || null);
+                // Reload hand view
+                btn.click();
+              } catch (err) { errEl.textContent = err.message; }
+            });
+          });
+        } catch (err) { alert(err.message); }
+      });
+    });
+    // Reshuffle button
+    const reshuffleBtn = el('button', 'btn-ghost btn-sm');
+    reshuffleBtn.style.cssText = 'margin-top:.6rem';
+    reshuffleBtn.textContent = 'Reshuffle deck';
+    modPicker.appendChild(reshuffleBtn);
+    reshuffleBtn.addEventListener('click', async () => {
+      if (!confirm('Reshuffle the deck? This reassigns draw order randomly.')) return;
+      try {
+        await CastleAPI.reshuffleDeck(currentGameId);
+        reshuffleBtn.textContent = 'Reshuffled ✓';
+      } catch (err) { alert(err.message); }
+    });
+  }
+
+  const errDiv = el('p', 'error-msg'); errDiv.id = 'hand-error'; sec.appendChild(errDiv);
+
+  if (!cards.length && !isModerator) {
+    const empty = el('p', 'text-muted text-sm');
+    empty.style.marginTop = '.5rem';
+    empty.textContent = 'Hand is empty.';
+    sec.appendChild(empty);
+  } else if (!isModerator) {
+    for (const inst of cards) {
+      sec.appendChild(buildHandCard(inst, game));
+    }
+  }
+
+  qs('#draw-card-btn')?.addEventListener('click', async () => {
+    clearErr('hand-error');
+    const deckType = qs('#draw-deck-select').value;
+    if (!confirm(`Draw a card from the ${deckType} deck?`)) return;
+    try {
+      await CastleAPI.drawCard(currentGameId, deckType, activeFaction);
+      await refreshHand();
+    } catch (err) { showErr('hand-error', err.message); }
+  });
+
+  qs('#pass-btn')?.addEventListener('click', async () => {
+    clearErr('hand-error');
+    if (!confirm('Pass your turn?')) return;
+    try {
+      await CastleAPI.endTurn(currentGameId, activeFaction);
+      await loadGameDetail(currentGameId);
+    } catch (err) { showErr('hand-error', err.message); }
+  });
+
+  qs('#unpass-btn')?.addEventListener('click', async () => {
+    clearErr('hand-error');
+    try {
+      await CastleAPI.unpass(currentGameId, activeFaction);
+      await loadGameDetail(currentGameId);
+    } catch (err) { showErr('hand-error', err.message); }
+  });
+
+  qs('#advance-turn-btn')?.addEventListener('click', async () => {
+    clearErr('hand-error');
+    if (!confirm('End the turn for everyone? All players have passed.')) return;
+    try {
+      await CastleAPI.advanceTurn(currentGameId, activeFaction);
+      await loadGameDetail(currentGameId);
+    } catch (err) { showErr('hand-error', err.message); }
+  });
+}
+
+function buildHandCard(inst, game) {
+  const c = inst.card;
+  const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+  const isMandatory = cardType === 'mandatory';
+  const isHome = cardType === 'home';
+  const isSometimes = c.after_event_action === 'sometimes';
+
+  let playLabel = 'Play as Event';
+  if (isMandatory)             playLabel = 'Play as Event & CP';
+  if (cardType === 'response') playLabel = 'Play as Response';
+  if (cardType === 'combat')   playLabel = 'Play as Combat';
+  if (isSometimes)             playLabel = 'Play as Active Event';
+  if (cardType === 'treasure') playLabel = null; // ops only
+
+  const div = el('div', 'hand-card');
+  div.dataset.instId = inst.id;
+
+  div.innerHTML = `
+    <div class="hand-card-header">
+      <strong class="hand-card-title">${esc(c.name)}</strong>
+      <span class="badge badge-${cardType}">${cardType}</span>
+      <span class="hand-card-ops">${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}</span>
+      <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
+    </div>
+    ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
+    <div class="hand-card-actions">
+      <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
+      ${!isMandatory && cardType !== 'treasure' ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
+      ${cardType === 'treasure' ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">Use Treasure</button>` : ''}
+      ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
+      <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
+      <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>
+      ${isHome ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
+    </div>
+    <p class="error-msg card-error"></p>`;
+
+  // Toggle description on click
+  const header = div.querySelector('.hand-card-header');
+  const desc   = div.querySelector('.hand-card-desc');
+  if (desc) header.addEventListener('click', () => desc.classList.toggle('visible'));
+
+  // Ops button
+  div.querySelector('.ops-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const notes = div.querySelector('.play-notes')?.value || '';
+    await doPlayCard(inst.id, 'ops', div.querySelector('.card-error'), notes);
+  });
+
+  // Event / active event button
+  div.querySelector('.event-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const notesEl = div.querySelector('.play-notes');
+    const notes = notesEl?.value || '';
+    await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), notes);
+  });
+
+  // Give button
+  div.querySelector('.give-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await openGiveModal(inst, game);
+  });
+
+  // Show card privately to another player
+  div.querySelector('.show-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const factions = game.players
+      .filter(p => p.faction && p.faction !== 'moderator' && p.faction !== activeFaction)
+      .map(p => p.faction);
+    const target = await pickFactionModal('Show card to…', factions, game);
+    if (!target) return;
+    try {
+      await CastleAPI.showCard(currentGameId, inst.id, target, activeFaction);
+      div.querySelector('.card-error').textContent = `Shown to ${target} ✓`;
+    } catch (err) { div.querySelector('.card-error').textContent = err.message; }
+  });
+
+  // Discard from hand
+  div.querySelector('.discard-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!confirm(`Discard "${c.name}" without playing it?`)) return;
+    try {
+      await CastleAPI.discardFromHand(currentGameId, inst.id);
+      await refreshHand();
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
+    } catch (err) { showErr(div.querySelector('.card-error'), err.message); }
+  });
+
+  // Secret discard HC
+  div.querySelector('.secret-discard-btn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!confirm(`Secretly discard "${c.name}"? Only you and the moderator will know.`)) return;
+    try {
+      await CastleAPI.secretDiscardHC(currentGameId, inst.id);
+      await refreshHand();
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
+    } catch (err) { div.querySelector('.card-error').textContent = err.message; }
+  });
+
+  return div;
+}
+
+async function doPlayCard(instanceId, playType, errEl, notes = '') {
+  if (errEl) errEl.textContent = '';
+  try {
+    await CastleAPI.playCard(currentGameId, instanceId, playType, notes, activeFaction);
+    const [log, activeEvents] = await Promise.all([
+      CastleAPI.getLog(currentGameId),
+      CastleAPI.getActiveEvents(currentGameId).catch(() => []),
+    ]);
+    await refreshHand();
+    renderLog(log);
+    if (activeEvents.length) {
+      qs('#active-events-bar').hidden = false;
+      renderActiveEvents(activeEvents);
+    } else {
+      qs('#active-events-bar').hidden = true;
+      qs('#active-events-bar').innerHTML = '';
+    }
+  } catch (err) {
+    if (errEl) errEl.textContent = err.message;
+    else showErr('hand-error', err.message);
+  }
+}
+
+async function refreshHand() {
+  const [hand, deckState, game] = await Promise.all([
+    CastleAPI.getHand(currentGameId, activeFaction).catch(() => []),
+    CastleAPI.getDeckState(currentGameId).catch(() => []),
+    CastleAPI.getGame(currentGameId).catch(() => currentGame),
+  ]);
+  currentGame = game;
+  renderPlayers(game);
+  renderHand(hand, game);
+  renderDeckState(deckState);
+
+  // Auto-pass if hand is now empty (and not already passed)
+  if (activeFaction && activeFaction !== 'moderator') {
+    const myPlayer = game.players.find(p => p.faction === activeFaction);
+    if (myPlayer && !myPlayer.passed_current_turn && hand.length === 0) {
+      try {
+        await CastleAPI.endTurn(currentGameId, activeFaction);
+        // Refresh once more to reflect auto-pass
+        const [hand2, ds2, game2] = await Promise.all([
+          CastleAPI.getHand(currentGameId, activeFaction).catch(() => []),
+          CastleAPI.getDeckState(currentGameId).catch(() => []),
+          CastleAPI.getGame(currentGameId).catch(() => game),
+        ]);
+        currentGame = game2;
+        renderPlayers(game2);
+        renderHand(hand2, game2);
+        renderDeckState(ds2);
+      } catch (_) { /* ignore — might already be passed */ }
+    }
+  }
+}
+
+// ── Give card modal ───────────────────────────────────────────────────────────
+async function openGiveModal(inst, game) {
+  const c = inst.card;
+  const isHome = (c.card_type === 'home' || c.is_home_card);
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '400px';
+
+  const factions = game.players
+    .filter(p => p.faction && p.faction !== 'moderator' && p.faction !== activeFaction)
+    .map(p => p.faction);
+
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Give "${esc(c.name)}"</h3>
+      <button class="btn-ghost btn-sm" id="close-give">✕</button>
+    </div>
+    <p class="text-muted text-sm" style="margin-bottom:.75rem">Give this specific card to:</p>
+    <div class="give-card-options">
+      ${factions.map(f => `<button class="btn-secondary give-to-btn" data-f="${esc(f)}" data-inst="${inst.id}">
+        <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+      </button>`).join('')}
+    </div>
+    <p class="error-msg" id="give-error" style="margin-top:.5rem"></p>`;
+
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  qs('#close-give', box).addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  box.querySelectorAll('.give-to-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await CastleAPI.giveCard(currentGameId, btn.dataset.f, inst.id, false, activeFaction);
+        overlay.remove();
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#give-error', box).textContent = err.message; }
+    });
+  });
+}
+
+// ── Active events ─────────────────────────────────────────────────────────────
+function renderActiveEvents(events) {
+  const bar = qs('#active-events-bar');
+  bar.innerHTML = '<div class="section-title" style="margin-bottom:.5rem">Active Events</div>';
+  for (const inst of events) {
+    const c = inst.card;
+    const div = el('div', 'active-event');
+    div.innerHTML = `
+      <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
+      ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
+      ${!isObserver ? `<div class="active-event-actions">
+        <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
+        <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
+      </div>` : ''}`;
+    bar.appendChild(div);
+  }
+
+  bar.querySelectorAll('.resolve-discard').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'discard');
+      await reloadActiveEvents();
+    })
+  );
+  bar.querySelectorAll('.resolve-remove').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'remove');
+      await reloadActiveEvents();
+    })
+  );
+}
+
+async function reloadActiveEvents() {
+  const events = await CastleAPI.getActiveEvents(currentGameId).catch(() => []);
+  const bar = qs('#active-events-bar');
+  if (events.length) {
+    bar.hidden = false;
+    renderActiveEvents(events);
+  } else {
+    bar.hidden = true;
+    bar.innerHTML = '';
+  }
+  const log = await CastleAPI.getLog(currentGameId);
+  renderLog(log);
+}
+
+// ── Info panel (right column) ─────────────────────────────────────────────────
+function renderInfoPanel(game, deckState) {
+  const sec = qs('#info-section');
+  sec.innerHTML = '';
+
+  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const sortedInfoPlayers = [...game.players].sort((a, b) => {
+    if (a.faction === 'moderator') return 1;
+    if (b.faction === 'moderator') return -1;
+    const ai = _FACTION_ORDER.indexOf(a.faction ?? '');
+    const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
+  });
+
+  // VP display / editor
+  const vpDiv = el('div', 'panel mb');
+  const canEditVP = game.created_by_id === currentUser.id
+    || currentUser.role === 'admin'
+    || game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+
+  if (canEditVP) {
+    // Editable VP editor (existing code)
+    vpDiv.innerHTML = `<div class="section-title">Victory Points</div>
+      <table>
+        <thead><tr><th>Faction</th><th>Player</th><th>VP</th></tr></thead>
+        <tbody id="vp-tbody"></tbody>
+      </table>
+      <button class="btn-secondary btn-sm mt-sm" id="save-vp-btn" style="margin-top:.6rem">Save VP</button>`;
+    sec.appendChild(vpDiv);
+    const vpTbody = qs('#vp-tbody', vpDiv);
+    for (const p of sortedInfoPlayers) {
+      if (p.faction === 'moderator') continue;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+        <td class="text-muted">${esc(p.user_display_name || '')}</td>
+        <td><input class="editable-num vp-input" data-faction="${esc(p.faction)}" type="number" value="${p.current_vp}" min="-99" max="999" /></td>`;
+      vpTbody.appendChild(tr);
+    }
+    qs('#save-vp-btn', vpDiv).addEventListener('click', async () => {
+      const vp = {};
+      vpDiv.querySelectorAll('.vp-input').forEach(inp => { vp[inp.dataset.faction] = parseInt(inp.value) || 0; });
+      try {
+        await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true });
+        currentGame = await CastleAPI.getGame(currentGameId);
+        renderInfoPanel(currentGame, deckState);
+      } catch (err) { alert(err.message); }
+    });
+  } else {
+    // Read-only VP display
+    vpDiv.innerHTML = `<div class="section-title">Victory Points</div>
+      <table>
+        <thead><tr><th>Faction</th><th>VP</th></tr></thead>
+        <tbody></tbody>
+      </table>`;
+    sec.appendChild(vpDiv);
+    const vtbody = vpDiv.querySelector('tbody');
+    for (const p of sortedInfoPlayers) {
+      if (p.faction === 'moderator') continue;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+        <td><strong>${p.current_vp}</strong></td>`;
+      vtbody.appendChild(tr);
+    }
+  }
+
+  // Cards to Deal
+  const handDiv = el('div', 'panel mb');
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)</span></div>
+    <table>
+      <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
+      <tbody id="hs-tbody"></tbody>
+    </table>
+    <button class="btn-secondary btn-sm" id="save-hs-btn" style="margin-top:.6rem">Save</button>`;
+  sec.appendChild(handDiv);
+
+  const hsTbody = qs('#hs-tbody', handDiv);
+  for (const p of sortedInfoPlayers) {
+    if (p.faction === 'moderator') continue;
+    const held = p.hand_regular ?? 0;
+    const newCards = Math.max(0, (p.cards_next_turn || 0) - held);
+    const total = held + newCards;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" data-held="${held}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
+      <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
+    hsTbody.appendChild(tr);
+  }
+  qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
+    const hand_sizes = {};
+    handDiv.querySelectorAll('.hs-input').forEach(inp => {
+      const held = parseInt(inp.dataset.held) || 0;
+      hand_sizes[inp.dataset.faction] = held + (parseInt(inp.value) || 0);
+    });
+    try {
+      await CastleAPI.updateVariables(currentGameId, { hand_sizes });
+      currentGame = await CastleAPI.getGame(currentGameId);
+      renderInfoPanel(currentGame, deckState);
+    } catch (err) { alert(err.message); }
+  });
+
+  // VQ-specific: Liga Católica
+  if (game.game_type_code === 'vq') {
+    const ligaDiv = el('div', 'panel mb');
+    const ligaVal = game.game_variables?.catholic_league || false;
+    ligaDiv.innerHTML = `<div class="section-title">VQ Variables</div>
+      <div class="toggle-wrap">
+        <label class="toggle">
+          <input type="checkbox" id="liga-toggle" ${ligaVal ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="text-sm">Catholic League formed</span>
+      </div>`;
+    sec.appendChild(ligaDiv);
+    qs('#liga-toggle', ligaDiv).addEventListener('change', async (e) => {
+      try {
+        await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } });
+      } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
+    });
+  }
+
+  // Deck state
+  if (deckState.length) {
+    const deckDiv = el('div', 'panel mb');
+    deckDiv.innerHTML = '<div class="section-title">Deck State</div>';
+    for (const d of deckState) {
+      const row = el('div', 'text-sm');
+      row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
+      row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+      deckDiv.appendChild(row);
+    }
+
+    // Pile view buttons
+    const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
+    const pileRow = el('div', 'flex gap-sm mt-sm');
+    pileRow.innerHTML = `
+      <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
+      <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
+      ${isMod4 ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}`;
+    deckDiv.appendChild(pileRow);
+    sec.appendChild(deckDiv);
+
+    const _modFactions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
+    const _modActions = isMod4 ? [
+      { label: '→ Deck', state: 'in_deck' },
+      { label: '→ Discard', state: 'discarded' },
+      { label: '→ Remove', state: 'removed' },
+      ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
+    ] : [];
+
+    qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
+      const cards = await CastleAPI.getDiscard(currentGameId);
+      openPileModal('Discard Pile', cards, _modActions);
+    });
+    qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
+      const cards = await CastleAPI.getRemoved(currentGameId);
+      openPileModal('Removed Cards', cards, _modActions);
+    });
+    qs('#view-deck-btn', pileRow)?.addEventListener('click', async () => {
+      const deckType = qs('#draw-deck-select')?.value || 'main';
+      const cards = await CastleAPI.getDeckCards(currentGameId, deckType);
+      const deckModActions = isMod4 ? [
+        { label: '→ Discard', state: 'discarded' },
+        { label: '→ Remove', state: 'removed' },
+        ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
+      ] : [];
+      openPileModal(`Deck — ${deckType} (${cards.length} cards)`, cards, deckModActions);
+    });
+  }
+
+  // Actions: random discard + show hand
+  if (activeFaction && activeFaction !== 'moderator') {
+    const actDiv = el('div', 'panel mb');
+    actDiv.innerHTML = `<div class="section-title">Actions</div>
+      <div class="flex flex-wrap gap-sm">
+        <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
+        <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
+        <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
+        <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
+      </div>
+      <p class="error-msg" id="action-panel-error"></p>`;
+    sec.appendChild(actDiv);
+
+    qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
+      if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'main', activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
+      if (!confirm('Discard a random treasure from your hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    const _giveRandomFactions = game.players
+      .filter(p => p.faction && p.faction !== activeFaction && p.faction !== 'moderator')
+      .map(p => p.faction);
+    qs('#give-random-main-btn', actDiv).addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#give-random-treasure-btn', actDiv).addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures');
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#show-hand-btn', actDiv).addEventListener('click', async () => {
+      const factions = game.players
+        .filter(p => p.faction && p.faction !== activeFaction)
+        .map(p => p.faction);
+      const target = await pickFactionModal('Show hand to…', factions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.showHand(currentGameId, target, activeFaction);
+        qs('#action-panel-error', actDiv).textContent = `Hand shown to ${target} ✓`;
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+  }
+
+  // Spain board treasures (VQ only: Spain + moderator can see; Spain can take to hand; mod can add)
+  const isSpain    = activeFaction === 'spain';
+  const isMod3     = activeFaction === 'moderator';
+  const spainInGame = game.players.some(p => p.faction === 'spain');
+  if (game.game_type_code === 'vq' && spainInGame && (isSpain || isMod3)) {
+    const boardDiv = el('div', 'panel mb');
+    boardDiv.innerHTML = `<div class="section-title">Spain Board Treasures</div>
+      <div id="board-treasure-list"><p class="text-muted text-sm">Loading…</p></div>
+      ${isMod3 ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">+ Add from deck</button>` : ''}
+      <p class="error-msg" id="board-error"></p>`;
+    sec.appendChild(boardDiv);
+
+    (async () => {
+      try {
+        const treasures = await CastleAPI.getBoardTreasures(currentGameId);
+        const listEl = qs('#board-treasure-list', boardDiv);
+        listEl.innerHTML = '';
+        if (!treasures.length) {
+          listEl.innerHTML = '<p class="text-muted text-sm">No board treasures.</p>';
+        } else {
+          for (const inst of treasures) {
+            const c = inst.card;
+            const row = el('div', 'pile-card');
+            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
+            row.innerHTML = `<div>
+              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+            </div>
+            ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}" style="white-space:nowrap">Take to hand</button>` : ''}`;
+            listEl.appendChild(row);
+          }
+          if (isSpain) {
+            listEl.querySelectorAll('.take-board-btn').forEach(btn => {
+              btn.addEventListener('click', async () => {
+                try {
+                  await CastleAPI.takeTreasureToHand(currentGameId, +btn.dataset.id, activeFaction);
+                  await refreshHand();
+                  currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
+                  renderInfoPanel(currentGame, deckState);
+                } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+              });
+            });
+          }
+        }
+      } catch (err) { qs('#board-treasure-list', boardDiv).innerHTML = `<p class="text-muted text-sm">${esc(err.message)}</p>`; }
+    })();
+
+    qs('#add-board-treasure-btn', boardDiv)?.addEventListener('click', async () => {
+      try {
+        await CastleAPI.addTreasureToBoard(currentGameId);
+        currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
+        renderInfoPanel(currentGame, deckState);
+      } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+    });
+  }
+
+  // VQ HRE religious preference (HRE player can set/reveal; moderator can view)
+  const isHRE = activeFaction === 'hre';
+  const isModerator2 = activeFaction === 'moderator';
+  const hreInGame = game.players.some(p => p.faction === 'hre');
+  if (game.game_type_code === 'vq' && hreInGame && (isHRE || isModerator2)) {
+    const pref = game.game_variables?.hre_preference;
+    const revealed = game.game_variables?.hre_preference_revealed;
+    const hreDiv = el('div', 'panel mb');
+    hreDiv.innerHTML = `<div class="section-title">HRE Religious Preference</div>`;
+    if (!pref && isHRE) {
+      hreDiv.innerHTML += `
+        <div class="flex gap-sm" style="flex-wrap:wrap">
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="catholic">Catholic</button>
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="neutral">Neutral</button>
+          <button class="btn-secondary btn-sm hre-pref-btn" data-p="protestant">Protestant</button>
+        </div>
+        <p class="text-muted text-xs" style="margin-top:.4rem">Required before end of turn 1.</p>
+        <p class="error-msg" id="hre-error"></p>`;
+      hreDiv.querySelectorAll('.hre-pref-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await CastleAPI.setHREPreference(currentGameId, btn.dataset.p);
+            currentGame = await CastleAPI.getGame(currentGameId);
+            renderInfoPanel(currentGame, deckState);
+          } catch (err) { qs('#hre-error', hreDiv).textContent = err.message; }
+        });
+      });
+    } else if (!pref && isModerator2) {
+      hreDiv.innerHTML += `<p class="text-muted text-sm">Not set yet.</p>`;
+    } else {
+      hreDiv.innerHTML += `<p class="text-sm">Preference: <strong>${esc(pref)}</strong>${revealed ? ' (revealed)' : ' (secret)'}</p>`;
+      if (!revealed) {
+        const revBtn = el('button', 'btn-secondary btn-sm');
+        revBtn.style.marginTop = '.5rem';
+        revBtn.textContent = 'Reveal publicly';
+        revBtn.addEventListener('click', async () => {
+          if (!confirm(`Reveal your religious preference (${pref}) to all players?`)) return;
+          try {
+            await CastleAPI.revealHREPreference(currentGameId);
+            currentGame = await CastleAPI.getGame(currentGameId);
+            renderInfoPanel(currentGame, deckState);
+          } catch (err) { alert(err.message); }
+        });
+        hreDiv.appendChild(revBtn);
+      }
+    }
+    sec.appendChild(hreDiv);
+  }
+
+  // Shown to me this turn
+  (async () => {
+    const shown = await CastleAPI.getShownToMe(currentGameId).catch(() => []);
+    if (shown.length) {
+      const shownDiv = el('div', 'panel mb');
+      shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
+      for (const s of shown) {
+        const c = s.card;
+        const row = el('div', 'pile-card');
+        row.innerHTML = `<div class="pile-card-name"><span class="faction-${esc(s.from_faction || '')}">${esc((s.from_faction || '?').toUpperCase())}</span> → ${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
+          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
+        shownDiv.appendChild(row);
+      }
+      sec.appendChild(shownDiv);
+    }
+  })();
+
+  // Player management
+  const playerDiv = el('div', 'panel');
+  playerDiv.innerHTML = `<div class="section-title">Change Player</div>
+    <div id="player-mgmt" class="flex flex-wrap gap-sm"></div>`;
+  sec.appendChild(playerDiv);
+  const mgmt = qs('#player-mgmt', playerDiv);
+  for (const p of game.players) {
+    const btn = el('button', 'btn-ghost btn-sm');
+    btn.innerHTML = `<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '?').toUpperCase())}</span>`;
+    btn.addEventListener('click', () => openReplaceModal(p, game));
+    mgmt.appendChild(btn);
+  }
+}
+
+// ── Faction pick modal (reusable) ─────────────────────────────────────────────
+function pickFactionModal(title, factions, game) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'overlay');
+    const box = el('div', 'overlay-box');
+    box.style.maxWidth = '320px';
+    box.innerHTML = `
+      <div class="overlay-header">
+        <h3>${esc(title)}</h3>
+        <button class="btn-ghost btn-sm" id="close-faction-pick">✕</button>
+      </div>
+      <div class="give-card-options">
+        ${factions.map(f => {
+          const name = game.players.find(p => p.faction === f)?.user_display_name || f;
+          return `<button class="btn-secondary" data-f="${esc(f)}">
+            <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+            <span class="text-muted text-xs"> — ${esc(name)}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    box.querySelector('#close-faction-pick').addEventListener('click', () => { overlay.remove(); resolve(null); });
+    overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); resolve(null); } });
+    box.querySelectorAll('button[data-f]').forEach(btn => {
+      btn.addEventListener('click', () => { overlay.remove(); resolve(btn.dataset.f); });
+    });
+  });
+}
+
+// ── Pile modal ────────────────────────────────────────────────────────────────
+// adminActions: array of {label, state, faction?} — shown as buttons for moderators
+function openPileModal(title, cards, adminActions = []) {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxHeight = '85vh';
+  box.style.overflowY = 'auto';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>${esc(title)} (${cards.length})</h3>
+      <button class="btn-ghost btn-sm" id="close-pile">✕</button>
+    </div>
+    ${cards.length ? '' : '<p class="text-muted text-sm">Empty.</p>'}`;
   for (const inst of cards) {
     const c = inst.card;
-    const isHome      = c.is_home_card;
-    const isMandatory = c.mandatory_event;
-    const tag = isHome ? '🏠 home' : isMandatory ? '⚠ mandatory' : '';
-
-    const div = el('div', 'card hand-card');
+    const div = el('div', 'pile-card');
     div.innerHTML = `
-      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-        <strong>${esc(c.name)}</strong>
-        ${tag ? `<span class="badge badge-setup" style="font-size:.65rem">${tag}</span>` : ''}
-        <span style="color:var(--text-muted);font-size:.8rem">${esc(c.deck_type)} · ops ${c.ops_value}${c.ops_value_headline != null ? ` / hl ${c.ops_value_headline}` : ''}</span>
-        <span style="color:var(--accent);font-size:.7rem">${esc(c.card_natural_id)}</span>
+      <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+      ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
+      ${adminActions.length ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
+        ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+      </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}`;
+    box.appendChild(div);
+  }
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  box.querySelector('#close-pile').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  if (adminActions.length) {
+    box.querySelectorAll('.pile-admin-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const errEl = btn.closest('.pile-card').querySelector('.pile-card-err');
+        try {
+          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, btn.dataset.state, btn.dataset.faction || null);
+          btn.closest('.pile-card').style.opacity = '0.4';
+          btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
+          if (errEl) errEl.textContent = 'Moved ✓';
+        } catch (err) { if (errEl) errEl.textContent = err.message; }
+      });
+    });
+  }
+}
+
+// ── Replace player modal ──────────────────────────────────────────────────────
+function openReplaceModal(player, game) {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '380px';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Change ${esc((player.faction || '').toUpperCase())} player</h3>
+      <button class="btn-ghost btn-sm" id="close-replace">✕</button>
+    </div>
+    <p class="text-muted text-sm">Current: ${esc(player.user_display_name || player.user_id)}</p>
+    <div class="form-group mt">
+      <label>Search new player</label>
+      <div class="user-search-wrap">
+        <input type="text" id="replace-search" placeholder="Type a name…" autocomplete="off" />
+        <div class="user-search-result hidden" id="replace-results"></div>
       </div>
-      ${c.description ? `<p style="font-size:.8rem;color:var(--text-muted);margin:.4rem 0 .6rem">${esc(c.description)}</p>` : ''}
-      <div class="hand-card-actions" style="display:flex;gap:.5rem;margin-top:.5rem">
-        <button class="btn-primary btn-sm play-event-btn" data-id="${inst.id}">Play as event</button>
-        <button class="btn-secondary btn-sm play-ops-btn" data-id="${inst.id}" ${isMandatory ? 'disabled title="Must be played as event"' : ''}>Play as ops</button>
-      </div>`;
-    list.appendChild(div);
-  }
+    </div>
+    <p class="error-msg" id="replace-error"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
 
-  list.querySelectorAll('.play-event-btn').forEach(btn =>
-    btn.addEventListener('click', () => doPlayCard(currentGameId, +btn.dataset.id, 'event'))
-  );
-  list.querySelectorAll('.play-ops-btn').forEach(btn =>
-    btn.addEventListener('click', () => doPlayCard(currentGameId, +btn.dataset.id, 'ops'))
-  );
+  let selectedUserId = null;
+
+  qs('#close-replace', box).addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  const searchInput = qs('#replace-search', box);
+  const results = qs('#replace-results', box);
+  let searchTimer;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      const q = searchInput.value.trim();
+      if (!q) { results.classList.add('hidden'); return; }
+      const users = await CastleAPI.searchUsers(q);
+      results.innerHTML = users.map(u =>
+        `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
+      ).join('') || '<div class="user-search-item text-muted">No results</div>';
+      results.classList.remove('hidden');
+      results.querySelectorAll('[data-id]').forEach(item => {
+        item.addEventListener('click', async () => {
+          selectedUserId = +item.dataset.id;
+          searchInput.value = item.dataset.name;
+          results.classList.add('hidden');
+          try {
+            await CastleAPI.replacePlayer(currentGameId, player.faction, selectedUserId);
+            overlay.remove();
+            await loadGameDetail(currentGameId);
+          } catch (err) { qs('#replace-error', box).textContent = err.message; }
+        });
+      });
+    }, 250);
+  });
 }
 
-async function doPlayCard(gameId, instanceId, playType) {
-  clearError('game-action-error');
-  try {
-    await CastleAPI.playCard(gameId, instanceId, playType);
-    await Promise.all([loadHand(gameId), loadDeckState(gameId)]);
-    const log = await CastleAPI.getLog(gameId);
-    renderLog(log);
-  } catch (err) {
-    showError('game-action-error', err.message);
-  }
-}
-
-// ── Deck state ────────────────────────────────────────────────────────────────
-async function loadDeckState(gameId) {
-  try {
-    const states = await CastleAPI.getDeckState(gameId);
-    const grid = qs('#deck-state-grid');
-    grid.innerHTML = '';
-    for (const d of states) {
-      const div = el('div', 'card');
-      div.style.cssText = 'padding:.75rem 1rem;min-width:140px';
-      div.innerHTML = `
-        <div style="font-weight:700;margin-bottom:.4rem;text-transform:uppercase;font-size:.75rem;color:var(--text-muted)">${esc(d.deck_type)}</div>
-        <div style="font-size:.82rem;line-height:1.7">
-          📦 In deck: <strong>${d.in_deck}</strong><br>
-          🤚 In hand: <strong>${d.in_hand}</strong><br>
-          🗑 Discarded: <strong>${d.discarded}</strong><br>
-          ❌ Removed: <strong>${d.removed}</strong>
-        </div>`;
-      grid.appendChild(div);
-    }
-  } catch { /* deck state is informational, silent fail ok */ }
-}
-
-// ── Game controls ─────────────────────────────────────────────────────────────
-qs('#start-game-btn').addEventListener('click', async () => {
-  clearError('start-game-error');
-  try {
-    await CastleAPI.startGame(currentGameId);
-    await loadGameDetail(currentGameId);
-  } catch (err) {
-    showError('start-game-error', err.message);
-  }
-});
-
-qs('#draw-card-btn').addEventListener('click', async () => {
-  clearError('game-action-error');
-  const deckType = qs('#draw-deck-select').value;
-  try {
-    await CastleAPI.drawCard(currentGameId, deckType);
-    await Promise.all([loadHand(currentGameId), loadDeckState(currentGameId)]);
-    const log = await CastleAPI.getLog(currentGameId);
-    renderLog(log);
-  } catch (err) {
-    showError('game-action-error', err.message);
-  }
-});
-
-qs('#end-turn-btn').addEventListener('click', async () => {
-  clearError('game-action-error');
-  try {
-    const res = await CastleAPI.endTurn(currentGameId);
-    if (res.game_status === 'completed') {
-      await loadGameDetail(currentGameId);
-    } else {
-      await loadGameDetail(currentGameId);
-    }
-  } catch (err) {
-    showError('game-action-error', err.message);
-  }
-});
-
-// ── Action log ────────────────────────────────────────────────────────────────
+// ── Journal / log ─────────────────────────────────────────────────────────────
 function renderLog(entries) {
-  const list = qs('#log-list');
-  list.innerHTML = '';
-  if (!entries.length) {
-    list.innerHTML = '<p style="color:var(--text-muted);font-size:.85rem">No actions yet.</p>';
+  const sec = qs('#log-section');
+  sec.innerHTML = '';
+
+  // Message + dice section at top
+  const toolsDiv = el('div', 'panel mb');
+  toolsDiv.innerHTML = `
+    <div class="section-title">Journal</div>
+    <div class="form-group">
+      <textarea id="msg-input" placeholder="Write a message…" rows="2" style="font-size:.82rem"></textarea>
+    </div>
+    <div class="flex gap-sm" style="margin-bottom:.75rem">
+      <button class="btn-primary btn-sm" id="msg-send-btn">Send message</button>
+    </div>
+    <div class="section-title" style="margin-top:.5rem">Dice Roller</div>
+    <div class="dice-form">
+      <select id="dice-sides">
+        ${[2,3,4,6,8,10,12,20].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
+      </select>
+      <input type="number" id="dice-count" value="1" min="1" max="20" style="width:4rem" />
+      <input type="text" id="dice-comment" placeholder="Comment…" style="flex:1;min-width:80px" />
+      <button class="btn-secondary btn-sm" id="dice-roll-btn">Roll!</button>
+    </div>
+    <div id="dice-result" class="dice-result"></div>`;
+  sec.appendChild(toolsDiv);
+
+  qs('#msg-send-btn', toolsDiv).addEventListener('click', async () => {
+    const msg = qs('#msg-input', toolsDiv).value.trim();
+    if (!msg) return;
+    try {
+      await CastleAPI.postMessage(currentGameId, msg, activeFaction);
+      qs('#msg-input', toolsDiv).value = '';
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
+    } catch (err) { alert(err.message); }
+  });
+
+  qs('#dice-roll-btn', toolsDiv).addEventListener('click', async () => {
+    const sides   = parseInt(qs('#dice-sides', toolsDiv).value);
+    const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
+    const comment = qs('#dice-comment', toolsDiv).value.trim();
+    try {
+      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment);
+      qs('#dice-result', toolsDiv).innerHTML =
+        `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
+         <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
+    } catch (err) { alert(err.message); }
+  });
+
+  // Log entries — show 5 most recent, expand for full log
+  const logDiv = el('div', 'card');
+  logDiv.innerHTML = `<div class="section-title">Recent Actions</div><div id="log-entries"></div>`;
+  sec.appendChild(logDiv);
+
+  const container = qs('#log-entries', logDiv);
+  const allDesc = [...entries].reverse(); // most recent first
+  if (!allDesc.length) {
+    container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>';
     return;
   }
-  for (const e of [...entries].reverse()) {
+
+  function buildLogEntryEl(e) {
     const div = el('div', 'log-entry');
     const ts  = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
-    const dataStr = Object.keys(e.action_data).length ? ' · ' + JSON.stringify(e.action_data) : '';
+    let content = '';
+    if (e.action_type === 'message') {
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
+      content = faction + esc(e.action_data.text || '');
+    } else if (e.action_type === 'dice_roll') {
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
+      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+    } else {
+      content = esc(formatLogEntry(e));
+    }
     div.innerHTML = `
-      <span class="log-seq">#${e.sequence_number}</span>
-      <span class="log-user">${esc(e.user_name)}</span>
-      <span class="log-type">${esc(e.action_type)}</span>
-      <span style="color:var(--text-muted);font-size:.78rem">${esc(dataStr)}</span>
-      <span class="log-time">${ts}</span>`;
-    list.appendChild(div);
+      <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
+      <div class="log-content">${content}</div>`;
+    return div;
+  }
+
+  const preview = allDesc.slice(0, 5);
+  for (const e of preview) container.appendChild(buildLogEntryEl(e));
+
+  if (allDesc.length > 5) {
+    const expandBtn = el('button', 'btn-ghost btn-sm');
+    expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
+    expandBtn.textContent = `Show full log (${allDesc.length} entries)`;
+    expandBtn.addEventListener('click', () => {
+      expandBtn.remove();
+      openFullLogModal(allDesc, buildLogEntryEl);
+    });
+    logDiv.appendChild(expandBtn);
   }
 }
 
-qs('#log-action-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  clearError('action-error');
-  const typeInput = qs('#action-type-input');
-  const dataInput = qs('#action-data-input');
-  let actionData = {};
-  try { if (dataInput.value.trim()) actionData = JSON.parse(dataInput.value.trim()); }
-  catch { showError('action-error', 'action_data must be valid JSON'); return; }
-  try {
-    await CastleAPI.logAction(currentGameId, { action_type: typeInput.value.trim(), action_data: actionData });
-    typeInput.value = '';
-    dataInput.value = '';
-    renderLog(await CastleAPI.getLog(currentGameId));
-  } catch (err) { showError('action-error', err.message); }
-});
+function openFullLogModal(allDesc, buildLogEntryEl) {
+  const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
+  const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
+  const ACTION_GROUPS = {
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt'],
+    'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
+    'Dice': ['dice_roll'],
+    'Messages': ['message'],
+    'Other': [],
+  };
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.cssText = 'max-width:680px;max-height:90vh;display:flex;flex-direction:column';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Full Log (${allDesc.length})</h3>
+      <button class="btn-ghost btn-sm" id="close-log-modal">✕</button>
+    </div>
+    <div class="flex gap-sm flex-wrap" style="padding:.5rem 0;border-bottom:1px solid var(--border);margin-bottom:.5rem">
+      <select id="log-filter-turn" style="font-size:.78rem">
+        <option value="">All turns</option>
+        ${turns.map(t => `<option value="${t}">Turn ${t}</option>`).join('')}
+      </select>
+      <select id="log-filter-faction" style="font-size:.78rem">
+        <option value="">All factions</option>
+        ${factions.map(f => `<option value="${f}">${f.toUpperCase()}</option>`).join('')}
+      </select>
+      <select id="log-filter-type" style="font-size:.78rem">
+        <option value="">All actions</option>
+        ${Object.keys(ACTION_GROUPS).map(g => `<option value="${g}">${g}</option>`).join('')}
+      </select>
+    </div>
+    <div id="log-modal-entries" style="overflow-y:auto;flex:1"></div>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  box.querySelector('#close-log-modal').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+
+  const entriesEl = qs('#log-modal-entries', box);
+  function applyFilters() {
+    const turnVal  = qs('#log-filter-turn', box).value;
+    const facVal   = qs('#log-filter-faction', box).value;
+    const typeVal  = qs('#log-filter-type', box).value;
+    const filtered = allDesc.filter(e => {
+      if (turnVal && String(e.turn_number) !== turnVal) return false;
+      if (facVal && e.action_data?.faction !== facVal) return false;
+      if (typeVal && typeVal !== 'Other') {
+        const group = ACTION_GROUPS[typeVal] || [];
+        if (!group.includes(e.action_type)) return false;
+      }
+      return true;
+    });
+    entriesEl.innerHTML = '';
+    if (!filtered.length) { entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>'; return; }
+    for (const e of filtered) entriesEl.appendChild(buildLogEntryEl(e));
+  }
+  ['#log-filter-turn','#log-filter-faction','#log-filter-type'].forEach(sel => {
+    qs(sel, box).addEventListener('change', applyFilters);
+  });
+  applyFilters();
+}
+
+function formatLogEntry(e) {
+  const d = e.action_data || {};
+  const f  = n => n ? `[${n.toUpperCase()}]` : '';
+  switch (e.action_type) {
+    case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
+    case 'game_created':     return 'Game created';
+    case 'game_completed':   return `Game completed after ${d.turns_played} turns`;
+    case 'turn_started':     return `── Turn ${d.turn} started ──`;
+    case 'home_card_dealt':  return `${f(d.faction)} received HC: ${d.card_name}`;
+    case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
+    case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
+    case 'draw_card': {
+      const isOwner = d.faction === activeFaction || activeFaction === 'moderator';
+      if (!isOwner) return `${f(d.faction)} drew a card`;
+      return `${f(d.faction)} drew: ${d.card_name} (${d.deck_type})`;
+    }
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'give_card': {
+      const canSeeGive = activeFaction === d.from_faction || activeFaction === d.to_faction || activeFaction === 'moderator';
+      return canSeeGive
+        ? `${f(d.from_faction)} gave ${d.card_name} to ${f(d.to_faction)}`
+        : `${f(d.from_faction)} gave a card to ${f(d.to_faction)}`;
+    }
+    case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card: ${d.card_name}`;
+    case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
+    case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
+    case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
+    case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
+    case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
+    case 'variables_updated':return 'Game variables updated';
+    case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
+    case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
+    case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
+    case 'board_to_hand':
+      if (activeFaction === 'spain' || activeFaction === 'moderator')
+        return `${f(d.faction)} took ${d.card_name} from board to hand`;
+      return `${f(d.faction)} took a treasure from board to hand`;
+    case 'treasure_added_to_board':
+      if (activeFaction === 'spain' || activeFaction === 'moderator')
+        return `Moderator added treasure to Spain's board: ${d.card_name}`;
+      return `Moderator added a treasure to Spain's board`;
+    case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
+    case 'admin_move_card':
+      return `[MOD] moved ${d.card_name}: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
+    case 'deck_reshuffled': return '[MOD] deck reshuffled';
+    default: return e.action_type.replace(/_/g, ' ');
+  }
+}
 
 // ── New game form ─────────────────────────────────────────────────────────────
+const VQ_FACTIONS = [
+  { id: 'ottoman',    label: 'Ottoman' },
+  { id: 'spain',      label: 'Spain' },
+  { id: 'england',    label: 'England' },
+  { id: 'france',     label: 'France' },
+  { id: 'hre',        label: 'Holy Roman Empire' },
+  { id: 'protestant', label: 'Protestant' },
+  { id: 'moderator',  label: 'Moderador' },
+];
+
+const FACTION_DEFAULTS = {
+  ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0,
+};
+
+function initNewGameForm() {
+  const form = qs('#new-game-form');
+  const nameEl = qs('#game-name');
+  if (!nameEl.value) nameEl.value = `Table ${Math.floor(Math.random() * 90) + 10}`;
+  const slotsEl = qs('#faction-slots');
+  slotsEl.innerHTML = '';
+
+  for (const f of VQ_FACTIONS) {
+    const row = el('div', 'faction-slot');
+    row.innerHTML = `
+      <span class="faction-label faction-${f.id}">${esc(f.label.split(' ')[0])}</span>
+      <div class="user-search-wrap" style="position:relative">
+        <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (optional)' : ''}…" autocomplete="off" />
+        <div class="user-search-result hidden faction-results" data-faction="${f.id}"></div>
+      </div>
+      <input type="hidden" class="faction-user-id" data-faction="${f.id}" value="" />`;
+    slotsEl.appendChild(row);
+  }
+
+  // Search autocomplete for each faction slot
+  slotsEl.querySelectorAll('.faction-name-input').forEach(input => {
+    const faction = input.dataset.faction;
+    const resultEl = slotsEl.querySelector(`.faction-results[data-faction="${faction}"]`);
+    const hiddenEl = slotsEl.querySelector(`.faction-user-id[data-faction="${faction}"]`);
+    let timer;
+    input.addEventListener('input', () => {
+      hiddenEl.value = '';
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        if (!q) { resultEl.classList.add('hidden'); return; }
+        let users = [], searchErr = '';
+        try { users = await CastleAPI.searchUsers(q); } catch (e) { searchErr = e.message; }
+        resultEl.innerHTML = searchErr
+          ? `<div class="user-search-item text-muted">${esc(searchErr)}</div>`
+          : users.map(u =>
+              `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
+            ).join('') || '<div class="user-search-item text-muted">No results</div>';
+        resultEl.classList.remove('hidden');
+        resultEl.querySelectorAll('[data-id]').forEach(item => {
+          item.addEventListener('click', () => {
+            input.value = item.dataset.name;
+            hiddenEl.value = item.dataset.id;
+            resultEl.classList.add('hidden');
+          });
+        });
+      }, 250);
+    });
+    // Close on outside click
+    document.addEventListener('click', (e) => {
+      if (!input.contains(e.target) && !resultEl.contains(e.target)) {
+        resultEl.classList.add('hidden');
+      }
+    }, { once: false });
+  });
+}
+
 qs('#new-game-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  clearError('new-game-error');
-  const playerIds = qs('#player-ids').value.trim()
-    ? qs('#player-ids').value.split(',').map(s => parseInt(s.trim())).filter(Boolean)
-    : [];
+  clearErr('new-game-error');
+
+  const players = [];
+  for (const f of VQ_FACTIONS) {
+    const userId = parseInt(qs(`.faction-user-id[data-faction="${f.id}"]`).value);
+    if (!userId) {
+      if (f.id !== 'moderator') {
+        showErr('new-game-error', `Select a player for ${f.label}`);
+        return;
+      }
+      continue; // moderator is optional
+    }
+    players.push({
+      faction: f.id,
+      user_id: userId,
+      cards_next_turn: FACTION_DEFAULTS[f.id] || 0,
+    });
+  }
+
+  if (players.length < 2) {
+    showErr('new-game-error', 'At least 2 players required');
+    return;
+  }
+
   try {
     const game = await CastleAPI.createGame({
       game_type_code: qs('#game-type').value,
-      name:           qs('#game-name').value.trim(),
-      max_turns:      parseInt(qs('#max-turns').value) || null,
-      player_ids:     playerIds,
+      name: qs('#game-name').value.trim(),
+      max_turns: 7,
+      players,
     });
     currentGameId = game.id;
+    activeFaction = null;
     qs('#new-game-form').reset();
     navigateTo('game');
-  } catch (err) { showError('new-game-error', err.message); }
+  } catch (err) { showErr('new-game-error', err.message); }
 });
 
 qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 
-// ── Admin: CSV import ─────────────────────────────────────────────────────────
+// ── Admin ─────────────────────────────────────────────────────────────────────
 qs('#import-cards-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  clearError('import-error');
+  clearErr('import-error');
   qs('#import-result').textContent = '';
   const file = qs('#import-file').files[0];
-  if (!file) { showError('import-error', 'Select a CSV file first'); return; }
+  if (!file) { showErr('import-error', 'Select a CSV file first'); return; }
   try {
     const res = await CastleAPI.importCards(qs('#import-game-type').value, file);
     qs('#import-result').innerHTML =
       `✓ Added: <strong>${res.added}</strong> · Updated: <strong>${res.updated}</strong>` +
       (res.errors.length ? `<br><span style="color:var(--accent)">Errors:<br>${res.errors.map(esc).join('<br>')}</span>` : '');
     qs('#import-file').value = '';
-  } catch (err) { showError('import-error', err.message); }
+  } catch (err) { showErr('import-error', err.message); }
 });
 
-// ── App shell helpers ─────────────────────────────────────────────────────────
+// ── App helpers ───────────────────────────────────────────────────────────────
 function showApp() {
   qs('#screen-auth').hidden = true;
   qs('#app-shell').hidden   = false;
   qs('#user-display').textContent = currentUser.display_name;
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
 }
+function showScreen(id) {
+  qs('#screen-auth').hidden = (id !== 'auth');
+  qs('#app-shell').hidden   = (id === 'auth');
+}
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
-function showError(id, msg) { qs(`#${id}`).textContent = msg; }
-function clearError(id)     { qs(`#${id}`).textContent = ''; }
-function qs(sel)             { return document.querySelector(sel); }
-function el(tag, cls)        { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
+function showErr(id, msg) {
+  const el = typeof id === 'string' ? qs(`#${id}`) : id;
+  if (el) el.textContent = msg;
+}
+function clearErr(id) {
+  const el = qs(`#${id}`);
+  if (el) el.textContent = '';
+}
+function qs(sel, ctx = document) { return ctx.querySelector(sel); }
+function el(tag, cls) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  return e;
+}
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function renderDeckState(states) {
+  // update deck state in info panel if visible
+  const sec = qs('#info-section');
+  if (!sec || !currentGame) return;
+  renderInfoPanel(currentGame, states);
 }

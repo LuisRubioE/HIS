@@ -560,6 +560,92 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added passed_current_turn column to castle_game_players.")
 
+    # v14: CASTLE — card_type, game_variables, fix player unique constraint
+    if inspector.has_table("castle_cards"):
+        cc_cols = {c["name"] for c in inspector.get_columns("castle_cards")}
+        if "card_type" not in cc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_cards ADD COLUMN card_type VARCHAR(20)"))
+                # Backfill from legacy boolean columns
+                conn.execute(text(
+                    "UPDATE castle_cards SET card_type = CASE "
+                    "WHEN is_home_card = TRUE THEN 'home' "
+                    "WHEN mandatory_event = TRUE THEN 'mandatory' "
+                    "ELSE NULL END"
+                ))
+                conn.commit()
+                logger.info("Added card_type column to castle_cards.")
+
+    if inspector.has_table("castle_games"):
+        cg_cols = {c["name"] for c in inspector.get_columns("castle_games")}
+        if "game_variables" not in cg_cols:
+            with engine.connect() as conn:
+                if engine.dialect.name == "postgresql":
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN game_variables JSONB NOT NULL DEFAULT '{}'"))
+                else:
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN game_variables TEXT NOT NULL DEFAULT '{}'"))
+                conn.commit()
+                logger.info("Added game_variables column to castle_games.")
+
+    # Fix unique constraint: (game_id, user_id) → (game_id, faction)
+    if inspector.has_table("castle_game_players") and engine.dialect.name == "postgresql":
+        constraints = inspector.get_unique_constraints("castle_game_players")
+        constraint_names = {c["name"] for c in constraints}
+        old_name = "castle_game_players_game_id_user_id_key"
+        new_name = "uq_castle_game_players_game_faction"
+        if old_name in constraint_names and new_name not in constraint_names:
+            with engine.connect() as conn:
+                conn.execute(text(f"ALTER TABLE castle_game_players DROP CONSTRAINT {old_name}"))
+                conn.execute(text(
+                    "ALTER TABLE castle_game_players "
+                    "ADD CONSTRAINT uq_castle_game_players_game_faction "
+                    "UNIQUE (game_id, faction)"
+                ))
+                conn.commit()
+                logger.info("Replaced castle_game_players unique constraint to (game_id, faction).")
+
+    # v15: CASTLE — secret column on card instances, castle_shown_cards table
+    if inspector.has_table("castle_game_card_instances"):
+        ci_cols = {c["name"] for c in inspector.get_columns("castle_game_card_instances")}
+        if "secret" not in ci_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE castle_game_card_instances "
+                    "ADD COLUMN secret BOOLEAN NOT NULL DEFAULT FALSE"
+                ))
+                conn.commit()
+            logger.info("Added secret column to castle_game_card_instances.")
+
+    # v17: draw_order column for pre-shuffled deck
+    if inspector.has_table("castle_game_card_instances"):
+        ci_cols = {c["name"] for c in inspector.get_columns("castle_game_card_instances")}
+        if "draw_order" not in ci_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_game_card_instances ADD COLUMN draw_order INTEGER"))
+                conn.commit()
+            logger.info("Added draw_order column to castle_game_card_instances.")
+
+    # v16: fix castle_shown_cards.from_player_id FK to ON DELETE CASCADE
+    if inspector.has_table("castle_shown_cards") and engine.dialect.name == "postgresql":
+        fks = inspector.get_foreign_keys("castle_shown_cards")
+        from_player_fk = next(
+            (fk for fk in fks if "from_player_id" in fk.get("constrained_columns", [])), None
+        )
+        needs_fix = from_player_fk and from_player_fk.get("options", {}).get("ondelete", "").upper() != "CASCADE"
+        if needs_fix:
+            fk_name = from_player_fk.get("name") or "castle_shown_cards_from_player_id_fkey"
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text(f"ALTER TABLE castle_shown_cards DROP CONSTRAINT IF EXISTS \"{fk_name}\""))
+                    conn.execute(text(
+                        "ALTER TABLE castle_shown_cards ADD CONSTRAINT castle_shown_cards_from_player_id_fkey "
+                        "FOREIGN KEY (from_player_id) REFERENCES castle_game_players(id) ON DELETE CASCADE"
+                    ))
+                    conn.commit()
+                logger.info("Fixed castle_shown_cards.from_player_id FK to ON DELETE CASCADE.")
+            except Exception as e:
+                logger.warning("Could not fix from_player_id FK: %s", e)
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users
@@ -597,6 +683,7 @@ def _migrate_schema():
             "lobby_tables", "lobby_table_seats", "notifications",
             "castle_games", "castle_game_players", "castle_game_state",
             "castle_cards", "castle_game_card_instances", "castle_action_log",
+            "castle_shown_cards",
             "cities",
         ]
         with engine.connect() as conn:

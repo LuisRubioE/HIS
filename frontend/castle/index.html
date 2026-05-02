@@ -9,16 +9,17 @@
 <body>
 <div id="app">
 
-  <!-- ── Auth screen (shown when not logged in) ────────────────────────── -->
+  <!-- ── Auth screen ──────────────────────────────────────────────────────── -->
   <div id="screen-auth">
+    <header>
+      <h1><span>CASTLE</span></h1>
+      <div class="spacer"></div>
+      <a href="/" class="text-muted text-sm">hereistand.app</a>
+    </header>
     <main>
-      <div class="card" style="max-width:400px;margin:4rem auto">
-        <h2 style="margin-bottom:1.5rem">
-          <span style="color:var(--accent)">CASTLE</span>
-          <span style="font-size:0.75rem;color:var(--text-muted);display:block;margin-top:0.25rem">
-            Card-based Asynchronous Strategy &amp; Tactical Log Engine
-          </span>
-        </h2>
+      <div class="auth-box card">
+        <h2><span style="color:var(--accent)">CASTLE</span></h2>
+        <p class="auth-subtitle">Card-based Asynchronous Strategy &amp; Tactical Log Engine</p>
         <form id="login-form">
           <div class="form-group">
             <label for="login-email">Email</label>
@@ -28,131 +29,107 @@
             <label for="login-password">Password</label>
             <input id="login-password" type="password" autocomplete="current-password" required />
           </div>
-          <button type="submit" class="btn-primary" style="width:100%">Sign in</button>
+          <button type="submit" class="btn-primary w-full">Sign in</button>
           <p class="error-msg" id="login-error"></p>
         </form>
-        <p style="margin-top:1rem;font-size:0.8rem;color:var(--text-muted)">
-          Use your <a href="/" style="color:var(--accent2)">hereistand.app</a> account.
+        <p class="text-muted text-xs" style="margin-top:.75rem">
+          Use your <a href="/">hereistand.app</a> account.
         </p>
       </div>
     </main>
   </div>
 
-  <!-- ── App shell (shown when logged in) ─────────────────────────────── -->
+  <!-- ── App shell ────────────────────────────────────────────────────────── -->
   <div id="app-shell" hidden>
     <header>
       <h1><span>CASTLE</span></h1>
+      <div class="spacer"></div>
       <div id="user-info">
-        Signed in as <strong id="user-display"></strong>
-        <button id="logout-btn" class="btn-secondary btn-sm" style="margin-left:0.75rem">Sign out</button>
+        <strong id="user-display"></strong>
+        <button id="logout-btn" class="btn-ghost btn-sm">Sign out</button>
       </div>
     </header>
 
     <main>
       <nav>
-        <button id="nav-games" class="nav-link active">My Games</button>
-        <button id="nav-new-game" class="nav-link">New Game</button>
-        <button id="nav-admin" class="nav-link" hidden>Admin</button>
+        <button id="nav-games"     class="nav-link active">My Games</button>
+        <button id="nav-all-games" class="nav-link">All Games</button>
+        <button id="nav-new-game"  class="nav-link">New Game</button>
+        <button id="nav-admin"     class="nav-link" hidden>Admin</button>
       </nav>
 
-      <!-- Games list -->
+      <!-- ── My Games list ─────────────────────────────────────────────────── -->
       <div id="screen-games">
         <h2>My Games</h2>
         <div id="games-list"></div>
       </div>
 
-      <!-- Game detail -->
+      <!-- ── All Games list ────────────────────────────────────────────────── -->
+      <div id="screen-all-games" hidden>
+        <h2>All Games</h2>
+        <div id="all-games-list"></div>
+      </div>
+
+      <!-- ── Game detail ─────────────────────────────────────────────────── -->
       <div id="screen-game" hidden>
-        <button id="back-to-games" class="btn-secondary btn-sm" style="margin-bottom:1rem">← Back</button>
-        <h2 id="game-detail-title"></h2>
-        <p id="game-detail-meta" style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.5rem"></p>
-
-        <!-- Setup actions -->
-        <div id="game-setup-actions" hidden style="margin-bottom:1.5rem">
-          <button id="start-game-btn" class="btn-primary">▶ Start Game</button>
-          <p class="error-msg" id="start-game-error"></p>
+        <div class="flex items-center gap mb" style="margin-bottom:1rem;flex-wrap:wrap">
+          <button id="back-to-games" class="btn-secondary btn-sm">← Back</button>
+          <div style="flex:1">
+            <h2 id="game-detail-title" style="margin-bottom:.1rem"></h2>
+            <p id="game-detail-meta" class="text-muted text-sm"></p>
+          </div>
+          <button id="refresh-game-btn" class="btn-ghost btn-sm" title="Refresh game state and log">↻ Refresh</button>
         </div>
 
-        <!-- Active game controls -->
-        <div id="game-active-controls" hidden style="margin-bottom:1.5rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
-          <select id="draw-deck-select" style="width:auto">
-            <option value="main">Main deck</option>
-            <option value="treasures">Treasures</option>
-            <option value="naval">Naval resources</option>
-            <option value="caravan">Caravan resources</option>
-          </select>
-          <button id="draw-card-btn" class="btn-secondary">Draw card</button>
-          <button id="end-turn-btn" class="btn-primary" style="margin-left:auto">End turn →</button>
-          <p class="error-msg" id="game-action-error" style="width:100%;margin:0"></p>
-        </div>
+        <!-- Players summary -->
+        <div id="game-players-section" style="margin-bottom:1rem"></div>
 
-        <!-- Deck state -->
-        <div id="deck-state-section" hidden style="margin-bottom:1.5rem">
-          <div class="section-title">Decks</div>
-          <div id="deck-state-grid" style="display:flex;gap:.75rem;flex-wrap:wrap"></div>
-        </div>
+        <!-- Active events bar -->
+        <div id="active-events-bar" hidden style="margin-bottom:1rem"></div>
 
-        <!-- My hand -->
-        <div id="hand-section" hidden style="margin-bottom:1.5rem">
-          <div class="section-title">My hand</div>
-          <div id="hand-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
-        </div>
+        <!-- 3-column layout -->
+        <div class="game-layout">
+          <!-- Left: hand -->
+          <div>
+            <div id="hand-section"></div>
+          </div>
 
-        <div class="section-title">Players</div>
-        <div class="card" style="margin-bottom:1.5rem;overflow-x:auto">
-          <table id="players-table">
-            <thead>
-              <tr>
-                <th>Faction</th>
-                <th>User ID</th>
-                <th>Status</th>
-                <th>VP</th>
-                <th>Cards / next turn</th>
-                <th>Passed</th>
-              </tr>
-            </thead>
-            <tbody id="players-tbody"></tbody>
-          </table>
-        </div>
+          <!-- Center: journal -->
+          <div>
+            <div id="log-section"></div>
+          </div>
 
-        <div class="section-title">Action Log</div>
-        <div class="card">
-          <form id="log-action-form">
-            <input id="action-type-input" placeholder="action_type  (e.g. update_vp)" required style="width:auto;flex:1;min-width:12rem" />
-            <input id="action-data-input" placeholder='{"note":"optional JSON"}' style="width:auto;flex:2;min-width:14rem" />
-            <button type="submit" class="btn-primary btn-sm">Log</button>
-          </form>
-          <p class="error-msg" id="action-error"></p>
-          <div id="log-list" style="margin-top:1rem"></div>
+          <!-- Right: info panel -->
+          <div>
+            <div id="info-section"></div>
+          </div>
         </div>
       </div>
 
-      <!-- New game form -->
+      <!-- ── New game ────────────────────────────────────────────────────── -->
       <div id="screen-new-game" hidden>
         <h2>New Game</h2>
-        <div class="card" style="margin-top:1.5rem;max-width:520px">
+        <div class="card" style="margin-top:1rem;max-width:580px">
           <form id="new-game-form">
             <div class="form-group">
               <label for="game-name">Game name</label>
-              <input id="game-name" placeholder="My VQ Game — Round 1" required />
+              <input id="game-name" placeholder="e.g. Table 42" required />
             </div>
             <div class="form-group">
               <label for="game-type">Game type</label>
               <select id="game-type">
                 <option value="vq">Virgin Queen (VQ)</option>
-                <option value="tm">Tanto Monta (TM)</option>
+                <option value="tm" disabled>Tanto Monta (TM) — coming soon</option>
               </select>
             </div>
-            <div class="form-group">
-              <label for="max-turns">Max turns (optional)</label>
-              <input id="max-turns" type="number" min="1" max="20" placeholder="7" />
-            </div>
-            <div class="form-group">
-              <label for="player-ids">Invite players by user ID (comma-separated)</label>
-              <input id="player-ids" placeholder="12, 34, 56" />
-            </div>
-            <div style="display:flex;gap:0.75rem;margin-top:1.5rem">
-              <button type="submit" class="btn-primary">Create game</button>
+            <div class="section-title" style="margin-top:.75rem">Players</div>
+            <p class="text-muted text-xs" style="margin-bottom:.6rem">
+              Type a name and click to select. Moderator is optional.
+            </p>
+            <div id="faction-slots" class="faction-slots"></div>
+
+            <div class="flex gap" style="margin-top:1.25rem">
+              <button type="submit" class="btn-primary">Create Game</button>
               <button type="button" id="cancel-new-game" class="btn-secondary">Cancel</button>
             </div>
             <p class="error-msg" id="new-game-error"></p>
@@ -160,10 +137,10 @@
         </div>
       </div>
 
-      <!-- Admin screen -->
+      <!-- ── Admin ──────────────────────────────────────────────────────── -->
       <div id="screen-admin" hidden>
         <h2>Admin — Import Cards</h2>
-        <div class="card" style="margin-top:1.5rem;max-width:520px">
+        <div class="card" style="margin-top:1rem;max-width:520px">
           <form id="import-cards-form">
             <div class="form-group">
               <label for="import-game-type">Game type</label>
@@ -178,7 +155,7 @@
             </div>
             <button type="submit" class="btn-primary">Upload CSV</button>
             <p class="error-msg" id="import-error"></p>
-            <div id="import-result" style="margin-top:1rem;font-size:0.85rem;color:var(--text-muted)"></div>
+            <div id="import-result" class="text-muted text-sm" style="margin-top:.75rem"></div>
           </form>
         </div>
       </div>
@@ -188,6 +165,6 @@
 
 </div><!-- /app -->
 
-<script type="module" src="/castle/static/js/castle-app.js?v=4"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=15"></script>
 </body>
 </html>

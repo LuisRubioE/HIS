@@ -1,9 +1,9 @@
 """
-CASTLE gameplay endpoints — start game, draw, play, end turn.
+CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 """
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -33,17 +33,24 @@ def _game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:
     return game
 
 
-def _confirmed_player_or_403(
-    db: Session, game_id: int, user_id: int
+def _get_player(
+    db: Session, game_id: int, user_id: int, faction: Optional[str] = None
 ) -> castle_models.CastleGamePlayer:
-    player = db.query(castle_models.CastleGamePlayer).filter(
+    """Return a confirmed player for this user. Moderators are excluded from gameplay."""
+    qs = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == user_id,
         castle_models.CastleGamePlayer.status == "confirmed",
-    ).first()
-    if not player:
+        castle_models.CastleGamePlayer.faction != "moderator",
+    )
+    if faction:
+        qs = qs.filter(castle_models.CastleGamePlayer.faction == faction)
+    players = qs.all()
+    if not players:
         raise HTTPException(403, "You are not a confirmed player in this game")
-    return player
+    if len(players) > 1 and not faction:
+        raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
+    return players[0]
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -54,18 +61,15 @@ def start_game(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
+    """Re-initialize deck (fallback if game was created before cards were imported)."""
     game = _game_or_404(db, game_id)
-    if (
-        game.created_by_id != current_user.id
-        and current_user.role != his_models.UserRole.admin
-    ):
+    if (game.created_by_id != current_user.id
+            and current_user.role != his_models.UserRole.admin):
         raise HTTPException(403, "Only the game creator or an admin can start the game")
-
     try:
         deck_engine.start_game(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-
     db.commit()
     db.refresh(game)
     return game
@@ -74,12 +78,29 @@ def start_game(
 @router.get("/games/{game_id}/hand", response_model=List[CastleCardInstanceOut])
 def get_hand(
     game_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Return the cards currently in the requesting player's hand."""
+    """Return cards in this player's hand. Moderators can view any faction with ?faction=."""
     _game_or_404(db, game_id)
-    player = _confirmed_player_or_403(db, game_id, current_user.id)
+
+    moderator = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "moderator",
+    ).first()
+
+    if moderator and faction:
+        player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.faction == faction,
+        ).first()
+        if not player:
+            raise HTTPException(404, f"Faction '{faction}' not found")
+    else:
+        player = _get_player(db, game_id, current_user.id, faction)
+
     return (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
@@ -98,7 +119,6 @@ def get_deck_state(
     db: Session = Depends(get_db),
     _: his_models.User = Depends(get_castle_user),
 ):
-    """Return card counts per deck type and state (visible to all players)."""
     _game_or_404(db, game_id)
 
     rows = (
@@ -115,13 +135,13 @@ def get_deck_state(
         .all()
     )
 
-    summary: dict[str, dict] = {}
+    summary: dict = {}
     for deck_type, state, cnt in rows:
         if deck_type not in summary:
             summary[deck_type] = {
                 "deck_type": deck_type,
                 "in_deck": 0, "in_hand": 0,
-                "discarded": 0, "removed": 0, "in_play": 0,
+                "discarded": 0, "removed": 0, "in_play": 0, "on_board": 0,
             }
         if state in summary[deck_type]:
             summary[deck_type][state] = cnt
@@ -133,11 +153,12 @@ def get_deck_state(
 def draw_card(
     game_id: int,
     data: CastleDrawRequest,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game   = _game_or_404(db, game_id)
-    player = _confirmed_player_or_403(db, game_id, current_user.id)
+    player = _get_player(db, game_id, current_user.id, faction)
 
     try:
         inst = deck_engine.draw_card(
@@ -161,11 +182,12 @@ def play_card(
     game_id: int,
     instance_id: int,
     data: CastlePlayCardRequest,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game   = _game_or_404(db, game_id)
-    player = _confirmed_player_or_403(db, game_id, current_user.id)
+    player = _get_player(db, game_id, current_user.id, faction)
 
     inst = (
         db.query(castle_models.CastleGameCardInstance)
@@ -197,25 +219,68 @@ def play_card(
 @router.post("/games/{game_id}/end-turn")
 def end_turn(
     game_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game   = _game_or_404(db, game_id)
-    player = _confirmed_player_or_403(db, game_id, current_user.id)
-
+    player = _get_player(db, game_id, current_user.id, faction)
     try:
-        deck_engine.end_turn(
-            db, game, player,
-            current_user.id, current_user.display_name,
-        )
+        deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-
     db.commit()
     db.refresh(game)
     return {
-        "message": "Turn ended",
+        "message": "Passed",
         "passed": player.passed_current_turn,
+        "game_status": game.status,
+        "current_turn": game.current_turn,
+    }
+
+
+@router.post("/games/{game_id}/unpass")
+def unpass_turn(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game   = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        deck_engine.unpass_turn(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {"message": "Un-passed", "passed": player.passed_current_turn}
+
+
+@router.post("/games/{game_id}/advance-turn")
+def advance_turn(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Advance the turn — only when all players have passed."""
+    game = _game_or_404(db, game_id)
+    # VQ turn 1: HRE must have set preference before turn can advance
+    if (game.game_type_code == "vq"
+            and game.current_turn == 1):
+        gv = game.game_variables or {}
+        hre_player = next((p for p in game.players if p.faction == "hre"), None)
+        if hre_player and not gv.get("hre_preference"):
+            raise HTTPException(400, "HRE must set religious preference before the turn can advance")
+    try:
+        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {
+        "message": "Turn advanced",
         "game_status": game.status,
         "current_turn": game.current_turn,
     }

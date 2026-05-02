@@ -12,6 +12,13 @@ from sqlalchemy.orm import Session
 
 from . import models
 
+# Maps after_event_action values → CastleGameCardInstance.state values
+_ACTION_TO_STATE = {
+    "discard": "discarded",
+    "remove": "removed",
+    "sometimes": "in_play",  # active event — resolved later manually
+}
+
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -58,6 +65,14 @@ def _current_turn(db: Session, game_id: int) -> int:
     return state.current_turn if state else 1
 
 
+def _is_home(card: models.CastleCard) -> bool:
+    return card.card_type == "home" or card.is_home_card
+
+
+def _is_mandatory(card: models.CastleCard) -> bool:
+    return card.card_type == "mandatory" or card.mandatory_event
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
@@ -83,12 +98,12 @@ def _deal_home_cards(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Create in_hand instances for all home cards applicable to this turn."""
+    """Create in_hand instances for all home cards applicable this turn."""
     home_cards = db.query(models.CastleCard).filter(
         models.CastleCard.game_type_code == game.game_type_code,
-        models.CastleCard.is_home_card == True,
         models.CastleCard.available_from_turn <= turn,
     ).all()
+    home_cards = [c for c in home_cards if _is_home(c)]
 
     for card in home_cards:
         player = _resolve_home_card_player(db, game, card)
@@ -114,16 +129,22 @@ def _deal_home_cards(
 def _add_new_turn_cards(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
+    game_variables: dict,
 ) -> None:
-    """Add cards that automatically enter the deck at this turn number."""
-    new_cards = db.query(models.CastleCard).filter(
+    """Add cards that automatically enter the deck at this turn number.
+    Also adds condition-gated cards when their condition is met."""
+    all_cards = db.query(models.CastleCard).filter(
         models.CastleCard.game_type_code == game.game_type_code,
         models.CastleCard.available_from_turn == turn,
-        models.CastleCard.is_home_card == False,
-        models.CastleCard.available_condition == None,
     ).all()
 
-    for card in new_cards:
+    for card in all_cards:
+        if _is_home(card):
+            continue  # home cards handled by _deal_home_cards
+        # Check available_condition (e.g. "catholic_league")
+        if card.available_condition:
+            if not game_variables.get(card.available_condition, False):
+                continue
         inst = models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
@@ -140,6 +161,160 @@ def _add_new_turn_cards(
         }, card_instance_id=inst.id)
 
 
+def _auto_draw_for_players(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Draw cards_next_turn cards from main deck for each non-moderator player."""
+    players = [
+        p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    ]
+    drawn_counts = {}
+    for player in players:
+        # Count regular (non-HC) main-deck cards already in hand (held from previous turn)
+        held = db.query(models.CastleGameCardInstance).join(
+            models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id
+        ).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type == "main",
+            models.CastleCard.is_home_card == False,
+        ).count()
+        n = max(0, player.cards_next_turn - held)
+        if n <= 0:
+            continue
+        available = (
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "main",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .all()
+        )
+        drawn = 0
+        for inst in available[:n]:
+            inst.state = "in_hand"
+            inst.held_by_player_id = player.id
+            inst.drawn_at = datetime.now(timezone.utc)
+            db.flush()
+            drawn += 1
+        if drawn:
+            drawn_counts[player.faction or str(player.id)] = drawn
+
+        # Auto-pass players who end up with 0 cards in hand
+        total_in_hand = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).count()
+        if total_in_hand == 0 and not player.passed_current_turn:
+            player.passed_current_turn = True
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "player_passed", {
+                "faction": player.faction, "auto": True,
+            })
+
+    if drawn_counts:
+        _log(db, game.id, turn, user_id, user_name, "cards_dealt", {
+            "drawn": drawn_counts,
+        })
+
+
+_VQ_INITIAL_VP = {
+    "ottoman": 11, "spain": 17, "england": 6,
+    "france": 9, "hre": 8, "protestant": 1,
+}
+
+
+def _vq_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Set VQ initial VP, protestant_spaces, deal starting hands."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    # Set initial VP
+    for faction, vp in _VQ_INITIAL_VP.items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    # Set protestant_spaces game variable
+    gv = dict(game.game_variables or {})
+    gv.setdefault("protestant_spaces", 18)
+    game.game_variables = gv
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each)
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+
+    # Spain gets 4 initial board treasures
+    spain = players.get("spain")
+    if spain:
+        _deal_board_treasures(db, game, spain, turn, user_id, user_name, count=4)
+
+
+def _shuffle_deck(db: Session, game_id: int) -> None:
+    """Assign random draw_order positions to all in_deck cards (per deck_type)."""
+    from sqlalchemy import distinct
+    deck_types = [
+        row[0] for row in
+        db.query(distinct(models.CastleGameCardInstance.deck_type)).filter(
+            models.CastleGameCardInstance.game_id == game_id,
+            models.CastleGameCardInstance.state == "in_deck",
+        ).all()
+    ]
+    for dt in deck_types:
+        in_deck = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game_id,
+            models.CastleGameCardInstance.state == "in_deck",
+            models.CastleGameCardInstance.deck_type == dt,
+        ).all()
+        positions = list(range(1, len(in_deck) + 1))
+        random.shuffle(positions)
+        for inst, pos in zip(in_deck, positions):
+            inst.draw_order = pos
+    db.flush()
+
+
+def _deal_board_treasures(
+    db: Session,
+    game: models.CastleGame,
+    spain_player: models.CastleGamePlayer,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    count: int = 4,
+) -> None:
+    """Place `count` random treasures on Spain's board from the treasure deck."""
+    available = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "treasures",
+            models.CastleGameCardInstance.state == "in_deck",
+        )
+        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .all()
+    )
+    dealt = 0
+    for inst in available[:count]:
+        inst.state = "on_board"
+        inst.held_by_player_id = spain_player.id
+        db.flush()
+        dealt += 1
+    if dealt:
+        _log(db, game.id, turn, user_id, user_name, "board_treasures_dealt", {
+            "faction": "spain", "count": dealt,
+        })
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def start_game(
@@ -149,27 +324,26 @@ def start_game(
     user_name: str,
 ) -> None:
     """
-    Transition game from setup → active.
-    Initialises the deck with all turn-1 cards and deals home cards.
+    Initialize the deck and deal home cards. Called immediately on game creation.
     """
     if game.status != "setup":
         raise ValueError("Game is not in setup status")
 
-    confirmed = [p for p in game.players if p.status == "confirmed"]
-    if len(confirmed) < 2:
-        raise ValueError("At least 2 confirmed players required to start")
-
     turn = 1
+    game_variables = game.game_variables or {}
 
-    # Load all non-home, non-conditional cards available from turn 1
+    # All non-home cards available from turn 1 with no condition
     initial_cards = db.query(models.CastleCard).filter(
         models.CastleCard.game_type_code == game.game_type_code,
         models.CastleCard.available_from_turn <= turn,
-        models.CastleCard.is_home_card == False,
-        models.CastleCard.available_condition == None,
     ).all()
 
+    added = 0
     for card in initial_cards:
+        if _is_home(card):
+            continue
+        if card.available_condition and not game_variables.get(card.available_condition, False):
+            continue
         db.add(models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
@@ -177,18 +351,26 @@ def start_game(
             state="in_deck",
             turn_entered=turn,
         ))
+        added += 1
     db.flush()
 
     _deal_home_cards(db, game, turn, user_id, user_name)
+
+    # VQ-specific setup: initial VP, game variables, and hand deal
+    if game.game_type_code == "vq":
+        _vq_initial_setup(db, game, turn, user_id, user_name)
+
+    _shuffle_deck(db, game.id)
 
     game.status = "active"
     state = _get_state(db, game.id)
     if state:
         state.current_turn = turn
 
+    confirmed = [p for p in game.players if p.status == "confirmed"]
     _log(db, game.id, turn, user_id, user_name, "game_started", {
         "player_count": len(confirmed),
-        "initial_deck_size": len(initial_cards),
+        "initial_deck_size": added,
     })
 
 
@@ -206,16 +388,22 @@ def draw_card(
 
     turn = _current_turn(db, game.id)
 
-    available = db.query(models.CastleGameCardInstance).filter(
-        models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.deck_type == deck_type,
-        models.CastleGameCardInstance.state == "in_deck",
-    ).all()
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == deck_type,
+            models.CastleGameCardInstance.state == "in_deck",
+        )
+        .order_by(
+            models.CastleGameCardInstance.draw_order.asc().nullslast()
+        )
+        .first()
+    )
 
-    if not available:
+    if not inst:
         raise ValueError(f"No cards remaining in the {deck_type} deck")
 
-    inst = random.choice(available)
     inst.state = "in_hand"
     inst.held_by_player_id = player.id
     inst.drawn_at = datetime.now(timezone.utc)
@@ -242,9 +430,10 @@ def play_card(
     notes: str = "",
 ) -> models.CastleGameCardInstance:
     """
-    Play a card as 'event' or 'ops'.
-    - event: card goes to after_event_action state (discard or remove)
-    - ops:   card always goes to discard; blocked if mandatory_event=True
+    Play a card.
+    play_type: 'event' | 'ops'
+    - event: goes to after_event_action state (discarded, removed, or in_play for 'sometimes')
+    - ops:   always goes to discarded; blocked for mandatory cards
     """
     if game.status != "active":
         raise ValueError("Game is not active")
@@ -257,13 +446,15 @@ def play_card(
 
     card = card_instance.card
 
-    if play_type == "ops" and card.mandatory_event:
+    if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
 
     turn = _current_turn(db, game.id)
 
-    new_state = card.after_event_action if play_type == "event" else "discarded"
-    ops_used = card.ops_value if play_type == "ops" else None
+    if play_type == "event":
+        new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
+    else:
+        new_state = "discarded"
 
     card_instance.state = new_state
     card_instance.held_by_player_id = None
@@ -273,8 +464,9 @@ def play_card(
     _log(db, game.id, turn, user_id, user_name, f"play_{play_type}", {
         "card_name": card.name,
         "card_natural_id": card.card_natural_id,
+        "card_type": card.card_type,
         "faction": player.faction,
-        "ops_used": ops_used,
+        "ops_used": card.ops_value if play_type == "ops" else None,
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)
@@ -282,27 +474,214 @@ def play_card(
     return card_instance
 
 
+def discard_from_hand(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+    notes: str = "",
+) -> models.CastleGameCardInstance:
+    """Discard a card from hand without playing it."""
+    if card_instance.state != "in_hand":
+        raise ValueError("Card is not in hand")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("Card does not belong to this player")
+
+    turn = _current_turn(db, game.id)
+    card_instance.state = "discarded"
+    card_instance.held_by_player_id = None
+    card_instance.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "discard_from_hand", {
+        "card_name": card_instance.card.name,
+        "faction": player.faction,
+        "notes": notes,
+    }, card_instance_id=card_instance.id)
+
+    return card_instance
+
+
+def give_card(
+    db: Session,
+    game: models.CastleGame,
+    from_player: models.CastleGamePlayer,
+    to_player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+    notes: str = "",
+) -> models.CastleGameCardInstance:
+    """Transfer a card from one player's hand to another."""
+    if _is_home(card_instance.card):
+        raise ValueError("Home cards cannot be given to another player")
+    if card_instance.state != "in_hand":
+        raise ValueError("Card is not in hand")
+    if card_instance.held_by_player_id != from_player.id:
+        raise ValueError("Card does not belong to this player")
+
+    turn = _current_turn(db, game.id)
+    card_instance.held_by_player_id = to_player.id
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "give_card", {
+        "card_name": card_instance.card.name,
+        "from_faction": from_player.faction,
+        "to_faction": to_player.faction,
+        "notes": notes,
+    }, card_instance_id=card_instance.id)
+
+    return card_instance
+
+
+def resolve_active_event(
+    db: Session,
+    game: models.CastleGame,
+    card_instance: models.CastleGameCardInstance,
+    action: str,
+    user_id: int,
+    user_name: str,
+    notes: str = "",
+) -> models.CastleGameCardInstance:
+    """Move an active (in_play) event card to discarded or removed."""
+    if card_instance.state != "in_play":
+        raise ValueError("Card is not an active event")
+    if action not in ("discard", "remove"):
+        raise ValueError("action must be 'discard' or 'remove'")
+
+    turn = _current_turn(db, game.id)
+    new_state = "discarded" if action == "discard" else "removed"
+    card_instance.state = new_state
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "resolve_active_event", {
+        "card_name": card_instance.card.name,
+        "final_state": new_state,
+        "notes": notes,
+    }, card_instance_id=card_instance.id)
+
+    return card_instance
+
+
+def random_discard_from_hand(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    deck_type: str,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Discard a random non-HC card of the given deck_type from the player's hand."""
+    from sqlalchemy.orm import joinedload
+    hand = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleGameCardInstance.deck_type == deck_type,
+        ).all()
+    )
+    eligible = [i for i in hand if not _is_home(i.card)]
+    if not eligible:
+        raise ValueError(f"No eligible {deck_type} cards to discard")
+    inst = random.choice(eligible)
+    turn = _current_turn(db, game.id)
+    inst.state = "discarded"
+    inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "random_discard", {
+        "card_name": inst.card.name,
+        "deck_type": deck_type,
+        "faction": player.faction,
+    }, card_instance_id=inst.id)
+    return inst
+
+
+def secret_discard_hc(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Secretly discard an HC from hand. Only the player and moderator can see it."""
+    if card_instance.state != "in_hand":
+        raise ValueError("Card is not in hand")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("Card does not belong to this player")
+    if not _is_home(card_instance.card):
+        raise ValueError("Secret discard only applies to home cards")
+
+    turn = _current_turn(db, game.id)
+    card_instance.state = "discarded"
+    card_instance.secret = True
+    card_instance.played_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "secret_discard_hc", {
+        "faction": player.faction,
+    }, card_instance_id=card_instance.id)
+    return card_instance
+
+
+def show_cards_to_player(
+    db: Session,
+    game: models.CastleGame,
+    from_player: models.CastleGamePlayer,
+    to_user_id: int,
+    card_instances: list,
+    show_type: str,
+    user_id: int,
+    user_name: str,
+) -> list:
+    """Create CastleShownCard records so to_user_id can privately see the cards."""
+    turn = _current_turn(db, game.id)
+    records = []
+    for inst in card_instances:
+        record = models.CastleShownCard(
+            game_id=game.id,
+            from_player_id=from_player.id,
+            to_user_id=to_user_id,
+            card_instance_id=inst.id,
+            turn_number=turn,
+            show_type=show_type,
+        )
+        db.add(record)
+        records.append(record)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "show_cards", {
+        "to_user_id": to_user_id,
+        "show_type": show_type,
+        "count": len(records),
+        "from_faction": from_player.faction,
+    })
+    return records
+
+
 def validate_end_turn(
     db: Session,
     game: models.CastleGame,
     player: models.CastleGamePlayer,
 ) -> list[str]:
-    """
-    Return list of blocking card names.
-    Empty list means the player can end their turn.
-    Blocks on: home cards or mandatory cards still in hand.
-    """
-    blocking = (
+    """Return list of blocking card names (home or mandatory cards still in hand)."""
+    in_hand = (
         db.query(models.CastleGameCardInstance)
         .join(models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id)
         .filter(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.state == "in_hand",
             models.CastleGameCardInstance.held_by_player_id == player.id,
-            (models.CastleCard.is_home_card == True) | (models.CastleCard.mandatory_event == True),
         ).all()
     )
-    return [inst.card.name for inst in blocking]
+    return [
+        inst.card.name for inst in in_hand
+        if _is_home(inst.card) or _is_mandatory(inst.card)
+    ]
 
 
 def end_turn(
@@ -312,33 +691,20 @@ def end_turn(
     user_id: int,
     user_name: str,
 ) -> None:
-    """
-    Mark a player as having ended their turn.
-    If all confirmed players have passed, automatically advance to the next turn.
-    """
+    """Mark a player as having passed their turn (provisional — reversible)."""
     if game.status != "active":
         raise ValueError("Game is not active")
     if player.passed_current_turn:
-        raise ValueError("You have already ended your turn for this round")
+        raise ValueError("You have already passed this round")
 
     blocking = validate_end_turn(db, game, player)
     if blocking:
-        raise ValueError(
-            f"Must play before ending turn: {', '.join(blocking)}"
-        )
+        raise ValueError(f"Must play before passing: {', '.join(blocking)}")
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
     db.flush()
-
-    _log(db, game.id, turn, user_id, user_name, "player_passed", {
-        "faction": player.faction,
-    })
-
-    # Auto-advance if everyone has passed
-    confirmed = [p for p in game.players if p.status == "confirmed"]
-    if all(p.passed_current_turn for p in confirmed):
-        _advance_turn(db, game, user_id, user_name, turn)
+    _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
 
 
 def _advance_turn(
@@ -348,7 +714,7 @@ def _advance_turn(
     user_name: str,
     old_turn: int,
 ) -> None:
-    """Advance the game to the next turn: reset passes, add new cards, deal homes."""
+    """Advance to the next turn: reset passes, add new cards, deal homes, auto-draw."""
     state = _get_state(db, game.id)
     new_turn = old_turn + 1
 
@@ -369,9 +735,216 @@ def _advance_turn(
             p.passed_current_turn = False
     db.flush()
 
-    _log(db, game.id, new_turn, user_id, user_name, "turn_started", {
-        "turn": new_turn,
+    _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
+
+    # Recycle discard pile back into deck before adding new cards / shuffling
+    recycled = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "discarded",
+    ).all()
+    for inst in recycled:
+        inst.state = "in_deck"
+        inst.held_by_player_id = None
+        inst.draw_order = None
+    if recycled:
+        db.flush()
+
+    game_variables = game.game_variables or {}
+    _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
+    _deal_home_cards(db, game, new_turn, user_id, user_name)
+    _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+
+    _shuffle_deck(db, game.id)
+
+
+def add_condition_cards(
+    db: Session,
+    game: models.CastleGame,
+    condition: str,
+    user_id: int,
+    user_name: str,
+) -> int:
+    """Add condition-gated cards to the deck (e.g. when catholic_league activates).
+    Returns the number of cards added."""
+    turn = _current_turn(db, game.id)
+    cards = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == game.game_type_code,
+        models.CastleCard.available_condition == condition,
+        models.CastleCard.available_from_turn <= turn,
+    ).all()
+
+    added = 0
+    for card in cards:
+        if _is_home(card):
+            continue
+        # Check not already in deck/in play
+        existing = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id == card.id,
+        ).first()
+        if existing:
+            continue
+        inst = models.CastleGameCardInstance(
+            game_id=game.id,
+            card_id=card.id,
+            deck_type=card.deck_type,
+            state="in_deck",
+            turn_entered=turn,
+        )
+        db.add(inst)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "card_entered_deck", {
+            "card_name": card.name,
+            "card_natural_id": card.card_natural_id,
+            "reason": condition,
+        }, card_instance_id=inst.id)
+        added += 1
+
+    return added
+
+
+def take_board_treasure_to_hand(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Spain moves a board treasure to their in-hand collection."""
+    if card_instance.state != "on_board":
+        raise ValueError("Card is not on the board")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("Card does not belong to this player")
+    if player.faction != "spain":
+        raise ValueError("Only Spain can take board treasures to hand")
+
+    turn = _current_turn(db, game.id)
+    card_instance.state = "in_hand"
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "board_to_hand", {
+        "card_name": card_instance.card.name,
+        "faction": player.faction,
+    }, card_instance_id=card_instance.id)
+    return card_instance
+
+
+def add_treasure_to_board(
+    db: Session,
+    game: models.CastleGame,
+    spain_player: models.CastleGamePlayer,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Moderator/admin adds a random treasure from the deck to Spain's board."""
+    from sqlalchemy.orm import joinedload
+    available = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "treasures",
+            models.CastleGameCardInstance.state == "in_deck",
+        ).all()
+    )
+    if not available:
+        raise ValueError("No treasures remaining in the treasure deck")
+    inst = random.choice(available)
+    turn = _current_turn(db, game.id)
+    inst.state = "on_board"
+    inst.held_by_player_id = spain_player.id
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "treasure_added_to_board", {
+        "card_name": inst.card.name,
+        "faction": "spain",
+    }, card_instance_id=inst.id)
+    return inst
+
+
+def unpass_turn(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Let a player un-pass so they can play additional cards."""
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    if not player.passed_current_turn:
+        raise ValueError("You have not passed yet")
+    turn = _current_turn(db, game.id)
+    player.passed_current_turn = False
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
+
+
+def advance_turn_manually(
+    db: Session,
+    game: models.CastleGame,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Advance the turn — only works when all confirmed non-moderator players have passed."""
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
+    if not all(p.passed_current_turn for p in confirmed):
+        raise ValueError("All players must pass before the turn can advance")
+    turn = _current_turn(db, game.id)
+    _advance_turn(db, game, user_id, user_name, turn)
+
+
+def move_card_admin(
+    db: Session,
+    game: models.CastleGame,
+    card_instance: models.CastleGameCardInstance,
+    target_state: str,
+    target_player: Optional[models.CastleGamePlayer],
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator/admin: forcibly move any card to any state/player."""
+    valid_states = {"in_deck", "in_hand", "discarded", "removed", "in_play", "on_board"}
+    if target_state not in valid_states:
+        raise ValueError(f"Invalid target_state: {target_state}")
+    if _is_home(card_instance.card) and target_state != "removed":
+        raise ValueError("Home cards can only be removed, not moved to other states")
+    if target_state == "in_hand" and not target_player:
+        raise ValueError("target_faction required when moving to in_hand")
+
+    turn = _current_turn(db, game.id)
+    old_state = card_instance.state
+    old_faction = None
+    if card_instance.held_by_player_id:
+        old_p = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == card_instance.held_by_player_id
+        ).first()
+        if old_p:
+            old_faction = old_p.faction
+
+    card_instance.state = target_state
+    card_instance.held_by_player_id = target_player.id if target_player else None
+    if target_state == "in_deck":
+        card_instance.draw_order = None
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "admin_move_card", {
+        "card_name": card_instance.card.name,
+        "from_state": old_state,
+        "to_state": target_state,
+        "from_faction": old_faction,
+        "to_faction": target_player.faction if target_player else None,
     })
 
-    _add_new_turn_cards(db, game, new_turn, user_id, user_name)
-    _deal_home_cards(db, game, new_turn, user_id, user_name)
+
+def reshuffle_deck(
+    db: Session,
+    game: models.CastleGame,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator: reassign random draw_order to all in_deck cards."""
+    turn = _current_turn(db, game.id)
+    _shuffle_deck(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "deck_reshuffled", {})
