@@ -6,12 +6,16 @@ from datetime import datetime
 class CastleGamePlayerOut(BaseModel):
     id: int
     user_id: int
+    user_display_name: Optional[str] = None
     faction: Optional[str] = None
     seat_order: Optional[int] = None
     status: str
     current_vp: int
     cards_next_turn: int
     passed_current_turn: bool = False
+    hand_hc: int = 0
+    hand_regular: int = 0
+    hand_treasures: int = 0
 
     model_config = {"from_attributes": True}
 
@@ -24,18 +28,24 @@ class CastleGameOut(BaseModel):
     created_by_id: int
     current_turn: int
     max_turns: Optional[int] = None
+    game_variables: Dict[str, Any] = {}
     created_at: datetime
     players: List[CastleGamePlayerOut] = []
 
     model_config = {"from_attributes": True}
 
 
+class CastlePlayerAssignment(BaseModel):
+    faction: str
+    user_id: int
+    cards_next_turn: int = 0
+
+
 class CastleGameCreate(BaseModel):
     game_type_code: str
     name: str
     max_turns: Optional[int] = None
-    player_ids: List[int] = []
-    factions: Optional[Dict[int, str]] = None
+    players: List[CastlePlayerAssignment] = []
 
 
 class CastleActionLogOut(BaseModel):
@@ -66,7 +76,14 @@ class CastleMeOut(BaseModel):
     role: str
 
 
-# ── Phase 3: Cards ────────────────────────────────────────────────────────────
+class CastleUserOut(BaseModel):
+    id: int
+    display_name: str
+
+    model_config = {"from_attributes": True}
+
+
+# ── Cards ─────────────────────────────────────────────────────────────────────
 
 class CastleCardOut(BaseModel):
     id: int
@@ -74,6 +91,7 @@ class CastleCardOut(BaseModel):
     card_natural_id: str
     name: str
     description: Optional[str] = None
+    card_type: Optional[str] = None
     deck_type: str
     ops_value: int
     ops_value_headline: Optional[int] = None
@@ -108,6 +126,7 @@ class CastleDeckStateOut(BaseModel):
     discarded: int
     removed: int
     in_play: int
+    on_board: int = 0
 
 
 class CastleDrawRequest(BaseModel):
@@ -123,3 +142,78 @@ class CastleImportResult(BaseModel):
     added: int
     updated: int
     errors: List[str]
+
+
+# ── New in v14 ────────────────────────────────────────────────────────────────
+
+class CastlePlayerReplace(BaseModel):
+    new_user_id: int
+
+
+class CastleVariablesUpdate(BaseModel):
+    """Partial update — only provided fields are changed."""
+    game_variables: Optional[Dict[str, Any]] = None
+    vp: Optional[Dict[str, int]] = None           # faction → vp delta or absolute
+    vp_absolute: bool = True                       # if True, vp values replace; if False, add
+    hand_sizes: Optional[Dict[str, int]] = None    # faction → cards_next_turn
+
+
+class CastleDiceRequest(BaseModel):
+    sides: int = 6      # 2–20
+    count: int = 1      # 1–20
+    comment: str = ""
+
+
+class CastleDiceResult(BaseModel):
+    sides: int
+    count: int
+    results: List[int]
+    total: int
+    comment: str
+    log: CastleActionLogOut
+
+
+class CastleMessageRequest(BaseModel):
+    message: str
+    faction: Optional[str] = None
+
+
+class CastleGiveCardRequest(BaseModel):
+    to_faction: str
+    from_faction: Optional[str] = None       # required when caller plays multiple roles (e.g. moderator)
+    random: bool = False                     # if True, pick a random non-home card from hand
+    deck_type: Optional[str] = None          # when random=True, restrict to this deck_type
+    card_instance_id: Optional[int] = None   # required when random=False
+
+
+class CastleActiveEventResolve(BaseModel):
+    action: str            # 'discard' | 'remove'
+    notes: Optional[str] = None
+
+
+# ── New in v15 ────────────────────────────────────────────────────────────────
+
+class CastleRandomDiscardRequest(BaseModel):
+    deck_type: str = "main"    # 'main' | 'treasures'
+
+
+class CastleShowCardRequest(BaseModel):
+    to_faction: str
+    show_type: str = "card"    # 'card' | 'hand'
+
+
+class CastleHREPreferenceRequest(BaseModel):
+    preference: str            # 'catholic' | 'neutral' | 'protestant'
+
+
+class CastleShownCardOut(BaseModel):
+    id: int
+    card_instance_id: int
+    card: "CastleCardOut"
+    from_faction: Optional[str] = None
+    from_display_name: Optional[str] = None
+    show_type: str
+    turn_number: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
