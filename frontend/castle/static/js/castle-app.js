@@ -391,6 +391,7 @@ function buildHandCard(inst, game) {
   const isSometimes = c.after_event_action === 'sometimes';
 
   let playLabel = 'Play as Event';
+  if (isMandatory)             playLabel = 'Play as Event & CP';
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
