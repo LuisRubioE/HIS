@@ -700,7 +700,7 @@ function renderInfoPanel(game, deckState) {
   const handDiv = el('div', 'panel mb');
   handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)</span></div>
     <table>
-      <thead><tr><th>Faction</th><th title="Cards to deal next turn">Deal</th><th title="Currently held + new deal = hand size">→ Hand</th></tr></thead>
+      <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
     </table>
     <button class="btn-secondary btn-sm" id="save-hs-btn" style="margin-top:.6rem">Save</button>`;
@@ -709,18 +709,22 @@ function renderInfoPanel(game, deckState) {
   const hsTbody = qs('#hs-tbody', handDiv);
   for (const p of sortedInfoPlayers) {
     if (p.faction === 'moderator') continue;
-    const newCards = Math.max(0, (p.cards_next_turn || 0) - (p.hand_regular ?? 0));
-    const totalHand = (p.hand_regular ?? 0) + newCards + (p.hand_hc ?? 0);
+    const held = p.hand_regular ?? 0;
+    const newCards = Math.max(0, (p.cards_next_turn || 0) - held);
+    const total = held + newCards;
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${p.cards_next_turn}" min="0" max="20" style="width:3.5rem" /></td>
-      <td class="text-muted text-xs" style="white-space:nowrap">${p.hand_regular ?? 0}held + ${newCards}new + ${p.hand_hc ?? 0}HC = ${totalHand}</td>`;
+      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" data-held="${held}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
+      <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
     hsTbody.appendChild(tr);
   }
   qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
     const hand_sizes = {};
-    handDiv.querySelectorAll('.hs-input').forEach(inp => { hand_sizes[inp.dataset.faction] = parseInt(inp.value) || 0; });
+    handDiv.querySelectorAll('.hs-input').forEach(inp => {
+      const held = parseInt(inp.dataset.held) || 0;
+      hand_sizes[inp.dataset.faction] = held + (parseInt(inp.value) || 0);
+    });
     try {
       await CastleAPI.updateVariables(currentGameId, { hand_sizes });
       currentGame = await CastleAPI.getGame(currentGameId);
