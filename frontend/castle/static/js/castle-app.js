@@ -1471,7 +1471,12 @@ function formatLogEntry(e) {
     case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'give_card':        return `${f(d.from_faction)} gave ${d.card_name} to ${f(d.to_faction)}`;
+    case 'give_card': {
+      const canSeeGive = activeFaction === d.from_faction || activeFaction === d.to_faction || activeFaction === 'moderator';
+      return canSeeGive
+        ? `${f(d.from_faction)} gave ${d.card_name} to ${f(d.to_faction)}`
+        : `${f(d.from_faction)} gave a card to ${f(d.to_faction)}`;
+    }
     case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card: ${d.card_name}`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
