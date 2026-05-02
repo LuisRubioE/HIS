@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -356,6 +357,13 @@ def roll_dice(
     sides = max(2, min(20, data.sides))
     count = max(1, min(20, data.count))
 
+    # Resolve caller's faction for the log
+    caller_player = next(
+        (p for p in game.players if p.user_id == current_user.id and p.status == "confirmed"),
+        None,
+    )
+    caller_faction = caller_player.faction if caller_player else None
+
     results = [random.randint(1, sides) for _ in range(count)]
     total = sum(results)
 
@@ -365,6 +373,7 @@ def roll_dice(
         "results": results,
         "total": total,
         "comment": data.comment,
+        "faction": caller_faction,
     })
     db.commit()
     db.refresh(entry)
@@ -1036,6 +1045,74 @@ def add_treasure_to_board(
     db.commit()
     db.refresh(inst)
     return inst
+
+
+# ── Moderator card management ─────────────────────────────────────────────────
+
+class MoveCardRequest(BaseModel):
+    instance_id: int
+    target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board
+    target_faction: Optional[str] = None  # required when target_state = in_hand
+
+
+@router.post("/games/{game_id}/admin/move-card", response_model=CastleCardInstanceOut)
+def admin_move_card(
+    game_id: int,
+    data: MoveCardRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_mod or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only moderator or admin can move cards")
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+
+    target_player = None
+    if data.target_state == "in_hand":
+        if not data.target_faction:
+            raise HTTPException(400, "target_faction required when moving to in_hand")
+        target_player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.faction == data.target_faction,
+        ).first()
+        if not target_player:
+            raise HTTPException(404, f"Faction '{data.target_faction}' not found")
+
+    try:
+        deck_engine.move_card_admin(db, game, inst, data.target_state, target_player,
+                                    current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/admin/reshuffle")
+def admin_reshuffle(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_mod or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only moderator or admin can reshuffle the deck")
+    deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name)
+    db.commit()
+    return {"ok": True}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
