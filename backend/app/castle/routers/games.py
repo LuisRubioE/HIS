@@ -515,16 +515,31 @@ def give_card(
     from sqlalchemy.orm import joinedload
     game = _get_game_or_404(db, game_id)
 
-    # Resolve the requesting player (pick faction if multiple)
-    my_players = db.query(castle_models.CastleGamePlayer).filter(
-        castle_models.CastleGamePlayer.game_id == game_id,
-        castle_models.CastleGamePlayer.user_id == current_user.id,
-        castle_models.CastleGamePlayer.status == "confirmed",
-    ).all()
-    if not my_players:
-        raise HTTPException(403, "You are not a player in this game")
-    # If multiple factions, caller must specify faction via to_faction context
-    from_player = my_players[0]
+    # Resolve the requesting player — use from_faction if provided
+    if data.from_faction:
+        from_player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.faction == data.from_faction,
+            castle_models.CastleGamePlayer.status == "confirmed",
+        ).first()
+        if not from_player:
+            raise HTTPException(404, f"Faction '{data.from_faction}' not found in game")
+        is_mod_or_owner = (
+            any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+            or game.created_by_id == current_user.id
+            or current_user.role == his_models.UserRole.admin
+        )
+        if from_player.user_id != current_user.id and not is_mod_or_owner:
+            raise HTTPException(403, "You cannot give cards on behalf of another player")
+    else:
+        my_players = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.user_id == current_user.id,
+            castle_models.CastleGamePlayer.status == "confirmed",
+        ).all()
+        if not my_players:
+            raise HTTPException(403, "You are not a player in this game")
+        from_player = my_players[0]
 
     # Resolve recipient
     to_player = db.query(castle_models.CastleGamePlayer).filter(
@@ -536,15 +551,18 @@ def give_card(
 
     if data.random:
         # Pick random non-home card from hand
-        hand = (
+        q = (
             db.query(castle_models.CastleGameCardInstance)
             .options(joinedload(castle_models.CastleGameCardInstance.card))
             .filter(
                 castle_models.CastleGameCardInstance.game_id == game_id,
                 castle_models.CastleGameCardInstance.state == "in_hand",
                 castle_models.CastleGameCardInstance.held_by_player_id == from_player.id,
-            ).all()
+            )
         )
+        if data.deck_type:
+            q = q.filter(castle_models.CastleGameCardInstance.deck_type == data.deck_type)
+        hand = q.all()
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]
         if not eligible:
             raise HTTPException(400, "No eligible cards to give")

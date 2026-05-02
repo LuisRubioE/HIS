@@ -429,6 +429,8 @@ function buildHandCard(inst, game) {
     try {
       await CastleAPI.discardFromHand(currentGameId, inst.id);
       await refreshHand();
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
     } catch (err) { showErr(div.querySelector('.card-error'), err.message); }
   });
 
@@ -439,6 +441,8 @@ function buildHandCard(inst, game) {
     try {
       await CastleAPI.secretDiscardHC(currentGameId, inst.id);
       await refreshHand();
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
     } catch (err) { div.querySelector('.card-error').textContent = err.message; }
   });
 
@@ -513,7 +517,7 @@ async function openGiveModal(inst, game) {
   box.querySelectorAll('.give-to-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       try {
-        await CastleAPI.giveCard(currentGameId, btn.dataset.f, inst.id, false);
+        await CastleAPI.giveCard(currentGameId, btn.dataset.f, inst.id, false, activeFaction);
         overlay.remove();
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
@@ -732,6 +736,8 @@ function renderInfoPanel(game, deckState) {
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
         <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
+        <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
       </div>
       <p class="error-msg" id="action-panel-error"></p>`;
@@ -742,6 +748,8 @@ function renderInfoPanel(game, deckState) {
       try {
         await CastleAPI.randomDiscard(currentGameId, 'main', activeFaction);
         await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
@@ -749,6 +757,31 @@ function renderInfoPanel(game, deckState) {
       try {
         await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
         await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    const _giveRandomFactions = game.players
+      .filter(p => p.faction && p.faction !== activeFaction && p.faction !== 'moderator')
+      .map(p => p.faction);
+    qs('#give-random-main-btn', actDiv).addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'main');
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#give-random-treasure-btn', actDiv).addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures');
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     qs('#show-hand-btn', actDiv).addEventListener('click', async () => {
@@ -1081,12 +1114,12 @@ function renderLog(entries) {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
       content = faction + esc(e.action_data.text || '');
     } else if (e.action_type === 'dice_roll') {
-      content = `🎲 ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+      content = `🎲 ${esc(e.user_name)}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
       content = esc(formatLogEntry(e));
     }
     div.innerHTML = `
-      <span class="log-seq">#${e.sequence_number}</span>
+      <span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span>
       <span class="log-time">${ts}</span>
       <span class="log-content">${content}</span>`;
     return div;
@@ -1119,10 +1152,11 @@ function formatLogEntry(e) {
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${d.card_name}`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
-    case 'draw_card':
-      if (d.deck_type === 'treasures' && activeFaction !== 'spain' && activeFaction !== 'moderator')
-        return `${f(d.faction)} drew a treasure card`;
-      return `${f(d.faction)} drew a card: ${d.card_name}`;
+    case 'draw_card': {
+      const isOwner = d.faction === activeFaction || activeFaction === 'moderator';
+      if (!isOwner) return `${f(d.faction)} drew a card`;
+      return `${f(d.faction)} drew: ${d.card_name} (${d.deck_type})`;
+    }
     case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;

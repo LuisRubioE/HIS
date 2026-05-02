@@ -180,7 +180,9 @@ class CastleMessageRequest(BaseModel):
 
 class CastleGiveCardRequest(BaseModel):
     to_faction: str
-    random: bool = False           # if True, pick a random non-home card from hand
+    from_faction: Optional[str] = None       # required when caller plays multiple roles (e.g. moderator)
+    random: bool = False                     # if True, pick a random non-home card from hand
+    deck_type: Optional[str] = None          # when random=True, restrict to this deck_type
     card_instance_id: Optional[int] = None   # required when random=False
 
 

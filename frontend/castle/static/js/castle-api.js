@@ -100,10 +100,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
-  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false) {
-    return _request('POST', `/games/${gameId}/cards/give`, {
-      to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId,
-    });
+  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null) {
+    const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
+    if (fromFaction) body.from_faction = fromFaction;
+    if (deckType)    body.deck_type    = deckType;
+    return _request('POST', `/games/${gameId}/cards/give`, body);
   },
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
