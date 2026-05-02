@@ -332,7 +332,8 @@ function renderDeleteButton(game) {
     qs('#back-to-games').insertAdjacentElement('afterend', btn);
   }
   const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
-  const canDel = !isObserver && (game.created_by_id === currentUser.id || isMod || currentUser.role === 'admin');
+  const canDel = currentUser.role === 'admin'
+    || (!isObserver && (game.created_by_id === currentUser.id || isMod));
   btn.hidden = !canDel;
   btn.onclick = async () => {
     if (!confirm(`Delete "${game.name}"? This cannot be undone.`)) return;
