@@ -515,6 +515,8 @@ def give_card(
     notes: str = "",
 ) -> models.CastleGameCardInstance:
     """Transfer a card from one player's hand to another."""
+    if _is_home(card_instance.card):
+        raise ValueError("Home cards cannot be given to another player")
     if card_instance.state != "in_hand":
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != from_player.id:
@@ -915,6 +917,8 @@ def move_card_admin(
     valid_states = {"in_deck", "in_hand", "discarded", "removed", "in_play", "on_board"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
+    if _is_home(card_instance.card) and target_state != "removed":
+        raise ValueError("Home cards can only be removed, not moved to other states")
     if target_state == "in_hand" and not target_player:
         raise ValueError("target_faction required when moving to in_hand")
 
