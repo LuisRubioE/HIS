@@ -229,6 +229,11 @@ _VQ_INITIAL_VP = {
     "france": 9, "hre": 8, "protestant": 1,
 }
 
+_VQ_HAND_SIZES = {
+    "ottoman": 4, "spain": 6, "england": 4,
+    "france": 4, "hre": 4, "protestant": 4,
+}
+
 
 def _vq_initial_setup(
     db: Session, game: models.CastleGame, turn: int,
@@ -244,6 +249,11 @@ def _vq_initial_setup(
     for faction, vp in _VQ_INITIAL_VP.items():
         if faction in players:
             players[faction].current_vp = vp
+
+    # Enforce correct hand sizes for all subsequent turns
+    for faction, size in _VQ_HAND_SIZES.items():
+        if faction in players:
+            players[faction].cards_next_turn = size
 
     # Set protestant_spaces game variable
     gv = dict(game.game_variables or {})
