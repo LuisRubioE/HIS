@@ -650,6 +650,31 @@ def secret_discard_hc(
     return card_instance
 
 
+def retrieve_from_discard(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Any non-moderator player retrieves a discarded card to their own hand."""
+    if card_instance.state != "discarded":
+        raise ValueError("Card is not in the discard pile")
+    turn = _current_turn(db, game.id)
+    card_instance.state = "in_hand"
+    card_instance.held_by_player_id = player.id
+    card_instance.drawn_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "retrieve_from_discard", {
+        "faction": player.faction,
+        "card_name": card_instance.card.name,
+        "card_id": card_instance.card_id,
+        "deck_type": card_instance.deck_type,
+    })
+    return card_instance
+
+
 def show_cards_to_player(
     db: Session,
     game: models.CastleGame,

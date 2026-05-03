@@ -953,8 +953,10 @@ function renderInfoPanel(game, deckState) {
     // Pile view buttons
     const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
     const pileRow = el('div', 'flex gap-sm mt-sm');
+    const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
+      ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}`;
     deckDiv.appendChild(pileRow);
@@ -968,9 +970,15 @@ function renderInfoPanel(game, deckState) {
       ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
     ] : [];
 
+    const _playerRetrieve = (!isObserver && activeFaction && activeFaction !== 'moderator')
+      ? [{ label: '→ My hand', type: 'retrieve' }] : [];
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
-      const cards = await CastleAPI.getDiscard(currentGameId);
-      openPileModal('Discard Pile', cards, _modActions);
+      const cards = await CastleAPI.getDiscard(currentGameId, 'main');
+      openPileModal('Discard Pile', cards, _modActions, _playerRetrieve);
+    });
+    qs('#view-treasure-discard-btn', pileRow)?.addEventListener('click', async () => {
+      const cards = await CastleAPI.getDiscard(currentGameId, 'treasures');
+      openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve);
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);
@@ -1224,7 +1232,9 @@ function pickFactionModal(title, factions, game) {
 
 // ── Pile modal ────────────────────────────────────────────────────────────────
 // adminActions: array of {label, state, faction?} — shown as buttons for moderators
-function openPileModal(title, cards, adminActions = []) {
+// adminActions: [{label, state, faction?}] — calls moveCard (mod/admin only)
+// playerActions: [{label, type:'retrieve'}]  — calls retrieveFromDiscard (any player)
+function openPileModal(title, cards, adminActions = [], playerActions = []) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxHeight = '85vh';
@@ -1238,11 +1248,13 @@ function openPileModal(title, cards, adminActions = []) {
   for (const inst of cards) {
     const c = inst.card;
     const div = el('div', 'pile-card');
+    const hasActions = adminActions.length || playerActions.length;
     div.innerHTML = `
       <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
       ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
-      ${adminActions.length ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
+      ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
         ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+        ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
       </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}`;
     box.appendChild(div);
   }
@@ -1260,6 +1272,22 @@ function openPileModal(title, cards, adminActions = []) {
           btn.closest('.pile-card').style.opacity = '0.4';
           btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
           if (errEl) errEl.textContent = 'Moved ✓';
+        } catch (err) { if (errEl) errEl.textContent = err.message; }
+      });
+    });
+  }
+
+  if (playerActions.length) {
+    box.querySelectorAll('.pile-player-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const errEl = btn.closest('.pile-card').querySelector('.pile-card-err');
+        try {
+          if (btn.dataset.type === 'retrieve') {
+            await CastleAPI.retrieveFromDiscard(currentGameId, +btn.dataset.id);
+          }
+          btn.closest('.pile-card').style.opacity = '0.4';
+          btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
+          if (errEl) errEl.textContent = 'Taken ✓';
         } catch (err) { if (errEl) errEl.textContent = err.message; }
       });
     });
@@ -1424,7 +1452,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -1508,6 +1536,7 @@ function formatLogEntry(e) {
         : `${f(d.from_faction)} gave a card to ${f(d.to_faction)}`;
     }
     case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card: ${d.card_name}`;
+    case 'retrieve_from_discard': return `${f(d.faction)} retrieved ${d.card_name} from the ${d.deck_type} discard pile`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;

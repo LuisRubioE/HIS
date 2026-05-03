@@ -424,6 +424,7 @@ def post_message(
 @router.get("/games/{game_id}/discard", response_model=List[CastleCardInstanceOut])
 def get_discard_pile(
     game_id: int,
+    deck_type: Optional[str] = Query(None, description="Filter by deck_type (e.g. 'main', 'treasures')"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -442,7 +443,10 @@ def get_discard_pile(
             castle_models.CastleGameCardInstance.state == "discarded",
         )
     )
-    if not is_moderator:
+    if deck_type:
+        q = q.filter(castle_models.CastleGameCardInstance.deck_type == deck_type)
+    # Treasure discards are always public; secrecy filter only applies to main deck
+    if not is_moderator and deck_type != "treasures":
         from sqlalchemy import or_ as sq_or
         q = q.filter(sq_or(
             castle_models.CastleGameCardInstance.secret == False,
@@ -654,6 +658,48 @@ def discard_from_hand(
 
     try:
         deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+# ── Retrieve from discard ────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/cards/{instance_id}/retrieve", response_model=CastleCardInstanceOut)
+def retrieve_from_discard(
+    game_id: int,
+    instance_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+
+    player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.status == "confirmed",
+        castle_models.CastleGamePlayer.faction != "moderator",
+    ).first()
+    if not player:
+        raise HTTPException(403, "Only non-moderator players can retrieve from discard")
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+
+    try:
+        deck_engine.retrieve_from_discard(db, game, player, inst, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 

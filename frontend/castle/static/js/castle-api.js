@@ -65,7 +65,10 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
 
-  async getDiscard(gameId)      { return _request('GET', `/games/${gameId}/discard`); },
+  async getDiscard(gameId, deckType = null) {
+    const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
+    return _request('GET', `/games/${gameId}/discard${q}`);
+  },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
   async getDeckCards(gameId, deckType = 'main') {
     return _request('GET', `/games/${gameId}/deck-cards?deck_type=${encodeURIComponent(deckType)}`);
@@ -109,6 +112,9 @@ const CastleAPI = {
   },
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
+  },
+  async retrieveFromDiscard(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/retrieve`);
   },
   async secretDiscardHC(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);
