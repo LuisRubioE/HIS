@@ -128,6 +128,7 @@ class CastleDeckStateOut(BaseModel):
     in_play: int
     on_board: int = 0
     on_board_pt: int = 0
+    stored_loot: int = 0
 
 
 class CastleDrawRequest(BaseModel):

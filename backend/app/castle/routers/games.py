@@ -1254,6 +1254,169 @@ def fill_portuguese_board(
     return inst
 
 
+# ── Stored loot ──────────────────────────────────────────────────────────────
+
+@router.get("/games/{game_id}/stored-loot-counts")
+def get_stored_loot_counts(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Return per-faction stored loot counts. Visible to all authenticated users."""
+    _get_game_or_404(db, game_id)
+    rows = (
+        db.query(castle_models.CastleGamePlayer.faction, func.count(castle_models.CastleGameCardInstance.id))
+        .join(
+            castle_models.CastleGameCardInstance,
+            castle_models.CastleGameCardInstance.held_by_player_id == castle_models.CastleGamePlayer.id,
+        )
+        .filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "stored_loot",
+        )
+        .group_by(castle_models.CastleGamePlayer.faction)
+        .all()
+    )
+    return {faction: count for faction, count in rows}
+
+
+@router.get("/games/{game_id}/stored-loot", response_model=List[CastleCardInstanceOut])
+def get_stored_loot(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Return stored loot cards. Own faction and moderator only."""
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if is_moderator or current_user.role == his_models.UserRole.admin:
+        # Mod/admin can see any faction
+        player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.faction == faction,
+        ).first() if faction else None
+        q = db.query(castle_models.CastleGameCardInstance).options(
+            joinedload(castle_models.CastleGameCardInstance.card)
+        ).filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "stored_loot",
+        )
+        if player:
+            q = q.filter(castle_models.CastleGameCardInstance.held_by_player_id == player.id)
+        return q.all()
+    else:
+        # Regular player: own loot only
+        my_player = next(
+            (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
+            None,
+        )
+        if not my_player:
+            raise HTTPException(403, "You are not a non-moderator player in this game")
+        return (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game_id,
+                castle_models.CastleGameCardInstance.state == "stored_loot",
+                castle_models.CastleGameCardInstance.held_by_player_id == my_player.id,
+            )
+            .all()
+        )
+
+
+@router.post("/games/{game_id}/board-portuguese/steal-to-loot", response_model=CastleCardInstanceOut)
+def steal_from_portuguese_board_to_loot(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    if player.faction in ("england",):
+        raise HTTPException(403, "England cannot steal to loot")
+    try:
+        inst = deck_engine.steal_from_portuguese_board_to_loot(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+class ProtectTreasureRequest(BaseModel):
+    instance_id: int
+
+
+@router.post("/games/{game_id}/spain-board/protect")
+def protect_spain_treasure(
+    game_id: int,
+    data: ProtectTreasureRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        raise HTTPException(403, "Only the Spain player can protect treasures")
+    try:
+        deck_engine.protect_spain_board_treasure(db, game, spain_player, data.instance_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/games/{game_id}/spain-board/unprotect")
+def unprotect_spain_treasure(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        raise HTTPException(403, "Only the Spain player can unprotect treasures")
+    try:
+        deck_engine.unprotect_spain_board_treasure(db, game, spain_player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/games/{game_id}/spain-board/distribute")
+def distribute_spain_board(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        raise HTTPException(403, "Only the Spain player can distribute board treasures")
+    try:
+        count = deck_engine.distribute_from_spain_board(db, game, spain_player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True, "distributed": count}
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:

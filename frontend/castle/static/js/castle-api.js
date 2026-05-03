@@ -143,9 +143,13 @@ const CastleAPI = {
   async getPortugueseBoardTreasures(gameId) {
     return _request('GET', `/games/${gameId}/board-treasures/pt`);
   },
-  async stealFromPortugueseBoard(gameId, faction = null) {
+  async stealFromPortugueseBoardToHand(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/board-portuguese/steal${q}`);
+  },
+  async stealFromPortugueseBoardToLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal-to-loot${q}`);
   },
   async discardFromPortugueseBoard(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
@@ -155,6 +159,17 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/board-portuguese/fill${q}`);
   },
+
+  async getStoredLootCounts(gameId)     { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
+  async getStoredLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/stored-loot${q}`);
+  },
+  async protectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/protect`, { instance_id: instanceId });
+  },
+  async unprotectSpainTreasure(gameId) { return _request('POST', `/games/${gameId}/spain-board/unprotect`); },
+  async distributeSpainBoard(gameId)    { return _request('POST', `/games/${gameId}/spain-board/distribute`); },
 
   async getBoardTreasures(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
