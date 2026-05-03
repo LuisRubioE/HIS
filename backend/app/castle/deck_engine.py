@@ -1150,8 +1150,8 @@ def add_treasure_to_board(
         models.CastleGameCardInstance.state == "on_board",
         models.CastleGameCardInstance.held_by_player_id == spain_player.id,
     ).count()
-    if current_count >= 5:
-        raise ValueError("Spain's board already has 5 treasures (maximum)")
+    if current_count >= 6:
+        raise ValueError("Spain's board already has 6 treasures (maximum)")
     from sqlalchemy.orm import joinedload
     available = (
         db.query(models.CastleGameCardInstance)
