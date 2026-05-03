@@ -1376,6 +1376,7 @@ def protect_spain_treasure(
 @router.post("/games/{game_id}/spain-board/unprotect")
 def unprotect_spain_treasure(
     game_id: int,
+    data: ProtectTreasureRequest,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1388,7 +1389,7 @@ def unprotect_spain_treasure(
     if not spain_player:
         raise HTTPException(403, "Only the Spain player can unprotect treasures")
     try:
-        deck_engine.unprotect_spain_board_treasure(db, game, spain_player, current_user.id, current_user.display_name)
+        deck_engine.unprotect_spain_board_treasure(db, game, spain_player, data.instance_id, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

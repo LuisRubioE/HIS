@@ -1073,7 +1073,7 @@ function renderInfoPanel(game, deckState) {
     const spainBoardCount = deckState.find(d => d.deck_type === 'treasures')?.on_board ?? 0;
     const canSeeSpainCards = isSpain || isMod3;
     const boardDiv = el('div', 'panel mb');
-    const protectedId = game.game_variables?.spain_protected_treasure_id ?? null;
+    const protectedIds = new Set(game.game_variables?.spain_protected_treasure_ids ?? []);
     boardDiv.innerHTML = `<div class="section-title">Spain Board Treasures</div>
       <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong>${spainBoardCount}</strong></p>
       ${canSeeSpainCards ? `<div id="board-treasure-list"><p class="text-muted text-sm">Loading…</p></div>` : ''}
@@ -1106,7 +1106,7 @@ function renderInfoPanel(game, deckState) {
           } else {
             for (const inst of treasures) {
               const c = inst.card;
-              const isProtected = inst.id === protectedId;
+              const isProtected = protectedIds.has(inst.id);
               const row = el('div', 'pile-card');
               row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
               row.innerHTML = `<div style="flex:1">
@@ -1120,7 +1120,7 @@ function renderInfoPanel(game, deckState) {
               <div class="flex gap-sm" style="flex-shrink:0">
                 ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}">Take to hand</button>` : ''}
                 ${isSpain && !isProtected ? `<button class="btn-ghost btn-sm protect-btn" data-id="${inst.id}" title="Protect from distribute">🛡</button>` : ''}
-                ${isSpain && isProtected  ? `<button class="btn-ghost btn-sm unprotect-btn" title="Remove protection">✕🛡</button>` : ''}
+                ${isSpain && isProtected  ? `<button class="btn-ghost btn-sm unprotect-btn" data-id="${inst.id}" title="Remove protection">✕🛡</button>` : ''}
               </div>`;
               listEl.appendChild(row);
             }
@@ -1140,9 +1140,11 @@ function renderInfoPanel(game, deckState) {
                   catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
                 });
               });
-              listEl.querySelector('.unprotect-btn')?.addEventListener('click', async () => {
-                try { await CastleAPI.unprotectSpainTreasure(currentGameId); await reloadSpainBoard(); }
-                catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+              listEl.querySelectorAll('.unprotect-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                  try { await CastleAPI.unprotectSpainTreasure(currentGameId, +btn.dataset.id); await reloadSpainBoard(); }
+                  catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+                });
               });
             }
           }

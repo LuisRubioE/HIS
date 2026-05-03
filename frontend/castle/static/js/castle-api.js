@@ -168,7 +168,9 @@ const CastleAPI = {
   async protectSpainTreasure(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/spain-board/protect`, { instance_id: instanceId });
   },
-  async unprotectSpainTreasure(gameId) { return _request('POST', `/games/${gameId}/spain-board/unprotect`); },
+  async unprotectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/unprotect`, { instance_id: instanceId });
+  },
   async distributeSpainBoard(gameId, targetFaction) {
     return _request('POST', `/games/${gameId}/spain-board/distribute`, { target_faction: targetFaction });
   },

@@ -514,7 +514,7 @@ def protect_spain_board_treasure(
     user_id: int,
     user_name: str,
 ) -> None:
-    """Spain marks 1 board treasure as protected (excluded from distribute randoms)."""
+    """Spain marks a board treasure as protected (max 3). Excluded from distribute randoms."""
     inst = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.id == instance_id,
         models.CastleGameCardInstance.game_id == game.id,
@@ -524,7 +524,13 @@ def protect_spain_board_treasure(
     if not inst:
         raise ValueError("Card not found on Spain's board")
     gv = dict(game.game_variables or {})
-    gv["spain_protected_treasure_id"] = instance_id
+    protected = list(gv.get("spain_protected_treasure_ids", []))
+    if instance_id in protected:
+        raise ValueError("This treasure is already protected")
+    if len(protected) >= 3:
+        raise ValueError("Maximum of 3 treasures can be protected at once")
+    protected.append(instance_id)
+    gv["spain_protected_treasure_ids"] = protected
     game.game_variables = gv
     turn = _current_turn(db, game.id)
     db.flush()
@@ -537,14 +543,17 @@ def unprotect_spain_board_treasure(
     db: Session,
     game: models.CastleGame,
     spain_player: models.CastleGamePlayer,
+    instance_id: int,
     user_id: int,
     user_name: str,
 ) -> None:
-    """Spain removes protection from their protected board treasure."""
+    """Spain removes protection from a specific board treasure."""
     gv = dict(game.game_variables or {})
-    if "spain_protected_treasure_id" not in gv:
-        raise ValueError("No protected treasure to unprotect")
-    del gv["spain_protected_treasure_id"]
+    protected = list(gv.get("spain_protected_treasure_ids", []))
+    if instance_id not in protected:
+        raise ValueError("That treasure is not protected")
+    protected.remove(instance_id)
+    gv["spain_protected_treasure_ids"] = protected
     game.game_variables = gv
     turn = _current_turn(db, game.id)
     db.flush()
@@ -567,14 +576,14 @@ def distribute_from_spain_board_to_faction(
     if not target_player:
         raise ValueError(f"Faction '{target_faction}' not found in this game")
 
-    protected_id = (game.game_variables or {}).get("spain_protected_treasure_id")
+    protected_ids = set((game.game_variables or {}).get("spain_protected_treasure_ids", []))
     board_cards = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "on_board",
         models.CastleGameCardInstance.held_by_player_id == spain_player.id,
     ).all()
 
-    unprotected = [c for c in board_cards if c.id != protected_id]
+    unprotected = [c for c in board_cards if c.id not in protected_ids]
     if not unprotected:
         raise ValueError("No unprotected treasures on Spain's board to distribute")
 
