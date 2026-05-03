@@ -1081,7 +1081,7 @@ function renderInfoPanel(game, deckState) {
             const row = el('div', 'pile-card');
             row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
             row.innerHTML = `<div>
-              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
               ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
             </div>
             ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}" style="white-space:nowrap">Take to hand</button>` : ''}`;
