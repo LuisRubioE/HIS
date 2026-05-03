@@ -1077,9 +1077,15 @@ function renderInfoPanel(game, deckState) {
     boardDiv.innerHTML = `<div class="section-title">Spain Board Treasures</div>
       <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong>${spainBoardCount}</strong></p>
       ${canSeeSpainCards ? `<div id="board-treasure-list"><p class="text-muted text-sm">Loading…</p></div>` : ''}
-      ${isSpain ? `<div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
-        <button class="btn-ghost btn-sm" id="spain-distribute-btn">Distribute 1 per faction → loot</button>
-      </div>` : ''}
+      ${isSpain ? (() => {
+        const otherFactions = game.players
+          .filter(p => p.faction && !['spain','moderator'].includes(p.faction) && p.status === 'confirmed')
+          .map(p => p.faction);
+        if (!otherFactions.length) return '';
+        return `<div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
+          ${otherFactions.map(f => `<button class="btn-ghost btn-sm spain-dist-btn" data-faction="${esc(f)}">→ ${esc(f.toUpperCase())} loot</button>`).join('')}
+        </div>`;
+      })() : ''}
       ${isMod3 ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">+ Add from deck</button>` : ''}
       <p class="error-msg" id="board-error"></p>`;
     sec.appendChild(boardDiv);
@@ -1144,11 +1150,13 @@ function renderInfoPanel(game, deckState) {
       })();
     }
 
-    qs('#spain-distribute-btn', boardDiv)?.addEventListener('click', async () => {
-      const factionCount = game.players.filter(p => p.faction && !['spain','moderator'].includes(p.faction) && p.status === 'confirmed').length;
-      if (!confirm(`Distribute 1 treasure to each of ${factionCount} other factions' loots?`)) return;
-      try { await CastleAPI.distributeSpainBoard(currentGameId); await reloadSpainBoard(); }
-      catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+    boardDiv.querySelectorAll('.spain-dist-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.faction;
+        if (!confirm(`Send 1 random unprotected treasure to ${faction.toUpperCase()}'s loot?`)) return;
+        try { await CastleAPI.distributeSpainBoard(currentGameId, faction); await reloadSpainBoard(); }
+        catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+      });
     });
 
     qs('#add-board-treasure-btn', boardDiv)?.addEventListener('click', async () => {
@@ -1760,7 +1768,10 @@ function formatLogEntry(e) {
         ? `[SPAIN] protected ${d.card_name} from distribute`
         : '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
-    case 'spain_board_distribute':   return `[SPAIN] distributed ${d.count} treasure(s) to other factions' loots`;
+    case 'spain_board_distribute':
+      return activeFaction === 'moderator' || activeFaction === d.to_faction
+        ? `[SPAIN] sent ${d.card_name} to ${f(d.to_faction)} loot`
+        : `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
     case 'board_to_hand':
       if (activeFaction === 'spain' || activeFaction === 'moderator')
         return `${f(d.faction)} took ${d.card_name} from board to hand`;

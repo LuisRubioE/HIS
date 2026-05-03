@@ -1395,9 +1395,14 @@ def unprotect_spain_treasure(
     return {"ok": True}
 
 
-@router.post("/games/{game_id}/spain-board/distribute")
+class DistributeRequest(BaseModel):
+    target_faction: str
+
+
+@router.post("/games/{game_id}/spain-board/distribute", response_model=CastleCardInstanceOut)
 def distribute_spain_board(
     game_id: int,
+    data: DistributeRequest,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1410,11 +1415,14 @@ def distribute_spain_board(
     if not spain_player:
         raise HTTPException(403, "Only the Spain player can distribute board treasures")
     try:
-        count = deck_engine.distribute_from_spain_board(db, game, spain_player, current_user.id, current_user.display_name)
+        inst = deck_engine.distribute_from_spain_board_to_faction(
+            db, game, spain_player, data.target_faction, current_user.id, current_user.display_name
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
-    return {"ok": True, "distributed": count}
+    db.refresh(inst)
+    return inst
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

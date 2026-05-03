@@ -551,22 +551,21 @@ def unprotect_spain_board_treasure(
     _log(db, game.id, turn, user_id, user_name, "spain_unprotect_treasure", {})
 
 
-def distribute_from_spain_board(
+def distribute_from_spain_board_to_faction(
     db: Session,
     game: models.CastleGame,
     spain_player: models.CastleGamePlayer,
+    target_faction: str,
     user_id: int,
     user_name: str,
-) -> int:
-    """Spain distributes 1 random unprotected board treasure to each other faction's stored loot."""
-    target_players = [
-        p for p in game.players
-        if p.status == "confirmed"
-        and p.faction not in ("spain", "moderator")
-        and p.faction is not None
-    ]
-    if not target_players:
-        raise ValueError("No other factions in the game")
+) -> models.CastleGameCardInstance:
+    """Spain sends 1 random unprotected board treasure to a specific faction's stored loot."""
+    target_player = next(
+        (p for p in game.players if p.faction == target_faction and p.status == "confirmed"),
+        None,
+    )
+    if not target_player:
+        raise ValueError(f"Faction '{target_faction}' not found in this game")
 
     protected_id = (game.game_variables or {}).get("spain_protected_treasure_id")
     board_cards = db.query(models.CastleGameCardInstance).filter(
@@ -576,26 +575,21 @@ def distribute_from_spain_board(
     ).all()
 
     unprotected = [c for c in board_cards if c.id != protected_id]
-    if len(unprotected) < len(target_players):
-        raise ValueError(
-            f"Not enough unprotected treasures on Spain's board "
-            f"({len(unprotected)} available, {len(target_players)} factions)"
-        )
+    if not unprotected:
+        raise ValueError("No unprotected treasures on Spain's board to distribute")
 
-    random.shuffle(unprotected)
+    card = random.choice(unprotected)
     turn = _current_turn(db, game.id)
-    count = 0
-    for player, card in zip(target_players, unprotected):
-        card.state = "stored_loot"
-        card.held_by_player_id = player.id
-        card.drawn_at = datetime.now(timezone.utc)
-        db.flush()
-        count += 1
+    card.state = "stored_loot"
+    card.held_by_player_id = target_player.id
+    card.drawn_at = datetime.now(timezone.utc)
+    db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "spain_board_distribute", {
-        "count": count,
+        "to_faction": target_faction,
+        "card_name": card.card.name,
     })
-    return count
+    return card
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -638,12 +632,11 @@ def start_game(
     db.flush()
 
     _deal_home_cards(db, game, turn, user_id, user_name)
+    _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
     # VQ-specific setup: initial VP, game variables, and hand deal
     if game.game_type_code == "vq":
         _vq_initial_setup(db, game, turn, user_id, user_name)
-
-    _shuffle_deck(db, game.id)
 
     game.status = "active"
     state = _get_state(db, game.id)
