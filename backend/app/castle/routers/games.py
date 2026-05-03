@@ -1346,6 +1346,73 @@ def steal_from_portuguese_board_to_loot(
     return inst
 
 
+@router.post("/games/{game_id}/stored-loot/{instance_id}/take-to-hand", response_model=CastleCardInstanceOut)
+def take_loot_to_hand(
+    game_id: int,
+    instance_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+    my_player = next(
+        (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
+        None,
+    )
+    if not my_player:
+        raise HTTPException(403, "Only non-moderator players can use stored loot")
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+    try:
+        deck_engine.take_from_loot_to_hand(db, game, my_player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/stored-loot/{instance_id}/discard")
+def discard_from_loot(
+    game_id: int,
+    instance_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+    my_player = next(
+        (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
+        None,
+    )
+    if not my_player:
+        raise HTTPException(403, "Only non-moderator players can use stored loot")
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+    try:
+        deck_engine.discard_from_loot(db, game, my_player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
 class ProtectTreasureRequest(BaseModel):
     instance_id: int
 

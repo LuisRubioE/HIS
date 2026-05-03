@@ -160,7 +160,9 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/board-portuguese/fill${q}`);
   },
 
-  async getStoredLootCounts(gameId)     { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
+  async getStoredLootCounts(gameId)       { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
+  async takeLootToHand(gameId, instanceId)  { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand`); },
+  async discardFromLoot(gameId, instanceId) { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard`); },
   async getStoredLoot(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/stored-loot${q}`);

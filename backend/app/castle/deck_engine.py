@@ -601,6 +601,55 @@ def distribute_from_spain_board_to_faction(
     return card
 
 
+def take_from_loot_to_hand(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Player takes one of their own stored loot cards into their hand."""
+    if card_instance.state != "stored_loot":
+        raise ValueError("Card is not in stored loot")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("This loot card does not belong to you")
+    turn = _current_turn(db, game.id)
+    card_instance.state = "in_hand"
+    card_instance.drawn_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "loot_to_hand", {
+        "faction": player.faction,
+        "card_name": card_instance.card.name,
+        "card_id": card_instance.card_id,
+    })
+    return card_instance
+
+
+def discard_from_loot(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    card_instance: models.CastleGameCardInstance,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Player discards one of their own stored loot cards."""
+    if card_instance.state != "stored_loot":
+        raise ValueError("Card is not in stored loot")
+    if card_instance.held_by_player_id != player.id:
+        raise ValueError("This loot card does not belong to you")
+    turn = _current_turn(db, game.id)
+    card_instance.state = "discarded"
+    card_instance.held_by_player_id = None
+    card_instance.played_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "loot_discard", {
+        "faction": player.faction,
+    })
+    return card_instance
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def start_game(

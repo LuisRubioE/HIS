@@ -1181,7 +1181,7 @@ function renderInfoPanel(game, deckState) {
         ${canStealToHand ? `<button class="btn-ghost btn-sm" id="pt-steal-hand-btn">Steal → hand</button>` : ''}
         ${canStealToLoot ? `<button class="btn-ghost btn-sm" id="pt-steal-loot-btn">Steal → loot</button>` : ''}
         ${!isMod3 ? `<button class="btn-ghost btn-sm" id="pt-discard-btn">Discard random</button>` : ''}
-        <button class="btn-ghost btn-sm" id="pt-fill-btn">Fill (+ 1 from deck)</button>
+        ${!isMod3 ? `<button class="btn-ghost btn-sm" id="pt-fill-btn">Fill (+ 1 from deck)</button>` : ''}
       </div>
       <p class="error-msg" id="pt-error"></p>`;
     sec.appendChild(ptDiv);
@@ -1259,29 +1259,47 @@ function renderInfoPanel(game, deckState) {
       } catch (_) {}
     })();
 
-    // Own loot panel (own faction or mod viewing a specific faction)
-    const showLootFor = myLootFaction || null; // mod can see all but we show per-faction below
+    // Own loot panel
     if (myLootFaction) {
       const myLootDiv = el('div', 'panel mb');
       myLootDiv.innerHTML = `<div class="section-title">My Stored Loot</div>
         <div id="my-loot-list"><p class="text-muted text-sm">Loading…</p></div>
         <p class="error-msg" id="my-loot-error"></p>`;
       sec.appendChild(myLootDiv);
+      const lootErr = qs('#my-loot-error', myLootDiv);
       (async () => {
         try {
           const cards = await CastleAPI.getStoredLoot(currentGameId);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
-          if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; }
-          else {
-            for (const inst of cards) {
-              const c = inst.card;
-              const row = el('div', 'pile-card');
-              row.innerHTML = `<div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span></div>
-                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
-              listEl.appendChild(row);
-            }
+          if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
+          for (const inst of cards) {
+            const c = inst.card;
+            const row = el('div', 'pile-card');
+            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
+            row.innerHTML = `<div style="flex:1">
+              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+            </div>
+            <div class="flex gap-sm" style="flex-shrink:0">
+              <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
+              <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>
+            </div>`;
+            listEl.appendChild(row);
           }
+          listEl.querySelectorAll('.loot-hand-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              try { await CastleAPI.takeLootToHand(currentGameId, +btn.dataset.id); await reloadLoot(); }
+              catch (err) { lootErr.textContent = err.message; }
+            });
+          });
+          listEl.querySelectorAll('.loot-discard-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              if (!confirm('Discard this card from your loot?')) return;
+              try { await CastleAPI.discardFromLoot(currentGameId, +btn.dataset.id); await reloadLoot(); }
+              catch (err) { lootErr.textContent = err.message; }
+            });
+          });
         } catch (err) { qs('#my-loot-list', myLootDiv).innerHTML = `<p class="text-muted text-sm">${esc(err.message)}</p>`; }
       })();
     }
@@ -1656,7 +1674,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -1770,6 +1788,11 @@ function formatLogEntry(e) {
         ? `[SPAIN] protected ${d.card_name} from distribute`
         : '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
+    case 'loot_to_hand':
+      return activeFaction === d.faction || activeFaction === 'moderator'
+        ? `${f(d.faction)} took ${d.card_name} from loot to hand`
+        : `${f(d.faction)} took a card from loot to hand`;
+    case 'loot_discard':    return `${f(d.faction)} discarded a card from their loot`;
     case 'spain_board_distribute':
       return activeFaction === 'moderator' || activeFaction === d.to_faction
         ? `[SPAIN] sent ${d.card_name} to ${f(d.to_faction)} loot`
