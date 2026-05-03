@@ -889,24 +889,53 @@ function renderInfoPanel(game, deckState) {
     } catch (err) { alert(err.message); }
   });
 
-  // VQ-specific: Liga Católica
+  // VQ-specific variables
   if (game.game_type_code === 'vq') {
     const ligaDiv = el('div', 'panel mb');
     const ligaVal = game.game_variables?.catholic_league || false;
+    const psVal   = game.game_variables?.protestant_spaces ?? 18;
+    const canEditLiga = !isObserver && (
+      game.created_by_id === currentUser.id || currentUser.role === 'admin'
+      || game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator')
+    );
     ligaDiv.innerHTML = `<div class="section-title">VQ Variables</div>
-      <div class="toggle-wrap">
+      <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem">
+        <span class="text-sm">Protestant Spaces</span>
+        <div class="flex items-center gap-sm">
+          ${!isObserver ? `<button class="btn-ghost btn-sm" id="ps-minus" style="width:1.8rem;padding:0">−</button>` : ''}
+          <strong id="ps-val" style="min-width:2rem;text-align:center;font-size:1.1rem">${psVal}</strong>
+          ${!isObserver ? `<button class="btn-ghost btn-sm" id="ps-plus"  style="width:1.8rem;padding:0">+</button>` : ''}
+        </div>
+      </div>
+      ${canEditLiga ? `<div class="toggle-wrap">
         <label class="toggle">
           <input type="checkbox" id="liga-toggle" ${ligaVal ? 'checked' : ''}>
           <span class="toggle-slider"></span>
         </label>
         <span class="text-sm">Catholic League formed</span>
-      </div>`;
+      </div>` : ligaVal ? `<p class="text-sm text-muted">Catholic League: <strong>active</strong></p>` : ''}`;
     sec.appendChild(ligaDiv);
-    qs('#liga-toggle', ligaDiv).addEventListener('change', async (e) => {
-      try {
-        await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } });
-      } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
-    });
+
+    if (!isObserver) {
+      let _ps = psVal;
+      const psEl = qs('#ps-val', ligaDiv);
+      const save = async (val) => {
+        try {
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } });
+          psEl.textContent = val;
+        } catch (err) { alert(err.message); psEl.textContent = _ps; }
+      };
+      qs('#ps-minus', ligaDiv)?.addEventListener('click', async () => { _ps = Math.max(0, _ps - 1); psEl.textContent = _ps; await save(_ps); });
+      qs('#ps-plus',  ligaDiv)?.addEventListener('click', async () => { _ps = _ps + 1;               psEl.textContent = _ps; await save(_ps); });
+    }
+
+    if (canEditLiga) {
+      qs('#liga-toggle', ligaDiv)?.addEventListener('change', async (e) => {
+        try {
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } });
+        } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
+      });
+    }
   }
 
   // Deck state
