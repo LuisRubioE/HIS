@@ -1064,59 +1064,131 @@ function renderInfoPanel(game, deckState) {
     });
   }
 
-  // Spain board treasures (VQ only: Spain + moderator can see; Spain can take to hand; mod can add)
+  // Spain board treasures (VQ only)
+  // Count visible to all; card list visible to Spain + moderator only; max 5
   const isSpain    = activeFaction === 'spain';
   const isMod3     = activeFaction === 'moderator';
   const spainInGame = game.players.some(p => p.faction === 'spain');
-  if (game.game_type_code === 'vq' && spainInGame && (isSpain || isMod3)) {
+  if (game.game_type_code === 'vq' && spainInGame && !isObserver) {
+    const spainBoardCount = deckState.find(d => d.deck_type === 'treasures')?.on_board ?? 0;
+    const canSeeSpainCards = isSpain || isMod3;
     const boardDiv = el('div', 'panel mb');
     boardDiv.innerHTML = `<div class="section-title">Spain Board Treasures</div>
-      <div id="board-treasure-list"><p class="text-muted text-sm">Loading…</p></div>
+      <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong>${spainBoardCount}</strong></p>
+      ${canSeeSpainCards ? `<div id="board-treasure-list"><p class="text-muted text-sm">Loading…</p></div>` : ''}
       ${isMod3 ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">+ Add from deck</button>` : ''}
       <p class="error-msg" id="board-error"></p>`;
     sec.appendChild(boardDiv);
 
-    (async () => {
-      try {
-        const treasures = await CastleAPI.getBoardTreasures(currentGameId);
-        const listEl = qs('#board-treasure-list', boardDiv);
-        listEl.innerHTML = '';
-        if (!treasures.length) {
-          listEl.innerHTML = '<p class="text-muted text-sm">No board treasures.</p>';
-        } else {
-          for (const inst of treasures) {
-            const c = inst.card;
-            const row = el('div', 'pile-card');
-            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
-            row.innerHTML = `<div>
-              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
-            </div>
-            ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}" style="white-space:nowrap">Take to hand</button>` : ''}`;
-            listEl.appendChild(row);
-          }
-          if (isSpain) {
-            listEl.querySelectorAll('.take-board-btn').forEach(btn => {
-              btn.addEventListener('click', async () => {
-                try {
-                  await CastleAPI.takeTreasureToHand(currentGameId, +btn.dataset.id, activeFaction);
-                  await refreshHand();
-                  currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-                  renderInfoPanel(currentGame, deckState);
-                } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+    if (canSeeSpainCards) {
+      (async () => {
+        try {
+          const treasures = await CastleAPI.getBoardTreasures(currentGameId);
+          const listEl = qs('#board-treasure-list', boardDiv);
+          listEl.innerHTML = '';
+          if (!treasures.length) {
+            listEl.innerHTML = '<p class="text-muted text-sm">No board treasures.</p>';
+          } else {
+            for (const inst of treasures) {
+              const c = inst.card;
+              const row = el('div', 'pile-card');
+              row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
+              row.innerHTML = `<div>
+                <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+              </div>
+              ${isSpain ? `<button class="btn-secondary btn-sm take-board-btn" data-id="${inst.id}" style="white-space:nowrap">Take to hand</button>` : ''}`;
+              listEl.appendChild(row);
+            }
+            if (isSpain) {
+              listEl.querySelectorAll('.take-board-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                  try {
+                    await CastleAPI.takeTreasureToHand(currentGameId, +btn.dataset.id, activeFaction);
+                    await refreshHand();
+                    currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
+                    renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+                  } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+                });
               });
-            });
+            }
           }
-        }
-      } catch (err) { qs('#board-treasure-list', boardDiv).innerHTML = `<p class="text-muted text-sm">${esc(err.message)}</p>`; }
-    })();
+        } catch (err) { qs('#board-treasure-list', boardDiv).innerHTML = `<p class="text-muted text-sm">${esc(err.message)}</p>`; }
+      })();
+    }
 
     qs('#add-board-treasure-btn', boardDiv)?.addEventListener('click', async () => {
       try {
         await CastleAPI.addTreasureToBoard(currentGameId);
         currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-        renderInfoPanel(currentGame, deckState);
+        renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
       } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
+    });
+  }
+
+  // Portuguese board treasures (VQ only: count visible to all; card list only to moderator)
+  if (game.game_type_code === 'vq' && !isObserver) {
+    const ptCount = deckState.find(d => d.deck_type === 'treasures')?.on_board_pt ?? 0;
+    const ptDiv = el('div', 'panel mb');
+    ptDiv.innerHTML = `<div class="section-title">Portuguese Board Treasures</div>
+      <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong id="pt-count">${ptCount}</strong></p>
+      ${isMod3 ? `<div id="pt-card-list"><p class="text-muted text-sm">Loading…</p></div>` : ''}
+      ${!isMod3 ? `<div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
+        <button class="btn-ghost btn-sm" id="pt-steal-btn">Steal random</button>
+        <button class="btn-ghost btn-sm" id="pt-discard-btn">Discard random</button>
+        <button class="btn-ghost btn-sm" id="pt-fill-btn">Fill (+ 1 from deck)</button>
+      </div>` : `<div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
+        <button class="btn-ghost btn-sm" id="pt-fill-btn">Fill (+ 1 from deck)</button>
+      </div>`}
+      <p class="error-msg" id="pt-error"></p>`;
+    sec.appendChild(ptDiv);
+
+    const ptErr = qs('#pt-error', ptDiv);
+    const reloadPt = async () => {
+      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
+      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+    };
+
+    // Moderator: load card list
+    if (isMod3) {
+      (async () => {
+        try {
+          const cards = await CastleAPI.getPortugueseBoardTreasures(currentGameId);
+          const listEl = qs('#pt-card-list', ptDiv);
+          listEl.innerHTML = '';
+          if (!cards.length) {
+            listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>';
+          } else {
+            for (const inst of cards) {
+              const c = inst.card;
+              const row = el('div', 'pile-card');
+              row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem';
+              row.innerHTML = `<div>
+                <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+              </div>`;
+              listEl.appendChild(row);
+            }
+          }
+        } catch (err) { qs('#pt-card-list', ptDiv).innerHTML = `<p class="text-muted text-sm">${esc(err.message)}</p>`; }
+      })();
+    }
+
+    // Non-moderator: steal / discard buttons
+    qs('#pt-steal-btn', ptDiv)?.addEventListener('click', async () => {
+      if (!confirm('Steal 1 random treasure from the Portuguese board?')) return;
+      try { await CastleAPI.stealFromPortugueseBoard(currentGameId, activeFaction); await reloadPt(); }
+      catch (err) { ptErr.textContent = err.message; }
+    });
+    qs('#pt-discard-btn', ptDiv)?.addEventListener('click', async () => {
+      if (!confirm('Discard 1 random treasure from the Portuguese board?')) return;
+      try { await CastleAPI.discardFromPortugueseBoard(currentGameId, activeFaction); await reloadPt(); }
+      catch (err) { ptErr.textContent = err.message; }
+    });
+    qs('#pt-fill-btn', ptDiv)?.addEventListener('click', async () => {
+      if (!confirm('Fill Portuguese board with 1 treasure from the deck?')) return;
+      try { await CastleAPI.fillPortugueseBoard(currentGameId, activeFaction); await reloadPt(); }
+      catch (err) { ptErr.textContent = err.message; }
     });
   }
 
@@ -1452,7 +1524,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_discard','pt_board_fill'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -1547,6 +1619,16 @@ function formatLogEntry(e) {
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
+    case 'pt_board_dealt':   return `Portuguese board received ${d.count} treasure(s) (not revealed)`;
+    case 'pt_board_steal':
+      return activeFaction === 'moderator'
+        ? `${f(d.faction)} stole ${d.card_name} from the Portuguese board`
+        : `${f(d.faction)} stole a treasure from the Portuguese board`;
+    case 'pt_board_discard': return `${f(d.faction)} discarded a random treasure from the Portuguese board`;
+    case 'pt_board_fill':
+      return activeFaction === 'moderator'
+        ? `${f(d.faction)} filled Portuguese board with ${d.card_name}`
+        : `${f(d.faction)} filled Portuguese board with 1 treasure from the deck`;
     case 'board_to_hand':
       if (activeFaction === 'spain' || activeFaction === 'moderator')
         return `${f(d.faction)} took ${d.card_name} from board to hand`;

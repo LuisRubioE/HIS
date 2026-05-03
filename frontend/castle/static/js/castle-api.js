@@ -140,6 +140,22 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/hre-preference/reveal`);
   },
 
+  async getPortugueseBoardTreasures(gameId) {
+    return _request('GET', `/games/${gameId}/board-treasures/pt`);
+  },
+  async stealFromPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal${q}`);
+  },
+  async discardFromPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/discard${q}`);
+  },
+  async fillPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/fill${q}`);
+  },
+
   async getBoardTreasures(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/board-treasures${q}`);

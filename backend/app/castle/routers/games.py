@@ -1110,7 +1110,7 @@ def add_treasure_to_board(
 
 class MoveCardRequest(BaseModel):
     instance_id: int
-    target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board
+    target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board | on_board_pt
     target_faction: Optional[str] = None  # required when target_state = in_hand
 
 
@@ -1172,6 +1172,86 @@ def admin_reshuffle(
     deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name)
     db.commit()
     return {"ok": True}
+
+
+# ── Portuguese board treasures ───────────────────────────────────────────────
+
+@router.get("/games/{game_id}/board-treasures/pt", response_model=List[CastleCardInstanceOut])
+def get_portuguese_board_treasures(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Return Portuguese board cards. Only moderator/admin can call this."""
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_moderator or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only moderator can view Portuguese board card details")
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "on_board_pt",
+        )
+        .all()
+    )
+
+
+@router.post("/games/{game_id}/board-portuguese/steal", response_model=CastleCardInstanceOut)
+def steal_from_portuguese_board(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.steal_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/board-portuguese/discard")
+def discard_from_portuguese_board(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        deck_engine.discard_random_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/games/{game_id}/board-portuguese/fill", response_model=CastleCardInstanceOut)
+def fill_portuguese_board(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.fill_portuguese_board(db, game, player, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
