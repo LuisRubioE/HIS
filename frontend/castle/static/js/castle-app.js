@@ -956,7 +956,7 @@ function renderInfoPanel(game, deckState) {
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
-      ${isMod4 ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}`;
+      ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}`;
     deckDiv.appendChild(pileRow);
     sec.appendChild(deckDiv);
 
