@@ -254,10 +254,31 @@ def _vq_initial_setup(
     # Deal initial main-deck hands (cards_next_turn each)
     _auto_draw_for_players(db, game, turn, user_id, user_name)
 
-    # Spain gets 4 initial board treasures
+    # Spain gets 4 initial board treasures + 1 treasure to hand
     spain = players.get("spain")
     if spain:
         _deal_board_treasures(db, game, spain, turn, user_id, user_name, count=4)
+        # Deal 1 treasure directly to Spain's hand
+        hand_treasure = (
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "treasures",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .first()
+        )
+        if hand_treasure:
+            hand_treasure.state = "in_hand"
+            hand_treasure.held_by_player_id = spain.id
+            hand_treasure.drawn_at = datetime.now(timezone.utc)
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "board_to_hand", {
+                "faction": "spain",
+                "card_name": hand_treasure.card.name,
+                "card_id": hand_treasure.card_id,
+            })
 
 
 def _shuffle_deck(db: Session, game_id: int) -> None:
