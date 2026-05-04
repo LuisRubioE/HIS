@@ -938,11 +938,12 @@ function openNostraPreviewModal(previewCards, faction) {
   const listEl = qs('#nostra-list', box);
   for (const inst of previewCards) {
     const c = inst.card;
+    const ctype = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
     const row = el('div', 'pile-card');
     row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
     row.innerHTML = `
       <div style="flex:1">
-        <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
         ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
       </div>
       <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep this one →</button>`;
@@ -988,11 +989,12 @@ function showNostraPreviewPanel(previewCards, faction) {
   const listEl = qs('#nostra-recovery-list', panel);
   for (const inst of previewCards) {
     const c = inst.card;
+    const ctype = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
     const row = el('div', 'pile-card');
     row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
     row.innerHTML = `
       <div style="flex:1">
-        <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
         ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
       </div>
       <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep →</button>`;
