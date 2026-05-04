@@ -133,6 +133,7 @@ const CastleAPI = {
   },
   async getShownToMe(gameId) { return _request('GET', `/games/${gameId}/shown-to-me`); },
   async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
+  async renameGame(gameId, name) { return _request('PATCH', `/games/${gameId}/rename`, { name }); },
   async setHREPreference(gameId, preference) {
     return _request('POST', `/games/${gameId}/hre-preference`, { preference });
   },
@@ -194,7 +195,10 @@ const CastleAPI = {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction,
     });
   },
-  async reshuffleDeck(gameId) { return _request('POST', `/games/${gameId}/admin/reshuffle`); },
+  async reshuffleDeck(gameId, deckType = null) {
+    const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
+    return _request('POST', `/games/${gameId}/admin/reshuffle${q}`);
+  },
 
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },
   async importCards(gameTypeCode, file) {

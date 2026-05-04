@@ -217,15 +217,40 @@ def get_game(
 def get_game_log(
     game_id: int,
     db: Session = Depends(get_db),
-    _: his_models.User = Depends(get_castle_user),
+    current_user: his_models.User = Depends(get_castle_user),
 ):
-    _get_game_or_404(db, game_id)
-    return (
+    game = _get_game_or_404(db, game_id)
+    entries = (
         db.query(castle_models.CastleActionLog)
         .filter(castle_models.CastleActionLog.game_id == game_id)
         .order_by(castle_models.CastleActionLog.sequence_number)
         .all()
     )
+    # Determine the requesting user's factions (can have multiple)
+    my_factions = {p.faction for p in game.players if p.user_id == current_user.id and p.faction}
+    is_mod = "moderator" in my_factions
+    is_admin = current_user.role == his_models.UserRole.admin
+
+    # Redact card names from draw_card entries the user didn't draw themselves
+    _SECRET_TYPES = {"draw_card"}
+    result = []
+    for entry in entries:
+        if entry.action_type in _SECRET_TYPES and not is_mod and not is_admin:
+            entry_faction = (entry.action_data or {}).get("faction")
+            if entry_faction not in my_factions:
+                data = dict(entry.action_data or {})
+                data.pop("card_name", None)
+                data.pop("card_natural_id", None)
+                # Build a copy with redacted data
+                entry = castle_models.CastleActionLog(
+                    id=entry.id, game_id=entry.game_id, turn_number=entry.turn_number,
+                    user_id=entry.user_id, user_name=entry.user_name,
+                    action_type=entry.action_type, card_instance_id=entry.card_instance_id,
+                    action_data=data, sequence_number=entry.sequence_number,
+                    created_at=entry.created_at,
+                )
+        result.append(entry)
+    return result
 
 
 @router.post("/games/{game_id}/actions", response_model=CastleActionLogOut, status_code=201)
@@ -710,6 +735,32 @@ def retrieve_from_discard(
 
 # ── Delete game ──────────────────────────────────────────────────────────────
 
+class RenameGameRequest(BaseModel):
+    name: str
+
+
+@router.patch("/games/{game_id}/rename", response_model=CastleGameOut)
+def rename_game(
+    game_id: int,
+    data: RenameGameRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    is_admin   = current_user.role == his_models.UserRole.admin
+    is_creator = game.created_by_id == current_user.id
+    is_mod     = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not (is_admin or is_creator or is_mod):
+        raise HTTPException(403, "Not authorized to rename this game")
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(400, "Name cannot be empty")
+    game.name = name
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 @router.delete("/games/{game_id}", status_code=204)
 def delete_game(
     game_id: int,
@@ -1162,6 +1213,7 @@ def admin_move_card(
 @router.post("/games/{game_id}/admin/reshuffle")
 def admin_reshuffle(
     game_id: int,
+    deck_type: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1169,7 +1221,7 @@ def admin_reshuffle(
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
     if not (is_mod or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
         raise HTTPException(403, "Only moderator or admin can reshuffle the deck")
-    deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name)
+    deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name, deck_type=deck_type)
     db.commit()
     return {"ok": True}
 
@@ -1226,7 +1278,8 @@ def discard_from_portuguese_board(
 ):
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
-    player = _get_player(db, game_id, current_user.id, faction)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    player = None if is_mod else _get_player(db, game_id, current_user.id, faction)
     try:
         deck_engine.discard_random_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -1244,7 +1297,8 @@ def fill_portuguese_board(
 ):
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
-    player = _get_player(db, game_id, current_user.id, faction)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    player = None if is_mod else _get_player(db, game_id, current_user.id, faction)
     try:
         inst = deck_engine.fill_portuguese_board(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -1389,12 +1443,16 @@ def discard_from_loot(
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
-    my_player = next(
-        (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-        None,
-    )
-    if not my_player:
-        raise HTTPException(403, "Only non-moderator players can use stored loot")
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if is_mod:
+        my_player = None
+    else:
+        my_player = next(
+            (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
+            None,
+        )
+        if not my_player:
+            raise HTTPException(403, "Only non-moderator players can use stored loot")
     inst = (
         db.query(castle_models.CastleGameCardInstance)
         .options(_jl(castle_models.CastleGameCardInstance.card))

@@ -422,11 +422,11 @@ def steal_from_portuguese_board(
 def discard_random_from_portuguese_board(
     db: Session,
     game: models.CastleGame,
-    player: models.CastleGamePlayer,
+    player: Optional[models.CastleGamePlayer],
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any non-moderator player discards 1 random treasure from the Portuguese board."""
+    """Any player (or moderator) discards 1 random treasure from the Portuguese board."""
     available = (
         db.query(models.CastleGameCardInstance)
         .filter(
@@ -444,7 +444,7 @@ def discard_random_from_portuguese_board(
     inst.played_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "pt_board_discard", {
-        "faction": player.faction,
+        "faction": player.faction if player else "moderator",
     })
     return inst
 
@@ -452,11 +452,11 @@ def discard_random_from_portuguese_board(
 def fill_portuguese_board(
     db: Session,
     game: models.CastleGame,
-    player: models.CastleGamePlayer,
+    player: Optional[models.CastleGamePlayer],
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any player adds 1 treasure from the deck to the Portuguese board (max 3)."""
+    """Any player (or moderator) adds 1 treasure from the deck to the Portuguese board (max 3)."""
     current_count = _pt_board_count(db, game.id)
     if current_count >= 3:
         raise ValueError("Portuguese board already has 3 treasures (maximum)")
@@ -477,7 +477,7 @@ def fill_portuguese_board(
     available.held_by_player_id = None
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "pt_board_fill", {
-        "faction": player.faction,
+        "faction": player.faction if player else "moderator",
         "card_name": available.card.name,
         "card_id": available.card_id,
     })
@@ -639,23 +639,31 @@ def take_from_loot_to_hand(
 def discard_from_loot(
     db: Session,
     game: models.CastleGame,
-    player: models.CastleGamePlayer,
+    player: Optional[models.CastleGamePlayer],
     card_instance: models.CastleGameCardInstance,
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Player discards one of their own stored loot cards."""
+    """Player (or moderator) discards a stored loot card."""
     if card_instance.state != "stored_loot":
         raise ValueError("Card is not in stored loot")
-    if card_instance.held_by_player_id != player.id:
+    if player and card_instance.held_by_player_id != player.id:
         raise ValueError("This loot card does not belong to you")
+    # Determine the owning faction for logging
+    if player:
+        faction_label = player.faction
+    else:
+        owner = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == card_instance.held_by_player_id
+        ).first()
+        faction_label = owner.faction if owner else "unknown"
     turn = _current_turn(db, game.id)
     card_instance.state = "discarded"
     card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "loot_discard", {
-        "faction": player.faction,
+        "faction": faction_label,
     })
     return card_instance
 
@@ -1319,8 +1327,21 @@ def reshuffle_deck(
     game: models.CastleGame,
     user_id: int,
     user_name: str,
+    deck_type: Optional[str] = None,
 ) -> None:
-    """Moderator: reassign random draw_order to all in_deck cards."""
+    """Moderator: reassign random draw_order to in_deck cards (all decks or one deck_type)."""
     turn = _current_turn(db, game.id)
-    _shuffle_deck(db, game.id)
-    _log(db, game.id, turn, user_id, user_name, "deck_reshuffled", {})
+    if deck_type:
+        in_deck = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_deck",
+            models.CastleGameCardInstance.deck_type == deck_type,
+        ).all()
+        positions = list(range(1, len(in_deck) + 1))
+        random.shuffle(positions)
+        for inst, pos in zip(in_deck, positions):
+            inst.draw_order = pos
+        db.flush()
+    else:
+        _shuffle_deck(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "deck_reshuffled", {"deck_type": deck_type or "all"})
