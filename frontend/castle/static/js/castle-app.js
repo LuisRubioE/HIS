@@ -1847,7 +1847,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = []) {
     const div = el('div', 'pile-card');
     const hasActions = adminActions.length || playerActions.length;
     div.innerHTML = `
-      <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span> <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
       ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
       ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
         ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
