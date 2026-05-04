@@ -970,7 +970,7 @@ function renderInfoPanel(game, deckState) {
 
     // Pile view buttons
     const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
-    const pileRow = el('div', 'flex gap-sm mt-sm');
+    const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
@@ -1024,7 +1024,7 @@ function renderInfoPanel(game, deckState) {
     });
 
     if (isMod4 && hasTreasures) {
-      const reshuffleRow = el('div', 'flex gap-sm mt-sm');
+      const reshuffleRow = el('div', 'flex gap-sm mt-sm flex-wrap');
       reshuffleRow.innerHTML = `
         <button class="btn-ghost btn-sm" id="reshuffle-main-btn">Reshuffle main deck</button>
         <button class="btn-ghost btn-sm" id="reshuffle-treasures-btn">Reshuffle treasures deck</button>`;
