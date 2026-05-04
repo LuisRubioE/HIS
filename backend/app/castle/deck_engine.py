@@ -808,8 +808,14 @@ def play_card(
     else:
         new_state = "discarded"
 
+    # HCs never enter the regular discard pile — they go to the HC discard pile
+    if _is_home(card) and new_state == "discarded":
+        new_state = "hc_discarded"
+
     card_instance.state = new_state
-    card_instance.held_by_player_id = None
+    # Keep held_by_player_id for HCs so ownership is traceable in hc_discarded pile
+    if new_state != "hc_discarded":
+        card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
 
@@ -842,8 +848,10 @@ def discard_from_hand(
         raise ValueError("Card does not belong to this player")
 
     turn = _current_turn(db, game.id)
-    card_instance.state = "discarded"
-    card_instance.held_by_player_id = None
+    is_hc = _is_home(card_instance.card)
+    card_instance.state = "hc_discarded" if is_hc else "discarded"
+    if not is_hc:
+        card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
 
@@ -971,8 +979,7 @@ def secret_discard_hc(
         raise ValueError("Secret discard only applies to home cards")
 
     turn = _current_turn(db, game.id)
-    card_instance.state = "discarded"
-    card_instance.secret = True
+    card_instance.state = "hc_discarded"
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "secret_discard_hc", {
@@ -1289,10 +1296,10 @@ def move_card_admin(
     user_name: str,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
-    valid_states = {"in_deck", "in_hand", "discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot"}
+    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
-    if _is_home(card_instance.card) and target_state != "removed":
+    if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "in_hand"):
         raise ValueError("Home cards can only be removed, not moved to other states")
     if target_state == "in_hand" and not target_player:
         raise ValueError("target_faction required when moving to in_hand")

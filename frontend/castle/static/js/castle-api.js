@@ -73,6 +73,10 @@ const CastleAPI = {
     return _request('GET', `/games/${gameId}/discard${q}`);
   },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
+  async getHCDiscard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/hc-discard${q}`);
+  },
   async getDeckCards(gameId, deckType = 'main') {
     return _request('GET', `/games/${gameId}/deck-cards?deck_type=${encodeURIComponent(deckType)}`);
   },
