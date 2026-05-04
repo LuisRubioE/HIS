@@ -98,44 +98,62 @@ def _deal_home_cards(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Deal home cards that don't yet have an instance in this game.
-    Each HC is created exactly once — subsequent turns skip it if it already
-    exists (in any state: in_hand, hc_discarded, removed, etc.)."""
+    """Deal / restore home cards at each turn start.
+    - No existing instance → create new in_hand.
+    - Existing in hc_discarded → move back to in_hand (HC returns each turn).
+    - Existing in_hand / in_play / removed → leave untouched (no duplicate)."""
     home_cards = db.query(models.CastleCard).filter(
         models.CastleCard.game_type_code == game.game_type_code,
         models.CastleCard.available_from_turn <= turn,
     ).all()
     home_cards = [c for c in home_cards if _is_home(c)]
+    if not home_cards:
+        return
 
-    # Pre-load all HC card_ids that already have an instance in this game
-    existing_card_ids = {
-        row[0] for row in db.query(models.CastleGameCardInstance.card_id).filter(
+    existing_map = {
+        inst.card_id: inst
+        for inst in db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.card_id.in_([c.id for c in home_cards]),
         ).all()
     }
 
     for card in home_cards:
-        if card.id in existing_card_ids:
-            continue  # Already exists in this game (in_hand, hc_discarded, etc.)
         player = _resolve_home_card_player(db, game, card)
         if player is None:
             continue
-        inst = models.CastleGameCardInstance(
-            game_id=game.id,
-            card_id=card.id,
-            deck_type=card.deck_type,
-            state="in_hand",
-            held_by_player_id=player.id,
-            turn_entered=turn,
-        )
-        db.add(inst)
-        db.flush()
-        _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
-            "card_name": card.name,
-            "card_natural_id": card.card_natural_id,
-            "faction": player.faction,
-        }, card_instance_id=inst.id)
+        existing = existing_map.get(card.id)
+
+        if existing is None:
+            # First appearance — create the instance
+            inst = models.CastleGameCardInstance(
+                game_id=game.id,
+                card_id=card.id,
+                deck_type=card.deck_type,
+                state="in_hand",
+                held_by_player_id=player.id,
+                turn_entered=turn,
+            )
+            db.add(inst)
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                "card_name": card.name,
+                "card_natural_id": card.card_natural_id,
+                "faction": player.faction,
+            }, card_instance_id=inst.id)
+
+        elif existing.state == "hc_discarded":
+            # Played last turn — return to hand for new turn
+            existing.state = "in_hand"
+            existing.held_by_player_id = player.id
+            existing.turn_entered = turn
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                "card_name": card.name,
+                "card_natural_id": card.card_natural_id,
+                "faction": player.faction,
+            }, card_instance_id=existing.id)
+        # in_hand / in_play / removed → no action
 
 
 def _add_new_turn_cards(
