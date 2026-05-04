@@ -218,6 +218,33 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/admin/reshuffle${q}`);
   },
 
+  // ── VQ-063 Nostradamus' Prophecies ──────────────────────────────────────────
+  async nostradamusStart(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/nostradamus/start${q}`, { instance_id: instanceId });
+  },
+  async nostradamusGetPreview(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/events/nostradamus/preview${q}`);
+  },
+  async nostradamusPick(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/nostradamus/pick${q}`, { card_instance_id: cardInstanceId });
+  },
+
+  // ── VQ-086 Polish Royal Election ─────────────────────────────────────────────
+  async polishElectionStart(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/polish-election/start${q}`, { instance_id: instanceId });
+  },
+  async polishElectionSubmit(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/polish-election/submit${q}`, { card_instance_id: cardInstanceId ?? null });
+  },
+  async getPolishElectionStatus(gameId) {
+    return _request('GET', `/games/${gameId}/events/polish-election/status`);
+  },
+
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },
   async importCards(gameTypeCode, file) {
     const form = new FormData();

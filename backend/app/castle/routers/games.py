@@ -33,6 +33,10 @@ from ..schemas import (
     CastleShowCardRequest,
     CastleHREPreferenceRequest,
     CastleShownCardOut,
+    NostradamusStartRequest,
+    NostradamusPickRequest,
+    PolishElectionStartRequest,
+    PolishElectionSubmitRequest,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle"])
@@ -1722,3 +1726,460 @@ def _append_log(
     db.add(entry)
     db.flush()
     return entry
+
+
+# ── VQ-063 Nostradamus' Prophecies ───────────────────────────────────────────
+
+def _get_player_by_faction(
+    db: Session,
+    game: castle_models.CastleGame,
+    user: his_models.User,
+    faction: Optional[str],
+) -> castle_models.CastleGamePlayer:
+    if faction:
+        player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game.id,
+            castle_models.CastleGamePlayer.user_id == user.id,
+            castle_models.CastleGamePlayer.faction == faction,
+        ).first()
+    else:
+        player = next(
+            (p for p in game.players if p.user_id == user.id and p.faction != "moderator"),
+            None,
+        )
+    if not player:
+        raise HTTPException(403, "Player not found for this faction")
+    return player
+
+
+@router.post("/games/{game_id}/events/nostradamus/start", response_model=List[CastleCardInstanceOut])
+def nostradamus_start(
+    game_id: int,
+    data: NostradamusStartRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Play VQ-063 as event: draw top 4 (or 8 for France) preview cards."""
+    game = _get_game_or_404(db, game_id)
+    player = _get_player_by_faction(db, game, current_user, faction)
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    if inst.card.card_natural_id != "VQ-063":
+        raise HTTPException(400, "This endpoint is only for VQ-063")
+    if inst.state != "in_hand":
+        raise HTTPException(400, "Card is not in hand")
+    if inst.held_by_player_id != player.id:
+        raise HTTPException(403, "Card does not belong to this player")
+    if (game.game_variables or {}).get("nostradamus_event"):
+        raise HTTPException(400, "A Nostradamus event is already in progress")
+
+    # Move Nostradamus card to removed immediately
+    inst.state = "removed"
+    inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+    # Draw preview cards (4 normally, 8 for France)
+    n = 8 if player.faction == "france" else 4
+    preview_cards = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "in_deck",
+            castle_models.CastleGameCardInstance.deck_type == "main",
+        )
+        .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .limit(n)
+        .all()
+    )
+    for c in preview_cards:
+        c.state = "nostradamus_preview"
+        c.held_by_player_id = player.id
+    db.flush()
+
+    gv = dict(game.game_variables or {})
+    gv["nostradamus_event"] = {
+        "faction": player.faction,
+        "player_id": player.id,
+        "preview_ids": [c.id for c in preview_cards],
+    }
+    game.game_variables = gv
+
+    _append_log(db, game_id, current_user, "nostradamus_draw", {
+        "faction": player.faction,
+        "count": len(preview_cards),
+    })
+    db.commit()
+    for c in preview_cards:
+        db.refresh(c)
+    return preview_cards
+
+
+@router.get("/games/{game_id}/events/nostradamus/preview", response_model=List[CastleCardInstanceOut])
+def nostradamus_get_preview(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Get active Nostradamus preview cards (for page-refresh recovery)."""
+    game = _get_game_or_404(db, game_id)
+    ev = (game.game_variables or {}).get("nostradamus_event")
+    if not ev:
+        return []
+
+    player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.id == ev["player_id"],
+    ).first()
+    if not player:
+        return []
+
+    is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    is_admin = current_user.role == his_models.UserRole.admin
+    is_owner = player.user_id == current_user.id and (faction is None or faction == player.faction)
+    if not (is_mod or is_admin or is_owner):
+        return []
+
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "nostradamus_preview",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+
+
+@router.post("/games/{game_id}/events/nostradamus/pick", response_model=CastleCardInstanceOut)
+def nostradamus_pick(
+    game_id: int,
+    data: NostradamusPickRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Keep one preview card; shuffle the rest back into the deck."""
+    game = _get_game_or_404(db, game_id)
+    ev = (game.game_variables or {}).get("nostradamus_event")
+    if not ev:
+        raise HTTPException(400, "No Nostradamus event in progress")
+    if faction and faction != ev["faction"]:
+        raise HTTPException(403, "Not your Nostradamus event")
+
+    player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.id == ev["player_id"],
+    ).first()
+    if not player or player.user_id != current_user.id:
+        raise HTTPException(403, "Not authorized")
+
+    picked = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.card_instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "nostradamus_preview",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+    )
+    if not picked:
+        raise HTTPException(400, "Card is not in your Nostradamus preview")
+
+    # Keep the picked card
+    picked.state = "in_hand"
+    db.flush()
+
+    # Return the rest to the deck
+    others = (
+        db.query(castle_models.CastleGameCardInstance)
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "nostradamus_preview",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    for o in others:
+        o.state = "in_deck"
+        o.held_by_player_id = None
+    db.flush()
+
+    # Reshuffle main deck
+    deck_engine._shuffle_deck(db, game_id)
+
+    # Clear event state
+    gv = dict(game.game_variables or {})
+    del gv["nostradamus_event"]
+    game.game_variables = gv
+
+    _append_log(db, game_id, current_user, "nostradamus_pick", {"faction": player.faction})
+    _append_log(db, game_id, current_user, "deck_reshuffled", {"deck_type": "main", "reason": "nostradamus"})
+
+    db.commit()
+    db.refresh(picked)
+    return picked
+
+
+# ── VQ-086 Polish Royal Election ──────────────────────────────────────────────
+
+_POLISH_ELIGIBLE_ORDER = ["france", "hre", "spain"]  # tiebreaker priority
+
+
+def _resolve_polish_election(
+    db: Session,
+    game: castle_models.CastleGame,
+    current_user: his_models.User,
+    election: dict,
+) -> dict:
+    """Compute election result, award VP, move cards, clear event card."""
+    eligible  = election["eligible_factions"]
+    submissions = election["submissions"]
+
+    scores: dict = {}
+    rolls:  dict = {}
+
+    for f in eligible:
+        sub = submissions.get(f) or {}
+        if not sub.get("pass") and sub.get("card_instance_id"):
+            roll = random.randint(1, 6)
+            rolls[f]  = roll
+            scores[f] = sub["ops_value"] + roll
+            # Move committed card to discarded
+            ci = db.query(castle_models.CastleGameCardInstance).filter(
+                castle_models.CastleGameCardInstance.id == sub["card_instance_id"]
+            ).first()
+            if ci:
+                ci.state = "discarded"
+                ci.held_by_player_id = None
+        else:
+            scores[f] = 0
+
+    # Move VQ-086 to removed
+    election_inst = db.query(castle_models.CastleGameCardInstance).filter(
+        castle_models.CastleGameCardInstance.id == election["instance_id"],
+    ).first()
+    if election_inst:
+        election_inst.state = "removed"
+        election_inst.held_by_player_id = None
+    db.flush()
+
+    # Determine winner
+    max_score = max(scores.values(), default=0)
+    ivan_wins = max_score <= 5
+    winner = None
+    if not ivan_wins:
+        top = [f for f in eligible if scores.get(f, 0) == max_score]
+        for preferred in _POLISH_ELIGIBLE_ORDER:
+            if preferred in top:
+                winner = preferred
+                break
+
+    # Award 2 VP
+    if winner:
+        wp = next((p for p in game.players if p.faction == winner), None)
+        if wp:
+            wp.current_vp = (wp.current_vp or 0) + 2
+    db.flush()
+
+    choices = []
+    for f in eligible:
+        sub = submissions.get(f) or {}
+        if sub.get("pass") or not sub.get("card_instance_id"):
+            choices.append({"faction": f, "pass": True, "total": 0})
+        else:
+            choices.append({
+                "faction":    f,
+                "pass":       False,
+                "card_name":  sub.get("card_name", "?"),
+                "ops_value":  sub.get("ops_value", 0),
+                "roll":       rolls.get(f, 0),
+                "total":      scores[f],
+            })
+
+    result = {"choices": choices, "winner": winner, "ivan_wins": ivan_wins, "scores": scores}
+    _append_log(db, game.id, current_user, "polish_election_resolved", result)
+    return result
+
+
+@router.post("/games/{game_id}/events/polish-election/start")
+def polish_election_start(
+    game_id: int,
+    data: PolishElectionStartRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Play VQ-086 as event — initiate the Polish Royal Election."""
+    game = _get_game_or_404(db, game_id)
+    if (game.game_variables or {}).get("polish_election"):
+        raise HTTPException(400, "A Polish Royal Election is already in progress")
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    if inst.card.card_natural_id != "VQ-086":
+        raise HTTPException(400, "This endpoint is only for VQ-086")
+    if inst.state != "in_hand":
+        raise HTTPException(400, "Card is not in hand")
+    if inst.held_by_player_id is None:
+        raise HTTPException(400, "Card has no holder")
+
+    game_factions = {p.faction for p in game.players if p.faction and p.faction != "moderator"}
+    eligible = [f for f in ["spain", "france", "hre"] if f in game_factions]
+
+    # Capture starter faction before clearing held_by_player_id
+    original_player_id = inst.held_by_player_id
+    starter_faction = faction
+    if not starter_faction and original_player_id:
+        starter = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.id == original_player_id,
+        ).first()
+        starter_faction = starter.faction if starter else None
+
+    # Move card to in_play (active event, stays visible until election resolves)
+    inst.state = "in_play"
+    inst.held_by_player_id = None
+    inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+    gv = dict(game.game_variables or {})
+    gv["polish_election"] = {
+        "instance_id": data.instance_id,
+        "started_by_faction": starter_faction,
+        "eligible_factions": eligible,
+        "submissions": {f: None for f in eligible},
+    }
+    game.game_variables = gv
+
+    _append_log(db, game_id, current_user, "polish_election_started", {
+        "faction": starter_faction,
+        "eligible_factions": eligible,
+    })
+    db.commit()
+    return {"eligible_factions": eligible, "status": "started"}
+
+
+@router.post("/games/{game_id}/events/polish-election/submit")
+def polish_election_submit(
+    game_id: int,
+    data: PolishElectionSubmitRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Submit a faction's choice for the Polish Royal Election (secret until all submitted)."""
+    game = _get_game_or_404(db, game_id)
+    election = (game.game_variables or {}).get("polish_election")
+    if not election:
+        raise HTTPException(400, "No Polish Royal Election in progress")
+    if not faction or faction not in election["eligible_factions"]:
+        raise HTTPException(400, f"Faction '{faction}' is not eligible for this election")
+
+    submissions = dict(election.get("submissions", {}))
+    if submissions.get(faction) is not None:
+        raise HTTPException(400, f"{faction} has already submitted")
+
+    # Verify the caller plays this faction (or is mod/admin)
+    player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == faction,
+    ).first()
+    is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    is_admin = current_user.role == his_models.UserRole.admin
+    if not player and not is_mod and not is_admin:
+        raise HTTPException(403, "You do not play this faction")
+
+    submission: dict
+    if data.card_instance_id is not None:
+        if not player:
+            raise HTTPException(400, "Need a player record to commit a card")
+        ci = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.id == data.card_instance_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+        )
+        if not ci:
+            raise HTTPException(404, "Card instance not found")
+        if ci.state != "in_hand":
+            raise HTTPException(400, "Card is not in hand")
+        if ci.held_by_player_id != player.id:
+            raise HTTPException(403, "Card does not belong to this faction")
+        # Lock the card until election resolves
+        ci.state = "election_committed"
+        db.flush()
+        submission = {
+            "pass": False,
+            "card_instance_id": data.card_instance_id,
+            "ops_value": ci.card.ops_value,
+            "card_name": ci.card.name,
+        }
+    else:
+        submission = {"pass": True, "card_instance_id": None}
+
+    # Store submission (still secret — no card names in the log)
+    gv = dict(game.game_variables or {})
+    el_state = dict(gv["polish_election"])
+    subs = dict(el_state.get("submissions", {}))
+    subs[faction] = submission
+    el_state["submissions"] = subs
+    gv["polish_election"] = el_state
+    game.game_variables = gv
+    db.flush()
+
+    _append_log(db, game_id, current_user, "polish_election_submission", {"faction": faction})
+
+    # Auto-resolve when all eligible factions have submitted
+    result = None
+    all_done = all(subs.get(f) is not None for f in el_state["eligible_factions"])
+    if all_done:
+        result = _resolve_polish_election(db, game, current_user, el_state)
+        gv2 = dict(game.game_variables or {})
+        del gv2["polish_election"]
+        game.game_variables = gv2
+
+    db.commit()
+    if result:
+        return {"status": "resolved", "result": result}
+    submitted_so_far = [f for f, s in subs.items() if s is not None]
+    return {"status": "submitted", "submitted_factions": submitted_so_far}
+
+
+@router.get("/games/{game_id}/events/polish-election/status")
+def polish_election_status(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Get current Polish Election state (who has submitted, not what)."""
+    game = _get_game_or_404(db, game_id)
+    election = (game.game_variables or {}).get("polish_election")
+    if not election:
+        return {"active": False}
+    submitted = {f: (s is not None) for f, s in election["submissions"].items()}
+    return {
+        "active": True,
+        "eligible_factions": election["eligible_factions"],
+        "submitted": submitted,
+    }
