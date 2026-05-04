@@ -349,6 +349,8 @@ def update_variables(
 
         game.game_variables = new_vars
         changes["game_variables"] = data.game_variables
+        # Store previous values so the log can show "X → Y"
+        changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}
 
     # Update VP per faction
     if data.vp is not None:

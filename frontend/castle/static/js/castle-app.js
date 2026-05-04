@@ -1851,7 +1851,26 @@ function formatLogEntry(e) {
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
-    case 'variables_updated':return 'Game variables updated';
+    case 'variables_updated': {
+      const parts = [];
+      if (d.game_variables) {
+        const old = d.old_game_variables || {};
+        for (const [k, v] of Object.entries(d.game_variables)) {
+          if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
+          else if (k === 'protestant_spaces') {
+            const prev = old[k] != null ? `${old[k]} → ` : '';
+            parts.push(`Protestant spaces: ${prev}${v}`);
+          } else if (k === 'hre_preference') parts.push(`HRE preference: ${v}`);
+          else {
+            const prev = old[k] != null ? `${old[k]} → ` : '';
+            parts.push(`${k.replace(/_/g,' ')}: ${prev}${v}`);
+          }
+        }
+      }
+      if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
+      if (d.hand_sizes) for (const [fc, sz] of Object.entries(d.hand_sizes)) parts.push(`${fc.toUpperCase()} hand size → ${sz}`);
+      return `[MOD] ${parts.length ? parts.join(' · ') : 'variables updated'}`;
+    }
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
