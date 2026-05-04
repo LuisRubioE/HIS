@@ -995,9 +995,12 @@ function showNostraPreviewPanel(previewCards, faction) {
 async function openPolishSubmitModal(faction) {
   let hand = [];
   try { hand = await CastleAPI.getHand(currentGameId, faction); } catch (_) {}
-  // Filter to only main deck and treasure cards (not HCs)
-  // Home cards allowed; mandatory cards NOT allowed
-  const eligible = hand.filter(inst => inst.card.card_type !== 'mandatory' && !inst.card.mandatory_event);
+  // Home cards always allowed; mandatory non-home cards excluded
+  const eligible = hand.filter(inst => {
+    const c = inst.card;
+    if (c.is_home_card || c.card_type === 'home') return true;
+    return c.card_type !== 'mandatory' && !c.mandatory_event;
+  });
 
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');

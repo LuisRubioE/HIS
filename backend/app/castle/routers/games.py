@@ -2174,7 +2174,7 @@ def polish_election_submit(
             raise HTTPException(400, "Card is not in hand")
         if ci.held_by_player_id != player.id:
             raise HTTPException(403, "Card does not belong to this faction")
-        if ci.card.mandatory_event:
+        if ci.card.mandatory_event and not ci.card.is_home_card:
             raise HTTPException(400, "Mandatory event cards cannot be committed to the election")
         # Lock the card until election resolves
         ci.state = "election_committed"
