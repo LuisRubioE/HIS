@@ -220,3 +220,21 @@ class CastleShownCardOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# ── Special event requests ────────────────────────────────────────────────────
+
+class NostradamusStartRequest(BaseModel):
+    instance_id: int
+
+
+class NostradamusPickRequest(BaseModel):
+    card_instance_id: int
+
+
+class PolishElectionStartRequest(BaseModel):
+    instance_id: int
+
+
+class PolishElectionSubmitRequest(BaseModel):
+    card_instance_id: Optional[int] = None   # None = pass

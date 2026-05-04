@@ -826,6 +826,9 @@ def play_card(
 
     if play_type == "event":
         new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
+    elif card.card_type == "treasure" or card.deck_type == "treasures":
+        # Treasures respect after_event_action even when "used" (ops play)
+        new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
     else:
         new_state = "discarded"
 
@@ -1159,9 +1162,52 @@ def _advance_turn(
     game_variables = game.game_variables or {}
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
     _deal_home_cards(db, game, new_turn, user_id, user_name)
+    _handle_selim_ii(db, game, new_turn, user_id, user_name)
     _auto_draw_for_players(db, game, new_turn, user_id, user_name)
 
     _shuffle_deck(db, game.id)
+
+
+def _handle_selim_ii(
+    db: Session,
+    game: models.CastleGame,
+    new_turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> None:
+    """VQ-006 Selim II: if not removed by end of turn 1, deal to Ottoman at start of turn 2.
+    Delivered before auto-draw so it does not count against Ottoman's card allotment."""
+    if new_turn != 2 or game.game_type_code != "vq":
+        return
+
+    selim_card = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == "vq",
+        models.CastleCard.card_natural_id == "VQ-006",
+    ).first()
+    if not selim_card:
+        return
+
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.card_id == selim_card.id,
+    ).first()
+    if not inst or inst.state == "removed":
+        return  # Already played as mandatory event — nothing to do
+
+    ottoman = next((p for p in game.players if p.faction == "ottoman"), None)
+    if not ottoman:
+        return
+
+    inst.state = "in_hand"
+    inst.held_by_player_id = ottoman.id
+    inst.turn_entered = new_turn
+    db.flush()
+
+    _log(db, game.id, new_turn, user_id, user_name, "selim_ii_dealt", {
+        "faction": "ottoman",
+        "card_name": selim_card.name,
+        "card_natural_id": selim_card.card_natural_id,
+    })
 
 
 def add_condition_cards(
@@ -1319,7 +1365,7 @@ def move_card_admin(
     user_name: str,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
-    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot"}
+    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
     if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "in_hand"):

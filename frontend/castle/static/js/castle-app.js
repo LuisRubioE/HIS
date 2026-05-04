@@ -81,15 +81,23 @@ async function loadGamesList() {
     }
     list.innerHTML = '';
     for (const g of games) {
-      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
-      const faction  = myPlayer?.faction || '';
+      const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
+      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+      let factionBadge  = '';
+      if (myPlayers.length > 1) {
+        factionBadge = `<span class="badge" style="background:var(--accent2);color:#fff;font-size:.7rem">MULTIPLE FACTIONS</span>`;
+      } else if (myPlayers[0]?.faction === 'moderator') {
+        factionBadge = `<span class="badge" style="background:var(--text-muted);color:#fff;font-size:.7rem">MOD</span>`;
+      } else if (myPlayers[0]?.faction) {
+        factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
+      }
       const row = el('div', 'game-row');
       row.innerHTML = `
         <span class="badge badge-${g.status}">${g.status}</span>
         <span class="game-name">${esc(g.name)}</span>
         <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-        ${faction ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>` : ''}
-        <span class="game-meta">${g.players.length} players</span>`;
+        ${factionBadge}
+        <span class="game-meta">${nonModCount} players</span>`;
       row.addEventListener('click', () => {
         currentGameId = g.id;
         activeFaction = null;
@@ -113,20 +121,40 @@ async function loadAllGamesList() {
     if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
     list.innerHTML = '';
     for (const g of games) {
-      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
-      const faction  = myPlayer?.faction || '';
+      const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
+      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+      const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'));
+      const mod         = g.players.find(p => p.faction === 'moderator');
+
+      const playerChips = sorted.map(p =>
+        `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem">
+          <span class="faction-${esc(p.faction || '')}" style="font-weight:700;font-size:.7rem">${esc((p.faction || '?').toUpperCase())}</span>
+          <span class="text-muted">${esc(p.user_display_name || '—')}</span>
+          <span style="color:var(--accent2);font-size:.68rem">${p.current_vp} VP</span>
+        </span>`
+      ).join('<span class="text-muted" style="font-size:.65rem;margin:0 .2rem">·</span>');
+
+      const modLine = mod
+        ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
+        : '';
+
       const row = el('div', 'game-row');
+      row.style.flexDirection = 'column';
+      row.style.alignItems    = 'flex-start';
+      row.style.gap           = '.4rem';
       row.innerHTML = `
-        <span class="badge badge-${g.status}">${g.status}</span>
-        <span class="game-name">${esc(g.name)}</span>
-        <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-        ${faction
-          ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>`
-          : `<span class="text-muted text-xs" style="font-style:italic">observer</span>`}
-        <span class="game-meta">${g.players.length} players</span>`;
+        <div style="display:flex;align-items:center;gap:.75rem;width:100%;flex-wrap:wrap">
+          <span class="badge badge-${g.status}">${g.status}</span>
+          <span class="game-name">${esc(g.name)}</span>
+          <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
+          <span class="game-meta">${nonModCount} players</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
+          ${playerChips}${modLine}
+        </div>`;
       row.addEventListener('click', () => {
         currentGameId = g.id;
-        activeFaction = myPlayer ? null : null;
+        activeFaction = null;
         isObserver    = !myPlayer;
         _backScreen   = 'all-games';
         navigateTo('game');
@@ -197,6 +225,13 @@ async function loadGameDetail(gameId) {
     if (activeEvents.length) {
       qs('#active-events-bar').hidden = false;
       renderActiveEvents(activeEvents);
+    }
+
+    // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
+    const nostraEv = game.game_variables?.nostradamus_event;
+    if (!isObserver && nostraEv && nostraEv.faction === activeFaction) {
+      const preview = await CastleAPI.nostradamusGetPreview(currentGameId, activeFaction).catch(() => []);
+      if (preview.length) showNostraPreviewPanel(preview, activeFaction);
     }
 
   } catch (err) {
@@ -451,7 +486,7 @@ function renderHand(cards, game) {
   if (isModerator) {
     const modPicker = el('div', 'panel mb');
     modPicker.style.marginBottom = '1rem';
-    const factions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
+    const factions = _sortByFactionOrder(game.players.filter(p => p.faction && p.faction !== 'moderator')).map(p => p.faction);
     modPicker.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">View player hand</div>
       <div class="flex gap-sm flex-wrap">
         ${factions.map(f => `<button class="btn-ghost btn-sm view-hand-btn" data-f="${esc(f)}">
@@ -570,12 +605,16 @@ function buildHandCard(inst, game) {
   const isHome = cardType === 'home';
   const isSometimes = c.after_event_action === 'sometimes';
 
+  const isNostradamus    = c.card_natural_id === 'VQ-063';
+  const isPolishElection = c.card_natural_id === 'VQ-086';
+
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
   if (cardType === 'treasure') playLabel = null; // ops only
+  if ((isNostradamus || isPolishElection) && playLabel) playLabel += ' (AUTOMATIC)';
 
   const div = el('div', 'hand-card');
   div.dataset.instId = inst.id;
@@ -613,12 +652,38 @@ function buildHandCard(inst, game) {
   });
 
   // Event / active event button
-  div.querySelector('.event-btn')?.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    const notesEl = div.querySelector('.play-notes');
-    const notes = notesEl?.value || '';
-    await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), notes);
-  });
+  const eventBtn = div.querySelector('.event-btn');
+  if (eventBtn) {
+    if (isNostradamus) {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const errEl = div.querySelector('.card-error');
+        errEl.textContent = '';
+        try {
+          const previewCards = await CastleAPI.nostradamusStart(currentGameId, inst.id, activeFaction);
+          await Promise.all([refreshHand(), CastleAPI.getLog(currentGameId).then(renderLog)]);
+          openNostraPreviewModal(previewCards, activeFaction);
+        } catch (err) { errEl.textContent = err.message; }
+      });
+    } else if (isPolishElection) {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const errEl = div.querySelector('.card-error');
+        errEl.textContent = '';
+        try {
+          await CastleAPI.polishElectionStart(currentGameId, inst.id, activeFaction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { errEl.textContent = err.message; }
+      });
+    } else {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const notesEl = div.querySelector('.play-notes');
+        const notes = notesEl?.value || '';
+        await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), notes);
+      });
+    }
+  }
 
   // Give button
   div.querySelector('.give-btn')?.addEventListener('click', async (e) => {
@@ -771,14 +836,44 @@ function renderActiveEvents(events) {
   bar.innerHTML = '<div class="section-title" style="margin-bottom:.5rem">Active Events</div>';
   for (const inst of events) {
     const c = inst.card;
+    const isPolish = c.card_natural_id === 'VQ-086';
     const div = el('div', 'active-event');
-    div.innerHTML = `
-      <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
-      ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
-      ${!isObserver ? `<div class="active-event-actions">
-        <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
-        <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
-      </div>` : ''}`;
+
+    if (isPolish) {
+      const election = currentGame?.game_variables?.polish_election;
+      const eligible = election?.eligible_factions ?? [];
+      const submitted = election?.submissions ?? {};
+      const myFactionEligible = activeFaction && eligible.includes(activeFaction);
+      const alreadySubmitted  = submitted[activeFaction] !== undefined && submitted[activeFaction] !== null;
+
+      const statusRows = eligible.map(f => {
+        const done = submitted[f] != null;
+        return `<span style="margin-right:.75rem">${done ? '✓' : '⏳'} <strong>${f.toUpperCase()}</strong></span>`;
+      }).join('');
+
+      div.innerHTML = `
+        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
+          <span class="badge" style="background:var(--accent);color:#fff;font-size:.65rem;margin-left:.4rem">ELECTION IN PROGRESS</span>
+        </div>
+        <div style="margin:.4rem 0">${statusRows}</div>
+        ${!isObserver && myFactionEligible && !alreadySubmitted ? `<div class="active-event-actions">
+          <button class="btn-primary btn-sm polish-submit-card-btn">Submit a Card/Treasure</button>
+          <button class="btn-ghost btn-sm polish-submit-pass-btn">Pass (no card)</button>
+        </div>` : ''}
+        ${alreadySubmitted ? `<p class="text-muted text-xs" style="margin-top:.3rem">✓ ${activeFaction?.toUpperCase()} has submitted their choice.</p>` : ''}
+        ${!isObserver ? `<div class="active-event-actions" style="margin-top:.5rem;border-top:1px solid var(--border);padding-top:.5rem">
+          <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}" style="opacity:.6">→ Discard (mod override)</button>
+          <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}" style="opacity:.6">→ Remove (mod override)</button>
+        </div>` : ''}`;
+    } else {
+      div.innerHTML = `
+        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
+        ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
+        ${!isObserver ? `<div class="active-event-actions">
+          <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
+          <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
+        </div>` : ''}`;
+    }
     bar.appendChild(div);
   }
 
@@ -792,6 +887,21 @@ function renderActiveEvents(events) {
     btn.addEventListener('click', async () => {
       await CastleAPI.resolveActiveEvent(currentGameId, +btn.dataset.id, 'remove');
       await reloadActiveEvents();
+    })
+  );
+
+  // Polish Election: submit card
+  bar.querySelectorAll('.polish-submit-card-btn').forEach(btn =>
+    btn.addEventListener('click', () => openPolishSubmitModal(activeFaction))
+  );
+  // Polish Election: pass
+  bar.querySelectorAll('.polish-submit-pass-btn').forEach(btn =>
+    btn.addEventListener('click', async () => {
+      if (!confirm(`Pass the Polish Election for ${activeFaction?.toUpperCase()}? You won't roll a die.`)) return;
+      try {
+        await CastleAPI.polishElectionSubmit(currentGameId, null, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { alert(err.message); }
     })
   );
 }
@@ -808,6 +918,180 @@ async function reloadActiveEvents() {
   }
   const log = await CastleAPI.getLog(currentGameId);
   renderLog(log);
+}
+
+// ── Nostradamus preview (VQ-063) ──────────────────────────────────────────────
+
+function openNostraPreviewModal(previewCards, faction) {
+  const n = previewCards.length;
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '580px';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Nostradamus' Prophecies</h3>
+      <p class="text-muted text-sm">You drew <strong>${n}</strong> card${n !== 1 ? 's' : ''} — keep 1. The rest will be shuffled back into the deck without being revealed.</p>
+    </div>
+    <div id="nostra-list" style="display:flex;flex-direction:column;gap:.6rem;margin:.75rem 0;max-height:55vh;overflow-y:auto"></div>
+    <p class="error-msg" id="nostra-err"></p>`;
+
+  const listEl = qs('#nostra-list', box);
+  for (const inst of previewCards) {
+    const c = inst.card;
+    const ctype = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+    const row = el('div', 'pile-card');
+    row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
+    row.innerHTML = `
+      <div style="flex:1">
+        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+        ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+      </div>
+      <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep this one →</button>`;
+    listEl.appendChild(row);
+  }
+
+  const errEl = qs('#nostra-err', box);
+  box.querySelectorAll('.nostra-keep-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      box.querySelectorAll('.nostra-keep-btn').forEach(b => { b.disabled = true; });
+      errEl.textContent = '';
+      try {
+        await CastleAPI.nostradamusPick(currentGameId, +btn.dataset.id, faction);
+        overlay.remove();
+        await loadGameDetail(currentGameId);
+      } catch (err) {
+        box.querySelectorAll('.nostra-keep-btn').forEach(b => { b.disabled = false; });
+        errEl.textContent = err.message;
+      }
+    });
+  });
+
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+}
+
+function showNostraPreviewPanel(previewCards, faction) {
+  // Show as a persistent panel in the hand section (for page-reload recovery)
+  const handSec = qs('#hand-section');
+  if (!handSec) return;
+  const existing = qs('#nostra-recovery-panel');
+  if (existing) existing.remove();
+
+  const panel = el('div', 'card panel mb');
+  panel.id = 'nostra-recovery-panel';
+  panel.style.cssText = 'border:2px solid var(--accent);margin-bottom:1rem';
+  panel.innerHTML = `
+    <div class="section-title" style="color:var(--accent)">⚡ Nostradamus' Prophecies — Select 1 card to keep</div>
+    <p class="text-muted text-xs" style="margin-bottom:.5rem">The rest will be shuffled back into the deck.</p>
+    <div id="nostra-recovery-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
+    <p class="error-msg" id="nostra-recovery-err"></p>`;
+
+  const listEl = qs('#nostra-recovery-list', panel);
+  for (const inst of previewCards) {
+    const c = inst.card;
+    const ctype = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+    const row = el('div', 'pile-card');
+    row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
+    row.innerHTML = `
+      <div style="flex:1">
+        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+        ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+      </div>
+      <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep →</button>`;
+    listEl.appendChild(row);
+  }
+
+  const errEl = qs('#nostra-recovery-err', panel);
+  panel.querySelectorAll('.nostra-keep-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      panel.querySelectorAll('.nostra-keep-btn').forEach(b => { b.disabled = true; });
+      errEl.textContent = '';
+      try {
+        await CastleAPI.nostradamusPick(currentGameId, +btn.dataset.id, faction);
+        panel.remove();
+        await loadGameDetail(currentGameId);
+      } catch (err) {
+        panel.querySelectorAll('.nostra-keep-btn').forEach(b => { b.disabled = false; });
+        errEl.textContent = err.message;
+      }
+    });
+  });
+
+  handSec.insertAdjacentElement('afterbegin', panel);
+}
+
+// ── Polish Royal Election submit modal (VQ-086) ───────────────────────────────
+
+async function openPolishSubmitModal(faction) {
+  let hand = [];
+  try { hand = await CastleAPI.getHand(currentGameId, faction); } catch (_) {}
+  // Home cards always allowed; mandatory non-home cards excluded
+  const eligible = hand.filter(inst => {
+    const c = inst.card;
+    if (c.is_home_card || c.card_type === 'home') return true;
+    return c.card_type !== 'mandatory' && !c.mandatory_event;
+  });
+  console.debug('[Polish Election] hand:', hand.map(i => ({id:i.id, name:i.card.name, card_type:i.card.card_type, is_home_card:i.card.is_home_card, mandatory_event:i.card.mandatory_event, state:i.state})));
+  console.debug('[Polish Election] eligible after filter:', eligible.map(i => i.card.name));
+
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '540px';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Polish Royal Election — ${faction?.toUpperCase()}</h3>
+      <p class="text-muted text-sm">Select a card or treasure from your hand to commit to the election. Its CP value will be added to your die roll. Or pass if you don't want to participate.</p>
+    </div>
+    <div id="polish-hand-list" style="display:flex;flex-direction:column;gap:.5rem;margin:.75rem 0;max-height:50vh;overflow-y:auto"></div>
+    <div style="margin-top:.75rem;border-top:1px solid var(--border);padding-top:.75rem">
+      <button class="btn-ghost btn-sm" id="polish-pass-btn">Pass — don't participate</button>
+    </div>
+    <p class="error-msg" id="polish-err"></p>`;
+
+  const listEl = qs('#polish-hand-list', box);
+  if (!eligible.length) {
+    listEl.innerHTML = '<p class="text-muted text-sm">No eligible cards in hand.</p>';
+  }
+  for (const inst of eligible) {
+    const c = inst.card;
+    const row = el('div', 'pile-card');
+    row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap;cursor:pointer';
+    row.innerHTML = `
+      <div style="flex:1">
+        <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
+        ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+      </div>
+      <button class="btn-primary btn-sm polish-pick-btn" data-id="${inst.id}" style="flex-shrink:0">Commit this card</button>`;
+    listEl.appendChild(row);
+  }
+
+  const errEl = qs('#polish-err', box);
+
+  const submit = async (cardInstanceId) => {
+    box.querySelectorAll('.polish-pick-btn, #polish-pass-btn').forEach(b => { b.disabled = true; });
+    errEl.textContent = '';
+    try {
+      const res = await CastleAPI.polishElectionSubmit(currentGameId, cardInstanceId, faction);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+      if (res.status === 'resolved') {
+        // Election resolved — game detail reload will show the log
+      }
+    } catch (err) {
+      box.querySelectorAll('.polish-pick-btn, #polish-pass-btn').forEach(b => { b.disabled = false; });
+      errEl.textContent = err.message;
+    }
+  };
+
+  box.querySelectorAll('.polish-pick-btn').forEach(btn =>
+    btn.addEventListener('click', () => submit(+btn.dataset.id))
+  );
+  qs('#polish-pass-btn', box).addEventListener('click', () => {
+    if (confirm(`Pass the Polish Election for ${faction?.toUpperCase()}? You won't roll a die.`)) submit(null);
+  });
+
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
 }
 
 // ── Info panel (right column) ─────────────────────────────────────────────────
@@ -1252,7 +1536,7 @@ function renderInfoPanel(game, deckState) {
     const ptCount = deckState.find(d => d.deck_type === 'treasures')?.on_board_pt ?? 0;
     // Steal-to-hand: Spain, England, France. Steal-to-loot: Ottoman, France, HRE, Protestant
     const canStealToHand = ['spain', 'england', 'france'].includes(activeFaction);
-    const canStealToLoot = ['ottoman', 'france', 'hre', 'protestant'].includes(activeFaction);
+    const canStealToLoot = ['ottoman', 'england', 'france', 'hre', 'protestant'].includes(activeFaction);
     const ptDiv = el('div', 'panel mb');
     ptDiv.innerHTML = `<div class="section-title">Portuguese Board Treasures</div>
       <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong>${ptCount}</strong></p>
@@ -1317,13 +1601,13 @@ function renderInfoPanel(game, deckState) {
   // Stored loot boxes (VQ only: Ottoman, England, France, HRE, Protestant)
   const _LOOT_FACTIONS = ['ottoman', 'england', 'france', 'hre', 'protestant'];
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
-  if (game.game_type_code === 'vq' && !isObserver && (myLootFaction || isMod3)) {
+  if (game.game_type_code === 'vq' && !isObserver) {
     const reloadLoot = async () => {
       currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
       renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
     };
 
-    // Loot counts summary for all (loaded async)
+    // Loot counts summary — visible to all players
     const lootSummaryDiv = el('div', 'panel mb');
     lootSummaryDiv.innerHTML = `<div class="section-title">Stored Loot</div>
       <div id="loot-counts-summary" class="text-muted text-sm">Loading…</div>`;
@@ -1339,7 +1623,7 @@ function renderInfoPanel(game, deckState) {
       } catch (_) {}
     })();
 
-    // Own loot panel
+    // Own loot panel — only for loot factions
     if (myLootFaction) {
       const myLootDiv = el('div', 'panel mb');
       myLootDiv.innerHTML = `<div class="section-title">My Stored Loot</div>
@@ -1349,7 +1633,7 @@ function renderInfoPanel(game, deckState) {
       const lootErr = qs('#my-loot-error', myLootDiv);
       (async () => {
         try {
-          const cards = await CastleAPI.getStoredLoot(currentGameId);
+          const cards = await CastleAPI.getStoredLoot(currentGameId, activeFaction);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
           if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
@@ -1563,7 +1847,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = []) {
     const div = el('div', 'pile-card');
     const hasActions = adminActions.length || playerActions.length;
     div.innerHTML = `
-      <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span> <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
       ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
       ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
         ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
@@ -1767,7 +2051,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -1849,7 +2133,7 @@ function formatLogEntry(e) {
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
+    case 'player_replaced':  return `${esc(e.user_name)} changed ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
@@ -1889,7 +2173,36 @@ function formatLogEntry(e) {
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
       return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
-    case 'deck_reshuffled': return `[MOD] ${d.deck_type && d.deck_type !== 'all' ? d.deck_type + ' ' : ''}deck reshuffled`;
+    case 'deck_reshuffled': {
+      if (d.reason === 'nostradamus') return `Deck reshuffled (Nostradamus — unchosen cards returned)`;
+      return `[MOD] ${d.deck_type && d.deck_type !== 'all' ? d.deck_type + ' ' : ''}deck reshuffled`;
+    }
+    case 'selim_ii_dealt':
+      return `[OTTOMAN] received ${esc(d.card_name || 'Selim II')} automatically at the start of Turn 2`;
+      return `${f(d.faction)} drew ${d.count} card${d.count !== 1 ? 's' : ''} for Nostradamus' Prophecies (not revealed)`;
+    case 'nostradamus_pick':
+      return `${f(d.faction)} kept 1 card; the rest were shuffled back into the deck (not revealed)`;
+    case 'polish_election_started':
+      return `Polish Royal Election initiated — eligible: ${(d.eligible_factions || []).map(x => x.toUpperCase()).join(', ')}`;
+    case 'polish_election_submission':
+      return `${f(d.faction)} has submitted their choice for the Polish Royal Election`;
+    case 'polish_election_reveal_choice':
+      if (d.pass) return `${f(d.faction)}: passes — no card committed`;
+      return `${f(d.faction)}: commits "${d.card_name}" (${d.ops_value} ops)`;
+    case 'polish_election_result':
+      if (d.ivan_wins) return `Polish Election result: no power reached 6 — Ivan the Terrible becomes King of Poland`;
+      return `Polish Election result: ${f(d.winner)} wins 2 VP — King of Poland (scores: ${Object.entries(d.scores || {}).map(([k,v]) => `${k.toUpperCase()} ${v}`).join(', ')})`;
+    case 'polish_election_resolved': {
+      // Legacy fallback for entries logged before the split format
+      const lines = [];
+      for (const ch of (d.choices || [])) {
+        if (ch.pass) lines.push(`${f(ch.faction)}: PASS`);
+        else lines.push(`${f(ch.faction)}: ${esc(ch.card_name)} (${ch.ops_value} ops) + rolled ${ch.roll} = ${ch.total}`);
+      }
+      if (d.ivan_wins) lines.push('→ Ivan the Terrible becomes King of Poland');
+      else lines.push(`→ ${f(d.winner)} wins 2 VP`);
+      return lines.join(' | ');
+    }
     default: return e.action_type.replace(/_/g, ' ');
   }
 }
