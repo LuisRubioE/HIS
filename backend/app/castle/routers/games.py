@@ -697,18 +697,22 @@ def discard_from_hand(
 def retrieve_from_discard(
     game_id: int,
     instance_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
 
-    player = db.query(castle_models.CastleGamePlayer).filter(
+    q = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == current_user.id,
         castle_models.CastleGamePlayer.status == "confirmed",
         castle_models.CastleGamePlayer.faction != "moderator",
-    ).first()
+    )
+    if faction:
+        q = q.filter(castle_models.CastleGamePlayer.faction == faction)
+    player = q.first()
     if not player:
         raise HTTPException(403, "Only non-moderator players can retrieve from discard")
 
@@ -731,6 +735,51 @@ def retrieve_from_discard(
     db.commit()
     db.refresh(inst)
     return inst
+
+
+@router.post("/games/{game_id}/cards/{instance_id}/return-to-deck")
+def return_card_to_deck(
+    game_id: int,
+    instance_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Non-moderator player returns a discarded card back to the deck."""
+    from sqlalchemy.orm import joinedload as _jl
+    from ..routers.gameplay import _get_player
+    game = _get_game_or_404(db, game_id)
+    _get_player(db, game_id, current_user.id, faction)  # validates player exists
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    if inst.state != "discarded":
+        raise HTTPException(400, "Card is not in the discard pile")
+
+    turn = db.query(castle_models.CastleGameState).filter(
+        castle_models.CastleGameState.game_id == game_id
+    ).with_for_update().first()
+    current_turn = turn.current_turn if turn else game.current_turn
+
+    inst.state = "in_deck"
+    inst.held_by_player_id = None
+    inst.draw_order = None
+    from ..deck_engine import _log as _dlog
+    _dlog(db, game_id, current_turn, current_user.id, current_user.display_name, "card_returned_to_deck", {
+        "card_name": inst.card.name,
+        "deck_type": inst.deck_type,
+        "faction": faction,
+    })
+    db.commit()
+    return {"ok": True}
 
 
 # ── Delete game ──────────────────────────────────────────────────────────────

@@ -113,8 +113,13 @@ const CastleAPI = {
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
   },
-  async retrieveFromDiscard(gameId, instanceId) {
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/retrieve`);
+  async retrieveFromDiscard(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/retrieve${q}`);
+  },
+  async returnCardToDeck(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/return-to-deck${q}`);
   },
   async secretDiscardHC(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);

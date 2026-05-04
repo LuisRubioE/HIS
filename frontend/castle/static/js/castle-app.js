@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=9';
+import { CastleAPI } from './castle-api.js?v=10';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -982,7 +982,9 @@ function renderInfoPanel(game, deckState) {
     sec.appendChild(deckDiv);
 
     const _modFactions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
-    const _modActions = isMod4 ? [
+    // Admin actions only for moderator faction or site admin (NOT game creator who is also a player)
+    const _isStrictMod = activeFaction === 'moderator' || currentUser.role === 'admin';
+    const _modActions = _isStrictMod ? [
       { label: '→ Deck', state: 'in_deck' },
       { label: '→ Discard', state: 'discarded' },
       { label: '→ Remove', state: 'removed' },
@@ -990,7 +992,11 @@ function renderInfoPanel(game, deckState) {
     ] : [];
 
     const _playerRetrieve = (!isObserver && activeFaction && activeFaction !== 'moderator')
-      ? [{ label: '→ My hand', type: 'retrieve' }] : [];
+      ? [
+          { label: '→ My hand', type: 'retrieve' },
+          { label: '→ Deck', type: 'return-deck' },
+        ]
+      : [];
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getDiscard(currentGameId, 'main');
       openPileModal('Discard Pile', cards, _modActions, _playerRetrieve);
@@ -1572,7 +1578,9 @@ function openPileModal(title, cards, adminActions = [], playerActions = []) {
         const errEl = btn.closest('.pile-card').querySelector('.pile-card-err');
         try {
           if (btn.dataset.type === 'retrieve') {
-            await CastleAPI.retrieveFromDiscard(currentGameId, +btn.dataset.id);
+            await CastleAPI.retrieveFromDiscard(currentGameId, +btn.dataset.id, activeFaction);
+          } else if (btn.dataset.type === 'return-deck') {
+            await CastleAPI.returnCardToDeck(currentGameId, +btn.dataset.id, activeFaction);
           }
           btn.closest('.pile-card').style.opacity = '0.4';
           btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
@@ -1741,7 +1749,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -1810,22 +1818,14 @@ function formatLogEntry(e) {
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${d.card_name}`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
-    case 'draw_card': {
-      const isOwner = d.faction === activeFaction || activeFaction === 'moderator';
-      if (!isOwner) return `${f(d.faction)} drew a card`;
-      return `${f(d.faction)} drew: ${d.card_name} (${d.deck_type})`;
-    }
+    case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
     case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'give_card': {
-      const canSeeGive = activeFaction === d.from_faction || activeFaction === d.to_faction || activeFaction === 'moderator';
-      return canSeeGive
-        ? `${f(d.from_faction)} gave ${d.card_name} to ${f(d.to_faction)}`
-        : `${f(d.from_faction)} gave a card to ${f(d.to_faction)}`;
-    }
-    case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card: ${d.card_name}`;
-    case 'retrieve_from_discard': return `${f(d.faction)} retrieved ${d.card_name} from the ${d.deck_type} discard pile`;
+    case 'give_card':        return `${f(d.from_faction)} gave a card to ${f(d.to_faction)}`;
+    case 'random_discard':   return `${f(d.faction)} randomly discarded a ${d.deck_type} card`;
+    case 'retrieve_from_discard': return `${f(d.faction)} retrieved a card from the ${d.deck_type} discard pile`;
+    case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
@@ -1837,44 +1837,20 @@ function formatLogEntry(e) {
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
     case 'pt_board_dealt':   return `Portuguese board received ${d.count} treasure(s) (not revealed)`;
-    case 'pt_board_steal':
-      return activeFaction === 'moderator'
-        ? `${f(d.faction)} stole ${d.card_name} from the Portuguese board`
-        : `${f(d.faction)} stole a treasure from the Portuguese board`;
-    case 'pt_board_discard': return `${f(d.faction)} discarded a random treasure from the Portuguese board`;
-    case 'pt_board_fill':
-      return activeFaction === 'moderator'
-        ? `${f(d.faction)} filled Portuguese board with ${d.card_name}`
-        : `${f(d.faction)} filled Portuguese board with 1 treasure from the deck`;
-    case 'pt_board_steal_loot':
-      return activeFaction === 'moderator'
-        ? `${f(d.faction)} stole ${d.card_name} from Portuguese board → loot`
-        : `${f(d.faction)} stole a treasure from Portuguese board to their loot`;
-    case 'spain_protect_treasure':
-      return activeFaction === 'spain' || activeFaction === 'moderator'
-        ? `[SPAIN] protected ${d.card_name} from distribute`
-        : '[SPAIN] protected a treasure from distribute';
+    case 'pt_board_steal':      return `${f(d.faction)} stole a treasure from the Portuguese board`;
+    case 'pt_board_discard':    return `${f(d.faction)} discarded a random treasure from the Portuguese board`;
+    case 'pt_board_fill':       return `${f(d.faction)} filled Portuguese board with 1 treasure from the deck`;
+    case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot`;
+    case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
-    case 'loot_to_hand':
-      return activeFaction === d.faction || activeFaction === 'moderator'
-        ? `${f(d.faction)} took ${d.card_name} from loot to hand`
-        : `${f(d.faction)} took a card from loot to hand`;
-    case 'loot_discard':    return `${f(d.faction)} discarded a card from their loot`;
-    case 'spain_board_distribute':
-      return activeFaction === 'moderator' || activeFaction === d.to_faction
-        ? `[SPAIN] sent ${d.card_name} to ${f(d.to_faction)} loot`
-        : `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
-    case 'board_to_hand':
-      if (activeFaction === 'spain' || activeFaction === 'moderator')
-        return `${f(d.faction)} took ${d.card_name} from board to hand`;
-      return `${f(d.faction)} took a treasure from board to hand`;
-    case 'treasure_added_to_board':
-      if (activeFaction === 'spain' || activeFaction === 'moderator')
-        return `Moderator added treasure to Spain's board: ${d.card_name}`;
-      return `Moderator added a treasure to Spain's board`;
+    case 'loot_to_hand':   return `${f(d.faction)} took a card from loot to hand`;
+    case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot`;
+    case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
+    case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
+    case 'treasure_added_to_board':return `Moderator added a treasure to Spain's board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
-      return `[MOD] moved ${d.card_name}: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
+      return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
     case 'deck_reshuffled': return `[MOD] ${d.deck_type && d.deck_type !== 'all' ? d.deck_type + ' ' : ''}deck reshuffled`;
     default: return e.action_type.replace(/_/g, ' ');
   }
