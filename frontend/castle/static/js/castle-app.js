@@ -1287,12 +1287,26 @@ function renderInfoPanel(game, deckState) {
         ]
       : [];
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
-      const cards = await CastleAPI.getDiscard(currentGameId, 'main', activeFaction);
-      openPileModal('Discard Pile', cards, _modActions, _playerRetrieve);
+      const [cards, log] = await Promise.all([
+        CastleAPI.getDiscard(currentGameId, 'main', activeFaction),
+        CastleAPI.getLog(currentGameId),
+      ]);
+      const eventPlayedIds = new Set(
+        log.filter(e => e.action_type === 'play_event' && e.turn_number === currentGame.current_turn && e.card_instance_id)
+           .map(e => e.card_instance_id)
+      );
+      openPileModal('Discard Pile', cards, _modActions, _playerRetrieve, eventPlayedIds);
     });
     qs('#view-treasure-discard-btn', pileRow)?.addEventListener('click', async () => {
-      const cards = await CastleAPI.getDiscard(currentGameId, 'treasures', activeFaction);
-      openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve);
+      const [cards, log] = await Promise.all([
+        CastleAPI.getDiscard(currentGameId, 'treasures', activeFaction),
+        CastleAPI.getLog(currentGameId),
+      ]);
+      const eventPlayedIds = new Set(
+        log.filter(e => e.action_type === 'play_event' && e.turn_number === currentGame.current_turn && e.card_instance_id)
+           .map(e => e.card_instance_id)
+      );
+      openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve, eventPlayedIds);
     });
     qs('#view-hc-discard-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getHCDiscard(currentGameId, activeFaction);
@@ -1831,7 +1845,7 @@ function pickFactionModal(title, factions, game) {
 // adminActions: array of {label, state, faction?} — shown as buttons for moderators
 // adminActions: [{label, state, faction?}] — calls moveCard (mod/admin only)
 // playerActions: [{label, type:'retrieve'}]  — calls retrieveFromDiscard (any player)
-function openPileModal(title, cards, adminActions = [], playerActions = []) {
+function openPileModal(title, cards, adminActions = [], playerActions = [], highlightIds = null) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxHeight = '85vh';
@@ -1846,8 +1860,11 @@ function openPileModal(title, cards, adminActions = [], playerActions = []) {
     const c = inst.card;
     const div = el('div', 'pile-card');
     const hasActions = adminActions.length || playerActions.length;
+    const eventTag = highlightIds && highlightIds.has(inst.id)
+      ? ' <span title="Played as event this turn" style="font-size:.85em">⚡</span>'
+      : '';
     div.innerHTML = `
-      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span> <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
+      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
       ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
       ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
         ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
