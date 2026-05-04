@@ -57,7 +57,10 @@ const CastleAPI = {
   async replacePlayer(gameId, faction, newUserId) {
     return _request('PATCH', `/games/${gameId}/players/${encodeURIComponent(faction)}`, { new_user_id: newUserId });
   },
-  async updateVariables(gameId, payload) { return _request('PATCH', `/games/${gameId}/variables`, payload); },
+  async updateVariables(gameId, payload, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
+  },
   async rollDice(gameId, sides, count, comment = '') {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment });
   },

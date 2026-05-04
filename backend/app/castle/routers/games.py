@@ -337,12 +337,15 @@ def replace_player(
 def update_variables(
     game_id: int,
     data: CastleVariablesUpdate,
+    faction: Optional[str] = Query(None, description="Active faction of the caller (for log attribution)"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
     turn = game.current_turn
     changes = {}
+    if faction:
+        changes["faction"] = faction
 
     # Update game_variables (e.g. catholic_league)
     if data.game_variables is not None:

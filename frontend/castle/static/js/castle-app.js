@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=13';
+import { CastleAPI } from './castle-api.js?v=14';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -265,8 +265,8 @@ function renderObserverLog(entries) {
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
-      content = faction + esc(e.action_data.text || '');
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
@@ -853,7 +853,7 @@ function renderInfoPanel(game, deckState) {
       const vp = {};
       vpDiv.querySelectorAll('.vp-input').forEach(inp => { vp[inp.dataset.faction] = parseInt(inp.value) || 0; });
       try {
-        await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true });
+        await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction);
         currentGame = await CastleAPI.getGame(currentGameId);
         renderInfoPanel(currentGame, deckState);
       } catch (err) { alert(err.message); }
@@ -906,7 +906,7 @@ function renderInfoPanel(game, deckState) {
       hand_sizes[inp.dataset.faction] = parseInt(inp.value) || 0;
     });
     try {
-      await CastleAPI.updateVariables(currentGameId, { hand_sizes });
+      await CastleAPI.updateVariables(currentGameId, { hand_sizes }, activeFaction);
       currentGame = await CastleAPI.getGame(currentGameId);
       renderInfoPanel(currentGame, deckState);
     } catch (err) { alert(err.message); }
@@ -944,7 +944,7 @@ function renderInfoPanel(game, deckState) {
       const psEl = qs('#ps-val', ligaDiv);
       const save = async (val) => {
         try {
-          await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } });
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } }, activeFaction);
           psEl.textContent = val;
         } catch (err) { alert(err.message); psEl.textContent = _ps; }
       };
@@ -955,7 +955,7 @@ function renderInfoPanel(game, deckState) {
     if (canEditLiga) {
       qs('#liga-toggle', ligaDiv)?.addEventListener('change', async (e) => {
         try {
-          await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } });
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } }, activeFaction);
         } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
       });
     }
@@ -1734,8 +1734,8 @@ function renderLog(entries) {
     const ts  = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
-      content = faction + esc(e.action_data.text || '');
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
@@ -1868,7 +1868,8 @@ function formatLogEntry(e) {
       }
       if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
       if (d.hand_sizes) for (const [fc, sz] of Object.entries(d.hand_sizes)) parts.push(`${fc.toUpperCase()} hand size → ${sz}`);
-      return `[MOD] ${parts.length ? parts.join(' · ') : 'variables updated'}`;
+      const actor = d.faction ? f(d.faction) : '[MOD]';
+      return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
