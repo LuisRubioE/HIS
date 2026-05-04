@@ -150,12 +150,32 @@ def create_game(
     return game
 
 
+def _attach_last_activity(db: Session, games: list) -> list:
+    """Attach last_activity_at to each game instance from the action log."""
+    if not games:
+        return games
+    game_ids = [g.id for g in games]
+    rows = (
+        db.query(
+            castle_models.CastleActionLog.game_id,
+            func.max(castle_models.CastleActionLog.created_at).label("last_at"),
+        )
+        .filter(castle_models.CastleActionLog.game_id.in_(game_ids))
+        .group_by(castle_models.CastleActionLog.game_id)
+        .all()
+    )
+    last_map = {r.game_id: r.last_at for r in rows}
+    for g in games:
+        g.last_activity_at = last_map.get(g.id)
+    return games
+
+
 @router.get("/games", response_model=List[CastleGameOut])
 def list_games(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    return (
+    games = (
         db.query(castle_models.CastleGame)
         .join(
             castle_models.CastleGamePlayer,
@@ -165,6 +185,7 @@ def list_games(
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
+    return _attach_last_activity(db, games)
 
 
 @router.get("/games/all", response_model=List[CastleGameOut])
@@ -173,11 +194,12 @@ def list_all_games(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Return all games — used for the observer / all-games view."""
-    return (
+    games = (
         db.query(castle_models.CastleGame)
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
+    return _attach_last_activity(db, games)
 
 
 @router.get("/games/{game_id}", response_model=CastleGameOut)
