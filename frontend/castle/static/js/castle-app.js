@@ -205,7 +205,17 @@ async function loadGameDetail(gameId) {
   }
 }
 
+const _FACTION_ORDER = ['moderator','ottoman','spain','england','france','hre','protestant'];
+function _sortByFactionOrder(players) {
+  return [...players].sort((a, b) => {
+    const ai = _FACTION_ORDER.indexOf(a.faction ?? '');
+    const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+}
+
 function promptFactionChoice(players) {
+  const sorted = _sortByFactionOrder(players);
   return new Promise(resolve => {
     const overlay = el('div', 'overlay');
     const box = el('div', 'overlay-box');
@@ -213,7 +223,7 @@ function promptFactionChoice(players) {
     box.innerHTML = `
       <div class="overlay-header"><h3>Which faction are you playing now?</h3></div>
       <div class="give-card-options">
-        ${players.map(p => `
+        ${sorted.map(p => `
           <button class="btn-secondary" data-f="${esc(p.faction)}">
             <span class="faction-${esc(p.faction)}">${esc(p.faction.toUpperCase())}</span>
           </button>`).join('')}
