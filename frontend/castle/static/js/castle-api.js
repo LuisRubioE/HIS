@@ -65,7 +65,10 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
 
-  async getDiscard(gameId)      { return _request('GET', `/games/${gameId}/discard`); },
+  async getDiscard(gameId, deckType = null) {
+    const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
+    return _request('GET', `/games/${gameId}/discard${q}`);
+  },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
   async getDeckCards(gameId, deckType = 'main') {
     return _request('GET', `/games/${gameId}/deck-cards?deck_type=${encodeURIComponent(deckType)}`);
@@ -110,6 +113,9 @@ const CastleAPI = {
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
   },
+  async retrieveFromDiscard(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/retrieve`);
+  },
   async secretDiscardHC(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);
   },
@@ -132,6 +138,43 @@ const CastleAPI = {
   },
   async revealHREPreference(gameId) {
     return _request('POST', `/games/${gameId}/hre-preference/reveal`);
+  },
+
+  async getPortugueseBoardTreasures(gameId) {
+    return _request('GET', `/games/${gameId}/board-treasures/pt`);
+  },
+  async stealFromPortugueseBoardToHand(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal${q}`);
+  },
+  async stealFromPortugueseBoardToLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal-to-loot${q}`);
+  },
+  async discardFromPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/discard${q}`);
+  },
+  async fillPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/fill${q}`);
+  },
+
+  async getStoredLootCounts(gameId)       { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
+  async takeLootToHand(gameId, instanceId)  { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand`); },
+  async discardFromLoot(gameId, instanceId) { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard`); },
+  async getStoredLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/stored-loot${q}`);
+  },
+  async protectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/protect`, { instance_id: instanceId });
+  },
+  async unprotectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/unprotect`, { instance_id: instanceId });
+  },
+  async distributeSpainBoard(gameId, targetFaction) {
+    return _request('POST', `/games/${gameId}/spain-board/distribute`, { target_faction: targetFaction });
   },
 
   async getBoardTreasures(gameId, faction = null) {
