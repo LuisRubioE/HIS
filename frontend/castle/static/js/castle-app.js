@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=13';
+import { CastleAPI } from './castle-api.js?v=15';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -265,8 +265,8 @@ function renderObserverLog(entries) {
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
-      content = faction + esc(e.action_data.text || '');
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
@@ -324,7 +324,7 @@ function renderObserverInfo(game, deckState) {
       const row = el('div', 'text-sm');
       row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
       row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
-        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc${d.hc_discarded ? ` · ${d.hc_discarded} HC disc` : ''} · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
       deckDiv.appendChild(row);
     }
     sec.appendChild(deckDiv);
@@ -510,18 +510,6 @@ function renderHand(cards, game) {
           });
         } catch (err) { alert(err.message); }
       });
-    });
-    // Reshuffle button
-    const reshuffleBtn = el('button', 'btn-ghost btn-sm');
-    reshuffleBtn.style.cssText = 'margin-top:.6rem';
-    reshuffleBtn.textContent = 'Reshuffle deck';
-    modPicker.appendChild(reshuffleBtn);
-    reshuffleBtn.addEventListener('click', async () => {
-      if (!confirm('Reshuffle the deck? This reassigns draw order randomly.')) return;
-      try {
-        await CastleAPI.reshuffleDeck(currentGameId);
-        reshuffleBtn.textContent = 'Reshuffled ✓';
-      } catch (err) { alert(err.message); }
     });
   }
 
@@ -865,7 +853,7 @@ function renderInfoPanel(game, deckState) {
       const vp = {};
       vpDiv.querySelectorAll('.vp-input').forEach(inp => { vp[inp.dataset.faction] = parseInt(inp.value) || 0; });
       try {
-        await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true });
+        await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction);
         currentGame = await CastleAPI.getGame(currentGameId);
         renderInfoPanel(currentGame, deckState);
       } catch (err) { alert(err.message); }
@@ -903,23 +891,22 @@ function renderInfoPanel(game, deckState) {
   for (const p of sortedInfoPlayers) {
     if (p.faction === 'moderator') continue;
     const held = p.hand_regular ?? 0;
-    const newCards = Math.max(0, (p.cards_next_turn || 0) - held);
+    const newCards = p.cards_next_turn ?? 0;
     const total = held + newCards;
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" data-held="${held}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
+      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
       <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
     hsTbody.appendChild(tr);
   }
   qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
     const hand_sizes = {};
     handDiv.querySelectorAll('.hs-input').forEach(inp => {
-      const held = parseInt(inp.dataset.held) || 0;
-      hand_sizes[inp.dataset.faction] = held + (parseInt(inp.value) || 0);
+      hand_sizes[inp.dataset.faction] = parseInt(inp.value) || 0;
     });
     try {
-      await CastleAPI.updateVariables(currentGameId, { hand_sizes });
+      await CastleAPI.updateVariables(currentGameId, { hand_sizes }, activeFaction);
       currentGame = await CastleAPI.getGame(currentGameId);
       renderInfoPanel(currentGame, deckState);
     } catch (err) { alert(err.message); }
@@ -957,7 +944,7 @@ function renderInfoPanel(game, deckState) {
       const psEl = qs('#ps-val', ligaDiv);
       const save = async (val) => {
         try {
-          await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } });
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } }, activeFaction);
           psEl.textContent = val;
         } catch (err) { alert(err.message); psEl.textContent = _ps; }
       };
@@ -968,7 +955,7 @@ function renderInfoPanel(game, deckState) {
     if (canEditLiga) {
       qs('#liga-toggle', ligaDiv)?.addEventListener('change', async (e) => {
         try {
-          await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } });
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } }, activeFaction);
         } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
       });
     }
@@ -982,7 +969,7 @@ function renderInfoPanel(game, deckState) {
       const row = el('div', 'text-sm');
       row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
       row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
-        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc${d.hc_discarded ? ` · ${d.hc_discarded} HC disc` : ''} · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
       deckDiv.appendChild(row);
     }
 
@@ -1497,7 +1484,7 @@ function renderInfoPanel(game, deckState) {
 
   // Shown to me this turn
   (async () => {
-    const shown = await CastleAPI.getShownToMe(currentGameId).catch(() => []);
+    const shown = await CastleAPI.getShownToMe(currentGameId, activeFaction).catch(() => []);
     if (shown.length) {
       const shownDiv = el('div', 'panel mb');
       shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
@@ -1747,8 +1734,8 @@ function renderLog(entries) {
     const ts  = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}] ` : '';
-      content = faction + esc(e.action_data.text || '');
+      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
@@ -1863,7 +1850,27 @@ function formatLogEntry(e) {
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
-    case 'variables_updated':return 'Game variables updated';
+    case 'variables_updated': {
+      const parts = [];
+      if (d.game_variables) {
+        const old = d.old_game_variables || {};
+        for (const [k, v] of Object.entries(d.game_variables)) {
+          if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
+          else if (k === 'protestant_spaces') {
+            const prev = old[k] != null ? `${old[k]} → ` : '';
+            parts.push(`Protestant spaces: ${prev}${v}`);
+          } else if (k === 'hre_preference') parts.push(`HRE preference: ${v}`);
+          else {
+            const prev = old[k] != null ? `${old[k]} → ` : '';
+            parts.push(`${k.replace(/_/g,' ')}: ${prev}${v}`);
+          }
+        }
+      }
+      if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
+      if (d.hand_sizes) for (const [fc, sz] of Object.entries(d.hand_sizes)) parts.push(`${fc.toUpperCase()} hand size → ${sz}`);
+      const actor = d.faction ? f(d.faction) : '[MOD]';
+      return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
+    }
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;

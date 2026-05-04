@@ -91,9 +91,17 @@ def create_game(
     db.add(game)
     db.flush()
 
+    # Default hand sizes per game type — applied at player creation so the value
+    # is always correct even if start_game fails or is called later.
+    _DEFAULT_HAND_SIZES = {
+        "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
+    }
+    game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
+
     # Add all player assignments; creator always included
     creator_faction = None
     for seat, assignment in enumerate(data.players):
+        hand_size = game_hand_sizes.get(assignment.faction, assignment.cards_next_turn)
         player = castle_models.CastleGamePlayer(
             game_id=game.id,
             user_id=assignment.user_id,
@@ -101,7 +109,7 @@ def create_game(
             seat_order=seat,
             status="confirmed",
             joined_at=datetime.now(timezone.utc),
-            cards_next_turn=assignment.cards_next_turn,
+            cards_next_turn=hand_size,
         )
         db.add(player)
         if assignment.user_id == current_user.id and creator_faction is None:
@@ -329,12 +337,15 @@ def replace_player(
 def update_variables(
     game_id: int,
     data: CastleVariablesUpdate,
+    faction: Optional[str] = Query(None, description="Active faction of the caller (for log attribution)"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
     turn = game.current_turn
     changes = {}
+    if faction:
+        changes["faction"] = faction
 
     # Update game_variables (e.g. catholic_league)
     if data.game_variables is not None:
@@ -349,6 +360,8 @@ def update_variables(
 
         game.game_variables = new_vars
         changes["game_variables"] = data.game_variables
+        # Store previous values so the log can show "X → Y"
+        changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}
 
     # Update VP per faction
     if data.vp is not None:
@@ -993,6 +1006,7 @@ def show_card(
     deck_engine.show_cards_to_player(
         db, game, player, to_player.user_id, [inst], "card",
         current_user.id, current_user.display_name,
+        to_faction=data.to_faction,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction}
@@ -1032,6 +1046,7 @@ def show_hand(
     deck_engine.show_cards_to_player(
         db, game, player, to_player.user_id, hand, "hand",
         current_user.id, current_user.display_name,
+        to_faction=data.to_faction,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
@@ -1040,11 +1055,12 @@ def show_hand(
 @router.get("/games/{game_id}/shown-to-me", response_model=List[CastleShownCardOut])
 def get_shown_to_me(
     game_id: int,
+    faction: Optional[str] = Query(None, description="Active faction — scopes visibility to cards shown to this faction"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
-    records = (
+    q = (
         db.query(castle_models.CastleShownCard)
         .options(
             joinedload(castle_models.CastleShownCard.from_player),
@@ -1056,6 +1072,13 @@ def get_shown_to_me(
             castle_models.CastleShownCard.to_user_id == current_user.id,
             castle_models.CastleShownCard.turn_number == game.current_turn,
         )
+    )
+    # When a faction is specified, only return cards shown to that specific faction.
+    # This prevents multi-faction users from seeing cards shown to a different faction.
+    if faction:
+        q = q.filter(castle_models.CastleShownCard.to_faction == faction)
+    records = (
+        q
         .order_by(castle_models.CastleShownCard.created_at.desc())
         .all()
     )

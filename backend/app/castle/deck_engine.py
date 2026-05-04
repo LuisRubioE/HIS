@@ -98,32 +98,62 @@ def _deal_home_cards(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Create in_hand instances for all home cards applicable this turn."""
+    """Deal / restore home cards at each turn start.
+    - No existing instance → create new in_hand.
+    - Existing in hc_discarded → move back to in_hand (HC returns each turn).
+    - Existing in_hand / in_play / removed → leave untouched (no duplicate)."""
     home_cards = db.query(models.CastleCard).filter(
         models.CastleCard.game_type_code == game.game_type_code,
         models.CastleCard.available_from_turn <= turn,
     ).all()
     home_cards = [c for c in home_cards if _is_home(c)]
+    if not home_cards:
+        return
+
+    existing_map = {
+        inst.card_id: inst
+        for inst in db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id.in_([c.id for c in home_cards]),
+        ).all()
+    }
 
     for card in home_cards:
         player = _resolve_home_card_player(db, game, card)
         if player is None:
             continue
-        inst = models.CastleGameCardInstance(
-            game_id=game.id,
-            card_id=card.id,
-            deck_type=card.deck_type,
-            state="in_hand",
-            held_by_player_id=player.id,
-            turn_entered=turn,
-        )
-        db.add(inst)
-        db.flush()
-        _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
-            "card_name": card.name,
-            "card_natural_id": card.card_natural_id,
-            "faction": player.faction,
-        }, card_instance_id=inst.id)
+        existing = existing_map.get(card.id)
+
+        if existing is None:
+            # First appearance — create the instance
+            inst = models.CastleGameCardInstance(
+                game_id=game.id,
+                card_id=card.id,
+                deck_type=card.deck_type,
+                state="in_hand",
+                held_by_player_id=player.id,
+                turn_entered=turn,
+            )
+            db.add(inst)
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                "card_name": card.name,
+                "card_natural_id": card.card_natural_id,
+                "faction": player.faction,
+            }, card_instance_id=inst.id)
+
+        elif existing.state == "hc_discarded":
+            # Played last turn — return to hand for new turn
+            existing.state = "in_hand"
+            existing.held_by_player_id = player.id
+            existing.turn_entered = turn
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                "card_name": card.name,
+                "card_natural_id": card.card_natural_id,
+                "faction": player.faction,
+            }, card_instance_id=existing.id)
+        # in_hand / in_play / removed → no action
 
 
 def _add_new_turn_cards(
@@ -165,24 +195,15 @@ def _auto_draw_for_players(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Draw cards_next_turn cards from main deck for each non-moderator player."""
+    """Draw exactly cards_next_turn NEW cards from main deck for each non-moderator player.
+    Cards already held from the previous turn are kept; new cards are added on top."""
     players = [
         p for p in game.players
         if p.status == "confirmed" and p.faction != "moderator"
     ]
     drawn_counts = {}
     for player in players:
-        # Count regular (non-HC) main-deck cards already in hand (held from previous turn)
-        held = db.query(models.CastleGameCardInstance).join(
-            models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id
-        ).filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.state == "in_hand",
-            models.CastleGameCardInstance.held_by_player_id == player.id,
-            models.CastleGameCardInstance.deck_type == "main",
-            models.CastleCard.is_home_card == False,
-        ).count()
-        n = max(0, player.cards_next_turn - held)
+        n = player.cards_next_turn
         if n <= 0:
             continue
         available = (
@@ -1022,6 +1043,7 @@ def show_cards_to_player(
     show_type: str,
     user_id: int,
     user_name: str,
+    to_faction: Optional[str] = None,
 ) -> list:
     """Create CastleShownCard records so to_user_id can privately see the cards."""
     turn = _current_turn(db, game.id)
@@ -1031,6 +1053,7 @@ def show_cards_to_player(
             game_id=game.id,
             from_player_id=from_player.id,
             to_user_id=to_user_id,
+            to_faction=to_faction,
             card_instance_id=inst.id,
             turn_number=turn,
             show_type=show_type,
