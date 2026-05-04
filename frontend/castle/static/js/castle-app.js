@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=10';
+import { CastleAPI } from './castle-api.js?v=11';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1008,11 +1008,11 @@ function renderInfoPanel(game, deckState) {
         ]
       : [];
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
-      const cards = await CastleAPI.getDiscard(currentGameId, 'main');
+      const cards = await CastleAPI.getDiscard(currentGameId, 'main', activeFaction);
       openPileModal('Discard Pile', cards, _modActions, _playerRetrieve);
     });
     qs('#view-treasure-discard-btn', pileRow)?.addEventListener('click', async () => {
-      const cards = await CastleAPI.getDiscard(currentGameId, 'treasures');
+      const cards = await CastleAPI.getDiscard(currentGameId, 'treasures', activeFaction);
       openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve);
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {

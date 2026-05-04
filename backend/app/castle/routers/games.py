@@ -450,6 +450,7 @@ def post_message(
 def get_discard_pile(
     game_id: int,
     deck_type: Optional[str] = Query(None, description="Filter by deck_type (e.g. 'main', 'treasures')"),
+    faction: Optional[str] = Query(None, description="Active faction — used to scope secret card visibility"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -458,7 +459,15 @@ def get_discard_pile(
         p.user_id == current_user.id and p.faction == "moderator"
         for p in game.players
     )
-    my_player_ids = [p.id for p in game.players if p.user_id == current_user.id]
+    # Only include the active faction's player ID for secret-card visibility.
+    # This prevents a user playing multiple factions from seeing another faction's secrets.
+    if faction:
+        my_player_ids = [
+            p.id for p in game.players
+            if p.user_id == current_user.id and p.faction == faction
+        ]
+    else:
+        my_player_ids = [p.id for p in game.players if p.user_id == current_user.id]
 
     q = (
         db.query(castle_models.CastleGameCardInstance)
@@ -475,7 +484,7 @@ def get_discard_pile(
         from sqlalchemy import or_ as sq_or
         q = q.filter(sq_or(
             castle_models.CastleGameCardInstance.secret == False,
-            castle_models.CastleGameCardInstance.held_by_player_id.in_(my_player_ids),
+            castle_models.CastleGameCardInstance.held_by_player_id.in_(my_player_ids) if my_player_ids else False,
         ))
     return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()
 
