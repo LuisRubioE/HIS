@@ -91,9 +91,17 @@ def create_game(
     db.add(game)
     db.flush()
 
+    # Default hand sizes per game type — applied at player creation so the value
+    # is always correct even if start_game fails or is called later.
+    _DEFAULT_HAND_SIZES = {
+        "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
+    }
+    game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
+
     # Add all player assignments; creator always included
     creator_faction = None
     for seat, assignment in enumerate(data.players):
+        hand_size = game_hand_sizes.get(assignment.faction, assignment.cards_next_turn)
         player = castle_models.CastleGamePlayer(
             game_id=game.id,
             user_id=assignment.user_id,
@@ -101,7 +109,7 @@ def create_game(
             seat_order=seat,
             status="confirmed",
             joined_at=datetime.now(timezone.utc),
-            cards_next_turn=assignment.cards_next_turn,
+            cards_next_turn=hand_size,
         )
         db.add(player)
         if assignment.user_id == current_user.id and creator_faction is None:
