@@ -30,6 +30,7 @@ class CastleGameOut(BaseModel):
     max_turns: Optional[int] = None
     game_variables: Dict[str, Any] = {}
     created_at: datetime
+    last_activity_at: Optional[datetime] = None
     players: List[CastleGamePlayerOut] = []
 
     model_config = {"from_attributes": True}

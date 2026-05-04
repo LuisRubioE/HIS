@@ -97,7 +97,8 @@ async function loadGamesList() {
         <span class="game-name">${esc(g.name)}</span>
         <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
         ${factionBadge}
-        <span class="game-meta">${nonModCount} players</span>`;
+        <span class="game-meta">${nonModCount} players</span>
+        <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>`;
       row.addEventListener('click', () => {
         currentGameId = g.id;
         activeFaction = null;
@@ -148,6 +149,7 @@ async function loadAllGamesList() {
           <span class="game-name">${esc(g.name)}</span>
           <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
           <span class="game-meta">${nonModCount} players</span>
+          <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
           ${playerChips}${modLine}
@@ -2376,6 +2378,17 @@ function showErr(id, msg) {
 function clearErr(id) {
   const el = qs(`#${id}`);
   if (el) el.textContent = '';
+}
+function timeAgo(isoStr) {
+  if (!isoStr) return '—';
+  const secs = Math.floor((Date.now() - new Date(isoStr)) / 1000);
+  if (secs < 60)   return `hace ${secs}s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60)   return `hace ${mins}min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24)    return `hace ${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  return `hace ${days}d`;
 }
 function qs(sel, ctx = document) { return ctx.querySelector(sel); }
 function el(tag, cls) {
