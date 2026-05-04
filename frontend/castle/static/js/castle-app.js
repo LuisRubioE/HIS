@@ -81,15 +81,23 @@ async function loadGamesList() {
     }
     list.innerHTML = '';
     for (const g of games) {
-      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
-      const faction  = myPlayer?.faction || '';
+      const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
+      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+      let factionBadge  = '';
+      if (myPlayers.length > 1) {
+        factionBadge = `<span class="badge" style="background:var(--accent2);color:#fff;font-size:.7rem">MULTIPLE FACTIONS</span>`;
+      } else if (myPlayers[0]?.faction === 'moderator') {
+        factionBadge = `<span class="badge" style="background:var(--text-muted);color:#fff;font-size:.7rem">MOD</span>`;
+      } else if (myPlayers[0]?.faction) {
+        factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
+      }
       const row = el('div', 'game-row');
       row.innerHTML = `
         <span class="badge badge-${g.status}">${g.status}</span>
         <span class="game-name">${esc(g.name)}</span>
         <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-        ${faction ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>` : ''}
-        <span class="game-meta">${g.players.length} players</span>`;
+        ${factionBadge}
+        <span class="game-meta">${nonModCount} players</span>`;
       row.addEventListener('click', () => {
         currentGameId = g.id;
         activeFaction = null;
@@ -113,20 +121,40 @@ async function loadAllGamesList() {
     if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
     list.innerHTML = '';
     for (const g of games) {
-      const myPlayer = g.players.find(p => p.user_id === currentUser.id);
-      const faction  = myPlayer?.faction || '';
+      const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
+      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+      const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'));
+      const mod         = g.players.find(p => p.faction === 'moderator');
+
+      const playerChips = sorted.map(p =>
+        `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem">
+          <span class="faction-${esc(p.faction || '')}" style="font-weight:700;font-size:.7rem">${esc((p.faction || '?').toUpperCase())}</span>
+          <span class="text-muted">${esc(p.user_display_name || '—')}</span>
+          <span style="color:var(--accent2);font-size:.68rem">${p.current_vp} VP</span>
+        </span>`
+      ).join('<span class="text-muted" style="font-size:.65rem;margin:0 .2rem">·</span>');
+
+      const modLine = mod
+        ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
+        : '';
+
       const row = el('div', 'game-row');
+      row.style.flexDirection = 'column';
+      row.style.alignItems    = 'flex-start';
+      row.style.gap           = '.4rem';
       row.innerHTML = `
-        <span class="badge badge-${g.status}">${g.status}</span>
-        <span class="game-name">${esc(g.name)}</span>
-        <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-        ${faction
-          ? `<span class="badge badge-home faction-${esc(faction)}">${esc(faction)}</span>`
-          : `<span class="text-muted text-xs" style="font-style:italic">observer</span>`}
-        <span class="game-meta">${g.players.length} players</span>`;
+        <div style="display:flex;align-items:center;gap:.75rem;width:100%;flex-wrap:wrap">
+          <span class="badge badge-${g.status}">${g.status}</span>
+          <span class="game-name">${esc(g.name)}</span>
+          <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
+          <span class="game-meta">${nonModCount} players</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
+          ${playerChips}${modLine}
+        </div>`;
       row.addEventListener('click', () => {
         currentGameId = g.id;
-        activeFaction = myPlayer ? null : null;
+        activeFaction = null;
         isObserver    = !myPlayer;
         _backScreen   = 'all-games';
         navigateTo('game');
@@ -1001,6 +1029,8 @@ async function openPolishSubmitModal(faction) {
     if (c.is_home_card || c.card_type === 'home') return true;
     return c.card_type !== 'mandatory' && !c.mandatory_event;
   });
+  console.debug('[Polish Election] hand:', hand.map(i => ({id:i.id, name:i.card.name, card_type:i.card.card_type, is_home_card:i.card.is_home_card, mandatory_event:i.card.mandatory_event, state:i.state})));
+  console.debug('[Polish Election] eligible after filter:', eligible.map(i => i.card.name));
 
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
