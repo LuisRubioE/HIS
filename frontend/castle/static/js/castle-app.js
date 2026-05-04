@@ -996,7 +996,8 @@ async function openPolishSubmitModal(faction) {
   let hand = [];
   try { hand = await CastleAPI.getHand(currentGameId, faction); } catch (_) {}
   // Filter to only main deck and treasure cards (not HCs)
-  const eligible = hand.filter(inst => !inst.card.is_home_card);
+  // Home cards allowed; mandatory cards NOT allowed
+  const eligible = hand.filter(inst => inst.card.card_type !== 'mandatory' && !inst.card.mandatory_event);
 
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');

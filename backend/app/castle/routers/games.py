@@ -1955,13 +1955,20 @@ def _resolve_polish_election(
             roll = random.randint(1, 6)
             rolls[f]  = roll
             scores[f] = sub["ops_value"] + roll
-            # Move committed card to discarded
-            ci = db.query(castle_models.CastleGameCardInstance).filter(
-                castle_models.CastleGameCardInstance.id == sub["card_instance_id"]
-            ).first()
+            # Move committed card to discard — HCs go to hc_discarded to preserve ownership
+            ci = (
+                db.query(castle_models.CastleGameCardInstance)
+                .options(joinedload(castle_models.CastleGameCardInstance.card))
+                .filter(castle_models.CastleGameCardInstance.id == sub["card_instance_id"])
+                .first()
+            )
             if ci:
-                ci.state = "discarded"
-                ci.held_by_player_id = None
+                if ci.card.is_home_card:
+                    ci.state = "hc_discarded"
+                    # keep held_by_player_id so HC discard pile shows the owner
+                else:
+                    ci.state = "discarded"
+                    ci.held_by_player_id = None
         else:
             scores[f] = 0
 
@@ -2167,6 +2174,8 @@ def polish_election_submit(
             raise HTTPException(400, "Card is not in hand")
         if ci.held_by_player_id != player.id:
             raise HTTPException(403, "Card does not belong to this faction")
+        if ci.card.mandatory_event:
+            raise HTTPException(400, "Mandatory event cards cannot be committed to the election")
         # Lock the card until election resolves
         ci.state = "election_committed"
         db.flush()
