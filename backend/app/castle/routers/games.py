@@ -305,9 +305,7 @@ def replace_player(
         castle_models.CastleGamePlayer.faction == "moderator",
         castle_models.CastleGamePlayer.user_id == current_user.id,
     ).first() is not None
-    is_self = player.user_id == current_user.id
-
-    if not (is_creator or is_admin or is_moderator_player or is_self):
+    if not (is_creator or is_admin or is_moderator_player):
         raise HTTPException(403, "Not authorized to change this player slot")
 
     # Verify new user exists
@@ -1479,11 +1477,18 @@ def get_stored_loot(
             q = q.filter(castle_models.CastleGameCardInstance.held_by_player_id == player.id)
         return q.all()
     else:
-        # Regular player: own loot only
-        my_player = next(
-            (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-            None,
-        )
+        # Regular player: own loot only — use faction param to avoid multi-role leakage
+        if faction:
+            my_player = db.query(castle_models.CastleGamePlayer).filter(
+                castle_models.CastleGamePlayer.game_id == game_id,
+                castle_models.CastleGamePlayer.user_id == current_user.id,
+                castle_models.CastleGamePlayer.faction == faction,
+            ).first()
+        else:
+            my_player = next(
+                (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
+                None,
+            )
         if not my_player:
             raise HTTPException(403, "You are not a non-moderator player in this game")
         return (

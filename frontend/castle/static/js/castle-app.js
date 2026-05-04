@@ -1252,7 +1252,7 @@ function renderInfoPanel(game, deckState) {
     const ptCount = deckState.find(d => d.deck_type === 'treasures')?.on_board_pt ?? 0;
     // Steal-to-hand: Spain, England, France. Steal-to-loot: Ottoman, France, HRE, Protestant
     const canStealToHand = ['spain', 'england', 'france'].includes(activeFaction);
-    const canStealToLoot = ['ottoman', 'france', 'hre', 'protestant'].includes(activeFaction);
+    const canStealToLoot = ['ottoman', 'england', 'france', 'hre', 'protestant'].includes(activeFaction);
     const ptDiv = el('div', 'panel mb');
     ptDiv.innerHTML = `<div class="section-title">Portuguese Board Treasures</div>
       <p class="text-muted text-sm" style="margin-bottom:.5rem">Treasures on board: <strong>${ptCount}</strong></p>
@@ -1349,7 +1349,7 @@ function renderInfoPanel(game, deckState) {
       const lootErr = qs('#my-loot-error', myLootDiv);
       (async () => {
         try {
-          const cards = await CastleAPI.getStoredLoot(currentGameId);
+          const cards = await CastleAPI.getStoredLoot(currentGameId, activeFaction);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
           if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
@@ -1849,7 +1849,7 @@ function formatLogEntry(e) {
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'player_replaced':  return `${f(d.faction)} player changed: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
+    case 'player_replaced':  return `${esc(e.user_name)} changed ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
