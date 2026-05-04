@@ -65,8 +65,11 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
 
-  async getDiscard(gameId, deckType = null) {
-    const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
+  async getDiscard(gameId, deckType = null, faction = null) {
+    const params = new URLSearchParams();
+    if (deckType) params.set('deck_type', deckType);
+    if (faction)  params.set('faction', faction);
+    const q = params.toString() ? '?' + params.toString() : '';
     return _request('GET', `/games/${gameId}/discard${q}`);
   },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
