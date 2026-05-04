@@ -826,6 +826,9 @@ def play_card(
 
     if play_type == "event":
         new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
+    elif card.card_type == "treasure" or card.deck_type == "treasures":
+        # Treasures respect after_event_action even when "used" (ops play)
+        new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
     else:
         new_state = "discarded"
 
