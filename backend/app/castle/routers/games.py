@@ -471,21 +471,54 @@ def get_discard_pile(
 
     q = (
         db.query(castle_models.CastleGameCardInstance)
+        .join(castle_models.CastleCard, castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
             castle_models.CastleGameCardInstance.state == "discarded",
+            # HCs always go to the separate HC discard pile
+            castle_models.CastleCard.is_home_card == False,
+            castle_models.CastleCard.card_type != "home",
         )
     )
     if deck_type:
         q = q.filter(castle_models.CastleGameCardInstance.deck_type == deck_type)
-    # Treasure discards are always public; secrecy filter only applies to main deck
-    if not is_moderator and deck_type != "treasures":
-        from sqlalchemy import or_ as sq_or
-        q = q.filter(sq_or(
-            castle_models.CastleGameCardInstance.secret == False,
-            castle_models.CastleGameCardInstance.held_by_player_id.in_(my_player_ids) if my_player_ids else False,
-        ))
+    return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()
+
+
+@router.get("/games/{game_id}/hc-discard", response_model=List[CastleCardInstanceOut])
+def get_hc_discard_pile(
+    game_id: int,
+    faction: Optional[str] = Query(None, description="Active faction — scopes visibility to own HCs"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """HC discard pile: moderator sees all, players see only their own."""
+    game = _get_game_or_404(db, game_id)
+    is_moderator = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    )
+    q = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state == "hc_discarded",
+        )
+    )
+    if not is_moderator:
+        if faction:
+            my_player_ids = [
+                p.id for p in game.players
+                if p.user_id == current_user.id and p.faction == faction
+            ]
+        else:
+            my_player_ids = [p.id for p in game.players if p.user_id == current_user.id]
+        if my_player_ids:
+            q = q.filter(castle_models.CastleGameCardInstance.held_by_player_id.in_(my_player_ids))
+        else:
+            return []
     return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()
 
 

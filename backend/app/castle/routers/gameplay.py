@@ -141,7 +141,7 @@ def get_deck_state(
             summary[deck_type] = {
                 "deck_type": deck_type,
                 "in_deck": 0, "in_hand": 0,
-                "discarded": 0, "removed": 0, "in_play": 0, "on_board": 0, "on_board_pt": 0, "stored_loot": 0,
+                "discarded": 0, "removed": 0, "in_play": 0, "on_board": 0, "on_board_pt": 0, "stored_loot": 0, "hc_discarded": 0,
             }
         if state in summary[deck_type]:
             summary[deck_type][state] = cnt

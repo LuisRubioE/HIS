@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=12';
+import { CastleAPI } from './castle-api.js?v=13';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -474,11 +474,12 @@ function renderHand(cards, game) {
             const targets = otherFactions.filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
             row.innerHTML = `
-              <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+              <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span></div>
               ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
               <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
                 ${isHC
-                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove (HC)</button>`
+                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
+                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
                   : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
                      <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
                      <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
@@ -985,6 +986,7 @@ function renderInfoPanel(game, deckState) {
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
+      <button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}
       ${activeFaction === 'moderator' && hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-deck-btn">View treasures deck</button>` : ''}`;
@@ -1013,6 +1015,15 @@ function renderInfoPanel(game, deckState) {
     qs('#view-treasure-discard-btn', pileRow)?.addEventListener('click', async () => {
       const cards = await CastleAPI.getDiscard(currentGameId, 'treasures', activeFaction);
       openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve);
+    });
+    qs('#view-hc-discard-btn', pileRow).addEventListener('click', async () => {
+      const cards = await CastleAPI.getHCDiscard(currentGameId, activeFaction);
+      // Mod sees all HCs with move actions; players see only own (no actions — view only)
+      const hcModActions = _isModerating ? [
+        { label: '→ Remove', state: 'removed' },
+        ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()} hand`, state: 'in_hand', faction: f })),
+      ] : [];
+      openPileModal('HC Discard', cards, hcModActions);
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);
@@ -1674,7 +1685,7 @@ function renderLog(entries) {
     <div class="section-title" style="margin-top:.5rem">Dice Roller</div>
     <div class="dice-form">
       <select id="dice-sides">
-        ${[2,3,4,6,8,10,12,20].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
+        ${[2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
       </select>
       <input type="number" id="dice-count" value="1" min="1" max="20" style="width:4rem" />
       <input type="text" id="dice-comment" placeholder="Comment…" style="flex:1;min-width:80px" />
