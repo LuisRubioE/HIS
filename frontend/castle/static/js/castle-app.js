@@ -458,7 +458,7 @@ function renderHand(cards, game) {
   if (isModerator) {
     const modPicker = el('div', 'panel mb');
     modPicker.style.marginBottom = '1rem';
-    const factions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
+    const factions = _sortByFactionOrder(game.players.filter(p => p.faction && p.faction !== 'moderator')).map(p => p.faction);
     modPicker.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">View player hand</div>
       <div class="flex gap-sm flex-wrap">
         ${factions.map(f => `<button class="btn-ghost btn-sm view-hand-btn" data-f="${esc(f)}">
