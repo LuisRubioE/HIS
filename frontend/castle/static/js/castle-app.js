@@ -511,18 +511,6 @@ function renderHand(cards, game) {
         } catch (err) { alert(err.message); }
       });
     });
-    // Reshuffle button
-    const reshuffleBtn = el('button', 'btn-ghost btn-sm');
-    reshuffleBtn.style.cssText = 'margin-top:.6rem';
-    reshuffleBtn.textContent = 'Reshuffle deck';
-    modPicker.appendChild(reshuffleBtn);
-    reshuffleBtn.addEventListener('click', async () => {
-      if (!confirm('Reshuffle the deck? This reassigns draw order randomly.')) return;
-      try {
-        await CastleAPI.reshuffleDeck(currentGameId);
-        reshuffleBtn.textContent = 'Reshuffled ✓';
-      } catch (err) { alert(err.message); }
-    });
   }
 
   const errDiv = el('p', 'error-msg'); errDiv.id = 'hand-error'; sec.appendChild(errDiv);
