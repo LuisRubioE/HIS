@@ -891,20 +891,19 @@ function renderInfoPanel(game, deckState) {
   for (const p of sortedInfoPlayers) {
     if (p.faction === 'moderator') continue;
     const held = p.hand_regular ?? 0;
-    const newCards = Math.max(0, (p.cards_next_turn || 0) - held);
+    const newCards = p.cards_next_turn ?? 0;
     const total = held + newCards;
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" data-held="${held}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
+      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
       <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
     hsTbody.appendChild(tr);
   }
   qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
     const hand_sizes = {};
     handDiv.querySelectorAll('.hs-input').forEach(inp => {
-      const held = parseInt(inp.dataset.held) || 0;
-      hand_sizes[inp.dataset.faction] = held + (parseInt(inp.value) || 0);
+      hand_sizes[inp.dataset.faction] = parseInt(inp.value) || 0;
     });
     try {
       await CastleAPI.updateVariables(currentGameId, { hand_sizes });
