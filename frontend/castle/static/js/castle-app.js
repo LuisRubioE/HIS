@@ -1317,13 +1317,13 @@ function renderInfoPanel(game, deckState) {
   // Stored loot boxes (VQ only: Ottoman, England, France, HRE, Protestant)
   const _LOOT_FACTIONS = ['ottoman', 'england', 'france', 'hre', 'protestant'];
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
-  if (game.game_type_code === 'vq' && !isObserver && (myLootFaction || isMod3)) {
+  if (game.game_type_code === 'vq' && !isObserver) {
     const reloadLoot = async () => {
       currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
       renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
     };
 
-    // Loot counts summary for all (loaded async)
+    // Loot counts summary — visible to all players
     const lootSummaryDiv = el('div', 'panel mb');
     lootSummaryDiv.innerHTML = `<div class="section-title">Stored Loot</div>
       <div id="loot-counts-summary" class="text-muted text-sm">Loading…</div>`;
@@ -1339,7 +1339,7 @@ function renderInfoPanel(game, deckState) {
       } catch (_) {}
     })();
 
-    // Own loot panel
+    // Own loot panel — only for loot factions
     if (myLootFaction) {
       const myLootDiv = el('div', 'panel mb');
       myLootDiv.innerHTML = `<div class="section-title">My Stored Loot</div>
