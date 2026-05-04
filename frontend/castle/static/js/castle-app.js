@@ -474,8 +474,8 @@ function renderHand(cards, game) {
             const targets = otherFactions.filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
             row.innerHTML = `
-              <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+              <div class="pile-card-name" style="cursor:pointer" title="Click to toggle description">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span></div>
+              ${c.description ? `<div class="pile-card-desc text-xs" style="display:none">${esc(c.description)}</div>` : ''}
               <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
                 ${isHC
                   ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
@@ -488,6 +488,13 @@ function renderHand(cards, game) {
               </div>
               <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
             container.appendChild(row);
+            const nameEl = row.querySelector('.pile-card-name');
+            const descEl = row.querySelector('.pile-card-desc');
+            if (nameEl && descEl) {
+              nameEl.addEventListener('click', () => {
+                descEl.style.display = descEl.style.display === 'none' ? '' : 'none';
+              });
+            }
           }
           if (!fhand.length) container.innerHTML += '<p class="text-muted text-sm">Hand is empty.</p>';
 
@@ -1018,12 +1025,16 @@ function renderInfoPanel(game, deckState) {
     });
     qs('#view-hc-discard-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getHCDiscard(currentGameId, activeFaction);
-      // Mod sees all HCs with move actions; players see only own (no actions — view only)
+      // Mod: full move controls. Players: retrieve own HCs only (no deck return for HCs).
       const hcModActions = _isModerating ? [
+        { label: '→ Deck',   state: 'in_deck' },
         { label: '→ Remove', state: 'removed' },
         ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()} hand`, state: 'in_hand', faction: f })),
       ] : [];
-      openPileModal('HC Discard', cards, hcModActions);
+      const _hcPlayerRetrieve = (!isObserver && activeFaction && !_isModerating)
+        ? [{ label: '→ My hand', type: 'retrieve' }]
+        : [];
+      openPileModal('HC Discard', cards, hcModActions, _hcPlayerRetrieve);
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);

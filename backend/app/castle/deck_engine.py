@@ -996,8 +996,8 @@ def retrieve_from_discard(
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any non-moderator player retrieves a discarded card to their own hand."""
-    if card_instance.state != "discarded":
+    """Any non-moderator player retrieves a discarded or HC-discarded card to their own hand."""
+    if card_instance.state not in ("discarded", "hc_discarded"):
         raise ValueError("Card is not in the discard pile")
     turn = _current_turn(db, game.id)
     card_instance.state = "in_hand"
