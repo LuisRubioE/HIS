@@ -495,10 +495,15 @@ def get_hc_discard_pile(
 ):
     """HC discard pile: moderator sees all, players see only their own."""
     game = _get_game_or_404(db, game_id)
-    is_moderator = any(
-        p.user_id == current_user.id and p.faction == "moderator"
-        for p in game.players
-    )
+    # If caller requests a specific non-moderator faction, treat as that player
+    # even if they also hold a moderator record (prevents cross-faction visibility).
+    if faction and faction != "moderator":
+        is_moderator = False
+    else:
+        is_moderator = any(
+            p.user_id == current_user.id and p.faction == "moderator"
+            for p in game.players
+        )
     q = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
