@@ -324,7 +324,7 @@ function renderObserverInfo(game, deckState) {
       const row = el('div', 'text-sm');
       row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
       row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
-        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc${d.hc_discarded ? ` · ${d.hc_discarded} HC disc` : ''} · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
       deckDiv.appendChild(row);
     }
     sec.appendChild(deckDiv);
@@ -982,7 +982,7 @@ function renderInfoPanel(game, deckState) {
       const row = el('div', 'text-sm');
       row.style.cssText = 'display:flex;justify-content:space-between;padding:.3rem 0;border-bottom:1px solid var(--border)';
       row.innerHTML = `<span style="text-transform:uppercase;font-size:.72rem;color:var(--text-muted)">${esc(d.deck_type)}</span>
-        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
+        <span>${d.in_deck} deck · ${d.in_hand} hand · ${d.discarded} disc${d.hc_discarded ? ` · ${d.hc_discarded} HC disc` : ''} · ${d.removed} rem${d.in_play ? ` · ${d.in_play} active` : ''}${d.on_board ? ` · ${d.on_board} board` : ''}</span>`;
       deckDiv.appendChild(row);
     }
 
