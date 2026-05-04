@@ -146,7 +146,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction });
   },
-  async getShownToMe(gameId) { return _request('GET', `/games/${gameId}/shown-to-me`); },
+  async getShownToMe(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/shown-to-me${q}`);
+  },
   async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
   async renameGame(gameId, name) { return _request('PATCH', `/games/${gameId}/rename`, { name }); },
   async setHREPreference(gameId, preference) {

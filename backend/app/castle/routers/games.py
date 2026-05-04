@@ -1006,6 +1006,7 @@ def show_card(
     deck_engine.show_cards_to_player(
         db, game, player, to_player.user_id, [inst], "card",
         current_user.id, current_user.display_name,
+        to_faction=data.to_faction,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction}
@@ -1045,6 +1046,7 @@ def show_hand(
     deck_engine.show_cards_to_player(
         db, game, player, to_player.user_id, hand, "hand",
         current_user.id, current_user.display_name,
+        to_faction=data.to_faction,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
@@ -1053,11 +1055,12 @@ def show_hand(
 @router.get("/games/{game_id}/shown-to-me", response_model=List[CastleShownCardOut])
 def get_shown_to_me(
     game_id: int,
+    faction: Optional[str] = Query(None, description="Active faction — scopes visibility to cards shown to this faction"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
-    records = (
+    q = (
         db.query(castle_models.CastleShownCard)
         .options(
             joinedload(castle_models.CastleShownCard.from_player),
@@ -1069,6 +1072,13 @@ def get_shown_to_me(
             castle_models.CastleShownCard.to_user_id == current_user.id,
             castle_models.CastleShownCard.turn_number == game.current_turn,
         )
+    )
+    # When a faction is specified, only return cards shown to that specific faction.
+    # This prevents multi-faction users from seeing cards shown to a different faction.
+    if faction:
+        q = q.filter(castle_models.CastleShownCard.to_faction == faction)
+    records = (
+        q
         .order_by(castle_models.CastleShownCard.created_at.desc())
         .all()
     )

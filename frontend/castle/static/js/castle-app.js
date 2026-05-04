@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=14';
+import { CastleAPI } from './castle-api.js?v=15';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1484,7 +1484,7 @@ function renderInfoPanel(game, deckState) {
 
   // Shown to me this turn
   (async () => {
-    const shown = await CastleAPI.getShownToMe(currentGameId).catch(() => []);
+    const shown = await CastleAPI.getShownToMe(currentGameId, activeFaction).catch(() => []);
     if (shown.length) {
       const shownDiv = el('div', 'panel mb');
       shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
