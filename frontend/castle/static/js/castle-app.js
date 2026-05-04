@@ -2015,7 +2015,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -2149,14 +2149,21 @@ function formatLogEntry(e) {
       return `Polish Royal Election initiated — eligible: ${(d.eligible_factions || []).map(x => x.toUpperCase()).join(', ')}`;
     case 'polish_election_submission':
       return `${f(d.faction)} has submitted their choice for the Polish Royal Election`;
+    case 'polish_election_reveal_choice':
+      if (d.pass) return `${f(d.faction)}: passes — no card committed`;
+      return `${f(d.faction)}: commits "${d.card_name}" (${d.ops_value} ops)`;
+    case 'polish_election_result':
+      if (d.ivan_wins) return `Polish Election result: no power reached 6 — Ivan the Terrible becomes King of Poland`;
+      return `Polish Election result: ${f(d.winner)} wins 2 VP — King of Poland (scores: ${Object.entries(d.scores || {}).map(([k,v]) => `${k.toUpperCase()} ${v}`).join(', ')})`;
     case 'polish_election_resolved': {
+      // Legacy fallback for entries logged before the split format
       const lines = [];
       for (const ch of (d.choices || [])) {
         if (ch.pass) lines.push(`${f(ch.faction)}: PASS`);
         else lines.push(`${f(ch.faction)}: ${esc(ch.card_name)} (${ch.ops_value} ops) + rolled ${ch.roll} = ${ch.total}`);
       }
-      if (d.ivan_wins) lines.push('→ Ivan the Terrible becomes King of Poland (no VP awarded)');
-      else lines.push(`→ ${f(d.winner)} wins 2 VP — King of Poland`);
+      if (d.ivan_wins) lines.push('→ Ivan the Terrible becomes King of Poland');
+      else lines.push(`→ ${f(d.winner)} wins 2 VP`);
       return lines.join(' | ');
     }
     default: return e.action_type.replace(/_/g, ' ');

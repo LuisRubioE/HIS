@@ -2008,7 +2008,38 @@ def _resolve_polish_election(
             })
 
     result = {"choices": choices, "winner": winner, "ivan_wins": ivan_wins, "scores": scores}
-    _append_log(db, game.id, current_user, "polish_election_resolved", result)
+
+    # Log 1: one entry per faction revealing their choice
+    for ch in choices:
+        if ch["pass"]:
+            _append_log(db, game.id, current_user, "polish_election_reveal_choice", {
+                "faction": ch["faction"], "pass": True,
+            })
+        else:
+            _append_log(db, game.id, current_user, "polish_election_reveal_choice", {
+                "faction": ch["faction"], "pass": False,
+                "card_name": ch["card_name"], "ops_value": ch["ops_value"],
+            })
+
+    # Log 2: one dice_roll entry per participant (matching existing dice_roll format)
+    for ch in choices:
+        if not ch["pass"]:
+            _append_log(db, game.id, current_user, "dice_roll", {
+                "faction": ch["faction"],
+                "sides": 6,
+                "count": 1,
+                "results": [ch["roll"]],
+                "total": ch["roll"],
+                "comment": f"Polish Election — {ch['faction'].upper()} total: {ch['ops_value']} ops + {ch['roll']} = {ch['total']}",
+            })
+
+    # Log 3: final result
+    _append_log(db, game.id, current_user, "polish_election_result", {
+        "winner": winner,
+        "ivan_wins": ivan_wins,
+        "scores": scores,
+    })
+
     return result
 
 
@@ -2069,6 +2100,16 @@ def polish_election_start(
     }
     game.game_variables = gv
 
+    # First log: standard play_event entry (who played the card)
+    _append_log(db, game_id, current_user, "play_event", {
+        "faction": starter_faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+        "card_type": inst.card.card_type,
+        "final_state": "in_play",
+        "notes": "",
+    })
+    # Second log: election initiated
     _append_log(db, game_id, current_user, "polish_election_started", {
         "faction": starter_faction,
         "eligible_factions": eligible,
