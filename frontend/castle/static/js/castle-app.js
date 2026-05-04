@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=11';
+import { CastleAPI } from './castle-api.js?v=12';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -992,19 +992,18 @@ function renderInfoPanel(game, deckState) {
     sec.appendChild(deckDiv);
 
     const _modFactions = game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.faction);
-    // Admin actions only for moderator faction or site admin (NOT game creator who is also a player)
-    const _isStrictMod = activeFaction === 'moderator' || currentUser.role === 'admin';
-    const _modActions = _isStrictMod ? [
-      { label: '→ Deck', state: 'in_deck' },
-      { label: '→ Discard', state: 'discarded' },
+    // Moderator faction only — site admin playing a faction uses player actions, not mod actions
+    const _isModerating = activeFaction === 'moderator';
+    const _modActions = _isModerating ? [
+      { label: '→ Deck',   state: 'in_deck' },
       { label: '→ Remove', state: 'removed' },
       ..._modFactions.map(f => ({ label: `→ ${f.toUpperCase()}`, state: 'in_hand', faction: f })),
     ] : [];
 
-    const _playerRetrieve = (!isObserver && activeFaction && activeFaction !== 'moderator')
+    const _playerRetrieve = (!isObserver && activeFaction && !_isModerating)
       ? [
           { label: '→ My hand', type: 'retrieve' },
-          { label: '→ Deck', type: 'return-deck' },
+          { label: '→ Deck',    type: 'return-deck' },
         ]
       : [];
     qs('#view-discard-btn', pileRow).addEventListener('click', async () => {
