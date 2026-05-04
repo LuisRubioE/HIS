@@ -177,24 +177,15 @@ def _auto_draw_for_players(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Draw cards_next_turn cards from main deck for each non-moderator player."""
+    """Draw exactly cards_next_turn NEW cards from main deck for each non-moderator player.
+    Cards already held from the previous turn are kept; new cards are added on top."""
     players = [
         p for p in game.players
         if p.status == "confirmed" and p.faction != "moderator"
     ]
     drawn_counts = {}
     for player in players:
-        # Count regular (non-HC) main-deck cards already in hand (held from previous turn)
-        held = db.query(models.CastleGameCardInstance).join(
-            models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id
-        ).filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.state == "in_hand",
-            models.CastleGameCardInstance.held_by_player_id == player.id,
-            models.CastleGameCardInstance.deck_type == "main",
-            models.CastleCard.is_home_card == False,
-        ).count()
-        n = max(0, player.cards_next_turn - held)
+        n = player.cards_next_turn
         if n <= 0:
             continue
         available = (
