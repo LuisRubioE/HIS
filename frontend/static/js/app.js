@@ -1281,7 +1281,7 @@ async function showPlayerProfile(userId) {
           ${profileInfoRows}
         </div>
       </div>
-      ${p.bio ? `<blockquote class="player-bio">${escHtml(p.bio)}</blockquote>` : ""}
+      ${currentUser && p.bio ? `<blockquote class="player-bio">${escHtml(p.bio)}</blockquote>` : ""}
       <div class="game-tabs" style="margin-bottom:0.8rem">${profileGameTabs(userId)}</div>
       <div class="stats-grid" style="margin-bottom:1rem">
         <div class="stat-card"><div class="stat-value elo-badge">${Math.round(elo)}</div><div class="stat-label">${cfg.shortName} Rating</div></div>
