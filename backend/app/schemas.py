@@ -202,6 +202,83 @@ class ProfileSelfUpdate(BaseModel):
     city_id:    Optional[int] = None
 
 
+# --- Registration ---
+
+class RegistrationRequest(BaseModel):
+    first_name: str
+    last_name:  str
+    email:      EmailStr
+    phone:      str
+    city_id:    Optional[int] = None
+    country:    Optional[str] = None
+    birth_date: Optional[date] = None
+    bio:        Optional[str] = None
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 1:
+            raise ValueError("This field is required")
+        if len(v) > 50:
+            raise ValueError("Cannot exceed 50 characters")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def phone_valid(cls, v: str) -> str:
+        v = v.strip()
+        if not v.startswith("+"):
+            raise ValueError("Phone must start with +")
+        digits = v[1:].replace(" ", "").replace("-", "")
+        if not digits.isdigit():
+            raise ValueError("Phone must contain only digits after +")
+        if len(digits) < 7 or len(digits) > 15:
+            raise ValueError("Phone must be 7–15 digits long")
+        return v
+
+    @field_validator("country")
+    @classmethod
+    def country_valid(cls, v: Optional[str]) -> Optional[str]:
+        if v and (len(v) < 2 or len(v) > 10):
+            raise ValueError("Country code must be between 2 and 10 characters")
+        return v.upper() if v else v
+
+
+class RegistrationOut(BaseModel):
+    id:             int
+    first_name:     str
+    last_name:      str
+    email:          str
+    phone:          str
+    city_id:        Optional[int]      = None
+    city:           Optional[str]      = None
+    city_region:    Optional[str]      = None
+    country:        Optional[str]      = None
+    birth_date:     Optional[date]     = None
+    bio:            Optional[str]      = None
+    status:         str
+    admin_notes:    Optional[str]      = None
+    reviewed_by_id: Optional[int]      = None
+    reviewed_at:    Optional[datetime] = None
+    ip_address:     Optional[str]      = None
+    created_at:     datetime
+
+    model_config = {"from_attributes": True}
+
+
+class RegistrationReview(BaseModel):
+    action:      str  # "approve" | "reject"
+    admin_notes: Optional[str] = None
+
+    @field_validator("action")
+    @classmethod
+    def action_valid(cls, v: str) -> str:
+        if v not in ("approve", "reject"):
+            raise ValueError("action must be 'approve' or 'reject'")
+        return v
+
+
 # --- Game ---
 
 class GamePlayerIn(BaseModel):

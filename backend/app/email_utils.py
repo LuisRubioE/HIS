@@ -156,6 +156,70 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
                           to_email, subject, text, html)
 
 
+def send_welcome_email(to_email: str, display_name: str, set_password_url: str) -> bool:
+    """Send a welcome email to a newly approved member with a link to set their password."""
+    from_addr = (
+        os.getenv("RESEND_FROM")
+        or os.getenv("SMTP_FROM")
+        or os.getenv("SMTP_USER")
+        or ""
+    )
+
+    subject = "Welcome to the IHISF Community Hub"
+    text = (
+        f"Hi {display_name},\n\n"
+        f"Great news — your registration request has been approved!\n\n"
+        f"You can now set your password and sign in to the IHISF Community Hub:\n"
+        f"{set_password_url}\n\n"
+        f"This link expires in 7 days. If you have any questions, contact an administrator.\n\n"
+        f"Welcome to the community!"
+    )
+    html = f"""
+<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
+  <h2 style="color:#8a6820">Welcome to the IHISF Community Hub</h2>
+  <p>Hi <strong>{display_name}</strong>,</p>
+  <p>Great news — your registration request has been <strong>approved</strong>!</p>
+  <p>Click the button below to set your password and access the community hub:</p>
+  <p style="margin:2rem 0">
+    <a href="{set_password_url}"
+       style="background:#8a6820;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold">
+      Set my password
+    </a>
+  </p>
+  <p style="color:#999;font-size:0.85rem">
+    This link expires in 7 days. If you have any questions, please contact an administrator.
+  </p>
+  <p>Welcome to the community!</p>
+</body></html>"""
+
+    # --- Mode 1: Resend HTTP API ---
+    resend_key = os.getenv("RESEND_API_KEY") or (
+        os.getenv("SMTP_PASSWORD")
+        if os.getenv("SMTP_HOST", "").lower() == "smtp.resend.com"
+        else ""
+    )
+    if resend_key:
+        if not from_addr:
+            logger.error("RESEND_FROM (or SMTP_FROM) env var not set — cannot send welcome email")
+            return False
+        return _send_via_resend(resend_key, from_addr, to_email, subject, text, html)
+
+    # --- Mode 2: Generic SMTP ---
+    host     = os.getenv("SMTP_HOST", "")
+    port     = int(os.getenv("SMTP_PORT") or "587")
+    user     = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASSWORD", "")
+
+    if not host or not user:
+        logger.warning(
+            "SMTP not configured. Welcome link for %s:\n%s", to_email, set_password_url
+        )
+        return True  # Don't expose misconfiguration to end users
+
+    return _send_via_smtp(host, port, user, password, from_addr or user,
+                          to_email, subject, text, html)
+
+
 def smtp_config_summary() -> dict:
     """Return current email config (no secrets) for diagnostic purposes."""
     resend_key  = os.getenv("RESEND_API_KEY", "")
