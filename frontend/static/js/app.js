@@ -4004,7 +4004,6 @@ async function loadRegisterPage() {
   const c = el("register-content");
   if (!c) return;
 
-  // If already logged in, show a message instead of the form
   if (currentUser) {
     c.innerHTML = `
       <div class="card" style="max-width:560px;margin:2rem auto;text-align:center">
@@ -4019,82 +4018,84 @@ async function loadRegisterPage() {
     <div class="card" style="max-width:600px;margin:2rem auto">
       <h2 style="margin-bottom:0.25rem">Request access</h2>
       <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1.5rem">
-        Fill in the form below. An administrator will review your request and send you an email.
+        Fill in the form below. An administrator will review your request and send you an email to confirm.
       </p>
 
       <div id="reg-alert"></div>
 
-      <!-- Personal info -->
-      <h4 style="margin-bottom:0.75rem">Personal information</h4>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
+      <!-- Block 1: Public info -->
+      <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:0 0 0.75rem">
+          🌍 Visible to everyone
+        </p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
+          <div class="form-group" style="margin:0">
+            <label>First name <span style="color:var(--danger)">*</span></label>
+            <input id="reg-fname" type="text" maxlength="50" placeholder="First name" autocomplete="given-name">
+            <div id="reg-fname-err" class="field-error"></div>
+          </div>
+          <div class="form-group" style="margin:0">
+            <label>Last name <span style="color:var(--danger)">*</span></label>
+            <input id="reg-lname" type="text" maxlength="50" placeholder="Last name" autocomplete="family-name">
+            <div id="reg-lname-err" class="field-error"></div>
+          </div>
+        </div>
+        <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
+          <label>Country <span style="color:var(--danger)">*</span></label>
+          <select id="reg-country">
+            <option value="">— Select country —</option>
+            ${_countryOptions("")}
+          </select>
+          <div id="reg-country-err" class="field-error"></div>
+        </div>
+      </div>
+
+      <!-- Block 2: Private info -->
+      <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 0 0.75rem">
+          🔒 Visible only to registered members
+        </p>
         <div class="form-group">
-          <label>First name <span style="color:var(--danger)">*</span></label>
-          <input id="reg-fname" type="text" maxlength="50" placeholder="First name" autocomplete="given-name">
-          <div id="reg-fname-err" class="field-error"></div>
+          <label>Email <span style="color:var(--danger)">*</span></label>
+          <input id="reg-email" type="email" placeholder="your@email.com" autocomplete="email">
+          <div id="reg-email-err" class="field-error"></div>
         </div>
         <div class="form-group">
-          <label>Last name <span style="color:var(--danger)">*</span></label>
-          <input id="reg-lname" type="text" maxlength="50" placeholder="Last name" autocomplete="family-name">
-          <div id="reg-lname-err" class="field-error"></div>
+          <label>Phone <span style="color:var(--danger)">*</span></label>
+          <input id="reg-phone" type="tel" placeholder="+34612345678" autocomplete="tel">
+          <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.2rem;line-height:1.4">
+            Include your country code (e.g. +34 for Spain, +1 for USA).<br>
+            <strong>We very strongly recommend using a number with WhatsApp.</strong>
+            99% of games are coordinated through WhatsApp (groups, diplomacy, scheduling).
+            If you don't have it yet, please install it before your first game.
+          </div>
+          <div id="reg-phone-err" class="field-error"></div>
         </div>
-      </div>
-      <div class="form-group">
-        <label>Email <span style="color:var(--danger)">*</span></label>
-        <input id="reg-email" type="email" placeholder="your@email.com" autocomplete="email">
-        <div id="reg-email-err" class="field-error"></div>
-      </div>
-      <div class="form-group">
-        <label>WhatsApp / Phone <span style="color:var(--danger)">*</span></label>
-        <input id="reg-phone" type="tel" placeholder="+1234567890" autocomplete="tel">
-        <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.2rem">
-          Must start with + and country code (e.g. +34612345678). Used for WhatsApp groups.
+        <div class="form-group">
+          <label>Date of birth</label>
+          <input id="reg-birthdate" type="date" max="${new Date().toISOString().split('T')[0]}">
         </div>
-        <div id="reg-phone-err" class="field-error"></div>
-      </div>
-
-      <!-- Location -->
-      <h4 style="margin:1.25rem 0 0.75rem">Location</h4>
-      <div class="form-group" id="reg-city-picker-section">
-        <label>City of residence</label>
-        <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
-      </div>
-      <div class="form-group">
-        <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
-        <input id="reg-timezone" type="text" readonly value=""
-          style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
-        <input id="reg-timezone-iana" type="hidden" value="">
-        <input id="reg-city-id" type="hidden" value="">
-      </div>
-      <div class="form-group">
-        <label>Country</label>
-        <select id="reg-country">
-          <option value="">— Select country —</option>
-          ${_countryOptions("")}
-        </select>
-        <div id="reg-country-err" class="field-error"></div>
-      </div>
-
-      <!-- Optional -->
-      <h4 style="margin:1.25rem 0 0.75rem">Optional information</h4>
-      <div class="form-group">
-        <label>Date of birth</label>
-        <input id="reg-birthdate" type="date" max="${new Date().toISOString().split('T')[0]}">
-      </div>
-      <div class="form-group">
-        <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(tell us about yourself)</span></label>
-        <textarea id="reg-bio" rows="4" maxlength="500" placeholder="How did you discover Here I Stand? Where do you play?"></textarea>
-      </div>
-
-      <!-- Privacy notice -->
-      <div style="background:var(--bg-input-disabled,rgba(0,0,0,0.05));border-radius:6px;padding:0.85rem 1rem;margin-bottom:1rem;font-size:0.85rem;color:var(--text-muted)">
-        <strong>Privacy</strong><br>
-        What everyone can see: your name and country flag.<br>
-        What registered members can see: email, phone, city, timezone, birth date, bio.
+        <div class="form-group" id="reg-city-picker-section">
+          <label>City of residence</label>
+          <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
+        </div>
+        <div class="form-group">
+          <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
+          <input id="reg-timezone" type="text" readonly value=""
+            style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+          <input id="reg-timezone-iana" type="hidden" value="">
+          <input id="reg-city-id" type="hidden" value="">
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(tell us about yourself)</span></label>
+          <textarea id="reg-bio" rows="3" maxlength="500" placeholder="How did you discover Here I Stand? Where do you play?"></textarea>
+        </div>
       </div>
 
       <!-- Submission notice -->
       <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">
-        Your request will be reviewed by an administrator. Please check your spam folder during the next 48 hours for our confirmation email.
+        Your request will be reviewed by an administrator. You will receive a confirmation email —
+        <strong>please check your spam folder</strong> during the next 48 hours.
       </p>
 
       <button class="btn btn-primary" onclick="submitRegistration()">Submit request</button>
@@ -4103,7 +4104,6 @@ async function loadRegisterPage() {
       </p>
     </div>`;
 
-  // Load city picker
   _loadRegisterCityPicker();
 }
 
@@ -4121,19 +4121,31 @@ async function _loadRegisterCityPicker() {
   } catch { /* geolocation unavailable */ }
 
   let opts = "";
-  opts += `<option value="">— No city selected —</option>`;
-  nearest.forEach((c) => {
-    opts += `<option value="${escHtml(JSON.stringify(c))}">${escHtml(c.name)}, ${escHtml(c.region || c.country)}</option>`;
-  });
+  if (!nearest.length) {
+    opts = `<option value="">— No location detected —</option>`;
+  } else {
+    nearest.forEach((c, i) => {
+      opts += `<option value="${escHtml(JSON.stringify(c))}"${i === 0 ? " selected" : ""}>${escHtml(c.name)}, ${escHtml(c.region || c.country)}</option>`;
+    });
+  }
 
   const hint = nearest.length
-    ? "5 nearest cities detected from your IP — or leave blank"
+    ? "5 nearest cities detected from your IP"
     : "Could not detect your location";
 
   section.innerHTML = `
     <label>City of residence</label>
     <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">${hint}</p>
     <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>`;
+
+  if (nearest.length) {
+    const first = nearest[0];
+    const tz   = el("reg-timezone");     if (tz)   tz.value   = first.tz      || "";
+    const tzI  = el("reg-timezone-iana"); if (tzI)  tzI.value  = first.tz_iana || "";
+    const cid  = el("reg-city-id");       if (cid)  cid.value  = first.id      || "";
+    const csel = el("reg-country");
+    if (csel && !csel.value && first.country) csel.value = first.country;
+  }
 }
 
 function _onRegCityChange(sel) {
@@ -4148,6 +4160,8 @@ function _onRegCityChange(sel) {
     const tz = el("reg-timezone"); if (tz) tz.value = city.tz || "";
     const tzIana = el("reg-timezone-iana"); if (tzIana) tzIana.value = city.tz_iana || "";
     const cid = el("reg-city-id"); if (cid) cid.value = city.id || "";
+    const csel = el("reg-country");
+    if (csel && city.country) csel.value = city.country;
   } catch { /* ignore */ }
 }
 
