@@ -3090,12 +3090,14 @@ async function refreshNavIndicators() {
     console.warn("[lobby] list fetch failed:", err.message);
   }
   try {
-    const counts = await API.notifications.count();
     const ni = el("nav-notif-indicator");
-    if (ni) {
+    if (ni && currentUser?.role === "admin") {
+      const counts = await API.notifications.count();
       const n = counts.unread_notifications || 0;
       ni.textContent = n === 1 ? "1 notification" : `${n} notifications`;
       ni.style.display = n > 0 ? "" : "none";
+    } else if (ni) {
+      ni.style.display = "none";
     }
   } catch (err) {
     console.warn("[notifications] count fetch failed:", err.message);
