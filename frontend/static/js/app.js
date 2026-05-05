@@ -4268,10 +4268,7 @@ function _applyRegCityData(city, { onlyCountryIfEmpty } = {}) {
       _updateRegCountryFlag(city.country);
     }
     const psel = el("reg-phone-prefix");
-    if (psel && (!onlyCountryIfEmpty || !psel.value)) {
-      psel.value = DIAL_CODES[city.country] || "";
-      _onRegPrefixChange();
-    }
+    if (psel) { psel.value = DIAL_CODES[city.country] || ""; _onRegPrefixChange(); }
   }
   _updateRegLocalTime();
 }
