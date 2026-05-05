@@ -122,7 +122,10 @@ const API = {
     get: (gameType) => apiFetch(`/api/stats/${gameType}`),
   },
   cities: {
-    list:   () => apiFetch("/api/cities/"),
+    list:    () => apiFetch("/api/cities/"),
+    nearest: (lat, lon) => apiFetch(
+      "/api/cities/nearest" + (lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : "")
+    ),
     nearMe: (lat, lon) => apiFetch(
       "/api/cities/near-me" + (lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : "")
     ),

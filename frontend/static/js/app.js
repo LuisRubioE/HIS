@@ -4115,8 +4115,8 @@ async function _loadRegisterCityPicker() {
   try {
     const coords = await _geolocateByIP();
     const data = coords
-      ? await API.cities.nearMe(coords[0], coords[1])
-      : await API.cities.nearMe();
+      ? await API.cities.nearest(coords[0], coords[1])
+      : await API.cities.nearest();
     nearest = data.nearest || [];
   } catch { /* geolocation unavailable */ }
 

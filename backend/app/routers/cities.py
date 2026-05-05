@@ -378,6 +378,32 @@ def get_cities():
     return _get_cached_cities()
 
 
+@router.get("/nearest")
+def cities_nearest_public(
+    request: Request,
+    n: int = 5,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+):
+    """Public endpoint — nearest cities by IP or explicit coords. No auth required."""
+    if lat is None or lon is None:
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        ip = forwarded.split(",")[0].strip() if forwarded else (
+            request.client.host if request.client else ""
+        )
+        geo = _geolocate_ip(ip)
+        if not geo:
+            return {"lat": None, "lon": None, "nearest": []}
+        lat, lon = geo
+
+    all_cities = _get_cached_cities()
+    nearest = sorted(
+        all_cities,
+        key=lambda c: _haversine_km(lat, lon, c.get("lat", 0.0), c.get("lon", 0.0)),
+    )[:n]
+    return {"lat": lat, "lon": lon, "nearest": nearest}
+
+
 @router.get("/near-me")
 def cities_near_me(
     request: Request,
