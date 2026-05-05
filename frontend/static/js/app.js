@@ -231,8 +231,14 @@ function _phonePrefixOptions(selectedDialCode) {
 // Format local phone digits into WhatsApp-style grouping.
 function _formatLocalPhoneDigits(prefix, digits) {
   if (!digits) return "";
-  if (prefix === "1" && digits.length === 10) {
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  if (prefix === "1") {
+    // Strip accidental leading country code (11 digits starting with 1)
+    let d = (digits.length === 11 && digits[0] === "1") ? digits.slice(1) : digits;
+    d = d.slice(0, 10);
+    // Progressive NANP: (NXX) NXX-XXXX — always add parens/hyphen wherever we are
+    if (d.length <= 3) return `(${d}`;
+    if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+    return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
   }
   // Generic: groups of 3, merging a trailing 1-2 into the last group
   const groups = [];
