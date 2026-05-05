@@ -4134,7 +4134,7 @@ async function loadRegisterPage() {
         <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;align-items:center;gap:0.6rem">
-            <span id="reg-country-flag" style="flex:0 0 auto;line-height:1"></span>
+            <span id="reg-country-flag" style="flex:0 0 29px;width:29px;height:22px;display:inline-flex;align-items:center"></span>
             <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:0 1 200px;min-width:0">
               <option value="">— Select country —</option>
               ${_countryOptions("")}
