@@ -529,7 +529,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   vertical-align: middle;
 }
 .flag-img-direct.flag-lg {
-  height: 16px;
+  height: 22px;   /* match flag-icons .flag-lg font-size: 22px */
   width: auto;
   flex-shrink: 0;
   border: 1px solid rgba(90,62,27,0.2);
