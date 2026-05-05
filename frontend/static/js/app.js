@@ -4161,7 +4161,6 @@ async function loadRegisterPage() {
               ${_phonePrefixOptions("")}
             </select>
             <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
-              oninput="this.value=this.value.replace(/[^0-9\s\-]/g,'')"
               onblur="_onRegPhoneBlur()">
           </div>
           <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.3rem;line-height:1.4">
