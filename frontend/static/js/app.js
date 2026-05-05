@@ -290,22 +290,23 @@ function escHtml(str) {
 }
 
 // Map non-standard or aliased codes to flag-icons library codes (null = use direct URL or nothing)
+// flag-icons 7.x only has ISO 3166-1 alpha-2 codes reliably.
+// Subdivision/regional codes (gb-wls, es-ct, fr-bre…) are absent; use direct URLs.
 const FLAG_ICON_MAP = {
-  UK:     'gb',
-  CYMRU:  'gb-wls',   // Wales
-  SCOT:   'gb-sct',   // Scotland
-  EUS:    'es-pv',    // Basque Country (Ikurriña)
-  CAT:    'es-ct',    // Catalonia
-  GAL:    'es-ga',    // Galicia
-  BZH:    'fr-bre',   // Brittany
-  // QUEBEC, FRL: not in flag-icons 7.x — handled via FLAG_DIRECT_URL below
+  UK: 'gb',  // UK → standard 'gb' ISO code, definitely in the library
 };
 
-// Fallback direct image URLs for flags not in the flag-icons CSS library
+// Direct image URLs via Wikimedia Commons for flags not in flag-icons
 const FLAG_DIRECT_URL = {
   KRD:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Kurdistan.svg&width=64',
   FRL:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Friesland.svg&width=64',
   QUEBEC: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Quebec.svg&width=64',
+  CYMRU:  'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Wales.svg&width=64',
+  SCOT:   'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Scotland.svg&width=64',
+  BZH:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Gwenn_ha_du.svg&width=64',
+  EUS:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_the_Basque_Country.svg&width=64',
+  CAT:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Catalonia.svg&width=64',
+  GAL:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Galicia.svg&width=64',
 };
 
 function flagImg(code) {
