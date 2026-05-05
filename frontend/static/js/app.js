@@ -225,7 +225,7 @@ function _phonePrefixOptions(selectedDialCode) {
   const opts = sorted.map(d =>
     `<option value="${escHtml(d)}"${selectedDialCode === d ? " selected" : ""}>+${escHtml(d)}</option>`
   ).join("");
-  return `<option value="">+…</option>${opts}`;
+  return opts;
 }
 
 // Format local phone digits into WhatsApp-style grouping.
