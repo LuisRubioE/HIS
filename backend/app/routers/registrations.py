@@ -151,8 +151,16 @@ def review_registration(
     if data.action == "approve":
         import os
 
+        # Apply admin overrides (if provided) over the submitted data
+        first_name = (data.first_name or "").strip() or reg.first_name
+        last_name  = (data.last_name  or "").strip() or reg.last_name
+        email      = (data.email      or "").strip().lower() or reg.email
+        phone      = (data.phone      or "").strip() or reg.phone
+        country    = (data.country    or "").strip().upper() or reg.country
+        bio        = data.bio if data.bio is not None else reg.bio
+
         # Double-check no user with this email was created in the meantime
-        if db.query(models.User).filter(models.User.email == reg.email).first():
+        if db.query(models.User).filter(models.User.email == email).first():
             raise HTTPException(
                 status_code=409,
                 detail="A user with this email was already created.",
@@ -163,14 +171,14 @@ def review_registration(
         hashed_pw = auth_utils.hash_password(temp_password)
 
         new_user = models.User(
-            first_name=reg.first_name,
-            last_name=reg.last_name,
-            email=reg.email,
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
             hashed_password=hashed_pw,
-            phone=reg.phone,
-            country=reg.country,
+            phone=phone,
+            country=country or None,
             birth_date=reg.birth_date,
-            bio=reg.bio,
+            bio=bio,
             city_id=reg.city_id,
             is_active=True,
             role=models.UserRole.player,
@@ -202,13 +210,13 @@ def review_registration(
 
         db.commit()
 
-        # Send welcome email
+        # Send welcome email (use the final email/name after overrides)
         app_url = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
         set_password_url = f"{app_url}/?reset_token={token_str}"
         try:
-            send_welcome_email(reg.email, f"{reg.first_name} {reg.last_name}", set_password_url)
+            send_welcome_email(email, f"{first_name} {last_name}", set_password_url)
         except Exception as e:
-            logger.error("Failed to send welcome email to %s: %s", reg.email, e)
+            logger.error("Failed to send welcome email to %s: %s", email, e)
 
         logger.info(
             "Registration #%d approved by admin #%d; new user #%d created",

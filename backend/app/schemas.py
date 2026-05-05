@@ -230,7 +230,8 @@ class RegistrationRequest(BaseModel):
         v = v.strip()
         if not v.startswith("+"):
             raise ValueError("Phone must start with +")
-        digits = v[1:].replace(" ", "").replace("-", "")
+        # Strip formatting chars: spaces, hyphens, parentheses
+        digits = v[1:].replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
         if not digits.isdigit():
             raise ValueError("Phone must contain only digits after +")
         if len(digits) < 7 or len(digits) > 15:
@@ -270,6 +271,13 @@ class RegistrationOut(BaseModel):
 class RegistrationReview(BaseModel):
     action:      str  # "approve" | "reject"
     admin_notes: Optional[str] = None
+    # Optional overrides applied before creating the user (approve only)
+    first_name:  Optional[str] = None
+    last_name:   Optional[str] = None
+    email:       Optional[str] = None
+    phone:       Optional[str] = None
+    country:     Optional[str] = None
+    bio:         Optional[str] = None
 
     @field_validator("action")
     @classmethod
