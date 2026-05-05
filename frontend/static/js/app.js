@@ -220,11 +220,12 @@ function _nameAutoCase(str) {
 function _phonePrefixOptions(selectedDialCode) {
   const seen = new Set();
   Object.values(DIAL_CODES).forEach(d => seen.add(d));
-  const sorted = [...seen].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  // Lexicographic sort so +1, +20, +211, +27, ..., +7 are grouped naturally
+  const sorted = [...seen].sort();
   const opts = sorted.map(d =>
     `<option value="${escHtml(d)}"${selectedDialCode === d ? " selected" : ""}>+${escHtml(d)}</option>`
   ).join("");
-  return `<option value="">+</option>${opts}`;
+  return `<option value="">+…</option>${opts}`;
 }
 
 // Format local phone digits into WhatsApp-style grouping.
@@ -4130,7 +4131,7 @@ async function loadRegisterPage() {
         <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;align-items:center;gap:0.6rem">
-            <span id="reg-country-flag" style="font-size:2.2rem;line-height:1;flex:0 0 auto;min-width:2rem"></span>
+            <span id="reg-country-flag" style="flex:0 0 auto;line-height:1"></span>
             <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:0 1 200px;min-width:0">
               <option value="">— Select country —</option>
               ${_countryOptions("")}
@@ -4157,7 +4158,7 @@ async function loadRegisterPage() {
               ${_phonePrefixOptions("")}
             </select>
             <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
-              oninput="this.value=this.value.replace(/[^0-9()\s\-]/g,'')"
+              oninput="this.value=this.value.replace(/[^0-9\s\-]/g,'')"
               onblur="_onRegPhoneBlur()">
           </div>
           <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.3rem;line-height:1.4">
@@ -4287,7 +4288,7 @@ function _onRegPrefixChange() {
 
 function _updateRegCountryFlag(code) {
   const flagEl = el("reg-country-flag");
-  if (flagEl) flagEl.innerHTML = code ? flagImg(code) : "";
+  if (flagEl) flagEl.innerHTML = code ? flagLgImg(code) : "";
 }
 
 function _updateRegLocalTime() {
