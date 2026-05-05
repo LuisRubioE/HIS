@@ -162,6 +162,92 @@ const COUNTRIES = [
   ["ZA","South Africa"],["ZM","Zambia"],["ZW","Zimbabwe"],
 ];
 
+// Country dial codes (ITU-T E.164), keyed by country code in COUNTRIES.
+// Non-sovereign regions map to their parent country's code.
+const DIAL_CODES = {
+  AC:"247",  AD:"376",  AE:"971",  AF:"93",   AG:"1",    AI:"1",    AL:"355",  AM:"374",
+  AO:"244",  AQ:"672",  AR:"54",   AS:"1",    AT:"43",   AU:"61",   AW:"297",  AX:"358",
+  AZ:"994",  BA:"387",  BB:"1",    BD:"880",  BE:"32",   BF:"226",  BG:"359",  BH:"973",
+  BI:"257",  BJ:"229",  BM:"1",    BN:"673",  BO:"591",  BR:"55",   BS:"1",    BT:"975",
+  BW:"267",  BY:"375",  BZ:"501",  BZH:"33",  CA:"1",    CAT:"34",  CC:"61",   CD:"243",
+  CF:"236",  CG:"242",  CH:"41",   CI:"225",  CK:"682",  CL:"56",   CM:"237",  CN:"86",
+  CO:"57",   CR:"506",  CU:"53",   CV:"238",  CW:"599",  CX:"61",   CY:"357",  CYMRU:"44",
+  CZ:"420",  DE:"49",   DJ:"253",  DK:"45",   DM:"1",    DO:"1",    DZ:"213",  EC:"593",
+  EE:"372",  EG:"20",   ER:"291",  ES:"34",   ET:"251",  EUS:"34",  FI:"358",  FJ:"679",
+  FK:"500",  FM:"691",  FO:"298",  FR:"33",   FRL:"31",  GA:"241",  GAL:"34",  GD:"1",
+  GE:"995",  GF:"594",  GG:"44",   GH:"233",  GI:"350",  GL:"299",  GM:"220",  GN:"224",
+  GP:"590",  GQ:"240",  GR:"30",   GS:"500",  GT:"502",  GU:"1",    GW:"245",  GY:"592",
+  HK:"852",  HM:"672",  HN:"504",  HR:"385",  HT:"509",  HU:"36",   ID:"62",   IE:"353",
+  IL:"972",  IM:"44",   IN:"91",   IO:"246",  IQ:"964",  IR:"98",   IS:"354",  IT:"39",
+  JE:"44",   JM:"1",    JO:"962",  JP:"81",   KE:"254",  KG:"996",  KH:"855",  KI:"686",
+  KM:"269",  KN:"1",    KP:"850",  KR:"82",   KRD:"964", KW:"965",  KY:"1",    KZ:"7",
+  LA:"856",  LB:"961",  LC:"1",    LI:"423",  LK:"94",   LR:"231",  LS:"266",  LT:"370",
+  LU:"352",  LV:"371",  LY:"218",  MA:"212",  MC:"377",  MD:"373",  ME:"382",  MG:"261",
+  MH:"692",  MK:"389",  ML:"223",  MM:"95",   MN:"976",  MO:"853",  MP:"1",    MQ:"596",
+  MR:"222",  MS:"1",    MT:"356",  MU:"230",  MV:"960",  MW:"265",  MX:"52",   MY:"60",
+  MZ:"258",  NA:"264",  NC:"687",  NE:"227",  NF:"672",  NG:"234",  NI:"505",  NL:"31",
+  NO:"47",   NP:"977",  NR:"674",  NU:"683",  NZ:"64",   OM:"968",  PA:"507",  PE:"51",
+  PF:"689",  PG:"675",  PH:"63",   PK:"92",   PL:"48",   PM:"508",  PN:"64",   PR:"1",
+  PS:"970",  PT:"351",  PW:"680",  PY:"595",  QA:"974",  QUEBEC:"1",RE:"262",  RO:"40",
+  RS:"381",  RU:"7",    RW:"250",  SA:"966",  SB:"677",  SC:"248",  SCOT:"44", SD:"249",
+  SE:"46",   SG:"65",   SH:"290",  SI:"386",  SK:"421",  SL:"232",  SM:"378",  SN:"221",
+  SO:"252",  SR:"597",  SS:"211",  ST:"239",  SV:"503",  SX:"1",    SY:"963",  SZ:"268",
+  TC:"1",    TD:"235",  TF:"262",  TG:"228",  TH:"66",   TJ:"992",  TK:"690",  TL:"670",
+  TM:"993",  TN:"216",  TO:"676",  TR:"90",   TT:"1",    TV:"688",  TW:"886",  TZ:"255",
+  UA:"380",  UG:"256",  UK:"44",   US:"1",    UY:"598",  UZ:"998",  VA:"379",  VC:"1",
+  VE:"58",   VG:"1",    VI:"1",    VN:"84",   VU:"678",  WF:"681",  WS:"685",  YE:"967",
+  YT:"262",  ZA:"27",   ZM:"260",  ZW:"263",
+};
+
+// ---- Name auto-capitalisation ----
+// Applies title-case only when the entire name is ALL-CAPS or all-lowercase.
+// Mixed case (e.g. "Javier del Pino") is left untouched.
+function _nameAutoCase(str) {
+  if (!str) return str;
+  const letters = str.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  if (!letters) return str;
+  if (letters !== letters.toUpperCase() && letters !== letters.toLowerCase()) return str;
+  // Title-case each word segment (split on spaces, hyphens, apostrophes)
+  return str.split(/([\s\-']+)/).map(seg =>
+    /^[\s\-']+$/.test(seg) ? seg : seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase()
+  ).join("");
+}
+
+// ---- Phone helpers ----
+// Build sorted <option> list for the phone prefix dropdown.
+function _phonePrefixOptions(selectedCode) {
+  const sorted = [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1]));
+  const seen = new Set();
+  const opts = sorted
+    .filter(([code]) => DIAL_CODES[code])
+    .map(([code, name]) => {
+      const key = `${code}:${DIAL_CODES[code]}`;
+      if (seen.has(key)) return "";
+      seen.add(key);
+      return `<option value="${escHtml(code)}"${selectedCode === code ? " selected" : ""}>+${escHtml(DIAL_CODES[code])} ${escHtml(name)}</option>`;
+    })
+    .join("");
+  return `<option value="">— prefix —</option>${opts}`;
+}
+
+// Format local phone digits into WhatsApp-style grouping.
+function _formatLocalPhoneDigits(prefix, digits) {
+  if (!digits) return "";
+  if (prefix === "1" && digits.length === 10) {
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  // Generic: groups of 3, merging a trailing 1-2 into the last group
+  const groups = [];
+  let i = 0;
+  while (i < digits.length) {
+    const rem = digits.length - i;
+    if (groups.length > 0 && rem <= 4) { groups.push(digits.slice(i)); break; }
+    groups.push(digits.slice(i, i + 3));
+    i += 3;
+  }
+  return groups.join(" ");
+}
+
 // ---- App state ----
 let currentUser = null;
 let allUsers = [];
@@ -336,8 +422,9 @@ function avatarInitials(user) {
 }
 
 function countrySelectOptions(selected) {
-  const opts = COUNTRIES.map(([code, name]) =>
-    `<option value="${code}" ${selected === code ? "selected" : ""}>${escHtml(name)}</option>`
+  const sorted = [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1]));
+  const opts = sorted.map(([code, name]) =>
+    `<option value="${code}"${selected === code ? " selected" : ""}>${escHtml(name)}</option>`
   ).join("");
   return `<option value="">— Country —</option>${opts}`;
 }
@@ -3995,8 +4082,9 @@ function _helpContent(gt) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function _countryOptions(selected) {
-  return COUNTRIES.map(([code, name]) =>
-    `<option value="${escHtml(code)}" ${selected === code ? "selected" : ""}>${escHtml(name)}</option>`
+  const sorted = [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1]));
+  return sorted.map(([code, name]) =>
+    `<option value="${escHtml(code)}"${selected === code ? " selected" : ""}>${escHtml(name)}</option>`
   ).join("");
 }
 
@@ -4031,21 +4119,26 @@ async function loadRegisterPage() {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
           <div class="form-group" style="margin:0">
             <label>First name <span style="color:var(--danger)">*</span></label>
-            <input id="reg-fname" type="text" maxlength="50" placeholder="First name" autocomplete="given-name">
+            <input id="reg-fname" type="text" maxlength="50" placeholder="First name" autocomplete="given-name"
+              onblur="this.value=_nameAutoCase(this.value)">
             <div id="reg-fname-err" class="field-error"></div>
           </div>
           <div class="form-group" style="margin:0">
             <label>Last name <span style="color:var(--danger)">*</span></label>
-            <input id="reg-lname" type="text" maxlength="50" placeholder="Last name" autocomplete="family-name">
+            <input id="reg-lname" type="text" maxlength="50" placeholder="Last name" autocomplete="family-name"
+              onblur="this.value=_nameAutoCase(this.value)">
             <div id="reg-lname-err" class="field-error"></div>
           </div>
         </div>
         <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
-          <select id="reg-country">
-            <option value="">— Select country —</option>
-            ${_countryOptions("")}
-          </select>
+          <div style="display:flex;align-items:center;gap:0.6rem">
+            <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:1">
+              <option value="">— Select country —</option>
+              ${_countryOptions("")}
+            </select>
+            <span id="reg-country-flag" style="font-size:1.6rem;line-height:1;flex:0 0 auto"></span>
+          </div>
           <div id="reg-country-err" class="field-error"></div>
         </div>
       </div>
@@ -4062,9 +4155,15 @@ async function loadRegisterPage() {
         </div>
         <div class="form-group">
           <label>Phone <span style="color:var(--danger)">*</span></label>
-          <input id="reg-phone" type="tel" placeholder="+34612345678" autocomplete="tel">
-          <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.2rem;line-height:1.4">
-            Include your country code (e.g. +34 for Spain, +1 for USA).<br>
+          <div style="display:flex;gap:0.5rem">
+            <select id="reg-phone-prefix" style="flex:0 0 auto;width:195px" onchange="_onRegPrefixChange()">
+              ${_phonePrefixOptions("")}
+            </select>
+            <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
+              oninput="this.value=this.value.replace(/[^0-9()\s\-]/g,'')"
+              onblur="_onRegPhoneBlur()">
+          </div>
+          <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.3rem;line-height:1.4">
             <strong>We very strongly recommend using a number with WhatsApp.</strong>
             99% of games are coordinated through WhatsApp (groups, diplomacy, scheduling).
             If you don't have it yet, please install it before your first game.
@@ -4081,8 +4180,10 @@ async function loadRegisterPage() {
         </div>
         <div class="form-group">
           <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
-          <input id="reg-timezone" type="text" readonly value=""
-            style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+          <div style="display:flex;align-items:center;gap:0.75rem">
+            <input id="reg-timezone" type="text" readonly value="" style="flex:1;background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+            <span id="reg-tz-local-time" style="color:var(--text-muted);font-size:0.9rem;white-space:nowrap;min-width:3.5rem;text-align:right"></span>
+          </div>
           <input id="reg-timezone-iana" type="hidden" value="">
           <input id="reg-city-id" type="hidden" value="">
         </div>
@@ -4139,12 +4240,7 @@ async function _loadRegisterCityPicker() {
     <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>`;
 
   if (nearest.length) {
-    const first = nearest[0];
-    const tz   = el("reg-timezone");     if (tz)   tz.value   = first.tz      || "";
-    const tzI  = el("reg-timezone-iana"); if (tzI)  tzI.value  = first.tz_iana || "";
-    const cid  = el("reg-city-id");       if (cid)  cid.value  = first.id      || "";
-    const csel = el("reg-country");
-    if (csel && !csel.value && first.country) csel.value = first.country;
+    _applyRegCityData(nearest[0], { onlyCountryIfEmpty: true });
   }
 }
 
@@ -4153,16 +4249,63 @@ function _onRegCityChange(sel) {
     const tz = el("reg-timezone"); if (tz) tz.value = "";
     const tzIana = el("reg-timezone-iana"); if (tzIana) tzIana.value = "";
     const cid = el("reg-city-id"); if (cid) cid.value = "";
+    _updateRegLocalTime();
     return;
   }
   try {
-    const city = JSON.parse(sel.value);
-    const tz = el("reg-timezone"); if (tz) tz.value = city.tz || "";
-    const tzIana = el("reg-timezone-iana"); if (tzIana) tzIana.value = city.tz_iana || "";
-    const cid = el("reg-city-id"); if (cid) cid.value = city.id || "";
-    const csel = el("reg-country");
-    if (csel && city.country) csel.value = city.country;
+    _applyRegCityData(JSON.parse(sel.value), { onlyCountryIfEmpty: false });
   } catch { /* ignore */ }
+}
+
+// Applies city data (tz, country, phone prefix, flag, local time) to the register form.
+// onlyCountryIfEmpty: true = set country only if currently blank (used on auto-detect load).
+function _applyRegCityData(city, { onlyCountryIfEmpty } = {}) {
+  const tz    = el("reg-timezone");     if (tz)   tz.value   = city.tz      || "";
+  const tzI   = el("reg-timezone-iana"); if (tzI)  tzI.value  = city.tz_iana || "";
+  const cid   = el("reg-city-id");       if (cid)  cid.value  = city.id      || "";
+  if (city.country) {
+    const csel = el("reg-country");
+    if (csel && (!onlyCountryIfEmpty || !csel.value)) {
+      csel.value = city.country;
+      _updateRegCountryFlag(city.country);
+    }
+    const psel = el("reg-phone-prefix");
+    if (psel && (!onlyCountryIfEmpty || !psel.value)) psel.value = city.country;
+  }
+  _updateRegLocalTime();
+}
+
+function _onRegCountryChange(sel) {
+  _updateRegCountryFlag(sel.value);
+}
+
+function _onRegPrefixChange() { /* hook for future use */ }
+
+function _updateRegCountryFlag(code) {
+  const flagEl = el("reg-country-flag");
+  if (flagEl) flagEl.innerHTML = code ? flagImg(code) : "";
+}
+
+function _updateRegLocalTime() {
+  const tzIana = el("reg-timezone-iana")?.value;
+  const span   = el("reg-tz-local-time");
+  if (!span) return;
+  if (!tzIana) { span.textContent = ""; return; }
+  try {
+    span.textContent = new Date().toLocaleTimeString("en-GB", {
+      timeZone: tzIana, hour: "2-digit", minute: "2-digit", hour12: false,
+    });
+  } catch { span.textContent = ""; }
+}
+
+function _onRegPhoneBlur() {
+  const numEl = el("reg-phone-number");
+  if (!numEl || !numEl.value.trim()) return;
+  const digits = numEl.value.replace(/[^0-9]/g, "");
+  if (!digits) return;
+  const prefixCode = el("reg-phone-prefix")?.value || "";
+  const dialCode   = DIAL_CODES[prefixCode] || "";
+  numEl.value = _formatLocalPhoneDigits(dialCode, digits);
 }
 
 function _setRegFieldError(fieldId, msg) {
@@ -4180,14 +4323,16 @@ async function submitRegistration() {
   _clearRegFieldErrors();
   clearAlert("reg-alert");
 
-  const fname   = (el("reg-fname")?.value || "").trim();
-  const lname   = (el("reg-lname")?.value || "").trim();
-  const email   = (el("reg-email")?.value || "").trim();
-  const phone   = (el("reg-phone")?.value || "").trim();
-  const country = el("reg-country")?.value || "";
-  const cityId  = el("reg-city-id")?.value || "";
-  const bdate   = el("reg-birthdate")?.value || "";
-  const bio     = (el("reg-bio")?.value || "").trim();
+  const fname      = (el("reg-fname")?.value || "").trim();
+  const lname      = (el("reg-lname")?.value || "").trim();
+  const email      = (el("reg-email")?.value || "").trim();
+  const prefixCode = el("reg-phone-prefix")?.value || "";
+  const dialCode   = DIAL_CODES[prefixCode] || "";
+  const phoneLocal = (el("reg-phone-number")?.value || "").trim();
+  const country    = el("reg-country")?.value || "";
+  const cityId     = el("reg-city-id")?.value || "";
+  const bdate      = el("reg-birthdate")?.value || "";
+  const bio        = (el("reg-bio")?.value || "").trim();
 
   let hasError = false;
 
@@ -4200,20 +4345,23 @@ async function submitRegistration() {
   if (!email) { _setRegFieldError("reg-email-err", "Email is required."); hasError = true; }
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { _setRegFieldError("reg-email-err", "Enter a valid email address."); hasError = true; }
 
-  if (!phone) {
-    _setRegFieldError("reg-phone-err", "Phone is required."); hasError = true;
-  } else if (!phone.startsWith("+")) {
-    _setRegFieldError("reg-phone-err", "Phone must start with + and country code."); hasError = true;
+  if (!dialCode) {
+    _setRegFieldError("reg-phone-err", "Please select a country prefix."); hasError = true;
   } else {
-    const digits = phone.slice(1).replace(/[\s\-]/g, "");
-    if (!/^\d+$/.test(digits)) {
-      _setRegFieldError("reg-phone-err", "Only digits are allowed after +."); hasError = true;
-    } else if (digits.length < 7 || digits.length > 15) {
-      _setRegFieldError("reg-phone-err", "Phone must be 7–15 digits (after +)."); hasError = true;
+    const phoneDigits = phoneLocal.replace(/[^0-9]/g, "");
+    if (phoneDigits.length < 6) {
+      _setRegFieldError("reg-phone-err", "Enter at least 6 digits for the phone number."); hasError = true;
+    } else if (phoneDigits.length > 15) {
+      _setRegFieldError("reg-phone-err", "Phone number is too long (max 15 digits)."); hasError = true;
     }
   }
 
   if (hasError) return;
+
+  // Format and combine: "+34 657 13 62 39"
+  const phoneDigits = phoneLocal.replace(/[^0-9]/g, "");
+  const formattedLocal = _formatLocalPhoneDigits(dialCode, phoneDigits);
+  const phone = `+${dialCode} ${formattedLocal}`;
 
   const body = { first_name: fname, last_name: lname, email, phone };
   if (country) body.country = country;
@@ -4327,39 +4475,71 @@ function openRegDetail(id) {
   if (!overlay || !body) return;
 
   const isPending = reg.status === "pending";
-  const rows = [
+  const infoRows = [
     ["ID", reg.id],
     ["Submitted", formatDate(reg.created_at)],
-    ["Name", `${escHtml(reg.first_name)} ${escHtml(reg.last_name)}`],
-    ["Email", escHtml(reg.email)],
-    ["Phone", escHtml(reg.phone)],
     ["City", reg.city ? escHtml(reg.city) + (reg.city_region ? ", " + escHtml(reg.city_region) : "") : "—"],
-    ["Country", reg.country ? (flagImg(reg.country) + " " + escHtml(countryName(reg.country))) : "—"],
     ["Birth date", reg.birth_date ? escHtml(reg.birth_date) : "—"],
-    ["Bio", reg.bio ? `<span style="white-space:pre-wrap">${escHtml(reg.bio)}</span>` : "—"],
     ["IP address", reg.ip_address ? escHtml(reg.ip_address) : "—"],
     ["Status", statusBadge(reg.status)],
-    ["Admin notes", reg.admin_notes ? escHtml(reg.admin_notes) : "—"],
-    ["Reviewed at", reg.reviewed_at ? formatDate(reg.reviewed_at) : "—"],
-  ].map(([k, v]) => `<tr><td style="color:var(--text-muted);white-space:nowrap;padding-right:1rem">${k}</td><td>${v}</td></tr>`).join("");
+    ...(!isPending ? [
+      ["Admin notes", reg.admin_notes ? escHtml(reg.admin_notes) : "—"],
+      ["Reviewed at", reg.reviewed_at ? formatDate(reg.reviewed_at) : "—"],
+    ] : []),
+  ].map(([k, v]) => `<tr><td style="color:var(--text-muted);white-space:nowrap;padding-right:1rem;padding-bottom:0.3rem">${k}</td><td>${v}</td></tr>`).join("");
+
+  const approveSection = isPending ? `
+    <div style="border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem">
+      <p style="font-size:0.8rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:0 0 0.75rem">Review &amp; approve</p>
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.75rem">Edit any field before approving.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;margin-bottom:0.6rem">
+        <div class="form-group" style="margin:0">
+          <label style="font-size:0.82rem">First name</label>
+          <input id="ra-fname" type="text" value="${escHtml(reg.first_name)}">
+        </div>
+        <div class="form-group" style="margin:0">
+          <label style="font-size:0.82rem">Last name</label>
+          <input id="ra-lname" type="text" value="${escHtml(reg.last_name)}">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0.6rem">
+        <label style="font-size:0.82rem">Email</label>
+        <input id="ra-email" type="email" value="${escHtml(reg.email)}">
+      </div>
+      <div class="form-group" style="margin-bottom:0.6rem">
+        <label style="font-size:0.82rem">Phone</label>
+        <input id="ra-phone" type="tel" value="${escHtml(reg.phone)}">
+      </div>
+      <div class="form-group" style="margin-bottom:0.6rem">
+        <label style="font-size:0.82rem">Country</label>
+        <select id="ra-country">
+          <option value="">— None —</option>
+          ${_countryOptions(reg.country || "")}
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom:0.75rem">
+        <label style="font-size:0.82rem">Bio</label>
+        <textarea id="ra-bio" rows="3" maxlength="500">${escHtml(reg.bio || "")}</textarea>
+      </div>
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="_regApprove(${reg.id})">Approve</button>
+        <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regShowReject(${reg.id})">Reject</button>
+      </div>
+      <div id="reg-reject-form" style="display:none;margin-top:1rem">
+        <div class="form-group">
+          <label>Reason for rejection (optional)</label>
+          <textarea id="reg-reject-notes" rows="3" maxlength="500" placeholder="Explain the reason (optional)…"></textarea>
+        </div>
+        <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regRejectConfirm(${reg.id})">Confirm rejection</button>
+        <button class="btn" style="margin-left:0.5rem" onclick="el('reg-reject-form').style.display='none'">Cancel</button>
+      </div>
+    </div>` : "";
 
   body.innerHTML = `
     <h3 style="margin-bottom:1rem">Registration #${reg.id}</h3>
-    <table style="width:100%;margin-bottom:1rem;border-collapse:collapse"><tbody>${rows}</tbody></table>
+    <table style="width:100%;margin-bottom:0.5rem;border-collapse:collapse"><tbody>${infoRows}</tbody></table>
     <div id="reg-modal-alert"></div>
-    ${isPending ? `
-    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:1rem">
-      <button class="btn btn-primary" onclick="_regApprove(${reg.id})">Approve</button>
-      <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regShowReject(${reg.id})">Reject</button>
-    </div>
-    <div id="reg-reject-form" style="display:none;margin-top:1rem">
-      <div class="form-group">
-        <label>Reason for rejection (optional)</label>
-        <textarea id="reg-reject-notes" rows="3" maxlength="500" placeholder="Explain the reason (optional)…"></textarea>
-      </div>
-      <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regRejectConfirm(${reg.id})">Confirm rejection</button>
-      <button class="btn" style="margin-left:0.5rem" onclick="el('reg-reject-form').style.display='none'">Cancel</button>
-    </div>` : ""}
+    ${approveSection}
     <p style="margin-top:1rem"><a href="#" onclick="closeRegDetail()">Close</a></p>`;
 
   overlay.style.display = "flex";
@@ -4379,8 +4559,23 @@ async function _regApprove(id) {
   clearAlert("reg-modal-alert");
   const btn = document.querySelector("#reg-detail-modal-body .btn-primary");
   if (btn) { btn.disabled = true; btn.textContent = "Approving…"; }
+
+  const overrides = { action: "approve" };
+  const fname   = (el("ra-fname")?.value   || "").trim();
+  const lname   = (el("ra-lname")?.value   || "").trim();
+  const email   = (el("ra-email")?.value   || "").trim();
+  const phone   = (el("ra-phone")?.value   || "").trim();
+  const country = el("ra-country")?.value  || "";
+  const bio     = (el("ra-bio")?.value     ?? "").trim();
+  if (fname)   overrides.first_name = fname;
+  if (lname)   overrides.last_name  = lname;
+  if (email)   overrides.email      = email;
+  if (phone)   overrides.phone      = phone;
+  if (country) overrides.country    = country;
+  overrides.bio = bio || null;
+
   try {
-    await API.registrations.review(id, { action: "approve" });
+    await API.registrations.review(id, overrides);
     closeRegDetail();
     _fetchRegList();
   } catch (err) {
