@@ -307,6 +307,10 @@ const FLAG_DIRECT_URL = {
   EUS:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_the_Basque_Country.svg&width=64',
   CAT:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Catalonia.svg&width=64',
   GAL:    'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Galicia.svg&width=64',
+  // AC not in flag-icons (non-standard ISO code)
+  AC:     'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Ascension_Island.svg&width=64',
+  // PM: override flag-icons (which shows the French tricolor) with the local distinctive flag
+  PM:     'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Saint-Pierre_and_Miquelon.svg&width=64',
 };
 
 function flagImg(code) {
