@@ -127,6 +127,11 @@ const API = {
       "/api/cities/near-me" + (lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : "")
     ),
   },
+  registrations: {
+    submit:  (body)          => apiFetch("/api/registrations/",                          { method: "POST", body }),
+    list:    (status="pending") => apiFetch(`/api/admin/registrations/?status_filter=${status}`),
+    review:  (id, body)     => apiFetch(`/api/admin/registrations/${id}/review`,        { method: "POST", body }),
+  },
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
   },

@@ -655,6 +655,31 @@ def _migrate_schema():
                 conn.commit()
             logger.info("Added to_faction column to castle_shown_cards.")
 
+    # v19: pending_registrations table
+    if not inspector.has_table("pending_registrations"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE pending_registrations (
+                    id SERIAL PRIMARY KEY,
+                    first_name VARCHAR(50) NOT NULL,
+                    last_name VARCHAR(50) NOT NULL,
+                    email VARCHAR(100) NOT NULL,
+                    phone VARCHAR(30) NOT NULL,
+                    city_id INTEGER REFERENCES cities(id),
+                    country VARCHAR(10),
+                    birth_date DATE,
+                    bio TEXT,
+                    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                    admin_notes TEXT,
+                    reviewed_by_id INTEGER REFERENCES users(id),
+                    reviewed_at TIMESTAMPTZ,
+                    ip_address VARCHAR(45),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+            conn.commit()
+        logger.info("Created pending_registrations table.")
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users
@@ -694,6 +719,7 @@ def _migrate_schema():
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
             "cities",
+            "pending_registrations",
         ]
         with engine.connect() as conn:
             for tbl in tables_with_serial:
@@ -766,6 +792,7 @@ app.include_router(lobby.router)
 app.include_router(notifications.router)
 app.include_router(stats.router)
 app.include_router(cities.router)
+app.include_router(registrations.router)
 app.include_router(castle_games_router.router)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router)

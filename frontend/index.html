@@ -75,6 +75,9 @@
         &nbsp;·&nbsp;
         <a href="#" onclick="closeLoginModal()">Cancel</a>
       </p>
+      <p style="margin-top:0.5rem;text-align:center;font-size:0.9rem">
+        Not a member? <a href="#" onclick="closeLoginModal();navigate('page-register')">Request access</a>
+      </p>
     </div>
 
     <!-- Forgot password -->
@@ -145,6 +148,7 @@
           <a href="#" onclick="toggleUserMenu();navigate('page-profile')">My profile</a>
           <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
           <a href="#" id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-log')">Log</a>
+          <a href="#" id="nav-registrations-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-registrations')">Registrations</a>
           <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
         </div>
       </div>
@@ -510,6 +514,19 @@
         <h2 style="margin:0">My profile</h2>
       </div>
       <div id="profile-content"></div>
+    </div>
+
+    <!-- Register (public) -->
+    <div id="page-register" class="page">
+      <div id="register-content"></div>
+    </div>
+
+    <!-- Registrations (admin) -->
+    <div id="page-registrations" class="page">
+      <div class="page-header" style="margin-bottom:1rem">
+        <h2 style="margin:0">Registration requests</h2>
+      </div>
+      <div id="registrations-content"></div>
     </div>
   </main>
 </div>
