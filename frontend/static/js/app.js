@@ -215,19 +215,16 @@ function _nameAutoCase(str) {
 
 // ---- Phone helpers ----
 // Build sorted <option> list for the phone prefix dropdown.
-function _phonePrefixOptions(selectedCode) {
-  const sorted = [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1]));
+// Deduplicated by dial code, sorted numerically, shows only "+XX".
+// The option value IS the dial code (e.g. "34", "1"), so no lookup needed later.
+function _phonePrefixOptions(selectedDialCode) {
   const seen = new Set();
-  const opts = sorted
-    .filter(([code]) => DIAL_CODES[code])
-    .map(([code, name]) => {
-      const key = `${code}:${DIAL_CODES[code]}`;
-      if (seen.has(key)) return "";
-      seen.add(key);
-      return `<option value="${escHtml(code)}"${selectedCode === code ? " selected" : ""}>+${escHtml(DIAL_CODES[code])} ${escHtml(name)}</option>`;
-    })
-    .join("");
-  return `<option value="">— prefix —</option>${opts}`;
+  Object.values(DIAL_CODES).forEach(d => seen.add(d));
+  const sorted = [...seen].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  const opts = sorted.map(d =>
+    `<option value="${escHtml(d)}"${selectedDialCode === d ? " selected" : ""}>+${escHtml(d)}</option>`
+  ).join("");
+  return `<option value="">+</option>${opts}`;
 }
 
 // Format local phone digits into WhatsApp-style grouping.
@@ -4133,11 +4130,11 @@ async function loadRegisterPage() {
         <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;align-items:center;gap:0.6rem">
-            <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:1">
+            <span id="reg-country-flag" style="font-size:2.2rem;line-height:1;flex:0 0 auto;min-width:2rem"></span>
+            <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:0 1 200px;min-width:0">
               <option value="">— Select country —</option>
               ${_countryOptions("")}
             </select>
-            <span id="reg-country-flag" style="font-size:1.6rem;line-height:1;flex:0 0 auto"></span>
           </div>
           <div id="reg-country-err" class="field-error"></div>
         </div>
@@ -4156,7 +4153,7 @@ async function loadRegisterPage() {
         <div class="form-group">
           <label>Phone <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;gap:0.5rem">
-            <select id="reg-phone-prefix" style="flex:0 0 auto;width:195px" onchange="_onRegPrefixChange()">
+            <select id="reg-phone-prefix" style="flex:0 0 auto;width:72px" onchange="_onRegPrefixChange()">
               ${_phonePrefixOptions("")}
             </select>
             <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
@@ -4270,7 +4267,10 @@ function _applyRegCityData(city, { onlyCountryIfEmpty } = {}) {
       _updateRegCountryFlag(city.country);
     }
     const psel = el("reg-phone-prefix");
-    if (psel && (!onlyCountryIfEmpty || !psel.value)) psel.value = city.country;
+    if (psel && (!onlyCountryIfEmpty || !psel.value)) {
+      psel.value = DIAL_CODES[city.country] || "";
+      _onRegPrefixChange();
+    }
   }
   _updateRegLocalTime();
 }
@@ -4279,7 +4279,11 @@ function _onRegCountryChange(sel) {
   _updateRegCountryFlag(sel.value);
 }
 
-function _onRegPrefixChange() { /* hook for future use */ }
+function _onRegPrefixChange() {
+  const dialCode = el("reg-phone-prefix")?.value || "";
+  const numEl = el("reg-phone-number");
+  if (numEl) numEl.placeholder = dialCode === "1" ? "(661) 706-4575" : "612 345 678";
+}
 
 function _updateRegCountryFlag(code) {
   const flagEl = el("reg-country-flag");
@@ -4303,8 +4307,7 @@ function _onRegPhoneBlur() {
   if (!numEl || !numEl.value.trim()) return;
   const digits = numEl.value.replace(/[^0-9]/g, "");
   if (!digits) return;
-  const prefixCode = el("reg-phone-prefix")?.value || "";
-  const dialCode   = DIAL_CODES[prefixCode] || "";
+  const dialCode = el("reg-phone-prefix")?.value || "";
   numEl.value = _formatLocalPhoneDigits(dialCode, digits);
 }
 
@@ -4326,8 +4329,7 @@ async function submitRegistration() {
   const fname      = (el("reg-fname")?.value || "").trim();
   const lname      = (el("reg-lname")?.value || "").trim();
   const email      = (el("reg-email")?.value || "").trim();
-  const prefixCode = el("reg-phone-prefix")?.value || "";
-  const dialCode   = DIAL_CODES[prefixCode] || "";
+  const dialCode   = el("reg-phone-prefix")?.value || "";
   const phoneLocal = (el("reg-phone-number")?.value || "").trim();
   const country    = el("reg-country")?.value || "";
   const cityId     = el("reg-city-id")?.value || "";
