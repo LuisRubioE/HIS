@@ -260,6 +260,7 @@ let fullRanking = [];
 let pendingKarmaForms = [];
 let karmaVotes = {};
 let currentKarmaGameId = null;
+let _navPollInterval = null;
 let allGames = [];
 let communityPlayers = [];
 let _lobbyUsers = [];
@@ -450,6 +451,7 @@ function updateNav() {
   if (!loggedIn) {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
+    const ni = el("nav-notif-indicator");  if (ni) ni.style.display = "none";
   }
   if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
@@ -511,7 +513,14 @@ function navigate(pageId) {
   if (pageId === "page-lobby")         loadLobby();
   if (pageId === "page-profile")       loadProfile();
   if (pageId === "page-register")      loadRegisterPage();
-  if (pageId === "page-registrations") loadRegistrations();
+  if (pageId === "page-registrations") {
+    loadRegistrations();
+    // Mark all pending registration notifications as read
+    API.notifications.readAll().then(() => {
+      const ni = el("nav-notif-indicator");
+      if (ni) ni.style.display = "none";
+    }).catch(() => {});
+  }
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -556,6 +565,7 @@ async function checkAuth() {
   updateNav();
   if (currentUser) {
     refreshNavIndicators();
+    _startNavPoll();
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
   }
 
@@ -579,6 +589,7 @@ async function handleLogin(e) {
     currentUser = await API.auth.me();
     updateNav();
     refreshNavIndicators();
+    _startNavPoll();
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
     closeLoginModal();
     navigate("page-dashboard");
@@ -634,6 +645,7 @@ function handleLogout() {
   pendingKarmaForms = [];
   karmaVotes = {};
   currentKarmaGameId = null;
+  _stopNavPoll();
   updateNav();
   navigate("page-ranking");
 }
@@ -3048,6 +3060,14 @@ async function changePassword() {
 }
 
 // ---- Karma ----
+function _startNavPoll() {
+  if (_navPollInterval) return;
+  _navPollInterval = setInterval(refreshNavIndicators, 60_000);
+}
+function _stopNavPoll() {
+  if (_navPollInterval) { clearInterval(_navPollInterval); _navPollInterval = null; }
+}
+
 async function refreshNavIndicators() {
   if (!currentUser) return;
   // Karma and lobby are fetched independently so a failure in one doesn't hide the other
@@ -3068,6 +3088,17 @@ async function refreshNavIndicators() {
     if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
   } catch (err) {
     console.warn("[lobby] list fetch failed:", err.message);
+  }
+  try {
+    const counts = await API.notifications.count();
+    const ni = el("nav-notif-indicator");
+    if (ni) {
+      const n = counts.unread_notifications || 0;
+      ni.textContent = n === 1 ? "1 notification" : `${n} notifications`;
+      ni.style.display = n > 0 ? "" : "none";
+    }
+  } catch (err) {
+    console.warn("[notifications] count fetch failed:", err.message);
   }
 }
 
