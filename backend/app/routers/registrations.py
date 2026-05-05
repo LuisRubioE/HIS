@@ -42,18 +42,7 @@ def submit_registration(
     """Submit a new registration request (public, no auth required)."""
     email_lower = data.email.lower()
 
-    # Check if name already exists in users (case-insensitive)
-    existing_name = db.query(models.User).filter(
-        models.User.first_name.ilike(data.first_name.strip()),
-        models.User.last_name.ilike(data.last_name.strip()),
-    ).first()
-    if existing_name:
-        raise HTTPException(
-            status_code=409,
-            detail="A user with this name is already registered.",
-        )
-
-    # Check if email already exists in users
+    # 1. Email already registered → suggest forgot-password
     existing_email = db.query(models.User).filter(
         models.User.email == email_lower,
     ).first()
@@ -63,7 +52,7 @@ def submit_registration(
             detail="This email is already registered. Use Forgot Password if you haven't set a password yet.",
         )
 
-    # Check if there's already a pending registration with this email
+    # 2. Pending request with same email
     existing_pending = db.query(models.PendingRegistration).filter(
         models.PendingRegistration.email == email_lower,
         models.PendingRegistration.status == "pending",
@@ -72,6 +61,22 @@ def submit_registration(
         raise HTTPException(
             status_code=409,
             detail="A registration request for this email is already pending review.",
+        )
+
+    # 3. Name already taken → player may have forgotten their email
+    existing_name = db.query(models.User).filter(
+        models.User.first_name.ilike(data.first_name.strip()),
+        models.User.last_name.ilike(data.last_name.strip()),
+    ).first()
+    if existing_name:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A user with this name is already registered. "
+                "If this is you, use Forgot Password to recover access. "
+                "If you don't remember the email linked to your account, "
+                "please contact an administrator through the WhatsApp group."
+            ),
         )
 
     # Get client IP
