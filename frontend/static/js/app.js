@@ -299,12 +299,13 @@ const FLAG_ICON_MAP = {
   GAL:    'es-ga',    // Galicia
   BZH:    'fr-bre',   // Brittany
   QUEBEC: 'ca-qc',    // Quebec
-  FRL:    'nl-fr',    // Friesland
+  // FRL: no nl-fr class in flag-icons 7.x — handled via FLAG_DIRECT_URL below
 };
 
-// Fallback direct image URLs for flags outside the CSS library
+// Fallback direct image URLs for flags not in the flag-icons CSS library
 const FLAG_DIRECT_URL = {
-  KRD: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Kurdistan.svg&width=22',
+  KRD: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Kurdistan.svg&width=64',
+  FRL: 'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Flag_of_Friesland.svg&width=64',
 };
 
 function flagImg(code) {
