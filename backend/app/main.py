@@ -646,6 +646,15 @@ def _migrate_schema():
             except Exception as e:
                 logger.warning("Could not fix from_player_id FK: %s", e)
 
+    # v18: add to_faction column to castle_shown_cards
+    if inspector.has_table("castle_shown_cards"):
+        sc_cols = {c["name"] for c in inspector.get_columns("castle_shown_cards")}
+        if "to_faction" not in sc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_shown_cards ADD COLUMN to_faction VARCHAR(30)"))
+                conn.commit()
+            logger.info("Added to_faction column to castle_shown_cards.")
+
     Base.metadata.create_all(bind=engine)
 
     # v14: seed cities table and add city_id FK to users

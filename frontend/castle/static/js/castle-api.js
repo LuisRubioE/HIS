@@ -57,7 +57,10 @@ const CastleAPI = {
   async replacePlayer(gameId, faction, newUserId) {
     return _request('PATCH', `/games/${gameId}/players/${encodeURIComponent(faction)}`, { new_user_id: newUserId });
   },
-  async updateVariables(gameId, payload) { return _request('PATCH', `/games/${gameId}/variables`, payload); },
+  async updateVariables(gameId, payload, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
+  },
   async rollDice(gameId, sides, count, comment = '') {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment });
   },
@@ -65,8 +68,18 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
 
-  async getDiscard(gameId)      { return _request('GET', `/games/${gameId}/discard`); },
+  async getDiscard(gameId, deckType = null, faction = null) {
+    const params = new URLSearchParams();
+    if (deckType) params.set('deck_type', deckType);
+    if (faction)  params.set('faction', faction);
+    const q = params.toString() ? '?' + params.toString() : '';
+    return _request('GET', `/games/${gameId}/discard${q}`);
+  },
   async getRemoved(gameId)      { return _request('GET', `/games/${gameId}/removed`); },
+  async getHCDiscard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/hc-discard${q}`);
+  },
   async getDeckCards(gameId, deckType = 'main') {
     return _request('GET', `/games/${gameId}/deck-cards?deck_type=${encodeURIComponent(deckType)}`);
   },
@@ -110,6 +123,14 @@ const CastleAPI = {
   async discardFromHand(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
   },
+  async retrieveFromDiscard(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/retrieve${q}`);
+  },
+  async returnCardToDeck(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/return-to-deck${q}`);
+  },
   async secretDiscardHC(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);
   },
@@ -125,13 +146,54 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction });
   },
-  async getShownToMe(gameId) { return _request('GET', `/games/${gameId}/shown-to-me`); },
+  async getShownToMe(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/shown-to-me${q}`);
+  },
   async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
+  async renameGame(gameId, name) { return _request('PATCH', `/games/${gameId}/rename`, { name }); },
   async setHREPreference(gameId, preference) {
     return _request('POST', `/games/${gameId}/hre-preference`, { preference });
   },
   async revealHREPreference(gameId) {
     return _request('POST', `/games/${gameId}/hre-preference/reveal`);
+  },
+
+  async getPortugueseBoardTreasures(gameId) {
+    return _request('GET', `/games/${gameId}/board-treasures/pt`);
+  },
+  async stealFromPortugueseBoardToHand(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal${q}`);
+  },
+  async stealFromPortugueseBoardToLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/steal-to-loot${q}`);
+  },
+  async discardFromPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/discard${q}`);
+  },
+  async fillPortugueseBoard(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/board-portuguese/fill${q}`);
+  },
+
+  async getStoredLootCounts(gameId)       { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
+  async takeLootToHand(gameId, instanceId)  { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand`); },
+  async discardFromLoot(gameId, instanceId) { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard`); },
+  async getStoredLoot(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/stored-loot${q}`);
+  },
+  async protectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/protect`, { instance_id: instanceId });
+  },
+  async unprotectSpainTreasure(gameId, instanceId) {
+    return _request('POST', `/games/${gameId}/spain-board/unprotect`, { instance_id: instanceId });
+  },
+  async distributeSpainBoard(gameId, targetFaction) {
+    return _request('POST', `/games/${gameId}/spain-board/distribute`, { target_faction: targetFaction });
   },
 
   async getBoardTreasures(gameId, faction = null) {
@@ -151,7 +213,37 @@ const CastleAPI = {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction,
     });
   },
-  async reshuffleDeck(gameId) { return _request('POST', `/games/${gameId}/admin/reshuffle`); },
+  async reshuffleDeck(gameId, deckType = null) {
+    const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
+    return _request('POST', `/games/${gameId}/admin/reshuffle${q}`);
+  },
+
+  // ── VQ-063 Nostradamus' Prophecies ──────────────────────────────────────────
+  async nostradamusStart(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/nostradamus/start${q}`, { instance_id: instanceId });
+  },
+  async nostradamusGetPreview(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/events/nostradamus/preview${q}`);
+  },
+  async nostradamusPick(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/nostradamus/pick${q}`, { card_instance_id: cardInstanceId });
+  },
+
+  // ── VQ-086 Polish Royal Election ─────────────────────────────────────────────
+  async polishElectionStart(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/polish-election/start${q}`, { instance_id: instanceId });
+  },
+  async polishElectionSubmit(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/polish-election/submit${q}`, { card_instance_id: cardInstanceId ?? null });
+  },
+  async getPolishElectionStatus(gameId) {
+    return _request('GET', `/games/${gameId}/events/polish-election/status`);
+  },
 
   async listCards(gameType) { return _request('GET', `/cards?game_type=${gameType}`); },
   async importCards(gameTypeCode, file) {

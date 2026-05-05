@@ -140,6 +140,7 @@ class CastleShownCard(Base):
     game_id          = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
     from_player_id   = Column(Integer, ForeignKey("castle_game_players.id", ondelete="CASCADE"), nullable=False)
     to_user_id       = Column(Integer, ForeignKey("users.id"), nullable=False)
+    to_faction       = Column(String(30), nullable=True)
     card_instance_id = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
     turn_number      = Column(Integer, nullable=False)
     show_type        = Column(String(10), nullable=False, default="card")  # 'card' | 'hand'

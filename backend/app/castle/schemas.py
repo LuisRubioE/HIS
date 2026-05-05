@@ -30,6 +30,7 @@ class CastleGameOut(BaseModel):
     max_turns: Optional[int] = None
     game_variables: Dict[str, Any] = {}
     created_at: datetime
+    last_activity_at: Optional[datetime] = None
     players: List[CastleGamePlayerOut] = []
 
     model_config = {"from_attributes": True}
@@ -127,6 +128,9 @@ class CastleDeckStateOut(BaseModel):
     removed: int
     in_play: int
     on_board: int = 0
+    on_board_pt: int = 0
+    stored_loot: int = 0
+    hc_discarded: int = 0
 
 
 class CastleDrawRequest(BaseModel):
@@ -217,3 +221,21 @@ class CastleShownCardOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# ── Special event requests ────────────────────────────────────────────────────
+
+class NostradamusStartRequest(BaseModel):
+    instance_id: int
+
+
+class NostradamusPickRequest(BaseModel):
+    card_instance_id: int
+
+
+class PolishElectionStartRequest(BaseModel):
+    instance_id: int
+
+
+class PolishElectionSubmitRequest(BaseModel):
+    card_instance_id: Optional[int] = None   # None = pass
