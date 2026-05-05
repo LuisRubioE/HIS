@@ -254,6 +254,7 @@ select option { background: var(--bg-card); }
 .alert-error { background: #3b1010; border-color: var(--red-light); color: #f08080; }
 .alert-success { background: #0d2b0d; border-color: #27ae60; color: #7fd97f; }
 .alert-info { background: #0d2030; border-color: #2980b9; color: #70b8f0; }
+.field-error { color: #f08080; font-size: 0.82rem; margin-top: 0.2rem; min-height: 1rem; }
 
 /* ---- Tables ---- */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }

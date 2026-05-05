@@ -188,7 +188,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -351,6 +351,8 @@ function updateNav() {
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
   el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
+  const navReg = el("nav-registrations-dropdown");
+  if (navReg) navReg.style.display = isAdmin ? "" : "none";
   if (!loggedIn) {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
@@ -410,10 +412,12 @@ function navigate(pageId) {
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
   if (pageId === "page-help")        loadHelp();
-  if (pageId === "page-admin")       loadAdmin();
-  if (pageId === "page-log")         loadLog();
-  if (pageId === "page-lobby")       loadLobby();
-  if (pageId === "page-profile")     loadProfile();
+  if (pageId === "page-admin")         loadAdmin();
+  if (pageId === "page-log")           loadLog();
+  if (pageId === "page-lobby")         loadLobby();
+  if (pageId === "page-profile")       loadProfile();
+  if (pageId === "page-register")      loadRegisterPage();
+  if (pageId === "page-registrations") loadRegistrations();
 }
 
 // ---- Auth views (inside the login modal) ----
@@ -3983,6 +3987,407 @@ function _helpContent(gt) {
 </div>`
   };
   return content[gt] || "";
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Registration request (public page)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _countryOptions(selected) {
+  return COUNTRIES.map(([code, name]) =>
+    `<option value="${escHtml(code)}" ${selected === code ? "selected" : ""}>${escHtml(name)}</option>`
+  ).join("");
+}
+
+async function loadRegisterPage() {
+  const c = el("register-content");
+  if (!c) return;
+
+  // If already logged in, show a message instead of the form
+  if (currentUser) {
+    c.innerHTML = `
+      <div class="card" style="max-width:560px;margin:2rem auto;text-align:center">
+        <h2 style="margin-bottom:1rem">You are already a member</h2>
+        <p>You are signed in as <strong>${escHtml(currentUser.display_name)}</strong>.</p>
+        <p style="margin-top:1rem"><a href="#" onclick="navigate('page-home')">Back to home</a></p>
+      </div>`;
+    return;
+  }
+
+  c.innerHTML = `
+    <div class="card" style="max-width:600px;margin:2rem auto">
+      <h2 style="margin-bottom:0.25rem">Request access</h2>
+      <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:1.5rem">
+        Fill in the form below. An administrator will review your request and send you an email.
+      </p>
+
+      <div id="reg-alert"></div>
+
+      <!-- Personal info -->
+      <h4 style="margin-bottom:0.75rem">Personal information</h4>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
+        <div class="form-group">
+          <label>First name <span style="color:var(--danger)">*</span></label>
+          <input id="reg-fname" type="text" maxlength="50" placeholder="First name" autocomplete="given-name">
+          <div id="reg-fname-err" class="field-error"></div>
+        </div>
+        <div class="form-group">
+          <label>Last name <span style="color:var(--danger)">*</span></label>
+          <input id="reg-lname" type="text" maxlength="50" placeholder="Last name" autocomplete="family-name">
+          <div id="reg-lname-err" class="field-error"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email <span style="color:var(--danger)">*</span></label>
+        <input id="reg-email" type="email" placeholder="your@email.com" autocomplete="email">
+        <div id="reg-email-err" class="field-error"></div>
+      </div>
+      <div class="form-group">
+        <label>WhatsApp / Phone <span style="color:var(--danger)">*</span></label>
+        <input id="reg-phone" type="tel" placeholder="+1234567890" autocomplete="tel">
+        <div style="color:var(--text-muted);font-size:0.78rem;margin-top:0.2rem">
+          Must start with + and country code (e.g. +34612345678). Used for WhatsApp groups.
+        </div>
+        <div id="reg-phone-err" class="field-error"></div>
+      </div>
+
+      <!-- Location -->
+      <h4 style="margin:1.25rem 0 0.75rem">Location</h4>
+      <div class="form-group" id="reg-city-picker-section">
+        <label>City of residence</label>
+        <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
+      </div>
+      <div class="form-group">
+        <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
+        <input id="reg-timezone" type="text" readonly value=""
+          style="background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+        <input id="reg-timezone-iana" type="hidden" value="">
+        <input id="reg-city-id" type="hidden" value="">
+      </div>
+      <div class="form-group">
+        <label>Country</label>
+        <select id="reg-country">
+          <option value="">— Select country —</option>
+          ${_countryOptions("")}
+        </select>
+        <div id="reg-country-err" class="field-error"></div>
+      </div>
+
+      <!-- Optional -->
+      <h4 style="margin:1.25rem 0 0.75rem">Optional information</h4>
+      <div class="form-group">
+        <label>Date of birth</label>
+        <input id="reg-birthdate" type="date" max="${new Date().toISOString().split('T')[0]}">
+      </div>
+      <div class="form-group">
+        <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(tell us about yourself)</span></label>
+        <textarea id="reg-bio" rows="4" maxlength="500" placeholder="How did you discover Here I Stand? Where do you play?"></textarea>
+      </div>
+
+      <!-- Privacy notice -->
+      <div style="background:var(--bg-input-disabled,rgba(0,0,0,0.05));border-radius:6px;padding:0.85rem 1rem;margin-bottom:1rem;font-size:0.85rem;color:var(--text-muted)">
+        <strong>Privacy</strong><br>
+        What everyone can see: your name and country flag.<br>
+        What registered members can see: email, phone, city, timezone, birth date, bio.
+      </div>
+
+      <!-- Submission notice -->
+      <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">
+        Your request will be reviewed by an administrator. Please check your spam folder during the next 48 hours for our confirmation email.
+      </p>
+
+      <button class="btn btn-primary" onclick="submitRegistration()">Submit request</button>
+      <p style="margin-top:0.75rem;font-size:0.85rem">
+        Already a member? <a href="#" onclick="openLoginModal()">Sign in</a>
+      </p>
+    </div>`;
+
+  // Load city picker
+  _loadRegisterCityPicker();
+}
+
+async function _loadRegisterCityPicker() {
+  const section = el("reg-city-picker-section");
+  if (!section) return;
+
+  let nearest = [];
+  try {
+    const coords = await _geolocateByIP();
+    const data = coords
+      ? await API.cities.nearMe(coords[0], coords[1])
+      : await API.cities.nearMe();
+    nearest = data.nearest || [];
+  } catch { /* geolocation unavailable */ }
+
+  let opts = "";
+  opts += `<option value="">— No city selected —</option>`;
+  nearest.forEach((c) => {
+    opts += `<option value="${escHtml(JSON.stringify(c))}">${escHtml(c.name)}, ${escHtml(c.region || c.country)}</option>`;
+  });
+
+  const hint = nearest.length
+    ? "5 nearest cities detected from your IP — or leave blank"
+    : "Could not detect your location";
+
+  section.innerHTML = `
+    <label>City of residence</label>
+    <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">${hint}</p>
+    <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>`;
+}
+
+function _onRegCityChange(sel) {
+  if (!sel.value) {
+    const tz = el("reg-timezone"); if (tz) tz.value = "";
+    const tzIana = el("reg-timezone-iana"); if (tzIana) tzIana.value = "";
+    const cid = el("reg-city-id"); if (cid) cid.value = "";
+    return;
+  }
+  try {
+    const city = JSON.parse(sel.value);
+    const tz = el("reg-timezone"); if (tz) tz.value = city.tz || "";
+    const tzIana = el("reg-timezone-iana"); if (tzIana) tzIana.value = city.tz_iana || "";
+    const cid = el("reg-city-id"); if (cid) cid.value = city.id || "";
+  } catch { /* ignore */ }
+}
+
+function _setRegFieldError(fieldId, msg) {
+  const el2 = el(fieldId);
+  if (el2) el2.textContent = msg;
+}
+
+function _clearRegFieldErrors() {
+  ["reg-fname-err","reg-lname-err","reg-email-err","reg-phone-err","reg-country-err"].forEach(id => {
+    const e = el(id); if (e) e.textContent = "";
+  });
+}
+
+async function submitRegistration() {
+  _clearRegFieldErrors();
+  clearAlert("reg-alert");
+
+  const fname   = (el("reg-fname")?.value || "").trim();
+  const lname   = (el("reg-lname")?.value || "").trim();
+  const email   = (el("reg-email")?.value || "").trim();
+  const phone   = (el("reg-phone")?.value || "").trim();
+  const country = el("reg-country")?.value || "";
+  const cityId  = el("reg-city-id")?.value || "";
+  const bdate   = el("reg-birthdate")?.value || "";
+  const bio     = (el("reg-bio")?.value || "").trim();
+
+  let hasError = false;
+
+  if (!fname) { _setRegFieldError("reg-fname-err", "First name is required."); hasError = true; }
+  else if (fname.length > 50) { _setRegFieldError("reg-fname-err", "Cannot exceed 50 characters."); hasError = true; }
+
+  if (!lname) { _setRegFieldError("reg-lname-err", "Last name is required."); hasError = true; }
+  else if (lname.length > 50) { _setRegFieldError("reg-lname-err", "Cannot exceed 50 characters."); hasError = true; }
+
+  if (!email) { _setRegFieldError("reg-email-err", "Email is required."); hasError = true; }
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { _setRegFieldError("reg-email-err", "Enter a valid email address."); hasError = true; }
+
+  if (!phone) {
+    _setRegFieldError("reg-phone-err", "Phone is required."); hasError = true;
+  } else if (!phone.startsWith("+")) {
+    _setRegFieldError("reg-phone-err", "Phone must start with + and country code."); hasError = true;
+  } else {
+    const digits = phone.slice(1).replace(/[\s\-]/g, "");
+    if (!/^\d+$/.test(digits)) {
+      _setRegFieldError("reg-phone-err", "Only digits are allowed after +."); hasError = true;
+    } else if (digits.length < 7 || digits.length > 15) {
+      _setRegFieldError("reg-phone-err", "Phone must be 7–15 digits (after +)."); hasError = true;
+    }
+  }
+
+  if (hasError) return;
+
+  const body = { first_name: fname, last_name: lname, email, phone };
+  if (country) body.country = country;
+  if (cityId)  body.city_id = parseInt(cityId, 10);
+  if (bdate)   body.birth_date = bdate;
+  if (bio)     body.bio = bio;
+
+  const btn = document.querySelector("#register-content .btn-primary");
+  if (btn) { btn.disabled = true; btn.textContent = "Submitting…"; }
+
+  try {
+    await API.registrations.submit(body);
+    // Show success screen
+    const c = el("register-content");
+    if (c) {
+      c.innerHTML = `
+        <div class="card" style="max-width:560px;margin:2rem auto;text-align:center">
+          <div style="font-size:3rem;margin-bottom:0.5rem">✅</div>
+          <h2 style="margin-bottom:0.75rem">Request submitted!</h2>
+          <p>Your registration request has been submitted successfully.</p>
+          <p style="margin-top:0.5rem;color:var(--text-muted)">
+            An administrator will review it shortly. Please check your inbox (and spam folder)
+            in the next 48 hours for our confirmation email.
+          </p>
+          <p style="margin-top:1.5rem;font-size:0.9rem">
+            <a href="#" onclick="navigate('page-home')">Back to home</a>
+          </p>
+        </div>`;
+    }
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = "Submit request"; }
+    showAlert("reg-alert", err.message || "Submission failed. Please try again.");
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Registrations admin page
+// ─────────────────────────────────────────────────────────────────────────────
+
+let _regCurrentTab = "pending";
+
+async function loadRegistrations() {
+  const c = el("registrations-content");
+  if (!c) return;
+  c.innerHTML = `
+    <div style="margin-bottom:1rem">
+      <button class="btn${_regCurrentTab==="pending"  ? " btn-primary":""}" onclick="switchRegTab('pending')">Pending</button>
+      <button class="btn${_regCurrentTab==="approved" ? " btn-primary":""}" style="margin-left:0.5rem" onclick="switchRegTab('approved')">Approved</button>
+      <button class="btn${_regCurrentTab==="rejected" ? " btn-primary":""}" style="margin-left:0.5rem" onclick="switchRegTab('rejected')">Rejected</button>
+    </div>
+    <div id="reg-list-content"><p style="color:var(--text-muted)">Loading…</p></div>
+    <div id="reg-detail-modal-overlay" class="modal-overlay" style="display:none">
+      <div class="modal-box" style="max-width:640px;max-height:90vh;overflow-y:auto">
+        <div id="reg-detail-modal-body"></div>
+      </div>
+    </div>`;
+  _fetchRegList();
+}
+
+function switchRegTab(tab) {
+  _regCurrentTab = tab;
+  loadRegistrations();
+}
+
+async function _fetchRegList() {
+  const lc = el("reg-list-content");
+  if (!lc) return;
+  try {
+    const regs = await API.registrations.list(_regCurrentTab);
+    if (!regs.length) {
+      lc.innerHTML = `<p style="color:var(--text-muted)">No ${_regCurrentTab} registrations.</p>`;
+      return;
+    }
+    lc.innerHTML = `
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Name</th><th>Email</th><th>Phone</th>
+              <th>City</th><th>Country</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${regs.map(r => `
+              <tr style="cursor:pointer" onclick="openRegDetail(${r.id})">
+                <td>${formatDate(r.created_at)}</td>
+                <td>${escHtml(r.first_name + " " + r.last_name)}</td>
+                <td>${escHtml(r.email)}</td>
+                <td>${escHtml(r.phone)}</td>
+                <td>${r.city ? escHtml(r.city) + (r.city_region ? ", " + escHtml(r.city_region) : "") : "—"}</td>
+                <td>${r.country ? (flagImg(r.country) + " " + escHtml(countryName(r.country))) : "—"}</td>
+                <td>${statusBadge(r.status)}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+    // Store regs for modal lookup
+    window._regData = regs;
+  } catch (err) {
+    lc.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function openRegDetail(id) {
+  const reg = (window._regData || []).find(r => r.id === id);
+  if (!reg) return;
+
+  const overlay = el("reg-detail-modal-overlay");
+  const body = el("reg-detail-modal-body");
+  if (!overlay || !body) return;
+
+  const isPending = reg.status === "pending";
+  const rows = [
+    ["ID", reg.id],
+    ["Submitted", formatDate(reg.created_at)],
+    ["Name", `${escHtml(reg.first_name)} ${escHtml(reg.last_name)}`],
+    ["Email", escHtml(reg.email)],
+    ["Phone", escHtml(reg.phone)],
+    ["City", reg.city ? escHtml(reg.city) + (reg.city_region ? ", " + escHtml(reg.city_region) : "") : "—"],
+    ["Country", reg.country ? (flagImg(reg.country) + " " + escHtml(countryName(reg.country))) : "—"],
+    ["Birth date", reg.birth_date ? escHtml(reg.birth_date) : "—"],
+    ["Bio", reg.bio ? `<span style="white-space:pre-wrap">${escHtml(reg.bio)}</span>` : "—"],
+    ["IP address", reg.ip_address ? escHtml(reg.ip_address) : "—"],
+    ["Status", statusBadge(reg.status)],
+    ["Admin notes", reg.admin_notes ? escHtml(reg.admin_notes) : "—"],
+    ["Reviewed at", reg.reviewed_at ? formatDate(reg.reviewed_at) : "—"],
+  ].map(([k, v]) => `<tr><td style="color:var(--text-muted);white-space:nowrap;padding-right:1rem">${k}</td><td>${v}</td></tr>`).join("");
+
+  body.innerHTML = `
+    <h3 style="margin-bottom:1rem">Registration #${reg.id}</h3>
+    <table style="width:100%;margin-bottom:1rem;border-collapse:collapse"><tbody>${rows}</tbody></table>
+    <div id="reg-modal-alert"></div>
+    ${isPending ? `
+    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:1rem">
+      <button class="btn btn-primary" onclick="_regApprove(${reg.id})">Approve</button>
+      <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regShowReject(${reg.id})">Reject</button>
+    </div>
+    <div id="reg-reject-form" style="display:none;margin-top:1rem">
+      <div class="form-group">
+        <label>Reason for rejection (optional)</label>
+        <textarea id="reg-reject-notes" rows="3" maxlength="500" placeholder="Explain the reason (optional)…"></textarea>
+      </div>
+      <button class="btn" style="background:var(--danger,#e74c3c);color:#fff" onclick="_regRejectConfirm(${reg.id})">Confirm rejection</button>
+      <button class="btn" style="margin-left:0.5rem" onclick="el('reg-reject-form').style.display='none'">Cancel</button>
+    </div>` : ""}
+    <p style="margin-top:1rem"><a href="#" onclick="closeRegDetail()">Close</a></p>`;
+
+  overlay.style.display = "flex";
+}
+
+function closeRegDetail() {
+  const overlay = el("reg-detail-modal-overlay");
+  if (overlay) overlay.style.display = "none";
+}
+
+function _regShowReject(id) {
+  const rf = el("reg-reject-form");
+  if (rf) rf.style.display = "";
+}
+
+async function _regApprove(id) {
+  clearAlert("reg-modal-alert");
+  const btn = document.querySelector("#reg-detail-modal-body .btn-primary");
+  if (btn) { btn.disabled = true; btn.textContent = "Approving…"; }
+  try {
+    await API.registrations.review(id, { action: "approve" });
+    closeRegDetail();
+    _fetchRegList();
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = "Approve"; }
+    showAlert("reg-modal-alert", err.message || "Approval failed.");
+  }
+}
+
+async function _regRejectConfirm(id) {
+  clearAlert("reg-modal-alert");
+  const notes = (el("reg-reject-notes")?.value || "").trim();
+  const btn = document.querySelector("#reg-reject-form .btn");
+  if (btn) { btn.disabled = true; btn.textContent = "Rejecting…"; }
+  try {
+    await API.registrations.review(id, { action: "reject", admin_notes: notes || null });
+    closeRegDetail();
+    _fetchRegList();
+  } catch (err) {
+    if (btn) { btn.disabled = false; btn.textContent = "Confirm rejection"; }
+    showAlert("reg-modal-alert", err.message || "Rejection failed.");
+  }
 }
 
 
