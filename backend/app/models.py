@@ -389,3 +389,34 @@ class Notification(Base):
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     user = relationship("User", foreign_keys=[user_id])
+
+
+class PendingRegistration(Base):
+    __tablename__ = "pending_registrations"
+
+    id              = Column(Integer, primary_key=True, index=True)
+    first_name      = Column(String(50), nullable=False)
+    last_name       = Column(String(50), nullable=False)
+    email           = Column(String(100), nullable=False)
+    phone           = Column(String(30), nullable=False)
+    city_id         = Column(Integer, ForeignKey("cities.id"), nullable=True)
+    country         = Column(String(10), nullable=True)
+    birth_date      = Column(Date, nullable=True)
+    bio             = Column(Text, nullable=True)
+    status          = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected
+    admin_notes     = Column(Text, nullable=True)
+    reviewed_by_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at     = Column(DateTime(timezone=True), nullable=True)
+    ip_address      = Column(String(45), nullable=True)
+    created_at      = Column(DateTime(timezone=True), server_default=func.now())
+
+    city_obj     = relationship("City", foreign_keys=[city_id], lazy="joined")
+    reviewed_by  = relationship("User", foreign_keys=[reviewed_by_id])
+
+    @property
+    def city(self) -> Optional[str]:
+        return self.city_obj.name if self.city_obj else None
+
+    @property
+    def city_region(self) -> Optional[str]:
+        return self.city_obj.region if self.city_obj else None

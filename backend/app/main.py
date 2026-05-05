@@ -10,7 +10,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
