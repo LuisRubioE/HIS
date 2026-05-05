@@ -490,8 +490,9 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 }
 /* Direct <img> flags (e.g. Kurdistan from Wikimedia) */
 .flag-img-direct {
+  width: 17px;        /* match flag-icons small size at 13px height, 4:3 */
   height: 13px;
-  width: auto;
+  object-fit: fill;
   vertical-align: middle;
   margin-right: 0.35rem;
   border: 1px solid rgba(90,62,27,0.25);
@@ -529,8 +530,9 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   vertical-align: middle;
 }
 .flag-img-direct.flag-lg {
-  height: 22px;   /* match flag-icons .flag-lg font-size: 22px */
-  width: auto;
+  width: 29px;        /* match flag-icons 4:3 output at font-size 22px */
+  height: 22px;
+  object-fit: fill;   /* stretch to box — avoids blown-out 2:1 Blue Ensign flags */
   flex-shrink: 0;
   border: 1px solid rgba(90,62,27,0.2);
   border-radius: 2px;
