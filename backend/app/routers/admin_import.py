@@ -64,22 +64,37 @@ def reset_for_reimport(
     # 4. game substitutions
     db.query(models.GameSubstitution).delete(synchronize_session=False)
 
-    # 5. game_players
+    # 5. pending registrations
+    db.query(models.PendingRegistration).delete(synchronize_session=False)
+
+    # 6. audit logs
+    db.query(models.AuditLog).delete(synchronize_session=False)
+
+    # 7. Castle (leaf → root; cascade handles children but be explicit)
+    from ..castle import models as castle_models
+    db.query(castle_models.CastleShownCard).delete(synchronize_session=False)
+    db.query(castle_models.CastleActionLog).delete(synchronize_session=False)
+    db.query(castle_models.CastleGameCardInstance).delete(synchronize_session=False)
+    db.query(castle_models.CastleGameState).delete(synchronize_session=False)
+    db.query(castle_models.CastleGamePlayer).delete(synchronize_session=False)
+    db.query(castle_models.CastleGame).delete(synchronize_session=False)
+
+    # 8. game_players
     gp_count = db.query(models.GamePlayer).delete(synchronize_session=False)
 
-    # 6. games
+    # 9. games
     g_count = db.query(models.Game).delete(synchronize_session=False)
 
-    # 7. tournament players → seasons → series
+    # 10. tournament players → seasons → series
     db.query(models.TournamentPlayer).delete(synchronize_session=False)
 
-    # 8. seasons (Tournament)
+    # 11. seasons (Tournament)
     t_count = db.query(models.Tournament).delete(synchronize_session=False)
 
-    # 9. series
+    # 12. series
     s_count = db.query(models.TournamentSeries).delete(synchronize_session=False)
 
-    # 10. password_reset_tokens for non-admin users
+    # 13. password_reset_tokens for non-admin users
     non_admin_ids = [
         u.id for u in db.query(models.User)
         .filter(models.User.role != models.UserRole.admin)
@@ -641,9 +656,43 @@ def download_backup(
 ):
     from sqlalchemy import inspect as sa_inspect, text
     inspector = sa_inspect(db.bind)
-    table_names = ["tournament_series", "users", "tournaments", "games", "game_players", "karma_votes", "password_reset_tokens"]
 
-    backup = {"version": 1, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    # ---------------------------------------------------------------
+    # IMPORTANT: keep this list in sync whenever a new table is added.
+    #
+    # Included (user/game data, ordered by FK dependencies):
+    #   tournament_series → users → tournaments → tournament_players
+    #   → games → game_players → game_substitutions → karma_votes
+    #   → password_reset_tokens → audit_logs → pending_registrations
+    #   → castle_games → castle_game_players → castle_game_state
+    #   → castle_game_card_instances → castle_action_log → castle_shown_cards
+    #
+    # Excluded on purpose (transitory or static reference data):
+    #   cities, castle_cards           — seeded/static, never user-generated
+    #   notifications, lobby_tables,
+    #   lobby_table_seats              — transitory session state
+    # ---------------------------------------------------------------
+    table_names = [
+        "tournament_series",
+        "users",
+        "tournaments",
+        "tournament_players",
+        "games",
+        "game_players",
+        "game_substitutions",
+        "karma_votes",
+        "password_reset_tokens",
+        "audit_logs",
+        "pending_registrations",
+        "castle_games",
+        "castle_game_players",
+        "castle_game_state",
+        "castle_game_card_instances",
+        "castle_action_log",
+        "castle_shown_cards",
+    ]
+
+    backup = {"version": 2, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     for table in table_names:
         if not inspector.has_table(table):
             continue
@@ -675,13 +724,31 @@ async def restore_backup(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON backup file")
 
-    if backup.get("version") != 1:
+    if backup.get("version") not in (1, 2):
         raise HTTPException(status_code=400, detail="Unsupported backup version")
 
     tables = backup.get("tables", {})
 
-    # Delete in reverse FK order
-    delete_order = ["karma_votes", "password_reset_tokens", "game_players", "games", "tournaments", "tournament_series", "users"]
+    # Delete in reverse FK order (keep in sync with backup table list above)
+    delete_order = [
+        "castle_shown_cards",
+        "castle_action_log",
+        "castle_game_card_instances",
+        "castle_game_state",
+        "castle_game_players",
+        "castle_games",
+        "pending_registrations",
+        "audit_logs",
+        "karma_votes",
+        "password_reset_tokens",
+        "game_substitutions",
+        "tournament_players",
+        "game_players",
+        "games",
+        "tournaments",
+        "tournament_series",
+        "users",
+    ]
     for table in delete_order:
         try:
             db.execute(text(f"DELETE FROM {table}"))
@@ -689,8 +756,26 @@ async def restore_backup(
             db.rollback()
             raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
 
-    # Insert in FK order
-    insert_order = ["tournament_series", "users", "tournaments", "games", "game_players", "karma_votes", "password_reset_tokens"]
+    # Insert in FK order (keep in sync with backup table list above)
+    insert_order = [
+        "tournament_series",
+        "users",
+        "tournaments",
+        "tournament_players",
+        "games",
+        "game_players",
+        "game_substitutions",
+        "karma_votes",
+        "password_reset_tokens",
+        "audit_logs",
+        "pending_registrations",
+        "castle_games",
+        "castle_game_players",
+        "castle_game_state",
+        "castle_game_card_instances",
+        "castle_action_log",
+        "castle_shown_cards",
+    ]
     for table in insert_order:
         rows = tables.get(table, [])
         if not rows:
@@ -701,13 +786,23 @@ async def restore_backup(
         for row in rows:
             db.execute(text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"), row)
 
-    # Reset PostgreSQL sequences
+    # Reset PostgreSQL sequences (keep in sync with backup table list above)
     seq_tables = {
-        "users": "users_id_seq",
-        "games": "games_id_seq",
-        "game_players": "game_players_id_seq",
-        "tournaments": "tournaments_id_seq",
-        "tournament_series": "tournament_series_id_seq",
+        "users":                    "users_id_seq",
+        "games":                    "games_id_seq",
+        "game_players":             "game_players_id_seq",
+        "game_substitutions":       "game_substitutions_id_seq",
+        "tournaments":              "tournaments_id_seq",
+        "tournament_series":        "tournament_series_id_seq",
+        "tournament_players":       "tournament_players_id_seq",
+        "audit_logs":               "audit_logs_id_seq",
+        "pending_registrations":    "pending_registrations_id_seq",
+        "castle_games":             "castle_games_id_seq",
+        "castle_game_players":      "castle_game_players_id_seq",
+        "castle_game_state":        "castle_game_state_id_seq",
+        "castle_game_card_instances": "castle_game_card_instances_id_seq",
+        "castle_action_log":        "castle_action_log_id_seq",
+        "castle_shown_cards":       "castle_shown_cards_id_seq",
     }
     for table, seq in seq_tables.items():
         try:
