@@ -2150,7 +2150,13 @@ function formatLogEntry(e) {
         : `${f(d.from_faction)} gave a specific ${giveItem} to ${f(d.to_faction)}`;
     }
     case 'random_discard':   return `${f(d.faction)} randomly discarded: ${esc(d.card_name)}`;
-    case 'retrieve_from_discard': return `${f(d.faction)} retrieved a card from the ${d.deck_type} discard pile`;
+    case 'retrieve_from_discard': {
+      const isHC = d.from_pile === 'hc_discarded';
+      const pile = isHC ? 'HC discard pile' : `${d.deck_type} discard pile`;
+      return isHC
+        ? `${f(d.faction)} retrieved a home card from the ${pile}`
+        : `${f(d.faction)} retrieved ${esc(d.card_name)} from the ${pile}`;
+    }
     case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
