@@ -2143,9 +2143,12 @@ function formatLogEntry(e) {
     case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'give_card':        return d.random
-      ? `${f(d.from_faction)} gave a random card to ${f(d.to_faction)}`
-      : `${f(d.from_faction)} gave a specific card to ${f(d.to_faction)}`;
+    case 'give_card': {
+      const giveItem = d.is_treasure ? 'treasure' : 'card';
+      return d.random
+        ? `${f(d.from_faction)} gave a random ${giveItem} to ${f(d.to_faction)}`
+        : `${f(d.from_faction)} gave a specific ${giveItem} to ${f(d.to_faction)}`;
+    }
     case 'random_discard':   return `${f(d.faction)} randomly discarded: ${esc(d.card_name)}`;
     case 'retrieve_from_discard': return `${f(d.faction)} retrieved a card from the ${d.deck_type} discard pile`;
     case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
