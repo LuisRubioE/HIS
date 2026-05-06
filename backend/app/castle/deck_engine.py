@@ -1028,6 +1028,7 @@ def retrieve_from_discard(
     if card_instance.state not in ("discarded", "hc_discarded"):
         raise ValueError("Card is not in the discard pile")
     turn = _current_turn(db, game.id)
+    from_pile = card_instance.state  # capture before changing
     card_instance.state = "in_hand"
     card_instance.held_by_player_id = player.id
     card_instance.drawn_at = datetime.now(timezone.utc)
@@ -1037,6 +1038,7 @@ def retrieve_from_discard(
         "card_name": card_instance.card.name,
         "card_id": card_instance.card_id,
         "deck_type": card_instance.deck_type,
+        "from_pile": from_pile,
     })
     return card_instance
 
