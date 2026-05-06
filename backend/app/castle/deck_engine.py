@@ -911,11 +911,13 @@ def give_card(
     card_instance.held_by_player_id = to_player.id
     db.flush()
 
+    is_treasure = card_instance.card.card_type == "treasure" or card_instance.card.deck_type == "treasures"
     _log(db, game.id, turn, user_id, user_name, "give_card", {
         "card_name": card_instance.card.name,
         "from_faction": from_player.faction,
         "to_faction": to_player.faction,
         "random": random,
+        "is_treasure": is_treasure,
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
