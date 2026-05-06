@@ -897,6 +897,7 @@ def give_card(
     user_id: int,
     user_name: str,
     notes: str = "",
+    random: bool = False,
 ) -> models.CastleGameCardInstance:
     """Transfer a card from one player's hand to another."""
     if _is_home(card_instance.card):
@@ -914,6 +915,7 @@ def give_card(
         "card_name": card_instance.card.name,
         "from_faction": from_player.faction,
         "to_faction": to_player.faction,
+        "random": random,
         "notes": notes,
     }, card_instance_id=card_instance.id)
 

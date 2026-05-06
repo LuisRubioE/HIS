@@ -720,6 +720,7 @@ def give_card(
         deck_engine.give_card(
             db, game, from_player, to_player, inst,
             current_user.id, current_user.display_name,
+            random=data.random,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
