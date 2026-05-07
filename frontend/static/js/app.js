@@ -3837,127 +3837,124 @@ function _helpContent(gt) {
   const content = {
     his: `
 <div class="help-section">
-  <h3>🏰 Here I Stand (HIS) — Beginner's Guide</h3>
+  <h3>Here I Stand (HIS) — Quick Start Guide</h3>
   <p class="help-intro">
-    <em>Here I Stand</em> (Ed Beach, GMT Games) is a card-driven strategy game for six players set in the tumultuous
-    first half of the 16th century — the Age of the Reformation. It is widely regarded as one of the finest
-    multiplayer board games ever designed. Each player controls one of the six great powers competing for
-    dominance across politics, religion, exploration, and military conquest.
+    <em>Here I Stand</em> is a multiplayer Card-Driven Game (CDG) where 6 players vie for political and
+    religious control of Europe during the early years of the Reformation (1517–1555).
+    While the full rulebook is lengthy, the core mechanics are straightforward. This quick guide provides
+    the essential knowledge you need to sit down and start playing.
   </p>
 
-  <h4>🎭 The Six Major Powers</h4>
+  <h4>The Powers</h4>
   <div class="help-factions">
     <div class="help-faction-card">
       ${factionBadge("ottoman","his")}
-      <p>The most powerful military force in the game. Seek to conquer Eastern Europe, the Mediterranean, and push towards Vienna. Win by accumulating Victory Points through conquests and maintaining naval superiority.</p>
     </div>
     <div class="help-faction-card">
       ${factionBadge("hapsburg","his")}
-      <p>The dominant power in Central Europe, rulers of Spain and the Americas. Must manage simultaneous wars on multiple fronts — France, the Ottomans, and the Protestant Reformation. New World exploration and the Columbus event card generate vital wealth and VP.</p>
     </div>
     <div class="help-faction-card">
       ${factionBadge("england","his")}
-      <p>An island power built around royal marriages, exploration, and naval control. Their unique mechanic is Henry VIII's succession crisis — managing marriages and heirs shapes England's entire game arc.</p>
     </div>
     <div class="help-faction-card">
       ${factionBadge("france","his")}
-      <p>Surrounded by Hapsburg lands, France must use diplomacy and military prowess to avoid encirclement. Control of Italy is central to French ambitions, and they often ally opportunistically with the Ottomans.</p>
     </div>
     <div class="help-faction-card">
       ${factionBadge("papacy","his")}
-      <p>Controls the religious establishment of Catholic Europe. Must counter the Protestant Reformation by converting territories and launching the Counter-Reformation. Wins by suppressing heresy and maintaining Catholic dominance in the German electorates.</p>
     </div>
     <div class="help-faction-card">
       ${factionBadge("protestant","his")}
-      <p>Born from Martin Luther's revolt, the Protestants spread the Reformation across Germany and beyond. A "snowball" strategy — the more spaces converted, the harder Catholic reconversion becomes. Victory comes from dominating the German electorates.</p>
     </div>
   </div>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-top:0.8rem">
+    There are also 4 Minor Powers: <strong>Scotland</strong>, <strong>Venice</strong>,
+    <strong>Genoa</strong>, and <strong>Hungary-Bohemia</strong>. They operate as non-player
+    entities that are either neutral, allied to, or at war with the Major Powers depending on
+    the current diplomatic situation and card events.
+  </p>
 
-  <h4>🏙️ Minor Powers</h4>
-  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
-    Beyond the six player factions, the map contains <strong>Minor Powers</strong> — independent states that major powers can control, ally with, or fight over. They are not player-controlled but play a significant role in strategy.
+  <h4>How to Win</h4>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.5rem">
+    The main objective is to accumulate <strong>Victory Points (VP)</strong>.
   </p>
   <ul class="help-tips">
-    <li><strong>Scotland</strong> — Bound to France by the Auld Alliance. Used to threaten England's northern border and force England to fight on two fronts.</li>
-    <li><strong>Venice</strong> — Controls key Italian territories and the Adriatic. A contested prize between Hapsburg and Ottoman ambitions in Italy.</li>
-    <li><strong>Genoa</strong> — A wealthy trading city aligned with the Hapsburg. Provides access to Genoese financing and Mediterranean ports.</li>
-    <li><strong>Barbary Pirates</strong> — Ottoman-aligned corsairs raiding Christian Mediterranean coasts. The Ottoman player can activate them to disrupt enemy sea zones and earn VP.</li>
-    <li><strong>German Princes / Electors</strong> — The six Prince-Electors of the Holy Roman Empire are key religious battlegrounds. Their faith heavily influences the balance between Papacy and Protestants.</li>
+    <li><strong>Standard Victory</strong> — When at least one player reaches 25 VP or more at the end of a turn, the player with the most VP wins (previous-turn VP as tiebreaker).</li>
+    <li><strong>Timer Victory</strong> — If no one reaches 25 VP by the end of Turn 9, the player with the most VP wins.</li>
+    <li><strong>Domination Victory</strong> — If one player has a difference of at least 5 VP over the 2nd player at the end of Turn 4 or later.</li>
+    <li><strong>Military Victory</strong> — If a power places all their square markers in keys during the Action Phase, they win automatically.</li>
+    <li><strong>Religious Victory</strong> — If 50 spaces are converted to Protestantism, the Protestant player wins immediately.</li>
+  </ul>
+  <p style="color:var(--text-muted);font-size:0.9rem;margin-top:0.8rem;margin-bottom:0.4rem">VP are earned in different ways depending on your faction, generally combining:</p>
+  <ul class="help-tips">
+    <li><strong>Base VP</strong> — Gained by controlling Keys on the map (square spaces or capitals, worth 1 or 2 VP each). Exception: Protestants earn 2 Base VP for each Electorate they control both militarily and religiously.</li>
+    <li><strong>Special VP</strong> — Unique achievements per faction (e.g. successful royal births for England, building St. Peter's Basilica for the Papacy).</li>
+    <li><strong>Bonus VP</strong> — Earned through victorious wars, New World exploration/conquest, and specific event cards.</li>
   </ul>
 
-  <h4>⚙️ Turn Structure</h4>
+  <h4>The Map and Religion</h4>
+  <ul class="help-tips">
+    <li><strong>Spaces</strong> — The map features fortified and unfortified spaces. Fortified spaces (Keys, Electorates, or Fortresses) are valuable and require a formal siege followed by a military assault on separate turns to be captured.</li>
+    <li><strong>Space shapes</strong> — Hexagons = German Electorates &nbsp;·&nbsp; Squares = Keys &nbsp;·&nbsp; 8-pointed stars = Fortresses &nbsp;·&nbsp; Circles = unfortified spaces.</li>
+    <li><strong>Religious Influence</strong> — The dominant religion of a space is tracked using two-sided markers: the solid colored side is Catholic; the side with a white interior is Protestant.</li>
+  </ul>
+
+  <h4>Sequence of Play</h4>
   <ol class="help-steps">
-    <li><strong>Card Deal</strong> — Each faction draws a hand of cards (size varies by faction and situation). Cards represent historical figures, events, and operations.</li>
-    <li><strong>Mandatory Events</strong> — Certain scheduled events fire automatically at defined turns regardless of who plays them (e.g. the Diet of Worms on Turn 1, the Peace of Augsburg, etc.).</li>
-    <li><strong>Impulse Phase</strong> — Players take turns clockwise. On your impulse you either play a card for its <em>Event</em> (the text triggers), or spend its <em>Command Points (CP)</em> value to take actions. After you pass, you're done for the turn. The impulse phase continues until all six players have passed.</li>
-    <li><strong>End of Turn</strong> — Reinforcements arrive, epidemics are checked, VP are scored for special conditions (exploration, control of the Papacy, etc.), and the turn marker advances.</li>
+    <li>
+      <strong>Diplomacy Phase</strong> — Players negotiate in secret, declare wars, forge alliances,
+      trade cards, and sign peace treaties to alter the balance of power.
+    </li>
+    <li>
+      <strong>Action Phase</strong> — Players take turns playing cards from their hand. Each card can be used in two ways:
+      <ul style="margin-top:0.4rem;padding-left:1.2rem;color:var(--text-muted)">
+        <li style="margin-bottom:0.25rem"><em>For its Event:</em> Resolve the historical text printed on the card.</li>
+        <li><em>For its Command Points (CP):</em> Spend the card's number value to take operational actions — moving troops, hiring mercenaries, assaulting castles, exploring the New World, publishing religious treatises, or initiating naval piracy.</li>
+      </ul>
+      <p style="margin-top:0.5rem;font-size:0.88rem;color:var(--text-muted)">
+        Note: <strong>Mandatory Cards</strong> must be played in the turn they are drawn. When played,
+        the event resolves and the phasing player then has 2 CP to spend.
+      </p>
+    </li>
+    <li>
+      <strong>Victory Determination Phase</strong> — Current VP totals are calculated to see if anyone
+      has reached the 25 VP threshold.
+    </li>
   </ol>
 
-  <h4>⚔️ Military Operations</h4>
-  <p style="color:var(--muted);margin-bottom:0.6rem">All military actions are paid for with CP from a card you play.</p>
-  <ul class="help-tips">
-    <li><strong>Moving armies</strong> — 1 CP moves an entire stack one space (land), or across one sea zone. You may move through friendly spaces freely; enemy-controlled spaces require combat.</li>
-    <li><strong>Raising troops</strong> — 1 CP recruits 2 regular infantry (or 1 mercenary/cavalry, depending on space). Troops must be raised in spaces you control with a key (fortress/city icon).</li>
-    <li><strong>Battle</strong> — When your army enters a space containing an enemy army, battle occurs. Both sides roll dice equal to their combat strength (number of units, modified by generals). Each 5 or 6 is a hit. Hits are allocated as casualties. The loser (most hits, or tied and defending) must retreat one space. If they can't retreat, units are eliminated. A routed army that is surrounded is destroyed.</li>
-    <li><strong>Interception</strong> — When enemy troops move through or into a space adjacent to your own troops, you may <em>attempt</em> to intercept. Roll 1 die: success on 4+ (modified by the intercepting general's rating). A successful interception moves your forces into the battle space before combat resolves. A failed interception lets the enemy pass unopposed.</li>
-    <li><strong>Retreat before battle</strong> — Before dice are rolled, the defending player may choose to retreat. They pick a retreat path; the attacker may pursue (roll pursuit, casualties possible).</li>
-    <li><strong>Siege — Starvation</strong> — If you move into a space with an enemy-controlled fortress but no field army, you begin a siege. Each turn you maintain the siege, the garrison loses 1 step (starvation). The space surrenders when the garrison reaches 0. Slow but safe.</li>
-    <li><strong>Siege — Assault</strong> — Instead of waiting, spend 2 CP to attempt an assault. Roll dice against the assault table (depends on your army size vs. garrison strength). Success captures the space immediately; failure costs you casualties. High risk, high reward — important when time pressure is critical.</li>
-    <li><strong>Generals</strong> — A general card (e.g. Charles V, Suleiman, Francis I) adds bonus dice to battle or assault, enables interception bonuses, and grants a free move. Generals can be killed — roll after a lost battle.</li>
-  </ul>
+  <h4>Basic Strategy by Faction</h4>
+  <div style="display:flex;flex-direction:column;gap:0.9rem;margin-top:0.5rem">
 
-  <h4>🌊 Naval Operations</h4>
-  <ul class="help-tips">
-    <li><strong>Sea zones</strong> — The map has a grid of sea zones. Controlling a sea zone (by having more squadrons there than any opponent) allows you to transport troops across it.</li>
-    <li><strong>Naval battles</strong> — Work like land battles: each squadron is 1 die, 5–6 = hit. Sunk squadrons are removed. The loser retreats their fleet to a home port.</li>
-    <li><strong>Ottoman Piracy</strong> — The Ottomans can activate Barbary Corsairs to raid Christian sea zones, earning VP and disrupting enemy naval operations in the Mediterranean.</li>
-    <li><strong>Amphibious landings</strong> — Moving troops across a sea zone requires you to control it (or roll for contested landing). Contested landings incur casualties.</li>
-  </ul>
+    <div style="border-left:4px solid var(--ottoman);background:rgba(39,174,96,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("ottoman","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">Your strategy relies on raw, aggressive expansion. Quickly pressure the eastern flank of the Hapsburgs (crushing Hungary-Bohemia and threatening Vienna). Simultaneously, focus heavily on piracy in the Mediterranean — it can net you up to 10 VP over the course of the game and drains resources from your rivals. Keep your strategy simple: <strong>Pirate &amp; Conquer</strong>.</p>
+    </div>
 
-  <h4>✝️ Religious Operations (Papacy &amp; Protestants)</h4>
-  <ul class="help-tips">
-    <li><strong>Protestant spread</strong> — The Protestant player spends CP to place Protestant influence cubes in German electorate spaces. Each cube can later be converted. The more cubes, the harder Catholic reconversion becomes.</li>
-    <li><strong>Reformation spread via events</strong> — Many event cards cause automatic Protestant spread as a mandatory effect, even when played by Catholic powers for their CP.</li>
-    <li><strong>Catholic response</strong> — The Papacy spends CP to place Catholic influence, remove Protestant cubes (requiring a successful roll), or call a Jesuit College to counter.</li>
-    <li><strong>Theological Debates</strong> — Event cards trigger formal debates between named reformers (Luther, Calvin, Zwingli) and Catholic theologians. Winning a debate scores VP and may flip spaces.</li>
-    <li><strong>Index of Prohibited Books / Council of Trent</strong> — Late-game Catholic events that can swing the religious balance significantly.</li>
-    <li><strong>Jesuit cards</strong> — Allow the Papacy to reconvert spaces without a roll. Essential for the Counter-Reformation.</li>
-  </ul>
+    <div style="border-left:4px solid #c8a800;background:rgba(251,229,89,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("hapsburg","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">You start as the largest power but have a massive target on your back. Your game is about crisis management and pacing. Use diplomacy to avoid fighting two-front wars — France to the west, Ottomans to the east, Protestants fracturing your empire from within. The key to winning is rhythm: consolidate your defenses and explore the New World in quieter turns, then execute massive all-in military campaigns when the diplomatic landscape favors you.</p>
+    </div>
 
-  <h4>🌍 Exploration (Hapsburg, France, England)</h4>
-  <ul class="help-tips">
-    <li>Spend CP to move explorer pawns along the New World exploration track. Reaching a new space scores VP and earns bonus cards.</li>
-    <li>Hapsburg earns large VP from the Americas (Aztec/Inca conquests). England and France compete for North America. First to reach certain zones gets a permanent VP bonus.</li>
-  </ul>
+    <div style="border-left:4px solid var(--england);background:rgba(192,57,43,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("england","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">Your early game is isolated and methodical. Your primary mission is managing Henry VIII's marriages to secure a legitimate male heir (Edward VI), which grants a huge VP boost. Invest heavily in New World exploration and colonization. Diplomatically, balance your relationship with France and the Hapsburgs, striking at weak points (like Scotland or Boulogne) to secure Keys. Later in the game, establishing and expanding the Anglican Church becomes crucial.</p>
+    </div>
 
-  <h4>💍 Diplomacy &amp; Marriages (England / Hapsburg)</h4>
-  <ul class="help-tips">
-    <li>Marriage events connect royal houses, preventing war between those powers for the rest of the game (or until a divorce event).</li>
-    <li>Henry VIII's succession crisis is unique to England: if Henry dies without a male heir, a civil war/regency event can devastate England's position.</li>
-    <li>The Hapsburg player manages the <em>Holy Roman Empire</em>: keeping German princes aligned prevents Protestant spread and provides VP.</li>
-  </ul>
+    <div style="border-left:4px solid var(--france);background:rgba(41,128,185,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("france","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">You are the opportunistic kingmaker trapped between Spain, the Holy Roman Empire, and England. Your victory rarely comes from massive territorial expansion. Rely on precise, opportunistic strikes against vulnerable Hapsburg or English Keys (especially in Italy). Invest CP into building Chateaux and sponsoring the arts to secure a steady VP stream. Attack when your rivals are distracted by the Ottomans or the religious struggle.</p>
+    </div>
 
-  <h4>🏆 Victory Conditions</h4>
-  <ul class="help-tips">
-    <li><strong>Standard (25 VP)</strong> — Any faction reaching 25+ VP at the end of any impulse wins immediately. The most common outcome.</li>
-    <li><strong>Domination</strong> — A faction leading all others by 5+ VP at the end of any turn from Turn 4 onwards wins immediately.</li>
-    <li><strong>Military Victory</strong> — Capturing all of an opponent's home key spaces triggers an immediate military victory for the attacker.</li>
-    <li><strong>Religious Victory (Protestant)</strong> — If Protestants control 50 or more spaces on the map at turn end, they achieve a religious victory.</li>
-    <li><strong>Religious Victory (Papacy)</strong> — If no electorate space is Protestant and the Papacy meets its VP threshold, an immediate Papal religious victory is declared.</li>
-    <li><strong>Time Limit</strong> — End of Turn 9 with no winner: highest VP wins (tiebreaker: most keys).</li>
-  </ul>
+    <div style="border-left:4px solid var(--papacy);background:rgba(142,68,173,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("papacy","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">You are fighting two completely different wars: a political/military war in Italy to consolidate the Papal States, and a desperate ideological war against Luther in Germany. Burn heretics and win theological debates to stem the Protestant tide. Your main VP engines are maxing out the construction of St. Peter's Basilica, controlling Italian keys (like Florence), and acting as a diplomatic power-broker by threatening excommunication and forming Catholic leagues.</p>
+    </div>
 
-  <h4>💡 Tips for Beginners</h4>
-  <ul class="help-tips">
-    <li>Read the victory conditions for your faction before planning — each faction wins in a fundamentally different way.</li>
-    <li>Diplomacy is everything. Negotiate ceasefire agreements to focus on your faction's primary objectives.</li>
-    <li>Don't spread too thin. Overextension is the most common beginner mistake.</li>
-    <li>Watch the VP track constantly — the game ends as soon as anyone hits 25 VP.</li>
-    <li>The Protestants and Papacy play a zero-sum religious game; ignoring religion lets one of them run away.</li>
-    <li>Generals are critical — never leave your army without one when attacking. A great general can turn a defeat into a rout.</li>
-    <li>Interception is often underused by beginners. A well-timed interception can destroy an exposed army before it reaches safety.</li>
-    <li>Playing online via ACTS and Vassal is the standard way the community plays. Join the WhatsApp group to find a game!</li>
-  </ul>
+    <div style="border-left:4px solid var(--protestant);background:rgba(123,79,46,0.07);border-radius:0 6px 6px 0;padding:0.8rem 1rem">
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.4rem">${factionBadge("protestant","his")}</div>
+      <p style="margin:0;font-size:0.9rem;color:var(--text-muted)">You are the only faction that doesn't rely on traditional military might in the early turns. Your strategy revolves around asymmetric, ideological warfare. Focus on translating the New Testament and publishing treatises to flip spaces to Protestant control quickly. The Schmalkaldic League event will eventually force you into a military role — try to delay this as long as possible (ideally until Turn 4) by staying just under the 12-space limit. Once it triggers, secure the Electorates and hire mercenaries to deter Hapsburg invasions.</p>
+    </div>
+
+  </div>
 </div>`,
 
     vq: `
