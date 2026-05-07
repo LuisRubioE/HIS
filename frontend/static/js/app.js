@@ -3849,44 +3849,25 @@ function _helpContent(gt) {
     the essential knowledge you need to sit down and start playing.
   </p>
 
-  <h4>The Major Powers — one per player</h4>
-  <p style="margin:0 0 0.8rem;color:var(--muted);font-size:0.9rem">
-    Each of the 6 players controls one Major Power for the entire game. The power you play is your faction.
-  </p>
-  <div class="help-factions">
-    <div class="help-faction-card">
-      ${factionBadge("ottoman","his")}
-      <p>Dark Green</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("hapsburg","his")}
-      <p>Yellow</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("england","his")}
-      <p>Red</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("france","his")}
-      <p>Blue</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("papacy","his")}
-      <p>Purple</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("protestant","his")}
-      <p>Brown</p>
-    </div>
-  </div>
-  <p style="margin:0 0 1.4rem;color:var(--muted);font-size:0.9rem">
-    There are also 4 <strong>Minor Powers</strong>: Scotland, Venice, Genoa, and Hungary-Bohemia.
-    They are non-player entities — neutral, allied to, or at war with the Major Powers depending
-    on the diplomatic situation and card events.
+  <h4>Major Powers — one per player</h4>
+  <p class="help-intro">Each of the 6 players controls one Major Power for the entire game. The power you play is your faction.</p>
+  <ul class="help-tips">
+    <li>${factionBadge("ottoman","his")}</li>
+    <li>${factionBadge("hapsburg","his")}</li>
+    <li>${factionBadge("england","his")}</li>
+    <li>${factionBadge("france","his")}</li>
+    <li>${factionBadge("papacy","his")}</li>
+    <li>${factionBadge("protestant","his")}</li>
+  </ul>
+
+  <h4>Minor Powers</h4>
+  <p class="help-intro">
+    Scotland, Venice, Genoa, and Hungary-Bohemia are non-player entities — neutral, allied to, or at war
+    with the Major Powers depending on the diplomatic situation and card events.
   </p>
 
   <h4>How to Win</h4>
-  <p style="margin:0 0 0.5rem;color:var(--muted);font-size:0.9rem">The main objective is to accumulate <strong>Victory Points (VP)</strong>.</p>
+  <p class="help-intro">The main objective is to accumulate <strong>Victory Points (VP)</strong>.</p>
   <ul class="help-tips">
     <li><strong>Standard Victory</strong> — When at least one player reaches 25 VP or more at the end of a turn, the player with the most VP wins (previous-turn VP as tiebreaker).</li>
     <li><strong>Timer Victory</strong> — If no one reaches 25 VP by the end of Turn 9, the player with the most VP wins.</li>
@@ -3894,7 +3875,7 @@ function _helpContent(gt) {
     <li><strong>Military Victory</strong> — If a power places all their square markers in Keys during the Action Phase, they win automatically.</li>
     <li><strong>Religious Victory</strong> — If 50 spaces are converted to Protestantism, the Protestant player wins immediately.</li>
   </ul>
-  <p style="margin:0.4rem 0 0.5rem;color:var(--muted);font-size:0.9rem">VP come from three sources:</p>
+  <p class="help-intro">VP come from three sources:</p>
   <ul class="help-tips">
     <li><strong>Base VP</strong> — Controlling Keys on the map (1–2 VP each). Exception: Protestants earn 2 Base VP per Electorate they control both militarily and religiously.</li>
     <li><strong>Special VP</strong> — Unique per-faction achievements (e.g. royal births for England, building St. Peter's Basilica for the Papacy).</li>
@@ -3904,7 +3885,7 @@ function _helpContent(gt) {
   <h4>The Map and Religion</h4>
   <ul class="help-tips">
     <li><strong>Space types</strong> — Hexagons&nbsp;= German Electorates &nbsp;·&nbsp; Squares&nbsp;= Keys &nbsp;·&nbsp; 8-pointed stars&nbsp;= Fortresses &nbsp;·&nbsp; Circles&nbsp;= unfortified spaces. Fortified spaces require a formal siege followed by a military assault on separate turns to be captured.</li>
-    <li><strong>Religious markers</strong> — Two-sided tokens track the dominant religion of each space. Solid color = Catholic &nbsp;·&nbsp; White interior = Protestant.</li>
+    <li><strong>Religious markers</strong> — Two-sided tokens track the dominant religion of each space. Solid color&nbsp;= Catholic &nbsp;·&nbsp; White interior&nbsp;= Protestant.</li>
   </ul>
 
   <h4>Sequence of Play</h4>
@@ -3922,7 +3903,7 @@ function _helpContent(gt) {
   </ol>
 
   <h4>Basic Strategy by Faction</h4>
-  <div style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.6rem">
+  <div class="help-factions" style="margin-top:0.6rem">
 
     <div class="help-faction-card" style="border-left:3px solid var(--ottoman)">
       <strong>${factionBadge("ottoman","his")}</strong>
