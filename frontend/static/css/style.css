@@ -1777,10 +1777,157 @@ dl.glossary dd {
   }
 }
 
+/* ---- Content typography classes used inside Learn / Glossary ---- */
+.help-learn-content section { padding: 1rem 0 1.4rem; }
+.help-learn-content section:first-of-type { padding-top: 0; }
+.help-learn-content section > h2 {
+  margin: 0 0 0.6rem;
+  color: var(--gold);
+  font-size: 1.4rem;
+}
+.help-learn-content section > h3 {
+  margin: 0 0 0.6rem;
+  color: var(--gold-light);
+  font-size: 1.15rem;
+}
+.help-learn-content h4 {
+  margin: 1rem 0 0.45rem;
+  color: var(--gold-light);
+  font-size: 1rem;
+}
+.help-learn-content p { margin: 0 0 0.8rem; }
+.help-learn-content ul,
+.help-learn-content ol { margin: 0 0 0.9rem 1.4rem; line-height: 1.7; }
+.help-learn-content li { margin-bottom: 0.3rem; }
+
+.help-learn-content .lede {
+  font-size: 1.05rem;
+  margin-bottom: 1rem;
+  color: var(--text);
+}
+.help-learn-content .note,
+.help-glossary .note {
+  background: var(--bg-card2);
+  border-left: 3px solid var(--gold-dark);
+  padding: 0.7rem 0.95rem;
+  border-radius: 4px;
+  margin: 0.7rem 0 1.1rem;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--text);
+}
+.help-learn-content .callout {
+  background: rgba(200, 168, 75, 0.07);
+  border-left: 3px solid var(--gold);
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  margin: 0.9rem 0 1.2rem;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.help-learn-content article.walkthrough {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  margin: 1rem 0;
+}
+.help-learn-content article.walkthrough h4 {
+  margin: 0 0 0.55rem;
+  color: var(--gold-light);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.help-learn-content article.walkthrough p:last-child { margin-bottom: 0; }
+
+.help-learn-content ol.self-check {
+  margin: 0.8rem 0 1rem 1.4rem;
+}
+.help-learn-content ol.self-check li {
+  margin-bottom: 0.6rem;
+  line-height: 1.6;
+}
+
+.help-learn-content term {
+  color: var(--gold-light);
+  font-weight: 600;
+}
+
+/* Action / quick-reference tables (used in both Learn ch.6 and Glossary). */
+.help-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 0.6rem 0 1.1rem;
+}
+table.action-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 460px;
+  font-size: 0.88rem;
+  background: var(--bg-card2);
+}
+table.action-table th,
+table.action-table td {
+  padding: 0.42rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+table.action-table th {
+  background: var(--bg-card);
+  color: var(--gold-light);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+table.action-table td:not(:first-child) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+table.action-table tr:last-child td { border-bottom: none; }
+table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+
+/* Glossary section structure. */
+.help-glossary section { margin-bottom: 1.4rem; }
+.help-glossary section > h2 {
+  margin: 0 0 0.6rem;
+  color: var(--gold);
+  font-size: 1.4rem;
+}
+.help-glossary section > h3 {
+  margin: 0.4rem 0 0.5rem;
+  color: var(--gold-light);
+  font-size: 1.15rem;
+}
+.help-glossary section h4 {
+  margin: 0.7rem 0 0.35rem;
+  color: var(--gold-light);
+  font-size: 0.98rem;
+  scroll-margin-top: 4rem;
+}
+.help-glossary section p { margin: 0 0 0.6rem; line-height: 1.65; }
+.help-glossary section ul {
+  margin: 0 0 0.9rem 1.4rem;
+  line-height: 1.65;
+}
+.help-glossary section ul li { margin-bottom: 0.28rem; }
+.help-glossary .lede {
+  font-size: 1.02rem;
+  margin-bottom: 0.8rem;
+  color: var(--text);
+}
+
 @media (max-width: 380px) {
   .help-mode-card { padding: 1.1rem 0.9rem; }
   .help-glossary-search input { padding: 0.5rem 0.65rem; }
   dl.glossary dt { font-size: 0.95rem; }
+  .help-learn-content section > h3 { font-size: 1.05rem; }
 }
 
 /* ── City radio picker (profile page) ──────────────────────────────────── */
