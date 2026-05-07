@@ -490,7 +490,15 @@ function toggleMobileNav() {
 
 // ---- Extra global state ----
 let _statsGame    = "his";
-let _helpGame     = "his";
+let _helpGame     = (function() { try { return localStorage.getItem("help.lastGame") || "his"; } catch { return "his"; } })();
+let _helpMode     = (function() {
+  const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+  return {
+    his: get("help.mode.his", "chooser"),
+    vq:  get("help.mode.vq",  "chooser"),
+    tm:  get("help.mode.tm",  "chooser"),
+  };
+})();
 let _citiesCache  = null;
 let _statsCharts  = {};
 
@@ -3816,286 +3824,337 @@ function _statsShowDetail(type, key, data, cfg) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELP PAGE
+//
+// MIGRATION (refactor of the old single-document Help):
+//   • Old: /page-help rendered a single linear HTML block per game tab,
+//     mixing onboarding ("Quick Start") and reference. Built with inline
+//     `style="…"` attributes and a hardcoded Hapsburg color (#c8a800).
+//   • New: each game tab leads to a per-game two-mode interface — a
+//     chooser screen, a "Learn to play" mode (chapters with sidebar /
+//     scroll-spy / prev–next), and a "Glossary & Quick Reference" mode
+//     (live search + copy-anchor buttons). HIS renders empty content
+//     shells; VQ and TM render an "in preparation" placeholder.
+//   • State (last game tab + per-game last mode) is persisted in
+//     localStorage. Reading progress is intentionally NOT persisted.
+//   • All inline styles in the help markup were removed and replaced by
+//     CSS classes; the Hapsburg accent color now uses var(--hapsburg).
+//   • Removed: _helpContent(gt) — the linear "Quick Start" content for
+//     all three games. The follow-up prompt will populate the new
+//     chapter/glossary shells with HIS content.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function _helpGameTabs(active) {
   return ["his","vq","tm"].map(gt => {
     const cfg = GAME_CONFIG[gt];
-    return `<button class="game-tab${active === gt ? " active" : ""}"
+    return `<button class="game-tab${active === gt ? " active" : ""}" type="button"
       onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`;
   }).join("");
 }
 
 function setHelpGame(gt) {
+  if (!["his","vq","tm"].includes(gt)) return;
   _helpGame = gt;
+  try { localStorage.setItem("help.lastGame", gt); } catch {}
+  loadHelp();
+}
+
+function setHelpMode(mode) {
+  if (!["chooser","learn","glossary"].includes(mode)) return;
+  _helpMode[_helpGame] = mode;
+  try { localStorage.setItem(`help.mode.${_helpGame}`, mode); } catch {}
   loadHelp();
 }
 
 function loadHelp() {
   const cont = el("help-content");
   if (!cont) return;
-  cont.innerHTML = `<div class="card"><div class="game-tabs">${_helpGameTabs(_helpGame)}</div>${_helpContent(_helpGame)}</div>`;
+  const tabs = `<div class="game-tabs">${_helpGameTabs(_helpGame)}</div>`;
+  const body = _helpBody(_helpGame, _helpMode[_helpGame] || "chooser");
+  cont.innerHTML = `<div class="card help-card">${tabs}<div class="help-fade">${body}</div></div>`;
+  _helpHydrate();
 }
 
-function _helpContent(gt) {
-  const content = {
-    his: `
-<div class="help-section">
-  <h3>Here I Stand (HIS) — Quick Start Guide</h3>
-  <p class="help-intro">
-    <em>Here I Stand</em> is a multiplayer Card-Driven Game (CDG) where 6 players vie for political and
-    religious control of Europe during the early years of the Reformation (1517–1555).
-    While the full rulebook is lengthy, the core mechanics are straightforward. This guide provides
-    the essential knowledge you need to sit down and start playing.
-  </p>
+function _helpBody(gt, mode) {
+  if (gt === "vq" || gt === "tm") {
+    const name = gt === "vq" ? "Virgin Queen" : "Tanto Monta";
+    return `
+      <div class="help-placeholder-card">
+        <h3>${escHtml(name)}</h3>
+        <p>We're working on a Help section for <em>${escHtml(name)}</em>,
+           modeled on the one for Here I Stand. Until it's ready, the GMT
+           rulebook is your best companion.</p>
+      </div>`;
+  }
+  // HIS
+  if (mode === "learn")    return _helpLearnShell();
+  if (mode === "glossary") return _helpGlossaryShell();
+  return _helpChooser();
+}
 
-  <h4>Major Powers — one per player</h4>
-  <p class="help-intro">Each of the 6 players controls one Major Power for the entire game. The power you play is your faction.</p>
-  <ul class="help-tips">
-    <li>${factionBadge("ottoman","his")}</li>
-    <li>${factionBadge("hapsburg","his")}</li>
-    <li>${factionBadge("england","his")}</li>
-    <li>${factionBadge("france","his")}</li>
-    <li>${factionBadge("papacy","his")}</li>
-    <li>${factionBadge("protestant","his")}</li>
-  </ul>
+function _helpChooser() {
+  return `
+    <div class="help-mode-chooser">
+      <button class="help-mode-card" type="button" onclick="setHelpMode('learn')">
+        <div class="help-mode-icon" aria-hidden="true">📚</div>
+        <h3 class="help-mode-card-title">Learn to play</h3>
+        <p class="help-mode-card-sub">20–25 min · first time playing? Start here.</p>
+      </button>
+      <button class="help-mode-card" type="button" onclick="setHelpMode('glossary')">
+        <div class="help-mode-icon" aria-hidden="true">🔍</div>
+        <h3 class="help-mode-card-title">Glossary &amp; Quick Reference</h3>
+        <p class="help-mode-card-sub">Lookup terms and rules during a game.</p>
+      </button>
+    </div>`;
+}
 
-  <h4>Minor Powers</h4>
-  <p class="help-intro">
-    Scotland, Venice, Genoa, and Hungary-Bohemia are non-player entities — neutral, allied to, or at war
-    with the Major Powers depending on the diplomatic situation and card events.
-  </p>
+function _helpModeHeader(currentMode) {
+  const otherMode  = currentMode === "learn" ? "glossary" : "learn";
+  const otherLabel = currentMode === "learn"
+    ? "Glossary &amp; Quick Reference"
+    : "Learn to play";
+  const title = currentMode === "learn"
+    ? "📚 Learn to play"
+    : "🔍 Glossary &amp; Quick Reference";
+  return `
+    <div class="help-mode-header">
+      <button class="btn btn-ghost help-header-btn" type="button"
+              onclick="setHelpMode('chooser')">← Back to chooser</button>
+      <span class="help-mode-title">${title} · Here I Stand</span>
+      <button class="btn btn-ghost help-header-btn" type="button"
+              onclick="setHelpMode('${otherMode}')">${otherLabel} →</button>
+    </div>`;
+}
 
-  <h4>How to Win</h4>
-  <p class="help-intro">The main objective is to accumulate <strong>Victory Points (VP)</strong>.</p>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — When at least one player reaches 25 VP or more at the end of a turn, the player with the most VP wins (previous-turn VP as tiebreaker).</li>
-    <li><strong>Timer Victory</strong> — If no one reaches 25 VP by the end of Turn 9, the player with the most VP wins.</li>
-    <li><strong>Domination Victory</strong> — If one player leads 2nd place by 5 or more VP at the end of Turn 4 or later.</li>
-    <li><strong>Military Victory</strong> — If a power places all their square markers in Keys during the Action Phase, they win automatically.</li>
-    <li><strong>Religious Victory</strong> — If 50 spaces are converted to Protestantism, the Protestant player wins immediately.</li>
-  </ul>
-  <p class="help-intro">VP come from three sources:</p>
-  <ul class="help-tips">
-    <li><strong>Base VP</strong> — Controlling Keys on the map (1–2 VP each). Exception: Protestants earn 2 Base VP per Electorate they control both militarily and religiously.</li>
-    <li><strong>Special VP</strong> — Unique per-faction achievements (e.g. royal births for England, building St. Peter's Basilica for the Papacy).</li>
-    <li><strong>Bonus VP</strong> — From victorious wars, New World exploration/conquest, and specific event cards.</li>
-  </ul>
+function _helpLearnShell() {
+  return `
+    ${_helpModeHeader("learn")}
+    <div class="help-learn">
+      <aside class="help-learn-sidebar" id="help-learn-sidebar" aria-label="Chapter navigation">
+        <select class="help-chapter-picker" id="help-chapter-picker"
+                aria-label="Jump to chapter">
+          <option value="">Jump to chapter…</option>
+        </select>
+        <nav class="help-learn-nav" aria-label="Chapters">
+          <ol id="help-learn-toc"></ol>
+        </nav>
+      </aside>
+      <div class="help-learn-content" id="help-learn-chapters">
+        <div class="help-placeholder">
+          Content coming in next prompt — do not deploy yet.
+        </div>
+      </div>
+    </div>`;
+}
 
-  <h4>The Map and Religion</h4>
-  <ul class="help-tips">
-    <li><strong>Space types</strong> — Hexagons&nbsp;= German Electorates &nbsp;·&nbsp; Squares&nbsp;= Keys &nbsp;·&nbsp; 8-pointed stars&nbsp;= Fortresses &nbsp;·&nbsp; Circles&nbsp;= unfortified spaces. Fortified spaces require a formal siege followed by a military assault on separate turns to be captured.</li>
-    <li><strong>Religious markers</strong> — Two-sided tokens track the dominant religion of each space. Solid color&nbsp;= Catholic &nbsp;·&nbsp; White interior&nbsp;= Protestant.</li>
-  </ul>
+function _helpGlossaryShell() {
+  return `
+    ${_helpModeHeader("glossary")}
+    <div class="help-glossary">
+      <div class="help-glossary-search">
+        <input type="search" id="help-glossary-search"
+               placeholder="Search terms (e.g. CP, electorate, siege)…"
+               autocomplete="off" spellcheck="false">
+      </div>
+      <div class="help-glossary-tables" id="help-glossary-tables">
+        <div class="help-placeholder">
+          Action cost table and quick-reference tables coming in next prompt.
+        </div>
+      </div>
+      <div class="help-glossary-empty" id="help-glossary-empty" hidden>
+        No matching terms.
+      </div>
+      <dl class="glossary" id="help-glossary-entries">
+        <div class="help-placeholder">
+          Glossary entries coming in next prompt — do not deploy yet.
+        </div>
+      </dl>
+    </div>`;
+}
 
-  <h4>Sequence of Play</h4>
-  <ol class="help-steps">
-    <li><strong>Diplomacy Phase</strong> — Players negotiate in secret, declare wars, forge alliances, trade cards, and sign peace treaties.</li>
-    <li>
-      <strong>Action Phase</strong> — Players take turns playing cards. Each card is used in one of two ways:
-      <ul class="help-tips" style="margin:0.4rem 0 0.2rem">
-        <li><em>For its Event</em> — Resolve the historical text printed on the card.</li>
-        <li><em>For its Command Points (CP)</em> — Spend the card's value on operational actions: move troops, hire mercenaries, assault fortresses, explore the New World, publish treatises, or conduct piracy.</li>
-        <li><em>Mandatory Cards</em> — Must be played in the turn drawn. The event resolves automatically, then the phasing player gets 2 CP to spend.</li>
-      </ul>
-    </li>
-    <li><strong>Victory Determination Phase</strong> — VP totals are tallied to check if anyone has reached 25 VP.</li>
-  </ol>
+// ── post-render wiring ──────────────────────────────────────────────────────
 
-  <h4>Basic Strategy by Faction</h4>
-  <div class="help-factions" style="margin-top:0.6rem">
+let _helpScrollObserver = null;
 
-    <div class="help-faction-card" style="border-left:3px solid var(--ottoman)">
-      <strong>${factionBadge("ottoman","his")}</strong>
-      <p>Your strategy relies on raw, aggressive expansion. Quickly pressure the eastern flank of the Hapsburgs (crushing Hungary-Bohemia and threatening Vienna). Simultaneously, focus heavily on piracy in the Mediterranean — it can net up to 10 VP over the game and drains resources from your rivals. Keep it simple: Pirate &amp; Conquer.</p>
-    </div>
+function _helpHydrate() {
+  // Disconnect any observer from a previous render
+  if (_helpScrollObserver) {
+    try { _helpScrollObserver.disconnect(); } catch {}
+    _helpScrollObserver = null;
+  }
 
-    <div class="help-faction-card" style="border-left:3px solid #c8a800">
-      <strong>${factionBadge("hapsburg","his")}</strong>
-      <p>You start as the largest power but have a massive target on your back. Your game is crisis management and pacing — France to the west, Ottomans to the east, Protestants fracturing your empire from within. Use diplomacy to avoid two-front wars. The key to winning is rhythm: consolidate and explore the New World in quieter turns, then execute massive all-in military campaigns when the diplomatic landscape favors you.</p>
-    </div>
+  _helpHydrateLearn();
+  _helpHydrateGlossary();
+}
 
-    <div class="help-faction-card" style="border-left:3px solid var(--england)">
-      <strong>${factionBadge("england","his")}</strong>
-      <p>Your early game is isolated and methodical. Your primary mission is managing Henry VIII's marriages to secure a legitimate male heir (Edward VI), which grants a huge VP boost. Invest heavily in New World exploration and colonization. Balance your relationship with France and the Hapsburgs, striking at weak points like Scotland or Boulogne to secure Keys. Later in the game, establishing and expanding the Anglican Church becomes crucial.</p>
-    </div>
+function _helpHydrateLearn() {
+  const wrap = document.getElementById("help-learn-chapters");
+  const toc = document.getElementById("help-learn-toc");
+  const picker = document.getElementById("help-chapter-picker");
+  if (!wrap || !toc || !picker) return;
 
-    <div class="help-faction-card" style="border-left:3px solid var(--france)">
-      <strong>${factionBadge("france","his")}</strong>
-      <p>You are the opportunistic kingmaker trapped between Spain, the Holy Roman Empire, and England. Your victory rarely comes from massive territorial expansion. Rely on precise strikes against vulnerable Hapsburg or English Keys — especially in Italy. Invest CP into building Chateaux and sponsoring the arts for a steady VP stream. Attack when your rivals are distracted by the Ottomans or the religious struggle.</p>
-    </div>
+  const sections = Array.from(wrap.querySelectorAll("section[id]"));
+  if (!sections.length) {
+    toc.innerHTML = "";
+    return;
+  }
 
-    <div class="help-faction-card" style="border-left:3px solid var(--papacy)">
-      <strong>${factionBadge("papacy","his")}</strong>
-      <p>You are fighting two completely different wars: a political/military war in Italy to consolidate the Papal States, and a desperate ideological war against Luther in Germany. Burn heretics and win theological debates to stem the Protestant tide. Your main VP engines are St. Peter's Basilica construction, controlling Italian Keys like Florence, and acting as a power-broker through excommunication threats and Catholic leagues.</p>
-    </div>
+  const tocItems = [];
+  const opts = [];
+  sections.forEach((sec, i) => {
+    const heading = sec.querySelector("h2, h3, .chapter-title");
+    const title = heading ? heading.textContent.trim() : `Chapter ${i + 1}`;
+    tocItems.push(
+      `<li><a href="#${sec.id}" class="help-chapter-link" data-target="${sec.id}">${escHtml(title)}</a></li>`
+    );
+    opts.push(`<option value="${sec.id}">${escHtml(title)}</option>`);
 
-    <div class="help-faction-card" style="border-left:3px solid var(--protestant)">
-      <strong>${factionBadge("protestant","his")}</strong>
-      <p>You are the only faction that doesn't rely on traditional military might in the early turns. Your strategy is asymmetric, ideological warfare. Focus on translating the New Testament and publishing treatises to flip spaces quickly. The Schmalkaldic League event will eventually force you into a military role — delay this as long as possible (ideally until Turn 4) by staying just under the 12-space limit. Once it triggers, secure the Electorates and hire mercenaries to deter Hapsburg invasions.</p>
-    </div>
+    if (!sec.querySelector(".help-chapter-nav")) {
+      const prev = sections[i - 1];
+      const next = sections[i + 1];
+      const navHtml = `
+        <div class="help-chapter-nav">
+          ${prev
+            ? `<a class="help-chapter-prev" href="#${prev.id}" data-target="${prev.id}">← Previous chapter</a>`
+            : `<span class="help-chapter-spacer"></span>`}
+          ${next
+            ? `<a class="help-chapter-next" href="#${next.id}" data-target="${next.id}">Next chapter →</a>`
+            : `<span class="help-chapter-spacer"></span>`}
+        </div>`;
+      sec.insertAdjacentHTML("beforeend", navHtml);
+    }
+  });
+  toc.innerHTML = tocItems.join("");
+  picker.innerHTML =
+    `<option value="">Jump to chapter…</option>${opts.join("")}`;
 
-  </div>
-</div>`,
+  picker.addEventListener("change", (e) => {
+    const id = e.target.value;
+    if (!id) return;
+    _helpScrollToAnchor(id);
+  });
 
-    vq: `
-<div class="help-section">
-  <h3>👑 Virgin Queen (VQ) — Beginner's Guide</h3>
-  <p class="help-intro">
-    <em>Virgin Queen</em> (Ed Beach, GMT Games) is the acclaimed sequel to <em>Here I Stand</em>, covering the
-    second half of the 16th century — the Elizabethan Age. Six powers navigate espionage, piracy, religious
-    wars, and dynastic succession in one of the most dramatic eras of European history.
-    The mechanics build on HIS while adding new systems: spies, pirates, and the New World.
-  </p>
+  // smooth-scroll for any internal anchor in the learn area (sidebar links and prev/next)
+  document.querySelectorAll(
+    "#help-learn-sidebar a[data-target], #help-learn-chapters a[data-target]"
+  ).forEach(a => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      _helpScrollToAnchor(a.dataset.target);
+    });
+  });
 
-  <h4>🎭 The Six Major Powers</h4>
-  <div class="help-factions">
-    <div class="help-faction-card">
-      ${factionBadge("ottoman","vq")}
-      <p>Still the dominant military power of the eastern Mediterranean. Threaten Southern Europe and compete for naval control of the sea lanes. Their strength lies in raw military power, but internal politics can slow them down.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("spain","vq")}
-      <p>The superpower of the age, controlling vast wealth from the Americas. Must defend against piracy, manage the revolt in the Netherlands, and project power across Europe. The Spanish Armada is a unique high-risk, high-reward event.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("england","vq")}
-      <p>Elizabeth I's England is a rising maritime power. Profits from piracy, exploration, and Protestant alliances. Managing succession — who Elizabeth marries, or whether she does at all — shapes England's destiny.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("france","vq")}
-      <p>Torn by the Wars of Religion between Catholics and Huguenots. France must manage internal strife while competing for influence in the Low Countries and Italy. The St. Bartholomew's Day Massacre is a pivotal event.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("hre","vq")}
-      <p>Oversees the fragmented German states and must manage the religious settlement in the Empire following the Peace of Augsburg. The HRE benefits from stability but is threatened by Protestant unrest and outside intervention.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("protestant","vq")}
-      <p>Fighting for survival and expansion of the Reformed faith. The Dutch revolt against Spain is their greatest lever. A successful Protestant strategy creates permanent VP through religious space control across the Low Countries and Germany.</p>
-    </div>
-  </div>
+  if ("IntersectionObserver" in window) {
+    const linkByTarget = new Map();
+    toc.querySelectorAll("a[data-target]").forEach(a =>
+      linkByTarget.set(a.dataset.target, a)
+    );
+    _helpScrollObserver = new IntersectionObserver((entries) => {
+      // Pick the entry closest to the top that is currently intersecting
+      const visible = entries
+        .filter(en => en.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (!visible.length) return;
+      const id = visible[0].target.id;
+      toc.querySelectorAll("a.active").forEach(x => x.classList.remove("active"));
+      const a = linkByTarget.get(id);
+      if (a) a.classList.add("active");
+      if (picker.value !== id) picker.value = id;
+    }, { rootMargin: "-25% 0px -55% 0px", threshold: 0 });
+    sections.forEach(sec => _helpScrollObserver.observe(sec));
+  }
+}
 
-  <h4>🏙️ Minor Powers</h4>
-  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
-    VQ retains the minor power system from HIS. Key independent states include:
-  </p>
-  <ul class="help-tips">
-    <li><strong>Scotland</strong> — Still allied with France, a persistent thorn in England's side.</li>
-    <li><strong>The Dutch Rebels</strong> — The Protestant revolt in the Spanish Netherlands is a central mechanic of the game, controlled by the Protestant faction.</li>
-    <li><strong>Italian States</strong> (Venice, Genoa, Papal States) — Contested territories in the continuing struggle over the Italian peninsula.</li>
-    <li><strong>Barbary Pirates</strong> — Still active in the Mediterranean under Ottoman patronage.</li>
-  </ul>
+function _helpScrollToAnchor(id) {
+  const t = document.getElementById(id);
+  if (!t) return;
+  t.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Update URL hash without jumping
+  if (history.replaceState) {
+    history.replaceState(null, "", `#${id}`);
+  }
+}
 
-  <h4>🆕 Key Differences from HIS</h4>
-  <ul class="help-tips">
-    <li><strong>Espionage</strong> — Spies can be placed in courts to intercept opponents' cards, create assassinations, and gather intelligence. A new strategic layer absent from HIS.</li>
-    <li><strong>Piracy</strong> — English and other factions can deploy privateers to raid Spanish treasure fleets and disrupt commerce.</li>
-    <li><strong>Shorter Game</strong> — VQ plays over 7 turns (vs. 9 in HIS), making for a slightly faster, tighter experience.</li>
-    <li><strong>Catholic Rebellion</strong> — A unique victory condition specific to VQ involving religious uprisings.</li>
-    <li><strong>New World</strong> — Exploration and colonisation of the Americas continues, with different territories than HIS.</li>
-  </ul>
+function _helpHydrateGlossary() {
+  const dl = document.getElementById("help-glossary-entries");
+  if (dl) {
+    dl.querySelectorAll("dt[id]").forEach(dt => {
+      if (dt.querySelector(".help-anchor-btn")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "help-anchor-btn";
+      btn.title = "Copy link to this term";
+      btn.setAttribute("aria-label", "Copy link to this term");
+      btn.dataset.targetId = dt.id;
+      btn.textContent = "🔗";
+      dt.prepend(btn);
+    });
+    dl.addEventListener("click", _helpOnAnchorClick);
+  }
 
-  <h4>🏆 How to Win</h4>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Reach 25+ Victory Points before turn 7 ends.</li>
-    <li><strong>Military Victory</strong> — Achieve overwhelming military dominance of key territories.</li>
-    <li><strong>Religious Victory</strong> — Control the religious balance decisively in your favour.</li>
-    <li><strong>Domination Victory</strong> — Lead all opponents by 5+ VP from Turn 4 onwards.</li>
-    <li><strong>Time Limit</strong> — If no one wins by Turn 7, the player with the most VP wins.</li>
-    <li><strong>Catholic Rebellion</strong> — A dramatic upset victory through coordinated Catholic resistance.</li>
-  </ul>
+  const search = document.getElementById("help-glossary-search");
+  if (search) {
+    search.addEventListener("input", _helpOnGlossarySearch);
+  }
+}
 
-  <h4>💡 Tips for Beginners</h4>
-  <ul class="help-tips">
-    <li>VQ rewards flexible, opportunistic play more than rigid long-term planning.</li>
-    <li>Spain is powerful but a target for everyone — expect piracy, rebellion in the Netherlands, and constant pressure.</li>
-    <li>England should use piracy aggressively early and broker marriages cleverly.</li>
-    <li>France's internal religious wars can paralyse them — stabilise early or use the chaos strategically.</li>
-    <li>Watch the espionage game — a well-placed spy at the right moment can swing a turn completely.</li>
-  </ul>
-</div>`,
-
-    tm: `
-<div class="help-section">
-  <h3>⚔️ Tanto Monta — Beginner's Guide</h3>
-  <p class="help-intro">
-    <em>Tanto Monta</em> (Carlos Díaz &amp; Ed Beach, GMT Games) is set in the Iberian Peninsula during the
-    pivotal decades of 1470–1516 — the era of Ferdinand and Isabella, <em>Los Reyes Católicos</em>.
-    It is a tightly balanced four-player game covering the political, military and religious struggle that
-    forged modern Spain, expelled the Moors, and preceded Columbus's voyages to the New World.
-    The title is the personal motto of Ferdinand: "Equal in power" — a reference to the equal authority
-    he and Isabella shared.
-  </p>
-
-  <div class="help-tips" style="background:var(--bg-card2);border-left:3px solid var(--gold-dark);padding:0.6rem 0.9rem;margin-bottom:1rem;border-radius:4px">
-    <strong>Key difference from HIS and VQ:</strong> TM has <strong>4 players</strong> but <strong>8 major powers</strong> on the map.
-    Each player controls one playable faction, but there are additional major kingdoms and powers present as independent actors —
-    making the game denser and more diplomatically complex than the player count suggests.
-  </div>
-
-  <h4>🎭 The Four Player Factions</h4>
-  <div class="help-factions">
-    <div class="help-faction-card">
-      ${factionBadge("muslim","tm")}
-      <p>The last Muslim kingdom on the Iberian Peninsula (Nasrid Granada), fighting for survival. Must hold Granada against the Castilian Reconquista while seeking aid from North Africa and playing the Christian kingdoms against each other. A difficult but rewarding faction to master.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("portugal","tm")}
-      <p>A maritime power focused on Atlantic exploration and trade routes to Africa and beyond. Portugal's unique strength lies in sea exploration and establishing a colonial empire. Avoids many Iberian internal conflicts by looking outward.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("spain","tm")}
-      <p>The central power of the game — Castile and Aragon united under Ferdinand and Isabella. Must complete the Reconquista of Granada, navigate the Italian Wars, and manage the Inquisition. Spain has the most VP pathways but also the most obligations.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("france","tm")}
-      <p>Intervenes in Iberian affairs from outside, primarily through the Italian Wars and support for rival claimants. France aims to prevent Spain from becoming too powerful while opportunistically grabbing territory and influence.</p>
-    </div>
-  </div>
-
-  <h4>🏙️ Major &amp; Minor Powers on the Map</h4>
-  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
-    Beyond the 4 player factions, the map features additional major and minor powers that shape the game:
-  </p>
-  <ul class="help-tips">
-    <li><strong>Navarre</strong> — Small Pyrenean kingdom caught between France and Spain, a frequent diplomatic flashpoint.</li>
-    <li><strong>Kingdom of Naples</strong> — The Italian prize contested between Spain and France in the Italian Wars.</li>
-    <li><strong>North African states</strong> — Muslim allies and potential reinforcements for Granada's resistance.</li>
-    <li><strong>The Papacy</strong> — Present as a political actor, involved in legitimising marriages, wars, and the Inquisition.</li>
-  </ul>
-
-  <h4>⚙️ How a Turn Works</h4>
-  <ol class="help-steps">
-    <li><strong>Card Draw</strong> — Players draw from the shared card deck. Cards represent historical events, key figures, and military actions.</li>
-    <li><strong>Event Resolution</strong> — Mandatory historical events fire at scheduled turns (Columbus, the Inquisition, the expulsion of Jews, etc.).</li>
-    <li><strong>Impulses</strong> — Players take turns playing cards for Command Points or triggering their event text.</li>
-    <li><strong>Actions</strong> — Move armies, recruit troops, conduct sieges, explore sea routes, negotiate marriages, and manage the Inquisition.</li>
-    <li><strong>Turn End</strong> — Reinforcements, VP scoring, and housekeeping wrap up each of the 7 turns.</li>
-  </ol>
-
-  <h4>🏆 How to Win</h4>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Be the first to reach <strong>48 Victory Points</strong>.</li>
-    <li><strong>Military Victory</strong> — Achieve overwhelming control of key Iberian territories.</li>
-    <li><strong>Domination Victory</strong> — Lead all opponents by a set margin from Turn 4 onwards.</li>
-    <li><strong>Time Limit</strong> — After the final turn, the player with the most VP wins.</li>
-  </ul>
-
-  <h4>💡 Tips for Beginners</h4>
-  <ul class="help-tips">
-    <li>Tanto Monta is the smallest and most focused game in the series — the map is tight and every territory matters.</li>
-    <li>Spain has many VP paths but also faces the most demands. Prioritise the Reconquista early — taking Granada is worth a lot.</li>
-    <li>Portugal should invest in sea exploration from turn 1 — the African trade routes compound over time.</li>
-    <li>Muslims must play defensively but can score VP through stubborn resistance and diplomacy. Don't give Spain an easy Reconquista.</li>
-    <li>France should focus on the Italian Wars and use marriages to disrupt Spanish consolidation.</li>
-    <li>The Inquisition and the expulsion of Jews are powerful historical events — plan around them, not against them.</li>
-    <li>With only 4 players, alliances shift faster and every card play is more visible. Bluffing and misdirection are key.</li>
-  </ul>
-</div>`
+function _helpOnAnchorClick(e) {
+  const btn = e.target.closest(".help-anchor-btn");
+  if (!btn) return;
+  e.preventDefault();
+  const id = btn.dataset.targetId;
+  const url = `${location.origin}${location.pathname}#${id}`;
+  const showCopied = () => {
+    btn.classList.add("copied");
+    setTimeout(() => btn.classList.remove("copied"), 1400);
   };
-  return content[gt] || "";
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(showCopied, () => {
+      _helpFallbackCopy(url);
+      showCopied();
+    });
+  } else {
+    _helpFallbackCopy(url);
+    showCopied();
+  }
 }
+
+function _helpFallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "absolute";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch {}
+  document.body.removeChild(ta);
+}
+
+function _helpOnGlossarySearch(e) {
+  const q = (e.target.value || "").trim().toLowerCase();
+  const dl = document.getElementById("help-glossary-entries");
+  const empty = document.getElementById("help-glossary-empty");
+  if (!dl) return;
+
+  let anyMatch = false;
+  let currentMatch = false;
+  Array.from(dl.children).forEach(node => {
+    if (node.tagName === "DT") {
+      const term = (node.textContent || "").toLowerCase();
+      currentMatch = !q || term.includes(q);
+      node.hidden = !currentMatch;
+      if (currentMatch) anyMatch = true;
+    } else if (node.tagName === "DD") {
+      node.hidden = !currentMatch;
+    }
+  });
+
+  if (empty) {
+    const hasEntries = !!dl.querySelector("dt");
+    empty.hidden = !q || anyMatch || !hasEntries;
+  }
+}
+
 
 
 // ─────────────────────────────────────────────────────────────────────────────

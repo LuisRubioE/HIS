@@ -1386,50 +1386,402 @@ img.home-flag-big { object-fit: fill; }
   margin-top: 0.2rem;
 }
 
-/* ── Help page ──────────────────────────────────────────────────────────── */
-.help-section { max-width: 860px; }
-.help-intro {
-  color: var(--muted);
-  margin-bottom: 1.2rem;
-  line-height: 1.65;
+/* ============================================================
+   Help page (refactored)
+   Three game tabs → per-game two-mode interface (chooser / learn / glossary).
+   Faction colors are used only as accents (borders), never as body text.
+   ============================================================ */
+
+.help-card {
+  /* Inherits .card; nothing extra needed for now */
 }
-.help-factions {
+
+.help-fade {
+  animation: help-fade-in 180ms ease-out;
+}
+@keyframes help-fade-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Mode chooser ---- */
+.help-mode-chooser {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 1rem;
-  margin: 0.8rem 0 1.2rem;
+  margin-top: 0.6rem;
 }
-.help-faction-card {
-  background: var(--surface);
+.help-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1.4rem 1.2rem;
+  background: var(--bg-card2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.9rem 1rem;
-  font-size: 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: border-color 0.15s, transform 0.15s, background 0.15s;
 }
-.help-faction-card strong {
-  display: block;
-  margin-bottom: 0.4rem;
+.help-mode-card:hover {
+  border-color: var(--gold);
+  transform: translateY(-1px);
+}
+.help-mode-icon { font-size: 2rem; line-height: 1; }
+.help-mode-card-title {
+  margin: 0;
+  color: var(--gold-light);
+  font-size: 1.1rem;
+}
+.help-mode-card-sub {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* ---- Mode header (inside Learn / Glossary) ---- */
+.help-mode-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.8rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.help-mode-title {
+  flex: 1 1 auto;
+  text-align: center;
+  color: var(--gold-light);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+.help-header-btn {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.7rem;
+}
+
+/* ---- VQ / TM placeholder card ---- */
+.help-placeholder-card {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold-dark);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.4rem;
+  max-width: 70ch;
+  margin: 0.6rem auto 0;
+  line-height: 1.65;
+}
+.help-placeholder-card h3 {
+  margin: 0 0 0.6rem;
   color: var(--gold-light);
 }
-.help-faction-card p {
+.help-placeholder-card p {
   margin: 0;
-  color: var(--muted);
-  line-height: 1.55;
-}
-.help-steps {
-  padding-left: 1.3rem;
-  margin: 0.6rem 0 1.2rem;
-  line-height: 1.75;
   color: var(--text);
 }
-.help-steps li { margin-bottom: 0.3rem; }
-.help-tips {
-  padding-left: 1.3rem;
-  margin: 0.6rem 0 1.2rem;
-  line-height: 1.75;
-  color: var(--text);
+
+.help-placeholder {
+  padding: 1.2rem;
+  border: 1px dashed var(--border-light);
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
 }
-.help-tips li { margin-bottom: 0.3rem; }
+
+/* ---- Learn mode layout ---- */
+.help-learn {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 1.6rem;
+  align-items: start;
+}
+
+.help-learn-sidebar {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card2);
+  font-size: 0.88rem;
+}
+.help-chapter-picker {
+  display: none; /* desktop: hidden, sidebar list shown instead */
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+.help-learn-nav ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: helpch;
+}
+.help-learn-nav li {
+  counter-increment: helpch;
+}
+.help-learn-nav a {
+  display: block;
+  padding: 0.4rem 0.6rem;
+  color: var(--text-muted);
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  line-height: 1.4;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+  text-decoration: none;
+}
+.help-learn-nav a::before {
+  content: counter(helpch) ". ";
+  color: var(--text-dark);
+  margin-right: 0.15rem;
+}
+.help-learn-nav a:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.03);
+}
+.help-learn-nav a.active {
+  color: var(--gold-light);
+  border-left-color: var(--gold);
+  background: rgba(200, 168, 75, 0.07);
+}
+
+.help-learn-content {
+  max-width: 72ch;
+  line-height: 1.7;
+  font-size: 0.98rem;
+}
+.help-learn-content section {
+  scroll-margin-top: 1rem;
+  padding: 0.5rem 0 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.help-learn-content section:last-of-type {
+  border-bottom: none;
+}
+.help-learn-content section > h2,
+.help-learn-content section > h3,
+.help-learn-content section > .chapter-title {
+  margin-bottom: 0.6rem;
+  color: var(--gold-light);
+}
+.help-learn-content p,
+.help-learn-content li {
+  line-height: 1.7;
+}
+.help-learn-content p { margin: 0 0 0.8rem; }
+.help-learn-content ul,
+.help-learn-content ol {
+  margin: 0 0 0.9rem 1.4rem;
+}
+.help-learn-content li { margin-bottom: 0.3rem; }
+
+.help-chapter-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.4rem;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--border);
+  font-size: 0.9rem;
+}
+.help-chapter-nav a {
+  color: var(--gold-light);
+}
+.help-chapter-nav a:hover { color: var(--gold); }
+.help-chapter-spacer { display: inline-block; }
+
+/* Faction-accent border helper for chapter cards / call-outs that the
+   content prompt may add. Exposed so the next prompt's HTML can do
+   <section class="help-learn-content section faction-accent-papacy"> etc. */
+.faction-accent-ottoman    { border-left: 3px solid var(--ottoman); padding-left: 0.9rem; }
+.faction-accent-hapsburg   { border-left: 3px solid var(--hapsburg); padding-left: 0.9rem; }
+.faction-accent-england    { border-left: 3px solid var(--england); padding-left: 0.9rem; }
+.faction-accent-france     { border-left: 3px solid var(--france); padding-left: 0.9rem; }
+.faction-accent-papacy     { border-left: 3px solid var(--papacy); padding-left: 0.9rem; }
+.faction-accent-protestant { border-left: 3px solid var(--protestant); padding-left: 0.9rem; }
+
+/* ---- Glossary mode layout ---- */
+.help-glossary {
+  max-width: 72ch;
+  margin: 0 auto;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+.help-glossary-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-card);
+  padding: 0.6rem 0;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.help-glossary-search input {
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  background: var(--bg-card2);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+.help-glossary-search input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(200, 168, 75, 0.2);
+}
+
+.help-glossary-tables {
+  margin-bottom: 1.4rem;
+}
+.help-glossary-tables .help-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 0.9rem;
+}
+.help-glossary-tables table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 420px;
+  font-size: 0.9rem;
+}
+.help-glossary-tables th,
+.help-glossary-tables td {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.help-glossary-tables th {
+  background: var(--bg-card2);
+  color: var(--gold-light);
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.help-glossary-tables tr:last-child td { border-bottom: none; }
+
+.help-glossary-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  padding: 0.8rem 0;
+  text-align: center;
+}
+
+dl.glossary {
+  margin: 0;
+  padding: 0;
+}
+dl.glossary dt {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  margin-top: 1rem;
+  scroll-margin-top: 4rem; /* under sticky search bar */
+}
+dl.glossary dt:first-child { margin-top: 0.3rem; }
+dl.glossary dd {
+  margin: 0.2rem 0 0 0;
+  padding-left: 1.2rem;
+  color: var(--text);
+  border-left: 1px solid var(--border);
+}
+
+.help-anchor-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.help-anchor-btn:hover {
+  color: var(--gold-light);
+  border-color: var(--border-light);
+  background: rgba(255, 255, 255, 0.04);
+}
+.help-anchor-btn.copied {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.help-anchor-btn.copied::after {
+  content: "Copied!";
+  position: absolute;
+  left: calc(100% + 0.4rem);
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg-card2);
+  border: 1px solid var(--gold);
+  color: var(--gold-light);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- Mobile / narrow screens (<= 760px) ---- */
+@media (max-width: 760px) {
+  .help-learn {
+    grid-template-columns: 1fr;
+  }
+  .help-learn-sidebar {
+    position: sticky;
+    top: 0;
+    max-height: none;
+    overflow: visible;
+    padding: 0.5rem;
+    z-index: 1;
+    background: var(--bg-card);
+  }
+  .help-chapter-picker {
+    display: block;
+  }
+  .help-learn-nav {
+    display: none; /* sidebar list collapses to dropdown on mobile */
+  }
+  .help-mode-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .help-mode-title {
+    order: -1;
+    text-align: left;
+  }
+}
+
+@media (max-width: 380px) {
+  .help-mode-card { padding: 1.1rem 0.9rem; }
+  .help-glossary-search input { padding: 0.5rem 0.65rem; }
+  dl.glossary dt { font-size: 0.95rem; }
+}
 
 /* ── City radio picker (profile page) ──────────────────────────────────── */
 .city-radio-group {
