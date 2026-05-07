@@ -3951,7 +3951,7 @@ function _helpContent(gt) {
     </div>
 
   </div>
-</div>`
+</div>`,
 
     vq: `
 <div class="help-section">
