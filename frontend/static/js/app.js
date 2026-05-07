@@ -490,7 +490,15 @@ function toggleMobileNav() {
 
 // ---- Extra global state ----
 let _statsGame    = "his";
-let _helpGame     = "his";
+let _helpGame     = (function() { try { return localStorage.getItem("help.lastGame") || "his"; } catch { return "his"; } })();
+let _helpMode     = (function() {
+  const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+  return {
+    his: get("help.mode.his", "chooser"),
+    vq:  get("help.mode.vq",  "chooser"),
+    tm:  get("help.mode.tm",  "chooser"),
+  };
+})();
 let _citiesCache  = null;
 let _statsCharts  = {};
 
@@ -3816,286 +3824,2019 @@ function _statsShowDetail(type, key, data, cfg) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELP PAGE
+//
+// MIGRATION (refactor of the old single-document Help):
+//   • Old: /page-help rendered a single linear HTML block per game tab,
+//     mixing onboarding ("Quick Start") and reference. Built with inline
+//     `style="…"` attributes and a hardcoded Hapsburg color (#c8a800).
+//   • New: each game tab leads to a per-game two-mode interface — a
+//     chooser screen, a "Learn to play" mode (chapters with sidebar /
+//     scroll-spy / prev–next), and a "Glossary & Quick Reference" mode
+//     (live search + copy-anchor buttons + always-visible reference
+//     tables). HIS now ships full content (intro + 11 chapters + ~107
+//     glossary entries + action and combat reference tables); VQ and TM
+//     render an "in preparation" placeholder.
+//   • State (last game tab + per-game last mode) is persisted in
+//     localStorage. Reading progress is intentionally NOT persisted.
+//   • All inline styles in the help markup were removed and replaced by
+//     CSS classes; the Hapsburg accent color now uses var(--hapsburg).
+//   • Cross-mode anchor links (e.g. a glossary entry pointing at a
+//     LEARN chapter) automatically switch mode and then scroll. Direct
+//     URL hashes like /#g-cp deep-link into the right mode on first
+//     open.
+//   • Removed: the old _helpContent(gt) per-game "Quick Start" block
+//     (replaced by the chapter / glossary architecture).
 // ─────────────────────────────────────────────────────────────────────────────
+
+let _helpScrollObserver = null;
+let _helpPendingScroll  = null;
+let _helpHashConsumed   = false;
 
 function _helpGameTabs(active) {
   return ["his","vq","tm"].map(gt => {
     const cfg = GAME_CONFIG[gt];
-    return `<button class="game-tab${active === gt ? " active" : ""}"
+    return `<button class="game-tab${active === gt ? " active" : ""}" type="button"
       onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`;
   }).join("");
 }
 
 function setHelpGame(gt) {
+  if (!["his","vq","tm"].includes(gt)) return;
   _helpGame = gt;
+  try { localStorage.setItem("help.lastGame", gt); } catch {}
+  loadHelp();
+}
+
+function setHelpMode(mode) {
+  if (!["chooser","learn","glossary"].includes(mode)) return;
+  _helpMode[_helpGame] = mode;
+  try { localStorage.setItem(`help.mode.${_helpGame}`, mode); } catch {}
   loadHelp();
 }
 
 function loadHelp() {
   const cont = el("help-content");
   if (!cont) return;
-  cont.innerHTML = `<div class="card"><div class="game-tabs">${_helpGameTabs(_helpGame)}</div>${_helpContent(_helpGame)}</div>`;
+
+  // One-time deep link: if the URL already has a help-anchor hash when the
+  // page is first opened, jump to the right mode and scroll to the anchor.
+  if (!_helpHashConsumed) {
+    _helpHashConsumed = true;
+    const hashId = (location.hash || "").slice(1);
+    const mode = _helpResolveAnchorMode(hashId);
+    if (mode && _helpGame === "his") {
+      _helpMode.his = mode;
+      try { localStorage.setItem("help.mode.his", mode); } catch {}
+      _helpPendingScroll = hashId;
+    }
+  }
+
+  const tabs = `<div class="game-tabs">${_helpGameTabs(_helpGame)}</div>`;
+  const body = _helpBody(_helpGame, _helpMode[_helpGame] || "chooser");
+  cont.innerHTML = `<div class="card help-card">${tabs}<div class="help-fade">${body}</div></div>`;
+  _helpHydrate();
 }
 
-function _helpContent(gt) {
-  const content = {
-    his: `
-<div class="help-section">
-  <h3>Here I Stand (HIS) — Quick Start Guide</h3>
-  <p class="help-intro">
-    <em>Here I Stand</em> is a multiplayer Card-Driven Game (CDG) where 6 players vie for political and
-    religious control of Europe during the early years of the Reformation (1517–1555).
-    While the full rulebook is lengthy, the core mechanics are straightforward. This guide provides
-    the essential knowledge you need to sit down and start playing.
-  </p>
+function _helpBody(gt, mode) {
+  if (gt === "vq" || gt === "tm") {
+    const name = gt === "vq" ? "Virgin Queen" : "Tanto Monta";
+    return `
+      <div class="help-placeholder-card">
+        <h3>${escHtml(name)}</h3>
+        <p>We're working on a Help section for <em>${escHtml(name)}</em>,
+           modeled on the one for Here I Stand. Until it's ready, the GMT
+           rulebook is your best companion.</p>
+      </div>`;
+  }
+  // HIS
+  if (mode === "learn")    return _helpLearnShell();
+  if (mode === "glossary") return _helpGlossaryShell();
+  return _helpChooser();
+}
 
-  <h4>Major Powers — one per player</h4>
-  <p class="help-intro">Each of the 6 players controls one Major Power for the entire game. The power you play is your faction.</p>
-  <ul class="help-tips">
-    <li>${factionBadge("ottoman","his")}</li>
-    <li>${factionBadge("hapsburg","his")}</li>
-    <li>${factionBadge("england","his")}</li>
-    <li>${factionBadge("france","his")}</li>
-    <li>${factionBadge("papacy","his")}</li>
-    <li>${factionBadge("protestant","his")}</li>
-  </ul>
+function _helpChooser() {
+  return `
+    <div class="help-mode-chooser">
+      <button class="help-mode-card" type="button" onclick="setHelpMode('learn')">
+        <div class="help-mode-icon" aria-hidden="true">📚</div>
+        <h3 class="help-mode-card-title">Learn to play</h3>
+        <p class="help-mode-card-sub">20–25 min · first time playing? Start here.</p>
+      </button>
+      <button class="help-mode-card" type="button" onclick="setHelpMode('glossary')">
+        <div class="help-mode-icon" aria-hidden="true">🔍</div>
+        <h3 class="help-mode-card-title">Glossary &amp; Quick Reference</h3>
+        <p class="help-mode-card-sub">Lookup terms and rules during a game.</p>
+      </button>
+    </div>`;
+}
 
-  <h4>Minor Powers</h4>
-  <p class="help-intro">
-    Scotland, Venice, Genoa, and Hungary-Bohemia are non-player entities — neutral, allied to, or at war
-    with the Major Powers depending on the diplomatic situation and card events.
-  </p>
+function _helpModeHeader(currentMode) {
+  const otherMode  = currentMode === "learn" ? "glossary" : "learn";
+  const otherLabel = currentMode === "learn"
+    ? "Glossary &amp; Quick Reference"
+    : "Learn to play";
+  const title = currentMode === "learn"
+    ? "📚 Learn to play"
+    : "🔍 Glossary &amp; Quick Reference";
+  return `
+    <div class="help-mode-header">
+      <button class="btn btn-ghost help-header-btn" type="button"
+              onclick="setHelpMode('chooser')">← Back to chooser</button>
+      <span class="help-mode-title">${title} · Here I Stand</span>
+      <button class="btn btn-ghost help-header-btn" type="button"
+              onclick="setHelpMode('${otherMode}')">${otherLabel} →</button>
+    </div>`;
+}
 
-  <h4>How to Win</h4>
-  <p class="help-intro">The main objective is to accumulate <strong>Victory Points (VP)</strong>.</p>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — When at least one player reaches 25 VP or more at the end of a turn, the player with the most VP wins (previous-turn VP as tiebreaker).</li>
-    <li><strong>Timer Victory</strong> — If no one reaches 25 VP by the end of Turn 9, the player with the most VP wins.</li>
-    <li><strong>Domination Victory</strong> — If one player leads 2nd place by 5 or more VP at the end of Turn 4 or later.</li>
-    <li><strong>Military Victory</strong> — If a power places all their square markers in Keys during the Action Phase, they win automatically.</li>
-    <li><strong>Religious Victory</strong> — If 50 spaces are converted to Protestantism, the Protestant player wins immediately.</li>
-  </ul>
-  <p class="help-intro">VP come from three sources:</p>
-  <ul class="help-tips">
-    <li><strong>Base VP</strong> — Controlling Keys on the map (1–2 VP each). Exception: Protestants earn 2 Base VP per Electorate they control both militarily and religiously.</li>
-    <li><strong>Special VP</strong> — Unique per-faction achievements (e.g. royal births for England, building St. Peter's Basilica for the Papacy).</li>
-    <li><strong>Bonus VP</strong> — From victorious wars, New World exploration/conquest, and specific event cards.</li>
-  </ul>
+function _helpLearnShell() {
+  return `
+    ${_helpModeHeader("learn")}
+    <div class="help-learn">
+      <aside class="help-learn-sidebar" id="help-learn-sidebar" aria-label="Chapter navigation">
+        <select class="help-chapter-picker" id="help-chapter-picker"
+                aria-label="Jump to chapter">
+          <option value="">Jump to chapter…</option>
+        </select>
+        <nav class="help-learn-nav" aria-label="Chapters">
+          <ol id="help-learn-toc"></ol>
+        </nav>
+      </aside>
+      <div class="help-learn-content" id="help-learn-chapters">
+        ${_helpLearnHIS()}
+      </div>
+    </div>`;
+}
 
-  <h4>The Map and Religion</h4>
-  <ul class="help-tips">
-    <li><strong>Space types</strong> — Hexagons&nbsp;= German Electorates &nbsp;·&nbsp; Squares&nbsp;= Keys &nbsp;·&nbsp; 8-pointed stars&nbsp;= Fortresses &nbsp;·&nbsp; Circles&nbsp;= unfortified spaces. Fortified spaces require a formal siege followed by a military assault on separate turns to be captured.</li>
-    <li><strong>Religious markers</strong> — Two-sided tokens track the dominant religion of each space. Solid color&nbsp;= Catholic &nbsp;·&nbsp; White interior&nbsp;= Protestant.</li>
-  </ul>
+function _helpGlossaryShell() {
+  return `
+    ${_helpModeHeader("glossary")}
+    <div class="help-glossary">
+      <div class="help-glossary-search">
+        <input type="search" id="help-glossary-search"
+               placeholder="Search terms (e.g. CP, electorate, siege)…"
+               autocomplete="off" spellcheck="false">
+      </div>
+      <div class="help-glossary-empty" id="help-glossary-empty" hidden>
+        No matching terms.
+      </div>
+      <div class="help-glossary-tables" id="help-glossary-tables">
+        ${_helpGlossaryTablesHIS()}
+      </div>
+      <section id="glossary-terms" class="help-glossary-entries-section">
+        <h3>Glossary</h3>
+        <dl class="glossary" id="help-glossary-entries">
+          ${_helpGlossaryEntriesHIS()}
+        </dl>
+      </section>
+    </div>`;
+}
 
-  <h4>Sequence of Play</h4>
-  <ol class="help-steps">
-    <li><strong>Diplomacy Phase</strong> — Players negotiate in secret, declare wars, forge alliances, trade cards, and sign peace treaties.</li>
-    <li>
-      <strong>Action Phase</strong> — Players take turns playing cards. Each card is used in one of two ways:
-      <ul class="help-tips" style="margin:0.4rem 0 0.2rem">
-        <li><em>For its Event</em> — Resolve the historical text printed on the card.</li>
-        <li><em>For its Command Points (CP)</em> — Spend the card's value on operational actions: move troops, hire mercenaries, assault fortresses, explore the New World, publish treatises, or conduct piracy.</li>
-        <li><em>Mandatory Cards</em> — Must be played in the turn drawn. The event resolves automatically, then the phasing player gets 2 CP to spend.</li>
-      </ul>
-    </li>
-    <li><strong>Victory Determination Phase</strong> — VP totals are tallied to check if anyone has reached 25 VP.</li>
-  </ol>
+// ── post-render wiring ──────────────────────────────────────────────────────
 
-  <h4>Basic Strategy by Faction</h4>
-  <div class="help-factions" style="margin-top:0.6rem">
+function _helpHydrate() {
+  if (_helpScrollObserver) {
+    try { _helpScrollObserver.disconnect(); } catch {}
+    _helpScrollObserver = null;
+  }
 
-    <div class="help-faction-card" style="border-left:3px solid var(--ottoman)">
-      <strong>${factionBadge("ottoman","his")}</strong>
-      <p>Your strategy relies on raw, aggressive expansion. Quickly pressure the eastern flank of the Hapsburgs (crushing Hungary-Bohemia and threatening Vienna). Simultaneously, focus heavily on piracy in the Mediterranean — it can net up to 10 VP over the game and drains resources from your rivals. Keep it simple: Pirate &amp; Conquer.</p>
-    </div>
+  _helpHydrateLearn();
+  _helpHydrateGlossary();
+  _helpWrapTables();
 
-    <div class="help-faction-card" style="border-left:3px solid #c8a800">
-      <strong>${factionBadge("hapsburg","his")}</strong>
-      <p>You start as the largest power but have a massive target on your back. Your game is crisis management and pacing — France to the west, Ottomans to the east, Protestants fracturing your empire from within. Use diplomacy to avoid two-front wars. The key to winning is rhythm: consolidate and explore the New World in quieter turns, then execute massive all-in military campaigns when the diplomatic landscape favors you.</p>
-    </div>
+  // Single delegated click handler at the help-card level for any
+  // internal anchor link (#xxx) that isn't already wired with data-target.
+  // Handles cross-mode jumps automatically.
+  const card = document.querySelector(".help-card");
+  if (card) {
+    card.addEventListener("click", _helpOnCardClick);
+  }
 
-    <div class="help-faction-card" style="border-left:3px solid var(--england)">
-      <strong>${factionBadge("england","his")}</strong>
-      <p>Your early game is isolated and methodical. Your primary mission is managing Henry VIII's marriages to secure a legitimate male heir (Edward VI), which grants a huge VP boost. Invest heavily in New World exploration and colonization. Balance your relationship with France and the Hapsburgs, striking at weak points like Scotland or Boulogne to secure Keys. Later in the game, establishing and expanding the Anglican Church becomes crucial.</p>
-    </div>
+  if (_helpPendingScroll) {
+    const id = _helpPendingScroll;
+    _helpPendingScroll = null;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => _helpScrollToAnchor(id))
+    );
+  }
+}
 
-    <div class="help-faction-card" style="border-left:3px solid var(--france)">
-      <strong>${factionBadge("france","his")}</strong>
-      <p>You are the opportunistic kingmaker trapped between Spain, the Holy Roman Empire, and England. Your victory rarely comes from massive territorial expansion. Rely on precise strikes against vulnerable Hapsburg or English Keys — especially in Italy. Invest CP into building Chateaux and sponsoring the arts for a steady VP stream. Attack when your rivals are distracted by the Ottomans or the religious struggle.</p>
-    </div>
+function _helpResolveAnchorMode(id) {
+  if (!id) return null;
+  if (id.startsWith("learn-")) return "learn";
+  if (id.startsWith("g-") || id.startsWith("glossary-") || id.startsWith("quick-")) return "glossary";
+  return null;
+}
 
-    <div class="help-faction-card" style="border-left:3px solid var(--papacy)">
-      <strong>${factionBadge("papacy","his")}</strong>
-      <p>You are fighting two completely different wars: a political/military war in Italy to consolidate the Papal States, and a desperate ideological war against Luther in Germany. Burn heretics and win theological debates to stem the Protestant tide. Your main VP engines are St. Peter's Basilica construction, controlling Italian Keys like Florence, and acting as a power-broker through excommunication threats and Catholic leagues.</p>
-    </div>
+function _helpOnCardClick(e) {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
+  if (a.dataset.target) return; // handled by specialized handler
+  const href = a.getAttribute("href");
+  if (!href || href === "#") return;
+  const id = href.slice(1);
+  if (!_helpResolveAnchorMode(id)) return;
+  e.preventDefault();
+  _helpHandleAnchorNav(id);
+}
 
-    <div class="help-faction-card" style="border-left:3px solid var(--protestant)">
-      <strong>${factionBadge("protestant","his")}</strong>
-      <p>You are the only faction that doesn't rely on traditional military might in the early turns. Your strategy is asymmetric, ideological warfare. Focus on translating the New Testament and publishing treatises to flip spaces quickly. The Schmalkaldic League event will eventually force you into a military role — delay this as long as possible (ideally until Turn 4) by staying just under the 12-space limit. Once it triggers, secure the Electorates and hire mercenaries to deter Hapsburg invasions.</p>
-    </div>
+function _helpHandleAnchorNav(id) {
+  const t = document.getElementById(id);
+  if (t) {
+    _helpScrollToAnchor(id);
+    return;
+  }
+  const mode = _helpResolveAnchorMode(id);
+  if (mode && _helpGame === "his" && _helpMode.his !== mode) {
+    _helpPendingScroll = id;
+    setHelpMode(mode);
+  }
+}
 
-  </div>
-</div>`,
+function _helpWrapTables() {
+  document.querySelectorAll(".help-card .action-table").forEach(t => {
+    if (t.parentElement && t.parentElement.classList.contains("help-table-wrap")) return;
+    const w = document.createElement("div");
+    w.className = "help-table-wrap";
+    t.parentNode.insertBefore(w, t);
+    w.appendChild(t);
+  });
+}
 
-    vq: `
-<div class="help-section">
-  <h3>👑 Virgin Queen (VQ) — Beginner's Guide</h3>
-  <p class="help-intro">
-    <em>Virgin Queen</em> (Ed Beach, GMT Games) is the acclaimed sequel to <em>Here I Stand</em>, covering the
-    second half of the 16th century — the Elizabethan Age. Six powers navigate espionage, piracy, religious
-    wars, and dynastic succession in one of the most dramatic eras of European history.
-    The mechanics build on HIS while adding new systems: spies, pirates, and the New World.
-  </p>
+function _helpHydrateLearn() {
+  const wrap = document.getElementById("help-learn-chapters");
+  const toc = document.getElementById("help-learn-toc");
+  const picker = document.getElementById("help-chapter-picker");
+  if (!wrap || !toc || !picker) return;
 
-  <h4>🎭 The Six Major Powers</h4>
-  <div class="help-factions">
-    <div class="help-faction-card">
-      ${factionBadge("ottoman","vq")}
-      <p>Still the dominant military power of the eastern Mediterranean. Threaten Southern Europe and compete for naval control of the sea lanes. Their strength lies in raw military power, but internal politics can slow them down.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("spain","vq")}
-      <p>The superpower of the age, controlling vast wealth from the Americas. Must defend against piracy, manage the revolt in the Netherlands, and project power across Europe. The Spanish Armada is a unique high-risk, high-reward event.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("england","vq")}
-      <p>Elizabeth I's England is a rising maritime power. Profits from piracy, exploration, and Protestant alliances. Managing succession — who Elizabeth marries, or whether she does at all — shapes England's destiny.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("france","vq")}
-      <p>Torn by the Wars of Religion between Catholics and Huguenots. France must manage internal strife while competing for influence in the Low Countries and Italy. The St. Bartholomew's Day Massacre is a pivotal event.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("hre","vq")}
-      <p>Oversees the fragmented German states and must manage the religious settlement in the Empire following the Peace of Augsburg. The HRE benefits from stability but is threatened by Protestant unrest and outside intervention.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("protestant","vq")}
-      <p>Fighting for survival and expansion of the Reformed faith. The Dutch revolt against Spain is their greatest lever. A successful Protestant strategy creates permanent VP through religious space control across the Low Countries and Germany.</p>
-    </div>
-  </div>
+  // Only sections whose direct child is an <h3> are treated as numbered chapters
+  // for sidebar / picker / prev-next. The intro section (with <h2>) is rendered
+  // but excluded from the chapter navigation.
+  const chapters = Array.from(wrap.querySelectorAll("section[id]"))
+    .filter(s => s.querySelector(":scope > h3"));
+  if (!chapters.length) {
+    toc.innerHTML = "";
+    return;
+  }
 
-  <h4>🏙️ Minor Powers</h4>
-  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
-    VQ retains the minor power system from HIS. Key independent states include:
-  </p>
-  <ul class="help-tips">
-    <li><strong>Scotland</strong> — Still allied with France, a persistent thorn in England's side.</li>
-    <li><strong>The Dutch Rebels</strong> — The Protestant revolt in the Spanish Netherlands is a central mechanic of the game, controlled by the Protestant faction.</li>
-    <li><strong>Italian States</strong> (Venice, Genoa, Papal States) — Contested territories in the continuing struggle over the Italian peninsula.</li>
-    <li><strong>Barbary Pirates</strong> — Still active in the Mediterranean under Ottoman patronage.</li>
-  </ul>
+  const tocItems = [];
+  const opts = [];
+  chapters.forEach((sec, i) => {
+    const heading = sec.querySelector(":scope > h3, :scope > .chapter-title");
+    const title = heading ? heading.textContent.trim() : `Chapter ${i + 1}`;
+    tocItems.push(
+      `<li><a href="#${sec.id}" class="help-chapter-link" data-target="${sec.id}">${escHtml(title)}</a></li>`
+    );
+    opts.push(`<option value="${sec.id}">${escHtml(title)}</option>`);
 
-  <h4>🆕 Key Differences from HIS</h4>
-  <ul class="help-tips">
-    <li><strong>Espionage</strong> — Spies can be placed in courts to intercept opponents' cards, create assassinations, and gather intelligence. A new strategic layer absent from HIS.</li>
-    <li><strong>Piracy</strong> — English and other factions can deploy privateers to raid Spanish treasure fleets and disrupt commerce.</li>
-    <li><strong>Shorter Game</strong> — VQ plays over 7 turns (vs. 9 in HIS), making for a slightly faster, tighter experience.</li>
-    <li><strong>Catholic Rebellion</strong> — A unique victory condition specific to VQ involving religious uprisings.</li>
-    <li><strong>New World</strong> — Exploration and colonisation of the Americas continues, with different territories than HIS.</li>
-  </ul>
+    if (!sec.querySelector(".help-chapter-nav")) {
+      const prev = chapters[i - 1];
+      const next = chapters[i + 1];
+      const navHtml = `
+        <div class="help-chapter-nav">
+          ${prev
+            ? `<a class="help-chapter-prev" href="#${prev.id}" data-target="${prev.id}">← Previous chapter</a>`
+            : `<span class="help-chapter-spacer"></span>`}
+          ${next
+            ? `<a class="help-chapter-next" href="#${next.id}" data-target="${next.id}">Next chapter →</a>`
+            : `<span class="help-chapter-spacer"></span>`}
+        </div>`;
+      sec.insertAdjacentHTML("beforeend", navHtml);
+    }
+  });
+  toc.innerHTML = tocItems.join("");
+  picker.innerHTML =
+    `<option value="">Jump to chapter…</option>${opts.join("")}`;
 
-  <h4>🏆 How to Win</h4>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Reach 25+ Victory Points before turn 7 ends.</li>
-    <li><strong>Military Victory</strong> — Achieve overwhelming military dominance of key territories.</li>
-    <li><strong>Religious Victory</strong> — Control the religious balance decisively in your favour.</li>
-    <li><strong>Domination Victory</strong> — Lead all opponents by 5+ VP from Turn 4 onwards.</li>
-    <li><strong>Time Limit</strong> — If no one wins by Turn 7, the player with the most VP wins.</li>
-    <li><strong>Catholic Rebellion</strong> — A dramatic upset victory through coordinated Catholic resistance.</li>
-  </ul>
+  picker.addEventListener("change", (e) => {
+    const id = e.target.value;
+    if (!id) return;
+    _helpScrollToAnchor(id);
+  });
 
-  <h4>💡 Tips for Beginners</h4>
-  <ul class="help-tips">
-    <li>VQ rewards flexible, opportunistic play more than rigid long-term planning.</li>
-    <li>Spain is powerful but a target for everyone — expect piracy, rebellion in the Netherlands, and constant pressure.</li>
-    <li>England should use piracy aggressively early and broker marriages cleverly.</li>
-    <li>France's internal religious wars can paralyse them — stabilise early or use the chaos strategically.</li>
-    <li>Watch the espionage game — a well-placed spy at the right moment can swing a turn completely.</li>
-  </ul>
-</div>`,
+  document.querySelectorAll(
+    "#help-learn-sidebar a[data-target], #help-learn-chapters a[data-target]"
+  ).forEach(a => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      _helpScrollToAnchor(a.dataset.target);
+    });
+  });
 
-    tm: `
-<div class="help-section">
-  <h3>⚔️ Tanto Monta — Beginner's Guide</h3>
-  <p class="help-intro">
-    <em>Tanto Monta</em> (Carlos Díaz &amp; Ed Beach, GMT Games) is set in the Iberian Peninsula during the
-    pivotal decades of 1470–1516 — the era of Ferdinand and Isabella, <em>Los Reyes Católicos</em>.
-    It is a tightly balanced four-player game covering the political, military and religious struggle that
-    forged modern Spain, expelled the Moors, and preceded Columbus's voyages to the New World.
-    The title is the personal motto of Ferdinand: "Equal in power" — a reference to the equal authority
-    he and Isabella shared.
-  </p>
+  if ("IntersectionObserver" in window) {
+    const linkByTarget = new Map();
+    toc.querySelectorAll("a[data-target]").forEach(a =>
+      linkByTarget.set(a.dataset.target, a)
+    );
+    _helpScrollObserver = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter(en => en.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (!visible.length) return;
+      const id = visible[0].target.id;
+      toc.querySelectorAll("a.active").forEach(x => x.classList.remove("active"));
+      const a = linkByTarget.get(id);
+      if (a) a.classList.add("active");
+      if (picker.value !== id) picker.value = id;
+    }, { rootMargin: "-25% 0px -55% 0px", threshold: 0 });
+    chapters.forEach(sec => _helpScrollObserver.observe(sec));
+  }
+}
 
-  <div class="help-tips" style="background:var(--bg-card2);border-left:3px solid var(--gold-dark);padding:0.6rem 0.9rem;margin-bottom:1rem;border-radius:4px">
-    <strong>Key difference from HIS and VQ:</strong> TM has <strong>4 players</strong> but <strong>8 major powers</strong> on the map.
-    Each player controls one playable faction, but there are additional major kingdoms and powers present as independent actors —
-    making the game denser and more diplomatically complex than the player count suggests.
-  </div>
+function _helpScrollToAnchor(id) {
+  const t = document.getElementById(id);
+  if (!t) return;
+  t.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (history.replaceState) {
+    history.replaceState(null, "", `#${id}`);
+  }
+}
 
-  <h4>🎭 The Four Player Factions</h4>
-  <div class="help-factions">
-    <div class="help-faction-card">
-      ${factionBadge("muslim","tm")}
-      <p>The last Muslim kingdom on the Iberian Peninsula (Nasrid Granada), fighting for survival. Must hold Granada against the Castilian Reconquista while seeking aid from North Africa and playing the Christian kingdoms against each other. A difficult but rewarding faction to master.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("portugal","tm")}
-      <p>A maritime power focused on Atlantic exploration and trade routes to Africa and beyond. Portugal's unique strength lies in sea exploration and establishing a colonial empire. Avoids many Iberian internal conflicts by looking outward.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("spain","tm")}
-      <p>The central power of the game — Castile and Aragon united under Ferdinand and Isabella. Must complete the Reconquista of Granada, navigate the Italian Wars, and manage the Inquisition. Spain has the most VP pathways but also the most obligations.</p>
-    </div>
-    <div class="help-faction-card">
-      ${factionBadge("france","tm")}
-      <p>Intervenes in Iberian affairs from outside, primarily through the Italian Wars and support for rival claimants. France aims to prevent Spain from becoming too powerful while opportunistically grabbing territory and influence.</p>
-    </div>
-  </div>
+function _helpHydrateGlossary() {
+  const dl = document.getElementById("help-glossary-entries");
+  if (dl) {
+    dl.querySelectorAll("dt[id]").forEach(dt => {
+      if (dt.querySelector(".help-anchor-btn")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "help-anchor-btn";
+      btn.title = "Copy link to this term";
+      btn.setAttribute("aria-label", "Copy link to this term");
+      btn.dataset.targetId = dt.id;
+      btn.textContent = "🔗";
+      dt.prepend(btn);
+    });
+    dl.addEventListener("click", _helpOnAnchorClick);
+  }
 
-  <h4>🏙️ Major &amp; Minor Powers on the Map</h4>
-  <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.6rem">
-    Beyond the 4 player factions, the map features additional major and minor powers that shape the game:
-  </p>
-  <ul class="help-tips">
-    <li><strong>Navarre</strong> — Small Pyrenean kingdom caught between France and Spain, a frequent diplomatic flashpoint.</li>
-    <li><strong>Kingdom of Naples</strong> — The Italian prize contested between Spain and France in the Italian Wars.</li>
-    <li><strong>North African states</strong> — Muslim allies and potential reinforcements for Granada's resistance.</li>
-    <li><strong>The Papacy</strong> — Present as a political actor, involved in legitimising marriages, wars, and the Inquisition.</li>
-  </ul>
+  const search = document.getElementById("help-glossary-search");
+  if (search) {
+    search.addEventListener("input", _helpOnGlossarySearch);
+  }
+}
 
-  <h4>⚙️ How a Turn Works</h4>
-  <ol class="help-steps">
-    <li><strong>Card Draw</strong> — Players draw from the shared card deck. Cards represent historical events, key figures, and military actions.</li>
-    <li><strong>Event Resolution</strong> — Mandatory historical events fire at scheduled turns (Columbus, the Inquisition, the expulsion of Jews, etc.).</li>
-    <li><strong>Impulses</strong> — Players take turns playing cards for Command Points or triggering their event text.</li>
-    <li><strong>Actions</strong> — Move armies, recruit troops, conduct sieges, explore sea routes, negotiate marriages, and manage the Inquisition.</li>
-    <li><strong>Turn End</strong> — Reinforcements, VP scoring, and housekeeping wrap up each of the 7 turns.</li>
-  </ol>
-
-  <h4>🏆 How to Win</h4>
-  <ul class="help-tips">
-    <li><strong>Standard Victory</strong> — Be the first to reach <strong>48 Victory Points</strong>.</li>
-    <li><strong>Military Victory</strong> — Achieve overwhelming control of key Iberian territories.</li>
-    <li><strong>Domination Victory</strong> — Lead all opponents by a set margin from Turn 4 onwards.</li>
-    <li><strong>Time Limit</strong> — After the final turn, the player with the most VP wins.</li>
-  </ul>
-
-  <h4>💡 Tips for Beginners</h4>
-  <ul class="help-tips">
-    <li>Tanto Monta is the smallest and most focused game in the series — the map is tight and every territory matters.</li>
-    <li>Spain has many VP paths but also faces the most demands. Prioritise the Reconquista early — taking Granada is worth a lot.</li>
-    <li>Portugal should invest in sea exploration from turn 1 — the African trade routes compound over time.</li>
-    <li>Muslims must play defensively but can score VP through stubborn resistance and diplomacy. Don't give Spain an easy Reconquista.</li>
-    <li>France should focus on the Italian Wars and use marriages to disrupt Spanish consolidation.</li>
-    <li>The Inquisition and the expulsion of Jews are powerful historical events — plan around them, not against them.</li>
-    <li>With only 4 players, alliances shift faster and every card play is more visible. Bluffing and misdirection are key.</li>
-  </ul>
-</div>`
+function _helpOnAnchorClick(e) {
+  const btn = e.target.closest(".help-anchor-btn");
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const id = btn.dataset.targetId;
+  const url = `${location.origin}${location.pathname}#${id}`;
+  const showCopied = () => {
+    btn.classList.add("copied");
+    setTimeout(() => btn.classList.remove("copied"), 1400);
   };
-  return content[gt] || "";
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(showCopied, () => {
+      _helpFallbackCopy(url);
+      showCopied();
+    });
+  } else {
+    _helpFallbackCopy(url);
+    showCopied();
+  }
 }
+
+function _helpFallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "absolute";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch {}
+  document.body.removeChild(ta);
+}
+
+function _helpOnGlossarySearch(e) {
+  const q = (e.target.value || "").trim().toLowerCase();
+  const dl = document.getElementById("help-glossary-entries");
+  const empty = document.getElementById("help-glossary-empty");
+  if (!dl) return;
+
+  let anyMatch = false;
+  let currentMatch = false;
+  Array.from(dl.children).forEach(node => {
+    if (node.tagName === "DT") {
+      const term = (node.textContent || "").toLowerCase();
+      currentMatch = !q || term.includes(q);
+      node.hidden = !currentMatch;
+      if (currentMatch) anyMatch = true;
+    } else if (node.tagName === "DD") {
+      node.hidden = !currentMatch;
+    }
+  });
+
+  if (empty) {
+    const hasEntries = !!dl.querySelector("dt");
+    empty.hidden = !q || anyMatch || !hasEntries;
+  }
+}
+
+// ── Here I Stand: LEARN content ─────────────────────────────────────────────
+
+function _helpLearnHIS() {
+  return `
+<section id="learn-intro">
+  <h2>Learn to Play Here I Stand</h2>
+  <p class="lede">
+    Welcome. This guide teaches you Here I Stand from scratch. If you have
+    never played a wargame before, you are in the right place. Read each
+    chapter in order, and by the end you will be ready to sit down for your
+    first game with confidence.
+  </p>
+  <p>
+    Reading time: roughly 20 to 25 minutes.
+  </p>
+  <p class="note">
+    <strong>A note on editions and setup.</strong> All Here I Stand games
+    organized through this site use the
+    <strong>500th Anniversary Edition</strong> (GMT, 2024), the
+    <strong>full 1517 scenario</strong>, and the
+    <strong>six-player configuration</strong>. The rulebook does describe
+    variants for three to five players (and even a two-player variant in
+    the Scenario Book), which can be useful if you are playing
+    face-to-face with a smaller group. Those variants are not used here.
+    If you are coming from the original 2006 edition, most rules are
+    unchanged, but a few numbers and timings have been adjusted. When in
+    doubt, the 500th Anniversary rulebook is the source of truth.
+  </p>
+  <p class="note">
+    <strong>How to actually play.</strong> This site does not run the
+    game itself — it is for organizing matches, tracking results, and
+    running tournaments. Most online play happens through
+    <strong>Vassal + ACTS</strong>. Face-to-face play uses the physical
+    GMT boxed game. The rules below apply to both.
+  </p>
+</section>
+
+<section id="learn-ch1">
+  <h3>Chapter 1 — What is Here I Stand?</h3>
+  <p>
+    Here I Stand is a six-player game about Europe between 1517 and 1555 —
+    the years of the Protestant Reformation, the rise of the Ottoman Empire
+    under Suleiman, the dynastic chaos of Henry VIII, and the first
+    European voyages to the New World.
+  </p>
+  <p>
+    Each player controls one of the six <term>Major Powers</term>:
+    the <strong>Ottomans</strong>, the <strong>Hapsburgs</strong>,
+    <strong>England</strong>, <strong>France</strong>,
+    the <strong>Papacy</strong>, and the <strong>Protestants</strong>.
+    You play that power for the entire game. There is no team play in the
+    formal sense, but alliances form and break every turn, and no one wins
+    alone for long.
+  </p>
+  <p>
+    A full game lasts up to nine turns, each covering about four years of
+    history. Turn 1 covers 1517 to 1523; Turn 9 ends in 1555. Most games
+    end before Turn 9 because someone reaches a winning condition first.
+  </p>
+  <p>
+    A real game runs five to eight hours face-to-face, longer online. This
+    is a long, deep, social game — closer to a diplomatic dinner party with
+    dice than to a chess match.
+  </p>
+  <h4>What makes Here I Stand different</h4>
+  <p>
+    Three things set Here I Stand apart from other wargames:
+  </p>
+  <ul>
+    <li>
+      <strong>It is asymmetric.</strong> Each power has its own goals,
+      strengths, and special rules. The Ottomans pirate the Mediterranean.
+      The Papacy excommunicates kings and burns books. The Protestants do
+      not even fight militarily for the first few turns — they fight with
+      sermons and translations.
+    </li>
+    <li>
+      <strong>It is card-driven.</strong> Every turn you receive a hand of
+      cards, and almost every action you take comes from playing a card —
+      either for its historical event or for its <term>Command Points</term>
+      (CP) value. Hand management is the single most important skill in
+      this game.
+    </li>
+    <li>
+      <strong>Diplomacy is half the game.</strong> Before every Action
+      Phase there is a Diplomacy Phase where players negotiate in private,
+      form alliances, declare wars, and trade cards and territory. Deals
+      made in private are binding only when they change the board state
+      immediately. Promises about the future are not enforceable. This is
+      not a bug — it is the heart of the game.
+    </li>
+  </ul>
+</section>
+
+<section id="learn-ch2">
+  <h3>Chapter 2 — The turn loop</h3>
+  <p>
+    Every turn of Here I Stand follows the same sequence of phases. Most
+    of the action happens in three of them: Diplomacy, Action, and Victory
+    Determination. The others are short.
+  </p>
+  <h4>The nine phases of a turn</h4>
+  <ol>
+    <li>
+      <strong>Luther's 95 Theses</strong> — Turn 1 only. The Protestant
+      player triggers the Reformation.
+    </li>
+    <li>
+      <strong>Card Draw</strong> — New leaders, debaters, and reformers
+      enter play. Cards are dealt for the turn.
+    </li>
+    <li>
+      <strong>Diplomacy</strong> — Private negotiations, alliances, peace
+      treaties, declarations of war. The most political phase of the game.
+    </li>
+    <li>
+      <strong>Diet of Worms</strong> — Turn 1 only. Hapsburg, Papacy, and
+      Protestant clash over Luther's fate.
+    </li>
+    <li>
+      <strong>Spring Deployment</strong> — Each power may move one stack of
+      troops out of its capital, free of charge.
+    </li>
+    <li>
+      <strong>Action Phase</strong> — The longest phase. Powers take turns
+      playing cards one at a time until everyone passes. This is where
+      battles, sieges, religious conversions, and exploration happen.
+    </li>
+    <li>
+      <strong>Winter</strong> — Armies return to fortified spaces, units
+      that cannot reach safety suffer attrition, and each capital gains one
+      new regular.
+    </li>
+    <li>
+      <strong>New World</strong> — Voyages of exploration and conquest are
+      resolved.
+    </li>
+    <li>
+      <strong>Victory Determination</strong> — Check if anyone has won. If
+      not, advance the turn marker and go again.
+    </li>
+  </ol>
+  <p>
+    Phases 1 and 4 only happen on Turn 1. From Turn 2 onward, every turn
+    runs through phases 2, 3, 5, 6, 7, 8, and 9 in order.
+  </p>
+  <p class="callout">
+    <strong>The key insight:</strong> roughly 80% of the time you spend
+    playing Here I Stand is inside the Diplomacy Phase and the Action
+    Phase. Master those two and you have mastered the game.
+  </p>
+</section>
+
+<section id="learn-ch3">
+  <h3>Chapter 3 — How to win</h3>
+  <p>
+    Here I Stand offers <strong>five ways to win</strong>. Two of them end
+    the game instantly the moment they trigger. The other three are checked
+    at the end of each turn during the Victory Determination Phase. You
+    need to know all five — partly to pursue them, and partly to stop
+    others from achieving them.
+  </p>
+
+  <h4>Standard Victory — the most common</h4>
+  <p>
+    At the end of any turn, if at least one power has 25 or more Victory
+    Points (VP), the player with the highest VP total wins. Most games end
+    this way.
+  </p>
+  <p>
+    Tiebreaker: if two powers tie at the end, the one with the higher VP
+    total in the previous turn wins. If they were tied then too, go back
+    further.
+  </p>
+
+  <h4>Domination Victory — the squeeze play</h4>
+  <p>
+    From Turn 4 onward, if your VP total is below 25 but at least 5 ahead
+    of <em>every</em> other power at the end of a turn, you win. This is
+    rare but very real — a power running away with the game can win without
+    ever crossing 25 VP. It is also the main reason coalitions form against
+    leaders.
+  </p>
+
+  <h4>Time Limit Victory — the long haul</h4>
+  <p>
+    If nobody wins by the end of Turn 9, whoever has the most VP wins.
+    Same tiebreaker rule as Standard Victory.
+  </p>
+
+  <h4>Military Victory — the conqueror</h4>
+  <p>
+    Every power except the Protestants has a row of squares on its
+    <term>power card</term> labeled with key counts. The rightmost square
+    is the "Auto Win" space. If, <strong>during the Action Phase</strong>,
+    you control enough enemy keys that this Auto Win square is uncovered
+    by your own square markers and none of those keys are in unrest, you
+    win immediately.
+  </p>
+  <p>
+    The Action Phase requirement matters. If during the Diplomacy Phase
+    you temporarily meet the condition (because of an alliance or a peace
+    deal) but you no longer meet it when the Action Phase begins, no win.
+    The condition must hold at the moment the Action Phase actually starts.
+  </p>
+  <p>
+    Military Victory is hard. It usually requires a Hapsburg or Ottoman
+    juggernaut and the other powers asleep at the wheel. But the threat
+    of it shapes diplomacy from Turn 1.
+  </p>
+
+  <h4>Religious Victory — the Protestants only</h4>
+  <p>
+    If the Protestant power ever has 50 or more spaces under Protestant
+    religious influence, with none of those spaces in unrest, the
+    Protestants win the game on the spot.
+  </p>
+  <p>
+    Note the unrest clause. The Papacy can deny a Religious Victory by
+    placing unrest markers (through events like
+    <em>Cloth Prices Fluctuate</em> or excommunication) on Protestant
+    spaces. Watch for this if you play the Protestants.
+  </p>
+
+  <h4>Where do VP come from?</h4>
+  <p>
+    Three sources:
+  </p>
+  <ul>
+    <li>
+      <strong>Base VP</strong> — Mostly from controlling keys. Each power
+      has a chart on its power card showing how many VP it earns from each
+      key it controls. The Protestants are the exception: they earn 2 base
+      VP per electorate they control both politically and religiously.
+    </li>
+    <li>
+      <strong>Special VP</strong> — Each power has unique VP sources tied
+      to its identity. England earns big VP for producing a male heir.
+      France earns VP for building chateaux. The Papacy earns VP for
+      building St. Peter's. The Ottomans earn VP for piracy. And so on.
+    </li>
+    <li>
+      <strong>Bonus VP</strong> — One-off rewards from winning wars,
+      successful voyages, burning Protestant debaters, disgracing Papal
+      debaters, completing Bible translations, and triggering specific
+      events.
+    </li>
+  </ul>
+  <p>
+    Your power card shows you all three categories at a glance. Look at it
+    often.
+  </p>
+</section>
+
+<section id="learn-ch4">
+  <h3>Chapter 4 — The map in 60 seconds</h3>
+  <p>
+    The Here I Stand map shows Europe, North Africa, and a small slice of
+    the Atlantic. Cities and towns are represented as
+    <term>spaces</term> connected by lines. Land units move from space to
+    space along those connections. Naval units move through
+    <term>sea zones</term> — the blue regions between coasts.
+  </p>
+
+  <h4>Four shapes of space</h4>
+  <ul>
+    <li>
+      <strong>Squares = Keys.</strong> The most valuable spaces. Controlling
+      keys gives you VP and extra cards. London, Paris, Vienna, Rome,
+      Istanbul, and Valladolid are the six capitals (double-bordered
+      squares). Most games are decided by who controls which keys.
+    </li>
+    <li>
+      <strong>Hexagons = Electorates.</strong> Six special German cities
+      whose princes vote for the Holy Roman Emperor. Electorates are not
+      keys, but they are the central battleground of the religious struggle
+      in Germany. Hapsburgs, Papacy, and Protestants all want them.
+    </li>
+    <li>
+      <strong>Eight-pointed stars = Fortresses.</strong> Walled towns with
+      no economic value — they grant no VP and no cards. But they are
+      fortified, so an enemy must besiege them rather than walk in.
+    </li>
+    <li>
+      <strong>Circles = Unfortified spaces.</strong> Most spaces on the
+      map. Anyone can take them with a single Control action; no siege
+      required.
+    </li>
+  </ul>
+  <p>
+    A space is either <strong>fortified</strong> (squares, hexagons,
+    stars) or <strong>unfortified</strong> (circles). Fortified spaces
+    require a siege followed by an assault to capture; unfortified spaces
+    fall to a 1 CP Control action.
+  </p>
+
+  <h4>Religion on the map</h4>
+  <p>
+    Every non-Ottoman space starts the game Catholic. As the Reformation
+    spreads, spaces flip to Protestant. Religion is shown by the
+    <term>religious marker</term> on the space:
+  </p>
+  <ul>
+    <li>Solid color marker (or no marker on a Catholic home space) = Catholic.</li>
+    <li>Marker with white interior = Protestant.</li>
+  </ul>
+  <p>
+    A space's religion and its political control are tracked separately.
+    Magdeburg can be Protestant in religion while under Hapsburg political
+    control. The two are independent variables, and both matter for VP.
+  </p>
+
+  <h4>Home colors</h4>
+  <p>
+    Each power's home spaces are tinted in that power's color: dark green
+    for Ottomans, yellow for Hapsburgs, red for England, dark blue for
+    France, purple for Papacy, brown-and-white for Protestants. Gray
+    spaces are independent. Minor powers (Genoa, Hungary-Bohemia,
+    Scotland, Venice) have their own colors.
+  </p>
+
+  <h4>Language zones</h4>
+  <p>
+    The map background is also color-coded by language: English, French,
+    German, Italian, Spanish. Language zones matter for the religious
+    struggle — debates and Bible translations happen in specific language
+    zones, and many Reformation attempts must target spaces inside the
+    relevant zone.
+  </p>
+
+  <h4>Passes</h4>
+  <p>
+    Some connections between spaces are dashed lines — those are
+    <term>passes</term>, mostly through the Pyrenees, Alps, and Balkans.
+    Moving over a pass costs 2 CP instead of 1, and passes block several
+    things: spring deployment, interception, religious influence at
+    distance. Passes are a defensive blessing and an offensive headache.
+  </p>
+</section>
+
+<section id="learn-ch5">
+  <h3>Chapter 5 — Your hand of cards</h3>
+  <p>
+    The card deck is the engine of Here I Stand. Almost everything you do
+    in the Action Phase comes from playing a card. Understanding how cards
+    work is the difference between flailing and playing.
+  </p>
+
+  <h4>Card anatomy</h4>
+  <p>
+    Every card has two things in its top-left corner: a number in a shield
+    (the <term>CP value</term>, from 1 to 5) and a name. Below that is the
+    event text — what happens if you play the card for its event instead
+    of its CP.
+  </p>
+
+  <h4>The two ways to play a card</h4>
+  <ul>
+    <li>
+      <strong>For its CP.</strong> You ignore the event text and use the
+      CP value to take actions: move troops, build units, control spaces,
+      assault fortifications, translate scripture, and so on. CP are spent
+      one action at a time and cannot be saved between impulses.
+    </li>
+    <li>
+      <strong>For its event.</strong> You execute the historical effect
+      printed on the card. Some events are huge — they reshape the war,
+      kill a leader, flip ten spaces, or hand you a free military victory.
+      Many events also give you a small CP allowance after the event
+      resolves.
+    </li>
+  </ul>
+  <p>
+    Most cards can be played either way. The choice is always agonizing,
+    and that agony is the game.
+  </p>
+
+  <h4>Card types</h4>
+  <ul>
+    <li>
+      <strong>Home Cards.</strong> Each power has one (the Papacy has two).
+      Home cards are powerful, and they start in your hand every turn —
+      they do not need to be drawn. Once played, they go on your power
+      card until next turn. <em>You may not pass while a Home card is
+      still in your hand.</em>
+    </li>
+    <li>
+      <strong>Mandatory Events.</strong> Marked in red. Must be played
+      during the turn they are drawn. The event always resolves; you then
+      get 2 CP to spend. <em>You may not pass while you hold a Mandatory
+      card.</em>
+    </li>
+    <li>
+      <strong>Response Cards.</strong> Marked in blue. Can be played out
+      of turn to interrupt another player's action — for example,
+      <em>Foul Weather</em> can disrupt an enemy move.
+    </li>
+    <li>
+      <strong>Combat Cards.</strong> Marked with a sword icon. Played only
+      during a battle, assault, or naval combat, to add dice or change the
+      result.
+    </li>
+    <li>
+      <strong>Event Cards.</strong> Everything else. Played as events
+      during your impulse, or for CP if you prefer.
+    </li>
+  </ul>
+
+  <h4>How many cards you get</h4>
+  <p>
+    For every power except the Protestants, your hand size is determined
+    by how many keys you control (shown on your power card). Lose keys,
+    lose cards. Add keys, add cards. The Protestants instead draw based on
+    how many electorates they control religiously and politically.
+  </p>
+  <p>
+    Your <strong>ruler</strong> can also grant a card bonus: an extra card
+    per turn if your ruler is exceptionally resourceful.
+  </p>
+
+  <h4>The fundamental tension</h4>
+  <p>
+    A 5 CP card is gold for an action turn. But played as an event, it
+    might also win you the game. Every turn you will hold a card that is
+    fantastic both ways and have to choose. There is no right answer —
+    only context.
+  </p>
+</section>
+
+<section id="learn-ch6">
+  <h3>Chapter 6 — Actions: what you can do with CP</h3>
+  <p>
+    Once you decide to play a card for its CP, you spend those points on
+    <term>actions</term>. Each action costs a fixed number of CP. You can
+    do the same action multiple times in one impulse if you have the CP
+    and the situation allows.
+  </p>
+  <p>
+    Below is the full list of actions. Some are available to all powers;
+    others are restricted. Your power card has a quick summary of which
+    actions you can take. Numbers show CP cost; a dash means the action
+    is not available to that power.
+  </p>
+
+  <table class="action-table">
+    <thead>
+      <tr>
+        <th>Action</th>
+        <th>Ott</th><th>Hap</th><th>Eng</th><th>Fra</th><th>Pap</th><th>Pro</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Move formation in clear</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+      <tr><td>Move formation over pass</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
+      <tr><td>Naval move</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>—</td></tr>
+      <tr><td>Buy mercenary</td><td>—</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+      <tr><td>Raise regular troop</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
+      <tr><td>Raise cavalry</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Build naval squadron</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>—</td></tr>
+      <tr><td>Build corsair</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Assault</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+      <tr><td>Control unfortified space</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+      <tr><td>Initiate piracy</td><td>2</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>Explore (New World)</td><td>—</td><td>2</td><td>2</td><td>2</td><td>—</td><td>—</td></tr>
+      <tr><td>Colonize</td><td>—</td><td>2</td><td>3</td><td>3</td><td>—</td><td>—</td></tr>
+      <tr><td>Conquer (New World)</td><td>—</td><td>4</td><td>4</td><td>4</td><td>—</td><td>—</td></tr>
+      <tr><td>Translate scripture</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td></tr>
+      <tr><td>Publish treatise</td><td>—</td><td>—</td><td>3</td><td>—</td><td>—</td><td>2</td></tr>
+      <tr><td>Call theological debate</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>3</td></tr>
+      <tr><td>Build St. Peter's</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td><td>—</td></tr>
+      <tr><td>Burn books</td><td>—</td><td>—</td><td>—</td><td>—</td><td>2</td><td>—</td></tr>
+      <tr><td>Found Jesuit university</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <p>
+    <strong>Two important rules of CP spending:</strong>
+  </p>
+  <ul>
+    <li>
+      You spend CP one action at a time. You resolve the action fully
+      before deciding what to do with the rest. No pre-planning required.
+    </li>
+    <li>
+      You cannot save CP between impulses. Whatever you do not spend on
+      the impulse where the card was played is lost.
+    </li>
+  </ul>
+  <p>
+    A few actions (Explore, Colonize, Conquer) can only be taken once per
+    turn per power.
+  </p>
+</section>
+
+<section id="learn-ch7">
+  <h3>Chapter 7 — Combat and siege</h3>
+  <p>
+    War in Here I Stand happens in three flavors: <strong>field
+    battles</strong> (in the open), <strong>sieges and assaults</strong>
+    (against fortified spaces), and <strong>naval combat</strong> (at sea
+    or in port). The mechanics are similar across all three: each side
+    rolls a pile of dice, every 5 or 6 is a hit, the side with more hits
+    wins.
+  </p>
+
+  <h4>Field battles</h4>
+  <p>
+    A field battle happens when you move into a space that contains enemy
+    units who do not retreat into a fortification or avoid battle, or when
+    an enemy successfully intercepts your move.
+  </p>
+  <p>
+    Each side rolls dice as follows:
+  </p>
+  <ul>
+    <li>1 die for each land unit in the battle.</li>
+    <li>1 die per Battle Rating point of the highest-rated leader present.</li>
+    <li>The defender gets <strong>1 extra die</strong>.</li>
+  </ul>
+  <p>
+    Both sides may play Combat Cards before rolling — these can swing the
+    fight dramatically. Then both sides roll. Hits are 5s and 6s. Each hit
+    eliminates one enemy land unit. The side that scored more hits wins;
+    ties go to the defender.
+  </p>
+  <p>
+    The loser retreats one space (with restrictions — see the glossary
+    entries on retreat and avoid battle for full details). If the loser
+    was inside a fortified space, up to 4 of their units may withdraw
+    inside the fortifications instead, putting them under siege.
+  </p>
+
+  <h4>Worked example: Suleiman attacks Vienna</h4>
+  <p>
+    Suleiman, Ibrahim Pasha, 7 regulars, and 1 cavalry move from Pressburg
+    to Vienna. Charles V and 8 Hapsburg regulars are in adjacent Graz; they
+    intercept successfully, joining the defense.
+  </p>
+  <ul>
+    <li>
+      <strong>Ottoman dice:</strong> 8 (units) + 2 (Suleiman's Battle
+      Rating of 2) = <strong>10 dice</strong>.
+    </li>
+    <li>
+      <strong>Hapsburg dice:</strong> 10 (units) + 2 (Charles's Battle
+      Rating of 2) + 1 (defender) = <strong>13 dice</strong>.
+    </li>
+  </ul>
+  <p>
+    The Ottomans roll 10 dice and score 3 hits. The Hapsburgs roll 13 and
+    score 5. The Ottomans lose: they remove 5 land units of their choice
+    (1 cavalry, 4 regulars). The Hapsburgs lose 3 regulars. Suleiman,
+    Ibrahim, and the surviving 3 Ottoman regulars retreat to Pressburg.
+    Vienna holds.
+  </p>
+
+  <h4>Sieges and assaults</h4>
+  <p>
+    To capture a fortified space (key, electorate, or fortress), you cannot
+    just walk in. You must:
+  </p>
+  <ol>
+    <li>
+      <strong>Move</strong> into the space with more units than the
+      defender has inside the walls. The space is now <em>under siege</em>.
+    </li>
+    <li>
+      <strong>Wait until your next impulse.</strong> You cannot assault on
+      the same impulse you placed the siege (with rare card exceptions).
+    </li>
+    <li>
+      <strong>Spend 1 CP for an Assault</strong> in a later impulse. Roll
+      dice and try to break the defenders.
+    </li>
+  </ol>
+  <p>
+    Assault dice work differently from field battles. If the fortification
+    is empty (only walls, no defenders), you roll 1 die per attacking unit.
+    If there are defenders inside, you roll <strong>1 die for every 2
+    attacking units</strong> (round up) — walls cut your firepower in half.
+    The defender rolls 1 die per unit, plus leader, plus 1 for being the
+    defender.
+  </p>
+  <p>
+    If you score at least one hit and eliminate every defending land unit
+    while keeping at least one of your own alive, the space falls. If you
+    fail, you may have to assault again next turn — or relief forces
+    arrive and the situation gets messy.
+  </p>
+  <p class="callout">
+    <strong>Why sieges matter:</strong> capitals and other key keys are
+    almost always fortified. Capturing them takes at least two impulses
+    (siege + assault), often more, and gives the defender time to bring
+    relief. Plan campaigns around this rhythm.
+  </p>
+
+  <h4>Naval combat</h4>
+  <p>
+    Naval combat happens when fleets of warring powers occupy the same sea
+    zone or port. Roll dice as follows:
+  </p>
+  <ul>
+    <li>2 dice per naval squadron.</li>
+    <li>1 die per corsair.</li>
+    <li>1 die per Battle Rating point of the highest-rated naval leader.</li>
+    <li>Defender gets 1 extra die <em>only if</em> the combat is in a port.</li>
+  </ul>
+  <p>
+    Hits at sea work in pairs: every 2 hits eliminates one naval squadron.
+    Odd hits against the loser eliminate one extra squadron; odd hits
+    against the winner are wasted. After combat, one side retreats to an
+    adjacent location.
+  </p>
+  <p>
+    Naval combat is decisive in two regions: the Mediterranean (where
+    Ottoman corsairs prey on the Hapsburgs) and the English Channel /
+    North Sea (where England and France clash). The Atlantic matters for
+    New World voyages.
+  </p>
+</section>
+
+<section id="learn-ch8">
+  <h3>Chapter 8 — Diplomacy</h3>
+  <p>
+    The Diplomacy Phase happens once per turn, before the Action Phase.
+    From Turn 2 onward it is where alliances are built, peace deals are
+    cut, wars are declared, and players gang up on whoever is winning. Do
+    not skip this chapter — diplomacy is half of Here I Stand, and skipping
+    it is the fastest way to lose.
+  </p>
+
+  <h4>The five segments of the Diplomacy Phase</h4>
+  <ol>
+    <li>
+      <strong>Negotiation.</strong> Private discussions away from the
+      table. Players make deals, form alliances, exchange cards or
+      mercenaries, hand over territory.
+    </li>
+    <li>
+      <strong>Peace.</strong> Powers losing a war may sue for peace.
+    </li>
+    <li>
+      <strong>Ransom.</strong> Captured leaders can be bought back for one
+      card.
+    </li>
+    <li>
+      <strong>Excommunication.</strong> Excommunicated rulers can be
+      reconciled with the Papacy by paying a card.
+    </li>
+    <li>
+      <strong>War.</strong> Powers declare war for the next Action Phase.
+    </li>
+  </ol>
+
+  <h4>Negotiation: what is binding and what is not</h4>
+  <p>
+    This is the single most important rule in diplomacy:
+    <strong>only changes to the current game state are binding.</strong>
+    Promises about the future — "I will not attack you next turn",
+    "I will play this card as an event", "I will support you in Italy"
+    — are <em>not</em> enforceable. Players can break them with no
+    in-game consequence.
+  </p>
+  <p>
+    What <em>is</em> binding (because it changes the game state
+    immediately) includes:
+  </p>
+  <ul>
+    <li>Forming an alliance for the current turn.</li>
+    <li>Loaning naval squadrons to an ally.</li>
+    <li>Ending a war by mutual agreement (a "white peace").</li>
+    <li>Ceding control of a space (with restrictions).</li>
+    <li>Giving an opponent up to two random card draws from your hand.</li>
+    <li>Giving an opponent up to four mercenaries.</li>
+    <li>Returning a captured army leader.</li>
+    <li>The Papacy granting Henry VIII his divorce.</li>
+    <li>The Papacy lifting an excommunication.</li>
+  </ul>
+  <p>
+    Negotiations happen simultaneously, in private. A typical limit in
+    face-to-face play is 10 minutes; online play allows longer. When
+    negotiations end, each power announces in turn order the deals it has
+    accepted. The other side must confirm. If they do not confirm
+    everything, <em>none</em> of it takes effect.
+  </p>
+
+  <h4>Alliances</h4>
+  <p>
+    Alliances last <strong>one turn only</strong>. They cannot be created
+    between two powers currently at war (unless they are also ending the
+    war as part of the same deal). The Papacy and Ottomans can never
+    ally. The benefits:
+  </p>
+  <ul>
+    <li>
+      You can move and retreat through your ally's spaces as if they were
+      your own.
+    </li>
+    <li>
+      You can loan naval squadrons (not corsairs) to your ally for the
+      turn.
+    </li>
+    <li>
+      If you are attacked together in the same space, both armies defend
+      jointly.
+    </li>
+  </ul>
+  <p>
+    But: alliances do <em>not</em> let you move armies together, conduct
+    sieges together, or share a state of war with your ally's enemies.
+    Alliances are quieter than they sound.
+  </p>
+
+  <h4>Declaring war</h4>
+  <p>
+    Wars are declared in the War Segment of the Diplomacy Phase, costing
+    CP from the declaring power. The cost depends on the target —
+    declaring on a major power has a CP cost printed on the Diplomatic
+    Status Display; declaring on a minor power costs 1 or 2 CP.
+  </p>
+  <p>
+    Once at war, you stay at war until either side sues for peace in a
+    later Diplomacy Phase or both agree to a white peace. Wars between
+    Hapsburg-Protestant and Papacy-Protestant triggered by the
+    Schmalkaldic League event can never be ended — those wars run to the
+    end of the game.
+  </p>
+
+  <h4>The diplomatic mindset</h4>
+  <p>
+    The strongest player in any given turn becomes everyone's target.
+    Coalitions form to bleed leaders, not to enrich allies. If you sprint
+    out to 18 VP on Turn 4, expect every other power to ally against you
+    on Turn 5. Pace yourself. Hide your VP gains when you can. Make
+    yourself useful to two or three powers so that none of them want to
+    burn you.
+  </p>
+</section>
+
+<section id="learn-ch9">
+  <h3>Chapter 9 — The religious struggle</h3>
+  <p>
+    Here I Stand is, at its heart, a game about the Reformation. Half the
+    map will change religion before Turn 9. Even if you play a power that
+    does not seem to care about religion (say, France or the Ottomans),
+    the religious struggle decides who controls Germany, whether England
+    becomes Anglican, whether the Papacy can build St. Peter's, and
+    whether the Protestants can win outright.
+  </p>
+
+  <h4>The four religious mechanics</h4>
+  <p>
+    Religion changes through four kinds of action:
+  </p>
+  <ul>
+    <li>
+      <strong>Reformation attempts</strong> — the Protestants flip Catholic
+      spaces to Protestant.
+    </li>
+    <li>
+      <strong>Counter-Reformation attempts</strong> — the Papacy flips
+      Protestant spaces back to Catholic.
+    </li>
+    <li>
+      <strong>Theological debates</strong> — Papal and Protestant debaters
+      duel; the winner flips spaces and may burn or disgrace the loser.
+    </li>
+    <li>
+      <strong>Bible translation</strong> — the Protestants advance markers
+      on three language tracks (German, English, French); finishing a
+      track triggers six free Reformation attempts.
+    </li>
+  </ul>
+
+  <h4>How a Reformation attempt works</h4>
+  <p>
+    The Protestant player picks a Catholic space adjacent to (or
+    containing) a Protestant element — another Protestant space, a
+    reformer, or a Protestant army. Both sides then roll dice based on
+    nearby religious presence:
+  </p>
+  <ul>
+    <li>
+      <strong>Protestant dice:</strong> 1 per adjacent Protestant space,
+      1 per adjacent reformer, 1 per adjacent Protestant army stack, 2 if
+      a reformer or Protestant army is in the target space, plus bonus
+      dice from events and committed debaters.
+    </li>
+    <li>
+      <strong>Papal dice:</strong> 1 per adjacent Catholic space, 1 per
+      adjacent Jesuit university, 1 per adjacent Catholic army stack, 2
+      if a university or Catholic army is in the target space.
+    </li>
+  </ul>
+  <p>
+    Both sides roll. The <em>highest single die</em> on each side is what
+    matters — not the total number of hits. If the Protestant high beats
+    the Papal high, the space flips. The Protestants automatically win on
+    a 6 if the space is in the target language zone. Ties go to whoever
+    is in their target language zone — Protestants in their target zone,
+    Papacy elsewhere.
+  </p>
+  <p>
+    Counter-Reformation works the same way in reverse. The Papacy needs
+    Paul III or Julius III as ruler to win on an automatic 6.
+  </p>
+
+  <h4>Theological debates</h4>
+  <p>
+    Both Papacy and Protestant can spend 3 CP to call a debate in a
+    language zone. A random uncommitted debater is chosen for each side.
+    The attacker rolls (debater value + 3) dice; the defender rolls
+    (debater value + 1 or +2) depending on whether they were already
+    committed. Hits are 5s and 6s. The winner flips spaces equal to the
+    hit difference.
+  </p>
+  <p>
+    If the win is bigger than the loser's debate value, the loser is
+    <strong>burned</strong> (Protestant) or <strong>disgraced</strong>
+    (Papacy), giving the winner VP equal to the loser's debate value.
+    This is one of the highest VP-per-action plays in the game.
+  </p>
+
+  <h4>Bible translation</h4>
+  <p>
+    The Protestant power can spend 1 CP per CP advancement on the
+    Translate Scripture action, advancing markers on the German, English,
+    or French translation tracks. Each track has a New Testament half (6
+    spaces) and a Full Bible half (10 spaces). When you finish a New
+    Testament, you get 6 free Reformation attempts in that language.
+    When you finish a Full Bible, you get 6 more attempts <em>with +1 to
+    every Protestant die</em>, plus 1 bonus VP.
+  </p>
+  <p>
+    Translation is the Protestant power's slow, grinding engine of
+    victory.
+  </p>
+</section>
+
+<section id="learn-ch10">
+  <h3>Chapter 10 — Your first turn, by power</h3>
+  <p>
+    Below are six walkthroughs, one per power, sketching what your Turn 1
+    typically looks like for an experienced field. These are not optimal
+    plays in every game — they are sane defaults, the lines you reach for
+    when you do not have a clear reason to deviate.
+  </p>
+
+  <article class="walkthrough">
+    <h4>Ottoman: Belgrade first, set up piracy, keep Janissaries flexible</h4>
+    <p>
+      You start at war with Hungary-Bohemia, with Suleiman and Ibrahim
+      Pasha leading a strong army. Your Home card,
+      <em>Janissaries</em>, is a 5 CP card that also lets you roll extra
+      dice in any one battle (land or naval) you fight this turn — a huge
+      tempo weapon when you commit to a fight.
+    </p>
+    <p>
+      Turn 1 priority: <strong>Belgrade</strong>. Move Suleiman's
+      formation north and besiege Belgrade. It sits on the road into
+      Hungary and gives you a forward base for the next two turns. Buda
+      comes later, once your siege strength is built up and Belgrade is
+      secured.
+    </p>
+    <p>
+      <em>Janissaries</em> is unusual: it has three distinct uses. You
+      can spend it as a normal 5 CP card, or use it to build 4 regulars
+      in one impulse (the equivalent of 8 CP for that action — by far
+      the strongest tempo build in the game), or save it as a battle
+      lifeline. Its battle ability lets you roll extra dice
+      <em>after</em> a combat is resolved — which means you can wait
+      until you see how badly things went and then play it to claw back
+      a losing fight. Few cards in the game are this versatile.
+    </p>
+    <p>
+      A common Turn 1 line: spend <em>Janissaries</em> for 5 CP, move
+      Suleiman's formation toward Belgrade, and raise four cavalry — one
+      at each Ottoman key. That single play unlocks regulars at those
+      keys to return to Istanbul during Winter, consolidating your core
+      while still pushing on the Balkan front. It is one of the
+      strongest opening tempos in the game.
+    </p>
+    <p>
+      Once <em>Barbary Pirates</em> triggers (mandatory by Turn 3), build
+      corsairs and start pirating the Hapsburgs. Piracy is a steady VP
+      drip — up to 10 VP across the game — and it bleeds Hapsburg cards
+      while you bleed Hungarian keys.
+    </p>
+    <p>
+      Diplomatically: France usually wants to ally — the natural
+      Franco-Ottoman alignment against the Hapsburgs. Take it when
+      offered. Stay out of Italy on Turn 1.
+    </p>
+  </article>
+
+  <article class="walkthrough">
+    <h4>Hapsburg: Metz, hold Tunis, do not invite trouble</h4>
+    <p>
+      You are the largest power on the map, with two capitals and the most
+      starting territory. Your Home card,
+      <em>Holy Roman Emperor</em>, lets Charles V teleport between
+      Hapsburg home spaces — a unique strategic asset that lets you
+      respond to crises anywhere in your empire.
+    </p>
+    <p>
+      Turn 1 priority: <strong>Metz</strong>. The independent key of Metz
+      sits between France and your Imperial holdings; taking it on Turn 1
+      cements your western flank and denies it to France. Beyond Metz,
+      keep an eye on Tunis (do not let it fall to the Ottomans through
+      neglect) and on Vienna (an over-ambitious Ottoman could push past
+      Hungary faster than expected).
+    </p>
+    <p>
+      Your real enemies on Turn 1 are the Ottomans and France. The
+      Protestants are not yet your enemy — that only happens when the
+      Schmalkaldic League event triggers. Until then, ignore them
+      militarily and focus on managing the two real fronts.
+    </p>
+    <p>
+      You cannot fight France and the Ottomans at the same time. Divide
+      and conquer: cut a generous deal with one of them and concentrate
+      your forces against the other. The diplomacy phase decides the war
+      before the war begins.
+    </p>
+    <p>
+      Italy is not a Turn 1 priority unless you have <em>Andrea Doria</em>
+      in hand. From Turn 2 onward, Italy opens up as a serious theater.
+    </p>
+    <p>
+      The Diet of Worms is largely a non-event for you. Commit a low-CP
+      card; the religious struggle is not your fight yet, and you need
+      every CP for the real battles.
+    </p>
+  </article>
+
+  <article class="walkthrough">
+    <h4>England: get a key, marry forward, explore if you can</h4>
+    <p>
+      Henry VIII rules, married to Catherine of Aragon, who will not
+      produce a male heir. Your Home card,
+      <em>Six Wives of Henry VIII</em>, drives Henry through successive
+      wives in pursuit of Edward VI — your single biggest VP source in
+      the game.
+    </p>
+    <p>
+      Turn 1 priority: <strong>get a key</strong>. England is the only
+      power that does not start with enough keys to draw a healthy hand,
+      so adding one quickly compounds for the rest of the game. Two
+      realistic targets:
+    </p>
+    <ul>
+      <li>
+        <strong>Edinburgh</strong>, by negotiating with France (Scotland
+        is a French-aligned minor) or by going to war for it. The war is
+        difficult unless the Hapsburgs pressure France elsewhere and the
+        cards and dice cooperate.
+      </li>
+      <li>
+        <strong>Antwerp</strong>, by negotiating a purchase from the
+        Hapsburgs.
+      </li>
+    </ul>
+    <p>
+      You negotiate <em>before</em> anyone else on Turn 1 — a special
+      English privilege baked into the Diplomacy Phase. Use it to lock
+      down the deal that gives you that key.
+    </p>
+    <p>
+      If you have CP left over after the key push, spend on
+      <em>Explore</em>. New World VP are essential for England — they
+      cover the gap when other VP sources fall short, and that gap always
+      shows up by mid-game.
+    </p>
+    <p>
+      From Turn 2 onward, your overriding priority is producing Edward —
+      sick or healthy, with the divorce or without. Five VP for a male
+      heir, two for Elizabeth, are non-negotiable benchmarks.
+    </p>
+  </article>
+
+  <article class="walkthrough">
+    <h4>France: most cards, most fronts, choose where to push</h4>
+    <p>
+      Francis I is your ruler — a strong leader at court and in the field.
+      Your Home card, <em>Patron of the Arts</em>, builds chateaux for VP
+      and is also a 5 CP workhorse for action turns.
+    </p>
+    <p>
+      You start Turn 1 with the largest hand of any power and full
+      control of Milan. That is the good news. The bad news: you almost
+      always face three fronts at once.
+    </p>
+    <ul>
+      <li>
+        <strong>The Papacy</strong> may push for Florence (independent at
+        start). Usually the Papacy gets it — but if your hand is loaded
+        with Italian-friendly cards, contesting Florence is viable.
+      </li>
+      <li>
+        <strong>The Hapsburgs</strong> almost always take Metz on Turn 1,
+        and Metz sits dangerously close to Paris.
+      </li>
+      <li>
+        <strong>England</strong> is fighting you over Scotland.
+      </li>
+    </ul>
+    <p>
+      France is the most versatile power in the game — and the most
+      stretched. Turn 1, you cannot win all three fronts. Pick where you
+      want to push hard, and accept losses elsewhere.
+    </p>
+    <p>
+      The strongest French play often emerges in Turn 2: <strong>buy
+      peace on every front possible</strong>, especially if the Ottomans
+      are slow to reach Buda and pressure Vienna. Then pivot to chateau
+      VP, New World voyages, and Genoa. France that diversifies its VP
+      sources beats France that fights everyone.
+    </p>
+  </article>
+
+  <article class="walkthrough">
+    <h4>Papacy: bind Charles to you, take Florence, set up debates</h4>
+    <p>
+      Leo X is your starting Pope. You face two simultaneous fights — the
+      political/military fight in Italy, and the rearguard action against
+      Luther in Germany — but the deepest truth of Papal play is this:
+      <strong>without a loyal Hapsburg ally, you lose</strong>. A Charles
+      V invading Rome is the Papal nightmare and the Protestant dream.
+      Win Charles over, and he defends you against France and the
+      Ottomans while you focus on your real game: St. Peter's, debates,
+      and the Counter-Reformation.
+    </p>
+    <p>
+      Turn 1 priority: <strong>take Florence</strong>. It is the most
+      contested independent key in Italy, and you are the natural taker.
+      If CP allows after Florence, start spending on St. Peter's — every
+      CP into the basilica is a step toward 5 VP — and consider buying
+      mercenaries you can later negotiate away as bargaining chips.
+    </p>
+    <p>
+      You can argue to your alliance partners that burning books is
+      premature without Paul IV (his bonus makes it powerful), so you are
+      "saving CP" for later. In reality, you are stockpiling for St.
+      Peter's and theological debates. Use the cover.
+    </p>
+    <p>
+      <em>Leipzig Debate</em> is your strongest religious weapon early —
+      especially in an Eck-versus-Tyndale matchup. Save it for the right
+      moment.
+    </p>
+    <p>
+      Turns 2 and 3 are about <strong>Venice</strong> (sometimes through
+      a risky phony war with the Hapsburgs), granting Henry VIII his
+      divorce, building St. Peter's, and steady debating. The Protestant
+      will not run away from you in the early turns — and if they do,
+      the Schmalkaldic League is your safety net. If it triggers before
+      Turn 4, that is a gift: use Charles's appetite for control to push
+      him into reclaiming the electorates while you focus on
+      Counter-Reformation and St. Peter's.
+    </p>
+  </article>
+
+  <article class="walkthrough">
+    <h4>Protestant: translations, restraint, Printing Press explosion</h4>
+    <p>
+      You are unlike any other power. Until the Schmalkaldic League event
+      triggers (mandatory by the end of Turn 4, sometimes earlier), you
+      cannot move or build any military units. Your entire early game is
+      religious.
+    </p>
+    <p>
+      Turn 1 priority: <strong>translations and discipline</strong>.
+      Luther's 95 Theses gives you 5 free Reformation attempts at the
+      start of Turn 1, with one extra die each. Use them to flip key
+      adjacencies. After that, spend CP on
+      <em>Translate Scripture</em> to push the German New Testament
+      track.
+    </p>
+    <p>
+      The most important strategic discipline of Protestant play is
+      <strong>restraint</strong>. Stay around 10–11 Protestant German
+      spaces through Turn 3 — including all six electorates and ideally a
+      North Sea port. Going above 12 triggers the Schmalkaldic League
+      early, and you usually want that delayed: more time to build
+      translations and debaters before the Hapsburgs can attack you.
+    </p>
+    <p>
+      <em>Printing Press</em> deserves special attention. It has two
+      distinct uses. The first: if you draw it (or retrieve it via
+      <em>Here I Stand</em>) on Turn 1, 2, or 3, play it as soon as you
+      can use it — its event gives every Reformation attempt one extra
+      die for the rest of the turn, and that bonus stacks with the bonus
+      attempts from finishing a translation. Combine the two and you can
+      flip more spaces in one impulse than the Papacy can defend.
+    </p>
+    <p>
+      The second, deeper use: hold three translations
+      <em>almost</em> complete — one space short on the German, English,
+      and French New Testament tracks — through Turn 3. On Turn 4, with
+      <em>Printing Press</em> in play, finish all three translations in
+      a single turn. Each completion gives you 6 free Reformation
+      attempts in its language zone, all rolling with Printing Press's
+      extra die. That is up to 18 attempts in one turn, with a die
+      bonus, hitting three different language zones. It can flip the
+      table. The setup takes restraint — you are deliberately
+      under-converting in earlier turns to maximize the explosion later
+      — but no other Protestant strategy threatens an instant Religious
+      Victory the way this one does.
+    </p>
+  </article>
+</section>
+
+<section id="learn-ch11">
+  <h3>Chapter 11 — Are you ready?</h3>
+  <p>
+    Test yourself against these ten questions. If you can answer most of
+    them, you are ready to play. If a question stumps you, click through
+    to the relevant chapter for a refresher.
+  </p>
+
+  <ol class="self-check">
+    <li>
+      What are the five ways to win Here I Stand, and which one is
+      restricted to the Protestant power? <a href="#learn-ch3">→ Chapter 3</a>
+    </li>
+    <li>
+      What is the difference between a key, an electorate, and a fortress?
+      <a href="#learn-ch4">→ Chapter 4</a>
+    </li>
+    <li>
+      What are the two ways to play a card, and why is the choice usually
+      hard? <a href="#learn-ch5">→ Chapter 5</a>
+    </li>
+    <li>
+      How much CP does it cost to move a formation? To assault a
+      fortified space? To control an unfortified space?
+      <a href="#learn-ch6">→ Chapter 6</a>
+    </li>
+    <li>
+      In a field battle, how many dice does the defender roll for being
+      the defender? <a href="#learn-ch7">→ Chapter 7</a>
+    </li>
+    <li>
+      To capture a fortified key, how many separate impulses do you
+      typically need at minimum? <a href="#learn-ch7">→ Chapter 7</a>
+    </li>
+    <li>
+      In the Diplomacy Phase, what kinds of agreements are
+      <em>binding</em>, and what kinds are not?
+      <a href="#learn-ch8">→ Chapter 8</a>
+    </li>
+    <li>
+      What does the Schmalkaldic League event change for the Protestant
+      power? <a href="#learn-ch9">→ Chapter 9</a>
+    </li>
+    <li>
+      In a Reformation attempt, do you count <em>total hits</em> or only
+      the <em>highest single die</em> on each side?
+      <a href="#learn-ch9">→ Chapter 9</a>
+    </li>
+    <li>
+      What is your Home card for the power you are playing, and what does
+      it do? <a href="#learn-ch5">→ Chapter 5</a>
+    </li>
+  </ol>
+
+  <p class="callout">
+    If you got most of these right, you are ready. Sit down to your first
+    game knowing two things: you will make mistakes, and you will have
+    fun anyway. That is how everyone learns Here I Stand.
+  </p>
+</section>
+  `;
+}
+
+// ── Here I Stand: GLOSSARY content ──────────────────────────────────────────
+
+function _helpGlossaryTablesHIS() {
+  return `
+<section id="glossary-intro">
+  <h2>Glossary &amp; Quick Reference</h2>
+  <p class="lede">
+    A lookup of every term used in this Help and on the Here I Stand
+    map, plus quick-reference tables for combat and actions. For exact
+    rule wordings, edge cases, and official errata, consult the official
+    GMT rulebook — a download link is on the Links tab.
+  </p>
+  <p class="note">
+    Tip: use the search bar at the top to jump to any term. Each entry
+    has a copyable anchor, so you can share a definition with another
+    player.
+  </p>
+</section>
+
+<section id="glossary-action-table">
+  <h3>Action table</h3>
+  <p>
+    Every action you can take during the Action Phase, with its CP cost
+    by power. A dash means the action is not available. Numbers on the
+    left of each row are the CP cost; on the right is the rulebook
+    section for the full rule.
+  </p>
+  <table class="action-table">
+    <thead>
+      <tr>
+        <th>Action</th>
+        <th>Ott</th><th>Hap</th><th>Eng</th><th>Fra</th><th>Pap</th><th>Pro</th>
+        <th>§</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Move formation in clear</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>13</td></tr>
+      <tr><td>Move formation over pass</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>13</td></tr>
+      <tr><td>Naval move</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>—</td><td>16</td></tr>
+      <tr><td>Buy mercenary</td><td>—</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>17</td></tr>
+      <tr><td>Raise regular troop</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>17</td></tr>
+      <tr><td>Raise cavalry (Sipahi)</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>17</td></tr>
+      <tr><td>Build naval squadron</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>—</td><td>17</td></tr>
+      <tr><td>Build corsair</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>17</td></tr>
+      <tr><td>Assault / foreign war</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>17</td></tr>
+      <tr><td>Control unfortified space</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>12</td></tr>
+      <tr><td>Initiate piracy in sea zone</td><td>2</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>16</td></tr>
+      <tr><td>Explore</td><td>—</td><td>2</td><td>2</td><td>2</td><td>—</td><td>—</td><td>20</td></tr>
+      <tr><td>Colonize</td><td>—</td><td>2</td><td>3</td><td>3</td><td>—</td><td>—</td><td>20</td></tr>
+      <tr><td>Conquer</td><td>—</td><td>4</td><td>4</td><td>4</td><td>—</td><td>—</td><td>20</td></tr>
+      <tr><td>Translate scripture</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td><td>18</td></tr>
+      <tr><td>Publish treatise</td><td>—</td><td>—</td><td>3</td><td>—</td><td>—</td><td>2</td><td>18</td></tr>
+      <tr><td>Call theological debate</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>3</td><td>18</td></tr>
+      <tr><td>Build St. Peter's</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td><td>—</td><td>18</td></tr>
+      <tr><td>Burn books</td><td>—</td><td>—</td><td>—</td><td>—</td><td>2</td><td>—</td><td>18</td></tr>
+      <tr><td>Found Jesuit university</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>—</td><td>18</td></tr>
+    </tbody>
+  </table>
+  <p class="note">
+    Three actions are limited to once per turn per power: Explore,
+    Colonize, Conquer. All other actions can be repeated within the same
+    impulse.
+  </p>
+</section>
+
+<section id="glossary-quick-tables">
+  <h3>Quick combat reference</h3>
+
+  <h4 id="quick-field-battle">Field battle dice</h4>
+  <ul>
+    <li><strong>Attacker:</strong> 1 die per land unit + best leader's Battle Rating.</li>
+    <li><strong>Defender:</strong> 1 die per land unit + best leader's Battle Rating + 1 (defender bonus).</li>
+    <li><strong>Hits:</strong> 5 or 6.</li>
+    <li><strong>Tie:</strong> defender wins.</li>
+  </ul>
+
+  <h4 id="quick-assault">Assault dice</h4>
+  <ul>
+    <li><strong>Attacker, vs empty fortification:</strong> 1 die per unit + leader Battle Rating. Cavalry ignored.</li>
+    <li><strong>Attacker, vs defended fortification:</strong> 1 die per <em>2</em> units (round up) + leader Battle Rating. Cavalry ignored.</li>
+    <li><strong>Defender:</strong> 1 die per unit + leader Battle Rating + 1 (defender bonus). Cavalry ignored.</li>
+    <li><strong>Hits:</strong> 5 or 6. Cavalry can take losses here.</li>
+    <li><strong>Win condition:</strong> attacker scored ≥1 hit, all defending land units eliminated, ≥1 attacker survived.</li>
+  </ul>
+
+  <h4 id="quick-naval">Naval combat dice</h4>
+  <ul>
+    <li><strong>Each squadron:</strong> 2 dice.</li>
+    <li><strong>Each corsair:</strong> 1 die.</li>
+    <li><strong>Best naval leader:</strong> +1 die per Battle Rating point.</li>
+    <li><strong>Defender bonus:</strong> +1 die <em>only</em> if combat is in a port.</li>
+    <li><strong>Casualties:</strong> 1 squadron eliminated per <em>2</em> hits. Odd hits against loser eliminate one extra squadron; odd hits against winner are wasted.</li>
+  </ul>
+
+  <h4 id="quick-intercept-avoid">Intercept &amp; Avoid Battle</h4>
+  <ul>
+    <li><strong>Roll:</strong> 2d6 + best leader's Battle Rating.</li>
+    <li><strong>Success:</strong> modified result of 9 or higher.</li>
+    <li><strong>Ottoman cavalry modifier:</strong> +1 if attempting with cavalry; opponents −1 against Ottoman stack containing cavalry.</li>
+    <li><strong>No interception across a pass.</strong></li>
+  </ul>
+
+  <h4 id="quick-reformation">Reformation &amp; Counter-Reformation</h4>
+  <ul>
+    <li>Compare <em>highest single die</em>, not total hits.</li>
+    <li>Protestant ≥6 = automatic success in target language zone.</li>
+    <li>Papal ≥6 = automatic success in target language zone, but only if Paul III or Julius III is the current Pope.</li>
+    <li>Ties: go to whichever side is in the target language zone (Protestant in their target; Papacy elsewhere).</li>
+  </ul>
+</section>
+  `;
+}
+
+function _helpGlossaryEntriesHIS() {
+  return `
+<dt id="g-action-phase">Action Phase</dt>
+<dd>The sixth phase of each turn. Powers take impulses in <a href="#g-impulse-order">Impulse Order</a> until all six pass consecutively. The longest phase of every turn.</dd>
+
+<dt id="g-active-power">Active power</dt>
+<dd>The power currently taking an impulse, action, or initiating an event. Used throughout the rules to designate who plays.</dd>
+
+<dt id="g-administrative-rating">Administrative Rating</dt>
+<dd>A ruler attribute. Indicates how many cards a power may hold from one turn to the next. A power with too many cards must play down to this number before passing.</dd>
+
+<dt id="g-allied">Allied</dt>
+<dd>A one-turn pact between two major powers. Allows shared movement spaces and naval loans, but not combined offensive operations. See <a href="#learn-ch8">LEARN Chapter 8</a>.</dd>
+
+<dt id="g-army-leader">Army leader</dt>
+<dd>A leader counter that affects land combat. Has a Battle Rating (extra dice in field battle, intercept, assault, avoid battle) and a Command Rating (max units in a formation).</dd>
+
+<dt id="g-assault">Assault</dt>
+<dd>A 1 CP action to attempt capture of a fortified space already under siege. Cannot be performed in the same impulse the siege began (with rare event exceptions).</dd>
+
+<dt id="g-attrition">Attrition</dt>
+<dd>Loss of half a stack's units (rounded up) during the Winter Phase if the stack cannot trace a clear path home through friendly-controlled spaces free of unrest.</dd>
+
+<dt id="g-auto-win">Auto Win space</dt>
+<dd>The rightmost square on a power card's "Cards and VP Per Key" track. If all squares to its left are uncovered (i.e., your power controls enough enemy keys, none in unrest) <em>at the start of an Action Phase</em>, you win a Military Victory immediately.</dd>
+
+<dt id="g-avoid-battle">Avoid Battle</dt>
+<dd>An attempt by enemy units in a Move action's destination space to flee to an adjacent space before combat. 2d6 + leader Battle Rating ≥ 9 succeeds.</dd>
+
+<dt id="g-base-vp">Base VP</dt>
+<dd>VP from controlling keys (or, for the Protestants, electorates controlled both religiously and politically). Tracked on the power card.</dd>
+
+<dt id="g-battle-rating">Battle Rating</dt>
+<dd>Top number on a leader counter. Adds dice in field battles, assaults, naval combat, and intercept/avoid battle attempts.</dd>
+
+<dt id="g-bonus-vp">Bonus VP</dt>
+<dd>One-off VP from winning wars, foreign wars, successful exploration/conquest, burning Protestant debaters, disgracing Papal debaters, completing Bible translations, and certain events.</dd>
+
+<dt id="g-burn-books">Burn Books</dt>
+<dd>A 2 CP Papal action. Initiates 2 Counter-Reformation attempts in a single language zone.</dd>
+
+<dt id="g-burnt-debater">Burnt at the stake</dt>
+<dd>A Protestant debater eliminated in a theological debate they lost decisively (Papal hits exceeded the Protestant's debate value). Awards the Papacy VP equal to the debater's debate value.</dd>
+
+<dt id="g-capital">Capital</dt>
+<dd>A double-bordered key. Each major power has one capital (Hapsburgs have two: Valladolid and Vienna; Protestants have none). Capitals enable Spring Deployment and gain 1 free regular each Winter.</dd>
+
+<dt id="g-card-bonus">Card Bonus</dt>
+<dd>A ruler attribute. Grants +1 card per turn during the Card Draw Phase if your current ruler has it.</dd>
+
+<dt id="g-card-draw-phase">Card Draw Phase</dt>
+<dd>The second phase of each turn. New leaders, debaters, and reformers enter; new cards are added to the deck; the deck is reshuffled; cards are dealt.</dd>
+
+<dt id="g-cavalry">Cavalry (Sipahi)</dt>
+<dd>Ottoman-only land unit type. 1 CP to raise. Helps in interception and avoid battle (+1 modifier). Ineffective in sieges (cavalry ignored when counting assault dice).</dd>
+
+<dt id="g-combat-card">Combat card</dt>
+<dd>Card type playable as event only during a battle, assault, or naval combat in which the owner's units participate. May also be played for CP normally.</dd>
+
+<dt id="g-command-rating">Command Rating</dt>
+<dd>Bottom number on an army leader counter (in a yellow box). Maximum number of land units the leader can include in a formation.</dd>
+
+<dt id="g-committed-debater">Committed debater</dt>
+<dd>A debater flipped to the gray side, having been used this turn (in a debate, an event, or to provide a bonus). Vulnerable in further debates. Flipped back to uncommitted in Winter.</dd>
+
+<dt id="g-control">Control</dt>
+<dd>The political owner of a space. Tracked by control markers. Default is the home power; changes via the Control Unfortified Space action, successful Assault, Negotiation, Suing for Peace, minor power activation, or Event card play.</dd>
+
+<dt id="g-corsair">Corsair</dt>
+<dd>Ottoman-only naval unit. Built at 1 CP after <em>Barbary Pirates</em> triggers. Rolls 1 die in naval combat. Required for piracy.</dd>
+
+<dt id="g-counter-reformation">Counter-Reformation attempt</dt>
+<dd>A Papal attempt to flip a Protestant space back to Catholic. Triggered by Burn Books action or specific events. Compare <em>highest single die</em> on each side.</dd>
+
+<dt id="g-cp">CP (Command Points)</dt>
+<dd>The number in the shield in a card's top-left corner (1 to 5). Spent on actions during your impulse. Cannot be saved across impulses.</dd>
+
+<dt id="g-debater">Debater</dt>
+<dd>A counter representing a religious thinker. Used in theological debates. Has a debate value and a unique special bonus printed on the front side. Protestant debaters are partitioned by language zone (German/English/French); Papal debaters can debate in any zone.</dd>
+
+<dt id="g-debate-value">Debate value</dt>
+<dd>Number in the middle of a debater's counter. Adds dice in theological debates and determines whether the loser is burnt or disgraced.</dd>
+
+<dt id="g-defender-bonus">Defender bonus</dt>
+<dd>+1 die awarded to the defending side in field battles and assaults, and in naval combat fought in a port. Not awarded in naval combat in a sea zone.</dd>
+
+<dt id="g-diet-of-worms">Diet of Worms</dt>
+<dd>The fourth phase of Turn 1 only. Hapsburg, Papacy, and Protestant secretly commit one card each. Protestant adds 4 to their card's CP value for dice; Hapsburg and Papacy combine their hits. Winner flips spaces in the German language zone equal to the hit difference.</dd>
+
+<dt id="g-diplomacy-phase">Diplomacy Phase</dt>
+<dd>The third phase of each turn. Five segments: Negotiation, Peace, Ransom, Excommunication, War. See <a href="#learn-ch8">LEARN Chapter 8</a>.</dd>
+
+<dt id="g-disgraced-debater">Disgraced</dt>
+<dd>A Papal debater eliminated in a theological debate they lost decisively (Protestant hits exceeded the Papal's debate value). Awards the Protestant VP equal to the debater's debate value.</dd>
+
+<dt id="g-displacement">Displacement</dt>
+<dd>When control of a space changes via negotiation, peace, intervention, or events, units of the previous owner are moved to the nearest fortified space they control (land) or port (naval).</dd>
+
+<dt id="g-domination">Domination Victory</dt>
+<dd>From Turn 4 onward, a power wins if its VP total is below 25 but at least 5 ahead of every other power at end of turn.</dd>
+
+<dt id="g-dow">DOW (Declaration of War)</dt>
+<dd>Declaring war on a major or minor power. Costs CP shown on the Diplomatic Status Display (major) or 1–2 CP (minor). Mostly happens in the War Segment of the Diplomacy Phase, but five events trigger DOW during the Action Phase.</dd>
+
+<dt id="g-electorate">Electorate</dt>
+<dd>A hexagonal fortified space in Germany. Six total. Each represents a Holy Roman Emperor elector. Critical for Hapsburg and Protestant VP. LOC cannot pass through electorates until <em>Schmalkaldic League</em> triggers.</dd>
+
+<dt id="g-enemy">Enemy</dt>
+<dd>Any element controlled by a power currently at war with the active power. Papal and Protestant debaters are always considered enemies of each other, regardless of the war state.</dd>
+
+<dt id="g-excommunication">Excommunication</dt>
+<dd>Papal action via the <em>Papal Bull</em> Home card. Targets a reformer or ruler. Reformer: removed from map for the rest of the turn. Ruler: −1 card per turn until lifted, plus 2 unrest markers in their Catholic home spaces.</dd>
+
+<dt id="g-explore">Explore</dt>
+<dd>2 CP action for England, France, or Hapsburg. Sends an explorer to the New World; the voyage is resolved during the New World Phase. Once per turn per power.</dd>
+
+<dt id="g-field-battle">Field battle</dt>
+<dd>Combat in a non-fortified space, or outside the walls of a fortified space, between active formation and defenders. See <a href="#quick-field-battle">field battle dice</a>.</dd>
+
+<dt id="g-foreign-wars">Foreign Wars</dt>
+<dd>Off-map conflicts triggered by events (<em>Revolt in Egypt</em>, <em>Revolt in Ireland</em>, <em>War in Persia</em>). Force the Ottoman or English player to commit units off-map until the foreign army is destroyed. Costs −1 card per turn while ongoing.</dd>
+
+<dt id="g-formation">Formation</dt>
+<dd>A stack of land units in one space, optionally with army leaders, that moves and fights as one entity. Size limited by Command Rating of leaders present.</dd>
+
+<dt id="g-fortified-space">Fortified space</dt>
+<dd>A space with walls. Three types: <a href="#g-key">key</a> (square), <a href="#g-electorate">electorate</a> (hexagon), <a href="#g-fortress">fortress</a> (eight-pointed star). Requires siege + assault to capture.</dd>
+
+<dt id="g-fortress">Fortress</dt>
+<dd>An eight-pointed star fortified space. No VP, no card bonus, but its walls force a siege. Defensive value only.</dd>
+
+<dt id="g-friendly">Friendly</dt>
+<dd>Any element controlled by the active power or its current ally.</dd>
+
+<dt id="g-home-card">Home card</dt>
+<dd>A power-specific card that starts in hand every turn. Powerful and identity-defining. Once played, goes on the power card (not the discard pile). You may not pass while it is unplayed in your hand.</dd>
+
+<dt id="g-home-space">Home space</dt>
+<dd>A space colored to match a power's color on the map. The default controller is that power. A power's "home" includes all its colored spaces.</dd>
+
+<dt id="g-impulse">Impulse</dt>
+<dd>A single turn within the Action Phase: one power plays one card (for CP or as event) or passes. The Action Phase consists of many impulses cycling in Impulse Order.</dd>
+
+<dt id="g-impulse-order">Impulse Order</dt>
+<dd>The fixed turn order: Ottoman → Hapsburg → England → France → Papacy → Protestant.</dd>
+
+<dt id="g-independent">Independent</dt>
+<dd>A space (gray) or unit not controlled by any major or minor power. Independent units never count as friendly or enemy for any rule. Independent spaces can be entered freely.</dd>
+
+<dt id="g-independent-key">Independent key</dt>
+<dd>One of four keys starting independent: Metz, Milan, Florence, Tunis. (In the 1517 scenario, Milan starts under French control and Tunis under Hapsburg control — only Metz and Florence are truly independent at start.) Can be besieged by any power without a DOW.</dd>
+
+<dt id="g-interception">Interception</dt>
+<dd>An enemy attempt to insert units adjacent to a Move action's destination into the destination space. 2d6 + leader Battle Rating ≥ 9 succeeds.</dd>
+
+<dt id="g-janissaries">Janissaries</dt>
+<dd>The Ottoman Home card. Three uses: 5 CP, build 4 regulars in one impulse (effectively 8 CP equivalent), or roll extra dice in a battle <em>after</em> seeing the result — a powerful combat lifeline.</dd>
+
+<dt id="g-jesuit-university">Jesuit university</dt>
+<dd>A Papal religious asset. Two appear when <em>Society of Jesus</em> triggers; more can be founded for 3 CP. Adds 2 dice in adjacent Reformation/Counter-Reformation attempts when in target space, 1 die in adjacent spaces.</dd>
+
+<dt id="g-key">Key</dt>
+<dd>A square fortified space. The most valuable space type — controlling keys yields VP and additional cards. Six are capitals (double-bordered). Most games are decided by who controls which keys.</dd>
+
+<dt id="g-language-zone">Language zone</dt>
+<dd>A region of the map color-coded by language: English (pale red), French (pale blue), German (gray), Italian (pale purple), Spanish (pale yellow). Some spaces (tan background) lie outside all zones. Determines target zones for religious actions.</dd>
+
+<dt id="g-leader">Leader</dt>
+<dd>A counter representing a notable person. Two types: army leader (lands) and naval leader (sea). Both have a Battle Rating; army leaders also have a Command Rating.</dd>
+
+<dt id="g-loc">LOC (Line of Communication)</dt>
+<dd>A traceable path from a friendly fortified home space to a target space, free of enemy units, unrest, and (until <em>Schmalkaldic League</em>) electorates. Required for Assault and Control Unfortified Space actions.</dd>
+
+<dt id="g-major-power">Major power</dt>
+<dd>One of six powers controlled by a player: Ottoman, Hapsburg, England, France, Papacy, Protestant. Each has a power card.</dd>
+
+<dt id="g-mandatory-event">Mandatory Event</dt>
+<dd>Card type with red title. Must be played during the turn drawn. Event resolves first, then 2 CP. Cannot be retrieved from discard. Cannot be chosen by the player when discarding.</dd>
+
+<dt id="g-mercenary">Mercenary</dt>
+<dd>A land unit. 1 CP to buy. Cheaper than regulars but may desert at key moments. All powers except Ottoman can build them. May be transferred between powers via diplomacy (up to 4 per turn between two powers).</dd>
+
+<dt id="g-military-victory">Military Victory</dt>
+<dd>An automatic win during the Action Phase when a power (not Protestant) controls enough enemy keys to uncover the Auto Win space on its power card, with none in unrest. Must hold at the moment Action Phase begins.</dd>
+
+<dt id="g-minor-power">Minor power</dt>
+<dd>One of four non-player powers: Genoa, Hungary-Bohemia, Scotland, Venice. May be activated as an ally of a major power (with restrictions) or remain inactive.</dd>
+
+<dt id="g-naval-leader">Naval leader</dt>
+<dd>A leader counter for naval combat. Blue background. Battle Rating affects naval combat, naval intercept, naval avoid battle. Ottoman naval leaders Barbarossa and Dragut also have a Piracy rating.</dd>
+
+<dt id="g-naval-squadron">Naval squadron</dt>
+<dd>A naval unit with white sails. 2 CP to build. Rolls 2 dice in naval combat; eliminated by 2 hits. Required for blockade conditions and naval transport. Only the Protestants cannot build squadrons.</dd>
+
+<dt id="g-naval-transport">Naval transport</dt>
+<dd>A special variant of Move Formation in Clear, allowing up to 5 land units (plus leaders) to cross sea zones via friendly naval units. 1 CP per sea zone crossed plus 1 CP for entering the destination port.</dd>
+
+<dt id="g-new-world-phase">New World Phase</dt>
+<dd>The eighth phase of each turn. Resolves voyages of exploration first, then voyages of conquest.</dd>
+
+<dt id="g-passing">Passing</dt>
+<dd>Skipping an impulse. Forbidden while you hold a Home card or Mandatory Event, or while you have more cards than your Administrative Rating. Action Phase ends when all six powers pass consecutively.</dd>
+
+<dt id="g-pass">Pass (terrain)</dt>
+<dd>A dashed connection between spaces, mostly in the Pyrenees, Alps, and Balkans. Costs 2 CP to move over (instead of 1). Blocks Spring Deployment, blocks interception, slows religious spread, inhibits adjacency for control.</dd>
+
+<dt id="g-phony-war">Phony War</dt>
+<dd>A −1 VP marker for a power that DOWs Scotland or Venice and triggers French or Papal intervention. Removed when actual combat occurs against the minor or the intervening major. Becomes permanent if peace is made before any combat.</dd>
+
+<dt id="g-piracy">Piracy</dt>
+<dd>Ottoman-only 2 CP action. Targets a major power's adjacent port. Hits result in eliminated squadrons, stolen cards, or VP for the Ottoman. Capped at 10 piracy VP per game and 4 piracy actions per turn.</dd>
+
+<dt id="g-piracy-rating">Piracy rating</dt>
+<dd>The "P" number on certain Ottoman naval leader counters (Barbarossa P1, Dragut P2). Adds extra piracy dice when present in the targeted sea zone.</dd>
+
+<dt id="g-port">Port</dt>
+<dd>A space with one or more anchor symbols, providing access to one or two sea zones. Naval units launch and dock at ports.</dd>
+
+<dt id="g-power-card">Power card</dt>
+<dd>The reference card for each major power. Tracks ruler, hand size, base VP, special VP tracks, and bonus VP. The Papacy and Protestant power cards also track religious progression.</dd>
+
+<dt id="g-publish-treatise">Publish Treatise</dt>
+<dd>Protestant action (2 CP) or English action (3 CP). Initiates 2 Reformation attempts in a chosen language zone (English-only for English).</dd>
+
+<dt id="g-ransom">Ransom</dt>
+<dd>Recovering a captured army leader by giving the capturing power a random card draw. Done in the Ransom Segment of the Diplomacy Phase or via negotiation.</dd>
+
+<dt id="g-reformation-attempt">Reformation attempt</dt>
+<dd>A Protestant (or English, when publishing treatises) attempt to flip a Catholic space to Protestant. Compare <em>highest single die</em> on each side. See <a href="#quick-reformation">Reformation quick reference</a>.</dd>
+
+<dt id="g-reformer">Reformer</dt>
+<dd>An immobile Protestant counter on the map (Luther in Wittenberg, Zwingli in Zürich, Calvin in Geneva, Cranmer in London). Adds Protestant dice to nearby religious attempts: 2 in own space, 1 in adjacent.</dd>
+
+<dt id="g-regular">Regular</dt>
+<dd>A standard land unit. 2 CP to raise. All powers (major and minor) have regulars. Stripe across the bottom shows the power's color.</dd>
+
+<dt id="g-religious-influence">Religious influence</dt>
+<dd>The dominant Christian denomination of a space (Catholic or Protestant). Tracked by the side of the control marker showing. Ottoman home spaces are immune.</dd>
+
+<dt id="g-religious-victory">Religious Victory</dt>
+<dd>An automatic win for the Protestant power if at any moment 50+ spaces are under Protestant religious influence with none in unrest.</dd>
+
+<dt id="g-renegade-leader">Renegade Leader</dt>
+<dd>An extra army leader brought into play by the <em>Charles Bourbon</em> event. Removed during Winter.</dd>
+
+<dt id="g-response-card">Response card</dt>
+<dd>Card type with blue title. Played as event during another player's impulse, battle, or event play. Can interrupt. May also be played for CP normally.</dd>
+
+<dt id="g-ruler">Ruler</dt>
+<dd>The current monarch / sultan / pope of a major power. Has Administrative Rating and Card Bonus. English and Papal rulers also affect religious resolution. Hapsburg ruler is always Charles V; Ottoman ruler is always Suleiman I; the other four powers' rulers change via Mandatory Events.</dd>
+
+<dt id="g-schmalkaldic-league">Schmalkaldic League</dt>
+<dd>The pivotal Mandatory Event that lifts the Protestant's restrictions: they can now build, move, gain control of spaces, and be DOW'd. Mandatory by end of Turn 4 if not played earlier. Triggers automatic state of war: Hapsburg vs Protestant, Papacy vs Protestant. These wars cannot be ended.</dd>
+
+<dt id="g-sea-zone">Sea zone</dt>
+<dd>A blue region between coasts. Naval units operate here. The map has 14 sea zones. Some sea zones connect to others (North Sea / Irish Sea, North Sea / Baltic Sea); others are separated by two-zone ports (Messina, Gibraltar, Istanbul).</dd>
+
+<dt id="g-siege">Siege</dt>
+<dd>A state where attacker units in a fortified space outnumber defenders inside the walls. Begins automatically when defenders withdraw inside or attackers win a field battle in a fortified space with more units than withdrew. Units under siege cannot move, intercept, or avoid battle.</dd>
+
+<dt id="g-space">Space</dt>
+<dd>A city or town on the map, represented by a square (key), hexagon (electorate), eight-pointed star (fortress), or circle (unfortified). Spaces are connected by lines for movement.</dd>
+
+<dt id="g-special-vp">Special VP</dt>
+<dd>VP from power-specific sources (Henry's male heir for England, chateaux for France, St. Peter's for Papacy, piracy for Ottoman, electorates for Hapsburg, Protestant spaces for Papacy and Protestant, English Protestant spaces for England).</dd>
+
+<dt id="g-spring-deployment">Spring Deployment</dt>
+<dd>The fifth phase of each turn. Each power (not Protestant) may move one formation from its capital to a friendly-controlled space, free of CP cost. Subject to path restrictions; the event <em>Spring Preparations</em> bypasses some.</dd>
+
+<dt id="g-st-peters">St. Peter's</dt>
+<dd>The Papal building project. Each CP spent advances a marker; reaching the rightmost space scores 1 VP and resets the marker. Maximum 5 VP per game.</dd>
+
+<dt id="g-standard-victory">Standard Victory</dt>
+<dd>The most common win. At end of any turn, if any power has 25+ VP, the highest VP total wins. Tiebreaker: previous turn's VP totals.</dd>
+
+<dt id="g-suing-for-peace">Suing for peace</dt>
+<dd>The losing side in a war voluntarily ending it during the Peace Segment of the Diplomacy Phase. Costs control of home spaces, 2 units, and per-key/leader/space-pair payment to recover anything. Awards the winner War Winner VP.</dd>
+
+<dt id="g-theological-debate">Theological debate</dt>
+<dd>A 3 CP action by Papacy or Protestant. Random debater attacks; defender chosen from committed or uncommitted enemy debaters. Hits roll with debater value + situational dice. Decisive losers are burnt or disgraced.</dd>
+
+<dt id="g-time-limit">Time Limit Victory</dt>
+<dd>End of Turn 9 fallback. If no one has won, highest VP total wins. Tiebreaker: previous turn.</dd>
+
+<dt id="g-translate-scripture">Translate Scripture</dt>
+<dd>Protestant 1 CP action. Advances a Bible translation marker (German, English, or French) one space on either the New Testament track (6 spaces to complete) or the Full Bible track (10 spaces). Completing tracks awards 6 free Reformation attempts and (for Full Bible) 1 VP plus +1 die modifier.</dd>
+
+<dt id="g-uncommitted-debater">Uncommitted debater</dt>
+<dd>A debater on its white-background side, available to use a bonus or defend with full dice. Flipped to committed when used. Reset to uncommitted in Winter.</dd>
+
+<dt id="g-unfortified-space">Unfortified space</dt>
+<dd>A circular space. Captured by 1 CP via the Control Unfortified Space action — no siege required.</dd>
+
+<dt id="g-unrest">Unrest</dt>
+<dd>A status marker on a space, placed by certain events, excommunication, or Carlstadt's bonus. Disables LOC, spring deployment, retreat, avoid battle, religious adjacency contribution, and VP for that space. Removed via the Control Unfortified Space action.</dd>
+
+<dt id="g-victory-determination">Victory Determination Phase</dt>
+<dd>The ninth and final phase of each turn. Check for Standard, Domination, and Time Limit victories. If no winner, advance the turn marker.</dd>
+
+<dt id="g-vp">VP (Victory Points)</dt>
+<dd>The currency of victory. Sum of base, special, and bonus VP. Tracked on each power card and on the VP track on the map.</dd>
+
+<dt id="g-war-winner-vp">War Winner VP</dt>
+<dd>A bonus VP marker awarded to the victor of a war ended by suing for peace. 1 VP, +1 if the Ottoman was a participant.</dd>
+
+<dt id="g-white-peace">White peace</dt>
+<dd>A war ended by mutual agreement during the Negotiation Segment. No War Winner VP awarded. Cannot end Schmalkaldic-triggered Hapsburg/Papacy vs Protestant wars.</dd>
+
+<dt id="g-winter-phase">Winter Phase</dt>
+<dd>The seventh phase of each turn. Loaned squadrons return; Renegade Leader removed; naval and land units return home (with attrition if no clear path); alliances dissolve; +1 regular per friendly capital; piracy markers removed; debaters reset; overdue Mandatory Events resolve.</dd>
+
+<dt id="g-withdraw">Withdraw into fortifications</dt>
+<dd>An optional defensive action when an active formation enters a fortified space the defender controls and has 4 or fewer units present. Defenders go inside the walls, possibly placing the space under siege.</dd>
+  `;
+}
+
 
 
 // ─────────────────────────────────────────────────────────────────────────────
