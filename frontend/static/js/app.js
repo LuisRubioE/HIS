@@ -3925,7 +3925,9 @@ function _helpChooser() {
       <button class="help-mode-card" type="button" onclick="setHelpMode('glossary')">
         <div class="help-mode-icon" aria-hidden="true">🔍</div>
         <h3 class="help-mode-card-title">Glossary &amp; Quick Reference</h3>
-        <p class="help-mode-card-sub">Lookup terms and rules during a game.</p>
+        <p class="help-mode-card-sub">Glossary, quick combat tables, and reference
+          tables for online play, diplomacy, debaters, the New World, Henry's
+          wives, chateaux, and Forced Mandatory Cards.</p>
       </button>
     </div>`;
 }
@@ -3982,6 +3984,7 @@ function _helpGlossaryShell() {
       <div class="help-glossary-tables" id="help-glossary-tables">
         ${_helpGlossaryTablesHIS()}
       </div>
+      ${_helpReferenceTablesHIS()}
       <section id="glossary-terms" class="help-glossary-entries-section">
         <h3>Glossary</h3>
         <dl class="glossary" id="help-glossary-entries">
@@ -4023,7 +4026,8 @@ function _helpHydrate() {
 function _helpResolveAnchorMode(id) {
   if (!id) return null;
   if (id.startsWith("learn-")) return "learn";
-  if (id.startsWith("g-") || id.startsWith("glossary-") || id.startsWith("quick-")) return "glossary";
+  if (id.startsWith("g-") || id.startsWith("glossary-") || id.startsWith("quick-")
+      || id.startsWith("ref-") || id === "reference-tables") return "glossary";
   return null;
 }
 
@@ -4053,7 +4057,7 @@ function _helpHandleAnchorNav(id) {
 }
 
 function _helpWrapTables() {
-  document.querySelectorAll(".help-card .action-table").forEach(t => {
+  document.querySelectorAll(".help-card .action-table, .help-card .reference-table").forEach(t => {
     if (t.parentElement && t.parentElement.classList.contains("help-table-wrap")) return;
     const w = document.createElement("div");
     w.className = "help-table-wrap";
@@ -4210,6 +4214,11 @@ function _helpFallbackCopy(text) {
 
 function _helpOnGlossarySearch(e) {
   const q = (e.target.value || "").trim().toLowerCase();
+  _helpFilterGlossaryEntries(q);
+  _helpFilterReferenceTables(q);
+}
+
+function _helpFilterGlossaryEntries(q) {
   const dl = document.getElementById("help-glossary-entries");
   const empty = document.getElementById("help-glossary-empty");
   if (!dl) return;
@@ -4230,6 +4239,57 @@ function _helpOnGlossarySearch(e) {
   if (empty) {
     const hasEntries = !!dl.querySelector("dt");
     empty.hidden = !q || anyMatch || !hasEntries;
+  }
+}
+
+function _helpFilterReferenceTables(q) {
+  const root = document.getElementById("reference-tables");
+  if (!root) return;
+
+  const subnav = document.getElementById("reference-tables-nav");
+  if (subnav) subnav.hidden = !!q;
+
+  const subsections = root.querySelectorAll(":scope > section[id]");
+  subsections.forEach(sub => {
+    // Build context text from this sub-section's headings — when the search
+    // query matches the heading, every row in the sub-section is treated
+    // as relevant (a "section-level" match).
+    let ctx = "";
+    sub.querySelectorAll(":scope > h3, :scope > h4").forEach(h => {
+      ctx += " " + (h.textContent || "").toLowerCase();
+    });
+
+    const tables = sub.querySelectorAll("table");
+    let subHasMatch = false;
+    tables.forEach(t => {
+      const rows = t.querySelectorAll("tbody tr");
+      let tHasMatch = false;
+      rows.forEach(row => {
+        const txt = (row.textContent || "").toLowerCase() + ctx;
+        const rowMatch = !q || txt.includes(q);
+        row.hidden = !rowMatch;
+        if (rowMatch) tHasMatch = true;
+      });
+      t.hidden = !tHasMatch;
+      const wrap = t.closest(".help-table-wrap");
+      if (wrap) wrap.hidden = !tHasMatch;
+      if (tHasMatch) subHasMatch = true;
+    });
+
+    if (q && !subHasMatch) {
+      // Allow prose-only matches (e.g. lists, paragraphs) so a search for a
+      // term mentioned only in body text still surfaces the sub-section.
+      const proseMatch = (sub.textContent || "").toLowerCase().includes(q);
+      subHasMatch = proseMatch;
+    }
+
+    sub.hidden = !!q && !subHasMatch;
+  });
+
+  const wrapper = document.getElementById("reference-tables");
+  if (wrapper) {
+    const allHidden = Array.from(subsections).every(s => s.hidden);
+    wrapper.classList.toggle("ref-all-hidden", !!q && allHidden);
   }
 }
 
@@ -5836,6 +5896,464 @@ function _helpGlossaryEntriesHIS() {
 <dd>An optional defensive action when an active formation enters a fortified space the defender controls and has 4 or fewer units present. Defenders go inside the walls, possibly placing the space under siege.</dd>
   `;
 }
+
+// ── Here I Stand: REFERENCE TABLES content ──────────────────────────────────
+
+function _helpReferenceTablesHIS() {
+  return `
+<section id="reference-tables">
+  <header id="reference-tables-header">
+    <h3>Reference Tables</h3>
+    <p>
+      Game-specific lookups — online play, declarations of war, debaters,
+      the New World, Henry's wives, chateaux, and the Forced Mandatory
+      Cards schedule. Search above to filter rows; sub-sections hide when
+      they have no matches.
+    </p>
+  </header>
+
+  <nav class="ref-subnav" id="reference-tables-nav" aria-label="Reference tables">
+    <a href="#ref-online-tips">Online Play Tips</a>
+    <a href="#ref-diplomacy-tables">Diplomacy</a>
+    <a href="#ref-debaters-table">Debaters</a>
+    <a href="#ref-newworld-tables">New World</a>
+    <a href="#ref-henry-tables">Henry's Wives</a>
+    <a href="#ref-chateaux-table">Chateaux</a>
+    <a href="#ref-mandatory-cards">Forced Mandatory Cards</a>
+  </nav>
+
+  <section id="ref-online-tips">
+    <h3>Online Play Tips</h3>
+
+    <h4>How to retrieve a specific card in Vassal</h4>
+    <p>
+      Right-click on the deck and choose "Move all cards to the
+      right". Then right-click on the cards displayed and choose the
+      one you want.
+    </p>
+
+    <h4>Henry's Heir Status indicator in ACTS</h4>
+    <p>
+      ACTS does not natively model Henry's heir succession. Use the
+      following indicator values to track which heir cards should be
+      added to the deck:
+    </p>
+    <table class="reference-table">
+      <thead>
+        <tr>
+          <th>Indicator</th>
+          <th>Action</th>
+          <th>When to set</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Next turn Anne Boleyn cards are added to the deck</td>
+          <td>In Turn 3 (unless Henry is not married to Anne Boleyn)</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Next turn Edward VI is added to the deck</td>
+          <td>In Turn 5 (unless Edward isn't born)</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>Next turn Mary I is added to the deck</td>
+          <td>Just after Edward is played if he is sick (or in Turn 5 if he wasn't born)</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>Next turn Elizabeth I is added to the deck</td>
+          <td>Just after Mary is played</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="ref-diplomacy-tables">
+    <h3>Diplomacy</h3>
+
+    <h4>Declaration of War — CP cost matrix</h4>
+    <p>
+      The CP cost to declare war on another power. Read the row as
+      "this power declares on...", and the column as "the target
+      power". Numbers in the cells are CP costs; "WAR with SL" means
+      the war is automatic when the Schmalkaldic League event triggers
+      (Hapsburg–Protestant and Papacy–Protestant); "N/A" means the
+      declaration is not allowed; "Natural Ally" / "start at War" are
+      pre-existing relationships. Where two numbers appear (e.g.
+      "3 / 1"), the first is the standard cost and the second is the
+      discounted cost (the Hapsburg's first DOW on England is reduced
+      by 2 CP after Henry VIII marries Anne Boleyn).
+    </p>
+
+    <table class="reference-table dow-table">
+      <thead>
+        <tr>
+          <th>Declarer ↓ / Target →</th>
+          <th>Hapsburg</th>
+          <th>England</th>
+          <th>France</th>
+          <th>Papacy</th>
+          <th>Protestant</th>
+          <th>Genoa</th>
+          <th>Hungary</th>
+          <th>Scotland</th>
+          <th>Venice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="row-ottoman">
+          <th>Ottoman</th>
+          <td>2</td><td>2</td><td>2</td><td>2</td><td>WAR with SL</td>
+          <td>1</td><td>N/A (start at War)</td><td>N/A</td><td>1</td>
+        </tr>
+        <tr class="row-hapsburg">
+          <th>Hapsburg</th>
+          <td>—</td><td>3 / 1</td><td>3</td><td>4</td><td>WAR with SL</td>
+          <td>2</td><td>N/A (Natural Ally)</td><td>1</td><td>2</td>
+        </tr>
+        <tr class="row-england">
+          <th>England</th>
+          <td>3</td><td>—</td><td>3</td><td>2</td><td>—</td>
+          <td>1</td><td>—</td><td>1</td><td>N/A</td>
+        </tr>
+        <tr class="row-france">
+          <th>France</th>
+          <td>3</td><td>3</td><td>—</td><td>2</td><td>—</td>
+          <td>1</td><td>—</td><td>2 (Natural Ally)</td><td>1</td>
+        </tr>
+        <tr class="row-papacy">
+          <th>Papacy</th>
+          <td>3</td><td>2</td><td>2</td><td>—</td><td>WAR with SL</td>
+          <td>2</td><td>—</td><td>—</td><td>2 (Natural Ally)</td>
+        </tr>
+        <tr class="row-protestant">
+          <th>Protestant</th>
+          <td colspan="9">No DOW allowed before Schmalkaldic League. After SL: cannot DOW; Hapsburg and Papacy automatically at War.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p class="note">
+      Source: GMT rulebook Diplomatic Status Display. For the full
+      rules of declarations of war, see the rulebook.
+    </p>
+  </section>
+
+  <section id="ref-debaters-table">
+    <h3>Debaters</h3>
+
+    <h4>Debaters — values, effects, language zones</h4>
+    <p>
+      Each debater's value is the number of dice they roll in
+      theological debates (modified by attacker/defender bonuses). The
+      superpower text describes the debater's special bonus — usable
+      once per turn while the debater is uncommitted. Background color
+      indicates the debater's language zone for Protestants;
+      Papal debaters can debate in any zone.
+    </p>
+
+    <table class="reference-table debaters-table">
+      <thead>
+        <tr>
+          <th>Debater</th>
+          <th>Value</th>
+          <th>Superpower</th>
+          <th>Power</th>
+          <th>Turn</th>
+          <th>Language</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="row-papacy"><th>Eck</th><td>3</td><td>+1 die in debate attacks</td><td>Papacy</td><td>1</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Campeggio</th><td>2</td><td>If 5, 6 in 1 die, no losing spaces</td><td>Papacy</td><td>1</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Aleander</th><td>2</td><td>Debate winner flips 1 extra space</td><td>Papacy</td><td>1</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Tetzel</th><td>1</td><td>1 CP to St Peter's with burn books</td><td>Papacy</td><td>1</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Cajetan</th><td>1</td><td>Target 3 spaces in 1 zone with burn books</td><td>Papacy</td><td>1</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Contarini</th><td>2</td><td>+1 die near Charles V</td><td>Papacy</td><td>2</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Pole</th><td>3</td><td>+1 die at Council of Trent</td><td>Papacy</td><td>5</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Caraffa</th><td>2</td><td>Target 3 spaces in ALL zones with burn books</td><td>Papacy</td><td>5</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Loyola</th><td>4</td><td>University with 2 CP's</td><td>Papacy</td><td>6</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Faber</th><td>3</td><td>+2 dice in electorates</td><td>Papacy</td><td>6</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Canisius</th><td>3</td><td>+1 die near Regensburg</td><td>Papacy</td><td>6</td><td>All</td></tr>
+        <tr class="row-papacy"><th>Gardiner</th><td>3</td><td>+1 die in debate attacks in English</td><td>Papacy</td><td>7</td><td>All</td></tr>
+
+        <tr class="zone-german"><th>Luther</th><td>4</td><td>+1 to German Translation</td><td>Protestant</td><td>1</td><td>German</td></tr>
+        <tr class="zone-german"><th>Melanchthon</th><td>3</td><td>+1 to German Translation</td><td>Protestant</td><td>1</td><td>German</td></tr>
+        <tr class="zone-german"><th>Bucer</th><td>2</td><td>+1 die near Strasburg</td><td>Protestant</td><td>1</td><td>German</td></tr>
+        <tr class="zone-german"><th>Carlstadt</th><td>1</td><td>Target 3 spaces in German. Unrest if failed</td><td>Protestant</td><td>1</td><td>German</td></tr>
+        <tr class="zone-german"><th>Zwingli</th><td>3</td><td>+1 die near Zurich</td><td>Protestant</td><td>2</td><td>German</td></tr>
+        <tr class="zone-german"><th>Oekolampadius</th><td>2</td><td>+1 die near Basel</td><td>Protestant</td><td>2</td><td>German</td></tr>
+        <tr class="zone-german"><th>Bullinger</th><td>2</td><td>Substitute 2nd round debater (any zone)</td><td>Protestant</td><td>3</td><td>German</td></tr>
+
+        <tr class="zone-english"><th>Tyndale</th><td>2</td><td>+1 to English Translation</td><td>Protestant</td><td>2</td><td>English</td></tr>
+        <tr class="zone-english"><th>Cranmer</th><td>3</td><td>+1 die near London</td><td>Protestant</td><td>4*</td><td>English</td></tr>
+        <tr class="zone-english"><th>Coverdale</th><td>2</td><td>+1 to English Translation</td><td>Protestant</td><td>4*</td><td>English</td></tr>
+        <tr class="zone-english"><th>Latimer</th><td>2</td><td>+1 die in England</td><td>Protestant</td><td>4*</td><td>English</td></tr>
+        <tr class="zone-english"><th>Wishart</th><td>1</td><td>+1 die in Scotland</td><td>Protestant</td><td>6</td><td>English</td></tr>
+        <tr class="zone-english"><th>Knox</th><td>3</td><td>+1 die in England or Scotland</td><td>Protestant</td><td>6</td><td>English</td></tr>
+
+        <tr class="zone-french"><th>Calvin</th><td>4</td><td>Target 3 French speaking spaces</td><td>Protestant</td><td>4</td><td>French</td></tr>
+        <tr class="zone-french"><th>Farel</th><td>2</td><td>+1 die near Geneva</td><td>Protestant</td><td>4</td><td>French</td></tr>
+        <tr class="zone-french"><th>Cop</th><td>2</td><td>+1 die near Paris</td><td>Protestant</td><td>4</td><td>French</td></tr>
+        <tr class="zone-french"><th>Olivetan</th><td>1</td><td>+1 to French Translation</td><td>Protestant</td><td>4</td><td>French</td></tr>
+      </tbody>
+    </table>
+
+    <p class="note">
+      Whenever a superpower says <em>"near"</em>, it means within a
+      maximum of 2 spaces of distance. *English-zone Protestant
+      debaters marked Turn 4 enter on the turn after Henry VIII
+      marries Anne Boleyn (Turn 4 if marriage happens earlier).
+    </p>
+  </section>
+
+  <section id="ref-newworld-tables">
+    <h3>New World</h3>
+
+    <h4>Explorers, Conquistadors and Colonies</h4>
+    <p>
+      Numeric value (where present) is the modifier added to the
+      voyage roll for that figure. Markers labeled "0 Marker" are
+      generic conquest markers for England and France (those powers
+      do not have named conquistadors; they roll generic conquests).
+    </p>
+
+    <table class="reference-table newworld-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Modifier</th>
+          <th>Type</th>
+          <th>Power</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="row-england"><th>Willoughby</th><td>0</td><td>Explorer</td><td>England</td></tr>
+        <tr class="row-england"><th>Chancellor</th><td>1</td><td>Explorer</td><td>England</td></tr>
+        <tr class="row-england"><th>Rut</th><td>1</td><td>Explorer</td><td>England</td></tr>
+
+        <tr class="row-france"><th>Roberval</th><td>0</td><td>Explorer</td><td>France</td></tr>
+        <tr class="row-france"><th>Verrazano</th><td>2</td><td>Explorer</td><td>France</td></tr>
+        <tr class="row-france"><th>Cartier</th><td>3</td><td>Explorer</td><td>France</td></tr>
+
+        <tr class="row-hapsburg"><th>Narváez</th><td>−1</td><td>Explorer</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>De Vaca</th><td>0</td><td>Explorer</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Leon</th><td>1</td><td>Explorer</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>De Soto</th><td>2</td><td>Explorer</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Orellana</th><td>3</td><td>Explorer</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Magellan</th><td>4</td><td>Explorer</td><td>Hapsburg</td></tr>
+
+        <tr class="row-england"><th>Marker</th><td>0</td><td>Conquistador</td><td>England</td></tr>
+        <tr class="row-england"><th>Marker</th><td>0</td><td>Conquistador</td><td>England</td></tr>
+
+        <tr class="row-france"><th>Marker</th><td>0</td><td>Conquistador</td><td>France</td></tr>
+        <tr class="row-france"><th>Marker</th><td>0</td><td>Conquistador</td><td>France</td></tr>
+
+        <tr class="row-hapsburg"><th>Cordova</th><td>1</td><td>Conquistador</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Coronado</th><td>1</td><td>Conquistador</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Montejo</th><td>2</td><td>Conquistador</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Pizarro</th><td>3</td><td>Conquistador</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Cortez</th><td>4</td><td>Conquistador</td><td>Hapsburg</td></tr>
+
+        <tr class="row-england"><th>Roanoke Island</th><td>—</td><td>Colony</td><td>England</td></tr>
+        <tr class="row-england"><th>Jamestown</th><td>—</td><td>Colony</td><td>England</td></tr>
+
+        <tr class="row-france"><th>Montreal</th><td>—</td><td>Colony</td><td>France</td></tr>
+        <tr class="row-france"><th>Charlebourg Royal</th><td>—</td><td>Colony</td><td>France</td></tr>
+
+        <tr class="row-hapsburg"><th>Cuba</th><td>—</td><td>Colony</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Puerto Rico</th><td>—</td><td>Colony</td><td>Hapsburg</td></tr>
+        <tr class="row-hapsburg"><th>Hispaniola</th><td>—</td><td>Colony</td><td>Hapsburg</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Voyage Resolution Tables</h4>
+
+    <p>
+      Each turn during the New World Phase, voyages of exploration
+      are resolved before voyages of conquest. Explorers are selected
+      randomly from the active power's pool; conquest order is fixed.
+    </p>
+
+    <p><strong>Order of resolution:</strong></p>
+    <ul>
+      <li>Exploration: random selection per power. Resolution order: 1. England, 2. France, 3. Hapsburg.</li>
+      <li>Conquest: random selection for Hapsburg. Resolution order: 1. Hapsburg, 2. England, 3. France.</li>
+    </ul>
+
+    <p><strong>Modifiers applied to all voyage rolls:</strong></p>
+    <ul>
+      <li>+X, where X is the explorer's or conquistador's numeric value.</li>
+      <li>+2 if <em>Mercator's Map</em> was played to initiate this voyage.</li>
+      <li>−1 if the "Exploration Underway" marker for this power is on the Uncharted side (no previous explorer trips this game).</li>
+    </ul>
+
+    <h4>Exploration Table</h4>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Modified roll</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>4 or less</td><td>KILLED. Explorer removed from game.</td></tr>
+        <tr><td>5 or 6</td><td>Return without success. Explorer returned to pool.</td></tr>
+        <tr><td>7</td><td>St Lawrence (1 VP) — also possible with 8 or 9.</td></tr>
+        <tr><td>8</td><td>Great Lakes (1 VP) — also possible with 9.</td></tr>
+        <tr><td>9</td><td>Mississippi River (1 VP).</td></tr>
+        <tr><td>10 or higher</td>
+            <td>
+              Choose one:
+              <ul>
+                <li>Pacific Strait (1 VP) and attempt circumnavigation.</li>
+                <li>Amazon River (2 VP).</li>
+                <li>Treat as 7, 8 or 9 result.</li>
+              </ul>
+            </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h4>Circumnavigation Table</h4>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Modified roll</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>9 or less</td><td>KILLED.</td></tr>
+        <tr><td>10 or 11</td><td>Circumnavigation success (3 VP).</td></tr>
+        <tr><td>12 or higher</td><td>Circumnavigation success (3 VP) + draw 1 card immediately.</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Conquest Table</h4>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Modified roll</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>6 or less</td><td>KILLED.</td></tr>
+        <tr><td>7 or 8</td><td>Return without success.</td></tr>
+        <tr><td>9</td><td>Maya (1 VP).</td></tr>
+        <tr><td>10</td><td>Aztec (2 VP).</td></tr>
+        <tr><td>11 or higher</td><td>Inca (2 VP).</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="ref-henry-tables">
+    <h3>Henry's Wives</h3>
+
+    <h4>Wives and consequences</h4>
+    <table class="reference-table">
+      <thead>
+        <tr>
+          <th>Wife</th>
+          <th>When</th>
+          <th>Consequences</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th>Catherine of Aragon</th><td>Initial</td><td>Starting wife.</td></tr>
+        <tr><th>Ask for Divorce</th><td>From Turn 2</td><td>If granted by Papacy: 2 CP discount on next Hapsburg DOW against England.</td></tr>
+        <tr><th>Anne Boleyn</th><td>From Turn 3</td><td>Reformation of England starts; Cranmer, Coverdale, Latimer enter play; English-zone Protestant debaters (turn 4*) become available.</td></tr>
+        <tr><th>Jane Seymour</th><td>—</td><td>+1 on her Pregnancy roll.</td></tr>
+        <tr><th>Anne of Cleves</th><td>—</td><td>If England and Protestant are allied at marriage, both draw 1 card after the Pregnancy roll.</td></tr>
+        <tr><th>Kathryn Howard</th><td>—</td><td>England draws 1 card after the Pregnancy roll.</td></tr>
+        <tr><th>Katherine Parr</th><td>—</td><td>No additional bonus, but ensures both Edward and Elizabeth are born.</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Pregnancy roll table</h4>
+    <p>
+      Each time Henry marries a new wife, roll 1d6 (with applicable
+      modifier from the wife's special). Result determines the heir
+      (or lack thereof) for that marriage:
+    </p>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Roll</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>FAIL — no heir.</td></tr>
+        <tr><td>2</td><td>FAIL — no heir.</td></tr>
+        <tr><td>3</td><td>When England next passes, advance the Marital Status marker and re-roll.</td></tr>
+        <tr><td>4</td><td>Elizabeth I (eventual heir if no male heir is born).</td></tr>
+        <tr><td>5</td><td>Sick Edward.</td></tr>
+        <tr><td>6</td><td>Healthy Edward.</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>If England rolls a 6 or rolls a 4 and a 5, stop rolling — both an Edward and Elizabeth are now established.</li>
+      <li>If England rolls a result that has already occurred for a previous wife, treat it as the next available higher result.</li>
+    </ul>
+  </section>
+
+  <section id="ref-chateaux-table">
+    <h3>Chateaux</h3>
+
+    <h4>Chateaux roll table</h4>
+    <p>
+      Each time France plays <em>Patron of the Arts</em> as an event,
+      roll 1d6 modified per the table. Result determines VP gained
+      and card draws/discards.
+    </p>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Modified roll</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8 or higher</td><td>Gain 1 VP and draw 2 cards, then discard any 1 card.</td></tr>
+        <tr><td>5 to 7</td><td>Gain 1 VP and draw 1 card.</td></tr>
+        <tr><td>3 or 4</td><td>Gain 1 VP and draw 1 card, then discard any 1 card.</td></tr>
+        <tr><td>2 or less</td><td>Gain no VP and draw 2 cards, then discard any 1 card.</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Modifiers</h4>
+    <ul>
+      <li>+2 if French controls Milan</li>
+      <li>+1 if French controls Florence</li>
+      <li>+2 if French controls 3 keys in Italy</li>
+      <li>−1 if a French home space is controlled by another power</li>
+      <li>−2 if enemy troops are in a French home space</li>
+    </ul>
+
+    <p class="note">
+      Maximum 6 VP from chateaux per game. Once 6 are accrued,
+      <em>Patron of the Arts</em> can no longer be played as event —
+      only as a 5 CP card.
+    </p>
+  </section>
+
+  <section id="ref-mandatory-cards">
+    <h3>Forced Mandatory Cards</h3>
+
+    <h4>Deadlines for Forced Mandatory Cards</h4>
+    <p>
+      The following Mandatory Event cards must occur by the end of
+      the indicated turn. If not played voluntarily by then, they
+      resolve automatically during the Winter Phase of the deadline
+      turn (with the 2 CP that normally accompanies them ignored).
+    </p>
+    <table class="reference-table">
+      <thead>
+        <tr><th>Event</th><th>Deadline</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Clement VII</td><td>Winter of Turn 2</td></tr>
+        <tr><td>Barbary Pirates</td><td>Winter of Turn 3</td></tr>
+        <tr><td>Schmalkaldic League</td><td>Winter of Turn 4</td></tr>
+        <tr><td>Paul III</td><td>Winter of Turn 4</td></tr>
+        <tr><td>Society of Jesus</td><td>Winter of Turn 6</td></tr>
+      </tbody>
+    </table>
+  </section>
+</section>
+  `;
+}
+
 
 
 
