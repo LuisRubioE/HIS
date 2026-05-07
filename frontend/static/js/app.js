@@ -490,15 +490,8 @@ function toggleMobileNav() {
 
 // ---- Extra global state ----
 let _statsGame    = "his";
-let _helpGame     = (function() { try { return localStorage.getItem("help.lastGame") || "his"; } catch { return "his"; } })();
-let _helpMode     = (function() {
-  const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-  return {
-    his: get("help.mode.his", "chooser"),
-    vq:  get("help.mode.vq",  "chooser"),
-    tm:  get("help.mode.tm",  "chooser"),
-  };
-})();
+let _helpGame     = "his";
+let _helpMode     = { his: "chooser", vq: "chooser", tm: "chooser" };
 let _citiesCache  = null;
 let _statsCharts  = {};
 
@@ -517,7 +510,12 @@ function navigate(pageId) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
-  if (pageId === "page-help")        loadHelp();
+  if (pageId === "page-help") {
+    // Each entry to Help resets to the chooser — no anchoring to last view.
+    _helpGame = "his";
+    _helpMode = { his: "chooser", vq: "chooser", tm: "chooser" };
+    loadHelp();
+  }
   if (pageId === "page-admin")         loadAdmin();
   if (pageId === "page-log")           loadLog();
   if (pageId === "page-lobby")         loadLobby();
@@ -1133,7 +1131,7 @@ async function loadRanking() {
     cont.innerHTML = `
       <div class="game-tabs">${gameTabs("setCurrentGame")}</div>
       <div class="ranking-filters">
-        <input id="rank-search" type="search" autocomplete="off" placeholder="Search by name…" oninput="filterRanking()" onfocus="this.removeAttribute('readonly')" readonly>
+        <input id="rank-search" type="text" inputmode="search" name="rs-q" placeholder="Search by name…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-form-type="other" data-1p-ignore="true" oninput="filterRanking()" onfocus="this.removeAttribute('readonly')" readonly>
         <select id="rank-country" onchange="filterRanking()">
           <option value="">All countries</option>
           ${countryOpts}
@@ -3850,7 +3848,6 @@ function _statsShowDetail(type, key, data, cfg) {
 
 let _helpScrollObserver = null;
 let _helpPendingScroll  = null;
-let _helpHashConsumed   = false;
 
 function _helpGameTabs(active) {
   return ["his","vq","tm"].map(gt => {
@@ -3863,34 +3860,18 @@ function _helpGameTabs(active) {
 function setHelpGame(gt) {
   if (!["his","vq","tm"].includes(gt)) return;
   _helpGame = gt;
-  try { localStorage.setItem("help.lastGame", gt); } catch {}
   loadHelp();
 }
 
 function setHelpMode(mode) {
   if (!["chooser","learn","glossary"].includes(mode)) return;
   _helpMode[_helpGame] = mode;
-  try { localStorage.setItem(`help.mode.${_helpGame}`, mode); } catch {}
   loadHelp();
 }
 
 function loadHelp() {
   const cont = el("help-content");
   if (!cont) return;
-
-  // One-time deep link: if the URL already has a help-anchor hash when the
-  // page is first opened, jump to the right mode and scroll to the anchor.
-  if (!_helpHashConsumed) {
-    _helpHashConsumed = true;
-    const hashId = (location.hash || "").slice(1);
-    const mode = _helpResolveAnchorMode(hashId);
-    if (mode && _helpGame === "his") {
-      _helpMode.his = mode;
-      try { localStorage.setItem("help.mode.his", mode); } catch {}
-      _helpPendingScroll = hashId;
-    }
-  }
-
   const tabs = `<div class="game-tabs">${_helpGameTabs(_helpGame)}</div>`;
   const body = _helpBody(_helpGame, _helpMode[_helpGame] || "chooser");
   cont.innerHTML = `<div class="card help-card">${tabs}<div class="help-fade">${body}</div></div>`;
@@ -3954,15 +3935,6 @@ function _helpLearnShell() {
   return `
     ${_helpModeHeader("learn")}
     <div class="help-learn">
-      <aside class="help-learn-sidebar" id="help-learn-sidebar" aria-label="Chapter navigation">
-        <select class="help-chapter-picker" id="help-chapter-picker"
-                aria-label="Jump to chapter">
-          <option value="">Jump to chapter…</option>
-        </select>
-        <nav class="help-learn-nav" aria-label="Chapters">
-          <ol id="help-learn-toc"></ol>
-        </nav>
-      </aside>
       <div class="help-learn-content" id="help-learn-chapters">
         ${_helpLearnHIS()}
       </div>
@@ -3973,20 +3945,25 @@ function _helpGlossaryShell() {
   return `
     ${_helpModeHeader("glossary")}
     <div class="help-glossary">
-      <div class="help-glossary-search">
-        <input type="search" id="help-glossary-search"
-               placeholder="Search terms (e.g. CP, electorate, siege)…"
-               autocomplete="off" spellcheck="false">
-      </div>
-      <div class="help-glossary-empty" id="help-glossary-empty" hidden>
-        No matching terms.
-      </div>
+      ${_helpReferenceTablesHIS()}
       <div class="help-glossary-tables" id="help-glossary-tables">
         ${_helpGlossaryTablesHIS()}
       </div>
-      ${_helpReferenceTablesHIS()}
       <section id="glossary-terms" class="help-glossary-entries-section">
         <h3>Glossary</h3>
+        <div class="help-glossary-search">
+          <input id="help-glossary-search"
+                 type="text" inputmode="search"
+                 placeholder="Search terms (e.g. CP, electorate, siege)…"
+                 name="hgs-q" autocomplete="off" autocorrect="off"
+                 autocapitalize="none" spellcheck="false"
+                 data-lpignore="true" data-form-type="other"
+                 data-1p-ignore="true"
+                 readonly onfocus="this.removeAttribute('readonly')">
+        </div>
+        <div class="help-glossary-empty" id="help-glossary-empty" hidden>
+          No matching terms.
+        </div>
         <dl class="glossary" id="help-glossary-entries">
           ${_helpGlossaryEntriesHIS()}
         </dl>
@@ -4068,91 +4045,46 @@ function _helpWrapTables() {
 
 function _helpHydrateLearn() {
   const wrap = document.getElementById("help-learn-chapters");
-  const toc = document.getElementById("help-learn-toc");
-  const picker = document.getElementById("help-chapter-picker");
-  if (!wrap || !toc || !picker) return;
+  if (!wrap) return;
 
   // Only sections whose direct child is an <h3> are treated as numbered chapters
-  // for sidebar / picker / prev-next. The intro section (with <h2>) is rendered
-  // but excluded from the chapter navigation.
+  // for prev/next navigation. The intro section (with <h2>) is rendered but
+  // excluded from chapter navigation.
   const chapters = Array.from(wrap.querySelectorAll("section[id]"))
     .filter(s => s.querySelector(":scope > h3"));
-  if (!chapters.length) {
-    toc.innerHTML = "";
-    return;
-  }
+  if (!chapters.length) return;
 
-  const tocItems = [];
-  const opts = [];
   chapters.forEach((sec, i) => {
-    const heading = sec.querySelector(":scope > h3, :scope > .chapter-title");
-    const title = heading ? heading.textContent.trim() : `Chapter ${i + 1}`;
-    tocItems.push(
-      `<li><a href="#${sec.id}" class="help-chapter-link" data-target="${sec.id}">${escHtml(title)}</a></li>`
-    );
-    opts.push(`<option value="${sec.id}">${escHtml(title)}</option>`);
-
-    if (!sec.querySelector(".help-chapter-nav")) {
-      const prev = chapters[i - 1];
-      const next = chapters[i + 1];
-      const navHtml = `
-        <div class="help-chapter-nav">
-          ${prev
-            ? `<a class="help-chapter-prev" href="#${prev.id}" data-target="${prev.id}">← Previous chapter</a>`
-            : `<span class="help-chapter-spacer"></span>`}
-          ${next
-            ? `<a class="help-chapter-next" href="#${next.id}" data-target="${next.id}">Next chapter →</a>`
-            : `<span class="help-chapter-spacer"></span>`}
-        </div>`;
-      sec.insertAdjacentHTML("beforeend", navHtml);
-    }
-  });
-  toc.innerHTML = tocItems.join("");
-  picker.innerHTML =
-    `<option value="">Jump to chapter…</option>${opts.join("")}`;
-
-  picker.addEventListener("change", (e) => {
-    const id = e.target.value;
-    if (!id) return;
-    _helpScrollToAnchor(id);
+    if (sec.querySelector(".help-chapter-nav")) return;
+    const prev = chapters[i - 1];
+    const next = chapters[i + 1];
+    const navHtml = `
+      <div class="help-chapter-nav">
+        ${prev
+          ? `<a class="help-chapter-prev" href="#${prev.id}" data-target="${prev.id}">← Previous chapter</a>`
+          : `<span class="help-chapter-spacer"></span>`}
+        ${next
+          ? `<a class="help-chapter-next" href="#${next.id}" data-target="${next.id}">Next chapter →</a>`
+          : `<span class="help-chapter-spacer"></span>`}
+      </div>`;
+    sec.insertAdjacentHTML("beforeend", navHtml);
   });
 
+  // Smooth-scroll for prev/next chapter links.
   document.querySelectorAll(
-    "#help-learn-sidebar a[data-target], #help-learn-chapters a[data-target]"
+    "#help-learn-chapters a[data-target]"
   ).forEach(a => {
     a.addEventListener("click", (e) => {
       e.preventDefault();
       _helpScrollToAnchor(a.dataset.target);
     });
   });
-
-  if ("IntersectionObserver" in window) {
-    const linkByTarget = new Map();
-    toc.querySelectorAll("a[data-target]").forEach(a =>
-      linkByTarget.set(a.dataset.target, a)
-    );
-    _helpScrollObserver = new IntersectionObserver((entries) => {
-      const visible = entries
-        .filter(en => en.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (!visible.length) return;
-      const id = visible[0].target.id;
-      toc.querySelectorAll("a.active").forEach(x => x.classList.remove("active"));
-      const a = linkByTarget.get(id);
-      if (a) a.classList.add("active");
-      if (picker.value !== id) picker.value = id;
-    }, { rootMargin: "-25% 0px -55% 0px", threshold: 0 });
-    chapters.forEach(sec => _helpScrollObserver.observe(sec));
-  }
 }
 
 function _helpScrollToAnchor(id) {
   const t = document.getElementById(id);
   if (!t) return;
   t.scrollIntoView({ behavior: "smooth", block: "start" });
-  if (history.replaceState) {
-    history.replaceState(null, "", `#${id}`);
-  }
 }
 
 function _helpHydrateGlossary() {
@@ -4214,11 +4146,6 @@ function _helpFallbackCopy(text) {
 
 function _helpOnGlossarySearch(e) {
   const q = (e.target.value || "").trim().toLowerCase();
-  _helpFilterGlossaryEntries(q);
-  _helpFilterReferenceTables(q);
-}
-
-function _helpFilterGlossaryEntries(q) {
   const dl = document.getElementById("help-glossary-entries");
   const empty = document.getElementById("help-glossary-empty");
   if (!dl) return;
@@ -4239,57 +4166,6 @@ function _helpFilterGlossaryEntries(q) {
   if (empty) {
     const hasEntries = !!dl.querySelector("dt");
     empty.hidden = !q || anyMatch || !hasEntries;
-  }
-}
-
-function _helpFilterReferenceTables(q) {
-  const root = document.getElementById("reference-tables");
-  if (!root) return;
-
-  const subnav = document.getElementById("reference-tables-nav");
-  if (subnav) subnav.hidden = !!q;
-
-  const subsections = root.querySelectorAll(":scope > section[id]");
-  subsections.forEach(sub => {
-    // Build context text from this sub-section's headings — when the search
-    // query matches the heading, every row in the sub-section is treated
-    // as relevant (a "section-level" match).
-    let ctx = "";
-    sub.querySelectorAll(":scope > h3, :scope > h4").forEach(h => {
-      ctx += " " + (h.textContent || "").toLowerCase();
-    });
-
-    const tables = sub.querySelectorAll("table");
-    let subHasMatch = false;
-    tables.forEach(t => {
-      const rows = t.querySelectorAll("tbody tr");
-      let tHasMatch = false;
-      rows.forEach(row => {
-        const txt = (row.textContent || "").toLowerCase() + ctx;
-        const rowMatch = !q || txt.includes(q);
-        row.hidden = !rowMatch;
-        if (rowMatch) tHasMatch = true;
-      });
-      t.hidden = !tHasMatch;
-      const wrap = t.closest(".help-table-wrap");
-      if (wrap) wrap.hidden = !tHasMatch;
-      if (tHasMatch) subHasMatch = true;
-    });
-
-    if (q && !subHasMatch) {
-      // Allow prose-only matches (e.g. lists, paragraphs) so a search for a
-      // term mentioned only in body text still surfaces the sub-section.
-      const proseMatch = (sub.textContent || "").toLowerCase().includes(q);
-      subHasMatch = proseMatch;
-    }
-
-    sub.hidden = !!q && !subHasMatch;
-  });
-
-  const wrapper = document.getElementById("reference-tables");
-  if (wrapper) {
-    const allHidden = Array.from(subsections).every(s => s.hidden);
-    wrapper.classList.toggle("ref-all-hidden", !!q && allHidden);
   }
 }
 
@@ -5907,20 +5783,9 @@ function _helpReferenceTablesHIS() {
     <p>
       Game-specific lookups — online play, declarations of war, debaters,
       the New World, Henry's wives, chateaux, and the Forced Mandatory
-      Cards schedule. Search above to filter rows; sub-sections hide when
-      they have no matches.
+      Cards schedule.
     </p>
   </header>
-
-  <nav class="ref-subnav" id="reference-tables-nav" aria-label="Reference tables">
-    <a href="#ref-online-tips">Online Play Tips</a>
-    <a href="#ref-diplomacy-tables">Diplomacy</a>
-    <a href="#ref-debaters-table">Debaters</a>
-    <a href="#ref-newworld-tables">New World</a>
-    <a href="#ref-henry-tables">Henry's Wives</a>
-    <a href="#ref-chateaux-table">Chateaux</a>
-    <a href="#ref-mandatory-cards">Forced Mandatory Cards</a>
-  </nav>
 
   <section id="ref-online-tips">
     <h3>Online Play Tips</h3>
@@ -5976,16 +5841,24 @@ function _helpReferenceTablesHIS() {
 
     <h4>Declaration of War — CP cost matrix</h4>
     <p>
-      The CP cost to declare war on another power. Read the row as
-      "this power declares on...", and the column as "the target
-      power". Numbers in the cells are CP costs; "WAR with SL" means
-      the war is automatic when the Schmalkaldic League event triggers
-      (Hapsburg–Protestant and Papacy–Protestant); "N/A" means the
-      declaration is not allowed; "Natural Ally" / "start at War" are
-      pre-existing relationships. Where two numbers appear (e.g.
-      "3 / 1"), the first is the standard cost and the second is the
-      discounted cost (the Hapsburg's first DOW on England is reduced
-      by 2 CP after Henry VIII marries Anne Boleyn).
+      The CP cost to declare war on another power. The cost is
+      symmetric (declarer = declared), so the matrix is shown as an
+      upper triangle: read the row as "this power declares on...",
+      and the column as "the target power". Empty cells in the
+      lower-left triangle mirror the cell on the other side of the
+      diagonal.
+    </p>
+    <p>
+      Notation: numbers are CP costs; "WAR with SL" means the war
+      is automatic when the Schmalkaldic League event triggers
+      (Hapsburg–Protestant and Papacy–Protestant only); "N/A" means
+      the declaration is not allowed; "Natural Ally" / "start at War"
+      are pre-existing relationships. The Protestants cannot declare
+      any war before the Schmalkaldic League; after it, they can DOW
+      minor powers (cost 2). Where two numbers appear (e.g. "3 / 1"),
+      the first is the standard cost and the second is the discounted
+      cost — the Hapsburg's first DOW on England is reduced by 2 CP
+      after Henry VIII marries Anne Boleyn.
     </p>
 
     <table class="reference-table dow-table">
@@ -6006,32 +5879,37 @@ function _helpReferenceTablesHIS() {
       <tbody>
         <tr class="row-ottoman">
           <th>Ottoman</th>
-          <td>2</td><td>2</td><td>2</td><td>2</td><td>WAR with SL</td>
+          <td>2</td><td>2</td><td>2</td><td>2</td><td>2</td>
           <td>1</td><td>N/A (start at War)</td><td>N/A</td><td>1</td>
         </tr>
         <tr class="row-hapsburg">
           <th>Hapsburg</th>
-          <td>—</td><td>3 / 1</td><td>3</td><td>4</td><td>WAR with SL</td>
+          <td class="diag" colspan="1"></td>
+          <td>3 / 1</td><td>3</td><td>4</td><td>WAR with SL</td>
           <td>2</td><td>N/A (Natural Ally)</td><td>1</td><td>2</td>
         </tr>
         <tr class="row-england">
           <th>England</th>
-          <td>3</td><td>—</td><td>3</td><td>2</td><td>—</td>
-          <td>1</td><td>—</td><td>1</td><td>N/A</td>
+          <td class="diag" colspan="2"></td>
+          <td>3</td><td>2</td><td>N/A</td>
+          <td>1</td><td>N/A</td><td>1</td><td>N/A</td>
         </tr>
         <tr class="row-france">
           <th>France</th>
-          <td>3</td><td>3</td><td>—</td><td>2</td><td>—</td>
-          <td>1</td><td>—</td><td>2 (Natural Ally)</td><td>1</td>
+          <td class="diag" colspan="3"></td>
+          <td>3</td><td>2</td>
+          <td>1</td><td>N/A</td><td>2 (Natural Ally)</td><td>1</td>
         </tr>
         <tr class="row-papacy">
           <th>Papacy</th>
-          <td>3</td><td>2</td><td>2</td><td>—</td><td>WAR with SL</td>
-          <td>2</td><td>—</td><td>—</td><td>2 (Natural Ally)</td>
+          <td class="diag" colspan="4"></td>
+          <td>WAR with SL</td>
+          <td>2</td><td>N/A</td><td>N/A</td><td>2 (Natural Ally)</td>
         </tr>
         <tr class="row-protestant">
           <th>Protestant</th>
-          <td colspan="9">No DOW allowed before Schmalkaldic League. After SL: cannot DOW; Hapsburg and Papacy automatically at War.</td>
+          <td class="diag" colspan="5"></td>
+          <td>2</td><td>N/A</td><td>N/A</td><td>2</td>
         </tr>
       </tbody>
     </table>

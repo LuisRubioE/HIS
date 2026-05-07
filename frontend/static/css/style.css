@@ -1503,12 +1503,9 @@ img.home-flag-big { object-fit: fill; }
   text-align: center;
 }
 
-/* ---- Learn mode layout ---- */
+/* ---- Learn mode layout (no sidebar) ---- */
 .help-learn {
-  display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  gap: 1.6rem;
-  align-items: start;
+  display: block;
 }
 
 .help-learn-sidebar {
@@ -1625,13 +1622,7 @@ img.home-flag-big { object-fit: fill; }
   line-height: 1.65;
 }
 .help-glossary-search {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg-card);
-  padding: 0.6rem 0;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
+  margin: 0.4rem 0 0.8rem;
 }
 .help-glossary-search input {
   width: 100%;
@@ -1702,6 +1693,11 @@ dl.glossary dt {
   scroll-margin-top: 4rem; /* under sticky search bar */
 }
 dl.glossary dt:first-child { margin-top: 0.3rem; }
+/* The HTML [hidden] attribute must beat dl.glossary dt's display: flex.
+   Same rule guards table rows and any other help element that an
+   author CSS rule may have given a non-default display. */
+.help-card [hidden],
+.help-card *[hidden] { display: none !important; }
 dl.glossary dd {
   margin: 0.2rem 0 0 0;
   padding-left: 1.2rem;
@@ -2032,10 +2028,16 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
   padding: 0;
 }
 
-/* DOW matrix: numeric cells centered for readability. */
+/* DOW matrix: triangular layout. Numeric cells centered, blank
+   triangle cells shown as a subtle "off" area so the staircase shape
+   is obvious without distracting from the data. */
 .reference-table.dow-table tbody td {
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.reference-table.dow-table tbody td.diag {
+  background: rgba(0, 0, 0, 0.18);
+  padding: 0;
 }
 .reference-table.dow-table tbody th {
   text-align: left;
