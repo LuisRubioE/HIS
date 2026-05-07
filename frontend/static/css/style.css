@@ -35,6 +35,12 @@
   --prot-vq:  #e67e22;   /* orange (VQ Protestants) */
   --muslim:   #27ae60;   /* green  (same as ottoman, TM Muslims) */
   --portugal: #b0394a;   /* burgundy */
+
+  /* Help: language-zone tints used in the Debaters table.
+     Subtle on the dark theme, intended as row backgrounds. */
+  --zone-german:  rgba(230, 217, 176, 0.08);   /* cream / beige */
+  --zone-english: rgba(230, 126, 34, 0.10);    /* light orange  */
+  --zone-french:  rgba(41, 128, 185, 0.12);    /* light blue    */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1923,11 +1929,167 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
   color: var(--text);
 }
 
+/* ---- Reference Tables (between quick-tables and the alphabetical glossary) ---- */
+#reference-tables {
+  margin: 1.6rem 0 1.4rem;
+}
+#reference-tables > header {
+  margin-bottom: 0.6rem;
+}
+#reference-tables > header h3 {
+  margin: 0 0 0.4rem;
+  color: var(--gold);
+  font-size: 1.25rem;
+}
+#reference-tables > header p {
+  margin: 0 0 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+#reference-tables > section[id] {
+  margin: 1.4rem 0;
+  padding-top: 0.4rem;
+  scroll-margin-top: 4.5rem;
+}
+#reference-tables > section[id]:not(:last-child) {
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 1.1rem;
+}
+
+/* Sub-navigation: pill-style chips, sticky on desktop, wrap on mobile. */
+.ref-subnav {
+  position: sticky;
+  top: 3.4rem; /* below the sticky search bar */
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  padding: 0.55rem 0.6rem;
+  margin: 0 0 0.9rem;
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ref-subnav a {
+  display: inline-flex;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.ref-subnav a:hover {
+  color: var(--gold-light);
+  border-color: var(--gold-dark);
+  background: rgba(255, 255, 255, 0.03);
+  text-decoration: none;
+}
+
+/* Reference tables share the action-table look-and-feel, with a slightly
+   more permissive min-width and per-row faction / language-zone accents. */
+.reference-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 520px;
+  font-size: 0.88rem;
+  background: var(--bg-card2);
+}
+.reference-table th,
+.reference-table td {
+  padding: 0.42rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.reference-table thead th {
+  background: var(--bg-card);
+  color: var(--gold-light);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.reference-table tbody th {
+  color: var(--gold-light);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reference-table tbody tr:last-child td,
+.reference-table tbody tr:last-child th {
+  border-bottom: none;
+}
+.reference-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.reference-table ul {
+  margin: 0.2rem 0 0 1rem;
+  padding: 0;
+}
+
+/* DOW matrix: numeric cells centered for readability. */
+.reference-table.dow-table tbody td {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.reference-table.dow-table tbody th {
+  text-align: left;
+}
+
+/* Newworld + debaters: the second column is a small numeric value. */
+.reference-table.debaters-table td:nth-child(2),
+.reference-table.newworld-table td:nth-child(2) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Faction-coded rows: thin colored left border, applied through the
+   first cell to avoid breaking table layout. */
+.reference-table tr.row-ottoman    > :first-child { box-shadow: inset 3px 0 0 0 var(--ottoman); }
+.reference-table tr.row-hapsburg   > :first-child { box-shadow: inset 3px 0 0 0 var(--hapsburg); }
+.reference-table tr.row-england    > :first-child { box-shadow: inset 3px 0 0 0 var(--england); }
+.reference-table tr.row-france     > :first-child { box-shadow: inset 3px 0 0 0 var(--france); }
+.reference-table tr.row-papacy     > :first-child { box-shadow: inset 3px 0 0 0 var(--papacy); }
+.reference-table tr.row-protestant > :first-child { box-shadow: inset 3px 0 0 0 var(--protestant); }
+.reference-table tr.row-ottoman    > :first-child,
+.reference-table tr.row-hapsburg   > :first-child,
+.reference-table tr.row-england    > :first-child,
+.reference-table tr.row-france     > :first-child,
+.reference-table tr.row-papacy     > :first-child,
+.reference-table tr.row-protestant > :first-child {
+  padding-left: 0.85rem;
+}
+
+/* Language-zone tints (Protestant debaters). */
+.reference-table tr.zone-german  { background: var(--zone-german); }
+.reference-table tr.zone-english { background: var(--zone-english); }
+.reference-table tr.zone-french  { background: var(--zone-french); }
+.reference-table tr.zone-german  > :first-child { box-shadow: inset 3px 0 0 0 var(--protestant); padding-left: 0.85rem; }
+.reference-table tr.zone-english > :first-child { box-shadow: inset 3px 0 0 0 var(--protestant); padding-left: 0.85rem; }
+.reference-table tr.zone-french  > :first-child { box-shadow: inset 3px 0 0 0 var(--protestant); padding-left: 0.85rem; }
+
+/* When the search query hides every reference sub-section. */
+#reference-tables.ref-all-hidden > header { opacity: 0.4; }
+
+@media (max-width: 760px) {
+  .ref-subnav {
+    position: static;
+    top: auto;
+  }
+}
+
 @media (max-width: 380px) {
   .help-mode-card { padding: 1.1rem 0.9rem; }
   .help-glossary-search input { padding: 0.5rem 0.65rem; }
   dl.glossary dt { font-size: 0.95rem; }
   .help-learn-content section > h3 { font-size: 1.05rem; }
+  .ref-subnav a { font-size: 0.76rem; padding: 0.2rem 0.55rem; }
 }
 
 /* ── City radio picker (profile page) ──────────────────────────────────── */
