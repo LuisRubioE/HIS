@@ -279,7 +279,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -445,9 +445,11 @@ function updateNav() {
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
-  el("nav-log-dropdown").style.display   = isAdmin ? "" : "none";
+  el("nav-log-dropdown").style.display   = isPrivileged ? "" : "none";
   const navReg = el("nav-registrations-dropdown");
   if (navReg) navReg.style.display = isAdmin ? "" : "none";
+  const navBd = el("nav-birthdays-dropdown");
+  if (navBd) navBd.style.display = isPrivileged ? "" : "none";
   if (!loggedIn) {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
@@ -513,6 +515,7 @@ function navigate(pageId) {
   if (pageId === "page-lobby")         loadLobby();
   if (pageId === "page-profile")       loadProfile();
   if (pageId === "page-register")      loadRegisterPage();
+  if (pageId === "page-birthdays")     loadBirthdays();
   if (pageId === "page-registrations") {
     loadRegistrations();
     // Mark all pending registration notifications as read
@@ -4442,6 +4445,41 @@ async function submitRegistration() {
 // ─────────────────────────────────────────────────────────────────────────────
 // Registrations admin page
 // ─────────────────────────────────────────────────────────────────────────────
+
+async function loadBirthdays() {
+  const c = el("birthdays-content");
+  if (!c) return;
+  c.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    const list = await API.birthdays.upcoming(3);
+    if (!list.length) {
+      c.innerHTML = `<p style="color:var(--text-muted)">No birthdays on record yet.</p>`;
+      return;
+    }
+    const rows = list.map(b => {
+      const today = new Date(); today.setHours(0,0,0,0);
+      const next  = new Date(b.next_birthday + "T00:00:00");
+      const diff  = Math.round((next - today) / 86400000);
+      const when  = diff === 0 ? "🎂 Today!" : diff === 1 ? "Tomorrow" : `In ${diff} days`;
+      const [,mm,dd] = b.birth_date.split("-");
+      const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const dateStr = `${monthNames[parseInt(mm,10)-1]} ${parseInt(dd,10)}`;
+      return `<tr>
+        <td><strong>${b.name}</strong></td>
+        <td>${dateStr}</td>
+        <td>Turns ${b.age_turning}</td>
+        <td style="color:var(--gold-light);font-weight:600">${when}</td>
+      </tr>`;
+    }).join("");
+    c.innerHTML = `
+      <table class="table" style="max-width:600px">
+        <thead><tr><th>Player</th><th>Date</th><th>Age</th><th>When</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  } catch (err) {
+    c.innerHTML = `<p class="alert alert-error">${err.message}</p>`;
+  }
+}
 
 let _regCurrentTab = "pending";
 

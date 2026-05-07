@@ -150,6 +150,7 @@
           <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
           <a href="#" id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-log')">Log</a>
           <a href="#" id="nav-registrations-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-registrations')">Registrations</a>
+          <a href="#" id="nav-birthdays-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-birthdays')">Birthdays</a>
           <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
         </div>
       </div>
@@ -528,6 +529,14 @@
         <h2 style="margin:0">Registration requests</h2>
       </div>
       <div id="registrations-content"></div>
+    </div>
+
+    <!-- Birthdays -->
+    <div id="page-birthdays" class="page">
+      <div class="page-header" style="margin-bottom:1rem">
+        <h2 style="margin:0">Upcoming birthdays</h2>
+      </div>
+      <div id="birthdays-content"></div>
     </div>
   </main>
 </div>

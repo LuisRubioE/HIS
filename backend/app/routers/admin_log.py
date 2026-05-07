@@ -14,7 +14,7 @@ def list_audit_log(
     limit: int = Query(500, le=1000),
     offset: int = 0,
     db: Session = Depends(get_db),
-    _admin: models.User = Depends(auth_utils.require_admin),
+    _admin: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     return (
         db.query(models.AuditLog)
