@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_welcome_email
+from ..audit import log_action
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,9 @@ def review_registration(
         if data.admin_notes:
             reg.admin_notes = data.admin_notes
 
+        log_action(db, current_user,
+                   f"Approved registration from {first_name} {last_name} ({email}); new user #{new_user.id} created",
+                   "user", new_user.id)
         db.commit()
 
         # Send welcome email (use the final email/name after overrides)
@@ -233,6 +237,9 @@ def review_registration(
         reg.admin_notes    = data.admin_notes
         reg.reviewed_by_id = current_user.id
         reg.reviewed_at    = now
+        log_action(db, current_user,
+                   f"Rejected registration from {reg.first_name} {reg.last_name} ({reg.email})",
+                   "pending_registration", reg.id)
         db.commit()
         logger.info("Registration #%d rejected by admin #%d", reg_id, current_user.id)
 
