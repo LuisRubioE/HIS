@@ -113,6 +113,46 @@ def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), admin: 
     return user
 
 
+@router.get("/birthdays", response_model=list[dict])
+def upcoming_birthdays(
+    limit: int = Query(3, ge=1, le=20),
+    db: Session = Depends(get_db),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """Return the next N upcoming birthdays among active users."""
+    from datetime import date
+    today = date.today()
+
+    users = (
+        db.query(models.User)
+        .filter(models.User.birth_date.isnot(None), models.User.is_active.is_(True))
+        .all()
+    )
+
+    results = []
+    for u in users:
+        bd = u.birth_date
+        try:
+            this_year = bd.replace(year=today.year)
+        except ValueError:
+            this_year = date(today.year, 3, 1)  # Feb 29 → Mar 1 in non-leap years
+        next_bday = this_year if this_year >= today else (
+            bd.replace(year=today.year + 1) if bd.month != 2 or bd.day != 29
+            else date(today.year + 1, 3, 1)
+        )
+        results.append({
+            "id": u.id,
+            "name": u.display_name,
+            "birth_date": str(bd),
+            "next_birthday": str(next_bday),
+            "days_until": (next_bday - today).days,
+            "age_turning": next_bday.year - bd.year,
+        })
+
+    results.sort(key=lambda x: x["days_until"])
+    return results[:limit]
+
+
 @router.get("/{user_id}", response_model=schemas.UserPublic)
 def get_user(user_id: int, db: Session = Depends(get_db), _: models.User = Depends(auth_utils.get_current_user)):
     user = db.query(models.User).filter(models.User.id == user_id).first()
@@ -407,43 +447,3 @@ def delete_user(
     db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()
     db.delete(user)
     db.commit()
-
-
-@router.get("/birthdays", response_model=list[dict])
-def upcoming_birthdays(
-    limit: int = Query(3, ge=1, le=20),
-    db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
-):
-    """Return the next N upcoming birthdays among active users."""
-    from datetime import date
-    today = date.today()
-
-    users = (
-        db.query(models.User)
-        .filter(models.User.birth_date.isnot(None), models.User.is_active.is_(True))
-        .all()
-    )
-
-    results = []
-    for u in users:
-        bd = u.birth_date
-        try:
-            this_year = bd.replace(year=today.year)
-        except ValueError:
-            this_year = date(today.year, 3, 1)  # Feb 29 → Mar 1 in non-leap years
-        next_bday = this_year if this_year >= today else (
-            bd.replace(year=today.year + 1) if bd.month != 2 or bd.day != 29
-            else date(today.year + 1, 3, 1)
-        )
-        results.append({
-            "id": u.id,
-            "name": u.display_name,
-            "birth_date": str(bd),
-            "next_birthday": str(next_bday),
-            "days_until": (next_bday - today).days,
-            "age_turning": next_bday.year - bd.year,
-        })
-
-    results.sort(key=lambda x: x["days_until"])
-    return results[:limit]
