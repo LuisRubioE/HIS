@@ -922,6 +922,7 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   background-size: cover;
   flex-shrink: 0;
 }
+img.home-flag-big { object-fit: fill; }
 
 /* ---- The Games section ---- */
 .home-games {

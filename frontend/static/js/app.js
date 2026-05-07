@@ -684,8 +684,12 @@ async function loadHome() {
       return;
     }
     grid.innerHTML = countries.map(code => {
-      const cls = FLAG_ICON_MAP[code.toUpperCase()] ?? code;
-      return `<span class="fi fi-${cls} home-flag-big" title="${code.toUpperCase()}"></span>`;
+      const upper = code.toUpperCase();
+      if (FLAG_DIRECT_URL[upper]) {
+        return `<img class="flag-img-direct home-flag-big" src="${FLAG_DIRECT_URL[upper]}" alt="${upper}" loading="lazy" onerror="this.style.display='none'" title="${upper}">`;
+      }
+      const cls = FLAG_ICON_MAP[upper] ?? code;
+      return `<span class="fi fi-${cls} home-flag-big" title="${upper}"></span>`;
     }).join("");
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
