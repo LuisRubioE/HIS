@@ -686,7 +686,7 @@ async function loadHome() {
     grid.innerHTML = countries.map(code => {
       const upper = code.toUpperCase();
       if (FLAG_DIRECT_URL[upper]) {
-        return `<img class="flag-img-direct home-flag-big" src="${FLAG_DIRECT_URL[upper]}" alt="${upper}" loading="lazy" onerror="this.style.display='none'" title="${upper}">`;
+        return `<img class="home-flag-big" src="${FLAG_DIRECT_URL[upper]}" alt="${upper}" loading="lazy" onerror="this.style.display='none'" title="${upper}">`;
       }
       const cls = FLAG_ICON_MAP[upper] ?? code;
       return `<span class="fi fi-${cls} home-flag-big" title="${upper}"></span>`;
