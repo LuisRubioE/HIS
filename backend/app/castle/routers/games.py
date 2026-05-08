@@ -401,16 +401,22 @@ def update_variables(
                     player.current_vp += vp_val
         changes["vp"] = data.vp
 
-    # Update hand sizes
+    # Update hand sizes — only log factions that actually changed
     if data.hand_sizes is not None:
+        old_hand_sizes = {}
+        new_hand_sizes = {}
         for faction, size in data.hand_sizes.items():
             player = db.query(castle_models.CastleGamePlayer).filter(
                 castle_models.CastleGamePlayer.game_id == game_id,
                 castle_models.CastleGamePlayer.faction == faction,
             ).first()
-            if player:
+            if player and player.cards_next_turn != size:
+                old_hand_sizes[faction] = player.cards_next_turn
+                new_hand_sizes[faction] = size
                 player.cards_next_turn = size
-        changes["hand_sizes"] = data.hand_sizes
+        if new_hand_sizes:
+            changes["hand_sizes"] = new_hand_sizes
+            changes["old_hand_sizes"] = old_hand_sizes
 
     db.flush()
     _append_log(db, game_id, current_user, "variables_updated", changes)

@@ -1194,8 +1194,10 @@ function renderInfoPanel(game, deckState) {
     });
     try {
       await CastleAPI.updateVariables(currentGameId, { hand_sizes }, activeFaction);
-      currentGame = await CastleAPI.getGame(currentGameId);
+      const [game2, log] = await Promise.all([CastleAPI.getGame(currentGameId), CastleAPI.getLog(currentGameId)]);
+      currentGame = game2;
       renderInfoPanel(currentGame, deckState);
+      renderLog(log);
     } catch (err) { alert(err.message); }
   });
 
@@ -2189,7 +2191,11 @@ function formatLogEntry(e) {
         }
       }
       if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
-      if (d.hand_sizes) for (const [fc, sz] of Object.entries(d.hand_sizes)) parts.push(`${fc.toUpperCase()} hand size → ${sz}`);
+      if (d.hand_sizes) {
+        const old = d.old_hand_sizes || {};
+        for (const [fc, sz] of Object.entries(d.hand_sizes))
+          parts.push(`${fc.toUpperCase()} hand size: ${old[fc] != null ? old[fc] + ' → ' : ''}${sz}`);
+      }
       const actor = d.faction ? f(d.faction) : '[MOD]';
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
