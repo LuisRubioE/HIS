@@ -402,6 +402,17 @@ tr:hover td { background: rgba(255,255,255,.02); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
+/* ── Home link (sword icon → hereistand.app) ────────────────────── */
+.castle-home-link {
+  font-size: 1.25rem;
+  text-decoration: none;
+  opacity: .55;
+  margin-right: .4rem;
+  transition: opacity .15s;
+  line-height: 1;
+}
+.castle-home-link:hover { opacity: 1; }
+
 /* ── Footer notice ──────────────────────────────────────────────── */
 .castle-notice {
   border-top: 1px solid var(--border);
