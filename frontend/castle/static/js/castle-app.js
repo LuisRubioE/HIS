@@ -2170,7 +2170,7 @@ function formatLogEntry(e) {
     case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
     case 'show_cards': {
-      const item = d.item_type === 'treasure' ? 'treasure(s)' : 'card(s)';
+      const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
       return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}`;
     }

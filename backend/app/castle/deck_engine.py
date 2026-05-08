@@ -1072,16 +1072,17 @@ def show_cards_to_player(
         db.add(record)
         records.append(record)
     db.flush()
-    is_treasure = all(
-        inst.card.deck_type == "treasures" or inst.card.card_type == "treasure"
-        for inst in card_instances
-    ) if card_instances else False
+    def _is_treas(inst):
+        return inst.card.deck_type == "treasures" or inst.card.card_type == "treasure"
+    all_treasure = all(_is_treas(i) for i in card_instances) if card_instances else False
+    any_treasure = any(_is_treas(i) for i in card_instances) if card_instances else False
+    item_type = "treasure" if all_treasure else ("mixed" if any_treasure else "card")
     _log(db, game.id, turn, user_id, user_name, "show_cards", {
         "to_user_id": to_user_id,
         "show_type": show_type,
         "count": len(records),
         "from_faction": from_player.faction,
-        "item_type": "treasure" if is_treasure else "card",
+        "item_type": item_type,
     })
     return records
 
