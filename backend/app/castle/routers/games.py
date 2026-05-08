@@ -1131,6 +1131,7 @@ def get_shown_to_me(
 
 # ── HRE religious preference ──────────────────────────────────────────────────
 
+
 @router.post("/games/{game_id}/hre-preference", status_code=201)
 def set_hre_preference(
     game_id: int,
