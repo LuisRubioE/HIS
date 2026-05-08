@@ -731,6 +731,18 @@ def _migrate_schema():
             conn.commit()
         logger.info("Resynced PG sequences.")
 
+    # v-castle-data-1: VQ-072 and VQ-073 use active_discard (in_play, discard-only resolution)
+    if inspector.has_table("castle_cards"):
+        with engine.connect() as conn:
+            result = conn.execute(text(
+                "UPDATE castle_cards SET after_event_action = 'active_discard'"
+                " WHERE card_natural_id IN ('VQ-072', 'VQ-073')"
+                " AND after_event_action != 'active_discard'"
+            ))
+            if result.rowcount > 0:
+                conn.commit()
+                logger.info("Set after_event_action=active_discard for VQ-072 and VQ-073.")
+
 
 def _bootstrap_admin():
     """Create the first admin user from env vars if no users exist yet."""

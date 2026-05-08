@@ -308,7 +308,7 @@ function renderObserverLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
-      content = esc(formatLogEntry(e));
+      content = formatLogEntry(e);
     }
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -2044,7 +2044,7 @@ function renderLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
-      content = esc(formatLogEntry(e));
+      content = formatLogEntry(e);
     }
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -2143,10 +2143,12 @@ function formatLogEntry(e) {
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
     case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${d.notes ? ' · ' + esc(d.notes) : ''}`;
     case 'play_event': {
-      const opsTag = d.ops_used != null ? ` (${d.ops_used} ops)` : '';
-      const desc   = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
-      const notes  = d.notes ? `<div class="log-card-desc text-muted">${esc(d.notes)}</div>` : '';
-      return `${f(d.faction)} played event: ${d.card_name}${opsTag}${desc}${notes}`;
+      const isMand  = d.card_type === 'mandatory';
+      const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
+      const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
+      const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
+      const notes   = d.notes ? `<div class="log-card-desc text-muted">${esc(d.notes)}</div>` : '';
+      return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
     }
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'give_card': {
