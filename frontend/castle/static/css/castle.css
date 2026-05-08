@@ -240,6 +240,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-type { color: var(--warning); font-size: .7rem; text-transform: uppercase; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
 .log-content { color: var(--text); font-size: .78rem; }
+.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; }
 
 /* ── Players table ──────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }

@@ -308,7 +308,7 @@ function renderObserverLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
-      content = esc(formatLogEntry(e));
+      content = formatLogEntry(e);
     }
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -605,7 +605,7 @@ function buildHandCard(inst, game) {
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
-  const isSometimes = c.after_event_action === 'sometimes';
+  const isSometimes = c.after_event_action === 'sometimes' || c.after_event_action === 'active_discard';
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
@@ -868,12 +868,13 @@ function renderActiveEvents(events) {
           <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}" style="opacity:.6">→ Remove (mod override)</button>
         </div>` : ''}`;
     } else {
+      const discardOnly = c.after_event_action === 'active_discard';
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver ? `<div class="active-event-actions">
           <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
-          <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
+          ${discardOnly ? '' : `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>`}
         </div>` : ''}`;
     }
     bar.appendChild(div);
@@ -1193,8 +1194,10 @@ function renderInfoPanel(game, deckState) {
     });
     try {
       await CastleAPI.updateVariables(currentGameId, { hand_sizes }, activeFaction);
-      currentGame = await CastleAPI.getGame(currentGameId);
+      const [game2, log] = await Promise.all([CastleAPI.getGame(currentGameId), CastleAPI.getLog(currentGameId)]);
+      currentGame = game2;
       renderInfoPanel(currentGame, deckState);
+      renderLog(log);
     } catch (err) { alert(err.message); }
   });
 
@@ -2043,7 +2046,7 @@ function renderLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
       content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
     } else {
-      content = esc(formatLogEntry(e));
+      content = formatLogEntry(e);
     }
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
@@ -2140,8 +2143,15 @@ function formatLogEntry(e) {
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
-    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${d.notes ? ' · ' + esc(d.notes) : ''}`;
+    case 'play_event': {
+      const isMand  = d.card_type === 'mandatory';
+      const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
+      const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
+      const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
+      const notes   = d.notes ? `<div class="log-card-desc text-muted">${esc(d.notes)}</div>` : '';
+      return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
+    }
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
@@ -2159,7 +2169,11 @@ function formatLogEntry(e) {
     }
     case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
-    case 'show_cards':       return `${f(d.from_faction)} privately showed ${d.count} card(s) (${d.show_type})`;
+    case 'show_cards': {
+      const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
+      const how  = d.show_type === 'hand' ? ' (full hand)' : '';
+      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}`;
+    }
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
@@ -2181,7 +2195,11 @@ function formatLogEntry(e) {
         }
       }
       if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
-      if (d.hand_sizes) for (const [fc, sz] of Object.entries(d.hand_sizes)) parts.push(`${fc.toUpperCase()} hand size → ${sz}`);
+      if (d.hand_sizes) {
+        const old = d.old_hand_sizes || {};
+        for (const [fc, sz] of Object.entries(d.hand_sizes))
+          parts.push(`${fc.toUpperCase()} hand size: ${old[fc] != null ? old[fc] + ' → ' : ''}${sz}`);
+      }
       const actor = d.faction ? f(d.faction) : '[MOD]';
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }

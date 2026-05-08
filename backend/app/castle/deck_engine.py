@@ -16,7 +16,8 @@ from . import models
 _ACTION_TO_STATE = {
     "discard": "discarded",
     "remove": "removed",
-    "sometimes": "in_play",  # active event — resolved later manually
+    "sometimes": "in_play",         # active event — resolved later with discard OR remove
+    "active_discard": "in_play",    # active event — resolved later with discard only
 }
 
 
@@ -847,8 +848,9 @@ def play_card(
         "card_name": card.name,
         "card_natural_id": card.card_natural_id,
         "card_type": card.card_type,
+        "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if play_type == "ops" else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)
@@ -1070,11 +1072,17 @@ def show_cards_to_player(
         db.add(record)
         records.append(record)
     db.flush()
+    def _is_treas(inst):
+        return inst.card.deck_type == "treasures" or inst.card.card_type == "treasure"
+    all_treasure = all(_is_treas(i) for i in card_instances) if card_instances else False
+    any_treasure = any(_is_treas(i) for i in card_instances) if card_instances else False
+    item_type = "treasure" if all_treasure else ("mixed" if any_treasure else "card")
     _log(db, game.id, turn, user_id, user_name, "show_cards", {
         "to_user_id": to_user_id,
         "show_type": show_type,
         "count": len(records),
         "from_faction": from_player.faction,
+        "item_type": item_type,
     })
     return records
 
