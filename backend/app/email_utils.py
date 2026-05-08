@@ -220,6 +220,74 @@ def send_welcome_email(to_email: str, display_name: str, set_password_url: str) 
                           to_email, subject, text, html)
 
 
+def send_test_email_via_smtp(
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    from_addr: str,
+    to_email: str,
+    use_ssl: bool,
+    subject: str = "Here I Stand – SMTP test",
+    text: str | None = None,
+    html: str | None = None,
+) -> dict:
+    """Send a one-off SMTP test email. Returns a diagnostic dict (no exceptions raised).
+
+    Used by the admin SMTP-test endpoint. Independent of env vars so the form values
+    can be tested in isolation without affecting the live Resend configuration.
+    """
+    text = text or (
+        "This is a test email sent from the Here I Stand admin panel.\n\n"
+        f"If you can read this, SMTP is working from {host}:{port} (ssl={use_ssl})."
+    )
+    html = html or f"""
+<html><body style="font-family:Arial,sans-serif;color:#333;max-width:500px;margin:auto">
+  <h2 style="color:#8a6820">SMTP test — Here I Stand</h2>
+  <p>This is a test email sent from the admin panel.</p>
+  <p>If you can read this, SMTP is working from
+     <code>{host}:{port}</code> (ssl={use_ssl}).</p>
+</body></html>"""
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to_email
+    msg.attach(MIMEText(text, "plain"))
+    msg.attach(MIMEText(html, "html"))
+
+    try:
+        if use_ssl:
+            with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+                server.login(user, password)
+                server.sendmail(from_addr, to_email, msg.as_string())
+        else:
+            with smtplib.SMTP(host, port, timeout=15) as server:
+                server.starttls()
+                server.login(user, password)
+                server.sendmail(from_addr, to_email, msg.as_string())
+        logger.info("SMTP test OK → %s via %s:%s (ssl=%s)", to_email, host, port, use_ssl)
+        return {"success": True, "message": f"Email sent to {to_email}"}
+    except smtplib.SMTPAuthenticationError as e:
+        return {"success": False, "error": "auth_failed",
+                "message": f"Authentication failed: {e.smtp_code} {e.smtp_error.decode(errors='replace') if isinstance(e.smtp_error, bytes) else e.smtp_error}"}
+    except smtplib.SMTPConnectError as e:
+        return {"success": False, "error": "connect_failed",
+                "message": f"Could not connect to {host}:{port} — {e}"}
+    except smtplib.SMTPServerDisconnected as e:
+        return {"success": False, "error": "disconnected",
+                "message": f"Server disconnected: {e}"}
+    except smtplib.SMTPException as e:
+        return {"success": False, "error": "smtp_error",
+                "message": f"{type(e).__name__}: {e}"}
+    except (TimeoutError, OSError) as e:
+        return {"success": False, "error": "network_error",
+                "message": f"{type(e).__name__}: {e} (Railway likely blocks outbound SMTP ports)"}
+    except Exception as e:
+        return {"success": False, "error": "unexpected",
+                "message": f"{type(e).__name__}: {e}"}
+
+
 def smtp_config_summary() -> dict:
     """Return current email config (no secrets) for diagnostic purposes."""
     resend_key  = os.getenv("RESEND_API_KEY", "")
