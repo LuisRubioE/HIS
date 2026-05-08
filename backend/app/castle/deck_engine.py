@@ -16,7 +16,8 @@ from . import models
 _ACTION_TO_STATE = {
     "discard": "discarded",
     "remove": "removed",
-    "sometimes": "in_play",  # active event — resolved later manually
+    "sometimes": "in_play",         # active event — resolved later with discard OR remove
+    "active_discard": "in_play",    # active event — resolved later with discard only
 }
 
 
@@ -847,8 +848,9 @@ def play_card(
         "card_name": card.name,
         "card_natural_id": card.card_natural_id,
         "card_type": card.card_type,
+        "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if play_type == "ops" else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)

@@ -605,7 +605,7 @@ function buildHandCard(inst, game) {
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
-  const isSometimes = c.after_event_action === 'sometimes';
+  const isSometimes = c.after_event_action === 'sometimes' || c.after_event_action === 'active_discard';
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
@@ -868,12 +868,13 @@ function renderActiveEvents(events) {
           <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}" style="opacity:.6">→ Remove (mod override)</button>
         </div>` : ''}`;
     } else {
+      const discardOnly = c.after_event_action === 'active_discard';
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver ? `<div class="active-event-actions">
           <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
-          <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>
+          ${discardOnly ? '' : `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>`}
         </div>` : ''}`;
     }
     bar.appendChild(div);
@@ -2140,8 +2141,13 @@ function formatLogEntry(e) {
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
-    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.notes ? ' — ' + esc(d.notes) : ''}`;
-    case 'play_event':       return `${f(d.faction)} played event: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${d.notes ? ' · ' + esc(d.notes) : ''}`;
+    case 'play_event': {
+      const opsTag = d.ops_used != null ? ` (${d.ops_used} ops)` : '';
+      const desc   = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
+      const notes  = d.notes ? `<div class="log-card-desc text-muted">${esc(d.notes)}</div>` : '';
+      return `${f(d.faction)} played event: ${d.card_name}${opsTag}${desc}${notes}`;
+    }
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
