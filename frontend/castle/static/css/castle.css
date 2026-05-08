@@ -27,7 +27,7 @@ body {
   min-height: 100vh;
 }
 
-/* ── Typography ────────────────────────────────────────────────── */
+/* ── Typography ──────────────────────────────────────────────── */
 h1 { font-size: 1.4rem; font-weight: 700; letter-spacing:.05em; }
 h2 { font-size: 1.15rem; font-weight: 600; margin-bottom:.75rem; }
 h3 { font-size: .95rem; font-weight: 600; }
@@ -64,7 +64,7 @@ nav {
   flex-wrap: wrap;
 }
 
-/* ── Cards / panels ─────────────────────────────────────────── */
+/* ── Cards / panels ─────────────────────────────────────────────── */
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -88,7 +88,7 @@ nav {
   border-bottom: 1px solid var(--border);
 }
 
-/* ── Buttons ──────────────────────────────────────────────── */
+/* ── Buttons ────────────────────────────────────────────────────── */
 button, .btn { cursor: pointer; border: none; border-radius: var(--radius); font: inherit; transition: opacity .15s, background .15s; }
 button:disabled { opacity: .4; cursor: not-allowed; }
 
@@ -123,7 +123,7 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .btn-success { background: var(--success); color: #fff; padding: .45rem 1rem; font-weight: 600; font-size: .85rem; }
 .btn-success:hover:not(:disabled) { background: #399960; }
 
-/* ── Forms ────────────────────────────────────────────────── */
+/* ── Forms ──────────────────────────────────────────────────────── */
 input, select, textarea {
   background: #0d0f1a;
   border: 1px solid var(--border);
@@ -143,7 +143,7 @@ textarea { resize: vertical; min-height: 4rem; }
 
 .error-msg { color: var(--accent); font-size: .8rem; margin-top: .35rem; min-height: 1rem; }
 
-/* ── Badges ────────────────────────────────────────────────── */
+/* ── Badges ──────────────────────────────────────────────────────── */
 .badge {
   display: inline-block;
   padding: .15em .55em;
@@ -165,7 +165,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-treasure { background: #2a2a1a; color: #ffd700; }
 .badge-passed   { background: #1a3a1a; color: var(--success); }
 
-/* ── Nav links ──────────────────────────────────────────────── */
+/* ── Nav links ────────────────────────────────────────────────────── */
 .nav-link {
   background: transparent;
   color: var(--text-muted);
@@ -178,7 +178,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .nav-link:hover { color: var(--text); border-color: var(--border); }
 .nav-link.active { color: var(--text); border-color: var(--accent); background: rgba(224,82,96,.08); }
 
-/* ── Games list ───────────────────────────────────────────────── */
+/* ── Games list ─────────────────────────────────────────────────────── */
 .game-row {
   display: flex;
   align-items: center;
@@ -196,7 +196,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-name { font-weight: 600; flex: 1; min-width: 150px; }
 .game-meta { color: var(--text-muted); font-size: .8rem; }
 
-/* ── Game detail 3-column ────────────────────────────────────────── */
+/* ── Game detail 3-column ─────────────────────────────────────────────── */
 .game-layout {
   display: grid;
   grid-template-columns: 1fr 1fr 280px;
@@ -207,7 +207,7 @@ textarea { resize: vertical; min-height: 4rem; }
   .game-layout { grid-template-columns: 1fr; }
 }
 
-/* ── Hand cards ───────────────────────────────────────────────── */
+/* ── Hand cards ─────────────────────────────────────────────────────── */
 .hand-card {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -224,7 +224,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .hand-card-desc.visible { display: block; }
 .hand-card-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
 
-/* ── Log ────────────────────────────────────────────────────── */
+/* ── Log ──────────────────────────────────────────────────────────── */
 .log-entry {
   display: flex;
   flex-direction: column;
@@ -241,16 +241,16 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
 .log-content { color: var(--text); font-size: .78rem; }
 .log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; }
-.log-note { color: var(--accent2); font-size: .73rem; margin-top: .1rem; opacity: .85; }
+.log-note { color: var(--accent2); font-size: .73rem; margin-top: .1rem; opacity: .85; white-space: pre-wrap; }
 
-/* ── Players table ────────────────────────────────────────────── */
+/* ── Players table ───────────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }
 th { text-align: left; padding: .4rem .5rem; color: var(--text-muted); font-weight: 600; font-size: .72rem; text-transform: uppercase; border-bottom: 1px solid var(--border); }
 td { padding: .4rem .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: rgba(255,255,255,.02); }
 
-/* ── VP / hand size inline editor ────────────────────────────────── */
+/* ── VP / hand size inline editor ─────────────────────────────────────────── */
 .editable-num {
   background: transparent;
   border: 1px solid transparent;
@@ -264,13 +264,13 @@ tr:hover td { background: rgba(255,255,255,.02); }
 }
 .editable-num:focus { border-color: var(--accent2); background: #0d0f1a; outline: none; }
 
-/* ── Dice roller ────────────────────────────────────────────── */
+/* ── Dice roller ─────────────────────────────────────────────────────── */
 .dice-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .dice-form select, .dice-form input[type=number] { width: 5rem; }
 .dice-result { font-size: .85rem; margin-top: .5rem; color: var(--text-muted); }
 .dice-result strong { color: var(--text); font-size: 1rem; }
 
-/* ── Modal / pile overlay ────────────────────────────────────────── */
+/* ── Modal / pile overlay ─────────────────────────────────────────────── */
 .overlay {
   position: fixed; inset: 0;
   background: rgba(0,0,0,.7);
@@ -298,16 +298,16 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pile-card-name { font-weight: 600; }
 .pile-card-desc { color: var(--text-muted); font-size: .75rem; margin-top: .2rem; }
 
-/* ── Give card modal ────────────────────────────────────────────── */
+/* ── Give card modal ──────────────────────────────────────────────────── */
 .give-card-options { display: flex; flex-direction: column; gap: .5rem; margin-top: .75rem; }
 
-/* ── Screen: auth ────────────────────────────────────────────── */
+/* ── Screen: auth ───────────────────────────────────────────────────── */
 #screen-auth main { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 4rem); padding: 2rem; }
 .auth-box { max-width: 380px; width: 100%; }
 .auth-box h2 { font-size: 1.6rem; margin-bottom: .25rem; }
 .auth-subtitle { color: var(--text-muted); font-size: .8rem; margin-bottom: 1.5rem; line-height: 1.6; }
 
-/* ── Screen: game type selector ──────────────────────────────────── */
+/* ── Screen: game type selector ─────────────────────────────────────────── */
 .game-types { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
 .game-type-card {
   background: var(--bg-card);
@@ -324,7 +324,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .game-type-card h3 { font-size: 1.1rem; margin-bottom: .25rem; }
 .game-type-card p { font-size: .78rem; color: var(--text-muted); }
 
-/* ── Faction slots ──────────────────────────────────────────────── */
+/* ── Faction slots ─────────────────────────────────────────────────────── */
 .faction-slots { display: flex; flex-direction: column; gap: .5rem; margin: .75rem 0; }
 .faction-slot {
   display: grid;
@@ -353,7 +353,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .user-search-item:hover { background: var(--bg-hover); }
 .user-search-wrap { position: relative; }
 
-/* ── Faction colors ──────────────────────────────────────────────── */
+/* ── Faction colors ─────────────────────────────────────────────────────── */
 .faction-ottoman    { color: #4caf79; }
 .faction-spain      { color: #ffd700; }
 .faction-england    { color: #e05260; }
@@ -362,7 +362,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .faction-protestant { color: #f0a500; }
 .faction-moderator  { color: var(--text-muted); }
 
-/* ── Active events ────────────────────────────────────────────── */
+/* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {
   background: rgba(240,165,0,.07);
   border: 1px solid rgba(240,165,0,.3);
@@ -374,7 +374,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .active-event-desc { color: var(--text-muted); font-size: .75rem; margin: .3rem 0 .5rem; }
 .active-event-actions { display: flex; gap: .4rem; }
 
-/* ── Toggle ────────────────────────────────────────────────────── */
+/* ── Toggle ───────────────────────────────────────────────────────────── */
 .toggle-wrap { display: flex; align-items: center; gap: .6rem; }
 .toggle { position: relative; display: inline-block; width: 36px; height: 20px; }
 .toggle input { opacity: 0; width: 0; height: 0; }
@@ -397,13 +397,13 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .toggle input:checked + .toggle-slider { background: var(--success); }
 .toggle input:checked + .toggle-slider:before { transform: translateX(16px); }
 
-/* ── Scrollbar ──────────────────────────────────────────────── */
+/* ── Scrollbar ──────────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
-/* ── Home link (sword icon → hereistand.app) ────────────────────────────── */
+/* ── Home link (sword icon → hereistand.app) ───────────────────────────────────── */
 .castle-home-link {
   font-size: 1.25rem;
   text-decoration: none;
@@ -414,7 +414,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 }
 .castle-home-link:hover { opacity: 1; }
 
-/* ── Footer notice ────────────────────────────────────────────── */
+/* ── Footer notice ────────────────────────────────────────────────────────── */
 .castle-notice {
   border-top: 1px solid var(--border);
   margin-top: 3rem;
@@ -434,7 +434,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .castle-notice-inner a { color: var(--text-muted); text-decoration: underline; }
 .castle-notice-inner a:hover { color: var(--text); }
 
-/* ── Utilities ──────────────────────────────────────────────── */
+/* ── Utilities ────────────────────────────────────────────────────────────── */
 .flex { display: flex; }
 .flex-wrap { flex-wrap: wrap; }
 .gap-sm { gap: .4rem; }
