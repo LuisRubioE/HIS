@@ -114,6 +114,8 @@ nav {
 .nav-links a:hover, .nav-links button:hover { color: var(--gold); text-decoration: none; }
 .nav-links .active-link { color: var(--gold); border-bottom: 2px solid var(--gold); }
 .nav-alert-link { color: var(--gold-light) !important; font-weight: 600; }
+.nav-castle-link { color: #e05260 !important; font-weight: 700; letter-spacing: .06em; font-size: .85rem; }
+.nav-castle-link:hover { color: #f0737f !important; }
 
 /* ---- User dropdown menu ---- */
 .nav-user-menu { position: relative; }
