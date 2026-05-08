@@ -1058,10 +1058,13 @@ def show_hand(
     hand = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .join(castle_models.CastleCard, castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id)
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
             castle_models.CastleGameCardInstance.state == "in_hand",
             castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+            castle_models.CastleCard.deck_type != "treasures",
+            castle_models.CastleCard.card_type != "treasure",
         ).all()
     )
     if not hand:
