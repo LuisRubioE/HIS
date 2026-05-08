@@ -2393,13 +2393,13 @@ function clearErr(id) {
 function timeAgo(isoStr) {
   if (!isoStr) return '—';
   const secs = Math.floor((Date.now() - new Date(isoStr)) / 1000);
-  if (secs < 60)   return `hace ${secs}s`;
+  if (secs < 60)   return `${secs}s ago`;
   const mins = Math.floor(secs / 60);
-  if (mins < 60)   return `hace ${mins}min`;
+  if (mins < 60)   return `${mins}min ago`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24)    return `hace ${hrs}h`;
+  if (hrs < 24)    return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
-  return `hace ${days}d`;
+  return `${days}d ago`;
 }
 function qs(sel, ctx = document) { return ctx.querySelector(sel); }
 function el(tag, cls) {
