@@ -402,6 +402,26 @@ tr:hover td { background: rgba(255,255,255,.02); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
+/* ── Footer notice ──────────────────────────────────────────────── */
+.castle-notice {
+  border-top: 1px solid var(--border);
+  margin-top: 3rem;
+  padding: 1.5rem 0 2rem;
+  background: var(--bg);
+}
+.castle-notice-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  color: var(--text-muted);
+  font-size: .74rem;
+  line-height: 1.6;
+}
+.castle-notice-inner p { margin: 0 0 .6rem; }
+.castle-notice-inner p:last-child { margin-bottom: 0; }
+.castle-notice-inner a { color: var(--text-muted); text-decoration: underline; }
+.castle-notice-inner a:hover { color: var(--text); }
+
 /* ── Utilities ──────────────────────────────────────────────────── */
 .flex { display: flex; }
 .flex-wrap { flex-wrap: wrap; }
