@@ -1218,7 +1218,7 @@ function renderInfoPanel(game, deckState) {
     const psVal   = game.game_variables?.protestant_spaces ?? 18;
     const canEditLiga = !isObserver && (
       game.created_by_id === currentUser.id || currentUser.role === 'admin'
-      || game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator')
+      || game.players.some(p => p.user_id === currentUser.id)
     );
     ligaDiv.innerHTML = `<div class="section-title">VQ Variables</div>
       <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem">
