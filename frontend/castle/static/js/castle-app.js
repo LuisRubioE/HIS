@@ -1151,8 +1151,10 @@ function renderInfoPanel(game, deckState) {
       vpDiv.querySelectorAll('.vp-input').forEach(inp => { vp[inp.dataset.faction] = parseInt(inp.value) || 0; });
       try {
         await CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction);
-        currentGame = await CastleAPI.getGame(currentGameId);
+        const [game2, log] = await Promise.all([CastleAPI.getGame(currentGameId), CastleAPI.getLog(currentGameId)]);
+        currentGame = game2;
         renderInfoPanel(currentGame, deckState);
+        renderLog(log);
       } catch (err) { alert(err.message); }
     });
   } else {
@@ -1245,6 +1247,8 @@ function renderInfoPanel(game, deckState) {
         try {
           await CastleAPI.updateVariables(currentGameId, { game_variables: { protestant_spaces: val } }, activeFaction);
           psEl.textContent = val;
+          const log = await CastleAPI.getLog(currentGameId);
+          renderLog(log);
         } catch (err) { alert(err.message); psEl.textContent = _ps; }
       };
       qs('#ps-minus', ligaDiv)?.addEventListener('click', async () => { _ps = Math.max(0, _ps - 1); psEl.textContent = _ps; await save(_ps); });
@@ -1255,6 +1259,8 @@ function renderInfoPanel(game, deckState) {
       qs('#liga-toggle', ligaDiv)?.addEventListener('change', async (e) => {
         try {
           await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } }, activeFaction);
+          const log = await CastleAPI.getLog(currentGameId);
+          renderLog(log);
         } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
       });
     }
