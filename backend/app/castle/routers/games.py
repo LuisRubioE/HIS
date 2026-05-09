@@ -1578,15 +1578,21 @@ def steal_from_portuguese_board_to_loot(
 def take_loot_to_hand(
     game_id: int,
     instance_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
-    my_player = next(
-        (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-        None,
-    )
+    owned = [
+        p for p in game.players
+        if p.user_id == current_user.id and p.faction not in (None, "moderator")
+    ]
+    requested = (faction or "").strip().lower() or None
+    if requested:
+        my_player = next((p for p in owned if p.faction == requested), None)
+    else:
+        my_player = owned[0] if owned else None
     if not my_player:
         raise HTTPException(403, "Only non-moderator players can use stored loot")
     inst = (
@@ -1612,19 +1618,25 @@ def take_loot_to_hand(
 def discard_from_loot(
     game_id: int,
     instance_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if is_mod:
+    if is_mod and not faction:
         my_player = None
     else:
-        my_player = next(
-            (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-            None,
-        )
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
+        requested = (faction or "").strip().lower() or None
+        if requested:
+            my_player = next((p for p in owned if p.faction == requested), None)
+        else:
+            my_player = owned[0] if owned else None
         if not my_player:
             raise HTTPException(403, "Only non-moderator players can use stored loot")
     inst = (

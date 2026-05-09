@@ -1682,14 +1682,14 @@ function renderInfoPanel(game, deckState) {
           }
           listEl.querySelectorAll('.loot-hand-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
-              try { await CastleAPI.takeLootToHand(currentGameId, +btn.dataset.id); await reloadLoot(); }
+              try { await CastleAPI.takeLootToHand(currentGameId, +btn.dataset.id, activeFaction); await reloadLoot(); }
               catch (err) { lootErr.textContent = err.message; }
             });
           });
           listEl.querySelectorAll('.loot-discard-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
               if (!confirm('Discard this card from your loot?')) return;
-              try { await CastleAPI.discardFromLoot(currentGameId, +btn.dataset.id); await reloadLoot(); }
+              try { await CastleAPI.discardFromLoot(currentGameId, +btn.dataset.id, activeFaction); await reloadLoot(); }
               catch (err) { lootErr.textContent = err.message; }
             });
           });

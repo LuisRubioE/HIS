@@ -182,8 +182,14 @@ const CastleAPI = {
   },
 
   async getStoredLootCounts(gameId)       { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
-  async takeLootToHand(gameId, instanceId)  { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand`); },
-  async discardFromLoot(gameId, instanceId) { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard`); },
+  async takeLootToHand(gameId, instanceId, faction = null)  {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand${q}`);
+  },
+  async discardFromLoot(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard${q}`);
+  },
   async getStoredLoot(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/stored-loot${q}`);
