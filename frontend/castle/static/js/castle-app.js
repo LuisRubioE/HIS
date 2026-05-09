@@ -305,8 +305,11 @@ function renderObserverLog(entries) {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
-      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
-      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const dice = `${e.action_data.count}d${e.action_data.sides}`;
+      const results = e.action_data.results?.join(', ');
+      const tail = e.action_data.comment ? ` — ${esc(e.action_data.comment)}.` : '.';
+      content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
     }
@@ -2014,7 +2017,8 @@ function renderLog(entries) {
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
     try {
-      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment);
+      const rollerFaction = activeFaction && activeFaction !== 'moderator' ? activeFaction : null;
+      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment, rollerFaction);
       qs('#dice-result', toolsDiv).innerHTML =
         `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
          <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
@@ -2043,8 +2047,11 @@ function renderLog(entries) {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
-      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : esc(e.user_name);
-      content = `🎲 ${roller}: ${e.action_data.results?.join(', ')} (${e.action_data.count}d${e.action_data.sides})${e.action_data.comment ? ' — ' + esc(e.action_data.comment) : ''}`;
+      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const dice = `${e.action_data.count}d${e.action_data.sides}`;
+      const results = e.action_data.results?.join(', ');
+      const tail = e.action_data.comment ? ` — ${esc(e.action_data.comment)}.` : '.';
+      content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
     }

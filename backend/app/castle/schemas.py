@@ -166,6 +166,7 @@ class CastleDiceRequest(BaseModel):
     sides: int = 6      # 2–20
     count: int = 1      # 1–20
     comment: str = ""
+    faction: Optional[str] = None  # active faction of the caller (when they control multiple)
 
 
 class CastleDiceResult(BaseModel):
