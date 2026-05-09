@@ -189,6 +189,7 @@ class CastleGiveCardRequest(BaseModel):
     random: bool = False                     # if True, pick a random non-home card from hand
     deck_type: Optional[str] = None          # when random=True, restrict to this deck_type
     card_instance_id: Optional[int] = None   # required when random=False
+    notes: str = ""                          # optional human comment for the log
 
 
 class CastleActiveEventResolve(BaseModel):
@@ -205,6 +206,7 @@ class CastleRandomDiscardRequest(BaseModel):
 class CastleShowCardRequest(BaseModel):
     to_faction: str
     show_type: str = "card"    # 'card' | 'hand'
+    notes: str = ""            # optional human comment for the log
 
 
 class CastleHREPreferenceRequest(BaseModel):

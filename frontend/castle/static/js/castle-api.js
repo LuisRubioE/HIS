@@ -114,10 +114,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
-  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null) {
+  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
     if (fromFaction) body.from_faction = fromFaction;
     if (deckType)    body.deck_type    = deckType;
+    if (notes)       body.notes        = notes;
     return _request('POST', `/games/${gameId}/cards/give`, body);
   },
   async discardFromHand(gameId, instanceId) {
@@ -138,13 +139,13 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cards/random-discard${q}`, { deck_type: deckType });
   },
-  async showCard(gameId, instanceId, toFaction, faction = null) {
+  async showCard(gameId, instanceId, toFaction, faction = null, notes = '') {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/show${q}`, { to_faction: toFaction });
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/show${q}`, { to_faction: toFaction, notes });
   },
-  async showHand(gameId, toFaction, faction = null) {
+  async showHand(gameId, toFaction, faction = null, notes = '') {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction });
+    return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction, notes });
   },
   async getShownToMe(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

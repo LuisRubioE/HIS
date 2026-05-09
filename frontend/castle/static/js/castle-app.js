@@ -308,7 +308,7 @@ function renderObserverLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
-      const tail = e.action_data.comment ? ` — ${esc(e.action_data.comment)}.` : '.';
+      const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
       content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
@@ -693,7 +693,8 @@ function buildHandCard(inst, game) {
   // Give button
   div.querySelector('.give-btn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
-    await openGiveModal(inst, game);
+    const notes = div.querySelector('.play-notes')?.value || '';
+    await openGiveModal(inst, game, notes);
   });
 
   // Show card privately to another player
@@ -704,9 +705,12 @@ function buildHandCard(inst, game) {
       .map(p => p.faction);
     const target = await pickFactionModal('Show card to…', factions, game);
     if (!target) return;
+    const notes = div.querySelector('.play-notes')?.value || '';
     try {
-      await CastleAPI.showCard(currentGameId, inst.id, target, activeFaction);
+      await CastleAPI.showCard(currentGameId, inst.id, target, activeFaction, notes);
       div.querySelector('.card-error').textContent = `Shown to ${target} ✓`;
+      const log = await CastleAPI.getLog(currentGameId);
+      renderLog(log);
     } catch (err) { div.querySelector('.card-error').textContent = err.message; }
   });
 
@@ -793,7 +797,7 @@ async function refreshHand() {
 }
 
 // ── Give card modal ───────────────────────────────────────────────────────────
-async function openGiveModal(inst, game) {
+async function openGiveModal(inst, game, notes = '') {
   const c = inst.card;
   const isHome = (c.card_type === 'home' || c.is_home_card);
   const overlay = el('div', 'overlay');
@@ -825,7 +829,7 @@ async function openGiveModal(inst, game) {
   box.querySelectorAll('.give-to-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       try {
-        await CastleAPI.giveCard(currentGameId, btn.dataset.f, inst.id, false, activeFaction);
+        await CastleAPI.giveCard(currentGameId, btn.dataset.f, inst.id, false, activeFaction, null, notes);
         overlay.remove();
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
@@ -2050,7 +2054,7 @@ function renderLog(entries) {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
-      const tail = e.action_data.comment ? ` — ${esc(e.action_data.comment)}.` : '.';
+      const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
       content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
@@ -2141,6 +2145,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
 function formatLogEntry(e) {
   const d = e.action_data || {};
   const f  = n => n ? `[${n.toUpperCase()}]` : '';
+  const note = (s, sep = ' — ') => s ? `${sep}<span class="log-comment">${esc(s)}</span>` : '';
   switch (e.action_type) {
     case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
     case 'game_created':     return 'Game created';
@@ -2150,21 +2155,22 @@ function formatLogEntry(e) {
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
-    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${d.notes ? ' · ' + esc(d.notes) : ''}`;
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${note(d.notes, ' · ')}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
       const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
       const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
       const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
-      const notes   = d.notes ? `<div class="log-card-desc text-muted">${esc(d.notes)}</div>` : '';
+      const notes   = d.notes ? `<div class="log-card-desc log-comment">${esc(d.notes)}</div>` : '';
       return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
     }
-    case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${note(d.notes)}`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
-      return d.random
+      const action = d.random
         ? `${f(d.from_faction)} gave a random ${giveItem} to ${f(d.to_faction)}`
         : `${f(d.from_faction)} gave a specific ${giveItem} to ${f(d.to_faction)}`;
+      return `${action}${note(d.notes)}`;
     }
     case 'random_discard':   return `${f(d.faction)} randomly discarded: ${esc(d.card_name)}`;
     case 'retrieve_from_discard': {
@@ -2179,11 +2185,11 @@ function formatLogEntry(e) {
     case 'show_cards': {
       const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
-      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}`;
+      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${note(d.notes)}`;
     }
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
-    case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${d.notes ? ' — ' + esc(d.notes) : ''}`;
+    case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `${esc(e.user_name)} changed ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'variables_updated': {
       const parts = [];

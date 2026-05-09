@@ -732,6 +732,7 @@ def give_card(
         deck_engine.give_card(
             db, game, from_player, to_player, inst,
             current_user.id, current_user.display_name,
+            notes=data.notes,
             random=data.random,
         )
     except ValueError as exc:
@@ -1044,6 +1045,7 @@ def show_card(
         db, game, player, to_player.user_id, [inst], "card",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction}
@@ -1084,6 +1086,7 @@ def show_hand(
         db, game, player, to_player.user_id, hand, "hand",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}

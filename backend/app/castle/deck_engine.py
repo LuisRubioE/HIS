@@ -1055,6 +1055,7 @@ def show_cards_to_player(
     user_id: int,
     user_name: str,
     to_faction: Optional[str] = None,
+    notes: str = "",
 ) -> list:
     """Create CastleShownCard records so to_user_id can privately see the cards."""
     turn = _current_turn(db, game.id)
@@ -1083,6 +1084,7 @@ def show_cards_to_player(
         "count": len(records),
         "from_faction": from_player.faction,
         "item_type": item_type,
+        "notes": notes,
     })
     return records
 
