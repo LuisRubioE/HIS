@@ -387,19 +387,25 @@ def update_variables(
         # Store previous values so the log can show "X → Y"
         changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}
 
-    # Update VP per faction
+    # Update VP per faction — only log factions that actually changed
     if data.vp is not None:
+        old_vp = {}
+        new_vp = {}
         for faction, vp_val in data.vp.items():
             player = db.query(castle_models.CastleGamePlayer).filter(
                 castle_models.CastleGamePlayer.game_id == game_id,
                 castle_models.CastleGamePlayer.faction == faction,
             ).first()
             if player:
-                if data.vp_absolute:
-                    player.current_vp = vp_val
-                else:
-                    player.current_vp += vp_val
-        changes["vp"] = data.vp
+                old_value = player.current_vp
+                new_value = vp_val if data.vp_absolute else (player.current_vp + vp_val)
+                if old_value != new_value:
+                    old_vp[faction] = old_value
+                    new_vp[faction] = new_value
+                    player.current_vp = new_value
+        if new_vp:
+            changes["vp"] = new_vp
+            changes["old_vp"] = old_vp
 
     # Update hand sizes — only log factions that actually changed
     if data.hand_sizes is not None:
