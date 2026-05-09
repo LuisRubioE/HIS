@@ -686,6 +686,8 @@ def give_card(
         ).all()
         if not my_players:
             raise HTTPException(403, "You are not a player in this game")
+        if len(my_players) > 1:
+            raise HTTPException(400, "You play multiple factions — specify from_faction")
         from_player = my_players[0]
 
     # Resolve recipient
@@ -1527,18 +1529,17 @@ def get_stored_loot(
             q = q.filter(castle_models.CastleGameCardInstance.held_by_player_id == player.id)
         return q.all()
     else:
-        # Regular player: own loot only — use faction param to avoid multi-role leakage
+        # Regular player: own loot only — require faction when caller plays multiple roles
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
         if faction:
-            my_player = db.query(castle_models.CastleGamePlayer).filter(
-                castle_models.CastleGamePlayer.game_id == game_id,
-                castle_models.CastleGamePlayer.user_id == current_user.id,
-                castle_models.CastleGamePlayer.faction == faction,
-            ).first()
+            my_player = next((p for p in owned if p.faction == faction), None)
+        elif len(owned) > 1:
+            raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
         else:
-            my_player = next(
-                (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-                None,
-            )
+            my_player = owned[0] if owned else None
         if not my_player:
             raise HTTPException(403, "You are not a non-moderator player in this game")
         return (
@@ -1794,17 +1795,16 @@ def _get_player_by_faction(
     user: his_models.User,
     faction: Optional[str],
 ) -> castle_models.CastleGamePlayer:
+    owned = [
+        p for p in game.players
+        if p.user_id == user.id and p.faction != "moderator"
+    ]
     if faction:
-        player = db.query(castle_models.CastleGamePlayer).filter(
-            castle_models.CastleGamePlayer.game_id == game.id,
-            castle_models.CastleGamePlayer.user_id == user.id,
-            castle_models.CastleGamePlayer.faction == faction,
-        ).first()
+        player = next((p for p in owned if p.faction == faction), None)
+    elif len(owned) > 1:
+        raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
     else:
-        player = next(
-            (p for p in game.players if p.user_id == user.id and p.faction != "moderator"),
-            None,
-        )
+        player = owned[0] if owned else None
     if not player:
         raise HTTPException(403, "Player not found for this faction")
     return player
