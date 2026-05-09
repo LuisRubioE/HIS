@@ -302,11 +302,11 @@ function renderObserverLog(entries) {
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const faction = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const msgText = e.action_data.text || '';
       content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
-      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const roller = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
       const comment = e.action_data.comment ? `<div class="log-note">${esc(e.action_data.comment)}</div>` : '';
@@ -2024,8 +2024,7 @@ function renderLog(entries) {
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
     try {
-      const rollerFaction = activeFaction && activeFaction !== 'moderator' ? activeFaction : null;
-      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment, rollerFaction);
+      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null);
       qs('#dice-result', toolsDiv).innerHTML =
         `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
          <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
@@ -2051,11 +2050,11 @@ function renderLog(entries) {
     const ts  = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
     let content = '';
     if (e.action_type === 'message') {
-      const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const faction = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const msgText = e.action_data.text || '';
       content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
-      const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
+      const roller = e.action_data.faction ? factionTag(e.action_data.faction) : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
       const comment = e.action_data.comment ? `<div class="log-note">${esc(e.action_data.comment)}</div>` : '';
@@ -2199,10 +2198,11 @@ const ACTION_EMOJI = {
   player_replaced: '⚙️',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
+const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
 function formatLogEntry(e) {
   const d = e.action_data || {};
-  const f  = n => n ? `[${n.toUpperCase()}]` : '';
+  const f  = factionTag;
   const note = s => s ? `<div class="log-note">${esc(s)}</div>` : '';
   switch (e.action_type) {
     case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
