@@ -121,8 +121,9 @@ const CastleAPI = {
     if (notes)       body.notes        = notes;
     return _request('POST', `/games/${gameId}/cards/give`, body);
   },
-  async discardFromHand(gameId, instanceId) {
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
+  async discardFromHand(gameId, instanceId, notes = '') {
+    const q = notes ? '?notes=' + encodeURIComponent(notes) : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand${q}`);
   },
   async retrieveFromDiscard(gameId, instanceId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

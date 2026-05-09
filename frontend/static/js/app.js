@@ -706,9 +706,6 @@ async function loadHome() {
 async function loadDashboard() {
   el("dash-stats").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   el("dash-recent").innerHTML = "";
-  // Remove any previous change-password card to avoid duplicates on re-navigate
-  const existingPwCard = document.getElementById("pw-card");
-  if (existingPwCard) existingPwCard.remove();
   if (currentUser && !currentUser.city) _autoFillCityFromIP();
   try {
     const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
@@ -804,20 +801,6 @@ async function loadDashboard() {
     }
 
     el("dash-recent").innerHTML = dashHtml;
-
-    // Change password form — always shown, appended once after dash-recent
-    const pwCard = document.createElement("div");
-    pwCard.id = "pw-card";
-    pwCard.className = "card";
-    pwCard.style.marginTop = "1rem";
-    pwCard.innerHTML = `
-      <h3>Change password</h3>
-      <div id="pw-change-alert" style="margin-top:0.5rem"></div>
-      <div class="form-group" style="margin-top:0.8rem"><label>Current password</label><input type="password" id="pw-current" autocomplete="current-password"></div>
-      <div class="form-group"><label>New password</label><input type="password" id="pw-new" minlength="6" autocomplete="new-password"></div>
-      <div class="form-group"><label>Confirm new password</label><input type="password" id="pw-confirm" autocomplete="new-password"></div>
-      <button class="btn btn-primary" onclick="changePassword()">Update password</button>`;
-    el("dash-recent").after(pwCard);
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }

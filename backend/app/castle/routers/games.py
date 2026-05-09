@@ -749,6 +749,7 @@ def give_card(
 def discard_from_hand(
     game_id: int,
     instance_id: int,
+    notes: str = Query(default=""),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -780,7 +781,7 @@ def discard_from_hand(
         raise HTTPException(403, "Card does not belong to you")
 
     try:
-        deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name)
+        deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name, notes)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
@@ -1138,6 +1139,7 @@ def get_shown_to_me(
 
 
 # ── HRE religious preference ──────────────────────────────────────────────────
+
 
 @router.post("/games/{game_id}/hre-preference", status_code=201)
 def set_hre_preference(

@@ -303,13 +303,14 @@ function renderObserverLog(entries) {
     let content = '';
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
-      content = `${faction} ${esc(e.action_data.text || '')}`;
+      const msgText = e.action_data.text || '';
+      content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
-      const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
-      content = `${roller} rolled ${dice}: ${results}${tail}`;
+      const comment = e.action_data.comment ? `<div class="log-note">${esc(e.action_data.comment)}</div>` : '';
+      content = `${roller} rolled ${dice}: ${results}.${comment}`;
     } else {
       content = formatLogEntry(e);
     }
@@ -720,7 +721,8 @@ function buildHandCard(inst, game) {
     e.stopPropagation();
     if (!confirm(`Discard "${c.name}" without playing it?`)) return;
     try {
-      await CastleAPI.discardFromHand(currentGameId, inst.id);
+      const discardNotes = div.querySelector('.play-notes')?.value || '';
+      await CastleAPI.discardFromHand(currentGameId, inst.id, discardNotes);
       await refreshHand();
       const log = await CastleAPI.getLog(currentGameId);
       renderLog(log);
@@ -2050,13 +2052,14 @@ function renderLog(entries) {
     let content = '';
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
-      content = `${faction} ${esc(e.action_data.text || '')}`;
+      const msgText = e.action_data.text || '';
+      content = `${faction}${msgText ? `<div class="log-note">${esc(msgText)}</div>` : ''}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
-      const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
-      content = `${roller} rolled ${dice}: ${results}${tail}`;
+      const comment = e.action_data.comment ? `<div class="log-note">${esc(e.action_data.comment)}</div>` : '';
+      content = `${roller} rolled ${dice}: ${results}.${comment}`;
     } else {
       content = formatLogEntry(e);
     }
@@ -2200,7 +2203,7 @@ const actionEmoji = t => ACTION_EMOJI[t] || '•';
 function formatLogEntry(e) {
   const d = e.action_data || {};
   const f  = n => n ? `[${n.toUpperCase()}]` : '';
-  const note = (s, sep = ' — ') => s ? `${sep}<span class="log-comment">${esc(s)}</span>` : '';
+  const note = s => s ? `<div class="log-note">${esc(s)}</div>` : '';
   switch (e.action_type) {
     case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
     case 'game_created':     return 'Game created';
@@ -2210,16 +2213,16 @@ function formatLogEntry(e) {
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
-    case 'play_ops':         return `${f(d.faction)} played as ops: ${d.card_name} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${note(d.notes, ' · ')}`;
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
       const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
       const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
       const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
-      const notes   = d.notes ? `<div class="log-card-desc log-comment">${esc(d.notes)}</div>` : '';
+      const notes   = note(d.notes);
       return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
     }
-    case 'discard_from_hand':return `${f(d.faction)} discarded: ${d.card_name}${note(d.notes)}`;
+    case 'discard_from_hand':return `${f(d.faction)} discarded: ${esc(d.card_name)}${note(d.notes)}`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
       const action = d.random
@@ -2244,7 +2247,7 @@ function formatLogEntry(e) {
     }
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
-    case 'resolve_active_event': return `Active event resolved: ${d.card_name} → ${d.final_state}${note(d.notes)}`;
+    case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `${esc(e.user_name)} changed ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'variables_updated': {
       const parts = [];
