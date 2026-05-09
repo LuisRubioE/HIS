@@ -2196,6 +2196,7 @@ const ACTION_EMOJI = {
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
+  game_renamed: '⚙️',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
@@ -2248,7 +2249,8 @@ function formatLogEntry(e) {
     case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
-    case 'player_replaced':  return `${esc(e.user_name)} changed ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
+    case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
+    case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {

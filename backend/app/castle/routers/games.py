@@ -903,7 +903,13 @@ def rename_game(
     name = data.name.strip()
     if not name:
         raise HTTPException(400, "Name cannot be empty")
+    old_name = game.name
     game.name = name
+    if old_name != name:
+        _append_log(db, game_id, current_user, "game_renamed", {
+            "old_name": old_name,
+            "new_name": name,
+        })
     db.commit()
     db.refresh(game)
     return game
