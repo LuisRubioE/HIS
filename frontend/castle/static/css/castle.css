@@ -241,7 +241,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
 .log-content { color: var(--text); font-size: .78rem; }
 .log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; }
-.log-note { color: var(--accent2); font-size: .73rem; margin-top: .1rem; opacity: .85; white-space: pre-wrap; }
+.log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; }
 
 /* ── Players table ───────────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }

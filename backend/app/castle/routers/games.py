@@ -438,12 +438,18 @@ def roll_dice(
     sides = max(2, min(20, data.sides))
     count = max(1, min(20, data.count))
 
-    # Resolve caller's faction for the log
-    caller_player = next(
-        (p for p in game.players if p.user_id == current_user.id and p.status == "confirmed"),
-        None,
-    )
-    caller_faction = caller_player.faction if caller_player else None
+    # Resolve caller's faction for the log. If the caller specified one (they
+    # may control multiple), prefer it after validating ownership; otherwise
+    # fall back to the first confirmed player they own.
+    owned_factions = [
+        p.faction for p in game.players
+        if p.user_id == current_user.id and p.status == "confirmed"
+    ]
+    requested = (data.faction or "").strip().lower() or None
+    if requested and requested in owned_factions:
+        caller_faction = requested
+    else:
+        caller_faction = owned_factions[0] if owned_factions else None
 
     results = [random.randint(1, sides) for _ in range(count)]
     total = sum(results)
@@ -726,6 +732,7 @@ def give_card(
         deck_engine.give_card(
             db, game, from_player, to_player, inst,
             current_user.id, current_user.display_name,
+            notes=data.notes,
             random=data.random,
         )
     except ValueError as exc:
@@ -1039,6 +1046,7 @@ def show_card(
         db, game, player, to_player.user_id, [inst], "card",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction}
@@ -1079,6 +1087,7 @@ def show_hand(
         db, game, player, to_player.user_id, hand, "hand",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
