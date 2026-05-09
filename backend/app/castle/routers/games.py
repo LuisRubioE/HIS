@@ -438,12 +438,18 @@ def roll_dice(
     sides = max(2, min(20, data.sides))
     count = max(1, min(20, data.count))
 
-    # Resolve caller's faction for the log
-    caller_player = next(
-        (p for p in game.players if p.user_id == current_user.id and p.status == "confirmed"),
-        None,
-    )
-    caller_faction = caller_player.faction if caller_player else None
+    # Resolve caller's faction for the log. If the caller specified one (they
+    # may control multiple), prefer it after validating ownership; otherwise
+    # fall back to the first confirmed player they own.
+    owned_factions = [
+        p.faction for p in game.players
+        if p.user_id == current_user.id and p.status == "confirmed"
+    ]
+    requested = (data.faction or "").strip().lower() or None
+    if requested and requested in owned_factions:
+        caller_faction = requested
+    else:
+        caller_faction = owned_factions[0] if owned_factions else None
 
     results = [random.randint(1, sides) for _ in range(count)]
     total = sum(results)
@@ -680,6 +686,8 @@ def give_card(
         ).all()
         if not my_players:
             raise HTTPException(403, "You are not a player in this game")
+        if len(my_players) > 1:
+            raise HTTPException(400, "You play multiple factions — specify from_faction")
         from_player = my_players[0]
 
     # Resolve recipient
@@ -726,6 +734,7 @@ def give_card(
         deck_engine.give_card(
             db, game, from_player, to_player, inst,
             current_user.id, current_user.display_name,
+            notes=data.notes,
             random=data.random,
         )
     except ValueError as exc:
@@ -742,6 +751,7 @@ def give_card(
 def discard_from_hand(
     game_id: int,
     instance_id: int,
+    notes: str = Query(default=""),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -773,7 +783,7 @@ def discard_from_hand(
         raise HTTPException(403, "Card does not belong to you")
 
     try:
-        deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name)
+        deck_engine.discard_from_hand(db, game, player, inst, current_user.id, current_user.display_name, notes)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
@@ -895,7 +905,13 @@ def rename_game(
     name = data.name.strip()
     if not name:
         raise HTTPException(400, "Name cannot be empty")
+    old_name = game.name
     game.name = name
+    if old_name != name:
+        _append_log(db, game_id, current_user, "game_renamed", {
+            "old_name": old_name,
+            "new_name": name,
+        })
     db.commit()
     db.refresh(game)
     return game
@@ -1038,6 +1054,7 @@ def show_card(
         db, game, player, to_player.user_id, [inst], "card",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction}
@@ -1078,6 +1095,7 @@ def show_hand(
         db, game, player, to_player.user_id, hand, "hand",
         current_user.id, current_user.display_name,
         to_faction=data.to_faction,
+        notes=data.notes,
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
@@ -1129,6 +1147,7 @@ def get_shown_to_me(
 
 
 # ── HRE religious preference ──────────────────────────────────────────────────
+
 
 @router.post("/games/{game_id}/hre-preference", status_code=201)
 def set_hre_preference(
@@ -1510,18 +1529,17 @@ def get_stored_loot(
             q = q.filter(castle_models.CastleGameCardInstance.held_by_player_id == player.id)
         return q.all()
     else:
-        # Regular player: own loot only — use faction param to avoid multi-role leakage
+        # Regular player: own loot only — require faction when caller plays multiple roles
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
         if faction:
-            my_player = db.query(castle_models.CastleGamePlayer).filter(
-                castle_models.CastleGamePlayer.game_id == game_id,
-                castle_models.CastleGamePlayer.user_id == current_user.id,
-                castle_models.CastleGamePlayer.faction == faction,
-            ).first()
+            my_player = next((p for p in owned if p.faction == faction), None)
+        elif len(owned) > 1:
+            raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
         else:
-            my_player = next(
-                (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-                None,
-            )
+            my_player = owned[0] if owned else None
         if not my_player:
             raise HTTPException(403, "You are not a non-moderator player in this game")
         return (
@@ -1561,15 +1579,21 @@ def steal_from_portuguese_board_to_loot(
 def take_loot_to_hand(
     game_id: int,
     instance_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
-    my_player = next(
-        (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-        None,
-    )
+    owned = [
+        p for p in game.players
+        if p.user_id == current_user.id and p.faction not in (None, "moderator")
+    ]
+    requested = (faction or "").strip().lower() or None
+    if requested:
+        my_player = next((p for p in owned if p.faction == requested), None)
+    else:
+        my_player = owned[0] if owned else None
     if not my_player:
         raise HTTPException(403, "Only non-moderator players can use stored loot")
     inst = (
@@ -1595,19 +1619,25 @@ def take_loot_to_hand(
 def discard_from_loot(
     game_id: int,
     instance_id: int,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload as _jl
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if is_mod:
+    if is_mod and not faction:
         my_player = None
     else:
-        my_player = next(
-            (p for p in game.players if p.user_id == current_user.id and p.faction not in (None, "moderator")),
-            None,
-        )
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
+        requested = (faction or "").strip().lower() or None
+        if requested:
+            my_player = next((p for p in owned if p.faction == requested), None)
+        else:
+            my_player = owned[0] if owned else None
         if not my_player:
             raise HTTPException(403, "Only non-moderator players can use stored loot")
     inst = (
@@ -1765,17 +1795,16 @@ def _get_player_by_faction(
     user: his_models.User,
     faction: Optional[str],
 ) -> castle_models.CastleGamePlayer:
+    owned = [
+        p for p in game.players
+        if p.user_id == user.id and p.faction != "moderator"
+    ]
     if faction:
-        player = db.query(castle_models.CastleGamePlayer).filter(
-            castle_models.CastleGamePlayer.game_id == game.id,
-            castle_models.CastleGamePlayer.user_id == user.id,
-            castle_models.CastleGamePlayer.faction == faction,
-        ).first()
+        player = next((p for p in owned if p.faction == faction), None)
+    elif len(owned) > 1:
+        raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
     else:
-        player = next(
-            (p for p in game.players if p.user_id == user.id and p.faction != "moderator"),
-            None,
-        )
+        player = owned[0] if owned else None
     if not player:
         raise HTTPException(403, "Player not found for this faction")
     return player

@@ -12,9 +12,9 @@
   <!-- ── Auth screen ──────────────────────────────────────────────────────── -->
   <div id="screen-auth">
     <header>
+      <a href="/" class="castle-home-link" title="hereistand.app">⚔️</a>
       <h1><span>CASTLE</span></h1>
       <div class="spacer"></div>
-      <a href="/" class="text-muted text-sm">hereistand.app</a>
     </header>
     <main>
       <div class="auth-box card">
@@ -42,6 +42,7 @@
   <!-- ── App shell ────────────────────────────────────────────────────────── -->
   <div id="app-shell" hidden>
     <header>
+      <a href="/" class="castle-home-link" title="hereistand.app">⚔️</a>
       <h1><span>CASTLE</span></h1>
       <div class="spacer"></div>
       <div id="user-info">
@@ -167,6 +168,25 @@
 
 </div><!-- /app -->
 
-<script type="module" src="/castle/static/js/castle-app.js?v=64"></script>
+<footer class="castle-notice">
+  <div class="castle-notice-inner">
+    <p>
+      <strong>Game ownership notice:</strong> To participate in any CASTLE game, at least one player in the group must own a legitimate copy of the game being played — physical or digital.
+      This requirement does not apply to games currently in alpha or beta testing.
+      CASTLE is a card-deck management tool, not a full game referee: it handles drawing, playing, and tracking cards, but all rules interpretation, board management, and game decisions remain the responsibility of the players.
+    </p>
+    <p>
+      <strong>Supported games:</strong> <em>Virgin Queen</em> (VQ) — fully supported.
+      Coming soon: <em>Tanto Monta</em>, <em>Imperial Elegy</em>, and <em>Primus Inter Pares</em> (currently in alpha testing).
+      Have a game you'd like to see added? <a href="/">Get in touch</a> and let us know!
+    </p>
+    <p>
+      CASTLE is provided free of charge and without any warranties. We do our best to keep it running, but it is maintained on a part-time basis — issues will be addressed as time permits.
+      Browsing games and creating an account both require signing in via <a href="/">hereistand.app</a>.
+    </p>
+  </div>
+</footer>
+
+<script type="module" src="/castle/static/js/castle-app.js?v=66"></script>
 </body>
 </html>

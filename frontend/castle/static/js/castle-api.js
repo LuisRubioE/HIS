@@ -61,8 +61,8 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
   },
-  async rollDice(gameId, sides, count, comment = '') {
-    return _request('POST', `/games/${gameId}/dice`, { sides, count, comment });
+  async rollDice(gameId, sides, count, comment = '', faction = null) {
+    return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },
   async postMessage(gameId, message, faction = null) {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
@@ -114,14 +114,16 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
-  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null) {
+  async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
     if (fromFaction) body.from_faction = fromFaction;
     if (deckType)    body.deck_type    = deckType;
+    if (notes)       body.notes        = notes;
     return _request('POST', `/games/${gameId}/cards/give`, body);
   },
-  async discardFromHand(gameId, instanceId) {
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand`);
+  async discardFromHand(gameId, instanceId, notes = '') {
+    const q = notes ? '?notes=' + encodeURIComponent(notes) : '';
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/discard-hand${q}`);
   },
   async retrieveFromDiscard(gameId, instanceId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
@@ -138,13 +140,13 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/cards/random-discard${q}`, { deck_type: deckType });
   },
-  async showCard(gameId, instanceId, toFaction, faction = null) {
+  async showCard(gameId, instanceId, toFaction, faction = null, notes = '') {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/show${q}`, { to_faction: toFaction });
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/show${q}`, { to_faction: toFaction, notes });
   },
-  async showHand(gameId, toFaction, faction = null) {
+  async showHand(gameId, toFaction, faction = null, notes = '') {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction });
+    return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction, notes });
   },
   async getShownToMe(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
@@ -180,8 +182,14 @@ const CastleAPI = {
   },
 
   async getStoredLootCounts(gameId)       { return _request('GET', `/games/${gameId}/stored-loot-counts`); },
-  async takeLootToHand(gameId, instanceId)  { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand`); },
-  async discardFromLoot(gameId, instanceId) { return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard`); },
+  async takeLootToHand(gameId, instanceId, faction = null)  {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/take-to-hand${q}`);
+  },
+  async discardFromLoot(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard${q}`);
+  },
   async getStoredLoot(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/stored-loot${q}`);
