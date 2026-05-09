@@ -1125,7 +1125,7 @@ function renderInfoPanel(game, deckState) {
   const vpDiv = el('div', 'panel mb');
   const canEditVP = game.created_by_id === currentUser.id
     || currentUser.role === 'admin'
-    || game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+    || game.players.some(p => p.user_id === currentUser.id);
 
   if (canEditVP) {
     // Editable VP editor (existing code)
