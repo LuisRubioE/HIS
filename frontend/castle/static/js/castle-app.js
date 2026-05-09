@@ -303,16 +303,17 @@ function renderObserverLog(entries) {
     let content = '';
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
-      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
+      content = `${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
       const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
-      content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
+      content = `${roller} rolled ${dice}: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
     }
+    content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
@@ -2049,16 +2050,17 @@ function renderLog(entries) {
     let content = '';
     if (e.action_type === 'message') {
       const faction = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
-      content = `<span class="text-muted text-xs">[MSG]</span> ${faction} ${esc(e.action_data.text || '')}`;
+      content = `${faction} ${esc(e.action_data.text || '')}`;
     } else if (e.action_type === 'dice_roll') {
       const roller = e.action_data.faction ? `[${e.action_data.faction.toUpperCase()}]` : `[${esc(e.user_name)}]`;
       const dice = `${e.action_data.count}d${e.action_data.sides}`;
       const results = e.action_data.results?.join(', ');
       const tail = e.action_data.comment ? ` — <span class="log-comment">${esc(e.action_data.comment)}</span>.` : '.';
-      content = `${roller} rolled ${dice} 🎲: ${results}${tail}`;
+      content = `${roller} rolled ${dice}: ${results}${tail}`;
     } else {
       content = formatLogEntry(e);
     }
+    content = `${actionEmoji(e.action_type)} ${content}`;
     div.innerHTML = `
       <div class="log-meta"><span class="log-seq">T${e.turn_number}·#${e.sequence_number}</span><span class="log-time">${ts}</span></div>
       <div class="log-content">${content}</div>`;
@@ -2141,6 +2143,59 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   applyFilters();
 }
+
+const ACTION_EMOJI = {
+  dice_roll: '🎲',
+  message: '💬',
+  play_ops: '🎴',
+  play_event: '🎴',
+  give_card: '🤝',
+  show_cards: '👁️',
+  discard_from_hand: '🗑️',
+  random_discard: '🗑️',
+  secret_discard_hc: '🗑️',
+  player_passed: '⏭️',
+  player_unpass: '↩️',
+  draw_card: '📥',
+  card_returned_to_deck: '📤',
+  retrieve_from_discard: '♻️',
+  resolve_active_event: '⚖️',
+  home_card_dealt: '🃏',
+  cards_dealt: '🃏',
+  card_entered_deck: '🃏',
+  selim_ii_dealt: '🃏',
+  treasure_dealt: '💎',
+  board_treasures_dealt: '💎',
+  pt_board_dealt: '💎',
+  pt_board_steal: '💎',
+  pt_board_discard: '💎',
+  pt_board_fill: '💎',
+  pt_board_steal_loot: '💎',
+  spain_protect_treasure: '💎',
+  spain_unprotect_treasure: '💎',
+  spain_board_distribute: '💎',
+  loot_to_hand: '💎',
+  loot_discard: '💎',
+  board_to_hand: '💎',
+  treasure_added_to_board: '💎',
+  hre_preference_set: '⛪',
+  hre_preference_revealed: '⛪',
+  nostradamus_pick: '🔮',
+  polish_election_started: '👑',
+  polish_election_submission: '👑',
+  polish_election_reveal_choice: '👑',
+  polish_election_result: '👑',
+  polish_election_resolved: '👑',
+  turn_started: '🎬',
+  game_started: '🎬',
+  game_created: '🎬',
+  game_completed: '🏁',
+  variables_updated: '⚙️',
+  admin_move_card: '⚙️',
+  deck_reshuffled: '⚙️',
+  player_replaced: '⚙️',
+};
+const actionEmoji = t => ACTION_EMOJI[t] || '•';
 
 function formatLogEntry(e) {
   const d = e.action_data || {};
