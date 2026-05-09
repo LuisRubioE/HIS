@@ -2267,7 +2267,11 @@ function formatLogEntry(e) {
           }
         }
       }
-      if (d.vp) for (const [fc, vp] of Object.entries(d.vp)) parts.push(`${fc.toUpperCase()} VP → ${vp}`);
+      if (d.vp) {
+        const oldVp = d.old_vp || {};
+        for (const [fc, vp] of Object.entries(d.vp))
+          parts.push(`${fc.toUpperCase()} VP: ${oldVp[fc] != null ? oldVp[fc] + ' → ' : ''}${vp}`);
+      }
       if (d.hand_sizes) {
         const old = d.old_hand_sizes || {};
         for (const [fc, sz] of Object.entries(d.hand_sizes))
