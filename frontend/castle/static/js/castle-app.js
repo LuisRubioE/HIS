@@ -2214,7 +2214,7 @@ function formatLogEntry(e) {
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
-    case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${d.card_description ? ' — ' + esc(d.card_description) : ''}${note(d.notes)}`;
+    case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
       const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
