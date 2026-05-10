@@ -67,6 +67,7 @@ async function navigateTo(screen) {
   if (screen === 'all-games') await loadAllGamesList();
   if (screen === 'game')      await loadGameDetail(currentGameId);
   if (screen === 'new-game')  initNewGameForm();
+  if (screen === 'admin')     await loadDeletedGamesList();
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
@@ -2200,6 +2201,7 @@ const ACTION_EMOJI = {
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
   game_renamed: '⚙️',
+  game_restored: '⚙️',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
@@ -2254,6 +2256,7 @@ function formatLogEntry(e) {
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
+    case 'game_restored':    return `[ADMIN] restored this game from the trash`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
@@ -2452,6 +2455,54 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
 qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
+async function loadDeletedGamesList() {
+  const list = qs('#deleted-games-list');
+  list.innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  try {
+    const games = await CastleAPI.listDeletedGames(30);
+    if (!games.length) {
+      list.innerHTML = '<p class="text-muted text-sm">No games deleted in the last 30 days.</p>';
+      return;
+    }
+    const fmt = (d) => d ? new Date(d).toLocaleString([], { month:'short', day:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+    list.innerHTML = `
+      <table>
+        <thead><tr>
+          <th>Game</th><th>Players (VP)</th><th>Turn</th><th>Last activity</th><th>Deleted</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>`;
+    const tbody = qs('tbody', list);
+    for (const g of games) {
+      const playersStr = g.players
+        .filter(p => p.faction !== 'moderator')
+        .map(p => `${(p.faction || '—').toUpperCase()} ${p.current_vp ?? 0}vp · ${esc(p.user_display_name || '')}`)
+        .join(' · ');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${esc(g.name)}</strong> <span class="text-muted text-xs">[${esc(g.game_type_code?.toUpperCase() || '')}]</span></td>
+        <td class="text-muted text-sm">${playersStr || '—'}</td>
+        <td>T${g.current_turn}</td>
+        <td class="text-muted text-sm">${fmt(g.last_activity_at)}</td>
+        <td class="text-muted text-sm">${fmt(g.deleted_at)}</td>
+        <td><button class="btn-secondary btn-sm" data-id="${g.id}">Restore</button></td>`;
+      tbody.appendChild(tr);
+    }
+    tbody.querySelectorAll('button[data-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Restore this game?')) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.restoreDeletedGame(+btn.dataset.id);
+          await loadDeletedGamesList();
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+  } catch (err) {
+    list.innerHTML = `<p class="error-msg">${esc(err.message)}</p>`;
+  }
+}
+
 qs('#import-cards-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr('import-error');
