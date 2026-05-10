@@ -586,6 +586,14 @@ def _migrate_schema():
                     conn.execute(text("ALTER TABLE castle_games ADD COLUMN game_variables TEXT NOT NULL DEFAULT '{}'"))
                 conn.commit()
                 logger.info("Added game_variables column to castle_games.")
+        if "deleted_at" not in cg_cols:
+            with engine.connect() as conn:
+                if engine.dialect.name == "postgresql":
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN deleted_at TIMESTAMP WITH TIME ZONE"))
+                else:
+                    conn.execute(text("ALTER TABLE castle_games ADD COLUMN deleted_at DATETIME"))
+                conn.commit()
+                logger.info("Added deleted_at column to castle_games.")
 
     # Fix unique constraint: (game_id, user_id) → (game_id, faction)
     if inspector.has_table("castle_game_players") and engine.dialect.name == "postgresql":

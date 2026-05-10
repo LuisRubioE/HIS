@@ -2,7 +2,7 @@
 CASTLE game management — create, list, get, log, and all game-level actions.
 """
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -181,7 +181,10 @@ def list_games(
             castle_models.CastleGamePlayer,
             castle_models.CastleGamePlayer.game_id == castle_models.CastleGame.id,
         )
-        .filter(castle_models.CastleGamePlayer.user_id == current_user.id)
+        .filter(
+            castle_models.CastleGamePlayer.user_id == current_user.id,
+            castle_models.CastleGame.deleted_at.is_(None),
+        )
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
@@ -196,6 +199,7 @@ def list_all_games(
     """Return all games — used for the observer / all-games view."""
     games = (
         db.query(castle_models.CastleGame)
+        .filter(castle_models.CastleGame.deleted_at.is_(None))
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
@@ -939,19 +943,53 @@ def delete_game(
     if not (is_admin or is_creator or is_moderator):
         raise HTTPException(403, "Not authorized to delete this game")
 
-    # Nullify cross-table FKs that would block cascade deletion
-    db.query(castle_models.CastleGameCardInstance)\
-        .filter(castle_models.CastleGameCardInstance.game_id == game_id)\
-        .update({"held_by_player_id": None}, synchronize_session=False)
-    db.query(castle_models.CastleGameState)\
-        .filter(castle_models.CastleGameState.game_id == game_id)\
-        .update({"papal_ally_player_id": None}, synchronize_session=False)
-    db.query(castle_models.CastleShownCard)\
-        .filter(castle_models.CastleShownCard.game_id == game_id)\
-        .delete(synchronize_session=False)
-    db.flush()
-    db.delete(game)
+    # Soft-delete: keep all rows intact so an admin can restore within the
+    # retention window. _get_game_or_404 and the list endpoints filter on
+    # deleted_at IS NULL so users won't see this game anymore.
+    if game.deleted_at is None:
+        game.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+
+
+# ── Admin: deleted-games trash bin ────────────────────────────────────────────
+
+@router.get("/admin/deleted-games", response_model=List[CastleGameOut])
+def list_deleted_games(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Admin only")
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    games = (
+        db.query(castle_models.CastleGame)
+        .filter(
+            castle_models.CastleGame.deleted_at.is_not(None),
+            castle_models.CastleGame.deleted_at >= cutoff,
+        )
+        .order_by(castle_models.CastleGame.deleted_at.desc())
+        .all()
+    )
+    return _attach_last_activity(db, games)
+
+
+@router.post("/admin/deleted-games/{game_id}/restore", response_model=CastleGameOut)
+def restore_deleted_game(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Admin only")
+    game = _get_game_or_404(db, game_id, include_deleted=True)
+    if game.deleted_at is None:
+        raise HTTPException(400, "Game is not deleted")
+    game.deleted_at = None
+    _append_log(db, game_id, current_user, "game_restored", {})
     db.commit()
+    db.refresh(game)
+    return game
 
 
 # ── Random discard from own hand ──────────────────────────────────────────────
@@ -1746,10 +1784,13 @@ def distribute_spain_board(
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _get_game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:
-    game = db.query(castle_models.CastleGame).filter(
+def _get_game_or_404(db: Session, game_id: int, *, include_deleted: bool = False) -> castle_models.CastleGame:
+    q = db.query(castle_models.CastleGame).filter(
         castle_models.CastleGame.id == game_id
-    ).first()
+    )
+    if not include_deleted:
+        q = q.filter(castle_models.CastleGame.deleted_at.is_(None))
+    game = q.first()
     if not game:
         raise HTTPException(404, "Game not found")
     return game
