@@ -1920,11 +1920,19 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
 
   const searchEl = box.querySelector('#pile-search');
   if (searchEl) {
+    const emptyMsg = el('p', 'text-muted text-sm');
+    emptyMsg.textContent = 'No matches found.';
+    emptyMsg.style.cssText = 'padding:.5rem 0;display:none';
+    listEl.appendChild(emptyMsg);
     searchEl.addEventListener('input', () => {
       const q = searchEl.value.trim().toLowerCase();
+      let visible = 0;
       listEl.querySelectorAll('.pile-card').forEach(card => {
-        card.style.display = (!q || card.dataset.searchText.includes(q)) ? '' : 'none';
+        const match = !q || card.dataset.searchText.includes(q);
+        card.style.display = match ? '' : 'none';
+        if (match) visible++;
       });
+      emptyMsg.style.display = (q && visible === 0) ? '' : 'none';
     });
   }
 
