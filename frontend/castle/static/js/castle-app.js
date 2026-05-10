@@ -517,27 +517,30 @@ function renderHand(cards, game) {
             const targets = otherFactions.filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
             row.innerHTML = `
-              <div class="pile-card-name" style="cursor:pointer" title="Click to toggle description">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs" style="display:none">${esc(c.description)}</div>` : ''}
-              <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
-                ${isHC
-                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
-                  : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
-                     ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
-                }
-              </div>
-              <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
+              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
+              <div class="pile-card-detail" style="display:none">
+                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+                <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
+                  ${isHC
+                    ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
+                    : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
+                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                  }
+                </div>
+                <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>
+              </div>`;
             container.appendChild(row);
             const nameEl = row.querySelector('.pile-card-name');
-            const descEl = row.querySelector('.pile-card-desc');
-            if (nameEl && descEl) {
-              nameEl.addEventListener('click', () => {
-                descEl.style.display = descEl.style.display === 'none' ? '' : 'none';
-              });
-            }
+            const detailEl = row.querySelector('.pile-card-detail');
+            const toggleEl = row.querySelector('.pile-card-toggle');
+            nameEl.addEventListener('click', () => {
+              const open = detailEl.style.display !== 'none';
+              detailEl.style.display = open ? 'none' : 'block';
+              if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+            });
           }
           if (!fhand.length) container.innerHTML += '<p class="text-muted text-sm">Hand is empty.</p>';
 
