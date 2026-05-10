@@ -1882,16 +1882,29 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
     const c = inst.card;
     const div = el('div', 'pile-card');
     const hasActions = adminActions.length || playerActions.length;
+    const hasDetail = !!c.description || hasActions;
     const eventTag = highlightIds && highlightIds.has(inst.id)
       ? ' <span title="Played as event this turn" style="font-size:.85em">⚡</span>'
       : '';
     div.innerHTML = `
-      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
-      ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
-      ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
-        ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
-        ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
-      </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}`;
+      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span>${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}</div>
+      ${hasDetail ? `<div class="pile-card-detail" style="display:none">
+        ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
+        ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
+          ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+          ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+        </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}
+      </div>` : ''}`;
+    if (hasDetail) {
+      const nameEl = div.querySelector('.pile-card-name');
+      const detailEl = div.querySelector('.pile-card-detail');
+      const toggleEl = div.querySelector('.pile-card-toggle');
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
+    }
     box.appendChild(div);
   }
   overlay.appendChild(box);
@@ -2107,6 +2120,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
       <button class="btn-ghost btn-sm" id="close-log-modal">✕</button>
     </div>
     <div class="flex gap-sm flex-wrap" style="padding:.5rem 0;border-bottom:1px solid var(--border);margin-bottom:.5rem">
+      <input type="search" id="log-filter-search" placeholder="Search…" style="flex:1;min-width:140px;font-size:.82rem" />
       <select id="log-filter-turn" style="font-size:.78rem">
         <option value="">All turns</option>
         ${turns.map(t => `<option value="${t}">Turn ${t}</option>`).join('')}
@@ -2131,6 +2145,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     const turnVal  = qs('#log-filter-turn', box).value;
     const facVal   = qs('#log-filter-faction', box).value;
     const typeVal  = qs('#log-filter-type', box).value;
+    const searchVal = qs('#log-filter-search', box).value.trim().toLowerCase();
     const filtered = allDesc.filter(e => {
       if (turnVal && String(e.turn_number) !== turnVal) return false;
       if (facVal && e.action_data?.faction !== facVal) return false;
@@ -2141,12 +2156,19 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
       return true;
     });
     entriesEl.innerHTML = '';
-    if (!filtered.length) { entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>'; return; }
-    for (const e of filtered) entriesEl.appendChild(buildLogEntryEl(e));
+    let shown = 0;
+    for (const e of filtered) {
+      const node = buildLogEntryEl(e);
+      if (searchVal && !node.textContent.toLowerCase().includes(searchVal)) continue;
+      entriesEl.appendChild(node);
+      shown++;
+    }
+    if (!shown) entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>';
   }
   ['#log-filter-turn','#log-filter-faction','#log-filter-type'].forEach(sel => {
     qs(sel, box).addEventListener('change', applyFilters);
   });
+  qs('#log-filter-search', box).addEventListener('input', applyFilters);
   applyFilters();
 }
 
