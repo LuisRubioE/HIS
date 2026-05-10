@@ -1880,10 +1880,13 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
       <h3>${esc(title)} (${cards.length})</h3>
       <button class="btn-ghost btn-sm" id="close-pile">✕</button>
     </div>
-    ${cards.length ? '' : '<p class="text-muted text-sm">Empty.</p>'}`;
+    ${cards.length ? `<input type="search" id="pile-search" placeholder="Search cards…" style="width:100%;font-size:.85rem;margin-bottom:.5rem" />` : '<p class="text-muted text-sm">Empty.</p>'}
+    <div id="pile-card-list"></div>`;
+  const listEl = box.querySelector('#pile-card-list');
   for (const inst of cards) {
     const c = inst.card;
     const div = el('div', 'pile-card');
+    div.dataset.searchText = `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase();
     const hasActions = adminActions.length || playerActions.length;
     const hasDetail = !!c.description || hasActions;
     const eventTag = highlightIds && highlightIds.has(inst.id)
@@ -1908,12 +1911,22 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
         if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
       });
     }
-    box.appendChild(div);
+    listEl.appendChild(div);
   }
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   box.querySelector('#close-pile').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  const searchEl = box.querySelector('#pile-search');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => {
+      const q = searchEl.value.trim().toLowerCase();
+      listEl.querySelectorAll('.pile-card').forEach(card => {
+        card.style.display = (!q || card.dataset.searchText.includes(q)) ? '' : 'none';
+      });
+    });
+  }
 
   if (adminActions.length) {
     box.querySelectorAll('.pile-admin-btn').forEach(btn => {
