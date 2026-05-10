@@ -327,7 +327,7 @@ function renderObserverLog(entries) {
     const btn = el('button', 'btn-ghost btn-sm');
     btn.style.cssText = 'margin-top:.5rem;width:100%';
     btn.textContent = `Show full log (${allDesc.length} entries)`;
-    btn.addEventListener('click', () => { btn.remove(); openFullLogModal(allDesc, buildEl); });
+    btn.addEventListener('click', () => openFullLogModal(allDesc, buildEl));
     logDiv.appendChild(btn);
   }
 }
@@ -2008,8 +2008,8 @@ function renderLog(entries) {
         ${[2,3,4,5,6,7,8].map(n => `<option value="${n}"${n===6?' selected':''}>${n}-sided</option>`).join('')}
       </select>
       <input type="number" id="dice-count" value="1" min="1" max="20" style="width:4rem" />
-      <input type="text" id="dice-comment" placeholder="Comment…" style="flex:1;min-width:80px" />
       <button class="btn-secondary btn-sm" id="dice-roll-btn">Roll!</button>
+      <textarea id="dice-comment" placeholder="Comment…" rows="2" style="flex-basis:100%;font-size:.9rem;padding:.5rem .7rem;resize:vertical;min-height:3rem"></textarea>
     </div>
     <div id="dice-result" class="dice-result"></div>`;
   sec.appendChild(toolsDiv);
@@ -2082,10 +2082,7 @@ function renderLog(entries) {
     const expandBtn = el('button', 'btn-ghost btn-sm');
     expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
     expandBtn.textContent = `Show full log (${allDesc.length} entries)`;
-    expandBtn.addEventListener('click', () => {
-      expandBtn.remove();
-      openFullLogModal(allDesc, buildLogEntryEl);
-    });
+    expandBtn.addEventListener('click', () => openFullLogModal(allDesc, buildLogEntryEl));
     logDiv.appendChild(expandBtn);
   }
 }
