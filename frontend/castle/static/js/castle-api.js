@@ -154,6 +154,9 @@ const CastleAPI = {
   },
   async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
   async renameGame(gameId, name) { return _request('PATCH', `/games/${gameId}/rename`, { name }); },
+
+  async listDeletedGames(days = 30) { return _request('GET', `/admin/deleted-games?days=${days}`); },
+  async restoreDeletedGame(gameId)  { return _request('POST', `/admin/deleted-games/${gameId}/restore`); },
   async setHREPreference(gameId, preference) {
     return _request('POST', `/games/${gameId}/hre-preference`, { preference });
   },

@@ -67,6 +67,7 @@ async function navigateTo(screen) {
   if (screen === 'all-games') await loadAllGamesList();
   if (screen === 'game')      await loadGameDetail(currentGameId);
   if (screen === 'new-game')  initNewGameForm();
+  if (screen === 'admin')     await loadDeletedGamesList();
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
@@ -516,27 +517,30 @@ function renderHand(cards, game) {
             const targets = otherFactions.filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
             row.innerHTML = `
-              <div class="pile-card-name" style="cursor:pointer" title="Click to toggle description">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs" style="display:none">${esc(c.description)}</div>` : ''}
-              <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
-                ${isHC
-                  ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
-                  : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
-                     <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
-                     ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
-                }
-              </div>
-              <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>`;
+              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
+              <div class="pile-card-detail" style="display:none">
+                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+                <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
+                  ${isHC
+                    ? `<button class="btn-ghost btn-sm mod-mv-btn" data-state="hc_discarded" data-id="${inst.id}">→ HC Discard</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>`
+                    : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
+                       <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
+                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                  }
+                </div>
+                <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>
+              </div>`;
             container.appendChild(row);
             const nameEl = row.querySelector('.pile-card-name');
-            const descEl = row.querySelector('.pile-card-desc');
-            if (nameEl && descEl) {
-              nameEl.addEventListener('click', () => {
-                descEl.style.display = descEl.style.display === 'none' ? '' : 'none';
-              });
-            }
+            const detailEl = row.querySelector('.pile-card-detail');
+            const toggleEl = row.querySelector('.pile-card-toggle');
+            nameEl.addEventListener('click', () => {
+              const open = detailEl.style.display !== 'none';
+              detailEl.style.display = open ? 'none' : 'block';
+              if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+            });
           }
           if (!fhand.length) container.innerHTML += '<p class="text-muted text-sm">Hand is empty.</p>';
 
@@ -1876,27 +1880,53 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
       <h3>${esc(title)} (${cards.length})</h3>
       <button class="btn-ghost btn-sm" id="close-pile">✕</button>
     </div>
-    ${cards.length ? '' : '<p class="text-muted text-sm">Empty.</p>'}`;
+    ${cards.length ? `<input type="search" id="pile-search" placeholder="Search cards…" style="width:100%;font-size:.85rem;margin-bottom:.5rem" />` : '<p class="text-muted text-sm">Empty.</p>'}
+    <div id="pile-card-list"></div>`;
+  const listEl = box.querySelector('#pile-card-list');
   for (const inst of cards) {
     const c = inst.card;
     const div = el('div', 'pile-card');
+    div.dataset.searchText = `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase();
     const hasActions = adminActions.length || playerActions.length;
+    const hasDetail = !!c.description || hasActions;
     const eventTag = highlightIds && highlightIds.has(inst.id)
       ? ' <span title="Played as event this turn" style="font-size:.85em">⚡</span>'
       : '';
     div.innerHTML = `
-      <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span></div>
-      ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
-      ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
-        ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
-        ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
-      </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}`;
-    box.appendChild(div);
+      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span>${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}</div>
+      ${hasDetail ? `<div class="pile-card-detail" style="display:none">
+        ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
+        ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
+          ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+          ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+        </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}
+      </div>` : ''}`;
+    if (hasDetail) {
+      const nameEl = div.querySelector('.pile-card-name');
+      const detailEl = div.querySelector('.pile-card-detail');
+      const toggleEl = div.querySelector('.pile-card-toggle');
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
+    }
+    listEl.appendChild(div);
   }
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   box.querySelector('#close-pile').addEventListener('click', () => overlay.remove());
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  const searchEl = box.querySelector('#pile-search');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => {
+      const q = searchEl.value.trim().toLowerCase();
+      listEl.querySelectorAll('.pile-card').forEach(card => {
+        card.style.display = (!q || card.dataset.searchText.includes(q)) ? '' : 'none';
+      });
+    });
+  }
 
   if (adminActions.length) {
     box.querySelectorAll('.pile-admin-btn').forEach(btn => {
@@ -2106,6 +2136,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
       <button class="btn-ghost btn-sm" id="close-log-modal">✕</button>
     </div>
     <div class="flex gap-sm flex-wrap" style="padding:.5rem 0;border-bottom:1px solid var(--border);margin-bottom:.5rem">
+      <input type="search" id="log-filter-search" placeholder="Search…" style="flex:1;min-width:140px;font-size:.82rem" />
       <select id="log-filter-turn" style="font-size:.78rem">
         <option value="">All turns</option>
         ${turns.map(t => `<option value="${t}">Turn ${t}</option>`).join('')}
@@ -2130,6 +2161,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     const turnVal  = qs('#log-filter-turn', box).value;
     const facVal   = qs('#log-filter-faction', box).value;
     const typeVal  = qs('#log-filter-type', box).value;
+    const searchVal = qs('#log-filter-search', box).value.trim().toLowerCase();
     const filtered = allDesc.filter(e => {
       if (turnVal && String(e.turn_number) !== turnVal) return false;
       if (facVal && e.action_data?.faction !== facVal) return false;
@@ -2140,12 +2172,19 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
       return true;
     });
     entriesEl.innerHTML = '';
-    if (!filtered.length) { entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>'; return; }
-    for (const e of filtered) entriesEl.appendChild(buildLogEntryEl(e));
+    let shown = 0;
+    for (const e of filtered) {
+      const node = buildLogEntryEl(e);
+      if (searchVal && !node.textContent.toLowerCase().includes(searchVal)) continue;
+      entriesEl.appendChild(node);
+      shown++;
+    }
+    if (!shown) entriesEl.innerHTML = '<p class="text-muted text-sm" style="padding:.5rem">No entries match filters.</p>';
   }
   ['#log-filter-turn','#log-filter-faction','#log-filter-type'].forEach(sel => {
     qs(sel, box).addEventListener('change', applyFilters);
   });
+  qs('#log-filter-search', box).addEventListener('input', applyFilters);
   applyFilters();
 }
 
@@ -2200,6 +2239,7 @@ const ACTION_EMOJI = {
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
   game_renamed: '⚙️',
+  game_restored: '⚙️',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
@@ -2254,6 +2294,7 @@ function formatLogEntry(e) {
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
+    case 'game_restored':    return `[ADMIN] restored this game from the trash`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
@@ -2452,6 +2493,54 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
 qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
+async function loadDeletedGamesList() {
+  const list = qs('#deleted-games-list');
+  list.innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  try {
+    const games = await CastleAPI.listDeletedGames(30);
+    if (!games.length) {
+      list.innerHTML = '<p class="text-muted text-sm">No games deleted in the last 30 days.</p>';
+      return;
+    }
+    const fmt = (d) => d ? new Date(d).toLocaleString([], { month:'short', day:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+    list.innerHTML = `
+      <table>
+        <thead><tr>
+          <th>Game</th><th>Players (VP)</th><th>Turn</th><th>Last activity</th><th>Deleted</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>`;
+    const tbody = qs('tbody', list);
+    for (const g of games) {
+      const playersStr = g.players
+        .filter(p => p.faction !== 'moderator')
+        .map(p => `${(p.faction || '—').toUpperCase()} ${p.current_vp ?? 0}vp · ${esc(p.user_display_name || '')}`)
+        .join(' · ');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${esc(g.name)}</strong> <span class="text-muted text-xs">[${esc(g.game_type_code?.toUpperCase() || '')}]</span></td>
+        <td class="text-muted text-sm">${playersStr || '—'}</td>
+        <td>T${g.current_turn}</td>
+        <td class="text-muted text-sm">${fmt(g.last_activity_at)}</td>
+        <td class="text-muted text-sm">${fmt(g.deleted_at)}</td>
+        <td><button class="btn-secondary btn-sm" data-id="${g.id}">Restore</button></td>`;
+      tbody.appendChild(tr);
+    }
+    tbody.querySelectorAll('button[data-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Restore this game?')) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.restoreDeletedGame(+btn.dataset.id);
+          await loadDeletedGamesList();
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+  } catch (err) {
+    list.innerHTML = `<p class="error-msg">${esc(err.message)}</p>`;
+  }
+}
+
 qs('#import-cards-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr('import-error');
