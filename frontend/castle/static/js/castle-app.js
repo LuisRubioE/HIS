@@ -1479,13 +1479,19 @@ function renderInfoPanel(game, deckState) {
           ${otherFactions.map(f => `<button class="btn-ghost btn-sm spain-dist-btn" data-faction="${esc(f)}">→ ${esc(f.toUpperCase())} loot</button>`).join('')}
         </div>`;
       })() : ''}
-      ${isMod3 ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">+ Add from deck</button>` : ''}
+      ${(isSpain || isMod3) ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">Fill (+ 1 from deck)</button>` : ''}
       <p class="error-msg" id="board-error"></p>`;
     sec.appendChild(boardDiv);
 
     const reloadSpainBoard = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     if (canSeeSpainCards) {
@@ -1591,8 +1597,14 @@ function renderInfoPanel(game, deckState) {
 
     const ptErr = qs('#pt-error', ptDiv);
     const reloadPt = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     if (isMod3) {
@@ -1642,8 +1654,14 @@ function renderInfoPanel(game, deckState) {
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
   if (game.game_type_code === 'vq' && !isObserver) {
     const reloadLoot = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     // Loot counts summary — visible to all players
