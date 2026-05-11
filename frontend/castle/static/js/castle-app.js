@@ -2364,7 +2364,7 @@ function formatLogEntry(e) {
     case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
-    case 'treasure_added_to_board':return `Moderator added a treasure to Spain's board`;
+    case 'treasure_added_to_board':return `${f(d.actor_faction || 'moderator')} added a treasure to [SPAIN]'s board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
       return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;

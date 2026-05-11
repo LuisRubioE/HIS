@@ -1362,8 +1362,12 @@ def add_treasure_to_board(
     ).first()
     if not spain_player:
         raise HTTPException(404, "Spain is not in this game")
+    actor_faction = "spain" if is_spain else "moderator"
     try:
-        inst = deck_engine.add_treasure_to_board(db, game, spain_player, current_user.id, current_user.display_name)
+        inst = deck_engine.add_treasure_to_board(
+            db, game, spain_player, current_user.id, current_user.display_name,
+            actor_faction=actor_faction,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
