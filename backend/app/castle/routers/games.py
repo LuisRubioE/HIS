@@ -1353,8 +1353,9 @@ def add_treasure_to_board(
 ):
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not (is_moderator or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
-        raise HTTPException(403, "Only moderator or admin can add treasures to the board")
+    is_spain     = any(p.user_id == current_user.id and p.faction == "spain"     for p in game.players)
+    if not (is_moderator or is_spain or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
+        raise HTTPException(403, "Only Spain, the moderator, or an admin can add treasures to the board")
     spain_player = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.faction == "spain",
