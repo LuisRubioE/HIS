@@ -1304,6 +1304,7 @@ def add_treasure_to_board(
     spain_player: models.CastleGamePlayer,
     user_id: int,
     user_name: str,
+    actor_faction: Optional[str] = None,
 ) -> models.CastleGameCardInstance:
     """Moderator/admin adds a random treasure from the deck to Spain's board (max 5)."""
     current_count = db.query(models.CastleGameCardInstance).filter(
@@ -1333,6 +1334,7 @@ def add_treasure_to_board(
     _log(db, game.id, turn, user_id, user_name, "treasure_added_to_board", {
         "card_name": inst.card.name,
         "faction": "spain",
+        "actor_faction": actor_faction,
     }, card_instance_id=inst.id)
     return inst
 

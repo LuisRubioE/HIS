@@ -1479,13 +1479,19 @@ function renderInfoPanel(game, deckState) {
           ${otherFactions.map(f => `<button class="btn-ghost btn-sm spain-dist-btn" data-faction="${esc(f)}">→ ${esc(f.toUpperCase())} loot</button>`).join('')}
         </div>`;
       })() : ''}
-      ${isMod3 ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">+ Add from deck</button>` : ''}
+      ${(isSpain || isMod3) ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">Fill (+ 1 from deck)</button>` : ''}
       <p class="error-msg" id="board-error"></p>`;
     sec.appendChild(boardDiv);
 
     const reloadSpainBoard = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     if (canSeeSpainCards) {
@@ -1591,8 +1597,14 @@ function renderInfoPanel(game, deckState) {
 
     const ptErr = qs('#pt-error', ptDiv);
     const reloadPt = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     if (isMod3) {
@@ -1642,8 +1654,14 @@ function renderInfoPanel(game, deckState) {
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
   if (game.game_type_code === 'vq' && !isObserver) {
     const reloadLoot = async () => {
-      currentGame = await CastleAPI.getGame(currentGameId).catch(() => currentGame);
-      renderInfoPanel(currentGame, await CastleAPI.getDeckState(currentGameId).catch(() => deckState));
+      const [game2, ds, log] = await Promise.all([
+        CastleAPI.getGame(currentGameId).catch(() => currentGame),
+        CastleAPI.getDeckState(currentGameId).catch(() => deckState),
+        CastleAPI.getLog(currentGameId).catch(() => null),
+      ]);
+      currentGame = game2;
+      renderInfoPanel(currentGame, ds);
+      if (log) renderLog(log);
     };
 
     // Loot counts summary — visible to all players
@@ -2346,7 +2364,7 @@ function formatLogEntry(e) {
     case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
-    case 'treasure_added_to_board':return `Moderator added a treasure to Spain's board`;
+    case 'treasure_added_to_board':return `${f(d.actor_faction || 'moderator')} added a treasure to [SPAIN]'s board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
       return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
