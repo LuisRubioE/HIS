@@ -2355,7 +2355,7 @@ function formatLogEntry(e) {
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
     case 'pt_board_dealt':   return `Portuguese board received ${d.count} treasure(s) (not revealed)`;
     case 'pt_board_steal':      return `${f(d.faction)} stole a treasure from the Portuguese board`;
-    case 'pt_board_discard':    return `${f(d.faction)} discarded a random treasure from the Portuguese board`;
+    case 'pt_board_discard':    return `${f(d.faction)} discarded a random treasure from the Portuguese board${d.card_name ? ': ' + esc(d.card_name) : ''}`;
     case 'pt_board_fill':       return `${f(d.faction)} filled Portuguese board with 1 treasure from the deck`;
     case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot`;
     case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
