@@ -467,7 +467,8 @@ def discard_random_from_portuguese_board(
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "pt_board_discard", {
         "faction": player.faction if player else "moderator",
-    })
+        "card_name": inst.card.name,
+    }, card_instance_id=inst.id)
     return inst
 
 
