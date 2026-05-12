@@ -1497,7 +1497,21 @@ def discard_from_portuguese_board(
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    player = None if is_mod else _get_player(db, game_id, current_user.id, faction)
+    fnorm = (faction or "").strip().lower()
+    if fnorm == "moderator":
+        if not is_mod:
+            raise HTTPException(403, "Not a moderator in this game")
+        player = None
+    elif fnorm:
+        player = _get_player(db, game_id, current_user.id, fnorm)
+    else:
+        try:
+            player = _get_player(db, game_id, current_user.id, None)
+        except HTTPException:
+            if is_mod:
+                player = None
+            else:
+                raise
     try:
         deck_engine.discard_random_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -1516,7 +1530,21 @@ def fill_portuguese_board(
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    player = None if is_mod else _get_player(db, game_id, current_user.id, faction)
+    fnorm = (faction or "").strip().lower()
+    if fnorm == "moderator":
+        if not is_mod:
+            raise HTTPException(403, "Not a moderator in this game")
+        player = None
+    elif fnorm:
+        player = _get_player(db, game_id, current_user.id, fnorm)
+    else:
+        try:
+            player = _get_player(db, game_id, current_user.id, None)
+        except HTTPException:
+            if is_mod:
+                player = None
+            else:
+                raise
     try:
         inst = deck_engine.fill_portuguese_board(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
