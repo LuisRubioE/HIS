@@ -1526,8 +1526,8 @@ def _trigger_vq049_philippines(
     user_name: str,
 ) -> None:
     """When VQ-049 is played as event: +1 treasure to Spain's board AND set
-    philippines_conquered=True (+ philippines_unlocked=True). Idempotent for the
-    flag, but adds a treasure every time the event resolves."""
+    philippines_conquered=True. The flag stays true until the moderator
+    explicitly turns it off."""
     spain_player = next((p for p in game.players if p.faction == "spain" and p.status == "confirmed"), None)
     if spain_player:
         try:
@@ -1535,16 +1535,16 @@ def _trigger_vq049_philippines(
         except ValueError:
             pass  # board full or deck empty — don't block the event
     gv = dict(game.game_variables or {})
-    old = {k: gv.get(k) for k in ("philippines_unlocked", "philippines_conquered")}
-    gv["philippines_unlocked"] = True
-    gv["philippines_conquered"] = True
-    game.game_variables = gv
-    db.flush()
-    _log(db, game.id, turn, user_id, user_name, "variables_updated", {
-        "game_variables": {"philippines_unlocked": True, "philippines_conquered": True},
-        "old_game_variables": old,
-        "reason": "vq049_played",
-    })
+    old = {"philippines_conquered": gv.get("philippines_conquered")}
+    if gv.get("philippines_conquered") is not True:
+        gv["philippines_conquered"] = True
+        game.game_variables = gv
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "variables_updated", {
+            "game_variables": {"philippines_conquered": True},
+            "old_game_variables": old,
+            "reason": "vq049_played",
+        })
 
 
 def unpass_turn(

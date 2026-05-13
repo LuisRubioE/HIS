@@ -1226,7 +1226,6 @@ function renderInfoPanel(game, deckState) {
       game.created_by_id === currentUser.id || currentUser.role === 'admin'
       || game.players.some(p => p.user_id === currentUser.id)
     );
-    const phiUnlocked  = !!game.game_variables?.philippines_unlocked;
     const phiConquered = !!game.game_variables?.philippines_conquered;
     const canEditPhi   = !isObserver && (
       activeFaction === 'moderator'
@@ -1251,10 +1250,10 @@ function renderInfoPanel(game, deckState) {
       </div>` : ligaVal ? `<p class="text-sm text-muted">Catholic League: <strong>active</strong></p>` : ''}
       ${canEditPhi ? `<div class="toggle-wrap" style="margin-top:.5rem">
         <label class="toggle">
-          <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''} ${phiUnlocked ? '' : 'disabled'}>
+          <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''}>
           <span class="toggle-slider"></span>
         </label>
-        <span class="text-sm">Philippines conquered${phiUnlocked ? '' : ' <span class="text-muted text-xs">(locked until VQ-049 is played)</span>'}</span>
+        <span class="text-sm">Philippines conquered</span>
       </div>` : phiConquered ? `<p class="text-sm text-muted" style="margin-top:.5rem">Philippines: <strong>conquered</strong></p>` : ''}`;
     sec.appendChild(ligaDiv);
 
@@ -2357,7 +2356,6 @@ function formatLogEntry(e) {
         for (const [k, v] of Object.entries(d.game_variables)) {
           if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
           else if (k === 'philippines_conquered') parts.push(`Philippines: ${v ? 'conquered' : 'not conquered'}`);
-          else if (k === 'philippines_unlocked') parts.push(`Philippines unlocked: ${v ? 'yes' : 'no'}`);
           else if (k === 'protestant_spaces') {
             const prev = old[k] != null ? `${old[k]} → ` : '';
             parts.push(`Protestant spaces: ${prev}${v}`);
