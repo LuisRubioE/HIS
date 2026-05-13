@@ -1226,6 +1226,13 @@ function renderInfoPanel(game, deckState) {
       game.created_by_id === currentUser.id || currentUser.role === 'admin'
       || game.players.some(p => p.user_id === currentUser.id)
     );
+    const phiUnlocked  = !!game.game_variables?.philippines_unlocked;
+    const phiConquered = !!game.game_variables?.philippines_conquered;
+    const canEditPhi   = !isObserver && (
+      activeFaction === 'moderator'
+      || currentUser.role === 'admin'
+      || game.created_by_id === currentUser.id
+    );
     ligaDiv.innerHTML = `<div class="section-title">VQ Variables</div>
       <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem">
         <span class="text-sm">Protestant Spaces</span>
@@ -1241,7 +1248,14 @@ function renderInfoPanel(game, deckState) {
           <span class="toggle-slider"></span>
         </label>
         <span class="text-sm">Catholic League formed</span>
-      </div>` : ligaVal ? `<p class="text-sm text-muted">Catholic League: <strong>active</strong></p>` : ''}`;
+      </div>` : ligaVal ? `<p class="text-sm text-muted">Catholic League: <strong>active</strong></p>` : ''}
+      ${canEditPhi ? `<div class="toggle-wrap" style="margin-top:.5rem">
+        <label class="toggle">
+          <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''} ${phiUnlocked ? '' : 'disabled'}>
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="text-sm">Philippines conquered${phiUnlocked ? '' : ' <span class="text-muted text-xs">(locked until VQ-049 is played)</span>'}</span>
+      </div>` : phiConquered ? `<p class="text-sm text-muted" style="margin-top:.5rem">Philippines: <strong>conquered</strong></p>` : ''}`;
     sec.appendChild(ligaDiv);
 
     if (!isObserver) {
@@ -1263,6 +1277,15 @@ function renderInfoPanel(game, deckState) {
       qs('#liga-toggle', ligaDiv)?.addEventListener('change', async (e) => {
         try {
           await CastleAPI.updateVariables(currentGameId, { game_variables: { catholic_league: e.target.checked } }, activeFaction);
+          const log = await CastleAPI.getLog(currentGameId);
+          renderLog(log);
+        } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
+      });
+    }
+    if (canEditPhi) {
+      qs('#phi-toggle', ligaDiv)?.addEventListener('change', async (e) => {
+        try {
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { philippines_conquered: e.target.checked } }, activeFaction);
           const log = await CastleAPI.getLog(currentGameId);
           renderLog(log);
         } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
@@ -1589,8 +1612,8 @@ function renderInfoPanel(game, deckState) {
       <div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
         ${canStealToHand ? `<button class="btn-ghost btn-sm" id="pt-steal-hand-btn">Steal → hand</button>` : ''}
         ${canStealToLoot ? `<button class="btn-ghost btn-sm" id="pt-steal-loot-btn">Steal → loot</button>` : ''}
-        <button class="btn-ghost btn-sm" id="pt-discard-btn">Discard random</button>
-        <button class="btn-ghost btn-sm" id="pt-fill-btn">Fill (+ 1 from deck)</button>
+        <button class="btn-ghost btn-sm" id="pt-discard-btn">Discard ALL Portuguese treasures</button>
+        ${isMod3 ? `<button class="btn-ghost btn-sm" id="pt-fill-btn">Refill Portuguese treasures</button>` : ''}
       </div>
       <p class="error-msg" id="pt-error"></p>`;
     sec.appendChild(ptDiv);
@@ -1638,12 +1661,12 @@ function renderInfoPanel(game, deckState) {
       catch (err) { ptErr.textContent = err.message; }
     });
     qs('#pt-discard-btn', ptDiv)?.addEventListener('click', async () => {
-      if (!confirm('Discard 1 random treasure from the Portuguese board?')) return;
+      if (!confirm('Discard ALL treasures from the Portuguese board?')) return;
       try { await CastleAPI.discardFromPortugueseBoard(currentGameId, activeFaction); await reloadPt(); }
       catch (err) { ptErr.textContent = err.message; }
     });
     qs('#pt-fill-btn', ptDiv)?.addEventListener('click', async () => {
-      if (!confirm('Fill Portuguese board with 1 treasure from the deck?')) return;
+      if (!confirm('Refill Portuguese board up to 3 treasures from the deck?')) return;
       try { await CastleAPI.fillPortugueseBoard(currentGameId, activeFaction); await reloadPt(); }
       catch (err) { ptErr.textContent = err.message; }
     });
@@ -2147,7 +2170,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_fill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -2239,11 +2262,17 @@ const ACTION_EMOJI = {
   pt_board_dealt: '💎',
   pt_board_steal: '💎',
   pt_board_discard: '💎',
+  pt_board_discard_all: '💎',
   pt_board_fill: '💎',
+  pt_board_refill: '💎',
   pt_board_steal_loot: '💎',
+  pt_board_end_turn_clear: '💎',
+  pt_board_end_turn_refill: '💎',
   spain_protect_treasure: '💎',
   spain_unprotect_treasure: '💎',
   spain_board_distribute: '💎',
+  spain_board_end_turn_to_hand: '💎',
+  spain_board_end_turn_refill: '💎',
   loot_to_hand: '💎',
   loot_discard: '💎',
   board_to_hand: '💎',
@@ -2327,6 +2356,8 @@ function formatLogEntry(e) {
         const old = d.old_game_variables || {};
         for (const [k, v] of Object.entries(d.game_variables)) {
           if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
+          else if (k === 'philippines_conquered') parts.push(`Philippines: ${v ? 'conquered' : 'not conquered'}`);
+          else if (k === 'philippines_unlocked') parts.push(`Philippines unlocked: ${v ? 'yes' : 'no'}`);
           else if (k === 'protestant_spaces') {
             const prev = old[k] != null ? `${old[k]} → ` : '';
             parts.push(`Protestant spaces: ${prev}${v}`);
@@ -2356,7 +2387,19 @@ function formatLogEntry(e) {
     case 'pt_board_dealt':   return `Portuguese board received ${d.count} treasure(s) (not revealed)`;
     case 'pt_board_steal':      return `${f(d.faction)} stole a treasure from the Portuguese board`;
     case 'pt_board_discard':    return `${f(d.faction)} discarded a random treasure from the Portuguese board${d.card_name ? ': ' + esc(d.card_name) : ''}`;
+    case 'pt_board_discard_all': {
+      const names = (d.card_names || []).map(n => esc(n)).join(', ');
+      return `${f(d.faction)} discarded ALL treasures from the Portuguese board (${d.count})${names ? ': ' + names : ''}`;
+    }
     case 'pt_board_fill':       return `${f(d.faction)} filled Portuguese board with 1 treasure from the deck`;
+    case 'pt_board_refill':     return `[MOD] refilled the Portuguese board (+${d.count} treasure${d.count === 1 ? '' : 's'}, target ${d.target ?? 3})`;
+    case 'pt_board_end_turn_clear': {
+      const names = (d.card_names || []).map(n => esc(n)).join(', ');
+      return `End of turn: Portuguese board discarded (${d.count})${names ? ': ' + names : ''}`;
+    }
+    case 'pt_board_end_turn_refill': return `End of turn: Portuguese board refilled (+${d.count}, target ${d.target ?? 3})`;
+    case 'spain_board_end_turn_to_hand': return `End of turn: ${f('spain')} board treasures moved to hand (${d.count})`;
+    case 'spain_board_end_turn_refill': return `End of turn: ${f('spain')} board refilled (+${d.count}, target ${d.target ?? 4}${d.philippines_conquered ? ' — Philippines conquered' : ''})`;
     case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot`;
     case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
