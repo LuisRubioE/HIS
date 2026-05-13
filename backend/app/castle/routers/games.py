@@ -359,6 +359,53 @@ def replace_player(
     return game
 
 
+@router.post("/games/{game_id}/moderator", response_model=CastleGameOut)
+def add_moderator(
+    game_id: int,
+    data: CastlePlayerReplace,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Add a moderator slot to an existing game. Creator or admin only;
+    only allowed if the game does not yet have a moderator."""
+    game = _get_game_or_404(db, game_id)
+    is_creator = game.created_by_id == current_user.id
+    is_admin   = current_user.role == his_models.UserRole.admin
+    if not (is_creator or is_admin):
+        raise HTTPException(403, "Only the game creator or an admin can add a moderator")
+
+    existing_mod = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "moderator",
+    ).first()
+    if existing_mod:
+        raise HTTPException(400, "This game already has a moderator")
+
+    new_user = db.query(his_models.User).filter(his_models.User.id == data.new_user_id).first()
+    if not new_user:
+        raise HTTPException(404, "User not found")
+
+    seat = max((p.seat_order or 0) for p in game.players) + 1 if game.players else 0
+    db.add(castle_models.CastleGamePlayer(
+        game_id=game_id,
+        user_id=data.new_user_id,
+        faction="moderator",
+        seat_order=seat,
+        status="confirmed",
+        joined_at=datetime.now(timezone.utc),
+    ))
+    db.flush()
+
+    _append_log(db, game_id, current_user, "moderator_added", {
+        "faction": "moderator",
+        "new_user_id": data.new_user_id,
+        "new_user_name": new_user.display_name,
+    })
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 # ── Game variables (VP, hand sizes, custom variables) ─────────────────────────
 
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
