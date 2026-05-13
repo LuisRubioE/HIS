@@ -1227,11 +1227,7 @@ function renderInfoPanel(game, deckState) {
       || game.players.some(p => p.user_id === currentUser.id)
     );
     const phiConquered = !!game.game_variables?.philippines_conquered;
-    const canEditPhi   = !isObserver && (
-      activeFaction === 'moderator'
-      || currentUser.role === 'admin'
-      || game.created_by_id === currentUser.id
-    );
+    const canEditPhi   = !isObserver && activeFaction === 'moderator';
     ligaDiv.innerHTML = `<div class="section-title">VQ Variables</div>
       <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem">
         <span class="text-sm">Protestant Spaces</span>

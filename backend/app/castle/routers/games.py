@@ -379,19 +379,17 @@ def update_variables(
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
 
-        # philippines_conquered: mod-only. Regular players see it read-only;
-        # the moderator can flip it either way without restriction (the engine
-        # also auto-sets it to True when VQ-049 is played).
+        # philippines_conquered: only the user actively acting AS the moderator
+        # can flip it. Being admin or game creator does NOT grant access while
+        # acting as a regular faction. (Engine still auto-sets it to True when
+        # VQ-049 is played as event.)
         if "philippines_conquered" in data.game_variables:
-            is_mod = any(
-                p.user_id == current_user.id and p.faction == "moderator"
-                for p in game.players
+            acting_as_mod = (
+                (faction or "").strip().lower() == "moderator"
+                and any(p.user_id == current_user.id and p.faction == "moderator"
+                        for p in game.players)
             )
-            is_admin = (
-                current_user.role == his_models.UserRole.admin
-                or game.created_by_id == current_user.id
-            )
-            if not (is_mod or is_admin):
+            if not acting_as_mod:
                 raise HTTPException(403, "Only the moderator can change Philippines status")
 
         new_vars = {**old_vars, **data.game_variables}
