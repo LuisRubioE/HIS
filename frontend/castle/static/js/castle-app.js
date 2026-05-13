@@ -1249,7 +1249,7 @@ function renderInfoPanel(game, deckState) {
           <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''} ${canEditPhi ? '' : 'disabled'}>
           <span class="toggle-slider"></span>
         </label>
-        <span class="text-sm">Philippines conquered${canEditPhi ? '' : ' <span class="text-muted text-xs">(moderator only)</span>'}</span>
+        <span class="text-sm">Philippines conquered</span>
       </div>`;
     sec.appendChild(ligaDiv);
 
