@@ -618,6 +618,7 @@ function buildHandCard(inst, game) {
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
+  const isPhilippines    = c.card_natural_id === 'VQ-049';
 
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
@@ -625,7 +626,7 @@ function buildHandCard(inst, game) {
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
   if (cardType === 'treasure') playLabel = null; // ops only
-  if ((isNostradamus || isPolishElection) && playLabel) playLabel += ' (AUTOMATIC)';
+  if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
 
   const div = el('div', 'hand-card');
   div.dataset.instId = inst.id;
