@@ -863,9 +863,20 @@ def play_card(
 
     # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
     # to Spain's board and flip philippines_conquered on, regardless of who
-    # played it.
+    # played it. The Ottoman can cancel the event by playing VQ-001 Grand
+    # Vizier — if they have an HC in hand and Grand Vizier hasn't been played
+    # publicly yet, pause and wait for their response (unless the Ottoman is
+    # the one playing VQ-049 — they can't cancel their own event).
     if play_type == "event" and card.card_natural_id == "VQ-049":
-        _trigger_vq049_philippines(db, game, turn, user_id, user_name)
+        if player.faction != "ottoman" and _ottoman_can_intercept(db, game):
+            _set_pending_grand_vizier(
+                db, game, turn, user_id, user_name,
+                card_natural_id="VQ-049",
+                card_instance_id=card_instance.id,
+                player=player,
+            )
+        else:
+            _trigger_vq049_philippines(db, game, turn, user_id, user_name)
 
     return card_instance
 
@@ -1516,6 +1527,79 @@ def _refill_spain_board(
             "philippines_conquered": philippines,
         })
     return added
+
+
+def _set_pending_grand_vizier(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    card_natural_id: str,
+    card_instance_id: int,
+    player: models.CastleGamePlayer,
+) -> None:
+    """Pause an event waiting for the Ottoman to decide whether to cancel
+    with Grand Vizier. Other game-state-changing endpoints check this and
+    reject Ottoman actions until it is cleared."""
+    gv = dict(game.game_variables or {})
+    gv["pending_grand_vizier"] = {
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "player_id": player.id,
+        "player_faction": player.faction,
+    }
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "grand_vizier_pending", {
+        "faction": player.faction,
+        "card_natural_id": card_natural_id,
+    }, card_instance_id=card_instance_id)
+
+
+def _ottoman_player(db: Session, game: models.CastleGame) -> Optional[models.CastleGamePlayer]:
+    return next(
+        (p for p in game.players if p.faction == "ottoman" and p.status == "confirmed"),
+        None,
+    )
+
+
+def _vq001_was_publicly_played(db: Session, game: models.CastleGame) -> bool:
+    """True if VQ-001 (Grand Vizier) has been used either via Play as Event
+    or via a Grand Vizier intercept response."""
+    logs = db.query(models.CastleActionLog).filter(
+        models.CastleActionLog.game_id == game.id,
+        models.CastleActionLog.action_type.in_(["play_event", "grand_vizier_used"]),
+    ).all()
+    for entry in logs:
+        if (entry.action_data or {}).get("card_natural_id") == "VQ-001":
+            return True
+        if entry.action_type == "grand_vizier_used":
+            return True  # implicit — only fires when VQ-001 is used
+    return False
+
+
+def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
+    """Grand Vizier intercept is possible only if the Ottoman still has at
+    least one HC in hand AND VQ-001 has never been publicly played."""
+    from sqlalchemy.orm import joinedload
+    ottoman = _ottoman_player(db, game)
+    if ottoman is None:
+        return False
+    if _vq001_was_publicly_played(db, game):
+        return False
+    in_hand = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == ottoman.id,
+        )
+        .all()
+    )
+    return any(_is_home(inst.card) for inst in in_hand)
 
 
 def _trigger_vq049_philippines(

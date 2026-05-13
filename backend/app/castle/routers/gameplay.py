@@ -50,7 +50,17 @@ def _get_player(
         raise HTTPException(403, "You are not a confirmed player in this game")
     if len(players) > 1 and not faction:
         raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
-    return players[0]
+    p = players[0]
+    if p.faction == "ottoman":
+        game = db.query(castle_models.CastleGame).filter(
+            castle_models.CastleGame.id == game_id
+        ).first()
+        if game and (game.game_variables or {}).get("pending_grand_vizier"):
+            raise HTTPException(
+                400,
+                "You must respond to the Grand Vizier prompt before taking other actions",
+            )
+    return p
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────

@@ -237,6 +237,17 @@ async function loadGameDetail(gameId) {
       if (preview.length) showNostraPreviewPanel(preview, activeFaction);
     }
 
+    // Grand Vizier intercept: if the engine paused a non-mandatory event
+    // (VQ-049 or VQ-063), show a modal to the Ottoman to decide whether to
+    // cancel it, and a waiting banner to everyone else.
+    const gvPending = game.game_variables?.pending_grand_vizier;
+    if (gvPending) {
+      renderGrandVizierBanner(gvPending);
+      if (!isObserver && activeFaction === 'ottoman' && !document.querySelector('#gv-modal')) {
+        openGrandVizierModal(gvPending, hand);
+      }
+    }
+
   } catch (err) {
     qs('#game-detail-title').textContent = 'Error';
     qs('#game-detail-meta').textContent = err.message;
@@ -674,7 +685,12 @@ function buildHandCard(inst, game) {
         try {
           const previewCards = await CastleAPI.nostradamusStart(currentGameId, inst.id, activeFaction);
           await Promise.all([refreshHand(), CastleAPI.getLog(currentGameId).then(renderLog)]);
-          openNostraPreviewModal(previewCards, activeFaction);
+          if (previewCards.length) {
+            openNostraPreviewModal(previewCards, activeFaction);
+          } else {
+            // Grand Vizier intercept paused the event — reload to surface the banner.
+            await loadGameDetail(currentGameId);
+          }
         } catch (err) { errEl.textContent = err.message; }
       });
     } else if (isPolishElection) {
@@ -2072,6 +2088,74 @@ function openReplaceModal(player, game) {
   });
 }
 
+// ── Grand Vizier intercept (VQ-001) ──────────────────────────────────────────
+const _GV_CARD_LABELS = {
+  'VQ-049': 'VQ-049 Conquest of the Philippines',
+  'VQ-063': "VQ-063 Nostradamus' Prophecies",
+};
+
+function renderGrandVizierBanner(pending) {
+  document.getElementById('gv-banner')?.remove();
+  const banner = el('div', 'panel mb');
+  banner.id = 'gv-banner';
+  banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+  const cardLabel = _GV_CARD_LABELS[pending.card_natural_id] || pending.card_natural_id;
+  const triggering = (pending.player_faction || '').toUpperCase();
+  banner.innerHTML = `
+    <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">⏳ Grand Vizier intercept</div>
+    <p class="text-sm">${esc(triggering)} played <strong>${esc(cardLabel)}</strong>. Waiting for [OTTOMAN] to decide whether to cancel it with VQ-001 Grand Vizier.</p>`;
+  const info = qs('#info-section');
+  info?.prepend(banner);
+}
+
+function openGrandVizierModal(pending, hand) {
+  document.getElementById('gv-modal')?.remove();
+  const vq001 = (hand || []).find(inst => inst.card?.card_natural_id === 'VQ-001');
+  const cardLabel = _GV_CARD_LABELS[pending.card_natural_id] || pending.card_natural_id;
+  const triggering = (pending.player_faction || '').toUpperCase();
+
+  const overlay = el('div', 'overlay');
+  overlay.id = 'gv-modal';
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '480px';
+
+  const description = `${esc(triggering)} just played <strong>${esc(cardLabel)}</strong>.`;
+  const body = vq001
+    ? `<p class="text-sm">${description} Do you want to use <strong>VQ-001 Grand Vizier</strong> to cancel its effect?</p>
+       <p class="text-muted text-xs">If you do, both cards are discarded and the event does not resolve.</p>`
+    : `<p class="text-sm">${description} You no longer have VQ-001 Grand Vizier available. Confirm to let the event resolve.</p>`;
+
+  const buttons = vq001
+    ? `<button class="btn-primary btn-sm" id="gv-use">Use Grand Vizier — cancel event</button>
+       <button class="btn-secondary btn-sm" id="gv-decline">Let it resolve</button>`
+    : `<button class="btn-primary btn-sm" id="gv-decline">OK — let it resolve</button>`;
+
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Grand Vizier response</h3>
+    </div>
+    ${body}
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem">${buttons}</div>
+    <p class="error-msg" id="gv-error" style="margin-top:.5rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const errEl = qs('#gv-error', box);
+  async function respond(useVizier) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await CastleAPI.grandVizierResponse(currentGameId, useVizier);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      errEl.textContent = err.message;
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  qs('#gv-use', box)?.addEventListener('click', () => respond(true));
+  qs('#gv-decline', box)?.addEventListener('click', () => respond(false));
+}
+
 // ── Add moderator modal ──────────────────────────────────────────────────────
 function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
@@ -2356,6 +2440,9 @@ const ACTION_EMOJI = {
   game_renamed: '⚙️',
   game_restored: '⚙️',
   moderator_added: '⚙️',
+  grand_vizier_pending: '⏳',
+  grand_vizier_used: '🛡',
+  grand_vizier_declined: '🛡',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
@@ -2412,6 +2499,12 @@ function formatLogEntry(e) {
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
     case 'game_restored':    return `[ADMIN] restored this game from the trash`;
     case 'moderator_added':  return `[MOD] added ${esc(d.new_user_name)} as the moderator`;
+    case 'grand_vizier_pending':
+      return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting [OTTOMAN]'s Grand Vizier response`;
+    case 'grand_vizier_used':
+      return `[OTTOMAN] used VQ-001 Grand Vizier to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
+    case 'grand_vizier_declined':
+      return `[OTTOMAN] declined to use Grand Vizier — ${esc(d.cancelled_card || '')} resolves`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
