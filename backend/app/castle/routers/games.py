@@ -359,6 +359,53 @@ def replace_player(
     return game
 
 
+@router.post("/games/{game_id}/moderator", response_model=CastleGameOut)
+def add_moderator(
+    game_id: int,
+    data: CastlePlayerReplace,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Add a moderator slot to an existing game. Creator or admin only;
+    only allowed if the game does not yet have a moderator."""
+    game = _get_game_or_404(db, game_id)
+    is_creator = game.created_by_id == current_user.id
+    is_admin   = current_user.role == his_models.UserRole.admin
+    if not (is_creator or is_admin):
+        raise HTTPException(403, "Only the game creator or an admin can add a moderator")
+
+    existing_mod = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == "moderator",
+    ).first()
+    if existing_mod:
+        raise HTTPException(400, "This game already has a moderator")
+
+    new_user = db.query(his_models.User).filter(his_models.User.id == data.new_user_id).first()
+    if not new_user:
+        raise HTTPException(404, "User not found")
+
+    seat = max((p.seat_order or 0) for p in game.players) + 1 if game.players else 0
+    db.add(castle_models.CastleGamePlayer(
+        game_id=game_id,
+        user_id=data.new_user_id,
+        faction="moderator",
+        seat_order=seat,
+        status="confirmed",
+        joined_at=datetime.now(timezone.utc),
+    ))
+    db.flush()
+
+    _append_log(db, game_id, current_user, "moderator_added", {
+        "faction": "moderator",
+        "new_user_id": data.new_user_id,
+        "new_user_name": new_user.display_name,
+    })
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 # ── Game variables (VP, hand sizes, custom variables) ─────────────────────────
 
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
@@ -378,6 +425,20 @@ def update_variables(
     # Update game_variables (e.g. catholic_league)
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
+
+        # philippines_conquered: only the user actively acting AS the moderator
+        # can flip it. Being admin or game creator does NOT grant access while
+        # acting as a regular faction. (Engine still auto-sets it to True when
+        # VQ-049 is played as event.)
+        if "philippines_conquered" in data.game_variables:
+            acting_as_mod = (
+                (faction or "").strip().lower() == "moderator"
+                and any(p.user_id == current_user.id and p.faction == "moderator"
+                        for p in game.players)
+            )
+            if not acting_as_mod:
+                raise HTTPException(403, "Only the moderator can change Philippines status")
+
         new_vars = {**old_vars, **data.game_variables}
 
         # If catholic_league just turned True, schedule cards for next turn
@@ -1513,45 +1574,35 @@ def discard_from_portuguese_board(
             else:
                 raise
     try:
-        deck_engine.discard_random_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
+        deck_engine.discard_all_from_portuguese_board(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
     return {"ok": True}
 
 
-@router.post("/games/{game_id}/board-portuguese/fill", response_model=CastleCardInstanceOut)
+@router.post("/games/{game_id}/board-portuguese/fill")
 def fill_portuguese_board(
     game_id: int,
     faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    from ..routers.gameplay import _get_player
+    """Refill the Portuguese board up to 3 treasures. Moderator/admin only."""
     game = _get_game_or_404(db, game_id)
-    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    fnorm = (faction or "").strip().lower()
-    if fnorm == "moderator":
-        if not is_mod:
-            raise HTTPException(403, "Not a moderator in this game")
-        player = None
-    elif fnorm:
-        player = _get_player(db, game_id, current_user.id, fnorm)
-    else:
-        try:
-            player = _get_player(db, game_id, current_user.id, None)
-        except HTTPException:
-            if is_mod:
-                player = None
-            else:
-                raise
-    try:
-        inst = deck_engine.fill_portuguese_board(db, game, player, current_user.id, current_user.display_name)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    is_mod   = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    is_admin = current_user.role == his_models.UserRole.admin or game.created_by_id == current_user.id
+    if not (is_mod or is_admin):
+        raise HTTPException(403, "Only the moderator can refill the Portuguese board")
+    turn = deck_engine._current_turn(db, game.id)
+    added = deck_engine._refill_pt_board(
+        db, game, turn, current_user.id, current_user.display_name,
+        target=3,
+        actor_faction="moderator",
+        log_action="pt_board_refill",
+    )
     db.commit()
-    db.refresh(inst)
-    return inst
+    return {"ok": True, "added": len(added)}
 
 
 # ── Stored loot ──────────────────────────────────────────────────────────────

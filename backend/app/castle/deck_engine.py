@@ -441,35 +441,40 @@ def steal_from_portuguese_board(
     return inst
 
 
-def discard_random_from_portuguese_board(
+def discard_all_from_portuguese_board(
     db: Session,
     game: models.CastleGame,
     player: Optional[models.CastleGamePlayer],
     user_id: int,
     user_name: str,
-) -> models.CastleGameCardInstance:
-    """Any player (or moderator) discards 1 random treasure from the Portuguese board."""
-    available = (
+) -> list:
+    """Any player (or moderator) discards EVERY treasure currently on the Portuguese board."""
+    from sqlalchemy.orm import joinedload
+    cards = (
         db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
         .filter(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.state == "on_board_pt",
         )
         .all()
     )
-    if not available:
+    if not cards:
         raise ValueError("No treasures on the Portuguese board")
-    inst = random.choice(available)
+    names = []
+    for inst in cards:
+        inst.state = "discarded"
+        inst.held_by_player_id = None
+        inst.played_at = datetime.now(timezone.utc)
+        names.append(inst.card.name)
     turn = _current_turn(db, game.id)
-    inst.state = "discarded"
-    inst.held_by_player_id = None
-    inst.played_at = datetime.now(timezone.utc)
     db.flush()
-    _log(db, game.id, turn, user_id, user_name, "pt_board_discard", {
+    _log(db, game.id, turn, user_id, user_name, "pt_board_discard_all", {
         "faction": player.faction if player else "moderator",
-        "card_name": inst.card.name,
-    }, card_instance_id=inst.id)
-    return inst
+        "count": len(cards),
+        "card_names": names,
+    })
+    return cards
 
 
 def fill_portuguese_board(
@@ -856,6 +861,12 @@ def play_card(
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
+    # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
+    # to Spain's board and flip philippines_conquered on, regardless of who
+    # played it.
+    if play_type == "event" and card.card_natural_id == "VQ-049":
+        _trigger_vq049_philippines(db, game, turn, user_id, user_name)
+
     return card_instance
 
 
@@ -1164,6 +1175,13 @@ def _advance_turn(
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
 
+    # End-of-turn board reset (logged under the new turn so they appear right
+    # below the turn-started entry):
+    # 1. Discard any treasures still on the Portuguese board, logging names.
+    # 2. Move any treasures still on the Spanish board into Spain's hand (no names).
+    _clear_pt_board_to_discard(db, game, new_turn, user_id, user_name)
+    _move_spain_board_to_hand(db, game, new_turn, user_id, user_name)
+
     # Recycle discard pile back into deck before adding new cards / shuffling
     recycled = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
@@ -1183,6 +1201,11 @@ def _advance_turn(
     _auto_draw_for_players(db, game, new_turn, user_id, user_name)
 
     _shuffle_deck(db, game.id)
+
+    # After the treasure discard pile has been recycled back into the deck
+    # and the deck has been shuffled, refill both boards.
+    _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
+    _refill_spain_board(db, game, new_turn, user_id, user_name)
 
 
 def _handle_selim_ii(
@@ -1338,6 +1361,190 @@ def add_treasure_to_board(
         "actor_faction": actor_faction,
     }, card_instance_id=inst.id)
     return inst
+
+
+def _clear_pt_board_to_discard(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> list:
+    """End-of-turn step 1: discard every treasure on the Portuguese board, logging names."""
+    from sqlalchemy.orm import joinedload
+    pt_cards = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "on_board_pt",
+        ).all()
+    )
+    names = []
+    for inst in pt_cards:
+        inst.state = "discarded"
+        inst.held_by_player_id = None
+        inst.played_at = datetime.now(timezone.utc)
+        names.append(inst.card.name)
+    if pt_cards:
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pt_board_end_turn_clear", {
+            "count": len(pt_cards),
+            "card_names": names,
+        })
+    return pt_cards
+
+
+def _move_spain_board_to_hand(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> list:
+    """End-of-turn step 2: move every Spain board treasure into Spain's hand (no card names in log)."""
+    spain_player = next((p for p in game.players if p.faction == "spain" and p.status == "confirmed"), None)
+    if not spain_player:
+        return []
+    cards = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "on_board",
+            models.CastleGameCardInstance.held_by_player_id == spain_player.id,
+        ).all()
+    )
+    for inst in cards:
+        inst.state = "in_hand"
+        inst.drawn_at = datetime.now(timezone.utc)
+        # held_by_player_id stays spain_player.id
+    if cards:
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "spain_board_end_turn_to_hand", {
+            "count": len(cards),
+            "faction": "spain",
+        })
+    return cards
+
+
+def _refill_pt_board(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    target: int = 3,
+    actor_faction: Optional[str] = None,
+    log_action: str = "pt_board_end_turn_refill",
+) -> list:
+    """Add random treasures from the treasure deck until the PT board has `target` cards."""
+    current = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "on_board_pt",
+    ).count()
+    needed = max(0, target - current)
+    if needed == 0:
+        return []
+    available = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "treasures",
+        models.CastleGameCardInstance.state == "in_deck",
+    ).all()
+    added = []
+    for _ in range(needed):
+        if not available:
+            break
+        inst = random.choice(available)
+        available.remove(inst)
+        inst.state = "on_board_pt"
+        inst.held_by_player_id = None
+        inst.drawn_at = datetime.now(timezone.utc)
+        added.append(inst)
+    if added:
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, log_action, {
+            "count": len(added),
+            "target": target,
+            "from_count": current,
+            "actor_faction": actor_faction,
+        })
+    return added
+
+
+def _refill_spain_board(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> list:
+    """End-of-turn: fill Spain's board to 4 (or 5 if philippines_conquered)."""
+    spain_player = next((p for p in game.players if p.faction == "spain" and p.status == "confirmed"), None)
+    if not spain_player:
+        return []
+    philippines = bool((game.game_variables or {}).get("philippines_conquered"))
+    target = 5 if philippines else 4
+    current = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "on_board",
+        models.CastleGameCardInstance.held_by_player_id == spain_player.id,
+    ).count()
+    needed = max(0, target - current)
+    if needed == 0:
+        return []
+    available = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "treasures",
+        models.CastleGameCardInstance.state == "in_deck",
+    ).all()
+    added = []
+    for _ in range(needed):
+        if not available:
+            break
+        inst = random.choice(available)
+        available.remove(inst)
+        inst.state = "on_board"
+        inst.held_by_player_id = spain_player.id
+        inst.drawn_at = datetime.now(timezone.utc)
+        added.append(inst)
+    if added:
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "spain_board_end_turn_refill", {
+            "count": len(added),
+            "target": target,
+            "philippines_conquered": philippines,
+        })
+    return added
+
+
+def _trigger_vq049_philippines(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> None:
+    """When VQ-049 is played as event: +1 treasure to Spain's board AND set
+    philippines_conquered=True. The flag stays true until the moderator
+    explicitly turns it off."""
+    spain_player = next((p for p in game.players if p.faction == "spain" and p.status == "confirmed"), None)
+    if spain_player:
+        try:
+            add_treasure_to_board(db, game, spain_player, user_id, user_name, actor_faction="philippines")
+        except ValueError:
+            pass  # board full or deck empty — don't block the event
+    gv = dict(game.game_variables or {})
+    old = {"philippines_conquered": gv.get("philippines_conquered")}
+    if gv.get("philippines_conquered") is not True:
+        gv["philippines_conquered"] = True
+        game.game_variables = gv
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "variables_updated", {
+            "game_variables": {"philippines_conquered": True},
+            "old_game_variables": old,
+            "reason": "vq049_played",
+        })
 
 
 def unpass_turn(

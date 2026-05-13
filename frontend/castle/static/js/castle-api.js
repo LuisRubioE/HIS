@@ -57,6 +57,9 @@ const CastleAPI = {
   async replacePlayer(gameId, faction, newUserId) {
     return _request('PATCH', `/games/${gameId}/players/${encodeURIComponent(faction)}`, { new_user_id: newUserId });
   },
+  async addModerator(gameId, newUserId) {
+    return _request('POST', `/games/${gameId}/moderator`, { new_user_id: newUserId });
+  },
   async updateVariables(gameId, payload, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
