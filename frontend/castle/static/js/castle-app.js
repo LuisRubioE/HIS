@@ -2410,7 +2410,7 @@ const VQ_FACTIONS = [
   { id: 'france',     label: 'France' },
   { id: 'hre',        label: 'Holy Roman Empire' },
   { id: 'protestant', label: 'Protestant' },
-  { id: 'moderator',  label: 'Moderador' },
+  { id: 'moderator',  label: 'Moderator' },
 ];
 
 const FACTION_DEFAULTS = {
