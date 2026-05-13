@@ -379,9 +379,9 @@ def update_variables(
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
 
-        # philippines_conquered: mod-only and only activatable once VQ-049 has
-        # been played (philippines_unlocked is set automatically when VQ-049
-        # resolves as event).
+        # philippines_conquered: mod-only. Regular players see it read-only;
+        # the moderator can flip it either way without restriction (the engine
+        # also auto-sets it to True when VQ-049 is played).
         if "philippines_conquered" in data.game_variables:
             is_mod = any(
                 p.user_id == current_user.id and p.faction == "moderator"
@@ -393,12 +393,6 @@ def update_variables(
             )
             if not (is_mod or is_admin):
                 raise HTTPException(403, "Only the moderator can change Philippines status")
-            if (data.game_variables["philippines_conquered"] is True
-                    and not old_vars.get("philippines_unlocked")):
-                raise HTTPException(
-                    400,
-                    "Philippines can only be activated once VQ-049 has been played as event",
-                )
 
         new_vars = {**old_vars, **data.game_variables}
 
