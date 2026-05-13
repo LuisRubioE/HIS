@@ -211,6 +211,9 @@ def create_table(
     )
     if spare:
         reclaimed_code = spare.code
+        db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.table_id == spare.id
+        ).delete(synchronize_session=False)
         db.delete(spare)
         db.flush()
         table.code = reclaimed_code
