@@ -1244,13 +1244,13 @@ function renderInfoPanel(game, deckState) {
         </label>
         <span class="text-sm">Catholic League formed</span>
       </div>` : ligaVal ? `<p class="text-sm text-muted">Catholic League: <strong>active</strong></p>` : ''}
-      ${canEditPhi ? `<div class="toggle-wrap" style="margin-top:.5rem">
+      <div class="toggle-wrap" style="margin-top:.5rem">
         <label class="toggle">
-          <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''}>
+          <input type="checkbox" id="phi-toggle" ${phiConquered ? 'checked' : ''} ${canEditPhi ? '' : 'disabled'}>
           <span class="toggle-slider"></span>
         </label>
-        <span class="text-sm">Philippines conquered</span>
-      </div>` : phiConquered ? `<p class="text-sm text-muted" style="margin-top:.5rem">Philippines: <strong>conquered</strong></p>` : ''}`;
+        <span class="text-sm">Philippines conquered${canEditPhi ? '' : ' <span class="text-muted text-xs">(moderator only)</span>'}</span>
+      </div>`;
     sec.appendChild(ligaDiv);
 
     if (!isObserver) {
@@ -1870,6 +1870,16 @@ function renderInfoPanel(game, deckState) {
     btn.addEventListener('click', () => openReplaceModal(p, game));
     mgmt.appendChild(btn);
   }
+  const hasMod = game.players.some(p => p.faction === 'moderator');
+  const canAddMod = !hasMod && (
+    game.created_by_id === currentUser.id || currentUser.role === 'admin'
+  );
+  if (canAddMod) {
+    const addBtn = el('button', 'btn-secondary btn-sm');
+    addBtn.textContent = '+ Add moderator';
+    addBtn.addEventListener('click', () => openAddModeratorModal(game));
+    mgmt.appendChild(addBtn);
+  }
 }
 
 // ── Faction pick modal (reusable) ─────────────────────────────────────────────
@@ -2055,6 +2065,60 @@ function openReplaceModal(player, game) {
             overlay.remove();
             await loadGameDetail(currentGameId);
           } catch (err) { qs('#replace-error', box).textContent = err.message; }
+        });
+      });
+    }, 250);
+  });
+}
+
+// ── Add moderator modal ──────────────────────────────────────────────────────
+function openAddModeratorModal(game) {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '380px';
+  box.innerHTML = `
+    <div class="overlay-header">
+      <h3>Add moderator</h3>
+      <button class="btn-ghost btn-sm" id="close-add-mod">✕</button>
+    </div>
+    <p class="text-muted text-sm">Pick the user who will moderate this game. They will be added to the table as the moderator.</p>
+    <div class="form-group mt">
+      <label>Search user</label>
+      <div class="user-search-wrap">
+        <input type="text" id="add-mod-search" placeholder="Type a name…" autocomplete="off" />
+        <div class="user-search-result hidden" id="add-mod-results"></div>
+      </div>
+    </div>
+    <p class="error-msg" id="add-mod-error"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  qs('#close-add-mod', box).addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  const searchInput = qs('#add-mod-search', box);
+  const results = qs('#add-mod-results', box);
+  let searchTimer;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      const q = searchInput.value.trim();
+      if (!q) { results.classList.add('hidden'); return; }
+      const users = await CastleAPI.searchUsers(q);
+      results.innerHTML = users.map(u =>
+        `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
+      ).join('') || '<div class="user-search-item text-muted">No results</div>';
+      results.classList.remove('hidden');
+      results.querySelectorAll('[data-id]').forEach(item => {
+        item.addEventListener('click', async () => {
+          const userId = +item.dataset.id;
+          const name = item.dataset.name;
+          if (!confirm(`Add "${name}" as the moderator of this game? This cannot be undone from the UI.`)) return;
+          try {
+            await CastleAPI.addModerator(currentGameId, userId);
+            overlay.remove();
+            await loadGameDetail(currentGameId);
+          } catch (err) { qs('#add-mod-error', box).textContent = err.message; }
         });
       });
     }, 250);
@@ -2290,6 +2354,7 @@ const ACTION_EMOJI = {
   player_replaced: '⚙️',
   game_renamed: '⚙️',
   game_restored: '⚙️',
+  moderator_added: '⚙️',
 };
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
@@ -2345,6 +2410,7 @@ function formatLogEntry(e) {
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
     case 'game_restored':    return `[ADMIN] restored this game from the trash`;
+    case 'moderator_added':  return `[MOD] added ${esc(d.new_user_name)} as the moderator`;
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {
