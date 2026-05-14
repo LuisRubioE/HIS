@@ -1565,29 +1565,33 @@ def _ottoman_player(db: Session, game: models.CastleGame) -> Optional[models.Cas
     )
 
 
-def _vq001_was_publicly_played(db: Session, game: models.CastleGame) -> bool:
-    """True if VQ-001 (Grand Vizier) has been used either via Play as Event
-    or via a Grand Vizier intercept response."""
+def _vq001_was_publicly_played_this_turn(db: Session, game: models.CastleGame) -> bool:
+    """True if VQ-001 (Grand Vizier) has been used during the CURRENT turn
+    — either via Play as Event or via a Grand Vizier intercept response.
+    HCs are redealt each turn, so prior turns don't disqualify the intercept."""
+    turn = _current_turn(db, game.id)
     logs = db.query(models.CastleActionLog).filter(
         models.CastleActionLog.game_id == game.id,
+        models.CastleActionLog.turn_number == turn,
         models.CastleActionLog.action_type.in_(["play_event", "grand_vizier_used"]),
     ).all()
     for entry in logs:
+        if entry.action_type == "grand_vizier_used":
+            return True  # only fires when VQ-001 is used
         if (entry.action_data or {}).get("card_natural_id") == "VQ-001":
             return True
-        if entry.action_type == "grand_vizier_used":
-            return True  # implicit — only fires when VQ-001 is used
     return False
 
 
 def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
-    """Grand Vizier intercept is possible only if the Ottoman still has at
-    least one HC in hand AND VQ-001 has never been publicly played."""
+    """Grand Vizier intercept is possible only if the Ottoman has at least
+    one HC in hand AND VQ-001 has not been publicly played during the
+    current turn."""
     from sqlalchemy.orm import joinedload
     ottoman = _ottoman_player(db, game)
     if ottoman is None:
         return False
-    if _vq001_was_publicly_played(db, game):
+    if _vq001_was_publicly_played_this_turn(db, game):
         return False
     in_hand = (
         db.query(models.CastleGameCardInstance)
