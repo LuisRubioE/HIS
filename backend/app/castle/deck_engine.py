@@ -1565,15 +1565,8 @@ def _ottoman_player(db: Session, game: models.CastleGame) -> Optional[models.Cas
     )
 
 
-def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
-    """Grand Vizier intercept is possible whenever the Ottoman has at least
-    one HC in hand. Whether VQ-001 is among those HCs is decided by the
-    Ottoman themselves in the modal (Use vs. Confirm), so we can't optimise
-    around that here without leaking secret-discard information."""
+def _ottoman_has_any_hc(db: Session, game: models.CastleGame, ottoman: models.CastleGamePlayer) -> bool:
     from sqlalchemy.orm import joinedload
-    ottoman = _ottoman_player(db, game)
-    if ottoman is None:
-        return False
     in_hand = (
         db.query(models.CastleGameCardInstance)
         .options(joinedload(models.CastleGameCardInstance.card))
@@ -1585,6 +1578,58 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
         .all()
     )
     return any(_is_home(inst.card) for inst in in_hand)
+
+
+def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
+    """Grand Vizier intercept eligibility.
+
+    Truth table for VQ-001:
+      - in_hand → intercept (real choice).
+      - not in hand, but the most recent action that moved it was a secret
+        discard → intercept anyway with the Confirm-only modal, so other
+        players can't tell that Ottoman no longer has the card.
+      - not in hand and the most recent action was public (play_event,
+        discard_from_hand, grand_vizier_used, admin move, etc.) AND VQ-001
+        was not subsequently retrieved publicly → no intercept.
+    """
+    from sqlalchemy.orm import joinedload
+    ottoman = _ottoman_player(db, game)
+    if ottoman is None:
+        return False
+
+    vq001 = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .join(models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleCard.card_natural_id == "VQ-001",
+        )
+        .first()
+    )
+    if vq001 is None:
+        return False
+
+    if vq001.state == "in_hand" and vq001.held_by_player_id == ottoman.id:
+        return True
+
+    # VQ-001 isn't currently in the Ottoman's hand. Check whether the public
+    # record shows that — if the most recent action referencing the card was
+    # a SECRET discard, no one else knows it's gone, and we still need to
+    # ask (with the Confirm-only modal) so other players don't infer that
+    # Grand Vizier is unavailable.
+    last_log = (
+        db.query(models.CastleActionLog)
+        .filter(models.CastleActionLog.game_id == game.id,
+                models.CastleActionLog.card_instance_id == vq001.id)
+        .order_by(models.CastleActionLog.created_at.desc())
+        .first()
+    )
+    if last_log is None:
+        return False  # no history but not in hand — shouldn't happen, but bail out safely
+    if last_log.action_type == "secret_discard_hc":
+        return _ottoman_has_any_hc(db, game, ottoman)
+    return False
 
 
 def _trigger_vq049_philippines(
