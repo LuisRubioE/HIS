@@ -2094,7 +2094,18 @@ def grand_vizier_response(
             "cancelled_card": pending_card_id,
             "cancelled_faction": pending.get("player_faction"),
         }, card_instance_id=vq001.id)
-        # The event side-effect does NOT fire.
+        # The event side-effect does NOT fire — and the cancelled card goes to
+        # the discard pile (not removed), per the rule for Grand Vizier.
+        cancelled_inst_id = pending.get("card_instance_id")
+        if cancelled_inst_id:
+            cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
+                castle_models.CastleGameCardInstance.id == cancelled_inst_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+            if cancelled_inst and cancelled_inst.state == "removed":
+                cancelled_inst.state = "discarded"
+                cancelled_inst.held_by_player_id = None
+                db.flush()
     else:
         # Decline → run the deferred event.
         _append_log(db, game_id, current_user, "grand_vizier_declined", {
