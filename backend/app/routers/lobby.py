@@ -198,27 +198,19 @@ def create_table(
     db.add(table)
     db.flush()
 
-    # Reuse the lowest cancelled code that never started a game
-    spare = (
-        db.query(models.LobbyTable)
-        .filter(
-            models.LobbyTable.status == "cancelled",
-            models.LobbyTable.game_id == None,
-            models.LobbyTable.id < table.id,
-        )
-        .order_by(models.LobbyTable.id.asc())
-        .first()
-    )
-    if spare:
-        reclaimed_code = spare.code
-        db.query(models.LobbyTableSeat).filter(
-            models.LobbyTableSeat.table_id == spare.id
-        ).delete(synchronize_session=False)
-        db.delete(spare)
-        db.flush()
-        table.code = reclaimed_code
-    else:
-        table.code = f"F{table.id:03d}"
+    # Assign the lowest F-code not currently in use by any active table
+    active_codes = {
+        t.code for t in db.query(models.LobbyTable)
+        .filter(models.LobbyTable.status != "cancelled", models.LobbyTable.id != table.id)
+        .all()
+    }
+    n = 1
+    while True:
+        candidate = f"F{n:03d}"
+        if candidate not in active_codes:
+            table.code = candidate
+            break
+        n += 1
 
     now = datetime.now(timezone.utc)
 
@@ -548,3 +540,29 @@ def edit_table(
     db.commit()
     db.refresh(table)
     return _table_out(table, db)
+
+
+@router.post("/cleanup-cancelled")
+def cleanup_cancelled_tables(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """One-time cleanup: delete all cancelled lobby tables that never started a game,
+    so future table creation naturally fills code gaps (F001, F005, F006, etc.)."""
+    cancelled = (
+        db.query(models.LobbyTable)
+        .filter(
+            models.LobbyTable.status == "cancelled",
+            models.LobbyTable.game_id.is_(None),
+        )
+        .all()
+    )
+    count = len(cancelled)
+    for table in cancelled:
+        db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.table_id == table.id
+        ).delete(synchronize_session=False)
+        db.delete(table)
+    db.commit()
+    log_action(db, current_user, f"Cleaned up {count} cancelled lobby tables with no associated game", "lobby_table", None)
+    return {"deleted": count}
