@@ -51,15 +51,17 @@ def _get_player(
     if len(players) > 1 and not faction:
         raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
     p = players[0]
-    if p.faction == "ottoman":
-        game = db.query(castle_models.CastleGame).filter(
-            castle_models.CastleGame.id == game_id
-        ).first()
-        if game and (game.game_variables or {}).get("pending_grand_vizier"):
-            raise HTTPException(
-                400,
-                "You must respond to the Grand Vizier prompt before taking other actions",
-            )
+    game = db.query(castle_models.CastleGame).filter(
+        castle_models.CastleGame.id == game_id
+    ).first()
+    if game and (game.game_variables or {}).get("pending_grand_vizier"):
+        # Everyone is blocked from gameplay actions while the Ottoman decides
+        # whether to use Grand Vizier — the only allowed action is the
+        # response endpoint itself, which doesn't go through _get_player.
+        raise HTTPException(
+            400,
+            "Game is waiting for the Ottoman's Grand Vizier response — no actions allowed until resolved",
+        )
     return p
 
 
