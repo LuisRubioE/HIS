@@ -1978,13 +1978,39 @@ def nostradamus_start(
     inst.played_at = datetime.now(timezone.utc)
     db.flush()
 
-    # Draw preview cards (4 normally, 8 for France)
+    # Grand Vizier intercept: if the Ottoman can cancel non-mandatory events
+    # (has an HC in hand AND VQ-001 has never been publicly played) and the
+    # caller is not the Ottoman themselves, pause the event and wait for the
+    # Ottoman's response before drawing preview cards.
+    if player.faction != "ottoman" and deck_engine._ottoman_can_intercept(db, game):
+        turn = deck_engine._current_turn(db, game.id)
+        deck_engine._set_pending_grand_vizier(
+            db, game, turn, current_user.id, current_user.display_name,
+            card_natural_id="VQ-063",
+            card_instance_id=inst.id,
+            player=player,
+        )
+        db.commit()
+        return []
+
+    preview_cards = _nostradamus_draw_preview(db, game, player, current_user)
+    db.commit()
+    for c in preview_cards:
+        db.refresh(c)
+    return preview_cards
+
+
+def _nostradamus_draw_preview(db: Session, game, player, current_user) -> list:
+    """Do the actual VQ-063 work: draw preview cards, set nostradamus_event,
+    write the nostradamus_draw log entry. Used directly by nostradamus_start
+    when no Grand Vizier intercept is needed, and by the GV resolution
+    endpoint when the Ottoman declines."""
     n = 8 if player.faction == "france" else 4
     preview_cards = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
-            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.game_id == game.id,
             castle_models.CastleGameCardInstance.state == "in_deck",
             castle_models.CastleGameCardInstance.deck_type == "main",
         )
@@ -2005,14 +2031,105 @@ def nostradamus_start(
     }
     game.game_variables = gv
 
-    _append_log(db, game_id, current_user, "nostradamus_draw", {
+    _append_log(db, game.id, current_user, "nostradamus_draw", {
         "faction": player.faction,
         "count": len(preview_cards),
     })
-    db.commit()
-    for c in preview_cards:
-        db.refresh(c)
     return preview_cards
+
+
+# ── VQ-001 Grand Vizier intercept response ───────────────────────────────────
+
+class GrandVizierResponse(BaseModel):
+    use_vizier: bool
+
+
+@router.post("/games/{game_id}/events/grand-vizier-response")
+def grand_vizier_response(
+    game_id: int,
+    data: GrandVizierResponse,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Ottoman responds to a pending Grand Vizier intercept prompt."""
+    game = _get_game_or_404(db, game_id)
+    pending = (game.game_variables or {}).get("pending_grand_vizier")
+    if not pending:
+        raise HTTPException(400, "No Grand Vizier prompt is pending")
+
+    ottoman = deck_engine._ottoman_player(db, game)
+    if not ottoman or ottoman.user_id != current_user.id:
+        raise HTTPException(403, "Only the Ottoman player can respond to this prompt")
+
+    turn = deck_engine._current_turn(db, game.id)
+    pending_card_id = pending.get("card_natural_id")
+    triggering_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.id == pending.get("player_id"),
+    ).first()
+
+    if data.use_vizier:
+        # Find VQ-001 in Ottoman's hand and discard it publicly.
+        from sqlalchemy.orm import joinedload
+        vq001 = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .join(castle_models.CastleCard,
+                  castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id)
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game_id,
+                castle_models.CastleGameCardInstance.state == "in_hand",
+                castle_models.CastleGameCardInstance.held_by_player_id == ottoman.id,
+                castle_models.CastleCard.card_natural_id == "VQ-001",
+            ).first()
+        )
+        if not vq001:
+            raise HTTPException(400, "Grand Vizier is not in your hand")
+        vq001.state = "hc_discarded"
+        vq001.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _append_log(db, game_id, current_user, "grand_vizier_used", {
+            "faction": "ottoman",
+            "card_natural_id": "VQ-001",
+            "card_name": vq001.card.name,
+            "cancelled_card": pending_card_id,
+            "cancelled_faction": pending.get("player_faction"),
+        }, card_instance_id=vq001.id)
+        # The event side-effect does NOT fire — and the cancelled card goes to
+        # the discard pile (not removed), per the rule for Grand Vizier.
+        cancelled_inst_id = pending.get("card_instance_id")
+        if cancelled_inst_id:
+            cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
+                castle_models.CastleGameCardInstance.id == cancelled_inst_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+            if cancelled_inst and cancelled_inst.state == "removed":
+                cancelled_inst.state = "discarded"
+                cancelled_inst.held_by_player_id = None
+                db.flush()
+    else:
+        # Decline → run the deferred event.
+        _append_log(db, game_id, current_user, "grand_vizier_declined", {
+            "faction": "ottoman",
+            "cancelled_card": pending_card_id,
+            "cancelled_faction": pending.get("player_faction"),
+        })
+        if pending_card_id == "VQ-049":
+            deck_engine._trigger_vq049_philippines(
+                db, game, turn, current_user.id, current_user.display_name,
+            )
+        elif pending_card_id == "VQ-063":
+            if not triggering_player:
+                raise HTTPException(500, "Triggering player vanished — cannot resume Nostradamus")
+            _nostradamus_draw_preview(db, game, triggering_player, current_user)
+        else:
+            raise HTTPException(500, f"Unknown pending card: {pending_card_id}")
+
+    # Clear pending
+    gv = dict(game.game_variables or {})
+    gv.pop("pending_grand_vizier", None)
+    game.game_variables = gv
+    db.commit()
+    return {"ok": True, "used_vizier": data.use_vizier}
 
 
 @router.get("/games/{game_id}/events/nostradamus/preview", response_model=List[CastleCardInstanceOut])

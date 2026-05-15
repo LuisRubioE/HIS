@@ -60,6 +60,9 @@ const CastleAPI = {
   async addModerator(gameId, newUserId) {
     return _request('POST', `/games/${gameId}/moderator`, { new_user_id: newUserId });
   },
+  async grandVizierResponse(gameId, useVizier) {
+    return _request('POST', `/games/${gameId}/events/grand-vizier-response`, { use_vizier: useVizier });
+  },
   async updateVariables(gameId, payload, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
