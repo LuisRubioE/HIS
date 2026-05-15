@@ -185,9 +185,21 @@ def create_table(
     if len(data.invited_user_ids) >= total_seats:
         raise HTTPException(status_code=422, detail=f"Cannot invite {len(data.invited_user_ids)} players — game only has {total_seats} seats (including you)")
 
-    # Create table; code assigned after flush (reusing cancelled slots if available)
+    # Pick the lowest F-code not currently in use by any active (non-cancelled) table
+    active_codes = {
+        t.code for t in db.query(models.LobbyTable)
+        .filter(models.LobbyTable.status != "cancelled")
+        .all()
+    }
+    n = 1
+    while True:
+        candidate = f"F{n:03d}"
+        if candidate not in active_codes:
+            break
+        n += 1
+
     table = models.LobbyTable(
-        code="TMP",
+        code=candidate,
         game_type=gt,
         created_by_id=current_user.id,
         status="open",
@@ -197,20 +209,6 @@ def create_table(
     )
     db.add(table)
     db.flush()
-
-    # Assign the lowest F-code not currently in use by any active table
-    active_codes = {
-        t.code for t in db.query(models.LobbyTable)
-        .filter(models.LobbyTable.status != "cancelled", models.LobbyTable.id != table.id)
-        .all()
-    }
-    n = 1
-    while True:
-        candidate = f"F{n:03d}"
-        if candidate not in active_codes:
-            table.code = candidate
-            break
-        n += 1
 
     now = datetime.now(timezone.utc)
 
