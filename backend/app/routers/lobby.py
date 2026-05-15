@@ -185,7 +185,7 @@ def create_table(
     if len(data.invited_user_ids) >= total_seats:
         raise HTTPException(status_code=422, detail=f"Cannot invite {len(data.invited_user_ids)} players — game only has {total_seats} seats (including you)")
 
-    # Pick the lowest F-code not currently in use by any active (non-cancelled) table
+    # Find the lowest F-code not in use by any active (non-cancelled) table
     active_codes = {
         t.code for t in db.query(models.LobbyTable)
         .filter(models.LobbyTable.status != "cancelled")
@@ -197,6 +197,18 @@ def create_table(
         if candidate not in active_codes:
             break
         n += 1
+
+    # If a cancelled row still holds that code, remove it (and its seats) to free the unique slot
+    stale = db.query(models.LobbyTable).filter(
+        models.LobbyTable.code == candidate,
+        models.LobbyTable.status == "cancelled",
+    ).first()
+    if stale:
+        db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.table_id == stale.id
+        ).delete(synchronize_session=False)
+        db.delete(stale)
+        db.flush()
 
     table = models.LobbyTable(
         code=candidate,
