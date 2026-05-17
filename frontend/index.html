@@ -10,6 +10,8 @@
   <meta name="keywords" content="Here I Stand, HereIStand, Virgin Queen, VirginQueen, Tanto Monta, IHISF, wargame, boardgame, board game, GMT Games, Reformation, Renaissance, 16th century, history, competitive, ELO, ranking, tournament, league, online, ACTS, Vassal">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://www.hereistand.app/">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#8a6820">
 
   <!-- Open Graph / WhatsApp / social preview -->
   <meta property="og:type"        content="website">
@@ -139,6 +141,7 @@
       <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
       <a id="nav-invite-indicator" href="#" onclick="navigate('page-lobby');return false;" class="nav-alert-link" style="display:none"></a>
       <a id="nav-notif-indicator" href="#" onclick="navigate('page-registrations');return false;" class="nav-alert-link" style="display:none"></a>
+      <a id="nav-push-toggle" href="#" onclick="togglePushFromNav();return false;" style="display:none;padding:0 0.6rem;font-size:1.15rem;text-decoration:none" title="Toggle browser notifications">🔕</a>
       <div id="nav-user-menu" class="nav-user-menu" style="display:none">
         <button class="nav-user-btn" onclick="toggleUserMenu()" id="nav-user-btn">
           <span id="nav-username"></span> <span class="nav-user-caret">▾</span>
@@ -644,6 +647,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/api.js?v=20260425a"></script>
+<script src="/static/js/push.js?v=20260425a"></script>
 <script src="/static/js/app.js?v=20260425a"></script>
 </body>
 </html>

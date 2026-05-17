@@ -154,6 +154,8 @@ class User(Base):
     bio           = Column(Text, nullable=True)
     city_id       = Column(Integer, ForeignKey("cities.id"), nullable=True)
 
+    push_castle_enabled = Column(Boolean, default=False, nullable=False)
+
     city_obj = relationship("City", foreign_keys=[city_id], lazy="joined")
 
     @property
@@ -387,6 +389,21 @@ class Notification(Base):
     message     = Column(String(300), nullable=False)
     read        = Column(Boolean, default=False, nullable=False)
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    user = relationship("User", foreign_keys=[user_id])
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+
+    id           = Column(Integer, primary_key=True, index=True)
+    user_id      = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    endpoint     = Column(String(500), unique=True, nullable=False)
+    p256dh_key   = Column(String(200), nullable=False)
+    auth_key     = Column(String(50),  nullable=False)
+    user_agent   = Column(String(200), nullable=True)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now())
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", foreign_keys=[user_id])
 

@@ -454,11 +454,13 @@ function updateNav() {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
     const ni = el("nav-notif-indicator");  if (ni) ni.style.display = "none";
+    const pt = el("nav-push-toggle");      if (pt) pt.style.display = "none";
   }
   if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
+    refreshPushUI();
   }
 }
 
@@ -917,8 +919,23 @@ async function loadProfile() {
           <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
           <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
         </div>
+
+        <div class="card" style="margin-top:1rem">
+          <h3 style="margin-bottom:0.5rem">Browser notifications</h3>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
+            Get a push notification on this device when something happens in a CASTLE game you're part of.
+          </p>
+          <div id="profile-push-status" style="margin-bottom:0.8rem;font-size:0.9rem">Loading…</div>
+          <div style="display:flex;gap:0.6rem;flex-wrap:wrap">
+            <button id="profile-push-toggle-btn" class="btn btn-primary" onclick="togglePushFromProfile()" style="display:none">Enable notifications</button>
+            <button class="btn btn-ghost" onclick="testPushFromProfile()">Send test notification</button>
+          </div>
+          <div id="profile-push-result" style="margin-top:0.8rem;font-size:0.85rem"></div>
+        </div>
       </div>
     </div>`;
+
+    refreshPushUI();
 
   // Start clock if timezone already saved
   if (tzVal) startLocalTimeClock(tzVal, tzIanaVal);
@@ -6865,6 +6882,120 @@ async function _regRejectConfirm(id) {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Web Push UI
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function _pushState() {
+  if (!window.Push || !Push.isSupported()) {
+    return { kind: "unsupported" };
+  }
+  if (Push.isIOSWithoutPWA()) {
+    return { kind: "ios_needs_pwa" };
+  }
+  if (Push.permission() === "denied") {
+    return { kind: "denied" };
+  }
+  try {
+    const sub = await Push.getSubscription();
+    return { kind: sub ? "subscribed" : "unsubscribed" };
+  } catch (e) {
+    return { kind: "error", message: e.message };
+  }
+}
+
+async function refreshPushUI() {
+  const state = await _pushState();
+  const navIcon = el("nav-push-toggle");
+  const statusBox = el("profile-push-status");
+  const profileBtn = el("profile-push-toggle-btn");
+
+  // Nav icon
+  if (navIcon) {
+    if (!currentUser) {
+      navIcon.style.display = "none";
+    } else if (state.kind === "subscribed") {
+      navIcon.style.display = "";
+      navIcon.textContent = "🔔";
+      navIcon.title = "Browser notifications: ON (click to disable)";
+    } else {
+      navIcon.style.display = "";
+      navIcon.textContent = "🔕";
+      navIcon.title = "Browser notifications: OFF (click to enable)";
+    }
+  }
+
+  // Profile section (only present on profile page)
+  if (statusBox && profileBtn) {
+    let label, btnText, btnShow = true, btnDisabled = false;
+    switch (state.kind) {
+      case "unsupported":
+        label = "<span style='color:var(--text-muted)'>This browser doesn't support push notifications.</span>";
+        btnShow = false; break;
+      case "ios_needs_pwa":
+        label = "<span style='color:#e67e22'>iPhone: add this site to your Home Screen first, then come back and enable.</span>";
+        btnShow = false; break;
+      case "denied":
+        label = "<span style='color:#e74c3c'>You blocked notifications for this site. Re-enable them in your browser's site settings, then reload.</span>";
+        btnShow = false; break;
+      case "subscribed":
+        label = "<span style='color:#27ae60'>✓ Notifications are enabled on this device.</span>";
+        btnText = "Disable notifications"; break;
+      case "unsubscribed":
+        label = "<span style='color:var(--text-muted)'>Notifications are off on this device.</span>";
+        btnText = "Enable notifications"; break;
+      default:
+        label = "<span style='color:#e74c3c'>" + escHtml(state.message || "Error") + "</span>";
+        btnShow = false;
+    }
+    statusBox.innerHTML = label;
+    profileBtn.style.display = btnShow ? "" : "none";
+    if (btnText) profileBtn.textContent = btnText;
+    profileBtn.disabled = btnDisabled;
+  }
+}
+
+async function _doToggle(resultEl) {
+  const setMsg = (html) => { if (resultEl) resultEl.innerHTML = html; };
+  const state = await _pushState();
+  try {
+    if (state.kind === "subscribed") {
+      await Push.unsubscribe();
+      setMsg("<span style='color:var(--text-muted)'>Notifications disabled on this device.</span>");
+    } else if (state.kind === "unsubscribed") {
+      await Push.subscribe();
+      setMsg("<span style='color:#27ae60'>✓ Notifications enabled.</span>");
+    } else if (state.kind === "ios_needs_pwa") {
+      alert("On iPhone: tap the Share icon in Safari and choose 'Add to Home Screen'. Open the app from your Home Screen and try again.");
+    } else if (state.kind === "denied") {
+      alert("Notifications are blocked for this site in your browser settings. Please re-enable them and reload.");
+    } else if (state.kind === "unsupported") {
+      alert("Push notifications are not supported in this browser.");
+    }
+  } catch (err) {
+    setMsg("<span style='color:#e74c3c'>" + escHtml(err.message || "Error") + "</span>");
+  }
+  await refreshPushUI();
+}
+
+function togglePushFromNav()     { _doToggle(null); }
+function togglePushFromProfile() { _doToggle(el("profile-push-result")); }
+
+async function testPushFromProfile() {
+  const resultEl = el("profile-push-result");
+  resultEl.innerHTML = "<span style='color:var(--text-muted)'>Sending…</span>";
+  try {
+    const r = await Push.sendTest();
+    if (r.delivered > 0) {
+      resultEl.innerHTML = `<span style='color:#27ae60'>✓ Test push delivered to ${r.delivered} device(s). Check your notifications.</span>`;
+    } else {
+      resultEl.innerHTML = `<span style='color:#e67e22'>No active subscription on this device — enable notifications first.</span>`;
+    }
+  } catch (err) {
+    resultEl.innerHTML = `<span style='color:#e74c3c'>${escHtml(err.message || "Error")}</span>`;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -6873,5 +7004,8 @@ document.addEventListener("DOMContentLoaded", () => {
   el("login-form").addEventListener("submit", handleLogin);
   el("forgot-form").addEventListener("submit", handleForgot);
   el("reset-form").addEventListener("submit", handleReset);
+  if (window.Push && Push.isSupported()) {
+    Push.registerSW().catch(() => { /* not critical */ });
+  }
   checkAuth();
 });
