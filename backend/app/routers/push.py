@@ -39,10 +39,16 @@ class PushSubscriptionOut(BaseModel):
 
 @router.get("/vapid-public-key")
 def get_vapid_public_key():
-    key = push_utils.vapid_public_key()
-    if not key:
-        raise HTTPException(503, "Push is not configured on this server")
-    return {"public_key": key}
+    import os
+    pub  = os.getenv("VAPID_PUBLIC_KEY")
+    priv = os.getenv("VAPID_PRIVATE_KEY")
+    subj = os.getenv("VAPID_SUBJECT")
+    missing = [n for n, v in [("VAPID_PUBLIC_KEY", pub),
+                              ("VAPID_PRIVATE_KEY", priv),
+                              ("VAPID_SUBJECT", subj)] if not v]
+    if missing:
+        raise HTTPException(503, f"Missing env var(s): {', '.join(missing)}")
+    return {"public_key": pub}
 
 
 @router.post("/subscribe", response_model=PushSubscriptionOut)
