@@ -10,7 +10,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
@@ -148,6 +148,16 @@ def _migrate_schema():
                             logger.info("Widened import_seq to VARCHAR(4).")
                     except Exception as e:
                         logger.warning("Could not widen import_seq: %s", e)
+
+            # Add push_castle_enabled column if missing (for Web Push)
+            if "push_castle_enabled" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text(
+                        "ALTER TABLE users ADD COLUMN push_castle_enabled "
+                        "BOOLEAN NOT NULL DEFAULT FALSE"
+                    ))
+                    conn.commit()
+                    logger.info("Added push_castle_enabled column to users.")
 
     # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
@@ -814,6 +824,7 @@ app.include_router(stats.router)
 app.include_router(cities.router)
 app.include_router(registrations.router)
 app.include_router(email_test.router)
+app.include_router(push.router)
 app.include_router(castle_games_router.router)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router)
@@ -847,6 +858,22 @@ if os.path.isdir(frontend_dir):
             if os.path.isfile(file_path):
                 return FileResponse(file_path)
             return FileResponse(os.path.join(castle_dir, "index.html"))
+
+    # Service Worker must be served from the root to get site-wide scope.
+    @app.get("/sw.js", include_in_schema=False)
+    def serve_sw():
+        return FileResponse(
+            os.path.join(frontend_dir, "static", "sw.js"),
+            media_type="application/javascript",
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+        )
+
+    @app.get("/manifest.json", include_in_schema=False)
+    def serve_manifest():
+        return FileResponse(
+            os.path.join(frontend_dir, "static", "manifest.json"),
+            media_type="application/manifest+json",
+        )
 
     @app.get("/", include_in_schema=False)
     def serve_index():
