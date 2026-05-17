@@ -6,6 +6,8 @@
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
   <link rel="stylesheet" href="/castle/static/css/castle.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#8a6820" />
 </head>
 <body>
 <div id="app">
@@ -47,6 +49,7 @@
       <h1><span>CASTLE</span></h1>
       <div class="spacer"></div>
       <div id="user-info">
+        <button id="castle-push-toggle" class="btn-ghost btn-sm" title="Browser notifications" hidden style="font-size:1.2rem;line-height:1;padding:0.3rem 0.5rem">🔕</button>
         <strong id="user-display"></strong>
         <button id="logout-btn" class="btn-ghost btn-sm">Sign out</button>
       </div>
@@ -194,6 +197,8 @@
   </div>
 </footer>
 
+<script src="/static/js/push.js?v=20260425a"></script>
+<script src="/castle/static/js/castle-push.js?v=1"></script>
 <script type="module" src="/castle/static/js/castle-app.js?v=66"></script>
 </body>
 </html>

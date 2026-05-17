@@ -16,6 +16,35 @@ const Push = (() => {
   let swRegistration = null;
   let vapidPublicKey = null;
 
+  // Self-contained fetch — works in both HIS and CASTLE without depending on
+  // their respective API clients. Tries cookie auth (credentials: 'include')
+  // plus Bearer fallback from either app's token key.
+  function _authToken() {
+    return localStorage.getItem("his_token")
+        || sessionStorage.getItem("castle_token")
+        || localStorage.getItem("castle_token")
+        || "";
+  }
+
+  async function _fetch(path, { method = "GET", body = null } = {}) {
+    const headers = {};
+    if (body !== null) headers["Content-Type"] = "application/json";
+    const tok = _authToken();
+    if (tok) headers["Authorization"] = `Bearer ${tok}`;
+    const res = await fetch(path, {
+      method,
+      headers,
+      credentials: "include",
+      body: body !== null ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
   function isSupported() {
     return "serviceWorker" in navigator
       && "PushManager"   in window
@@ -64,7 +93,7 @@ const Push = (() => {
 
   async function fetchVapidPublicKey() {
     if (vapidPublicKey) return vapidPublicKey;
-    const data = await apiFetch("/api/push/vapid-public-key");
+    const data = await _fetch("/api/push/vapid-public-key");
     vapidPublicKey = data.public_key;
     return vapidPublicKey;
   }
@@ -98,7 +127,7 @@ const Push = (() => {
       });
     }
 
-    await apiFetch("/api/push/subscribe", { method: "POST", body: subscriptionToBody(sub) });
+    await _fetch("/api/push/subscribe", { method: "POST", body: subscriptionToBody(sub) });
     return sub;
   }
 
@@ -106,9 +135,8 @@ const Push = (() => {
     const sub = await getSubscription();
     if (!sub) return false;
     try {
-      await apiFetch("/api/push/subscribe", {
+      await _fetch("/api/push/subscribe", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
         body: { endpoint: sub.endpoint },
       });
     } catch (e) { /* still try to unsubscribe locally */ }
@@ -117,7 +145,7 @@ const Push = (() => {
   }
 
   async function sendTest() {
-    return await apiFetch("/api/push/test", { method: "POST" });
+    return await _fetch("/api/push/test", { method: "POST" });
   }
 
   return {
