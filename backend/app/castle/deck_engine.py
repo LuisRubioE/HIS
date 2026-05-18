@@ -52,6 +52,16 @@ def _log(
     )
     db.add(entry)
     db.flush()
+
+    # Fire Web Push (best-effort)
+    try:
+        from . import push_dispatcher
+        game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
+        if game:
+            push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
+    except Exception:
+        pass
+
     return entry
 
 

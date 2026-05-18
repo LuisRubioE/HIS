@@ -1915,6 +1915,20 @@ def _append_log(
     )
     db.add(entry)
     db.flush()
+
+    # Fire Web Push notifications (best-effort, never breaks gameplay)
+    try:
+        from .. import push_dispatcher
+        game = (
+            db.query(castle_models.CastleGame)
+            .filter(castle_models.CastleGame.id == game_id)
+            .first()
+        )
+        if game:
+            push_dispatcher.dispatch_castle_push(db, game, entry, user.id)
+    except Exception:
+        pass
+
     return entry
 
 
