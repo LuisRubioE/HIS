@@ -2889,7 +2889,12 @@ async function renderDiplomacyPanel(game) {
       .filter(p => currentUser && p.user_id === currentUser.id && p.faction)
       .map(p => p.faction)
   );
-  const isMod = myFactions.has('moderator') || (currentUser && currentUser.role === 'admin');
+  // Mod UI is for the actual game moderator only. Global admins also see it,
+  // but ONLY if they're not playing a faction in this game (i.e., they're
+  // observing). If admin is also playing as e.g. Ottoman, hide mod UI.
+  const playingFactions = [...myFactions].filter(f => f !== 'moderator');
+  const isMod = myFactions.has('moderator')
+    || (currentUser && currentUser.role === 'admin' && playingFactions.length === 0);
   const currentFac = phase.current_proposer_faction;
   const isMyTurn = !!currentFac && myFactions.has(currentFac);
   const phaseActive = phase.status === 'active';
