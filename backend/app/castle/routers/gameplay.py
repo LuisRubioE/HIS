@@ -237,6 +237,23 @@ def end_turn(
 ):
     game   = _game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
+
+    # Block pass while the diplomacy phase for the current turn is still active.
+    active_diplo = (
+        db.query(castle_models.CastleDiplomacyPhase)
+        .filter(
+            castle_models.CastleDiplomacyPhase.game_id == game.id,
+            castle_models.CastleDiplomacyPhase.turn_number == game.current_turn,
+            castle_models.CastleDiplomacyPhase.status == "active",
+        )
+        .first()
+    )
+    if active_diplo:
+        raise HTTPException(
+            400,
+            "The diplomacy phase is still in progress — you cannot pass until it has finished.",
+        )
+
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -285,6 +302,21 @@ def advance_turn(
         hre_player = next((p for p in game.players if p.faction == "hre"), None)
         if hre_player and not gv.get("hre_preference"):
             raise HTTPException(400, "HRE must set religious preference before the turn can advance")
+    # Block advance while the diplomacy phase for the current turn is still active.
+    active_diplo = (
+        db.query(castle_models.CastleDiplomacyPhase)
+        .filter(
+            castle_models.CastleDiplomacyPhase.game_id == game.id,
+            castle_models.CastleDiplomacyPhase.turn_number == game.current_turn,
+            castle_models.CastleDiplomacyPhase.status == "active",
+        )
+        .first()
+    )
+    if active_diplo:
+        raise HTTPException(
+            400,
+            "The diplomacy phase is still in progress — finish it before advancing the turn.",
+        )
     try:
         deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
