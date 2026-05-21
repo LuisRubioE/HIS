@@ -294,6 +294,11 @@ def respond(
     if proposal.to_faction not in _user_factions(game, current_user):
         raise HTTPException(403, f"You do not control {proposal.to_faction}")
 
+    # The target can only respond once their diplomatic round has begun.
+    current = _current_proposer(phase)
+    if proposal.to_faction != current:
+        raise HTTPException(400, f"You can only respond to proposals when it is {proposal.to_faction}'s diplomatic round (currently {current})")
+
     proposal.status = "accepted" if data.accept else "declined"
     proposal.responded_at = datetime.now(timezone.utc)
     db.flush()

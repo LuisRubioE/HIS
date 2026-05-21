@@ -2936,11 +2936,16 @@ async function renderDiplomacyPanel(game) {
       ].filter(Boolean).join(' ');
       const targetTag = _facLabel(p.to_faction);
 
-      // Accept/Decline buttons only when YOU are currently playing as the target faction.
-      // (A user controlling multiple factions must switch their active faction to act for it.)
+      // Accept/Decline buttons only when:
+      //  - the proposal is pending
+      //  - the target is your currently active faction (multi-faction users
+      //    must switch active faction to act for another power)
+      //  - AND it's currently the target's diplomatic round (you can only
+      //    respond to received proposals when your round begins)
       const targetIsMe = p.to_faction === meFac;
+      const itsMyTurnToRespond = currentFac === meFac;
       let actions = '';
-      if (phaseActive && p.status === 'pending' && targetIsMe) {
+      if (phaseActive && p.status === 'pending' && targetIsMe && itsMyTurnToRespond) {
         actions = `
           <button class="btn-primary btn-sm" data-diplo-action="accept" data-id="${p.id}">Accept</button>
           <button class="btn-secondary btn-sm" data-diplo-action="decline" data-id="${p.id}">Decline</button>
