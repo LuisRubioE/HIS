@@ -2864,9 +2864,6 @@ async function renderDiplomacyPanel(game) {
   const section = qs('#diplomacy-section');
   if (!section || !game) { return; }
 
-  // Only relevant for active/setup games. Once completed: keep showing the
-  // last phase as a read-only summary for the rest of the turn (the phase
-  // record stays until next turn rebuilds).
   if (!['setup', 'active'].includes(game.status)) {
     section.hidden = true;
     section.innerHTML = '';
@@ -2881,11 +2878,8 @@ async function renderDiplomacyPanel(game) {
     section.innerHTML = '';
     return;
   }
-  if (!phase) { section.hidden = true; return; }
+  if (!phase) { section.hidden = true; section.innerHTML = ''; return; }
 
-  section.hidden = false;
-  // The user acts as a single faction at a time, even if they control several.
-  // activeFaction is the one they picked when entering the game (null if observer).
   const meFac = activeFaction || null;
   const isMod = meFac === 'moderator'
     || (currentUser && currentUser.role === 'admin' && !meFac);
@@ -2893,147 +2887,175 @@ async function renderDiplomacyPanel(game) {
   const isMyTurn = !!currentFac && currentFac === meFac;
   const phaseActive = phase.status === 'active';
 
-  // ── Build proposals grouped by proposer ───────────────────────────────────
-  const byFrom = {};
-  for (const p of phase.proposals) {
-    (byFrom[p.from_faction] = byFrom[p.from_faction] || []).push(p);
+  // ── If phase has finished: show only accepted, very compact, in info-section
+  if (!phaseActive) {
+    section.hidden = true;
+    section.innerHTML = '';
+    _renderDiplomacySummaryInInfoPanel(game, phase, isMod);
+    return;
   }
 
-  // ── Inbox: pending proposals targeted at the current proposer's faction(s)
-  const pendingForCurrent = phase.proposals.filter(
-    p => p.status === 'pending' && p.to_faction === currentFac
-  );
+  // ── Active phase: compact lines in #diplomacy-section ────────────────────
+  section.hidden = false;
 
-  // ── Title ────────────────────────────────────────────────────────────────
-  let title;
-  if (phase.status === 'completed') {
-    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong> · <span class="text-muted">phase completed (read-only)</span>`;
-  } else if (currentFac) {
-    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong> · Current proposer: ${_facLabel(currentFac)}`;
-  } else {
-    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong>`;
-  }
+  const lines = phase.proposals.map(p => _diplomacyLine(p, meFac, currentFac, phaseActive, isMod)).join('');
+  const noneYet = phase.proposals.length === 0
+    ? '<div class="diplo-line text-muted">No proposals yet.</div>'
+    : '';
 
-  // ── Build proposer-order list ────────────────────────────────────────────
-  const facLines = _DIPLO_ORDER.map((f, idx) => {
-    const ps = byFrom[f] || [];
-    const isCurrent = phaseActive && idx === phase.current_proposer_index;
-    const prefix = isCurrent ? '▶ ' : (idx < phase.current_proposer_index ? '✓ ' : '  ');
-    const tag = _facLabel(f);
-    if (ps.length === 0) {
-      const empty = idx < phase.current_proposer_index ? '<span class="text-muted text-sm">no proposals</span>' : '';
-      return `<div class="diplo-row${isCurrent ? ' diplo-current' : ''}">${prefix}${tag} ${empty}</div>`;
-    }
-    const items = ps.map(p => {
-      const statusBadge = (
-        p.status === 'accepted' ? '<span style="color:#27ae60">✓ accepted</span>' :
-        p.status === 'declined' ? '<span style="color:#e74c3c">✗ declined</span>' :
-                                   '<span style="color:#e67e22">pending</span>'
-      );
-      const flags = [
-        p.mod_added  ? '<span class="text-muted text-xs">[mod-added]</span>'  : '',
-        p.mod_edited ? '<span class="text-muted text-xs">[mod-edited]</span>' : '',
-      ].filter(Boolean).join(' ');
-      const targetTag = _facLabel(p.to_faction);
-
-      // Accept/Decline buttons only when:
-      //  - the proposal is pending
-      //  - the target is your currently active faction (multi-faction users
-      //    must switch active faction to act for another power)
-      //  - AND it's currently the target's diplomatic round (you can only
-      //    respond to received proposals when your round begins)
-      const targetIsMe = p.to_faction === meFac;
-      const itsMyTurnToRespond = currentFac === meFac;
-      let actions = '';
-      if (phaseActive && p.status === 'pending' && targetIsMe && itsMyTurnToRespond) {
-        actions = `
-          <button class="btn-primary btn-sm" data-diplo-action="accept" data-id="${p.id}">Accept</button>
-          <button class="btn-secondary btn-sm" data-diplo-action="decline" data-id="${p.id}">Decline</button>
-        `;
-      }
-      // Moderator edit button (any proposal, any time)
-      const modEdit = isMod
-        ? `<button class="btn-ghost btn-sm" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`
-        : '';
-      return `
-        <div class="diplo-proposal">
-          <div class="diplo-proposal-head">→ ${targetTag} ${statusBadge} ${flags}</div>
-          <div class="diplo-proposal-text">${esc(p.text)}</div>
-          <div class="diplo-proposal-actions">${actions}${modEdit}</div>
-        </div>
-      `;
-    }).join('');
-    return `<div class="diplo-row${isCurrent ? ' diplo-current' : ''}">${prefix}${tag}<div class="diplo-proposals-list">${items}</div></div>`;
-  }).join('');
-
-  // ── Action area: respond to incoming + propose + end-round ───────────────
+  // ── Action area ──────────────────────────────────────────────────────────
   let actionArea = '';
-  if (phaseActive && isMyTurn) {
-    if (pendingForCurrent.length > 0) {
-      actionArea += `
-        <div class="diplo-banner">
-          You have <strong>${pendingForCurrent.length}</strong> pending proposal(s) to answer before you can propose or end the round.
-        </div>`;
+  if (isMyTurn) {
+    const pendingForMe = phase.proposals.filter(p => p.status === 'pending' && p.to_faction === currentFac);
+    if (pendingForMe.length > 0) {
+      actionArea = `<div class="diplo-banner">Respond to your <strong>${pendingForMe.length}</strong> pending proposal(s) before you can propose or end the round.</div>`;
     } else {
-      // Build target dropdown — factions strictly later than the current proposer
       const myIdx = _DIPLO_ORDER.indexOf(currentFac);
       const targets = _DIPLO_ORDER.slice(myIdx + 1);
-      const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
       if (targets.length > 0) {
-        actionArea += `
+        const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+        actionArea = `
           <div class="diplo-compose">
             <div class="diplo-compose-row">
-              <label>Send proposal as ${_facLabel(currentFac)} to:</label>
+              <span class="text-sm">As ${_facLabel(currentFac)} propose to:</span>
               <select id="diplo-target">${opts}</select>
-            </div>
-            <textarea id="diplo-text" rows="2" maxlength="1000" placeholder="Write your proposal…"></textarea>
-            <div class="diplo-compose-row">
-              <button class="btn-primary btn-sm" data-diplo-action="send">Send proposal</button>
+              <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:200px"/>
+              <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
               <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
             </div>
           </div>`;
       } else {
-        // Last faction (protestant): can only end round
-        actionArea += `
+        actionArea = `
           <div class="diplo-compose">
-            <p class="text-muted text-sm" style="margin:0 0 .4rem">You are the last in impulse order — no more targets to propose to.</p>
+            <span class="text-sm text-muted">You are last in impulse order — no targets to propose to.</span>
             <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
           </div>`;
       }
     }
-  } else if (phaseActive && currentFac) {
-    actionArea += `<div class="diplo-banner text-muted">Waiting for ${_facLabel(currentFac)} to finish their round…</div>`;
+  } else if (currentFac) {
+    actionArea = `<div class="diplo-banner text-muted">Waiting for ${_facLabel(currentFac)} to finish their round…</div>`;
   }
 
-  // Moderator-add button (any time)
+  // ── Moderator: add agreement ────────────────────────────────────────────
   let modAdd = '';
   if (isMod) {
     const opts = _DIPLO_ORDER.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
     modAdd = `
       <details class="diplo-mod-add">
         <summary class="btn-ghost btn-sm">[MOD] Add agreement</summary>
-        <div class="diplo-compose" style="margin-top:.5rem">
+        <div class="diplo-compose" style="margin-top:.4rem">
           <div class="diplo-compose-row">
-            <label>From:</label><select id="diplo-mod-from">${opts}</select>
-            <label>To:</label><select id="diplo-mod-to">${opts}</select>
+            <label class="text-sm">From:</label><select id="diplo-mod-from">${opts}</select>
+            <label class="text-sm">To:</label><select id="diplo-mod-to">${opts}</select>
+            <input id="diplo-mod-text" type="text" maxlength="500" placeholder="Agreed text…" style="flex:1;min-width:200px"/>
+            <button class="btn-primary btn-sm" data-diplo-action="mod-add">Add as accepted</button>
           </div>
-          <textarea id="diplo-mod-text" rows="2" maxlength="1000" placeholder="Agreed text…"></textarea>
-          <button class="btn-primary btn-sm" data-diplo-action="mod-add">Add as accepted</button>
         </div>
       </details>`;
   }
 
   section.innerHTML = `
     <div class="card diplo-card">
-      <div class="diplo-title">${title}</div>
-      <div class="diplo-list">${facLines}</div>
+      <div class="diplo-title">🤝 <strong>Diplomacy — Turn ${phase.turn_number}</strong> · Current proposer: ${_facLabel(currentFac)}</div>
+      <div class="diplo-lines">${lines}${noneYet}</div>
       ${actionArea}
       ${modAdd}
     </div>
   `;
 
-  // Wire up button handlers via event delegation
   section.querySelectorAll('[data-diplo-action]').forEach(btn => {
+    btn.addEventListener('click', (ev) => _handleDiplomacyAction(ev.currentTarget, game));
+  });
+}
+
+function _diplomacyLine(p, meFac, currentFac, phaseActive, isMod) {
+  const statusIcon = (
+    p.status === 'accepted' ? '<span style="color:#27ae60" title="accepted">✓</span>' :
+    p.status === 'declined' ? '<span style="color:#e74c3c" title="declined">✗</span>' :
+                              '<span style="color:#e67e22" title="pending">⏳</span>'
+  );
+  const flags = [
+    p.mod_added  ? '<span class="text-muted text-xs">[mod]</span>'  : '',
+    p.mod_edited ? '<span class="text-muted text-xs">[edited]</span>' : '',
+  ].filter(Boolean).join(' ');
+
+  // Accept/Decline: only when (target is your active faction) AND (it's your round).
+  const showAcceptDecline = phaseActive
+    && p.status === 'pending'
+    && p.to_faction === meFac
+    && currentFac === meFac;
+  const inlineActions = [];
+  if (showAcceptDecline) {
+    inlineActions.push(`<button class="btn-primary btn-xs" data-diplo-action="accept" data-id="${p.id}">Accept</button>`);
+    inlineActions.push(`<button class="btn-secondary btn-xs" data-diplo-action="decline" data-id="${p.id}">Decline</button>`);
+  }
+  if (isMod) {
+    inlineActions.push(`<button class="btn-ghost btn-xs" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`);
+  }
+  const actions = inlineActions.length
+    ? `<span class="diplo-line-actions">${inlineActions.join(' ')}</span>`
+    : '';
+
+  return `
+    <div class="diplo-line">
+      ${statusIcon}
+      ${_facLabel(p.from_faction)} → ${_facLabel(p.to_faction)}:
+      <span class="diplo-line-text">${esc(p.text)}</span>
+      ${flags}${actions}
+    </div>
+  `;
+}
+
+function _renderDiplomacySummaryInInfoPanel(game, phase, isMod) {
+  const info = qs('#info-section');
+  if (!info) return;
+  // Remove any prior summary card to avoid duplicates on re-render
+  const old = info.querySelector('.diplo-summary');
+  if (old) old.remove();
+
+  const accepted = (phase.proposals || []).filter(p => p.status === 'accepted');
+
+  const lines = accepted.length === 0
+    ? '<div class="text-muted text-sm">No agreements this turn.</div>'
+    : accepted.map(p => {
+        const flags = [
+          p.mod_added  ? '<span class="text-muted text-xs">[mod]</span>'  : '',
+          p.mod_edited ? '<span class="text-muted text-xs">[edited]</span>' : '',
+        ].filter(Boolean).join(' ');
+        const editBtn = isMod
+          ? ` <button class="btn-ghost btn-xs" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`
+          : '';
+        return `<div class="diplo-summary-line">${_facLabel(p.from_faction)} &amp; ${_facLabel(p.to_faction)}: ${esc(p.text)} ${flags}${editBtn}</div>`;
+      }).join('');
+
+  // Mod-add affordance even after the phase ended (per spec)
+  let modAdd = '';
+  if (isMod) {
+    const opts = _DIPLO_ORDER.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+    modAdd = `
+      <details class="diplo-mod-add" style="margin-top:.4rem">
+        <summary class="btn-ghost btn-xs">[MOD] Add agreement</summary>
+        <div class="diplo-compose" style="margin-top:.4rem">
+          <div class="diplo-compose-row">
+            <label class="text-xs">From:</label><select id="diplo-mod-from">${opts}</select>
+            <label class="text-xs">To:</label><select id="diplo-mod-to">${opts}</select>
+          </div>
+          <input id="diplo-mod-text" type="text" maxlength="500" placeholder="Agreed text…" style="width:100%;margin-top:.3rem"/>
+          <button class="btn-primary btn-xs" data-diplo-action="mod-add" style="margin-top:.3rem">Add as accepted</button>
+        </div>
+      </details>`;
+  }
+
+  const card = document.createElement('div');
+  card.className = 'panel mb diplo-summary';
+  card.innerHTML = `
+    <div class="section-title">🤝 Diplomacy — Turn ${phase.turn_number}</div>
+    <div class="diplo-summary-list">${lines}</div>
+    ${modAdd}
+  `;
+  info.appendChild(card);
+
+  card.querySelectorAll('[data-diplo-action]').forEach(btn => {
     btn.addEventListener('click', (ev) => _handleDiplomacyAction(ev.currentTarget, game));
   });
 }
