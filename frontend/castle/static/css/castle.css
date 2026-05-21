@@ -450,3 +450,74 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .text-xs { font-size: .72rem; }
 .hidden { display: none !important; }
 .w-full { width: 100%; }
+
+/* ── Diplomacy phase panel ───────────────────────────────────────────────── */
+/* ── Diplomacy phase panel (compact) ─────────────────────────────────────── */
+.diplo-card {
+  border-left: 4px solid #b97a2e;
+  padding: .7rem .9rem;
+}
+.diplo-title { font-size: .95rem; margin-bottom: .5rem; }
+.diplo-lines { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .5rem; }
+.diplo-line {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex-wrap: wrap;
+  font-size: .87rem;
+  padding: .15rem .3rem;
+  border-radius: 3px;
+}
+.diplo-line:hover { background: rgba(255,255,255,0.03); }
+.diplo-line-text { word-break: break-word; }
+.diplo-line-actions { margin-left: auto; display: inline-flex; gap: .3rem; }
+.btn-xs {
+  font-size: .72rem;
+  padding: .15rem .45rem;
+  border-radius: 3px;
+}
+.diplo-banner {
+  padding: .4rem .65rem;
+  background: rgba(230, 126, 34, 0.12);
+  border: 1px solid rgba(230, 126, 34, 0.4);
+  border-radius: 4px;
+  font-size: .85rem;
+  margin-top: .4rem;
+}
+.diplo-banner.text-muted { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.1); }
+.diplo-compose {
+  margin-top: .4rem;
+  padding: .45rem .6rem;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 4px;
+}
+.diplo-compose input[type="text"],
+.diplo-compose textarea {
+  font-family: inherit; font-size: .87rem;
+  padding: .3rem .45rem;
+  background: rgba(0,0,0,0.25);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 3px; color: inherit;
+}
+.diplo-compose-row {
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+  font-size: .85rem;
+}
+.diplo-compose-row select {
+  font-family: inherit; font-size: .85rem; padding: .2rem .35rem;
+  background: rgba(0,0,0,0.25);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 3px; color: inherit;
+  width: auto;
+  max-width: 7rem;
+}
+.diplo-compose-row select option {
+  background: #1c1e2e;
+  color: #eaeaea;
+}
+.diplo-mod-add         { margin-top: .4rem; font-size: .85rem; }
+.diplo-mod-add summary { cursor: pointer; display: inline-block; }
+.diplo-summary-list    { display: flex; flex-direction: column; gap: .15rem; }
+.diplo-summary-line    { font-size: .85rem; line-height: 1.35; }
+

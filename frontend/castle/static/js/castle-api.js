@@ -277,6 +277,18 @@ const CastleAPI = {
     if (!res.ok) throw Object.assign(new Error(data.detail || 'Import failed'), { status: res.status });
     return data;
   },
+
+  // ── Diplomacy ──────────────────────────────────────────────────────────────
+  async getDiplomacy(gameId)                  { return _request('GET',  `/games/${gameId}/diplomacy`); },
+  async diplomacyPropose(gameId, payload)     { return _request('POST', `/games/${gameId}/diplomacy/propose`, payload); },
+  async diplomacyRespond(gameId, proposalId, accept) {
+    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond`, { accept });
+  },
+  async diplomacyEndRound(gameId)             { return _request('POST', `/games/${gameId}/diplomacy/end-round`); },
+  async diplomacyModEdit(gameId, proposalId, text) {
+    return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });
+  },
+  async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
 export { CastleAPI, _saveToken, _clearToken };

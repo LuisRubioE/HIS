@@ -275,6 +275,24 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
             lines.append(f"→ {_fac(d.get('winner'))} wins 2 VP")
         return " | ".join(lines)
 
+    # ── Diplomacy phase ──────────────────────────────────────────────────────
+    if action_type == "diplomacy_phase_started":
+        return f"🤝 Diplomacy phase started — turn {d.get('turn', '?')}"
+    if action_type == "diplomacy_phase_completed":
+        return f"🤝 Diplomacy phase completed — turn {d.get('turn', '?')}"
+    if action_type == "diplomacy_round_ended":
+        return f"🤝 {_fac(d.get('faction'))} ended their diplomatic round"
+    if action_type == "diplomacy_proposal_sent":
+        return f"🤝 {_fac(d.get('from_faction'))} → {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:160]}"
+    if action_type == "diplomacy_proposal_accepted":
+        return f"✅ {_fac(d.get('to_faction'))} accepted {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_declined":
+        return f"❌ {_fac(d.get('to_faction'))} declined {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_added_by_mod":
+        return f"🤝 [MOD] added agreement {_fac(d.get('from_faction'))} ↔ {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_edited_by_mod":
+        return f"🤝 [MOD] edited diplomacy text: \"{(d.get('old_text') or '')[:60]}\" → \"{(d.get('new_text') or '')[:60]}\""
+
     # ── Fallback ─────────────────────────────────────────────────────────────
     who = fac or f"[{actor}]"
     return f"{who} {action_type.replace('_', ' ')}"
