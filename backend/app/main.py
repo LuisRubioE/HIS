@@ -14,6 +14,7 @@ from .routers import auth, users, games, tournaments, karma, admin_import, admin
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
+from .castle.routers import diplomacy as castle_diplomacy_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 
 logger = logging.getLogger(__name__)
@@ -828,6 +829,7 @@ app.include_router(push.router)
 app.include_router(castle_games_router.router)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router)
+app.include_router(castle_diplomacy_router.router)
 
 
 @app.get("/health", include_in_schema=False)

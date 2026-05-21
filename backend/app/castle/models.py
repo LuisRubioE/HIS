@@ -149,3 +149,43 @@ class CastleShownCard(Base):
 
     from_player  = relationship("CastleGamePlayer", foreign_keys=[from_player_id])
     card_instance = relationship("CastleGameCardInstance")
+
+
+# ── Diplomacy phase ──────────────────────────────────────────────────────────
+
+class CastleDiplomacyPhase(Base):
+    """One diplomacy phase per (game, turn). Tracks impulse-order progress."""
+    __tablename__ = "castle_diplomacy_phases"
+    __table_args__ = (UniqueConstraint("game_id", "turn_number",
+                                       name="uq_castle_diplomacy_phase_game_turn"),)
+
+    id                     = Column(Integer, primary_key=True)
+    game_id                = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    turn_number            = Column(Integer, nullable=False)
+    status                 = Column(String(20), nullable=False, default="active")   # active | completed
+    current_proposer_index = Column(Integer, nullable=False, default=0)             # 0=ottoman .. 5=protestant
+    created_at             = Column(DateTime(timezone=True), server_default=func.now())
+    completed_at           = Column(DateTime(timezone=True), nullable=True)
+
+    game      = relationship("CastleGame")
+    proposals = relationship("CastleDiplomacyProposal", back_populates="phase",
+                             cascade="all, delete-orphan",
+                             order_by="CastleDiplomacyProposal.id")
+
+
+class CastleDiplomacyProposal(Base):
+    """A single proposal sent from one faction to another inside a diplomacy phase."""
+    __tablename__ = "castle_diplomacy_proposals"
+
+    id           = Column(Integer, primary_key=True)
+    phase_id     = Column(Integer, ForeignKey("castle_diplomacy_phases.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_faction = Column(String(20), nullable=False)
+    to_faction   = Column(String(20), nullable=False)
+    text         = Column(String(1000), nullable=False)
+    status       = Column(String(20), nullable=False, default="pending")  # pending | accepted | declined
+    mod_added    = Column(Boolean, nullable=False, default=False)
+    mod_edited   = Column(Boolean, nullable=False, default=False)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now())
+    responded_at = Column(DateTime(timezone=True), nullable=True)
+
+    phase = relationship("CastleDiplomacyPhase", back_populates="proposals")
