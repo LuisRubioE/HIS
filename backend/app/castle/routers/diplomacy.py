@@ -190,6 +190,35 @@ def _faction_index(f: str) -> int:
         return -1
 
 
+def _auto_complete_if_done(
+    db: Session,
+    game: castle_models.CastleGame,
+    phase: castle_models.CastleDiplomacyPhase,
+    user: his_models.User,
+) -> None:
+    """Auto-complete the phase if the current proposer is the LAST faction in
+    impulse order and has no pending proposals targeted at them.
+
+    The last faction can never propose anything new (no later targets), so once
+    they've answered all incoming proposals — or if they had none — the phase
+    is over. No manual end-round button needed for them.
+    """
+    if phase.status != "active":
+        return
+    if phase.current_proposer_index != len(FACTION_ORDER) - 1:
+        return
+    last_fac = FACTION_ORDER[-1]
+    pending = [p for p in phase.proposals
+               if p.to_faction == last_fac and p.status == "pending"]
+    if pending:
+        return
+    phase.status = "completed"
+    phase.completed_at = datetime.now(timezone.utc)
+    _append_log_diplomacy(db, game, user, "diplomacy_phase_completed", {
+        "turn": phase.turn_number,
+    })
+
+
 def _phase_out(phase: castle_models.CastleDiplomacyPhase) -> DiplomacyPhaseOut:
     return DiplomacyPhaseOut(
         id=phase.id,
@@ -313,6 +342,7 @@ def respond(
             "proposal_id": proposal.id,
         },
     )
+    _auto_complete_if_done(db, game, phase, current_user)
     db.commit()
     db.refresh(phase)
     return _phase_out(phase)
@@ -342,23 +372,26 @@ def end_round(
     if pending_for_me:
         raise HTTPException(400, "You must respond to all incoming proposals before ending the round")
 
+    # The last faction in impulse order cannot manually end their round —
+    # the phase auto-completes when they've responded to all pending. Reject
+    # the manual call defensively (frontend already hides the button).
+    if phase.current_proposer_index >= len(FACTION_ORDER) - 1:
+        raise HTTPException(
+            400,
+            "The last faction does not end its own round — the phase ends automatically when all incoming proposals are answered.",
+        )
+
     _append_log_diplomacy(db, game, current_user, "diplomacy_round_ended", {
         "faction": current, "turn": phase.turn_number,
     })
 
-    # Advance
+    # Advance to the next proposer.
     phase.current_proposer_index += 1
-    if phase.current_proposer_index >= len(FACTION_ORDER):
-        # Phase finished. But the next faction(s) might still have pending
-        # proposals received that they need to respond to. Wait — the protestant
-        # is the last, and protestant has no later targets. So if we reach
-        # here it's protestant ending their round. All pending must have been
-        # answered above. Mark phase complete.
-        phase.status = "completed"
-        phase.completed_at = datetime.now(timezone.utc)
-        _append_log_diplomacy(db, game, current_user, "diplomacy_phase_completed", {
-            "turn": phase.turn_number,
-        })
+
+    # If we've just landed on the last faction (Protestant) and they have
+    # no pending proposals targeted at them, auto-complete immediately —
+    # there's nothing for them to do.
+    _auto_complete_if_done(db, game, phase, current_user)
 
     db.commit()
     db.refresh(phase)

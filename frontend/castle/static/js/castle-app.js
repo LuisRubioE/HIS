@@ -2926,11 +2926,11 @@ async function renderDiplomacyPanel(game) {
             </div>
           </div>`;
       } else {
+        // Last faction in order (Protestant): cannot propose, cannot end round.
+        // The phase auto-completes when they respond to all pending; if none,
+        // the phase ended automatically when the previous faction finished.
         actionArea = `
-          <div class="diplo-compose">
-            <p class="text-sm text-muted" style="margin:0 0 .4rem">You are last in impulse order — no targets to propose to.</p>
-            <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
-          </div>`;
+          <div class="diplo-banner text-muted">You are last in impulse order — respond to your pending proposals and the diplomacy phase will end automatically.</div>`;
       }
     }
   } else if (currentFac) {
