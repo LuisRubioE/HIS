@@ -2884,19 +2884,13 @@ async function renderDiplomacyPanel(game) {
   if (!phase) { section.hidden = true; return; }
 
   section.hidden = false;
-  const myFactions = new Set(
-    (game.players || [])
-      .filter(p => currentUser && p.user_id === currentUser.id && p.faction)
-      .map(p => p.faction)
-  );
-  // Mod UI is for the actual game moderator only. Global admins also see it,
-  // but ONLY if they're not playing a faction in this game (i.e., they're
-  // observing). If admin is also playing as e.g. Ottoman, hide mod UI.
-  const playingFactions = [...myFactions].filter(f => f !== 'moderator');
-  const isMod = myFactions.has('moderator')
-    || (currentUser && currentUser.role === 'admin' && playingFactions.length === 0);
+  // The user acts as a single faction at a time, even if they control several.
+  // activeFaction is the one they picked when entering the game (null if observer).
+  const meFac = activeFaction || null;
+  const isMod = meFac === 'moderator'
+    || (currentUser && currentUser.role === 'admin' && !meFac);
   const currentFac = phase.current_proposer_faction;
-  const isMyTurn = !!currentFac && myFactions.has(currentFac);
+  const isMyTurn = !!currentFac && currentFac === meFac;
   const phaseActive = phase.status === 'active';
 
   // ── Build proposals grouped by proposer ───────────────────────────────────
@@ -2942,8 +2936,9 @@ async function renderDiplomacyPanel(game) {
       ].filter(Boolean).join(' ');
       const targetTag = _facLabel(p.to_faction);
 
-      // Action buttons available to the target user when pending AND they control the to_faction
-      const targetIsMe = myFactions.has(p.to_faction);
+      // Accept/Decline buttons only when YOU are currently playing as the target faction.
+      // (A user controlling multiple factions must switch their active faction to act for it.)
+      const targetIsMe = p.to_faction === meFac;
       let actions = '';
       if (phaseActive && p.status === 'pending' && targetIsMe) {
         actions = `
@@ -2989,7 +2984,7 @@ async function renderDiplomacyPanel(game) {
             <textarea id="diplo-text" rows="2" maxlength="1000" placeholder="Write your proposal…"></textarea>
             <div class="diplo-compose-row">
               <button class="btn-primary btn-sm" data-diplo-action="send">Send proposal</button>
-              <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — end my round</button>
+              <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
             </div>
           </div>`;
       } else {
@@ -2997,7 +2992,7 @@ async function renderDiplomacyPanel(game) {
         actionArea += `
           <div class="diplo-compose">
             <p class="text-muted text-sm" style="margin:0 0 .4rem">You are the last in impulse order — no more targets to propose to.</p>
-            <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — end my round</button>
+            <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
           </div>`;
       }
     }
