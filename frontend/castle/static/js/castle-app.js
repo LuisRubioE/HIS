@@ -230,6 +230,9 @@ async function loadGameDetail(gameId) {
       renderActiveEvents(activeEvents);
     }
 
+    // Diplomacy phase panel (independent of activeEvents)
+    renderDiplomacyPanel(game).catch(() => {});
+
     // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
     const nostraEv = game.game_variables?.nostradamus_event;
     if (!isObserver && nostraEv && nostraEv.faction === activeFaction) {
@@ -782,6 +785,7 @@ async function doPlayCard(instanceId, playType, errEl, notes = '') {
       qs('#active-events-bar').hidden = true;
       qs('#active-events-bar').innerHTML = '';
     }
+    renderDiplomacyPanel(currentGame).catch(() => {});
   } catch (err) {
     if (errEl) errEl.textContent = err.message;
     else showErr('hand-error', err.message);
@@ -2595,6 +2599,23 @@ function formatLogEntry(e) {
       else lines.push(`→ ${f(d.winner)} wins 2 VP`);
       return lines.join(' | ');
     }
+    case 'diplomacy_phase_started':
+      return `🤝 Diplomacy phase started — turn ${d.turn}`;
+    case 'diplomacy_phase_completed':
+      return `🤝 Diplomacy phase completed — turn ${d.turn}`;
+    case 'diplomacy_round_ended':
+      return `🤝 ${f(d.faction)} ended their diplomatic round`;
+    case 'diplomacy_proposal_sent':
+      return `🤝 ${f(d.from_faction)} → ${f(d.to_faction)}: ${esc(d.text || '')}`;
+    case 'diplomacy_proposal_accepted':
+      return `✅ ${f(d.to_faction)} accepted ${f(d.from_faction)}'s proposal: ${esc(d.text || '')}`;
+    case 'diplomacy_proposal_declined':
+      return `❌ ${f(d.to_faction)} declined ${f(d.from_faction)}'s proposal: ${esc(d.text || '')}`;
+    case 'diplomacy_proposal_added_by_mod':
+      return `🤝 [MOD] added agreement ${f(d.from_faction)} ↔ ${f(d.to_faction)}: ${esc(d.text || '')}`;
+    case 'diplomacy_proposal_edited_by_mod':
+      return `🤝 [MOD] edited diplomacy text: "${esc((d.old_text || '').slice(0, 60))}" → "${esc((d.new_text || '').slice(0, 60))}"`;
+
     default: return e.action_type.replace(/_/g, ' ');
   }
 }
@@ -2826,4 +2847,227 @@ function renderDeckState(states) {
   const sec = qs('#info-section');
   if (!sec || !currentGame) return;
   renderInfoPanel(currentGame, states);
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Diplomacy phase
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _DIPLO_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+
+function _facLabel(f) {
+  return `<span class="faction-${esc(f)}" style="font-weight:700">${esc((f || '?').toUpperCase())}</span>`;
+}
+
+async function renderDiplomacyPanel(game) {
+  const section = qs('#diplomacy-section');
+  if (!section || !game) { return; }
+
+  // Only relevant for active/setup games. Once completed: keep showing the
+  // last phase as a read-only summary for the rest of the turn (the phase
+  // record stays until next turn rebuilds).
+  if (!['setup', 'active'].includes(game.status)) {
+    section.hidden = true;
+    section.innerHTML = '';
+    return;
+  }
+
+  let phase;
+  try {
+    phase = await CastleAPI.getDiplomacy(game.id);
+  } catch (e) {
+    section.hidden = true;
+    section.innerHTML = '';
+    return;
+  }
+  if (!phase) { section.hidden = true; return; }
+
+  section.hidden = false;
+  const myFactions = new Set(
+    (game.players || [])
+      .filter(p => currentUser && p.user_id === currentUser.id && p.faction)
+      .map(p => p.faction)
+  );
+  const isMod = myFactions.has('moderator') || (currentUser && currentUser.role === 'admin');
+  const currentFac = phase.current_proposer_faction;
+  const isMyTurn = !!currentFac && myFactions.has(currentFac);
+  const phaseActive = phase.status === 'active';
+
+  // ── Build proposals grouped by proposer ───────────────────────────────────
+  const byFrom = {};
+  for (const p of phase.proposals) {
+    (byFrom[p.from_faction] = byFrom[p.from_faction] || []).push(p);
+  }
+
+  // ── Inbox: pending proposals targeted at the current proposer's faction(s)
+  const pendingForCurrent = phase.proposals.filter(
+    p => p.status === 'pending' && p.to_faction === currentFac
+  );
+
+  // ── Title ────────────────────────────────────────────────────────────────
+  let title;
+  if (phase.status === 'completed') {
+    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong> · <span class="text-muted">phase completed (read-only)</span>`;
+  } else if (currentFac) {
+    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong> · Current proposer: ${_facLabel(currentFac)}`;
+  } else {
+    title = `<strong>🤝 Diplomacy — Turn ${phase.turn_number}</strong>`;
+  }
+
+  // ── Build proposer-order list ────────────────────────────────────────────
+  const facLines = _DIPLO_ORDER.map((f, idx) => {
+    const ps = byFrom[f] || [];
+    const isCurrent = phaseActive && idx === phase.current_proposer_index;
+    const prefix = isCurrent ? '▶ ' : (idx < phase.current_proposer_index ? '✓ ' : '  ');
+    const tag = _facLabel(f);
+    if (ps.length === 0) {
+      const empty = idx < phase.current_proposer_index ? '<span class="text-muted text-sm">no proposals</span>' : '';
+      return `<div class="diplo-row${isCurrent ? ' diplo-current' : ''}">${prefix}${tag} ${empty}</div>`;
+    }
+    const items = ps.map(p => {
+      const statusBadge = (
+        p.status === 'accepted' ? '<span style="color:#27ae60">✓ accepted</span>' :
+        p.status === 'declined' ? '<span style="color:#e74c3c">✗ declined</span>' :
+                                   '<span style="color:#e67e22">pending</span>'
+      );
+      const flags = [
+        p.mod_added  ? '<span class="text-muted text-xs">[mod-added]</span>'  : '',
+        p.mod_edited ? '<span class="text-muted text-xs">[mod-edited]</span>' : '',
+      ].filter(Boolean).join(' ');
+      const targetTag = _facLabel(p.to_faction);
+
+      // Action buttons available to the target user when pending AND they control the to_faction
+      const targetIsMe = myFactions.has(p.to_faction);
+      let actions = '';
+      if (phaseActive && p.status === 'pending' && targetIsMe) {
+        actions = `
+          <button class="btn-primary btn-sm" data-diplo-action="accept" data-id="${p.id}">Accept</button>
+          <button class="btn-secondary btn-sm" data-diplo-action="decline" data-id="${p.id}">Decline</button>
+        `;
+      }
+      // Moderator edit button (any proposal, any time)
+      const modEdit = isMod
+        ? `<button class="btn-ghost btn-sm" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`
+        : '';
+      return `
+        <div class="diplo-proposal">
+          <div class="diplo-proposal-head">→ ${targetTag} ${statusBadge} ${flags}</div>
+          <div class="diplo-proposal-text">${esc(p.text)}</div>
+          <div class="diplo-proposal-actions">${actions}${modEdit}</div>
+        </div>
+      `;
+    }).join('');
+    return `<div class="diplo-row${isCurrent ? ' diplo-current' : ''}">${prefix}${tag}<div class="diplo-proposals-list">${items}</div></div>`;
+  }).join('');
+
+  // ── Action area: respond to incoming + propose + end-round ───────────────
+  let actionArea = '';
+  if (phaseActive && isMyTurn) {
+    if (pendingForCurrent.length > 0) {
+      actionArea += `
+        <div class="diplo-banner">
+          You have <strong>${pendingForCurrent.length}</strong> pending proposal(s) to answer before you can propose or end the round.
+        </div>`;
+    } else {
+      // Build target dropdown — factions strictly later than the current proposer
+      const myIdx = _DIPLO_ORDER.indexOf(currentFac);
+      const targets = _DIPLO_ORDER.slice(myIdx + 1);
+      const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+      if (targets.length > 0) {
+        actionArea += `
+          <div class="diplo-compose">
+            <div class="diplo-compose-row">
+              <label>Send proposal as ${_facLabel(currentFac)} to:</label>
+              <select id="diplo-target">${opts}</select>
+            </div>
+            <textarea id="diplo-text" rows="2" maxlength="1000" placeholder="Write your proposal…"></textarea>
+            <div class="diplo-compose-row">
+              <button class="btn-primary btn-sm" data-diplo-action="send">Send proposal</button>
+              <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — end my round</button>
+            </div>
+          </div>`;
+      } else {
+        // Last faction (protestant): can only end round
+        actionArea += `
+          <div class="diplo-compose">
+            <p class="text-muted text-sm" style="margin:0 0 .4rem">You are the last in impulse order — no more targets to propose to.</p>
+            <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — end my round</button>
+          </div>`;
+      }
+    }
+  } else if (phaseActive && currentFac) {
+    actionArea += `<div class="diplo-banner text-muted">Waiting for ${_facLabel(currentFac)} to finish their round…</div>`;
+  }
+
+  // Moderator-add button (any time)
+  let modAdd = '';
+  if (isMod) {
+    const opts = _DIPLO_ORDER.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+    modAdd = `
+      <details class="diplo-mod-add">
+        <summary class="btn-ghost btn-sm">[MOD] Add agreement</summary>
+        <div class="diplo-compose" style="margin-top:.5rem">
+          <div class="diplo-compose-row">
+            <label>From:</label><select id="diplo-mod-from">${opts}</select>
+            <label>To:</label><select id="diplo-mod-to">${opts}</select>
+          </div>
+          <textarea id="diplo-mod-text" rows="2" maxlength="1000" placeholder="Agreed text…"></textarea>
+          <button class="btn-primary btn-sm" data-diplo-action="mod-add">Add as accepted</button>
+        </div>
+      </details>`;
+  }
+
+  section.innerHTML = `
+    <div class="card diplo-card">
+      <div class="diplo-title">${title}</div>
+      <div class="diplo-list">${facLines}</div>
+      ${actionArea}
+      ${modAdd}
+    </div>
+  `;
+
+  // Wire up button handlers via event delegation
+  section.querySelectorAll('[data-diplo-action]').forEach(btn => {
+    btn.addEventListener('click', (ev) => _handleDiplomacyAction(ev.currentTarget, game));
+  });
+}
+
+async function _handleDiplomacyAction(btn, game) {
+  const action = btn.dataset.diploAction;
+  const id     = btn.dataset.id ? parseInt(btn.dataset.id, 10) : null;
+  btn.disabled = true;
+  try {
+    if (action === 'accept' || action === 'decline') {
+      await CastleAPI.diplomacyRespond(game.id, id, action === 'accept');
+    } else if (action === 'send') {
+      const to = qs('#diplo-target').value;
+      const text = qs('#diplo-text').value.trim();
+      if (!text) { alert('Write the proposal text first'); btn.disabled = false; return; }
+      const phase = await CastleAPI.getDiplomacy(game.id);
+      const fromF = phase.current_proposer_faction;
+      await CastleAPI.diplomacyPropose(game.id, { from_faction: fromF, to_faction: to, text });
+    } else if (action === 'end-round') {
+      if (!confirm('End your diplomatic round? You won\'t be able to send more proposals this turn.')) {
+        btn.disabled = false; return;
+      }
+      await CastleAPI.diplomacyEndRound(game.id);
+    } else if (action === 'mod-edit') {
+      const newText = prompt('Edit proposal text:');
+      if (newText == null || !newText.trim()) { btn.disabled = false; return; }
+      await CastleAPI.diplomacyModEdit(game.id, id, newText.trim());
+    } else if (action === 'mod-add') {
+      const fromF = qs('#diplo-mod-from').value;
+      const toF   = qs('#diplo-mod-to').value;
+      const text  = qs('#diplo-mod-text').value.trim();
+      if (fromF === toF) { alert('From and To must differ'); btn.disabled = false; return; }
+      if (!text) { alert('Write the agreement text'); btn.disabled = false; return; }
+      await CastleAPI.diplomacyModAdd(game.id, { from_faction: fromF, to_faction: toF, text });
+    }
+    // Refresh game (which re-renders the diplomacy panel + log)
+    await loadGameDetail(game.id);
+  } catch (e) {
+    alert(e.message || 'Action failed');
+    btn.disabled = false;
+  }
 }

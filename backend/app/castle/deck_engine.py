@@ -1196,6 +1196,13 @@ def _advance_turn(
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
 
+    # Start a fresh diplomacy phase for the new turn (ottoman acts first).
+    db.add(models.CastleDiplomacyPhase(
+        game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
+    ))
+    db.flush()
+    _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
+
     # End-of-turn board reset (logged under the new turn so they appear right
     # below the turn-started entry):
     # 1. Discard any treasures still on the Portuguese board, logging names.
