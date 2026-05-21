@@ -2917,17 +2917,18 @@ async function renderDiplomacyPanel(game) {
         actionArea = `
           <div class="diplo-compose">
             <div class="diplo-compose-row">
-              <span class="text-sm">As ${_facLabel(currentFac)} propose to:</span>
-              <select id="diplo-target">${opts}</select>
-              <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:200px"/>
+              <select id="diplo-target" title="Target faction">${opts}</select>
+              <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
+            </div>
+            <div class="diplo-compose-row" style="margin-top:.4rem">
               <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
             </div>
           </div>`;
       } else {
         actionArea = `
           <div class="diplo-compose">
-            <span class="text-sm text-muted">You are last in impulse order — no targets to propose to.</span>
+            <p class="text-sm text-muted" style="margin:0 0 .4rem">You are last in impulse order — no targets to propose to.</p>
             <button class="btn-primary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
           </div>`;
       }
