@@ -294,6 +294,84 @@ def _auto_draw_for_players(
         })
 
 
+# ── TM-specific constants ────────────────────────────────────────────────────
+
+# Forced cards: at the End Turn of each turn, if these cards are not yet in
+# the `removed` pile they are auto-played-and-removed (no CP cost).
+TM_FORCED_CARDS_BY_TURN = {
+    1: ["TM-015"],
+    2: ["TM-018", "TM-020", "TM-022"],
+    3: ["TM-026", "TM-027", "TM-030"],
+    4: ["TM-028", "TM-032", "TM-034", "TM-035"],
+    5: ["TM-038", "TM-040", "TM-033"],   # TM-033 = Algiers (interrupt)
+    6: ["TM-037", "TM-039"],
+    7: [],
+}
+# TM-025 Boabdil: conditionally forced in T5/T6/T7 (player decides yes/no).
+TM_BOABDIL_TURNS = {5, 6, 7}
+TM_BOABDIL_CARD = "TM-025"
+# TM-033 Regency of Algiers: when forced (T5), interrupts End Turn so the
+# muslim can play 6 CP before the turn actually advances.
+TM_ALGIERS_CARD = "TM-033"
+# TM-013 Emperor Maximilian: mandatory event+CP, but never enters in_play.
+# Routed to discarded (T1-4) or removed (T5-7) directly.
+TM_MAXIMILIAN_CARD = "TM-013"
+# Cards that flip resolve behavior depending on how many times they've been
+# resolved: first resolution → must discard; second+ → must remove.
+TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
+# Cards that start the game already active (in_play).
+TM_STARTS_ACTIVE_CARDS = {"TM-017"}
+
+
+def _tm_card_in_state(
+    db: Session, game: models.CastleGame, natural_id: str, state: str
+) -> bool:
+    return (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleCard.card_natural_id == natural_id,
+            models.CastleGameCardInstance.state == state,
+        ).first() is not None
+    )
+
+
+def _tm_resolve_count(db: Session, card_instance: models.CastleGameCardInstance) -> int:
+    return (
+        db.query(models.CastleActionLog)
+        .filter(
+            models.CastleActionLog.game_id == card_instance.game_id,
+            models.CastleActionLog.action_type == "resolve_active_event",
+            models.CastleActionLog.card_instance_id == card_instance.id,
+        ).count()
+    )
+
+
+def tm_valid_resolve_actions(
+    db: Session, card_instance: models.CastleGameCardInstance
+) -> Optional[list]:
+    """Return the resolve actions allowed for this active card. None if the
+    card has no special rule (caller should use the card's after_event_action
+    default semantics)."""
+    if card_instance.state != "in_play":
+        return None
+    natural_id = card_instance.card.card_natural_id
+    if natural_id in TM_TWO_PHASE_CARDS:
+        # First resolution → discard only; second+ → remove only.
+        count = _tm_resolve_count(db, card_instance)
+        return ["discard"] if count == 0 else ["remove"]
+    # No special rule — fall back to after_event_action.
+    aea = card_instance.card.after_event_action
+    if aea == "sometimes":
+        return ["discard", "remove"]
+    if aea == "active_discard":
+        return ["discard"]
+    if aea == "remove":
+        return ["remove"]
+    return ["discard"]
+
+
 _INITIAL_VP_BY_GAME = {
     "vq": {
         "ottoman": 11, "spain": 17, "england": 6,
@@ -397,11 +475,44 @@ def _tm_initial_setup(
     game.game_variables = gv
     db.flush()
 
+    # Cards that begin the game already active (before drawing hands so the
+    # deck size is correct and they can't be drawn by mistake).
+    _tm_place_starts_active_cards(db, game, turn, user_id, user_name)
+
     # Deal initial main-deck hands (cards_next_turn each).
     _auto_draw_for_players(db, game, turn, user_id, user_name)
 
     # Deal one random 2-CP naval resource to each player.
     _tm_deal_initial_naval(db, game, turn, user_id, user_name)
+
+
+def _tm_place_starts_active_cards(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Move any TM cards flagged as starting-active from the deck to in_play."""
+    for natural_id in TM_STARTS_ACTIVE_CARDS:
+        inst = (
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleCard.card_natural_id == natural_id,
+                models.CastleGameCardInstance.state == "in_deck",
+            ).first()
+        )
+        if not inst:
+            _log(db, game.id, turn, user_id, user_name, "tm_starts_active_missing", {
+                "card_natural_id": natural_id,
+            })
+            continue
+        inst.state = "in_play"
+        inst.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "tm_card_starts_active", {
+            "card_natural_id": natural_id,
+            "card_name": inst.card.name,
+        }, card_instance_id=inst.id)
 
 
 def _tm_deal_initial_naval(
@@ -955,6 +1066,9 @@ def play_card(
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
+    # CP cards can only be played as ops, never as event.
+    if play_type == "event" and card.card_type == "cp":
+        raise ValueError(f"'{card.name}' is a CP-only card and cannot be played as event")
 
     turn = _current_turn(db, game.id)
 
@@ -965,6 +1079,13 @@ def play_card(
         new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
     else:
         new_state = "discarded"
+
+    # TM-013 Emperor Maximilian: mandatory event+CP. Routed directly to the
+    # regular discard pile in T1-T4 and to the removed pile in T5-T7 — never
+    # enters in_play, regardless of after_event_action.
+    if (game.game_type_code == "tm"
+            and card.card_natural_id == TM_MAXIMILIAN_CARD):
+        new_state = "discarded" if turn <= 4 else "removed"
 
     # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
     # non-VQ games): HCs go to the regular discard pile but keep their
@@ -1099,13 +1220,29 @@ def resolve_active_event(
     if action not in ("discard", "remove"):
         raise ValueError("action must be 'discard' or 'remove'")
 
+    # TM two-phase cards (TM-016, TM-017): the first resolution must be
+    # 'discard' and any subsequent resolution must be 'remove'.
+    if (game.game_type_code == "tm"
+            and card_instance.card.card_natural_id in TM_TWO_PHASE_CARDS):
+        previous = _tm_resolve_count(db, card_instance)
+        required = "discard" if previous == 0 else "remove"
+        if action != required:
+            raise ValueError(
+                f"'{card_instance.card.name}' must be resolved with '{required}' "
+                f"this time (resolution #{previous + 1})"
+            )
+
     turn = _current_turn(db, game.id)
     new_state = "discarded" if action == "discard" else "removed"
+    is_hc = _is_home(card_instance.card)
     card_instance.state = new_state
+    if not is_hc and new_state in ("discarded", "removed"):
+        card_instance.held_by_player_id = None
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "resolve_active_event", {
         "card_name": card_instance.card.name,
+        "card_natural_id": card_instance.card.card_natural_id,
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)
@@ -1297,15 +1434,74 @@ def end_turn(
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
 
 
+def _tm_process_forced_cards(
+    db: Session, game: models.CastleGame, old_turn: int,
+    user_id: int, user_name: str,
+) -> bool:
+    """Force-remove every TM 'winter' card that should have been played by
+    end of old_turn but isn't already in `removed`. Returns True if the
+    Algiers interrupt should halt the turn advance."""
+    if game.game_type_code != "tm":
+        return False
+    forced_list = TM_FORCED_CARDS_BY_TURN.get(old_turn, [])
+    halted = False
+    for natural_id in forced_list:
+        inst = (
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleCard.card_natural_id == natural_id,
+            ).first()
+        )
+        if not inst or inst.state == "removed":
+            continue
+        from_state = inst.state
+        from_faction = None
+        if inst.held_by_player_id:
+            holder = db.query(models.CastleGamePlayer).filter(
+                models.CastleGamePlayer.id == inst.held_by_player_id
+            ).first()
+            from_faction = holder.faction if holder else None
+        inst.state = "removed"
+        inst.held_by_player_id = None
+        db.flush()
+        _log(db, game.id, old_turn, user_id, user_name, "forced_card_played", {
+            "card_natural_id": natural_id,
+            "card_name": inst.card.name,
+            "from_state": from_state,
+            "from_faction": from_faction,
+            "algiers_interrupt": (natural_id == TM_ALGIERS_CARD),
+        }, card_instance_id=inst.id)
+        if natural_id == TM_ALGIERS_CARD:
+            halted = True
+            _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
+                "card_natural_id": natural_id,
+                "message": "Muslim must play 6 CP before the turn can advance",
+            })
+    return halted
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
     user_id: int,
     user_name: str,
     old_turn: int,
-) -> None:
-    """Advance to the next turn: reset passes, add new cards, deal homes, auto-draw."""
+) -> dict:
+    """Advance to the next turn: reset passes, add new cards, deal homes, auto-draw.
+
+    Returns a dict with at least ``halted`` (bool). When ``halted`` is True
+    the turn was NOT advanced (e.g. TM-033 Algiers interrupt fired) and
+    callers should treat the End Turn request as a no-op transition.
+    """
     state = _get_state(db, game.id)
+
+    # TM forced cards must fire before any other end-of-turn processing.
+    # If Algiers (TM-033) is one of them, advancement halts entirely.
+    if _tm_process_forced_cards(db, game, old_turn, user_id, user_name):
+        return {"halted": True, "reason": "algiers_interrupt", "current_turn": old_turn}
+
     new_turn = old_turn + 1
 
     if game.max_turns and new_turn > game.max_turns:
@@ -1315,7 +1511,7 @@ def _advance_turn(
             "reason": "max_turns_reached",
             "turns_played": old_turn,
         })
-        return
+        return {"halted": False, "completed": True, "current_turn": old_turn}
 
     state.current_turn = new_turn
     game.current_turn = new_turn
@@ -1371,10 +1567,12 @@ def _advance_turn(
 
     _shuffle_deck(db, game.id)
 
-    # After the treasure discard pile has been recycled back into the deck
-    # and the deck has been shuffled, refill both boards.
-    _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
-    _refill_spain_board(db, game, new_turn, user_id, user_name)
+    # VQ-only: refill boards after the deck is shuffled.
+    if game.game_type_code == "vq":
+        _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
+        _refill_spain_board(db, game, new_turn, user_id, user_name)
+
+    return {"halted": False, "current_turn": new_turn}
 
 
 def _handle_selim_ii(
@@ -1837,20 +2035,61 @@ def unpass_turn(
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
 
 
+def tm_force_card_to_removed(
+    db: Session, game: models.CastleGame, natural_id: str,
+    user_id: int, user_name: str, reason: str = "forced",
+) -> Optional[models.CastleGameCardInstance]:
+    """Move the named TM card to the removed pile from wherever it is, unless
+    it's already there. Logs ``forced_card_played``. Used for TM-025 Boabdil
+    YES response and as a primitive for other forced-card paths."""
+    if game.game_type_code != "tm":
+        return None
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleCard.card_natural_id == natural_id,
+        ).first()
+    )
+    if not inst or inst.state == "removed":
+        return inst
+    from_state = inst.state
+    from_faction = None
+    if inst.held_by_player_id:
+        holder = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == inst.held_by_player_id
+        ).first()
+        from_faction = holder.faction if holder else None
+    inst.state = "removed"
+    inst.held_by_player_id = None
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "forced_card_played", {
+        "card_natural_id": natural_id,
+        "card_name": inst.card.name,
+        "from_state": from_state,
+        "from_faction": from_faction,
+        "reason": reason,
+    }, card_instance_id=inst.id)
+    return inst
+
+
 def advance_turn_manually(
     db: Session,
     game: models.CastleGame,
     user_id: int,
     user_name: str,
-) -> None:
-    """Advance the turn — only works when all confirmed non-moderator players have passed."""
+) -> dict:
+    """Advance the turn — only works when all confirmed non-moderator players
+    have passed. Returns the result dict from ``_advance_turn``."""
     if game.status != "active":
         raise ValueError("Game is not active")
     confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
     if not all(p.passed_current_turn for p in confirmed):
         raise ValueError("All players must pass before the turn can advance")
     turn = _current_turn(db, game.id)
-    _advance_turn(db, game, user_id, user_name, turn)
+    return _advance_turn(db, game, user_id, user_name, turn)
 
 
 def move_card_admin(

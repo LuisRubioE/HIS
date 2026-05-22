@@ -630,9 +630,65 @@ function renderHand(cards, game) {
     clearErr('hand-error');
     if (!confirm('End the turn for everyone? All players have passed.')) return;
     try {
-      await CastleAPI.advanceTurn(currentGameId, activeFaction);
+      const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
+      if (res && res.requires === 'boabdil_check') {
+        openBoabdilModal(res.current_turn);
+        return;
+      }
+      if (res && res.halted) {
+        const banner = res.reason === 'algiers_interrupt'
+          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
+          : `Turn advance halted: ${res.reason || 'unknown'}`;
+        alert(banner);
+      }
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
+  });
+}
+
+function openBoabdilModal(turn) {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '460px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Boabdil, emir of Granada — winter T${turn}</h3></div>
+    <p class="text-sm" style="margin:.5rem 0 1rem">
+      Have the conditions been met to trigger <strong>TM-025 Boabdil</strong>
+      this winter? Decide based on the current board state.
+    </p>
+    <div class="flex gap" style="justify-content:center;flex-wrap:wrap">
+      <button class="btn-primary" data-boabdil="yes">YES — trigger now</button>
+      <button class="btn-secondary" data-boabdil="no">NO — skip this turn</button>
+      <button class="btn-ghost" data-boabdil="back">NOT SURE (go back)</button>
+    </div>
+    <p class="error-msg" id="boabdil-error" style="margin-top:.6rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  box.querySelectorAll('[data-boabdil]').forEach(btn => btn.addEventListener('click', async () => {
+    const choice = btn.dataset.boabdil;
+    if (choice === 'back') { close(); return; }
+    try {
+      await CastleAPI.tmBoabdilDecide(currentGameId, choice, activeFaction);
+      close();
+      // Re-click End Turn to actually proceed with advancement.
+      const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
+      if (res && res.halted) {
+        const banner = res.reason === 'algiers_interrupt'
+          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
+          : `Turn advance halted: ${res.reason || 'unknown'}`;
+        alert(banner);
+      }
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      qs('#boabdil-error', box).textContent = err.message;
+    }
+  }));
+  // ESC and outside click are treated as GO BACK (does nothing).
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', function esc(ev) {
+    if (ev.key === 'Escape') { close(); document.removeEventListener('keydown', esc); }
   });
 }
 
@@ -641,6 +697,7 @@ function buildHandCard(inst, game) {
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
+  const isCp = cardType === 'cp';
   const isSometimes = c.after_event_action === 'sometimes' || c.after_event_action === 'active_discard';
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
@@ -653,6 +710,7 @@ function buildHandCard(inst, game) {
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
   if (cardType === 'treasure') playLabel = null; // ops only
+  if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
 
   const div = el('div', 'hand-card');
@@ -916,13 +974,19 @@ function renderActiveEvents(events) {
           <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}" style="opacity:.6">→ Remove (mod override)</button>
         </div>` : ''}`;
     } else {
-      const discardOnly = c.after_event_action === 'active_discard';
+      // Prefer the backend's explicit valid_resolve_actions when present
+      // (e.g. TM-016/TM-017 two-phase cards force a single button per
+      // resolution). Fall back to the legacy active_discard heuristic.
+      const allowed = inst.valid_resolve_actions
+        || (c.after_event_action === 'active_discard' ? ['discard'] : ['discard', 'remove']);
+      const showDiscard = allowed.includes('discard');
+      const showRemove  = allowed.includes('remove');
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver ? `<div class="active-event-actions">
-          <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>
-          ${discardOnly ? '' : `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>`}
+          ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>` : ''}
+          ${showRemove ? `<button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}">→ Remove</button>` : ''}
         </div>` : ''}`;
     }
     bar.appendChild(div);
@@ -2361,7 +2425,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_naval_dealt','initial_naval_unavailable','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -2449,6 +2513,11 @@ const ACTION_EMOJI = {
   card_entered_deck: '🃏',
   initial_naval_dealt: '⚓',
   initial_naval_unavailable: '⚓',
+  tm_card_starts_active: '🚩',
+  tm_starts_active_missing: '⚠️',
+  forced_card_played: '⚡',
+  tm_algiers_interrupt: '⛔',
+  boabdil_skipped: '🚫',
   selim_ii_dealt: '🃏',
   treasure_dealt: '💎',
   board_treasures_dealt: '💎',
@@ -2508,6 +2577,15 @@ function formatLogEntry(e) {
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${esc(d.card_name)}${d.transferred ? ' <span class="text-muted text-xs">(transferred)</span>' : ''}`;
     case 'initial_naval_dealt':       return `${f(d.faction)} received starting naval resource: ${esc(d.card_name)}`;
     case 'initial_naval_unavailable': return `<span class="text-muted">${f(d.faction)} could not be dealt a starting naval resource (none available)</span>`;
+    case 'tm_card_starts_active':     return `🚩 <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
+    case 'tm_starts_active_missing':  return `<span class="text-muted">⚠️ ${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
+    case 'forced_card_played': {
+      const fromFac  = d.from_faction ? ` (from ${f(d.from_faction)}'s hand)` : ` <span class="text-muted text-xs">(from ${esc(d.from_state || '?')})</span>`;
+      const flair    = d.algiers_interrupt ? ' ⛔' : '';
+      return `⚡ Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
+    }
+    case 'tm_algiers_interrupt':      return `⛔ End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
+    case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;

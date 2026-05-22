@@ -17,8 +17,8 @@ from ..schemas import CastleCardOut, CastleImportResult
 router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
 
 VALID_DECK_TYPES   = {"main", "treasures", "naval", "caravan"}
-VALID_AFTER_EVENT  = {"discard", "remove", "sometimes"}
-VALID_CARD_TYPES   = {"home", "mandatory", "event", "response", "combat", "treasure"}
+VALID_AFTER_EVENT  = {"discard", "remove", "sometimes", "active_discard"}
+VALID_CARD_TYPES   = {"home", "mandatory", "event", "response", "combat", "treasure", "cp"}
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

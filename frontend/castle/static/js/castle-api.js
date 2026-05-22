@@ -120,6 +120,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
+  async tmBoabdilDecide(gameId, decision, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/boabdil${q}`, { decision });
+  },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
     if (fromFaction) body.from_faction = fromFaction;

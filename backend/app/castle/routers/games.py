@@ -698,8 +698,8 @@ def get_active_events(
     _: his_models.User = Depends(get_castle_user),
 ):
     from sqlalchemy.orm import joinedload
-    _get_game_or_404(db, game_id)
-    return (
+    game = _get_game_or_404(db, game_id)
+    instances = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
@@ -708,6 +708,12 @@ def get_active_events(
         )
         .all()
     )
+    # Attach valid resolve actions so the frontend knows whether to show
+    # discard, remove, or both (e.g. TM-016/TM-017 two-phase cards force the
+    # button on each resolution).
+    for inst in instances:
+        inst.valid_resolve_actions = deck_engine.tm_valid_resolve_actions(db, inst)
+    return instances
 
 
 @router.post(

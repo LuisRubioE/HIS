@@ -119,6 +119,8 @@ class CastleCardInstanceOut(BaseModel):
     held_by_player_id: Optional[int] = None
     turn_entered: int
     card: CastleCardOut
+    # Resolve actions allowed for in_play (active) cards. None when not in_play.
+    valid_resolve_actions: Optional[List[str]] = None
 
     model_config = {"from_attributes": True}
 
