@@ -232,6 +232,9 @@ textarea { resize: vertical; min-height: 4rem; }
   padding: .35rem 0;
   border-bottom: 1px solid var(--border);
   font-size: .78rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .log-entry:last-child { border-bottom: none; }
 .log-meta { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
@@ -239,9 +242,9 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-user { color: var(--accent2); font-weight: 600; }
 .log-type { color: var(--warning); font-size: .7rem; text-transform: uppercase; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
-.log-content { color: var(--text); font-size: .78rem; }
-.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; }
-.log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; }
+.log-content { color: var(--text); font-size: .78rem; overflow-wrap: anywhere; word-break: break-word; }
+.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; overflow-wrap: anywhere; word-break: break-word; }
+.log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 
 /* ── Players table ───────────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }
