@@ -125,7 +125,7 @@ async function loadAllGamesList() {
     for (const g of games) {
       const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
       const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
-      const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'));
+      const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'), g);
       const mod         = g.players.find(p => p.faction === 'moderator');
 
       const playerChips = sorted.map(p =>
@@ -257,11 +257,20 @@ async function loadGameDetail(gameId) {
   }
 }
 
-const _FACTION_ORDER = ['moderator','ottoman','spain','england','france','hre','protestant'];
-function _sortByFactionOrder(players) {
+// Game-typed faction order. Moderator always sorts first regardless of game.
+const _FACTION_ORDER_BY_GAME = {
+  vq: ['moderator','ottoman','spain','england','france','hre','protestant'],
+  tm: ['moderator','muslim','portugal','spain','france'],
+};
+const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
+function _factionOrderFor(game) {
+  return _FACTION_ORDER_BY_GAME[game?.game_type_code] || _FACTION_ORDER;
+}
+function _sortByFactionOrder(players, game) {
+  const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
-    const ai = _FACTION_ORDER.indexOf(a.faction ?? '');
-    const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    const ai = order.indexOf(a.faction ?? '');
+    const bi = order.indexOf(b.faction ?? '');
     return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
   });
 }
@@ -352,11 +361,12 @@ function renderObserverInfo(game, deckState) {
   sec.innerHTML = '';
 
   // VP (read-only)
-  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const _factionOrderNoMod = _factionOrderFor(game).filter(f => f !== 'moderator');
   const sorted = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
-    const ai = _FACTION_ORDER.indexOf(a.faction ?? ''); const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    const ai = _factionOrderNoMod.indexOf(a.faction ?? '');
+    const bi = _factionOrderNoMod.indexOf(b.faction ?? '');
     return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
   });
   const vpDiv = el('div', 'panel mb');
@@ -445,19 +455,22 @@ function renderPlayers(game) {
     </table>`;
   sec.appendChild(div);
   const tbody = qs('#players-tbody');
-  const FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const FACTION_ORDER_NO_MOD = _factionOrderFor(game).filter(f => f !== 'moderator');
   const sortedPlayers = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
-    const ai = FACTION_ORDER.indexOf(a.faction ?? '');
-    const bi = FACTION_ORDER.indexOf(b.faction ?? '');
+    const ai = FACTION_ORDER_NO_MOD.indexOf(a.faction ?? '');
+    const bi = FACTION_ORDER_NO_MOD.indexOf(b.faction ?? '');
     return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
   });
   for (const p of sortedPlayers) {
     const tr = document.createElement('tr');
     const isMe = p.faction === activeFaction;
     const handStr = p.faction === 'moderator' ? '—'
-      : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>${(p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : ''}`;
+      : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>`
+        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : '')
+        + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
+        + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     tr.innerHTML = `
       <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
@@ -508,7 +521,7 @@ function renderHand(cards, game) {
   if (isModerator) {
     const modPicker = el('div', 'panel mb');
     modPicker.style.marginBottom = '1rem';
-    const factions = _sortByFactionOrder(game.players.filter(p => p.faction && p.faction !== 'moderator')).map(p => p.faction);
+    const factions = _sortByFactionOrder(game.players.filter(p => p.faction && p.faction !== 'moderator'), game).map(p => p.faction);
     modPicker.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">View player hand</div>
       <div class="flex gap-sm flex-wrap">
         ${factions.map(f => `<button class="btn-ghost btn-sm view-hand-btn" data-f="${esc(f)}">
@@ -1137,12 +1150,12 @@ function renderInfoPanel(game, deckState) {
   const sec = qs('#info-section');
   sec.innerHTML = '';
 
-  const _FACTION_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+  const _infoFactionOrder = _factionOrderFor(game).filter(f => f !== 'moderator');
   const sortedInfoPlayers = [...game.players].sort((a, b) => {
     if (a.faction === 'moderator') return 1;
     if (b.faction === 'moderator') return -1;
-    const ai = _FACTION_ORDER.indexOf(a.faction ?? '');
-    const bi = _FACTION_ORDER.indexOf(b.faction ?? '');
+    const ai = _infoFactionOrder.indexOf(a.faction ?? '');
+    const bi = _infoFactionOrder.indexOf(b.faction ?? '');
     return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
   });
 
@@ -1305,6 +1318,36 @@ function renderInfoPanel(game, deckState) {
           const log = await CastleAPI.getLog(currentGameId);
           renderLog(log);
         } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
+      });
+    }
+  }
+
+  // TM-specific variables
+  if (game.game_type_code === 'tm') {
+    const tmDiv = el('div', 'panel mb');
+    const ally = game.game_variables?.papacy_ally || 'none';
+    const isModerator3 = activeFaction === 'moderator'
+      || game.created_by_id === currentUser.id || currentUser.role === 'admin';
+    const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
+    tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
+      <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
+        <span class="text-sm">Papacy ally</span>
+        ${isModerator3 && !isObserver
+          ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
+              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('')}
+            </select>`
+          : `<strong class="faction-${esc(ally)}">${esc(ally.toUpperCase())}</strong>`
+        }
+      </div>
+      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>`;
+    sec.appendChild(tmDiv);
+    if (isModerator3 && !isObserver) {
+      qs('#papacy-ally-select', tmDiv)?.addEventListener('change', async (e) => {
+        try {
+          await CastleAPI.updateVariables(currentGameId, { game_variables: { papacy_ally: e.target.value } }, activeFaction);
+          const log = await CastleAPI.getLog(currentGameId);
+          renderLog(log);
+        } catch (err) { alert(err.message); }
       });
     }
   }
@@ -2318,7 +2361,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_naval_dealt','initial_naval_unavailable','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -2404,6 +2447,8 @@ const ACTION_EMOJI = {
   home_card_dealt: '🃏',
   cards_dealt: '🃏',
   card_entered_deck: '🃏',
+  initial_naval_dealt: '⚓',
+  initial_naval_unavailable: '⚓',
   selim_ii_dealt: '🃏',
   treasure_dealt: '💎',
   board_treasures_dealt: '💎',
@@ -2460,7 +2505,9 @@ function formatLogEntry(e) {
     case 'game_created':     return 'Game created';
     case 'game_completed':   return `Game completed after ${d.turns_played} turns`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
-    case 'home_card_dealt':  return `${f(d.faction)} received HC: ${d.card_name}`;
+    case 'home_card_dealt':  return `${f(d.faction)} received HC: ${esc(d.card_name)}${d.transferred ? ' <span class="text-muted text-xs">(transferred)</span>' : ''}`;
+    case 'initial_naval_dealt':       return `${f(d.faction)} received starting naval resource: ${esc(d.card_name)}`;
+    case 'initial_naval_unavailable': return `<span class="text-muted">${f(d.faction)} could not be dealt a starting naval resource (none available)</span>`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
@@ -2631,30 +2678,60 @@ const VQ_FACTIONS = [
   { id: 'moderator',  label: 'Moderator' },
 ];
 
+const TM_FACTIONS = [
+  { id: 'muslim',    label: 'Muslim' },
+  { id: 'portugal',  label: 'Portugal' },
+  { id: 'spain',     label: 'Spain' },
+  { id: 'france',    label: 'France' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
 const FACTION_DEFAULTS = {
-  ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0,
+  // VQ
+  ottoman: 4, england: 4, hre: 4, protestant: 4,
+  // TM
+  muslim: 4, portugal: 5,
+  // shared
+  spain: 6, france: 4, moderator: 0,
 };
+
+function _factionsFor(gameType) {
+  return gameType === 'tm' ? TM_FACTIONS : VQ_FACTIONS;
+}
 
 function initNewGameForm() {
   const form = qs('#new-game-form');
   const nameEl = qs('#game-name');
   nameEl.value = '';
+  const typeEl = qs('#game-type');
   const slotsEl = qs('#faction-slots');
-  slotsEl.innerHTML = '';
 
-  for (const f of VQ_FACTIONS) {
-    const prefill = f.id !== 'moderator' && currentUser ? currentUser.display_name : '';
-    const prefillId = f.id !== 'moderator' && currentUser ? currentUser.id : '';
-    const row = el('div', 'faction-slot');
-    row.innerHTML = `
-      <span class="faction-label faction-${f.id}">${esc(f.label.split(' ')[0])}</span>
-      <div class="user-search-wrap" style="position:relative">
-        <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (optional)' : ''}…" autocomplete="off" value="${esc(prefill)}" />
-        <div class="user-search-result hidden faction-results" data-faction="${f.id}"></div>
-      </div>
-      <input type="hidden" class="faction-user-id" data-faction="${f.id}" value="${esc(String(prefillId))}" />`;
-    slotsEl.appendChild(row);
-  }
+  const renderSlots = () => {
+    const gameType = typeEl.value;
+    const factions = _factionsFor(gameType);
+    slotsEl.innerHTML = '';
+    for (const f of factions) {
+      const prefill = f.id !== 'moderator' && currentUser ? currentUser.display_name : '';
+      const prefillId = f.id !== 'moderator' && currentUser ? currentUser.id : '';
+      const row = el('div', 'faction-slot');
+      row.innerHTML = `
+        <span class="faction-label faction-${f.id}">${esc(f.label.split(' ')[0])}</span>
+        <div class="user-search-wrap" style="position:relative">
+          <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (optional)' : ''}…" autocomplete="off" value="${esc(prefill)}" />
+          <div class="user-search-result hidden faction-results" data-faction="${f.id}"></div>
+        </div>
+        <input type="hidden" class="faction-user-id" data-faction="${f.id}" value="${esc(String(prefillId))}" />`;
+      slotsEl.appendChild(row);
+    }
+    _wireFactionSlotSearch(slotsEl);
+  };
+
+  typeEl.removeEventListener('change', renderSlots);
+  typeEl.addEventListener('change', renderSlots);
+  renderSlots();
+}
+
+function _wireFactionSlotSearch(slotsEl) {
 
   // Search autocomplete for each faction slot
   slotsEl.querySelectorAll('.faction-name-input').forEach(input => {
@@ -2698,8 +2775,10 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr('new-game-error');
 
+  const gameType = qs('#game-type').value;
+  const factionList = _factionsFor(gameType);
   const players = [];
-  for (const f of VQ_FACTIONS) {
+  for (const f of factionList) {
     const userId = parseInt(qs(`.faction-user-id[data-faction="${f.id}"]`).value);
     if (!userId) {
       if (f.id !== 'moderator') {
@@ -2854,7 +2933,16 @@ function renderDeckState(states) {
 // Diplomacy phase
 // ─────────────────────────────────────────────────────────────────────────────
 
-const _DIPLO_ORDER = ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'];
+const _DIPLO_ORDER_BY_GAME = {
+  vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
+  tm: ['muslim', 'portugal', 'spain', 'france'],
+};
+function _diploOrderFor(game) {
+  return (game && _DIPLO_ORDER_BY_GAME[game.game_type_code])
+    || _DIPLO_ORDER_BY_GAME.vq;
+}
+// Legacy default used by code paths that don't yet pass game.
+const _DIPLO_ORDER = _DIPLO_ORDER_BY_GAME.vq;
 
 function _facLabel(f) {
   return `<span class="faction-${esc(f)}" style="font-weight:700">${esc((f || '?').toUpperCase())}</span>`;
@@ -2879,6 +2967,13 @@ async function renderDiplomacyPanel(game) {
     return;
   }
   if (!phase) { section.hidden = true; section.innerHTML = ''; return; }
+
+  // Some games skip diplomacy on certain turns (e.g. TM Turn 1).
+  if (phase.status === 'skipped') {
+    section.hidden = true;
+    section.innerHTML = '';
+    return;
+  }
 
   const meFac = activeFaction || null;
   const isMod = meFac === 'moderator'
@@ -2910,8 +3005,9 @@ async function renderDiplomacyPanel(game) {
     if (pendingForMe.length > 0) {
       actionArea = `<div class="diplo-banner">Respond to your <strong>${pendingForMe.length}</strong> pending proposal(s) before you can propose or end the round.</div>`;
     } else {
-      const myIdx = _DIPLO_ORDER.indexOf(currentFac);
-      const targets = _DIPLO_ORDER.slice(myIdx + 1);
+      const diploOrder = _diploOrderFor(game);
+      const myIdx = diploOrder.indexOf(currentFac);
+      const targets = diploOrder.slice(myIdx + 1);
       if (targets.length > 0) {
         const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
         actionArea = `
@@ -2940,7 +3036,7 @@ async function renderDiplomacyPanel(game) {
   // ── Moderator: add agreement ────────────────────────────────────────────
   let modAdd = '';
   if (isMod) {
-    const opts = _DIPLO_ORDER.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+    const opts = _diploOrderFor(game).map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
     modAdd = `
       <details class="diplo-mod-add">
         <summary class="btn-ghost btn-sm">[MOD] Add agreement</summary>
@@ -3032,7 +3128,7 @@ function _renderDiplomacySummaryInInfoPanel(game, phase, isMod) {
   // Mod-add affordance even after the phase ended (per spec)
   let modAdd = '';
   if (isMod) {
-    const opts = _DIPLO_ORDER.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+    const opts = _diploOrderFor(game).map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
     modAdd = `
       <details class="diplo-mod-add" style="margin-top:.4rem">
         <summary class="btn-ghost btn-xs">[MOD] Add agreement</summary>

@@ -16,6 +16,8 @@ class CastleGamePlayerOut(BaseModel):
     hand_hc: int = 0
     hand_regular: int = 0
     hand_treasures: int = 0
+    hand_naval: int = 0
+    hand_caravan: int = 0
 
     model_config = {"from_attributes": True}
 

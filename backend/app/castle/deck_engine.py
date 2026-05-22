@@ -88,6 +88,18 @@ def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
     """Return which confirmed player receives this home card this turn."""
+    if card.home_card_faction == "papacy" and game.game_type_code == "tm":
+        # TM: Papal Bull goes to whichever major power is currently allied
+        # with the Papacy. If no ally, the card is not dealt this turn.
+        ally = (game.game_variables or {}).get("papacy_ally")
+        if not ally or ally == "none":
+            return None
+        return db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.game_id == game.id,
+            models.CastleGamePlayer.faction == ally,
+            models.CastleGamePlayer.status == "confirmed",
+        ).first()
+
     if card.home_card_faction:
         return db.query(models.CastleGamePlayer).filter(
             models.CastleGamePlayer.game_id == game.id,
@@ -164,7 +176,33 @@ def _deal_home_cards(
                 "card_natural_id": card.card_natural_id,
                 "faction": player.faction,
             }, card_instance_id=existing.id)
-        # in_hand / in_play / removed → no action
+
+        elif existing.state == "discarded" and game.game_type_code != "vq":
+            # TM (and any non-VQ game): HCs land in the regular discard pile
+            # when played. At turn start they return to their owner's hand.
+            existing.state = "in_hand"
+            existing.held_by_player_id = player.id
+            existing.turn_entered = turn
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                "card_name": card.name,
+                "card_natural_id": card.card_natural_id,
+                "faction": player.faction,
+            }, card_instance_id=existing.id)
+
+        elif existing.state in ("in_hand", "in_play"):
+            # If the rightful holder has changed (e.g. TM papacy ally flipped),
+            # transfer the card to the new owner.
+            if existing.held_by_player_id != player.id:
+                existing.held_by_player_id = player.id
+                db.flush()
+                _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+                    "card_name": card.name,
+                    "card_natural_id": card.card_natural_id,
+                    "faction": player.faction,
+                    "transferred": True,
+                }, card_instance_id=existing.id)
+        # removed → no action (some HCs are permanently removed from the game)
 
 
 def _add_new_turn_cards(
@@ -256,15 +294,24 @@ def _auto_draw_for_players(
         })
 
 
-_VQ_INITIAL_VP = {
-    "ottoman": 11, "spain": 17, "england": 6,
-    "france": 9, "hre": 8, "protestant": 1,
+_INITIAL_VP_BY_GAME = {
+    "vq": {
+        "ottoman": 11, "spain": 17, "england": 6,
+        "france": 9, "hre": 8, "protestant": 1,
+    },
+    "tm": {
+        "muslim": 15, "portugal": 15, "spain": 13, "france": 17,
+    },
 }
 
-_VQ_HAND_SIZES = {
-    "ottoman": 4, "spain": 6, "england": 4,
-    "france": 4, "hre": 4, "protestant": 4,
+_HAND_SIZES_BY_GAME = {
+    "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
+    "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
 }
+
+# Back-compat aliases (other modules may still import these names)
+_VQ_INITIAL_VP = _INITIAL_VP_BY_GAME["vq"]
+_VQ_HAND_SIZES = _HAND_SIZES_BY_GAME["vq"]
 
 
 def _vq_initial_setup(
@@ -324,6 +371,74 @@ def _vq_initial_setup(
                 "card_name": hand_treasure.card.name,
                 "card_id": hand_treasure.card_id,
             })
+
+
+def _tm_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Set TM initial VP, papacy ally, hand sizes; deal starting hands and
+    one random 2-CP naval resource to each player."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["tm"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["tm"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+
+    gv = dict(game.game_variables or {})
+    gv.setdefault("papacy_ally", "france")
+    game.game_variables = gv
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+
+    # Deal one random 2-CP naval resource to each player.
+    _tm_deal_initial_naval(db, game, turn, user_id, user_name)
+
+
+def _tm_deal_initial_naval(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Each non-moderator player receives one random 2-CP naval card."""
+    players = [
+        p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    ]
+    for player in players:
+        navals = (
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "naval",
+                models.CastleGameCardInstance.state == "in_deck",
+                models.CastleCard.ops_value == 2,
+            ).all()
+        )
+        if not navals:
+            _log(db, game.id, turn, user_id, user_name, "initial_naval_unavailable", {
+                "faction": player.faction,
+            })
+            continue
+        chosen = random.choice(navals)
+        chosen.state = "in_hand"
+        chosen.held_by_player_id = player.id
+        chosen.drawn_at = datetime.now(timezone.utc)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "initial_naval_dealt", {
+            "faction": player.faction,
+            "card_name": chosen.card.name,
+            "card_natural_id": chosen.card.card_natural_id,
+        }, card_instance_id=chosen.id)
 
 
 def _shuffle_deck(db: Session, game_id: int) -> None:
@@ -748,9 +863,11 @@ def start_game(
     _deal_home_cards(db, game, turn, user_id, user_name)
     _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
-    # VQ-specific setup: initial VP, game variables, and hand deal
+    # Game-specific setup: initial VP, game variables, and hand deal
     if game.game_type_code == "vq":
         _vq_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "tm":
+        _tm_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
@@ -849,13 +966,16 @@ def play_card(
     else:
         new_state = "discarded"
 
-    # HCs never enter the regular discard pile — they go to the HC discard pile
-    if _is_home(card) and new_state == "discarded":
+    # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
+    # non-VQ games): HCs go to the regular discard pile but keep their
+    # held_by_player_id so ownership is still traceable.
+    if _is_home(card) and new_state == "discarded" and game.game_type_code == "vq":
         new_state = "hc_discarded"
 
     card_instance.state = new_state
-    # Keep held_by_player_id for HCs so ownership is traceable in hc_discarded pile
-    if new_state != "hc_discarded":
+    # Preserve held_by_player_id for HCs in any discard-like pile so we
+    # know who they belong to (used by retrieve/return-to-hand logic).
+    if new_state not in ("hc_discarded",) and not _is_home(card):
         card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
@@ -908,7 +1028,12 @@ def discard_from_hand(
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
-    card_instance.state = "hc_discarded" if is_hc else "discarded"
+    if is_hc and game.game_type_code == "vq":
+        card_instance.state = "hc_discarded"
+    else:
+        card_instance.state = "discarded"
+    # Preserve held_by_player_id for any HC (so it can be returned to the
+    # owner next turn / be exclusively retrievable by them).
     if not is_hc:
         card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
@@ -1062,6 +1187,12 @@ def retrieve_from_discard(
     """Any non-moderator player retrieves a discarded or HC-discarded card to their own hand."""
     if card_instance.state not in ("discarded", "hc_discarded"):
         raise ValueError("Card is not in the discard pile")
+    # Universal rule: a major power can never hold another power's home card.
+    # If the discarded card is an HC and it didn't belong to this player,
+    # refuse the retrieval.
+    if _is_home(card_instance.card):
+        if card_instance.held_by_player_id and card_instance.held_by_player_id != player.id:
+            raise ValueError("Home cards can only be retrieved by their original owner")
     turn = _current_turn(db, game.id)
     from_pile = card_instance.state  # capture before changing
     card_instance.state = "in_hand"
@@ -1196,25 +1327,34 @@ def _advance_turn(
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
 
-    # Start a fresh diplomacy phase for the new turn (ottoman acts first).
+    # Start a fresh diplomacy phase for the new turn.
+    # TM has no diplomacy on Turn 1 (handled by start_game); from Turn 2
+    # onwards the phase is created here, same as VQ.
     db.add(models.CastleDiplomacyPhase(
         game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
     ))
     db.flush()
     _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
 
-    # End-of-turn board reset (logged under the new turn so they appear right
-    # below the turn-started entry):
+    # VQ-only end-of-turn board reset:
     # 1. Discard any treasures still on the Portuguese board, logging names.
-    # 2. Move any treasures still on the Spanish board into Spain's hand (no names).
-    _clear_pt_board_to_discard(db, game, new_turn, user_id, user_name)
-    _move_spain_board_to_hand(db, game, new_turn, user_id, user_name)
+    # 2. Move any treasures still on the Spanish board into Spain's hand.
+    if game.game_type_code == "vq":
+        _clear_pt_board_to_discard(db, game, new_turn, user_id, user_name)
+        _move_spain_board_to_hand(db, game, new_turn, user_id, user_name)
 
-    # Recycle discard pile back into deck before adding new cards / shuffling
-    recycled = db.query(models.CastleGameCardInstance).filter(
-        models.CastleGameCardInstance.game_id == game.id,
-        models.CastleGameCardInstance.state == "discarded",
-    ).all()
+    # Recycle the regular discard pile back into the deck. Exclude home
+    # cards — they will be returned to their owner's hand by _deal_home_cards.
+    recycled = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "discarded",
+            models.CastleCard.card_type != "home",
+            models.CastleCard.is_home_card == False,  # noqa: E712
+        ).all()
+    )
     for inst in recycled:
         inst.state = "in_deck"
         inst.held_by_player_id = None
@@ -1225,7 +1365,8 @@ def _advance_turn(
     game_variables = game.game_variables or {}
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
     _deal_home_cards(db, game, new_turn, user_id, user_name)
-    _handle_selim_ii(db, game, new_turn, user_id, user_name)
+    if game.game_type_code == "vq":
+        _handle_selim_ii(db, game, new_turn, user_id, user_name)
     _auto_draw_for_players(db, game, new_turn, user_id, user_name)
 
     _shuffle_deck(db, game.id)
@@ -1725,10 +1866,18 @@ def move_card_admin(
     valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
-    if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "in_hand"):
-        raise ValueError("Home cards can only be removed, not moved to other states")
+    if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "discarded", "in_hand"):
+        raise ValueError("Home cards can only be removed or discarded, not moved to other states")
     if target_state == "in_hand" and not target_player:
         raise ValueError("target_faction required when moving to in_hand")
+    # Universal rule: an HC may only ever be held by its rightful owner.
+    if _is_home(card_instance.card) and target_state == "in_hand":
+        rightful = _resolve_home_card_player(db, game, card_instance.card)
+        if rightful and target_player.id != rightful.id:
+            raise ValueError(
+                f"'{card_instance.card.name}' is a home card and can only be held by "
+                f"its rightful owner ({rightful.faction})"
+            )
 
     turn = _current_turn(db, game.id)
     old_state = card_instance.state

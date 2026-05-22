@@ -65,7 +65,12 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
 
     # ── Cards / deck ─────────────────────────────────────────────────────────
     if action_type == "home_card_dealt":
-        return f"{fac} received HC: {d.get('card_name', '?')}"
+        suffix = " (transferred)" if d.get("transferred") else ""
+        return f"{fac} received HC: {d.get('card_name', '?')}{suffix}"
+    if action_type == "initial_naval_dealt":
+        return f"{fac} received starting naval resource: {d.get('card_name', '?')}"
+    if action_type == "initial_naval_unavailable":
+        return f"{fac} could not be dealt a starting naval resource (none available)"
     if action_type == "cards_dealt":
         drawn = d.get("drawn") or {}
         parts = [f"{k.upper()} ×{v}" for k, v in drawn.items()]
@@ -167,6 +172,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
                 parts.append(f"Protestant spaces: {prev}{v}")
             elif k == "hre_preference":
                 parts.append(f"HRE preference: {v}")
+            elif k == "papacy_ally":
+                prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
+                parts.append(f"Papacy ally: {prev}{v}")
             else:
                 prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
                 parts.append(f"{k.replace('_', ' ')}: {prev}{v}")

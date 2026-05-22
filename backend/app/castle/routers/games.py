@@ -102,6 +102,7 @@ def create_game(
     # is always correct even if start_game fails or is called later.
     _DEFAULT_HAND_SIZES = {
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
+        "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
@@ -226,22 +227,29 @@ def get_game(
             castle_models.CastleGameCardInstance.state == "in_hand",
         ).all()
     )
-    count_map = {p.id: [0, 0, 0] for p in game.players}  # [hc, regular, treasures]
+    # [hc, regular, treasures, naval, caravan]
+    count_map = {p.id: [0, 0, 0, 0, 0] for p in game.players}
     for inst in instances:
         pid = inst.held_by_player_id
         if pid not in count_map:
             continue
         if inst.deck_type == "treasures":
             count_map[pid][2] += 1
+        elif inst.deck_type == "naval":
+            count_map[pid][3] += 1
+        elif inst.deck_type == "caravan":
+            count_map[pid][4] += 1
         elif inst.card.card_type == "home" or inst.card.is_home_card:
             count_map[pid][0] += 1
         else:
             count_map[pid][1] += 1
     for p in game.players:
-        c = count_map.get(p.id, [0, 0, 0])
+        c = count_map.get(p.id, [0, 0, 0, 0, 0])
         p.hand_hc = c[0]
         p.hand_regular = c[1]
         p.hand_treasures = c[2]
+        p.hand_naval = c[3]
+        p.hand_caravan = c[4]
 
     # Filter HRE preference: only visible to HRE player and moderator
     gv = dict(game.game_variables or {})
@@ -441,6 +449,19 @@ def update_variables(
             )
             if not acting_as_mod:
                 raise HTTPException(403, "Only the moderator can change Philippines status")
+
+        # TM: only the moderator can change which power is allied with the Papacy.
+        if "papacy_ally" in data.game_variables:
+            acting_as_mod = (
+                (faction or "").strip().lower() == "moderator"
+                and any(p.user_id == current_user.id and p.faction == "moderator"
+                        for p in game.players)
+            )
+            if not acting_as_mod:
+                raise HTTPException(403, "Only the moderator can change the Papacy ally")
+            allowed = {"muslim", "portugal", "spain", "france", "none"}
+            if data.game_variables["papacy_ally"] not in allowed:
+                raise HTTPException(400, "papacy_ally must be one of: muslim, portugal, spain, france, none")
 
         new_vars = {**old_vars, **data.game_variables}
 
