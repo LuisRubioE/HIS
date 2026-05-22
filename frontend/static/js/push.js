@@ -81,7 +81,24 @@ const Push = (() => {
     if (!isSupported()) return null;
     if (swRegistration) return swRegistration;
     swRegistration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    // Once registered, sync any existing local subscription with the backend.
+    // The backend may have purged it after a 410 from the push service while
+    // the browser still considers it active. This is idempotent — backend
+    // updates the row if endpoint already exists, otherwise creates it.
+    _syncSubscriptionWithBackend().catch(() => { /* best-effort */ });
     return swRegistration;
+  }
+
+  async function _syncSubscriptionWithBackend() {
+    if (!swRegistration) return;
+    const sub = await swRegistration.pushManager.getSubscription();
+    if (!sub) return;
+    if (!_authToken() && !document.cookie) return; // not logged in
+    try {
+      await _fetch("/api/push/subscribe", { method: "POST", body: subscriptionToBody(sub) });
+    } catch (e) {
+      // Silent — page hasn't authenticated yet, or other transient issue.
+    }
   }
 
   async function getSubscription() {

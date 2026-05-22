@@ -59,8 +59,9 @@ def _log(
         game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
         if game:
             push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
-    except Exception:
-        pass
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception("CASTLE push dispatch failed: %s", e)
 
     return entry
 

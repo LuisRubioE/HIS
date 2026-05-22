@@ -142,8 +142,11 @@ def _append_log_diplomacy(
     try:
         from .. import push_dispatcher
         push_dispatcher.dispatch_castle_push(db, game, entry, user.id)
-    except Exception:
-        pass
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception(
+            "Diplomacy push dispatch failed for action_type=%s: %s", action_type, e,
+        )
 
 
 def _get_or_create_phase(

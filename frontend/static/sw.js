@@ -28,6 +28,46 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(payload.title, options));
 });
 
+// Fired by the browser when the push service rotates the subscription
+// endpoint (e.g. after long inactivity or a Chrome update). We resubscribe
+// silently using the same VAPID public key (re-fetched from the backend)
+// and POST the new subscription so the server can route to it.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil((async () => {
+    try {
+      const resp = await fetch("/api/push/vapid-public-key");
+      if (!resp.ok) return;
+      const { public_key } = await resp.json();
+      if (!public_key) return;
+
+      const padding = "=".repeat((4 - public_key.length % 4) % 4);
+      const base64  = (public_key + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const raw     = atob(base64);
+      const keyArr  = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) keyArr[i] = raw.charCodeAt(i);
+
+      const newSub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyArr,
+      });
+      const body = newSub.toJSON();
+      // Note: SW has no auth cookies/header by default. The /subscribe
+      // endpoint requires auth, so this will fail silently if the user
+      // isn't logged in on any open tab. The page-load _syncSubscriptionWithBackend
+      // is the fallback that picks this up next time they open the app.
+      await fetch("/api/push/subscribe", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: body.endpoint,
+          keys: { p256dh: body.keys.p256dh, auth: body.keys.auth },
+        }),
+      }).catch(() => {});
+    } catch (e) { /* ignore */ }
+  })());
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || "/";
