@@ -2164,7 +2164,7 @@ def move_card_admin(
     user_name: str,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
-    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed"}
+    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed", "headlines_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
     if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "discarded", "in_hand"):

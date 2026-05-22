@@ -518,6 +518,11 @@ def submit(
         support_card_instance_id=support_inst.id,
     )
     db.add(sub)
+
+    # Lock both cards out of the player's hand until the phase resolves. The
+    # state mirrors how the Polish Royal Election treats committed cards.
+    for inst in (headline_inst, support_inst):
+        inst.state = "headlines_committed"
     db.flush()
     deck_engine._log(
         db, game.id, phase.turn_number,
@@ -565,6 +570,10 @@ def play_current_headline(
         raise HTTPException(400, "Headline already played")
 
     # Play via the engine. Mandatory cards become event+CP automatically.
+    # Play via the engine. Mandatory cards become event+CP automatically.
+    # Move the card back to in_hand first so play_card can process it.
+    sub.headline_card.state = "in_hand"
+    db.flush()
     try:
         deck_engine.play_card(
             db, game, sub.player, sub.headline_card, "event",
@@ -572,6 +581,9 @@ def play_current_headline(
             from_headlines=True,
         )
     except ValueError as exc:
+        # Restore committed state on failure so the player can retry.
+        sub.headline_card.state = "headlines_committed"
+        db.flush()
         raise HTTPException(400, str(exc))
 
     sub.headline_played = True

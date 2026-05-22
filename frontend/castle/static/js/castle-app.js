@@ -200,7 +200,7 @@ async function loadGameDetail(gameId) {
     if (!isObserver) {
       // Check if user plays multiple factions — if so, ask which one
       if (myPlayers.length > 1 && !activeFaction) {
-        activeFaction = await promptFactionChoice(myPlayers);
+        activeFaction = await promptFactionChoice(myPlayers, game);
         await loadGameDetail(gameId);
         return;
       }
@@ -280,8 +280,10 @@ function _sortByFactionOrder(players, game) {
   });
 }
 
-function promptFactionChoice(players) {
-  const sorted = _sortByFactionOrder(players);
+function promptFactionChoice(players, game) {
+  // _sortByFactionOrder uses the game's impulse order: moderator first,
+  // then the per-game-type order (muslim → portugal → spain → france for TM).
+  const sorted = _sortByFactionOrder(players, game);
   return new Promise(resolve => {
     const overlay = el('div', 'overlay');
     const box = el('div', 'overlay-box');
