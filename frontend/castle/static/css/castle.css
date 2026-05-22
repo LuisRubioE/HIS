@@ -163,6 +163,8 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-response { background: #1a1a3a; color: #a0b0ff; }
 .badge-combat   { background: #3a2a1a; color: var(--warning); }
 .badge-treasure { background: #2a2a1a; color: #ffd700; }
+.badge-naval    { background: #1a2333; color: #7ec0ee; }
+.badge-caravan  { background: #2b1f12; color: #deb887; }
 .badge-cp       { background: #1a2a3a; color: #7ec0ee; }
 .badge-passed   { background: #1a3a1a; color: var(--success); }
 

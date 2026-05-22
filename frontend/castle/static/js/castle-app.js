@@ -698,6 +698,7 @@ function buildHandCard(inst, game) {
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
   const isCp = cardType === 'cp';
+  const isResource = cardType === 'treasure' || cardType === 'naval' || cardType === 'caravan';
   const isSometimes = c.after_event_action === 'sometimes' || c.after_event_action === 'active_discard';
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
@@ -709,9 +710,14 @@ function buildHandCard(inst, game) {
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
-  if (cardType === 'treasure') playLabel = null; // ops only
+  if (isResource)              playLabel = null; // resources: ops only
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
+
+  let resourceBtnLabel = null;
+  if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
+  else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
+  else if (cardType === 'caravan') resourceBtnLabel = 'Use Caravan';
 
   const div = el('div', 'hand-card');
   div.dataset.instId = inst.id;
@@ -726,9 +732,9 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && cardType !== 'treasure' ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
-      ${cardType === 'treasure' ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">Use Treasure</button>` : ''}
+      ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>

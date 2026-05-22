@@ -1072,16 +1072,22 @@ def play_card(
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
-    # CP cards can only be played as ops, never as event.
-    if play_type == "event" and card.card_type == "cp":
-        raise ValueError(f"'{card.name}' is a CP-only card and cannot be played as event")
+    # CP cards and resource cards (treasure / naval / caravan) can only be
+    # played as ops, never as event.
+    if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
+        raise ValueError(f"'{card.name}' cannot be played as event (ops-only card type)")
 
     turn = _current_turn(db, game.id)
 
+    is_resource = (
+        card.card_type in ("treasure", "naval", "caravan")
+        or card.deck_type in ("treasures", "naval", "caravan")
+    )
     if play_type == "event":
         new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
-    elif card.card_type == "treasure" or card.deck_type == "treasures":
-        # Treasures respect after_event_action even when "used" (ops play)
+    elif is_resource:
+        # Resources (treasures, naval, caravan) respect after_event_action
+        # even when "used" via ops play.
         new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
     else:
         new_state = "discarded"
