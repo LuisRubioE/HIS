@@ -84,12 +84,15 @@ def create_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
+    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7}
+    forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
+
     game = castle_models.CastleGame(
         game_type_code=data.game_type_code,
         name=data.name,
         status="setup",
         created_by_id=current_user.id,
-        max_turns=data.max_turns,
+        max_turns=forced_max_turns,
         game_variables={},
     )
     db.add(game)
