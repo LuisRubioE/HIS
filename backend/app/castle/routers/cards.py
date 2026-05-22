@@ -97,19 +97,19 @@ async def import_cards(
             if not name:
                 raise ValueError("name is required")
 
-            deck_type = _opt_str(row.get("deck_type", "main")) or "main"
+            deck_type = (_opt_str(row.get("deck_type", "main")) or "main").lower()
             if deck_type not in VALID_DECK_TYPES:
                 raise ValueError(f"deck_type must be one of {sorted(VALID_DECK_TYPES)}")
 
-            after_event = _opt_str(row.get("after_event_action", "discard")) or "discard"
+            after_event = (_opt_str(row.get("after_event_action", "discard")) or "discard").lower()
             if after_event not in VALID_AFTER_EVENT:
                 raise ValueError(f"after_event_action must be one of {sorted(VALID_AFTER_EVENT)}")
 
             card_type = _opt_str(row.get("type", ""))
-            if card_type and card_type.lower() not in VALID_CARD_TYPES:
-                raise ValueError(f"type must be one of {sorted(VALID_CARD_TYPES)}")
             if card_type:
                 card_type = card_type.lower()
+                if card_type not in VALID_CARD_TYPES:
+                    raise ValueError(f"type must be one of {sorted(VALID_CARD_TYPES)}")
 
             # Derive legacy booleans from card_type for backward compat
             is_home     = card_type == "home" if card_type else _bool(row.get("is_home_card", "FALSE"))
