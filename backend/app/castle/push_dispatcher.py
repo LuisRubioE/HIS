@@ -67,6 +67,13 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "home_card_dealt":
         suffix = " (transferred)" if d.get("transferred") else ""
         return f"{fac} received HC: {d.get('card_name', '?')}{suffix}"
+    if action_type == "initial_resource_dealt":
+        dt = d.get("deck_type", "?")
+        return f"{fac} received starting {dt} resource: {d.get('card_name', '?')}"
+    if action_type == "initial_resource_unavailable":
+        dt = d.get("deck_type", "?")
+        return f"{fac} could not be dealt a starting {dt} resource (none available)"
+    # Legacy events (pre-rename): keep formatting older logs readable.
     if action_type == "initial_naval_dealt":
         return f"{fac} received starting naval resource: {d.get('card_name', '?')}"
     if action_type == "initial_naval_unavailable":

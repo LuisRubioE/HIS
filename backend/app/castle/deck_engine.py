@@ -482,8 +482,9 @@ def _tm_initial_setup(
     # Deal initial main-deck hands (cards_next_turn each).
     _auto_draw_for_players(db, game, turn, user_id, user_name)
 
-    # Deal one random 2-CP naval resource to each player.
-    _tm_deal_initial_naval(db, game, turn, user_id, user_name)
+    # Deal one random 2-CP starting resource to each player. Muslim gets a
+    # caravan; everyone else gets a naval.
+    _tm_deal_initial_resources(db, game, turn, user_id, user_name)
 
 
 def _tm_place_starts_active_cards(
@@ -515,38 +516,42 @@ def _tm_place_starts_active_cards(
         }, card_instance_id=inst.id)
 
 
-def _tm_deal_initial_naval(
+def _tm_deal_initial_resources(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
 ) -> None:
-    """Each non-moderator player receives one random 2-CP naval card."""
+    """Each non-moderator player receives one random 2-CP starting resource.
+    Muslim draws from the caravan deck; every other power draws from naval."""
     players = [
         p for p in game.players
         if p.status == "confirmed" and p.faction != "moderator"
     ]
     for player in players:
-        navals = (
+        deck_type = "caravan" if player.faction == "muslim" else "naval"
+        candidates = (
             db.query(models.CastleGameCardInstance)
             .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
             .filter(
                 models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == "naval",
+                models.CastleGameCardInstance.deck_type == deck_type,
                 models.CastleGameCardInstance.state == "in_deck",
                 models.CastleCard.ops_value == 2,
             ).all()
         )
-        if not navals:
-            _log(db, game.id, turn, user_id, user_name, "initial_naval_unavailable", {
+        if not candidates:
+            _log(db, game.id, turn, user_id, user_name, "initial_resource_unavailable", {
                 "faction": player.faction,
+                "deck_type": deck_type,
             })
             continue
-        chosen = random.choice(navals)
+        chosen = random.choice(candidates)
         chosen.state = "in_hand"
         chosen.held_by_player_id = player.id
         chosen.drawn_at = datetime.now(timezone.utc)
         db.flush()
-        _log(db, game.id, turn, user_id, user_name, "initial_naval_dealt", {
+        _log(db, game.id, turn, user_id, user_name, "initial_resource_dealt", {
             "faction": player.faction,
+            "deck_type": deck_type,
             "card_name": chosen.card.name,
             "card_natural_id": chosen.card.card_natural_id,
         }, card_instance_id=chosen.id)
