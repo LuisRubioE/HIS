@@ -2762,7 +2762,7 @@ const VQ_FACTIONS = [
   { id: 'spain',      label: 'Spain' },
   { id: 'england',    label: 'England' },
   { id: 'france',     label: 'France' },
-  { id: 'hre',        label: 'Holy Roman Empire' },
+  { id: 'hre',        label: 'Holy Roman Empire', short: 'HRE' },
   { id: 'protestant', label: 'Protestant' },
   { id: 'moderator',  label: 'Moderator' },
 ];
@@ -2803,8 +2803,9 @@ function initNewGameForm() {
       const prefill = f.id !== 'moderator' && currentUser ? currentUser.display_name : '';
       const prefillId = f.id !== 'moderator' && currentUser ? currentUser.id : '';
       const row = el('div', 'faction-slot');
+      const shortLabel = f.short || f.label.split(' ')[0];
       row.innerHTML = `
-        <span class="faction-label faction-${f.id}">${esc(f.label.split(' ')[0])}</span>
+        <span class="faction-label faction-${f.id}">${esc(shortLabel)}</span>
         <div class="user-search-wrap" style="position:relative">
           <input type="text" class="faction-name-input" data-faction="${f.id}" placeholder="${esc(f.label)}${f.id === 'moderator' ? ' (optional)' : ''}…" autocomplete="off" value="${esc(prefill)}" />
           <div class="user-search-result hidden faction-results" data-faction="${f.id}"></div>
