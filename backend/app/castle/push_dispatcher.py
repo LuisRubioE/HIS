@@ -91,6 +91,36 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return "⛔ End Turn halted — Muslim must play 6 CP before the turn can advance"
     if action_type == "boabdil_skipped":
         return f"{fac or '[?]'} declined to trigger TM-025 Boabdil this winter"
+
+    # ── Headlines phase (TM only) ─────────────────────────────────────────────
+    if action_type == "headlines_phase_started":
+        return f"📰 Headlines phase started — turn {d.get('turn', '?')}"
+    if action_type == "headlines_submission":
+        return f"📰 {fac} submitted their Headline + Support"
+    if action_type == "headlines_revealed":
+        rows = d.get("order") or []
+        lines = [
+            f"  #{r.get('rank', '?')} {(r.get('faction') or '').upper()}: "
+            f"Headline={r.get('headline_card_name', '?')} · "
+            f"Support={r.get('support_card_name', '?')} ({r.get('support_cp', '?')} CP)"
+            for r in rows
+        ]
+        return "📰 Headlines revealed\n" + "\n".join(lines)
+    if action_type == "headlines_rank1_bonus":
+        return f"🎉 {_fac(d.get('faction'))} {d.get('message', '')}"
+    if action_type == "headlines_rank2_dice":
+        return (f"🎲 Rank #2 ({_fac(d.get('faction'))}) d6 = {d.get('result', '?')} — "
+                f"{d.get('message', '')}")
+    if action_type == "headlines_rank_played":
+        return (f"📰 Rank #{d.get('rank', '?')} {_fac(d.get('faction'))} played "
+                f"{d.get('card_name', '?')}")
+    if action_type == "headlines_rank4_prompt":
+        return f"📰 Rank #4 ({_fac(d.get('faction'))}) {d.get('message', '')}"
+    if action_type == "headlines_minor_power_picked":
+        return (f"🏰 {_fac(d.get('faction'))} placed 1 influence on "
+                f"{str(d.get('minor_power', '')).upper()}")
+    if action_type == "headlines_phase_completed":
+        return f"📰 Headlines phase completed — turn {d.get('turn', '?')}"
     if action_type == "cards_dealt":
         drawn = d.get("drawn") or {}
         parts = [f"{k.upper()} ×{v}" for k, v in drawn.items()]

@@ -233,6 +233,11 @@ async function loadGameDetail(gameId) {
     // Diplomacy phase panel (independent of activeEvents)
     renderDiplomacyPanel(game).catch(() => {});
 
+    // Headlines phase panel (TM-only)
+    if (game.game_type_code === 'tm') {
+      renderHeadlinesPanel(game).catch(() => {});
+    }
+
     // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
     const nostraEv = game.game_variables?.nostradamus_event;
     if (!isObserver && nostraEv && nostraEv.faction === activeFaction) {
@@ -863,6 +868,9 @@ async function doPlayCard(instanceId, playType, errEl, notes = '') {
       qs('#active-events-bar').innerHTML = '';
     }
     renderDiplomacyPanel(currentGame).catch(() => {});
+    if (currentGame?.game_type_code === 'tm') {
+      renderHeadlinesPanel(currentGame).catch(() => {});
+    }
   } catch (err) {
     if (errEl) errEl.textContent = err.message;
     else showErr('hand-error', err.message);
@@ -2433,6 +2441,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
+    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
     'Other': [],
@@ -2526,6 +2535,15 @@ const ACTION_EMOJI = {
   forced_card_played: '⚡',
   tm_algiers_interrupt: '⛔',
   boabdil_skipped: '🚫',
+  headlines_phase_started: '📰',
+  headlines_submission: '📰',
+  headlines_revealed: '📰',
+  headlines_rank1_bonus: '🎉',
+  headlines_rank2_dice: '🎲',
+  headlines_rank_played: '📰',
+  headlines_rank4_prompt: '📰',
+  headlines_minor_power_picked: '🏰',
+  headlines_phase_completed: '📰',
   selim_ii_dealt: '🃏',
   treasure_dealt: '💎',
   board_treasures_dealt: '💎',
@@ -2597,6 +2615,20 @@ function formatLogEntry(e) {
     }
     case 'tm_algiers_interrupt':      return `⛔ End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
+    case 'headlines_phase_started':   return `📰 <strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_submission':      return `📰 ${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
+    case 'headlines_revealed': {
+      const rows = (d.order || []).map(r =>
+        `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong>${esc(r.headline_card_name || '?')}</strong> · Support: ${esc(r.support_card_name || '?')} <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
+      ).join('');
+      return `📰 <strong>Headlines revealed</strong>${rows}`;
+    }
+    case 'headlines_rank1_bonus':     return `🎉 ${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_rank2_dice':      return `🎲 Rank #2 ${f(d.faction)} rolled <strong>${d.result ?? '?'}</strong> — ${esc(d.message || '')}`;
+    case 'headlines_rank_played':     return `📰 Rank #${d.rank ?? '?'} ${f(d.faction)} played <strong>${esc(d.card_name || '?')}</strong>`;
+    case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
+    case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
@@ -2754,6 +2786,247 @@ function formatLogEntry(e) {
 
     default: return e.action_type.replace(/_/g, ' ');
   }
+}
+
+// ── Headlines phase (TM only) ────────────────────────────────────────────────
+const _HEADLINE_ALLOWED_TYPES = new Set(['home', 'mandatory', 'event']);
+const _SUPPORT_ALLOWED_TYPES  = new Set(['home', 'event', 'response', 'combat', 'cp']);
+
+function _cardTypeOf(c) {
+  return c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+}
+
+async function renderHeadlinesPanel(game) {
+  const section = qs('#headlines-section');
+  if (!section || !game) return;
+  if (!['setup', 'active'].includes(game.status)) {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+  let phase;
+  try { phase = await CastleAPI.tmGetHeadlines(game.id); }
+  catch { section.hidden = true; section.innerHTML = ''; return; }
+  if (!phase || phase.status === 'skipped') {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+
+  section.hidden = false;
+  const meFac = activeFaction || null;
+  const isMod = meFac === 'moderator'
+    || (currentUser && currentUser.role === 'admin' && !meFac);
+
+  if (phase.status === 'pending') {
+    section.innerHTML = _renderHeadlinesPending(phase, meFac, isMod);
+    const submitBtn = qs('#headlines-submit-btn', section);
+    if (submitBtn) submitBtn.addEventListener('click', () => openHeadlinesSubmitModal(game, phase));
+    return;
+  }
+  if (phase.status === 'revealed') {
+    section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
+    qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
+    qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
+    return;
+  }
+  if (phase.status === 'completed') {
+    section.innerHTML = _renderHeadlinesCompleted(phase);
+    return;
+  }
+}
+
+function _renderHeadlinesPending(phase, meFac, isMod) {
+  const mySub = phase.submissions.find(s => s.faction === meFac);
+  const remaining = phase.submissions.filter(s => !s.has_submitted).length;
+  const statusRows = phase.submissions.map(s => {
+    const ok = s.has_submitted ? '✓' : '⏳';
+    return `<span style="margin-right:.75rem">${ok} ${_facLabel(s.faction)}</span>`;
+  }).join('');
+  const action = (meFac && meFac !== 'moderator' && mySub && !mySub.has_submitted)
+    ? `<button class="btn-primary btn-sm" id="headlines-submit-btn">Submit your Headline + Support</button>`
+    : (mySub && mySub.has_submitted
+        ? `<p class="text-muted text-xs" style="margin-top:.3rem">✓ Submitted. Waiting for ${remaining} other player(s).</p>`
+        : '');
+  return `
+    <div class="active-event" style="border-color:#7ec0ee">
+      <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
+        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
+      </div>
+      <div style="margin:.4rem 0">${statusRows}</div>
+      ${action}
+    </div>`;
+}
+
+function _renderHeadlinesRevealed(phase, meFac, isMod) {
+  const ordered = [...phase.submissions].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+  const meIsCurrent = phase.current_rank_faction && phase.current_rank_faction === meFac;
+  const d6 = phase.extra_state?.rank2_d6;
+  const rank2outcome = phase.extra_state?.rank2_outcome;
+  const minorChoice = phase.extra_state?.minor_power_choice;
+  const rows = ordered.map(s => {
+    const played = s.headline_played ? ' ✓' : (s.rank === phase.current_rank ? ' ▶' : '');
+    const supportStr = `<span class="text-muted text-xs">Support:</span> ${esc(s.support_card_name || '?')} <span class="text-muted text-xs">(${s.support_cp ?? '?'} CP)</span>`;
+    const headlineStr = s.rank === 4 && s.headline_played
+      ? `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')} <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>`
+      : `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')}`;
+    const extra = s.rank === 2 && d6 != null
+      ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
+      : '';
+    return `<div style="border-top:1px solid var(--border);padding:.3rem 0">
+      <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
+      ${supportStr}<br>
+      ${headlineStr}
+      ${extra}
+    </div>`;
+  }).join('');
+
+  let action = '';
+  if (phase.current_rank >= 1 && phase.current_rank <= 3) {
+    if (meIsCurrent) {
+      action = `<div style="margin-top:.5rem">
+        <textarea id="headlines-play-notes" placeholder="How are you playing it? (notes for the log)…" rows="2" style="width:100%;font-size:.78rem;margin-bottom:.3rem"></textarea>
+        <button class="btn-primary btn-sm" id="headlines-play-btn">Play your Headline (rank #${phase.current_rank})</button>
+        <p class="error-msg" id="headlines-play-error"></p>
+      </div>`;
+    } else if (phase.current_rank_faction) {
+      action = `<p class="text-muted text-xs" style="margin-top:.5rem">Waiting for ${_facLabel(phase.current_rank_faction)} to play their rank #${phase.current_rank} headline…</p>`;
+    }
+  } else if (phase.current_rank === 4) {
+    if (meIsCurrent) {
+      action = `<div style="margin-top:.5rem">
+        <button class="btn-primary btn-sm" id="headlines-pick-minor-btn">Pick a minor power…</button>
+        <p class="error-msg" id="headlines-pick-error"></p>
+      </div>`;
+    } else if (phase.current_rank_faction) {
+      action = `<p class="text-muted text-xs" style="margin-top:.5rem">Waiting for ${_facLabel(phase.current_rank_faction)} to pick their minor power…</p>`;
+    }
+  }
+
+  const minorLine = minorChoice
+    ? `<p class="text-xs" style="margin-top:.3rem">Rank 4 minor-power pick: <strong>${esc(minorChoice.toUpperCase())}</strong></p>`
+    : '';
+
+  return `
+    <div class="active-event" style="border-color:#7ec0ee">
+      <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
+        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
+      </div>
+      ${rows}
+      ${minorLine}
+      ${action}
+    </div>`;
+}
+
+function _renderHeadlinesCompleted(phase) {
+  const ordered = [...phase.submissions].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+  const lines = ordered.map(s =>
+    `<div>#${s.rank} ${_facLabel(s.faction)} · ${esc(s.headline_card_name || '?')} (CP ${s.support_cp ?? '?'})</div>`
+  ).join('');
+  const minorChoice = phase.extra_state?.minor_power_choice;
+  return `
+    <details class="active-event" style="border-color:var(--border)">
+      <summary class="text-muted text-xs">📰 Headlines — Turn ${phase.turn_number} (completed)</summary>
+      <div style="margin-top:.4rem">${lines}${minorChoice ? `<div class="text-xs" style="margin-top:.25rem">Rank 4 picked <strong>${esc(minorChoice.toUpperCase())}</strong></div>` : ''}</div>
+    </details>`;
+}
+
+async function openHeadlinesSubmitModal(game, phase) {
+  let hand;
+  try { hand = await CastleAPI.getHand(game.id, activeFaction); }
+  catch (e) { alert('Could not load hand: ' + e.message); return; }
+  const mainCards = (hand || []).filter(i => i.deck_type === 'main' && i.state === 'in_hand');
+  const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
+  const supportOptions  = mainCards.filter(i => _SUPPORT_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
+
+  if (headlineOptions.length === 0 || supportOptions.length === 0) {
+    alert('You do not have eligible cards for both slots. Check your hand.');
+    return;
+  }
+
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+  const optHTML = list => list.map(i => {
+    const c = i.card;
+    const cp = c.ops_value_headline != null ? `${c.ops_value} / ${c.ops_value_headline}hl` : `${c.ops_value} CP`;
+    return `<option value="${i.id}">${esc(c.name)} — ${esc(_cardTypeOf(c))} (${cp})</option>`;
+  }).join('');
+  box.innerHTML = `
+    <div class="overlay-header"><h3>📰 Submit your Headlines</h3></div>
+    <p class="text-sm" style="margin:.4rem 0 .75rem">
+      Pick one card as <strong>Headline</strong> and a different one as <strong>Support</strong>.
+      You will <strong>not be able to change them</strong> once submitted.
+    </p>
+    <div class="form-group">
+      <label>Headline (home / mandatory / event)</label>
+      <select id="hl-headline">${optHTML(headlineOptions)}</select>
+    </div>
+    <div class="form-group">
+      <label>Support (home / event / response / combat / cp)</label>
+      <select id="hl-support">${optHTML(supportOptions)}</select>
+    </div>
+    <div class="flex gap" style="justify-content:flex-end">
+      <button class="btn-secondary" id="hl-cancel">Cancel</button>
+      <button class="btn-primary"   id="hl-submit">Submit</button>
+    </div>
+    <p class="error-msg" id="hl-error" style="margin-top:.4rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#hl-cancel', box).addEventListener('click', close);
+  qs('#hl-submit', box).addEventListener('click', async () => {
+    const hid = parseInt(qs('#hl-headline', box).value);
+    const sid = parseInt(qs('#hl-support',  box).value);
+    if (hid === sid) {
+      qs('#hl-error', box).textContent = 'Headline and Support must be different cards.';
+      return;
+    }
+    try {
+      await CastleAPI.tmSubmitHeadlines(game.id, hid, sid);
+      close();
+      await loadGameDetail(game.id);
+    } catch (e) { qs('#hl-error', box).textContent = e.message; }
+  });
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+}
+
+async function doPlayHeadline(section) {
+  const notesEl = qs('#headlines-play-notes', section);
+  const errEl   = qs('#headlines-play-error', section);
+  errEl.textContent = '';
+  try {
+    await CastleAPI.tmPlayCurrentHeadline(currentGameId, notesEl?.value || '');
+    await loadGameDetail(currentGameId);
+  } catch (e) { errEl.textContent = e.message; }
+}
+
+function openMinorPowerModal(game) {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '420px';
+  const opts = ['papacy','navarre','genoa','venice','florence','naples'];
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Pick a minor power</h3></div>
+    <p class="text-sm" style="margin:.4rem 0 .8rem">
+      You lost the event but get to place <strong>1 influence</strong> on a minor power.
+      The system will only log your pick — apply it on the board manually.
+    </p>
+    <div class="flex gap" style="flex-wrap:wrap;justify-content:center">
+      ${opts.map(o => `<button class="btn-secondary minor-btn" data-mp="${o}">${o.toUpperCase()}</button>`).join('')}
+    </div>
+    <div class="flex gap" style="justify-content:flex-end;margin-top:.6rem">
+      <button class="btn-ghost" id="mp-cancel">Cancel</button>
+    </div>
+    <p class="error-msg" id="mp-error" style="margin-top:.4rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#mp-cancel', box).addEventListener('click', close);
+  box.querySelectorAll('.minor-btn').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      await CastleAPI.tmPickMinorPower(game.id, btn.dataset.mp);
+      close();
+      await loadGameDetail(game.id);
+    } catch (e) { qs('#mp-error', box).textContent = e.message; }
+  }));
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 }
 
 // ── New game form ─────────────────────────────────────────────────────────────
