@@ -65,7 +65,32 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
 
     # ── Cards / deck ─────────────────────────────────────────────────────────
     if action_type == "home_card_dealt":
-        return f"{fac} received HC: {d.get('card_name', '?')}"
+        suffix = " (transferred)" if d.get("transferred") else ""
+        return f"{fac} received HC: {d.get('card_name', '?')}{suffix}"
+    if action_type == "initial_resource_dealt":
+        dt = d.get("deck_type", "?")
+        return f"{fac} received starting {dt} resource: {d.get('card_name', '?')}"
+    if action_type == "initial_resource_unavailable":
+        dt = d.get("deck_type", "?")
+        return f"{fac} could not be dealt a starting {dt} resource (none available)"
+    # Legacy events (pre-rename): keep formatting older logs readable.
+    if action_type == "initial_naval_dealt":
+        return f"{fac} received starting naval resource: {d.get('card_name', '?')}"
+    if action_type == "initial_naval_unavailable":
+        return f"{fac} could not be dealt a starting naval resource (none available)"
+    if action_type == "tm_card_starts_active":
+        return f"🚩 {d.get('card_natural_id', '')} {d.get('card_name', '?')} starts the game ACTIVE"
+    if action_type == "tm_starts_active_missing":
+        return f"⚠️ {d.get('card_natural_id', '')} is flagged to start active but is not present in the deck"
+    if action_type == "forced_card_played":
+        from_state = d.get("from_state", "?")
+        from_fac = d.get("from_faction")
+        suffix = f" (from {from_fac.upper()}'s hand)" if from_state == "in_hand" and from_fac else f" (from {from_state})"
+        return f"⚡ Forced: {d.get('card_natural_id', '')} {d.get('card_name', '?')} → removed{suffix}"
+    if action_type == "tm_algiers_interrupt":
+        return "⛔ End Turn halted — Muslim must play 6 CP before the turn can advance"
+    if action_type == "boabdil_skipped":
+        return f"{fac or '[?]'} declined to trigger TM-025 Boabdil this winter"
     if action_type == "cards_dealt":
         drawn = d.get("drawn") or {}
         parts = [f"{k.upper()} ×{v}" for k, v in drawn.items()]
@@ -167,6 +192,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
                 parts.append(f"Protestant spaces: {prev}{v}")
             elif k == "hre_preference":
                 parts.append(f"HRE preference: {v}")
+            elif k == "papacy_ally":
+                prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
+                parts.append(f"Papacy ally: {prev}{v}")
             else:
                 prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
                 parts.append(f"{k.replace('_', ' ')}: {prev}{v}")

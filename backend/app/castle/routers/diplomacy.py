@@ -28,7 +28,17 @@ from .. import models as castle_models
 
 router = APIRouter(prefix="/api/castle/games/{game_id}/diplomacy", tags=["castle-diplomacy"])
 
-FACTION_ORDER = ["ottoman", "spain", "england", "france", "hre", "protestant"]
+_FACTION_ORDERS = {
+    "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
+    "tm": ["muslim", "portugal", "spain", "france"],
+}
+
+# Legacy default (VQ) kept for any external import.
+FACTION_ORDER = _FACTION_ORDERS["vq"]
+
+
+def _faction_order(game: castle_models.CastleGame) -> list[str]:
+    return _FACTION_ORDERS.get(game.game_type_code, FACTION_ORDER)
 
 
 # ── Pydantic schemas ─────────────────────────────────────────────────────────
@@ -132,8 +142,11 @@ def _append_log_diplomacy(
     try:
         from .. import push_dispatcher
         push_dispatcher.dispatch_castle_push(db, game, entry, user.id)
-    except Exception:
-        pass
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception(
+            "Diplomacy push dispatch failed for action_type=%s: %s", action_type, e,
+        )
 
 
 def _get_or_create_phase(
@@ -163,6 +176,10 @@ def _get_or_create_phase(
     if phase:
         return phase
 
+    # TM skips diplomacy entirely on Turn 1.
+    if game.game_type_code == "tm" and turn == 1:
+        return None
+
     phase = castle_models.CastleDiplomacyPhase(
         game_id=game.id, turn_number=turn, status="active", current_proposer_index=0,
     )
@@ -174,18 +191,35 @@ def _get_or_create_phase(
     return phase
 
 
-def _current_proposer(phase: castle_models.CastleDiplomacyPhase) -> Optional[str]:
+def _skipped_phase_out(game: castle_models.CastleGame) -> DiplomacyPhaseOut:
+    """Synthetic 'phase' response for turns/games where diplomacy doesn't apply
+    (e.g. TM Turn 1). The frontend reads status == 'skipped' to render an empty
+    panel without trying to interact with the phase."""
+    return DiplomacyPhaseOut(
+        id=0,
+        turn_number=game.current_turn or 1,
+        status="skipped",
+        current_proposer_index=0,
+        current_proposer_faction=None,
+        proposals=[],
+        factions_order=_faction_order(game),
+    )
+
+
+def _current_proposer(
+    phase: castle_models.CastleDiplomacyPhase, order: list[str]
+) -> Optional[str]:
     if phase.status != "active":
         return None
     idx = phase.current_proposer_index
-    if 0 <= idx < len(FACTION_ORDER):
-        return FACTION_ORDER[idx]
+    if 0 <= idx < len(order):
+        return order[idx]
     return None
 
 
-def _faction_index(f: str) -> int:
+def _faction_index(f: str, order: list[str]) -> int:
     try:
-        return FACTION_ORDER.index(f)
+        return order.index(f)
     except ValueError:
         return -1
 
@@ -205,9 +239,10 @@ def _auto_complete_if_done(
     """
     if phase.status != "active":
         return
-    if phase.current_proposer_index != len(FACTION_ORDER) - 1:
+    order = _faction_order(game)
+    if phase.current_proposer_index != len(order) - 1:
         return
-    last_fac = FACTION_ORDER[-1]
+    last_fac = order[-1]
     pending = [p for p in phase.proposals
                if p.to_faction == last_fac and p.status == "pending"]
     if pending:
@@ -219,15 +254,18 @@ def _auto_complete_if_done(
     })
 
 
-def _phase_out(phase: castle_models.CastleDiplomacyPhase) -> DiplomacyPhaseOut:
+def _phase_out(
+    phase: castle_models.CastleDiplomacyPhase, game: castle_models.CastleGame
+) -> DiplomacyPhaseOut:
+    order = _faction_order(game)
     return DiplomacyPhaseOut(
         id=phase.id,
         turn_number=phase.turn_number,
         status=phase.status,
         current_proposer_index=phase.current_proposer_index,
-        current_proposer_faction=_current_proposer(phase),
+        current_proposer_faction=_current_proposer(phase, order),
         proposals=[DiplomacyProposalOut.model_validate(p) for p in phase.proposals],
-        factions_order=FACTION_ORDER,
+        factions_order=order,
     )
 
 
@@ -241,7 +279,9 @@ def get_diplomacy(
 ):
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game, current_user)
-    return _phase_out(phase)
+    if phase is None:
+        return _skipped_phase_out(game)
+    return _phase_out(phase, game)
 
 
 @router.post("/propose", response_model=DiplomacyPhaseOut)
@@ -253,20 +293,23 @@ def propose(
 ):
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game, current_user)
+    if phase is None:
+        raise HTTPException(400, "Diplomacy is skipped this turn")
     if phase.status != "active":
         raise HTTPException(400, "Diplomacy phase is not active")
 
+    order = _faction_order(game)
     from_f = data.from_faction.strip().lower()
     to_f   = data.to_faction.strip().lower()
 
-    if from_f not in FACTION_ORDER:
+    if from_f not in order:
         raise HTTPException(400, f"Invalid from_faction: {from_f}")
-    if to_f not in FACTION_ORDER:
+    if to_f not in order:
         raise HTTPException(400, f"Invalid to_faction: {to_f}")
     if from_f == to_f:
         raise HTTPException(400, "Cannot propose to yourself")
 
-    current = _current_proposer(phase)
+    current = _current_proposer(phase, order)
     if from_f != current:
         raise HTTPException(400, f"It is currently {current}'s round, not {from_f}'s")
 
@@ -275,7 +318,7 @@ def propose(
         raise HTTPException(403, f"You do not control {from_f}")
 
     # Order rule: target must be strictly after proposer
-    if _faction_index(to_f) <= _faction_index(from_f):
+    if _faction_index(to_f, order) <= _faction_index(from_f, order):
         raise HTTPException(400, f"Cannot propose to {to_f}: must be a faction later in the order")
 
     # All incoming proposals to from_faction must be answered before proposing
@@ -299,7 +342,7 @@ def propose(
     })
     db.commit()
     db.refresh(phase)
-    return _phase_out(phase)
+    return _phase_out(phase, game)
 
 
 @router.post("/proposals/{proposal_id}/respond", response_model=DiplomacyPhaseOut)
@@ -311,9 +354,12 @@ def respond(
 ):
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game, current_user)
+    if phase is None:
+        raise HTTPException(400, "Diplomacy is skipped this turn")
     if phase.status != "active":
         raise HTTPException(400, "Diplomacy phase is not active")
 
+    order = _faction_order(game)
     proposal = next((p for p in phase.proposals if p.id == proposal_id), None)
     if not proposal:
         raise HTTPException(404, "Proposal not found in this phase")
@@ -324,7 +370,7 @@ def respond(
         raise HTTPException(403, f"You do not control {proposal.to_faction}")
 
     # The target can only respond once their diplomatic round has begun.
-    current = _current_proposer(phase)
+    current = _current_proposer(phase, order)
     if proposal.to_faction != current:
         raise HTTPException(400, f"You can only respond to proposals when it is {proposal.to_faction}'s diplomatic round (currently {current})")
 
@@ -345,7 +391,7 @@ def respond(
     _auto_complete_if_done(db, game, phase, current_user)
     db.commit()
     db.refresh(phase)
-    return _phase_out(phase)
+    return _phase_out(phase, game)
 
 
 @router.post("/end-round", response_model=DiplomacyPhaseOut)
@@ -356,10 +402,13 @@ def end_round(
 ):
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game, current_user)
+    if phase is None:
+        raise HTTPException(400, "Diplomacy is skipped this turn")
     if phase.status != "active":
         raise HTTPException(400, "Diplomacy phase is not active")
 
-    current = _current_proposer(phase)
+    order = _faction_order(game)
+    current = _current_proposer(phase, order)
     if current is None:
         raise HTTPException(400, "No current proposer")
 
@@ -375,7 +424,7 @@ def end_round(
     # The last faction in impulse order cannot manually end their round —
     # the phase auto-completes when they've responded to all pending. Reject
     # the manual call defensively (frontend already hides the button).
-    if phase.current_proposer_index >= len(FACTION_ORDER) - 1:
+    if phase.current_proposer_index >= len(order) - 1:
         raise HTTPException(
             400,
             "The last faction does not end its own round — the phase ends automatically when all incoming proposals are answered.",
@@ -388,14 +437,14 @@ def end_round(
     # Advance to the next proposer.
     phase.current_proposer_index += 1
 
-    # If we've just landed on the last faction (Protestant) and they have
+    # If we've just landed on the last faction in the order and they have
     # no pending proposals targeted at them, auto-complete immediately —
     # there's nothing for them to do.
     _auto_complete_if_done(db, game, phase, current_user)
 
     db.commit()
     db.refresh(phase)
-    return _phase_out(phase)
+    return _phase_out(phase, game)
 
 
 @router.patch("/proposals/{proposal_id}", response_model=DiplomacyPhaseOut)
@@ -424,7 +473,7 @@ def mod_edit_proposal(
     new_text = data.text.strip()
     if old_text == new_text:
         # No-op
-        return _phase_out(proposal.phase)
+        return _phase_out(proposal.phase, game)
 
     proposal.text = new_text
     proposal.mod_edited = True
@@ -438,7 +487,7 @@ def mod_edit_proposal(
     })
     db.commit()
     db.refresh(proposal.phase)
-    return _phase_out(proposal.phase)
+    return _phase_out(proposal.phase, game)
 
 
 @router.post("/mod-add", response_model=DiplomacyPhaseOut)
@@ -453,9 +502,12 @@ def mod_add_proposal(
         raise HTTPException(403, "Only the moderator can add proposals")
 
     phase = _get_or_create_phase(db, game, current_user)
+    if phase is None:
+        raise HTTPException(400, "Diplomacy is skipped this turn")
+    order = _faction_order(game)
     from_f = data.from_faction.strip().lower()
     to_f   = data.to_faction.strip().lower()
-    if from_f not in FACTION_ORDER or to_f not in FACTION_ORDER or from_f == to_f:
+    if from_f not in order or to_f not in order or from_f == to_f:
         raise HTTPException(400, "Invalid faction pair")
 
     proposal = castle_models.CastleDiplomacyProposal(
@@ -477,4 +529,4 @@ def mod_add_proposal(
     })
     db.commit()
     db.refresh(phase)
-    return _phase_out(phase)
+    return _phase_out(phase, game)

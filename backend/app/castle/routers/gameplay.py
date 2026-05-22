@@ -4,6 +4,7 @@ CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -317,14 +318,96 @@ def advance_turn(
             400,
             "The diplomacy phase is still in progress — finish it before advancing the turn.",
         )
+
+    # TM Boabdil (TM-025): in turns 5/6/7, if the card isn't already removed
+    # and no decision has been recorded for the current turn, ask the player.
+    # The frontend renders a Yes/No/Go-back modal in response.
+    if (game.game_type_code == "tm"
+            and game.current_turn in deck_engine.TM_BOABDIL_TURNS):
+        gv = game.game_variables or {}
+        already_decided = gv.get("boabdil_last_decided_turn") == game.current_turn
+        already_removed = deck_engine._tm_card_in_state(
+            db, game, deck_engine.TM_BOABDIL_CARD, "removed",
+        )
+        if not already_decided and not already_removed:
+            return {
+                "message": "Boabdil check required",
+                "requires": "boabdil_check",
+                "card_natural_id": deck_engine.TM_BOABDIL_CARD,
+                "current_turn": game.current_turn,
+                "game_status": game.status,
+            }
+
     try:
-        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+        result = deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
     db.refresh(game)
+    if result and result.get("halted"):
+        return {
+            "message": "Turn advance halted",
+            "halted": True,
+            "reason": result.get("reason"),
+            "game_status": game.status,
+            "current_turn": game.current_turn,
+        }
     return {
         "message": "Turn advanced",
         "game_status": game.status,
         "current_turn": game.current_turn,
     }
+
+
+class _BoabdilDecisionIn(BaseModel):
+    decision: str  # 'yes' | 'no'
+
+
+@router.post("/games/{game_id}/tm/boabdil")
+def tm_boabdil_decision(
+    game_id: int,
+    data: _BoabdilDecisionIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Record the player's Boabdil decision for the current turn. After
+    answering the player should re-click End Turn to actually advance."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Boabdil check only applies to TM games")
+    if game.current_turn not in deck_engine.TM_BOABDIL_TURNS:
+        raise HTTPException(400, "Boabdil check only applies in turns 5–7")
+    decision = (data.decision or "").strip().lower()
+    if decision not in ("yes", "no"):
+        raise HTTPException(400, "decision must be 'yes' or 'no'")
+
+    # Refuse to overwrite a decision already recorded for this turn.
+    gv = dict(game.game_variables or {})
+    if gv.get("boabdil_last_decided_turn") == game.current_turn:
+        raise HTTPException(400, "Boabdil decision already recorded for this turn")
+
+    if decision == "yes":
+        deck_engine.tm_force_card_to_removed(
+            db, game, deck_engine.TM_BOABDIL_CARD,
+            current_user.id, current_user.display_name,
+            reason="boabdil_triggered",
+        )
+        gv["boabdil_last_decided_turn"] = game.current_turn
+        gv["boabdil_last_decision"] = "yes"
+    else:
+        # Log a no-op so the journal records the player saying no.
+        deck_engine._log(
+            db, game.id, game.current_turn,
+            current_user.id, current_user.display_name,
+            "boabdil_skipped", {
+                "card_natural_id": deck_engine.TM_BOABDIL_CARD,
+                "turn": game.current_turn,
+            },
+        )
+        gv["boabdil_last_decided_turn"] = game.current_turn
+        gv["boabdil_last_decision"] = "no"
+    game.game_variables = gv
+    db.commit()
+    db.refresh(game)
+    return {"ok": True, "decision": decision, "current_turn": game.current_turn}

@@ -163,6 +163,9 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-response { background: #1a1a3a; color: #a0b0ff; }
 .badge-combat   { background: #3a2a1a; color: var(--warning); }
 .badge-treasure { background: #2a2a1a; color: #ffd700; }
+.badge-naval    { background: #1a2333; color: #7ec0ee; }
+.badge-caravan  { background: #2b1f12; color: #deb887; }
+.badge-cp       { background: #1a2a3a; color: #7ec0ee; }
 .badge-passed   { background: #1a3a1a; color: var(--success); }
 
 /* ── Nav links ────────────────────────────────────────────────────── */
@@ -232,6 +235,9 @@ textarea { resize: vertical; min-height: 4rem; }
   padding: .35rem 0;
   border-bottom: 1px solid var(--border);
   font-size: .78rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .log-entry:last-child { border-bottom: none; }
 .log-meta { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
@@ -239,9 +245,9 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-user { color: var(--accent2); font-weight: 600; }
 .log-type { color: var(--warning); font-size: .7rem; text-transform: uppercase; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
-.log-content { color: var(--text); font-size: .78rem; }
-.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; }
-.log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; }
+.log-content { color: var(--text); font-size: .78rem; overflow-wrap: anywhere; word-break: break-word; }
+.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; overflow-wrap: anywhere; word-break: break-word; }
+.log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 
 /* ── Players table ───────────────────────────────────────────────────── */
 table { width: 100%; border-collapse: collapse; font-size: .82rem; }
@@ -353,14 +359,17 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .user-search-item:hover { background: var(--bg-hover); }
 .user-search-wrap { position: relative; }
 
-/* ── Faction colors ─────────────────────────────────────────────────────── */
-.faction-ottoman    { color: #4caf79; }
-.faction-spain      { color: #ffd700; }
-.faction-england    { color: #e05260; }
-.faction-france     { color: #3b82f6; }
-.faction-hre        { color: #a0b0ff; }
-.faction-protestant { color: #f0a500; }
+/* ── Faction colors (aligned with main web palette) ─────────────────────── */
+.faction-ottoman    { color: #27ae60; }                                       /* green   */
+.faction-spain      { color: #fbe559; }                                       /* yellow  */
+.faction-england    { color: #c0392b; }                                       /* red     */
+.faction-france     { color: #2980b9; }                                       /* blue    */
+.faction-hre        { color: #ffffff; background: #1a1a1a; border-radius: 3px; padding: 0 4px; } /* black bg */
+.faction-protestant { color: #e67e22; }                                       /* orange  */
 .faction-moderator  { color: var(--text-muted); }
+/* TM factions */
+.faction-muslim     { color: #27ae60; }                                       /* green   */
+.faction-portugal   { color: #b0394a; }                                       /* burgundy */
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {
