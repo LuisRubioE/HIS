@@ -2799,14 +2799,31 @@ function _cardTypeOf(c) {
 }
 
 async function renderHeadlinesPanel(game) {
-  const section = qs('#headlines-section');
-  if (!section || !game) return;
+  let section = qs('#headlines-section');
+  if (!section) {
+    // Defensive: if index.html is cached without the div, inject it so the
+    // panel still renders. Slot it right above the hand section.
+    section = el('div');
+    section.id = 'headlines-section';
+    section.hidden = true;
+    section.style.marginBottom = '1rem';
+    const hand = qs('#hand-section');
+    if (hand && hand.parentNode) {
+      hand.parentNode.insertBefore(section, hand);
+    } else {
+      return;
+    }
+  }
+  if (!game) return;
   if (!['setup', 'active'].includes(game.status)) {
     section.hidden = true; section.innerHTML = ''; return;
   }
   let phase;
   try { phase = await CastleAPI.tmGetHeadlines(game.id); }
-  catch { section.hidden = true; section.innerHTML = ''; return; }
+  catch (err) {
+    console.error('[Headlines] fetch failed:', err);
+    section.hidden = true; section.innerHTML = ''; return;
+  }
   if (!phase || phase.status === 'skipped') {
     section.hidden = true; section.innerHTML = ''; return;
   }
