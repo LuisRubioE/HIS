@@ -454,6 +454,16 @@ def get_headlines(
 ):
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game)
+    # Self-heal: if all expected submissions are already in but the reveal
+    # never fired (e.g. older games created before the auto-reveal fix),
+    # trigger it now so the phase doesn't stay stuck on 'pending'.
+    if phase is not None and phase.status == "pending":
+        expected = len([p for p in game.players
+                        if p.faction and p.faction != "moderator"])
+        if expected > 0 and len(phase.submissions) >= expected:
+            _do_reveal(db, game, phase)
+            db.commit()
+            db.refresh(phase)
     return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
 
 
@@ -518,12 +528,14 @@ def submit(
             raise HTTPException(400, f"{slot} card type '{card_type}' is not allowed in this slot")
 
     sub = castle_models.CastleHeadlinesSubmission(
-        phase_id=phase.id,
         player_id=player.id,
         headline_card_instance_id=headline_inst.id,
         support_card_instance_id=support_inst.id,
     )
-    db.add(sub)
+    # Append via the relationship so phase.submissions is updated in-memory
+    # immediately — otherwise the auto-reveal threshold check below misses
+    # the new row until the next refresh.
+    phase.submissions.append(sub)
 
     # Lock both cards out of the player's hand until the phase resolves. The
     # state mirrors how the Polish Royal Election treats committed cards.
