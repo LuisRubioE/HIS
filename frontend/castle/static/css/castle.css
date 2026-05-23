@@ -70,12 +70,18 @@ nav {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .panel {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: .875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .section-title {
   font-size: .7rem;
@@ -203,6 +209,10 @@ textarea { resize: vertical; min-height: 4rem; }
   gap: 1rem;
   align-items: start;
 }
+/* Grid items default to min-width: auto, which prevents shrinking when their
+   contents are wider than the column. Force them to be shrinkable so long
+   text inside the log doesn't blow the column out on narrow screens. */
+.game-layout > * { min-width: 0; }
 @media (max-width: 900px) {
   .game-layout { grid-template-columns: 1fr; }
 }
