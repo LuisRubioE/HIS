@@ -22,7 +22,7 @@ Lifecycle:
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
@@ -461,6 +461,7 @@ def get_headlines(
 def submit(
     game_id: int,
     data: SubmitIn,
+    faction: Optional[str] = Query(None, description="Active faction submitting (required when the user controls more than one)"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -471,8 +472,13 @@ def submit(
     if phase.status != "pending":
         raise HTTPException(400, "Headlines phase is not accepting submissions")
 
-    player = _player_for_user(game, current_user)
+    player = _player_for_user(game, current_user, faction)
     if player is None:
+        # Disambiguate the error so the frontend knows what's missing.
+        my_factions = [p.faction for p in game.players
+                       if p.user_id == current_user.id and p.faction and p.faction != "moderator"]
+        if len(my_factions) > 1 and not faction:
+            raise HTTPException(400, "You control multiple factions — specify which one with ?faction=")
         raise HTTPException(403, "Only confirmed non-moderator players can submit")
 
     # No re-submissions, per spec (same as Polish Election).

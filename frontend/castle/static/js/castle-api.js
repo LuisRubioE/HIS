@@ -127,8 +127,9 @@ const CastleAPI = {
   async tmGetHeadlines(gameId) {
     return _request('GET', `/games/${gameId}/tm/headlines`);
   },
-  async tmSubmitHeadlines(gameId, headlineId, supportId) {
-    return _request('POST', `/games/${gameId}/tm/headlines/submit`, {
+  async tmSubmitHeadlines(gameId, headlineId, supportId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/headlines/submit${q}`, {
       headline_card_instance_id: headlineId,
       support_card_instance_id: supportId,
     });

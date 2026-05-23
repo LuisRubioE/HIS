@@ -2998,7 +2998,7 @@ async function openHeadlinesSubmitModal(game, phase) {
       return;
     }
     try {
-      await CastleAPI.tmSubmitHeadlines(game.id, hid, sid);
+      await CastleAPI.tmSubmitHeadlines(game.id, hid, sid, activeFaction);
       close();
       await loadGameDetail(game.id);
     } catch (e) { qs('#hl-error', box).textContent = e.message; }
