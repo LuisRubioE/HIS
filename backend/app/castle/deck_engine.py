@@ -977,6 +977,15 @@ def start_game(
         added += 1
     db.flush()
 
+    # Seed game-type-specific game_variables BEFORE dealing home cards so
+    # that cards whose owner depends on a variable (e.g. TM Papal Bull
+    # routes to the current papacy_ally) get assigned correctly on turn 1.
+    if game.game_type_code == "tm":
+        gv = dict(game.game_variables or {})
+        gv.setdefault("papacy_ally", "france")
+        game.game_variables = gv
+        db.flush()
+
     _deal_home_cards(db, game, turn, user_id, user_name)
     _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
