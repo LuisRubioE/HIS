@@ -124,6 +124,24 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/boabdil${q}`, { decision });
   },
+  async tmGetHeadlines(gameId) {
+    return _request('GET', `/games/${gameId}/tm/headlines`);
+  },
+  async tmSubmitHeadlines(gameId, headlineId, supportId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/headlines/submit${q}`, {
+      headline_card_instance_id: headlineId,
+      support_card_instance_id: supportId,
+    });
+  },
+  async tmPlayCurrentHeadline(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/tm/headlines/play-current`, { notes });
+  },
+  async tmPickMinorPower(gameId, minorPower) {
+    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
+      minor_power: minorPower,
+    });
+  },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
     if (fromFaction) body.from_faction = fromFaction;

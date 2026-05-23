@@ -255,6 +255,22 @@ def end_turn(
             "The diplomacy phase is still in progress — you cannot pass until it has finished.",
         )
 
+    # Block pass while a TM Headlines phase is active for the current turn.
+    active_hl = (
+        db.query(castle_models.CastleHeadlinesPhase)
+        .filter(
+            castle_models.CastleHeadlinesPhase.game_id == game.id,
+            castle_models.CastleHeadlinesPhase.turn_number == game.current_turn,
+            castle_models.CastleHeadlinesPhase.status.in_(("pending", "revealed")),
+        )
+        .first()
+    )
+    if active_hl:
+        raise HTTPException(
+            400,
+            "The Headlines phase is still in progress — you cannot pass until it has finished.",
+        )
+
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -317,6 +333,22 @@ def advance_turn(
         raise HTTPException(
             400,
             "The diplomacy phase is still in progress — finish it before advancing the turn.",
+        )
+
+    # Block advance while a TM Headlines phase for this turn is active.
+    active_hl = (
+        db.query(castle_models.CastleHeadlinesPhase)
+        .filter(
+            castle_models.CastleHeadlinesPhase.game_id == game.id,
+            castle_models.CastleHeadlinesPhase.turn_number == game.current_turn,
+            castle_models.CastleHeadlinesPhase.status.in_(("pending", "revealed")),
+        )
+        .first()
+    )
+    if active_hl:
+        raise HTTPException(
+            400,
+            "The Headlines phase is still in progress — finish it before advancing the turn.",
         )
 
     # TM Boabdil (TM-025): in turns 5/6/7, if the card isn't already removed

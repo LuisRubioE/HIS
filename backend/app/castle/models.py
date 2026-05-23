@@ -189,3 +189,58 @@ class CastleDiplomacyProposal(Base):
     responded_at = Column(DateTime(timezone=True), nullable=True)
 
     phase = relationship("CastleDiplomacyPhase", back_populates="proposals")
+
+
+# ── Headlines phase (TM only) ────────────────────────────────────────────────
+
+class CastleHeadlinesPhase(Base):
+    """One headlines phase per (game, turn). Tracks submissions and the
+    sequential resolution of ranks 1..4."""
+    __tablename__ = "castle_headlines_phases"
+    __table_args__ = (UniqueConstraint("game_id", "turn_number",
+                                       name="uq_castle_headlines_phase_game_turn"),)
+
+    id            = Column(Integer, primary_key=True)
+    game_id       = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    turn_number   = Column(Integer, nullable=False)
+    # pending | revealed | completed
+    status        = Column(String(20), nullable=False, default="pending")
+    # 1..4 once status='revealed', advancing as each rank is resolved.
+    # 5 represents "rank 4 has finished too" (i.e. ready to complete).
+    current_rank  = Column(Integer, nullable=False, default=0)
+    # JSON: state for rank #2's d6 (rolled by the system) and #4's minor power pick.
+    extra_state   = Column(JSON, nullable=False, default=dict)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    revealed_at   = Column(DateTime(timezone=True), nullable=True)
+    completed_at  = Column(DateTime(timezone=True), nullable=True)
+
+    game        = relationship("CastleGame")
+    submissions = relationship(
+        "CastleHeadlinesSubmission",
+        back_populates="phase",
+        cascade="all, delete-orphan",
+        order_by="CastleHeadlinesSubmission.id",
+    )
+
+
+class CastleHeadlinesSubmission(Base):
+    """A single player's secret pick of {headline, support} during a Headlines
+    phase. Holds the assigned rank after reveal."""
+    __tablename__ = "castle_headlines_submissions"
+    __table_args__ = (UniqueConstraint("phase_id", "player_id",
+                                       name="uq_castle_headlines_submission_phase_player"),)
+
+    id                          = Column(Integer, primary_key=True)
+    phase_id                    = Column(Integer, ForeignKey("castle_headlines_phases.id", ondelete="CASCADE"), nullable=False, index=True)
+    player_id                   = Column(Integer, ForeignKey("castle_game_players.id", ondelete="CASCADE"), nullable=False)
+    headline_card_instance_id   = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
+    support_card_instance_id    = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
+    support_cp                  = Column(Integer, nullable=True)  # computed at reveal
+    rank                        = Column(Integer, nullable=True)  # 1..4 at reveal
+    headline_played             = Column(Boolean, nullable=False, default=False)
+    submitted_at                = Column(DateTime(timezone=True), server_default=func.now())
+
+    phase           = relationship("CastleHeadlinesPhase", back_populates="submissions")
+    player          = relationship("CastleGamePlayer", foreign_keys=[player_id])
+    headline_card   = relationship("CastleGameCardInstance", foreign_keys=[headline_card_instance_id])
+    support_card    = relationship("CastleGameCardInstance", foreign_keys=[support_card_instance_id])

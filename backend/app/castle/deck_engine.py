@@ -977,6 +977,15 @@ def start_game(
         added += 1
     db.flush()
 
+    # Seed game-type-specific game_variables BEFORE dealing home cards so
+    # that cards whose owner depends on a variable (e.g. TM Papal Bull
+    # routes to the current papacy_ally) get assigned correctly on turn 1.
+    if game.game_type_code == "tm":
+        gv = dict(game.game_variables or {})
+        gv.setdefault("papacy_ally", "france")
+        game.game_variables = gv
+        db.flush()
+
     _deal_home_cards(db, game, turn, user_id, user_name)
     _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
@@ -1052,6 +1061,8 @@ def play_card(
     user_id: int,
     user_name: str,
     notes: str = "",
+    *,
+    from_headlines: bool = False,
 ) -> models.CastleGameCardInstance:
     """
     Play a card.
@@ -1067,6 +1078,12 @@ def play_card(
         raise ValueError("Card does not belong to this player")
     if play_type not in ("event", "ops"):
         raise ValueError("play_type must be 'event' or 'ops'")
+
+    # Block direct play of a card that's reserved in an active Headlines
+    # submission. The /tm/headlines/play-current endpoint bypasses this
+    # check via from_headlines=True.
+    if not from_headlines:
+        _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
 
@@ -1158,6 +1175,7 @@ def discard_from_hand(
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != player.id:
         raise ValueError("Card does not belong to this player")
+    _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
@@ -1199,6 +1217,7 @@ def give_card(
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != from_player.id:
         raise ValueError("Card does not belong to this player")
+    _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     turn = _current_turn(db, game.id)
     card_instance.held_by_player_id = to_player.id
@@ -1283,6 +1302,21 @@ def random_discard_from_hand(
         ).all()
     )
     eligible = [i for i in hand if not _is_home(i.card)]
+    # Exclude cards reserved in an active TM Headlines submission.
+    if game.game_type_code == "tm":
+        reserved_ids = set()
+        rows = (
+            db.query(models.CastleHeadlinesSubmission)
+            .join(models.CastleHeadlinesPhase)
+            .filter(
+                models.CastleHeadlinesPhase.game_id == game.id,
+                models.CastleHeadlinesPhase.status.in_(("pending", "revealed")),
+            ).all()
+        )
+        for s in rows:
+            reserved_ids.add(s.headline_card_instance_id)
+            reserved_ids.add(s.support_card_instance_id)
+        eligible = [i for i in eligible if i.id not in reserved_ids]
     if not eligible:
         raise ValueError(f"No eligible {deck_type} cards to discard")
     inst = random.choice(eligible)
@@ -1308,6 +1342,7 @@ def secret_discard_hc(
     user_name: str,
 ) -> models.CastleGameCardInstance:
     """Secretly discard an HC from hand. Only the player and moderator can see it."""
+    _tm_assert_not_reserved_in_headlines(db, game, card_instance)
     if card_instance.state != "in_hand":
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != player.id:
@@ -2047,6 +2082,30 @@ def unpass_turn(
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
 
 
+def _tm_assert_not_reserved_in_headlines(
+    db: Session, game: models.CastleGame, card_instance: models.CastleGameCardInstance,
+) -> None:
+    """Raise ValueError if the card is currently bound to a Headlines
+    submission (pending or revealed phase). TM-only."""
+    if game.game_type_code != "tm":
+        return
+    reserved = (
+        db.query(models.CastleHeadlinesSubmission)
+        .join(models.CastleHeadlinesPhase)
+        .filter(
+            models.CastleHeadlinesPhase.game_id == game.id,
+            models.CastleHeadlinesPhase.status.in_(("pending", "revealed")),
+            (models.CastleHeadlinesSubmission.headline_card_instance_id == card_instance.id)
+            | (models.CastleHeadlinesSubmission.support_card_instance_id == card_instance.id),
+        ).first()
+    )
+    if reserved:
+        raise ValueError(
+            "This card is reserved for the current Headlines phase. "
+            "Resolve Headlines before manipulating it directly."
+        )
+
+
 def tm_force_card_to_removed(
     db: Session, game: models.CastleGame, natural_id: str,
     user_id: int, user_name: str, reason: str = "forced",
@@ -2114,7 +2173,7 @@ def move_card_admin(
     user_name: str,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
-    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed"}
+    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed", "headlines_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
     if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "discarded", "in_hand"):
