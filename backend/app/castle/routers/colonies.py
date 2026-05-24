@@ -169,7 +169,11 @@ def get_colonies(
          if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
         None,
     )
-    return _colonies_out(game, db, viewer_faction, _is_mod_or_admin(game, current_user))
+    # Only apply mod visibility when actively viewing as moderator.
+    acting_as_mod = _is_mod_or_admin(game, current_user) and (
+        viewer_faction == "moderator" or viewer_faction is None
+    )
+    return _colonies_out(game, db, viewer_faction, acting_as_mod)
 
 
 @router.post("/{colony}/owner")
