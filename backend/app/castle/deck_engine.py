@@ -373,6 +373,288 @@ def tm_valid_resolve_actions(
     return ["discard"]
 
 
+# ── TM colonies / caravans ───────────────────────────────────────────────────
+
+TM_COLONIES = {
+    # ocean colonies (naval resources)
+    "cape_verde":       {"ocean": "ocean_1", "type": "naval"},
+    "elmina":           {"ocean": "ocean_1", "type": "naval"},
+    "guinea":           {"ocean": "ocean_1", "type": "naval"},
+    "sao_tome":         {"ocean": "ocean_2", "type": "naval"},
+    "congo":            {"ocean": "ocean_2", "type": "naval"},
+    "luanda":           {"ocean": "ocean_2", "type": "naval"},
+    "angola":           {"ocean": "ocean_3", "type": "naval"},
+    "cape_town":        {"ocean": "ocean_3", "type": "naval"},
+    "ascension":        {"ocean": "ocean_3", "type": "naval"},
+    "mozambique":       {"ocean": "ocean_4", "type": "naval"},
+    "madagascar":       {"ocean": "ocean_4", "type": "naval"},
+    "mombasa":          {"ocean": "ocean_4", "type": "naval"},
+    "goa":              {"ocean": "ocean_5", "type": "naval"},
+    "hormuz":           {"ocean": "ocean_5", "type": "naval"},
+    "colombo":          {"ocean": "ocean_5", "type": "naval"},
+    "macao":            {"ocean": "ocean_6", "type": "naval"},
+    "timor":            {"ocean": "ocean_6", "type": "naval"},
+    "malacca":          {"ocean": "ocean_6", "type": "naval"},
+    "cuba":             {"ocean": "ocean_7", "type": "naval"},
+    "hispaniola":       {"ocean": "ocean_7", "type": "naval"},
+    "panama":           {"ocean": "ocean_7", "type": "naval"},
+    "porto_seguro":     {"ocean": "ocean_8", "type": "naval"},
+    "salvador_bahia":   {"ocean": "ocean_8", "type": "naval"},
+    "cumana":           {"ocean": "ocean_8", "type": "naval"},
+    # caravans (caravan resources, Muslim-only)
+    "marrakech":        {"ocean": None, "type": "caravan"},
+    "fez":              {"ocean": None, "type": "caravan"},
+    "tlemcen":          {"ocean": None, "type": "caravan"},
+}
+
+TM_CARAVAN_INITIAL_OWNERS = {"marrakech": "muslim", "fez": "muslim"}
+TM_CARAVAN_VALID_OWNERS = {"muslim", "none"}
+
+TM_OCEAN_NAMES = {
+    "ocean_1": "Ocean 1 — W. Africa",
+    "ocean_2": "Ocean 2 — C. Africa",
+    "ocean_3": "Ocean 3 — S. Africa",
+    "ocean_4": "Ocean 4 — E. Africa",
+    "ocean_5": "Ocean 5 — India",
+    "ocean_6": "Ocean 6 — Far East",
+    "ocean_7": "Ocean 7 — Caribbean",
+    "ocean_8": "Ocean 8 — Brazil",
+}
+
+
+def _tm_init_colonies(game: models.CastleGame) -> None:
+    """Seed game_variables.colonies with empty colony state. Called once at
+    start_game. Does NOT draw resources — the auto-refill handles that."""
+    gv = dict(game.game_variables or {})
+    colonies = {}
+    for name, meta in TM_COLONIES.items():
+        owner = TM_CARAVAN_INITIAL_OWNERS.get(name, "none")
+        colonies[name] = {
+            "type": meta["type"],
+            "ocean": meta["ocean"],
+            "owner": owner,
+            "resource_id": None,
+        }
+    gv["colonies"] = colonies
+    game.game_variables = gv
+
+
+def _tm_refill_colonies(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Auto-refill every colony that has an owner but no resource. Draws from
+    the naval deck for ocean colonies, caravan deck for caravan slots."""
+    if game.game_type_code != "tm":
+        return
+    gv = dict(game.game_variables or {})
+    colonies = gv.get("colonies", {})
+    changed = False
+    for colony_name, col in colonies.items():
+        if col.get("owner", "none") == "none":
+            continue
+        if col.get("resource_id") is not None:
+            # Already has a resource — check it still exists
+            inst = db.query(models.CastleGameCardInstance).filter(
+                models.CastleGameCardInstance.id == col["resource_id"],
+                models.CastleGameCardInstance.state == "on_colony",
+            ).first()
+            if inst:
+                continue
+            # Card was moved away; clear stale reference
+            col["resource_id"] = None
+        deck_type = col.get("type", "naval")
+        drawn = (
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .first()
+        )
+        if not drawn:
+            continue
+        # Resolve owner to player
+        owner_player = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.game_id == game.id,
+            models.CastleGamePlayer.faction == col["owner"],
+            models.CastleGamePlayer.status == "confirmed",
+        ).first()
+        drawn.state = "on_colony"
+        drawn.held_by_player_id = owner_player.id if owner_player else None
+        drawn.drawn_at = datetime.now(timezone.utc)
+        db.flush()
+        col["resource_id"] = drawn.id
+        changed = True
+        _log(db, game.id, turn, user_id, user_name, "colony_refill", {
+            "colony": colony_name,
+            "faction": col["owner"],
+            "card_name": drawn.card.name,
+            "auto": True,
+        }, card_instance_id=drawn.id)
+    if changed:
+        gv["colonies"] = colonies
+        game.game_variables = gv
+        db.flush()
+
+
+def tm_set_colony_owner(
+    db: Session, game: models.CastleGame,
+    colony_name: str, new_owner: str,
+    user_id: int, user_name: str,
+) -> dict:
+    """Set colony owner. If the colony is empty, auto-refill."""
+    gv = dict(game.game_variables or {})
+    colonies = dict(gv.get("colonies", {}))
+    col = colonies.get(colony_name)
+    if not col:
+        raise ValueError(f"Unknown colony: {colony_name}")
+    meta = TM_COLONIES.get(colony_name, {})
+    if meta.get("type") == "caravan" and new_owner not in TM_CARAVAN_VALID_OWNERS:
+        raise ValueError("Caravans can only belong to Muslim or none")
+    old_owner = col.get("owner", "none")
+    col["owner"] = new_owner
+    colonies[colony_name] = col
+    gv["colonies"] = colonies
+    game.game_variables = gv
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "colony_owner_changed", {
+        "colony": colony_name,
+        "old_owner": old_owner,
+        "new_owner": new_owner,
+    })
+    # If new owner set and colony is empty, auto-refill
+    if new_owner != "none" and col.get("resource_id") is None:
+        _tm_refill_single_colony(db, game, colony_name, col, turn, user_id, user_name)
+    return col
+
+
+def _tm_refill_single_colony(
+    db: Session, game: models.CastleGame,
+    colony_name: str, col: dict, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> Optional[models.CastleGameCardInstance]:
+    """Refill a single colony. Updates game_variables in-place and flushes."""
+    deck_type = col.get("type", "naval")
+    drawn = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == deck_type,
+            models.CastleGameCardInstance.state == "in_deck",
+        )
+        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .first()
+    )
+    if not drawn:
+        return None
+    owner_player = db.query(models.CastleGamePlayer).filter(
+        models.CastleGamePlayer.game_id == game.id,
+        models.CastleGamePlayer.faction == col["owner"],
+        models.CastleGamePlayer.status == "confirmed",
+    ).first()
+    drawn.state = "on_colony"
+    drawn.held_by_player_id = owner_player.id if owner_player else None
+    drawn.drawn_at = datetime.now(timezone.utc)
+    db.flush()
+    gv = dict(game.game_variables or {})
+    colonies = dict(gv.get("colonies", {}))
+    colonies[colony_name] = {**col, "resource_id": drawn.id}
+    gv["colonies"] = colonies
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "colony_refill", {
+        "colony": colony_name,
+        "faction": col["owner"],
+        "card_name": drawn.card.name,
+        "auto": False,
+    }, card_instance_id=drawn.id)
+    return drawn
+
+
+def _tm_colony_take_resource(
+    db: Session, game: models.CastleGame,
+    colony_name: str, target_state: str,
+    target_player: Optional[models.CastleGamePlayer],
+    user_id: int, user_name: str,
+    action_type: str = "colony_take_to_hand",
+    extra_data: Optional[dict] = None,
+) -> models.CastleGameCardInstance:
+    """Generic: move the resource off a colony to a target state/player."""
+    gv = dict(game.game_variables or {})
+    colonies = dict(gv.get("colonies", {}))
+    col = colonies.get(colony_name)
+    if not col:
+        raise ValueError(f"Unknown colony: {colony_name}")
+    rid = col.get("resource_id")
+    if not rid:
+        raise ValueError("Colony has no resource")
+    from sqlalchemy.orm import joinedload as _jl
+    inst = db.query(models.CastleGameCardInstance).options(
+        _jl(models.CastleGameCardInstance.card)
+    ).filter(
+        models.CastleGameCardInstance.id == rid,
+        models.CastleGameCardInstance.game_id == game.id,
+    ).first()
+    if not inst:
+        raise ValueError("Resource card not found")
+    inst.state = target_state
+    inst.held_by_player_id = target_player.id if target_player else None
+    if target_state in ("in_hand", "stored_loot"):
+        inst.drawn_at = datetime.now(timezone.utc)
+    if target_state == "discarded":
+        inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+    col["resource_id"] = None
+    colonies[colony_name] = col
+    gv["colonies"] = colonies
+    game.game_variables = gv
+    db.flush()
+    turn = _current_turn(db, game.id)
+    data = {
+        "colony": colony_name,
+        "faction": col.get("owner", "none"),
+        "card_name": inst.card.name,
+        "target_state": target_state,
+        "target_faction": target_player.faction if target_player else None,
+        **(extra_data or {}),
+    }
+    _log(db, game.id, turn, user_id, user_name, action_type, data,
+         card_instance_id=inst.id)
+    return inst
+
+
+def _tm_ocean_random_action(
+    db: Session, game: models.CastleGame,
+    ocean: str, faction: str,
+    target_state: str,
+    target_player: Optional[models.CastleGamePlayer],
+    user_id: int, user_name: str,
+    action_type: str,
+) -> models.CastleGameCardInstance:
+    """Pick a random resource from the faction's colonies in the given ocean
+    and move it to the target state/player."""
+    gv = dict(game.game_variables or {})
+    colonies = gv.get("colonies", {})
+    eligible = [
+        name for name, col in colonies.items()
+        if col.get("ocean") == ocean
+        and col.get("owner") == faction
+        and col.get("resource_id") is not None
+    ]
+    if not eligible:
+        raise ValueError(f"No resources in {ocean} for {faction}")
+    chosen_name = random.choice(eligible)
+    return _tm_colony_take_resource(
+        db, game, chosen_name, target_state, target_player,
+        user_id, user_name, action_type,
+        extra_data={"ocean": ocean, "random": True},
+    )
+
+
 _INITIAL_VP_BY_GAME = {
     "vq": {
         "ottoman": 11, "spain": 17, "england": 6,
@@ -486,6 +768,11 @@ def _tm_initial_setup(
     # Deal one random 2-CP starting resource to each player. Muslim gets a
     # caravan; everyone else gets a naval.
     _tm_deal_initial_resources(db, game, turn, user_id, user_name)
+
+    # Seed colonies/caravans and auto-refill those that start with an owner.
+    _tm_init_colonies(game)
+    db.flush()
+    _tm_refill_colonies(db, game, turn, user_id, user_name)
 
 
 def _tm_place_starts_active_cards(
@@ -1619,6 +1906,10 @@ def _advance_turn(
         _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
         _refill_spain_board(db, game, new_turn, user_id, user_name)
 
+    # TM: auto-refill colonies/caravans that have an owner but no resource.
+    if game.game_type_code == "tm":
+        _tm_refill_colonies(db, game, new_turn, user_id, user_name)
+
     return {"halted": False, "current_turn": new_turn}
 
 
@@ -2173,7 +2464,7 @@ def move_card_admin(
     user_name: str,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
-    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "nostradamus_preview", "election_committed", "headlines_committed"}
+    valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "on_colony", "nostradamus_preview", "election_committed", "headlines_committed"}
     if target_state not in valid_states:
         raise ValueError(f"Invalid target_state: {target_state}")
     if _is_home(card_instance.card) and target_state not in ("removed", "hc_discarded", "discarded", "in_hand"):

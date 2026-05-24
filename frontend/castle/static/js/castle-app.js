@@ -1432,6 +1432,11 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
+  // TM Colonies & Caravans panel
+  if (game.game_type_code === 'tm' && !isObserver) {
+    renderColoniesPanel(game, sec);
+  }
+
   // Deck state
   if (deckState.length) {
     const deckDiv = el('div', 'panel mb');
@@ -1811,10 +1816,14 @@ function renderInfoPanel(game, deckState) {
     });
   }
 
-  // Stored loot boxes (VQ only: Ottoman, England, France, HRE, Protestant)
-  const _LOOT_FACTIONS = ['ottoman', 'england', 'france', 'hre', 'protestant'];
+  // Stored loot boxes (VQ: Ottoman, England, France, HRE, Protestant; TM: all 4)
+  const _LOOT_FACTIONS_MAP = {
+    vq: ['ottoman', 'england', 'france', 'hre', 'protestant'],
+    tm: ['muslim', 'portugal', 'spain', 'france'],
+  };
+  const _LOOT_FACTIONS = _LOOT_FACTIONS_MAP[game.game_type_code] || [];
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
-  if (game.game_type_code === 'vq' && !isObserver) {
+  if (_LOOT_FACTIONS.length > 0 && !isObserver) {
     const reloadLoot = async () => {
       const [game2, ds, log] = await Promise.all([
         CastleAPI.getGame(currentGameId).catch(() => currentGame),
@@ -2444,6 +2453,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
+    'Colonies': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
     'Other': [],
@@ -2546,6 +2556,15 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  colony_owner_changed: '🏝',
+  colony_refill: '🏝',
+  colony_take_to_hand: '🏝',
+  colony_discard: '🏝',
+  colony_send_to_loot: '🏝',
+  caravan_send_to_hand: '🐫',
+  ocean_random_to_hand: '🌊',
+  ocean_random_discard: '🌊',
+  ocean_random_to_loot: '🌊',
   selim_ii_dealt: '🃏',
   treasure_dealt: '💎',
   board_treasures_dealt: '💎',
@@ -2631,6 +2650,15 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'colony_owner_changed':     return `🏝 <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: owner ${f(d.old_owner)} → ${f(d.new_owner)}`;
+    case 'colony_refill':            return `🏝 <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: resource added for ${f(d.faction)}${d.auto ? ' (auto)' : ''}`;
+    case 'colony_take_to_hand':      return `🏝 ${f(d.faction)} took resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
+    case 'colony_discard':           return `🏝 Resource discarded from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
+    case 'colony_send_to_loot':      return `🏝 Resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> → ${f(d.target_faction)}'s loot`;
+    case 'caravan_send_to_hand':     return `🐫 Caravan from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> → ${f(d.target_faction)}'s hand`;
+    case 'ocean_random_to_hand':     return `🌊 Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) → ${f(d.faction)}'s hand`;
+    case 'ocean_random_discard':     return `🌊 Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) discarded`;
+    case 'ocean_random_to_loot':     return `🌊 Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) → ${f(d.target_faction)}'s loot`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
@@ -2788,6 +2816,132 @@ function formatLogEntry(e) {
 
     default: return e.action_type.replace(/_/g, ' ');
   }
+}
+
+// ── TM Colonies / Caravans ───────────────────────────────────────────────────
+const _TM_FACTIONS_FOR_OWNER = ['muslim', 'portugal', 'spain', 'france', 'none'];
+const _TM_CARAVAN_OWNERS = ['muslim', 'none'];
+
+async function renderColoniesPanel(game, parentEl) {
+  let colonies;
+  try { colonies = await CastleAPI.tmGetColonies(game.id, activeFaction); }
+  catch { return; }
+  if (!colonies || !colonies.length) return;
+
+  // Group by ocean (null ocean = caravans)
+  const byOcean = {};
+  for (const c of colonies) {
+    const key = c.ocean || '_caravans';
+    (byOcean[key] = byOcean[key] || []).push(c);
+  }
+
+  const div = el('div', 'panel mb');
+  div.innerHTML = '<div class="section-title">Colonies & Caravans</div>';
+  const fac = activeFaction;
+  const isMod = fac === 'moderator' || currentUser?.role === 'admin';
+  const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
+
+  for (const [ocean, cols] of Object.entries(byOcean)) {
+    const isCaravan = ocean === '_caravans';
+    const label = isCaravan ? '🐫 Caravans' : (cols[0]?.ocean_label || ocean);
+    const groupDiv = el('div');
+    groupDiv.style.cssText = 'margin-bottom:.6rem';
+    let groupHTML = `<div class="text-xs text-muted" style="font-weight:700;margin-bottom:.25rem">${esc(label)}</div>`;
+
+    for (const c of cols) {
+      const isOwner = c.owner === fac || isMod;
+      const ownerOpts = (isCaravan ? _TM_CARAVAN_OWNERS : _TM_FACTIONS_FOR_OWNER)
+        .map(o => `<option value="${o}"${o === c.owner ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('');
+      const resLabel = c.has_resource
+        ? (c.resource_card_name ? `${esc(c.resource_card_name)} (${c.resource_ops_value}CP)` : '1 resource')
+        : '<span class="text-muted">empty</span>';
+
+      let actions = '';
+      if (isOwner && c.has_resource) {
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="take">→ Hand</button> `;
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="discard">Discard</button> `;
+        if (!isCaravan) {
+          for (const opp of opponents) {
+            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="loot" data-target="${opp}">→ ${opp.toUpperCase()} loot</button> `;
+          }
+        } else {
+          for (const f2 of ['muslim','portugal','spain','france'].filter(f3 => f3 !== c.owner)) {
+            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="send-hand" data-target="${f2}">→ ${f2.toUpperCase()} hand</button> `;
+          }
+        }
+      }
+      if (isOwner && !c.has_resource && c.owner !== 'none') {
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="refill">Refill</button>`;
+      }
+
+      groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
+        <span style="min-width:100px;font-size:.78rem"><strong>${esc(c.display_name)}</strong></span>
+        <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem">${ownerOpts}</select>
+        <span style="font-size:.75rem">${resLabel}</span>
+        <span style="font-size:.72rem">${actions}</span>
+      </div>`;
+    }
+
+    // Ocean-level random actions
+    if (!isCaravan && fac && fac !== 'moderator') {
+      const myColsInOcean = cols.filter(c => c.owner === fac && c.has_resource);
+      if (myColsInOcean.length >= 2) {
+        groupHTML += `<div style="display:flex;gap:.3rem;margin-top:.25rem;flex-wrap:wrap">
+          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-hand">Random → Hand</button>
+          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-discard">Random Discard</button>
+          ${opponents.map(o => `<button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-loot" data-target="${o}">Random → ${o.toUpperCase()} loot</button>`).join(' ')}
+        </div>`;
+      }
+    }
+
+    groupDiv.innerHTML = groupHTML;
+    div.appendChild(groupDiv);
+  }
+
+  parentEl.appendChild(div);
+
+  // Wire events
+  const reload = async () => {
+    const [g2, ds, log] = await Promise.all([
+      CastleAPI.getGame(currentGameId).catch(() => currentGame),
+      CastleAPI.getDeckState(currentGameId).catch(() => []),
+      CastleAPI.getLog(currentGameId).catch(() => null),
+    ]);
+    currentGame = g2;
+    renderInfoPanel(currentGame, ds);
+    if (log) renderLog(log);
+  };
+
+  div.querySelectorAll('.col-owner-select').forEach(sel => {
+    sel.addEventListener('change', async () => {
+      try { await CastleAPI.tmSetColonyOwner(currentGameId, sel.dataset.col, sel.value); await reload(); }
+      catch (e) { alert(e.message); }
+    });
+  });
+  div.querySelectorAll('.col-act').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const col = btn.dataset.col, act = btn.dataset.act, tgt = btn.dataset.target;
+      try {
+        if (act === 'take')      await CastleAPI.tmColonyTakeToHand(currentGameId, col, activeFaction);
+        else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col);
+        else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col);
+        else if (act === 'loot')     await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt);
+        else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt);
+        await reload();
+      } catch (e) { alert(e.message); }
+    });
+  });
+  div.querySelectorAll('.ocean-act').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const ocean = btn.dataset.ocean, act = btn.dataset.act, tgt = btn.dataset.target;
+      try {
+        if (act === 'random-hand')     await CastleAPI.tmOceanRandomToHand(currentGameId, ocean, activeFaction);
+        else if (act === 'random-discard') await CastleAPI.tmOceanRandomDiscard(currentGameId, ocean, activeFaction);
+        else if (act === 'random-loot')    await CastleAPI.tmOceanRandomToLoot(currentGameId, ocean, tgt, activeFaction);
+        await reload();
+      } catch (e) { alert(e.message); }
+    });
+  });
 }
 
 // ── Headlines phase (TM only) ────────────────────────────────────────────────
