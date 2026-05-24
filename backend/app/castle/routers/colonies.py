@@ -137,6 +137,15 @@ def get_colonies(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    # Self-heal: if game was created before colonies were added, seed them now.
+    gv = game.game_variables or {}
+    if "colonies" not in gv:
+        deck_engine._tm_init_colonies(game)
+        db.flush()
+        turn = game.current_turn or 1
+        deck_engine._tm_refill_colonies(db, game, turn, current_user.id, current_user.display_name)
+        db.commit()
+        db.refresh(game)
     viewer_faction = faction or next(
         (p.faction for p in game.players
          if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
