@@ -86,6 +86,24 @@ def _is_mod_or_admin(game: castle_models.CastleGame, user: his_models.User) -> b
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 
+def _assert_colony_owner(
+    game: castle_models.CastleGame, user: his_models.User,
+    col: dict, faction: Optional[str] = None,
+) -> None:
+    """Raise 403 unless the user controls the colony's owner faction or is mod."""
+    if _is_mod_or_admin(game, user):
+        return
+    owner = col.get("owner", "none")
+    if owner == "none":
+        raise HTTPException(403, "Colony has no owner")
+    user_factions = {p.faction for p in game.players if p.user_id == user.id and p.faction}
+    if faction and faction in user_factions and faction == owner:
+        return
+    if owner in user_factions:
+        return
+    raise HTTPException(403, "Only the colony owner can perform this action")
+
+
 def _colonies_out(
     game: castle_models.CastleGame, db: Session,
     viewer_faction: Optional[str], is_mod: bool,
@@ -179,6 +197,7 @@ def set_colony_owner(
 @router.post("/{colony}/refill")
 def refill_colony(
     game_id: int, colony: str,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -192,6 +211,8 @@ def refill_colony(
         raise HTTPException(400, "Colony has no owner")
     if col.get("resource_id") is not None:
         raise HTTPException(400, "Colony already has a resource")
+    # Only the colony owner (or moderator) can refill.
+    _assert_colony_owner(game, current_user, col, faction)
     turn = game.current_turn or 1
     inst = deck_engine._tm_refill_single_colony(
         db, game, colony, col, turn,
@@ -215,13 +236,11 @@ def take_colony_to_hand(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
+    _assert_colony_owner(game, current_user, col, faction)
     owner = col.get("owner", "none")
-    # Resolve the requesting player
     player = _player_for_faction(db, game, faction or owner)
-    if not player or player.user_id != current_user.id:
-        if not _is_mod_or_admin(game, current_user):
-            raise HTTPException(403, "Only the colony owner can take its resource")
-        player = _player_for_faction(db, game, owner)
+    if not player:
+        raise HTTPException(400, "Owner faction not found")
     try:
         deck_engine._tm_colony_take_resource(
             db, game, colony, "in_hand", player,
@@ -241,6 +260,11 @@ def discard_colony_resource(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    gv = game.game_variables or {}
+    col = gv.get("colonies", {}).get(colony)
+    if not col:
+        raise HTTPException(404, "Colony not found")
+    _assert_colony_owner(game, current_user, col)
     try:
         deck_engine._tm_colony_take_resource(
             db, game, colony, "discarded", None,
@@ -265,6 +289,7 @@ def send_colony_to_loot(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
+    _assert_colony_owner(game, current_user, col)
     if col.get("type") == "caravan":
         raise HTTPException(400, "Caravans do not use loot — use send-to-hand instead")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())
@@ -295,6 +320,7 @@ def send_colony_to_player_hand(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
+    _assert_colony_owner(game, current_user, col)
     if col.get("type") != "caravan":
         raise HTTPException(400, "send-to-hand is only for caravans — use take-to-hand for colonies")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())

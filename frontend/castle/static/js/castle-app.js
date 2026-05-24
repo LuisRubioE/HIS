@@ -2856,7 +2856,7 @@ async function renderSettlementsPanel(game, parentEl) {
     let groupHTML = `<div class="text-xs text-muted" style="font-weight:700;margin-bottom:.25rem">${esc(label)}</div>`;
 
     for (const c of cols) {
-      const isOwner = c.owner === fac || isMod;
+      const isOwner = c.owner === fac || (isMod && fac === 'moderator');
       const ownerOpts = (isCaravan ? _TM_CARAVAN_OWNERS : _TM_FACTIONS_FOR_OWNER)
         .map(o => `<option value="${o}"${o === c.owner ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('');
       const resLabel = c.has_resource
