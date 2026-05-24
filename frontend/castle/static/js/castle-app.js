@@ -2834,6 +2834,12 @@ async function renderSettlementsPanel(game, parentEl) {
     const key = c.ocean || '_caravans';
     (byOcean[key] = byOcean[key] || []).push(c);
   }
+  // Sort: caravans first, then ocean_1 … ocean_8
+  const sortedOceanKeys = Object.keys(byOcean).sort((a, b) => {
+    if (a === '_caravans') return -1;
+    if (b === '_caravans') return 1;
+    return a.localeCompare(b, undefined, { numeric: true });
+  });
 
   const div = el('div', 'panel mb');
   div.innerHTML = '<div class="section-title">Settlements & Caravans</div>';
@@ -2841,7 +2847,8 @@ async function renderSettlementsPanel(game, parentEl) {
   const isMod = fac === 'moderator' || currentUser?.role === 'admin';
   const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
 
-  for (const [ocean, cols] of Object.entries(byOcean)) {
+  for (const ocean of sortedOceanKeys) {
+    const cols = byOcean[ocean];
     const isCaravan = ocean === '_caravans';
     const label = isCaravan ? '🐫 Caravans' : (cols[0]?.ocean_label || ocean);
     const groupDiv = el('div');
