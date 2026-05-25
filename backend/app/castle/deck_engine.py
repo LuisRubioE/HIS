@@ -1889,10 +1889,10 @@ def _advance_turn(
     """
     state = _get_state(db, game.id)
 
-    # TM forced cards must fire before any other end-of-turn processing.
-    # If Algiers (TM-033) is one of them, advancement halts entirely.
-    if _tm_process_forced_cards(db, game, old_turn, user_id, user_name):
-        return {"halted": True, "reason": "algiers_interrupt", "current_turn": old_turn}
+    # TM forced cards are now applied via a dedicated frontend step
+    # (POST /tm/apply-forced-events) BEFORE calling advance-turn.
+    # Any cards still unresolved here are skipped — the frontend is
+    # responsible for showing the "Apply Forced Events" button first.
 
     new_turn = old_turn + 1
 
