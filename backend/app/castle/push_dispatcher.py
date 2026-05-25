@@ -125,14 +125,14 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     # ── Colonies / Caravans ──────────────────────────────────────────────────
     if action_type == "colony_owner_changed":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 {c}: owner changed {_fac(d.get('old_owner'))} → {_fac(d.get('new_owner'))}"
+        return f"🏝 {c}: owner {_fac(d.get('old_owner'))} → {_fac(d.get('new_owner'))} (by [{actor}])"
     if action_type == "colony_refill":
         c = d.get("colony", "?").replace("_", " ").title()
         auto = " (auto)" if d.get("auto") else ""
-        return f"🏝 {c}: resource added for {_fac(d.get('faction'))}{auto}"
+        return f"🏝 {c}: resource added{auto}"
     if action_type == "colony_take_to_hand":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 {_fac(d.get('faction'))} took resource from {c} to hand"
+        return f"🏝 {_fac(d.get('faction'))} took resource from {c}"
     if action_type == "colony_discard":
         c = d.get("colony", "?").replace("_", " ").title()
         return f"🏝 Resource discarded from {c}"
