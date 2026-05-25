@@ -2711,11 +2711,19 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
-    case 'toggle_activated':         return `${f(d.faction || '')} activated <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
-    case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
-    case 'toggle_auto_activated':    return `<strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong> auto-activated (${esc(d.card_name||'?')} played)`;
-    case 'toggle_card_removed':      return `${esc(d.card_name||'?')} removed for <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
-    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card (toggle compensation)`;
+    case 'toggle_activated': {
+      const tname = esc((d.toggle||'').replace(/_/g,' '));
+      const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';
+      const comp  = d.compensated_faction ? ` ${f(d.compensated_faction)} drew a replacement card.` : '';
+      const from  = d.from_state === 'in_hand' && d.compensated_faction
+        ? ` It was in ${f(d.compensated_faction)}'s hand.`
+        : '';
+      return `${f(d.faction || '')} manually activated <strong>'${tname}'</strong>.${cname ? ` Card${cname} has been removed from the game.` : ''}${from}${comp}`;
+    }
+    case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
+    case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
+    case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
+    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;

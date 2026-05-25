@@ -2462,6 +2462,8 @@ def tm_activate_toggle(
         ).first()
     )
     compensate_player = None
+    from_state = None
+    card_name = inst.card.name if inst else None
     if inst and inst.state != "removed":
         if inst.state == "in_hand" and inst.held_by_player_id:
             compensate_player = db.query(models.CastleGamePlayer).filter(
@@ -2508,6 +2510,10 @@ def tm_activate_toggle(
     _log(db, game.id, turn, user_id, user_name, "toggle_activated", {
         "toggle": toggle_key,
         "faction": actor_faction,
+        "card_natural_id": card_natural_id,
+        "card_name": card_name,
+        "from_state": from_state,
+        "compensated_faction": compensate_player.faction if compensate_player else None,
     })
 
 
