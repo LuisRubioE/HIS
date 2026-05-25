@@ -450,15 +450,8 @@ def update_variables(
             if not acting_as_mod:
                 raise HTTPException(403, "Only the moderator can change Philippines status")
 
-        # TM: only the moderator can change which power is allied with the Papacy.
+        # TM: any player can change the papacy ally (not mod-restricted).
         if "papacy_ally" in data.game_variables:
-            acting_as_mod = (
-                (faction or "").strip().lower() == "moderator"
-                and any(p.user_id == current_user.id and p.faction == "moderator"
-                        for p in game.players)
-            )
-            if not acting_as_mod:
-                raise HTTPException(403, "Only the moderator can change the Papacy ally")
             allowed = {"muslim", "portugal", "spain", "france", "none"}
             if data.game_variables["papacy_ally"] not in allowed:
                 raise HTTPException(400, "papacy_ally must be one of: muslim, portugal, spain, france, none")

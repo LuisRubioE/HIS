@@ -536,10 +536,21 @@ def tm_set_colony_owner(
     game.game_variables = gv
     db.flush()
     turn = _current_turn(db, game.id)
+    # Resolve the acting player's faction for log attribution.
+    actor_faction = None
+    if user_id:
+        actor_p = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.game_id == game.id,
+            models.CastleGamePlayer.user_id == user_id,
+            models.CastleGamePlayer.faction != "moderator",
+        ).first()
+        if actor_p:
+            actor_faction = actor_p.faction
     _log(db, game.id, turn, user_id, user_name, "colony_owner_changed", {
         "colony": colony_name,
         "old_owner": old_owner,
         "new_owner": new_owner,
+        "actor_faction": actor_faction,
     })
     # If new owner set and colony is empty, auto-refill
     if new_owner != "none" and col.get("resource_id") is None:
@@ -2430,6 +2441,7 @@ def unpass_turn(
 def tm_activate_toggle(
     db: Session, game: models.CastleGame, toggle_key: str,
     card_natural_id: str, user_id: int, user_name: str,
+    actor_faction: Optional[str] = None,
 ) -> None:
     """Activate a TM toggle: move the linked card to removed (from anywhere).
     If the card was in a player's hand, compensate them with one card from
@@ -2495,6 +2507,7 @@ def tm_activate_toggle(
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "toggle_activated", {
         "toggle": toggle_key,
+        "faction": actor_faction,
     })
 
 

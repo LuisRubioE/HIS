@@ -2688,46 +2688,46 @@ function formatLogEntry(e) {
     // Legacy events (kept for old games created before the resource rename)
     case 'initial_naval_dealt':       return `${f(d.faction)} received starting naval resource: ${esc(d.card_name)}`;
     case 'initial_naval_unavailable': return `<span class="text-muted">${f(d.faction)} could not be dealt a starting naval resource (none available)</span>`;
-    case 'tm_card_starts_active':     return `🚩 <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
-    case 'tm_starts_active_missing':  return `<span class="text-muted">⚠️ ${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
+    case 'tm_card_starts_active':     return `<strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
+    case 'tm_starts_active_missing':  return `<span class="text-muted">${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
     case 'forced_card_played': {
       const fromFac  = d.from_faction ? ` (from ${f(d.from_faction)}'s hand)` : ` <span class="text-muted text-xs">(from ${esc(d.from_state || '?')})</span>`;
-      const flair    = d.algiers_interrupt ? ' ⛔' : '';
-      return `⚡ Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
+      const flair    = d.algiers_interrupt ? ' — Muslim must play 6 CP' : '';
+      return `Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
     }
-    case 'tm_algiers_interrupt':      return `⛔ End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
+    case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
-    case 'headlines_phase_started':   return `📰 <strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
-    case 'headlines_submission':      return `📰 ${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
+    case 'headlines_phase_started':   return `<strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_submission':      return `${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {
       const rows = (d.order || []).map(r =>
         `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong>${esc(r.headline_card_name || '?')}</strong> · Support: ${esc(r.support_card_name || '?')} <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
       ).join('');
-      return `📰 <strong>Headlines revealed</strong>${rows}`;
+      return `<strong>Headlines revealed</strong>${rows}`;
     }
-    case 'headlines_rank1_bonus':     return `🎉 ${f(d.faction)} ${esc(d.message || '')}`;
-    case 'headlines_rank2_dice':      return `🎲 Rank #2 ${f(d.faction)} rolled <strong>${d.result ?? '?'}</strong> — ${esc(d.message || '')}`;
-    case 'headlines_rank_played':     return `📰 Rank #${d.rank ?? '?'} ${f(d.faction)} played <strong>${esc(d.card_name || '?')}</strong>`;
-    case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
-    case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
-    case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
-    case 'toggle_activated':         return `🔔 Toggle activated: <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
-    case 'toggle_deactivated':       return `🔕 Toggle deactivated: <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
-    case 'toggle_auto_activated':    return `🔔 <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong> auto-activated (${esc(d.card_name||'?')} played)`;
-    case 'toggle_card_removed':      return `🔔 ${esc(d.card_name||'?')} removed for toggle <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
-    case 'toggle_compensation_draw': return `🔔 ${f(d.faction)} drew a replacement card (toggle compensation)`;
+    case 'headlines_rank1_bonus':     return `${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_rank2_dice':      return `Rank #2 ${f(d.faction)} rolled <strong>${d.result ?? '?'}</strong> — ${esc(d.message || '')}`;
+    case 'headlines_rank_played':     return `Rank #${d.rank ?? '?'} ${f(d.faction)} played <strong>${esc(d.card_name || '?')}</strong>`;
+    case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
+    case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'toggle_activated':         return `${f(d.faction || '')} activated <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
+    case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
+    case 'toggle_auto_activated':    return `<strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong> auto-activated (${esc(d.card_name||'?')} played)`;
+    case 'toggle_card_removed':      return `${esc(d.card_name||'?')} removed for <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
+    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card (toggle compensation)`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
-    case 'colony_owner_changed':     return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: owner ${f(d.old_owner)} → ${f(d.new_owner)} (by [${esc(e.user_name || '?')}])`;
-    case 'colony_refill':            return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: resource added${d.auto ? ' (auto)' : ''}`;
+    case 'colony_owner_changed':     return `${f(d.actor_faction || d.new_owner)} changed <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}`;
+    case 'colony_refill':            return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> resource added${d.auto ? ' (auto)' : ''}`;
     case 'colony_take_to_hand':      return `${f(d.faction)} took resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
-    case 'colony_discard':           return `Resource discarded from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
-    case 'colony_send_to_loot':      return `Resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> → ${f(d.target_faction)}'s loot`;
-    case 'caravan_send_to_hand':     return `Caravan from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> → ${f(d.target_faction)}'s hand`;
-    case 'ocean_random_to_hand':     return `Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) → ${f(d.faction)}'s hand`;
-    case 'ocean_random_discard':     return `Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) discarded`;
-    case 'ocean_random_to_loot':     return `Random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) → ${f(d.target_faction)}'s loot`;
+    case 'colony_discard':           return `${f(d.faction)} discarded resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
+    case 'colony_send_to_loot':      return `${f(d.faction)} sent resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> to ${f(d.target_faction)}'s loot`;
+    case 'caravan_send_to_hand':     return `${f(d.faction)} sent caravan from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> to ${f(d.target_faction)}'s hand`;
+    case 'ocean_random_to_hand':     return `${f(d.faction)} took random resource from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>)`;
+    case 'ocean_random_discard':     return `${f(d.faction)} discarded random resource from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>)`;
+    case 'ocean_random_to_loot':     return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) to ${f(d.target_faction)}'s loot`;
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;

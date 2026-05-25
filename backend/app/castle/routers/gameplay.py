@@ -500,6 +500,7 @@ def tm_toggle(
         deck_engine.tm_activate_toggle(
             db, game, toggle_name, defn["card"],
             current_user.id, current_user.display_name,
+            actor_faction=faction,
         )
     else:
         # DEACTIVATE
@@ -514,7 +515,7 @@ def tm_toggle(
         db.flush()
         turn = game.current_turn or 1
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
-                         "toggle_deactivated", {"toggle": toggle_name})
+                         "toggle_deactivated", {"toggle": toggle_name, "faction": faction})
 
     db.commit()
     db.refresh(game)
