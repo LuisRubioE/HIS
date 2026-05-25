@@ -606,16 +606,6 @@ def play_current_headline(
 
     sub.headline_played = True
     db.flush()
-    deck_engine._log(
-        db, game.id, phase.turn_number,
-        current_user.id, current_user.display_name,
-        "headlines_rank_played", {
-            "rank": phase.current_rank,
-            "faction": sub.player.faction,
-            "card_name": sub.headline_card.card.name,
-            "card_natural_id": sub.headline_card.card.card_natural_id,
-        },
-    )
 
     _advance_rank(db, game, phase)
 
