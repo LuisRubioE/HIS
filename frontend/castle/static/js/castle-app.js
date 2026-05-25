@@ -123,17 +123,15 @@ async function loadAllGamesList() {
     _allGamesCache = await CastleAPI.listAllGames();
     _renderFilteredAllGames();
     // Wire filter controls (once)
-    ['filter-game-type', 'filter-status'].forEach(id => {
-      const el = qs(`#${id}`);
-      if (el && !el.dataset.wired) {
-        el.addEventListener('change', _renderFilteredAllGames);
-        el.dataset.wired = '1';
-      }
-    });
-    const mineBox = qs('#filter-mine-only');
-    if (mineBox && !mineBox.dataset.wired) {
-      mineBox.addEventListener('change', _renderFilteredAllGames);
-      mineBox.dataset.wired = '1';
+    const typeEl = qs('#filter-game-type');
+    if (typeEl && !typeEl.dataset.wired) {
+      typeEl.addEventListener('change', _renderFilteredAllGames);
+      typeEl.dataset.wired = '1';
+    }
+    const nameEl = qs('#filter-player-name');
+    if (nameEl && !nameEl.dataset.wired) {
+      nameEl.addEventListener('input', _renderFilteredAllGames);
+      nameEl.dataset.wired = '1';
     }
   } catch (err) {
     list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
@@ -143,13 +141,13 @@ async function loadAllGamesList() {
 function _renderFilteredAllGames() {
   const list = qs('#all-games-list');
   const typeFilter   = qs('#filter-game-type')?.value || '';
-  const statusFilter = qs('#filter-status')?.value || '';
-  const mineOnly     = qs('#filter-mine-only')?.checked || false;
+  const playerFilter = (qs('#filter-player-name')?.value || '').trim().toLowerCase();
 
   let games = _allGamesCache;
   if (typeFilter)   games = games.filter(g => g.game_type_code === typeFilter);
-  if (statusFilter) games = games.filter(g => g.status === statusFilter);
-  if (mineOnly)     games = games.filter(g => g.players.some(p => p.user_id === currentUser?.id));
+  if (playerFilter) games = games.filter(g =>
+    g.players.some(p => (p.user_display_name || '').toLowerCase().includes(playerFilter))
+  );
 
   if (!games.length) { list.innerHTML = '<p class="text-muted">No games match the current filters.</p>'; return; }
   list.innerHTML = '';
