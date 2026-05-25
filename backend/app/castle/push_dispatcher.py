@@ -122,6 +122,16 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "headlines_phase_completed":
         return f"📰 Headlines phase completed — turn {d.get('turn', '?')}"
 
+    # ── Draw CP resource ──────────────────────────────────────────────────────
+    if action_type == "draw_cp_resource":
+        skip_count = len(d.get("skipped") or [])
+        skip_str = f" (skipped {skip_count}×0CP)" if skip_count else ""
+        return f"⚓ {fac} drew CP resource: {d.get('card_name', '?')} ({d.get('ops_value', '?')}CP){skip_str}"
+    if action_type == "draw_cp_resource_skip":
+        return f"⚓ {fac} revealed 0-CP naval: {d.get('card_name', '?')} (returned to deck)"
+    if action_type == "draw_cp_resource_failed":
+        return f"⚓ {fac} tried to draw a CP resource but none found"
+
     # ── Colonies / Caravans ──────────────────────────────────────────────────
     if action_type == "colony_owner_changed":
         c = d.get("colony", "?").replace("_", " ").title()

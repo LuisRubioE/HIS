@@ -147,6 +147,10 @@ const CastleAPI = {
     });
   },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
+  async tmDrawCpResource(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/draw-cp-resource${q}`);
+  },
   async tmGetColonies(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/colonies${q}`);

@@ -1589,6 +1589,7 @@ function renderInfoPanel(game, deckState) {
   // Actions: random discard + show hand
   if (activeFaction && activeFaction !== 'moderator') {
     const actDiv = el('div', 'panel mb');
+    const isTM = game.game_type_code === 'tm';
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
@@ -1596,6 +1597,7 @@ function renderInfoPanel(game, deckState) {
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
         <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
+        ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
       </div>
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
@@ -1616,6 +1618,17 @@ function renderInfoPanel(game, deckState) {
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#draw-cp-resource-btn', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Draw naval resources until one with CP > 0? (0-CP cards will be revealed and returned to deck)')) return;
+      try {
+        const res = await CastleAPI.tmDrawCpResource(currentGameId, activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+        if (res.ok) alert(`Drew: ${res.card_name}${res.skipped?.length ? `\nSkipped ${res.skipped.length} card(s) with 0 CP` : ''}`);
+        else alert('No CP resource found in the naval deck.');
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     const _giveRandomFactions = game.players
@@ -2586,6 +2599,9 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  draw_cp_resource: '⚓',
+  draw_cp_resource_skip: '⚓',
+  draw_cp_resource_failed: '⚓',
   colony_owner_changed: '🏝',
   colony_refill: '🏝',
   colony_take_to_hand: '🏝',
@@ -2680,6 +2696,9 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
+    case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
+    case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
     case 'colony_owner_changed':     return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: owner ${f(d.old_owner)} → ${f(d.new_owner)} (by [${esc(e.user_name || '?')}])`;
     case 'colony_refill':            return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>: resource added${d.auto ? ' (auto)' : ''}`;
     case 'colony_take_to_hand':      return `${f(d.faction)} took resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
@@ -2958,6 +2977,13 @@ async function renderSettlementsPanel(game, parentEl) {
 
     for (const c of cols) {
       const isOwner = c.owner === fac || (isMod && fac === 'moderator');
+      // Caravans: Marrakech/Fez always locked to Muslim; Tlemcen locked
+      // to none in T1-T3, then Muslim from T4+.
+      const turn = game.current_turn || 1;
+      const caravanLocked = isCaravan && (
+        c.name === 'marrakech' || c.name === 'fez'
+        || (c.name === 'tlemcen')
+      );
       const ownerOpts = (isCaravan ? _TM_CARAVAN_OWNERS : _TM_FACTIONS_FOR_OWNER)
         .map(o => `<option value="${o}"${o === c.owner ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('');
       const resLabel = c.has_resource
@@ -2984,7 +3010,7 @@ async function renderSettlementsPanel(game, parentEl) {
 
       groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
         <span style="min-width:100px;font-size:.78rem"><strong>${esc(c.display_name)}</strong></span>
-        <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem">${ownerOpts}</select>
+        <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>
         <span style="font-size:.75rem">${resLabel}</span>
         <span style="font-size:.72rem">${actions}</span>
       </div>`;

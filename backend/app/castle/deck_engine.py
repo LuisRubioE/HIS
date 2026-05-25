@@ -409,6 +409,8 @@ TM_COLONIES = {
 
 TM_CARAVAN_INITIAL_OWNERS = {"marrakech": "muslim", "fez": "muslim"}
 TM_CARAVAN_VALID_OWNERS = {"muslim", "none"}
+# Caravans whose ownership is permanently locked (never editable).
+TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
 
 TM_OCEAN_NAMES = {
     "ocean_1": "Ocean 1 — W. Africa",
@@ -512,6 +514,8 @@ def tm_set_colony_owner(
     if not col:
         raise ValueError(f"Unknown colony: {colony_name}")
     meta = TM_COLONIES.get(colony_name, {})
+    if colony_name in TM_CARAVAN_LOCKED:
+        raise ValueError(f"{colony_name} ownership is fixed and cannot be changed manually")
     if meta.get("type") == "caravan" and new_owner not in TM_CARAVAN_VALID_OWNERS:
         raise ValueError("Caravans can only belong to Muslim or none")
     old_owner = col.get("owner", "none")
@@ -1905,6 +1909,21 @@ def _advance_turn(
     if game.game_type_code == "vq":
         _refill_pt_board(db, game, new_turn, user_id, user_name, target=3)
         _refill_spain_board(db, game, new_turn, user_id, user_name)
+
+    # TM T3→T4: Tlemcen automatically becomes Muslim.
+    if game.game_type_code == "tm" and new_turn == 4:
+        gv2 = dict(game.game_variables or {})
+        cols = dict(gv2.get("colonies", {}))
+        tlem = cols.get("tlemcen")
+        if tlem and tlem.get("owner") != "muslim":
+            tlem["owner"] = "muslim"
+            cols["tlemcen"] = tlem
+            gv2["colonies"] = cols
+            game.game_variables = gv2
+            db.flush()
+            _log(db, game.id, new_turn, user_id, user_name, "colony_owner_changed", {
+                "colony": "tlemcen", "old_owner": "none", "new_owner": "muslim",
+            })
 
     # TM: auto-refill colonies/caravans that have an owner but no resource.
     if game.game_type_code == "tm":
