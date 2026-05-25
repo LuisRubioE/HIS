@@ -351,6 +351,19 @@ def advance_turn(
             "The Headlines phase is still in progress — finish it before advancing the turn.",
         )
 
+    # TM: block advance if forced events haven't been applied yet.
+    if game.game_type_code == "tm":
+        turn = game.current_turn or 1
+        gv = game.game_variables or {}
+        has_forced = bool(deck_engine.TM_FORCED_CARDS_BY_TURN.get(turn))
+        forced_done = gv.get("forced_events_applied_turn") == turn
+        if has_forced and not forced_done:
+            raise HTTPException(
+                400,
+                "Forced events must be applied before advancing the turn. "
+                "Use the 'Apply Forced Events' button first.",
+            )
+
     try:
         deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
