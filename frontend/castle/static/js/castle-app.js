@@ -9,7 +9,7 @@ let isObserver    = false;  // true when viewing a game the user is not a player
 let _backScreen   = 'games'; // which list to go back to from game detail
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', async () => {
+async function _boot() {
   try {
     currentUser = await CastleAPI.me();
     showApp();
@@ -17,7 +17,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch {
     showScreen('auth');
   }
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _boot);
+} else {
+  _boot();
+}
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 qs('#login-form').addEventListener('submit', async (e) => {
