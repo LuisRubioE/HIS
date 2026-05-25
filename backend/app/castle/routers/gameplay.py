@@ -351,43 +351,223 @@ def advance_turn(
             "The Headlines phase is still in progress — finish it before advancing the turn.",
         )
 
-    # TM Boabdil (TM-025): in turns 5/6/7, if the card isn't already removed
-    # and no decision has been recorded for the current turn, ask the player.
-    # The frontend renders a Yes/No/Go-back modal in response.
-    if (game.game_type_code == "tm"
-            and game.current_turn in deck_engine.TM_BOABDIL_TURNS):
-        gv = game.game_variables or {}
-        already_decided = gv.get("boabdil_last_decided_turn") == game.current_turn
+    try:
+        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {
+        "message": "Turn advanced",
+        "game_status": game.status,
+        "current_turn": game.current_turn,
+    }
+
+
+@router.post("/games/{game_id}/tm/draw-cp-resource")
+def tm_draw_cp_resource(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Draw naval resources until one with CP > 0 is found. Cards with
+    0 CP are revealed publicly in the log and returned to the bottom of
+    the deck. The qualifying card goes to the player's hand. Reshuffles
+    the naval deck afterwards."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "This action is only available in TM games")
+    player = _get_player(db, game_id, current_user.id, faction)
+    turn = game.current_turn or 1
+    max_attempts = 50
+    drawn_card = None
+    discarded_names = []
+    for _ in range(max_attempts):
+        inst = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game.id,
+                castle_models.CastleGameCardInstance.deck_type == "naval",
+                castle_models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .first()
+        )
+        if not inst:
+            break
+        if (inst.card.ops_value or 0) > 0:
+            inst.state = "in_hand"
+            inst.held_by_player_id = player.id
+            inst.drawn_at = __import__('datetime').datetime.now(__import__('datetime').timezone.utc)
+            db.flush()
+            drawn_card = inst
+            break
+        discarded_names.append(f"{inst.card.name} (0 CP)")
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "draw_cp_resource_skip", {
+                             "faction": player.faction,
+                             "card_name": inst.card.name,
+                             "card_natural_id": inst.card.card_natural_id,
+                         }, card_instance_id=inst.id)
+        # Return to bottom of deck
+        max_order = db.query(
+            __import__('sqlalchemy').func.max(castle_models.CastleGameCardInstance.draw_order)
+        ).filter(
+            castle_models.CastleGameCardInstance.game_id == game.id,
+            castle_models.CastleGameCardInstance.deck_type == "naval",
+            castle_models.CastleGameCardInstance.state == "in_deck",
+        ).scalar() or 0
+        inst.draw_order = max_order + 1
+        db.flush()
+
+    if drawn_card:
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "draw_cp_resource", {
+                             "faction": player.faction,
+                             "card_name": drawn_card.card.name,
+                             "card_natural_id": drawn_card.card.card_natural_id,
+                             "ops_value": drawn_card.card.ops_value,
+                             "skipped": discarded_names,
+                         }, card_instance_id=drawn_card.id)
+        # Reshuffle naval deck
+        deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name, deck_type="naval")
+    else:
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "draw_cp_resource_failed", {
+                             "faction": player.faction,
+                             "reason": "no CP resource found in deck",
+                         })
+    db.commit()
+    return {
+        "ok": drawn_card is not None,
+        "card_name": drawn_card.card.name if drawn_card else None,
+        "skipped": discarded_names,
+    }
+
+
+class _ToggleIn(BaseModel):
+    value: bool
+
+
+_TM_TOGGLE_DEFS = {
+    "muley_hacen_zahara": {
+        "card": "TM-022",
+        "player_can_deactivate": False,
+    },
+    "peace_alcacovas": {
+        "card": "TM-106",
+        "player_can_deactivate": True,    # once deactivated → cannot re-activate
+        "deactivate_locks": True,
+    },
+    "treaty_barcelona": {
+        "card": "TM-118",
+        "player_can_deactivate": False,
+    },
+}
+
+
+@router.post("/games/{game_id}/tm/toggle/{toggle_name}")
+def tm_toggle(
+    game_id: int, toggle_name: str,
+    data: _ToggleIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Toggles are TM-only")
+    defn = _TM_TOGGLE_DEFS.get(toggle_name)
+    if not defn:
+        raise HTTPException(404, "Unknown toggle")
+
+    gv = dict(game.game_variables or {})
+    current_val = gv.get(toggle_name, False)
+    is_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    ) or current_user.role == getattr(his_models.UserRole, "admin", None)
+
+    if data.value:
+        # ACTIVATE
+        if current_val:
+            return {"ok": True, "toggle": toggle_name, "value": True}
+        # Check if re-activation is blocked (peace_alcacovas after deactivation)
+        if gv.get(f"{toggle_name}_locked") and not is_mod:
+            raise HTTPException(400, "This toggle has been permanently deactivated and cannot be re-activated")
+        deck_engine.tm_activate_toggle(
+            db, game, toggle_name, defn["card"],
+            current_user.id, current_user.display_name,
+            actor_faction=faction,
+        )
+    else:
+        # DEACTIVATE
+        if not current_val:
+            return {"ok": True, "toggle": toggle_name, "value": False}
+        if not is_mod and not defn.get("player_can_deactivate"):
+            raise HTTPException(403, "Only the moderator can deactivate this toggle")
+        gv[toggle_name] = False
+        if defn.get("deactivate_locks"):
+            gv[f"{toggle_name}_locked"] = True
+        game.game_variables = gv
+        db.flush()
+        turn = game.current_turn or 1
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "toggle_deactivated", {"toggle": toggle_name, "faction": faction})
+
+    db.commit()
+    db.refresh(game)
+    return {"ok": True, "toggle": toggle_name, "value": data.value}
+
+
+@router.post("/games/{game_id}/tm/apply-forced-events")
+def tm_apply_forced_events(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Apply TM forced events for the current turn (separate step before
+    End Turn). Moves each unresolved forced card to removed. If Boabdil
+    needs prompting, returns {requires:'boabdil_check'}. Sets
+    forced_events_applied_turn so the frontend knows to show Winter
+    Instructions next."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Forced events only apply to TM games")
+
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+
+    # Boabdil conditional check (T5/T6/T7)
+    if turn in deck_engine.TM_BOABDIL_TURNS:
+        already_decided = gv.get("boabdil_last_decided_turn") == turn
         already_removed = deck_engine._tm_card_in_state(
             db, game, deck_engine.TM_BOABDIL_CARD, "removed",
         )
         if not already_decided and not already_removed:
             return {
-                "message": "Boabdil check required",
                 "requires": "boabdil_check",
                 "card_natural_id": deck_engine.TM_BOABDIL_CARD,
-                "current_turn": game.current_turn,
-                "game_status": game.status,
+                "current_turn": turn,
             }
 
-    try:
-        result = deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    # Process all forced cards for this turn (skip already-removed).
+    deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
+
+    # Mark forced events as applied for this turn.
+    gv = dict(game.game_variables or {})
+    gv["forced_events_applied_turn"] = turn
+    game.game_variables = gv
+    db.flush()
     db.commit()
     db.refresh(game)
-    if result and result.get("halted"):
-        return {
-            "message": "Turn advance halted",
-            "halted": True,
-            "reason": result.get("reason"),
-            "game_status": game.status,
-            "current_turn": game.current_turn,
-        }
     return {
-        "message": "Turn advanced",
-        "game_status": game.status,
-        "current_turn": game.current_turn,
+        "ok": True,
+        "forced_events_applied": True,
+        "current_turn": turn,
     }
 
 

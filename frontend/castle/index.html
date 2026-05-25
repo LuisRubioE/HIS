@@ -72,6 +72,14 @@
       <!-- ── All Games list ────────────────────────────────────────────────── -->
       <div id="screen-all-games" hidden>
         <h2>All Games</h2>
+        <div id="all-games-filters" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
+          <select id="filter-game-type" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="">All game types</option>
+            <option value="vq">VQ — Virgin Queen</option>
+            <option value="tm">TM — Tanto Monta</option>
+          </select>
+          <input id="filter-player-name" type="text" placeholder="Filter by player name…" style="width:180px;font-size:.78rem;padding:.25rem .5rem" />
+        </div>
         <div id="all-games-list"></div>
       </div>
 
@@ -201,6 +209,6 @@
 
 <script src="/static/js/push.js?v=20260522a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=80"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=96"></script>
 </body>
 </html>

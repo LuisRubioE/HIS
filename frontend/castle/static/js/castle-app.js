@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=15';
+import { CastleAPI } from './castle-api.js?v=16';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -9,7 +9,7 @@ let isObserver    = false;  // true when viewing a game the user is not a player
 let _backScreen   = 'games'; // which list to go back to from game detail
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', async () => {
+async function _boot() {
   try {
     currentUser = await CastleAPI.me();
     showApp();
@@ -17,7 +17,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch {
     showScreen('auth');
   }
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _boot);
+} else {
+  _boot();
+}
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 qs('#login-form').addEventListener('submit', async (e) => {
@@ -115,14 +120,43 @@ async function loadGamesList() {
 }
 
 // ── All Games list ─────────────────────────────────────────────────────────────
+let _allGamesCache = [];
 async function loadAllGamesList() {
   const list = qs('#all-games-list');
   list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
-    const games = await CastleAPI.listAllGames();
-    if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
-    list.innerHTML = '';
-    for (const g of games) {
+    _allGamesCache = await CastleAPI.listAllGames();
+    _renderFilteredAllGames();
+    // Wire filter controls (once)
+    const typeEl = qs('#filter-game-type');
+    if (typeEl && !typeEl.dataset.wired) {
+      typeEl.addEventListener('change', _renderFilteredAllGames);
+      typeEl.dataset.wired = '1';
+    }
+    const nameEl = qs('#filter-player-name');
+    if (nameEl && !nameEl.dataset.wired) {
+      nameEl.addEventListener('input', _renderFilteredAllGames);
+      nameEl.dataset.wired = '1';
+    }
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+function _renderFilteredAllGames() {
+  const list = qs('#all-games-list');
+  const typeFilter   = qs('#filter-game-type')?.value || '';
+  const playerFilter = (qs('#filter-player-name')?.value || '').trim().toLowerCase();
+
+  let games = _allGamesCache;
+  if (typeFilter)   games = games.filter(g => g.game_type_code === typeFilter);
+  if (playerFilter) games = games.filter(g =>
+    g.players.some(p => (p.user_display_name || '').toLowerCase().includes(playerFilter))
+  );
+
+  if (!games.length) { list.innerHTML = '<p class="text-muted">No games match the current filters.</p>'; return; }
+  list.innerHTML = '';
+  for (const g of games) {
       const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
       const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
       const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'), g);
@@ -164,9 +198,6 @@ async function loadAllGamesList() {
       });
       list.appendChild(row);
     }
-  } catch (err) {
-    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
-  }
 }
 
 // ── Game detail ───────────────────────────────────────────────────────────────
@@ -519,7 +550,9 @@ function renderHand(cards, game) {
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
-      <button class="btn-primary btn-sm" id="advance-turn-btn" ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
+      <button class="${allPassed ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
+        style="${allPassed ? 'background:var(--accent);color:#fff' : ''}"
+        ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
       ` : '<em class="text-muted text-xs">Moderator view</em>'}
     </div>`;
   sec.appendChild(header);
@@ -595,6 +628,50 @@ function renderHand(cards, game) {
 
   const errDiv = el('p', 'error-msg'); errDiv.id = 'hand-error'; sec.appendChild(errDiv);
 
+  // ── Winter Instructions + Forced Events panel ────────────────────────────
+  if (allPassed && !isObserver) {
+    const winterDiv = el('div', 'panel mb');
+    winterDiv.style.cssText = 'border-color:var(--accent);margin-top:1rem';
+    const gtype = game.game_type_code;
+    const turn = game.current_turn || 1;
+    const gv = game.game_variables || {};
+    const forcedApplied = gv.forced_events_applied_turn === turn;
+
+    // TM: check if there are pending forced events for this turn
+    const hasPendingForced = gtype === 'tm' && !forcedApplied && _tmHasPendingForcedEvents(turn);
+
+    if (hasPendingForced) {
+      // Show forced events that need applying before End Turn
+      const pendingList = _tmPendingForcedList(turn);
+      winterDiv.innerHTML = `
+        <div class="section-title" style="border-color:var(--accent)">⚡ Forced Events — Turn ${turn}</div>
+        <p class="text-sm" style="margin-bottom:.5rem">The following forced events must be applied before ending the turn:</p>
+        <ul class="text-sm" style="margin-left:1.2rem;margin-bottom:.75rem">${pendingList.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+        <button class="btn-primary btn-sm" id="apply-forced-btn" style="background:var(--accent);color:#fff">Apply Forced Events</button>
+        <p class="error-msg" id="forced-error"></p>`;
+    } else {
+      // Show Winter Instructions + End Turn reminder
+      const instructions = _winterInstructions(gtype, turn);
+      winterDiv.innerHTML = `
+        <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
+        <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
+    }
+    sec.appendChild(winterDiv);
+
+    qs('#apply-forced-btn', winterDiv)?.addEventListener('click', async () => {
+      const errEl = qs('#forced-error', winterDiv);
+      errEl.textContent = '';
+      try {
+        const res = await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
+        if (res && res.requires === 'boabdil_check') {
+          openBoabdilModal(turn);
+          return;
+        }
+        await loadGameDetail(currentGameId);
+      } catch (e) { errEl.textContent = e.message; }
+    });
+  }
+
   if (!cards.length && !isModerator) {
     const empty = el('p', 'text-muted text-sm');
     empty.style.marginTop = '.5rem';
@@ -638,16 +715,6 @@ function renderHand(cards, game) {
     if (!confirm('End the turn for everyone? All players have passed.')) return;
     try {
       const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
-      if (res && res.requires === 'boabdil_check') {
-        openBoabdilModal(res.current_turn);
-        return;
-      }
-      if (res && res.halted) {
-        const banner = res.reason === 'algiers_interrupt'
-          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
-          : `Turn advance halted: ${res.reason || 'unknown'}`;
-        alert(banner);
-      }
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
   });
@@ -679,14 +746,8 @@ function openBoabdilModal(turn) {
     try {
       await CastleAPI.tmBoabdilDecide(currentGameId, choice, activeFaction);
       close();
-      // Re-click End Turn to actually proceed with advancement.
-      const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
-      if (res && res.halted) {
-        const banner = res.reason === 'algiers_interrupt'
-          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
-          : `Turn advance halted: ${res.reason || 'unknown'}`;
-        alert(banner);
-      }
+      // Re-call apply-forced-events to finish the remaining forced cards.
+      await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
       await loadGameDetail(currentGameId);
     } catch (err) {
       qs('#boabdil-error', box).textContent = err.message;
@@ -721,6 +782,14 @@ function buildHandCard(inst, game) {
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
 
+  // TM-031 Treaty of Tordesillas: when Peace of Alcaçovas is NOT active,
+  // this mandatory card can only be played for CP (show ops button instead).
+  const isTordesillas = c.card_natural_id === 'TM-031';
+  const peaceActive = !!(game?.game_variables?.peace_alcacovas);
+  if (isTordesillas && !peaceActive) {
+    playLabel = null; // hide "Play as Event & CP" — show ops button instead
+  }
+
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
   else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
@@ -739,7 +808,7 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${(!isMandatory || (isTordesillas && !peaceActive)) && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">${isTordesillas && !peaceActive ? 'Play for CP' : 'Play as Ops'}</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -1419,7 +1488,8 @@ function renderInfoPanel(game, deckState) {
           : `<strong class="faction-${esc(ally)}">${esc(ally.toUpperCase())}</strong>`
         }
       </div>
-      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>`;
+      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
+      ${_tmTogglesHTML(game, isModerator3 && !isObserver)}`;
     sec.appendChild(tmDiv);
     if (isModerator3 && !isObserver) {
       qs('#papacy-ally-select', tmDiv)?.addEventListener('change', async (e) => {
@@ -1430,6 +1500,12 @@ function renderInfoPanel(game, deckState) {
         } catch (err) { alert(err.message); }
       });
     }
+    _wireTmToggles(tmDiv, game);
+  }
+
+  // TM Settlements & Caravans panel
+  if (game.game_type_code === 'tm' && !isObserver) {
+    renderSettlementsPanel(game, sec);
   }
 
   // Deck state
@@ -1554,6 +1630,7 @@ function renderInfoPanel(game, deckState) {
   // Actions: random discard + show hand
   if (activeFaction && activeFaction !== 'moderator') {
     const actDiv = el('div', 'panel mb');
+    const isTM = game.game_type_code === 'tm';
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
@@ -1561,6 +1638,7 @@ function renderInfoPanel(game, deckState) {
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
         <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
+        ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
       </div>
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
@@ -1581,6 +1659,17 @@ function renderInfoPanel(game, deckState) {
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#draw-cp-resource-btn', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Draw naval resources until one with CP > 0? (0-CP cards will be revealed and returned to deck)')) return;
+      try {
+        const res = await CastleAPI.tmDrawCpResource(currentGameId, activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+        if (res.ok) alert(`Drew: ${res.card_name}${res.skipped?.length ? `\nSkipped ${res.skipped.length} card(s) with 0 CP` : ''}`);
+        else alert('No CP resource found in the naval deck.');
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     const _giveRandomFactions = game.players
@@ -1811,10 +1900,14 @@ function renderInfoPanel(game, deckState) {
     });
   }
 
-  // Stored loot boxes (VQ only: Ottoman, England, France, HRE, Protestant)
-  const _LOOT_FACTIONS = ['ottoman', 'england', 'france', 'hre', 'protestant'];
+  // Stored loot boxes (VQ: Ottoman, England, France, HRE, Protestant; TM: all 4)
+  const _LOOT_FACTIONS_MAP = {
+    vq: ['ottoman', 'england', 'france', 'hre', 'protestant'],
+    tm: ['muslim', 'portugal', 'spain', 'france'],
+  };
+  const _LOOT_FACTIONS = _LOOT_FACTIONS_MAP[game.game_type_code] || [];
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
-  if (game.game_type_code === 'vq' && !isObserver) {
+  if (_LOOT_FACTIONS.length > 0 && !isObserver) {
     const reloadLoot = async () => {
       const [game2, ds, log] = await Promise.all([
         CastleAPI.getGame(currentGameId).catch(() => currentGame),
@@ -2444,6 +2537,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
+    'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
     'Other': [],
@@ -2546,6 +2640,23 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  toggle_activated: '🔔',
+  toggle_deactivated: '🔕',
+  toggle_auto_activated: '🔔',
+  toggle_card_removed: '🔔',
+  toggle_compensation_draw: '🔔',
+  draw_cp_resource: '⚓',
+  draw_cp_resource_skip: '⚓',
+  draw_cp_resource_failed: '⚓',
+  colony_owner_changed: '🏝',
+  colony_refill: '🏝',
+  colony_take_to_hand: '🏝',
+  colony_discard: '🏝',
+  colony_send_to_loot: '🏝',
+  caravan_send_to_hand: '🐫',
+  ocean_random_to_hand: '🌊',
+  ocean_random_discard: '🌊',
+  ocean_random_to_loot: '🌊',
   selim_ii_dealt: '🃏',
   treasure_dealt: '💎',
   board_treasures_dealt: '💎',
@@ -2608,29 +2719,83 @@ function formatLogEntry(e) {
     // Legacy events (kept for old games created before the resource rename)
     case 'initial_naval_dealt':       return `${f(d.faction)} received starting naval resource: ${esc(d.card_name)}`;
     case 'initial_naval_unavailable': return `<span class="text-muted">${f(d.faction)} could not be dealt a starting naval resource (none available)</span>`;
-    case 'tm_card_starts_active':     return `🚩 <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
-    case 'tm_starts_active_missing':  return `<span class="text-muted">⚠️ ${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
+    case 'tm_card_starts_active':     return `<strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '')} starts the game ACTIVE`;
+    case 'tm_starts_active_missing':  return `<span class="text-muted">${esc(d.card_natural_id || '')} flagged to start active but missing from the deck</span>`;
     case 'forced_card_played': {
       const fromFac  = d.from_faction ? ` (from ${f(d.from_faction)}'s hand)` : ` <span class="text-muted text-xs">(from ${esc(d.from_state || '?')})</span>`;
-      const flair    = d.algiers_interrupt ? ' ⛔' : '';
-      return `⚡ Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
+      const flair    = d.algiers_interrupt ? ' — Muslim must play 6 CP' : '';
+      return `Forced: <strong>${esc(d.card_natural_id || '')}</strong> ${esc(d.card_name || '?')} → removed${fromFac}${flair}`;
     }
-    case 'tm_algiers_interrupt':      return `⛔ End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
+    case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
-    case 'headlines_phase_started':   return `📰 <strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
-    case 'headlines_submission':      return `📰 ${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
+    case 'headlines_phase_started':   return `<strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_submission':      return `${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {
       const rows = (d.order || []).map(r =>
         `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong>${esc(r.headline_card_name || '?')}</strong> · Support: ${esc(r.support_card_name || '?')} <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
       ).join('');
-      return `📰 <strong>Headlines revealed</strong>${rows}`;
+      return `<strong>Headlines revealed</strong>${rows}`;
     }
-    case 'headlines_rank1_bonus':     return `🎉 ${f(d.faction)} ${esc(d.message || '')}`;
-    case 'headlines_rank2_dice':      return `🎲 Rank #2 ${f(d.faction)} rolled <strong>${d.result ?? '?'}</strong> — ${esc(d.message || '')}`;
-    case 'headlines_rank_played':     return `📰 Rank #${d.rank ?? '?'} ${f(d.faction)} played <strong>${esc(d.card_name || '?')}</strong>`;
-    case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
-    case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
-    case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_rank1_bonus':     return `${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_rank2_dice':      return `Rank #2 ${f(d.faction)} rolled <strong>${d.result ?? '?'}</strong> — ${esc(d.message || '')}`;
+    case 'headlines_rank_played':     return `Rank #${d.rank ?? '?'} ${f(d.faction)} played <strong>${esc(d.card_name || '?')}</strong>`;
+    case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
+    case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
+    case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'toggle_activated': {
+      const tname = esc((d.toggle||'').replace(/_/g,' '));
+      const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';
+      const comp  = d.compensated_faction ? ` ${f(d.compensated_faction)} drew a replacement card.` : '';
+      const from  = d.from_state === 'in_hand' && d.compensated_faction
+        ? ` It was in ${f(d.compensated_faction)}'s hand.`
+        : '';
+      return `${f(d.faction || '')} manually activated <strong>'${tname}'</strong>.${cname ? ` Card${cname} has been removed from the game.` : ''}${from}${comp}`;
+    }
+    case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
+    case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
+    case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
+    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card`;
+    case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
+    case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
+    case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
+    case 'colony_owner_changed': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}`;
+    }
+    case 'colony_refill': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return d.auto
+        ? `<strong>${cn}</strong> refilled automatically for ${f(d.faction)}`
+        : `${f(d.faction)} refilled a resource in <strong>${cn}</strong>`;
+    }
+    case 'colony_take_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} took resource from <strong>${cn}</strong> to hand`;
+    }
+    case 'colony_discard': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} discarded resource from <strong>${cn}</strong>`;
+    }
+    case 'colony_send_to_loot': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent resource from <strong>${cn}</strong> to ${f(d.target_faction)}'s loot`;
+    }
+    case 'caravan_send_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent caravan from <strong>${cn}</strong> to ${f(d.target_faction)}'s hand`;
+    }
+    case 'ocean_random_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} took random resource from ${esc(d.ocean||'?')} (<strong>${cn}</strong>)`;
+    }
+    case 'ocean_random_discard': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} discarded random resource from ${esc(d.ocean||'?')} (<strong>${cn}</strong>)`;
+    }
+    case 'ocean_random_to_loot': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${cn}</strong>) to ${f(d.target_faction)}'s loot`;
+    }
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
@@ -2788,6 +2953,284 @@ function formatLogEntry(e) {
 
     default: return e.action_type.replace(/_/g, ' ');
   }
+}
+
+// ── TM Toggles ──────────────────────────────────────────────────────────────
+const _TM_TOGGLES = [
+  {
+    key: 'muley_hacen_zahara',
+    label: 'Muley Hacen seizes Zahara',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Spain and the Nasrid Kingdom go to war BEFORE this card is played (e.g. if a Muslim power conquers Rome before that). Are you sure this is the case?',
+    playerCanDeactivate: false,
+  },
+  {
+    key: 'peace_alcacovas',
+    label: 'Peace of Alcaçovas',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Portugal and Spain sign the Peace of Alcaçovas during the diplomacy phase. Are you sure?',
+    playerCanDeactivate: true,
+  },
+  {
+    key: 'treaty_barcelona',
+    label: 'Treaty of Barcelona',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
+    playerCanDeactivate: false,
+  },
+];
+
+function _tmTogglesHTML(game, canEdit) {
+  const gv = game.game_variables || {};
+  return _TM_TOGGLES.map(t => {
+    const val = !!gv[t.key];
+    const locked = !!gv[`${t.key}_locked`];
+    const disabled = !canEdit && !val && locked ? 'disabled' : '';
+    return `<div class="toggle-wrap" style="margin-top:.5rem">
+      <label class="toggle">
+        <input type="checkbox" class="tm-toggle-input" data-toggle="${t.key}" ${val ? 'checked' : ''} ${disabled}>
+        <span class="toggle-slider"></span>
+      </label>
+      <span class="text-sm">${esc(t.label)}${locked ? ' <span class="text-xs text-muted">(locked)</span>' : ''}</span>
+    </div>`;
+  }).join('');
+}
+
+function _wireTmToggles(container, game) {
+  container.querySelectorAll('.tm-toggle-input').forEach(input => {
+    input.addEventListener('change', async () => {
+      const key = input.dataset.toggle;
+      const newVal = input.checked;
+      const defn = _TM_TOGGLES.find(t => t.key === key);
+      if (newVal && defn?.confirmOn) {
+        if (!confirm(defn.confirmOn)) {
+          input.checked = !newVal;
+          return;
+        }
+      }
+      try {
+        await CastleAPI.tmToggle(currentGameId, key, newVal, activeFaction);
+        const [g2, log] = await Promise.all([
+          CastleAPI.getGame(currentGameId),
+          CastleAPI.getLog(currentGameId),
+        ]);
+        currentGame = g2;
+        renderInfoPanel(currentGame, []);
+        renderLog(log);
+      } catch (err) {
+        alert(err.message);
+        input.checked = !newVal;
+      }
+    });
+  });
+}
+
+// ── Winter Instructions ──────────────────────────────────────────────────────
+const _TM_FORCED_BY_TURN = {
+  1: ['TM-015 Sixtus IV, Pope'],
+  2: ['TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal', 'TM-022 Muley-Hacen takes Zahara'],
+  3: ['TM-026 El Zagal takes power', 'TM-027 Innocent VIII, Pope', 'TM-030 Treaty of Etaples 1492'],
+  4: ['TM-028 Overseas Travel', 'TM-032 Alexander VI, Pope', 'TM-034 Ferdinand I of Naples dies', 'TM-035 Manuel I, King of Portugal'],
+  5: ['TM-038 Isabella dies', 'TM-040 Louis XII, King of France', 'TM-033 Regency of Algiers', 'TM-025 Boabdil (conditional)'],
+  6: ['TM-037 Cardinal Cisneros regent', 'TM-039 Julius II, Pope', 'TM-025 Boabdil (conditional)'],
+  7: ['TM-025 Boabdil (conditional)'],
+};
+
+function _tmHasPendingForcedEvents(turn) {
+  return !!(_TM_FORCED_BY_TURN[turn] && _TM_FORCED_BY_TURN[turn].length > 0);
+}
+function _tmPendingForcedList(turn) {
+  return _TM_FORCED_BY_TURN[turn] || [];
+}
+
+function _winterInstructions(gameType, turn) {
+  if (gameType === 'vq') return _winterInstructionsVQ(turn);
+  if (gameType === 'tm') return _winterInstructionsTM(turn);
+  return ['No winter instructions for this game type.'];
+}
+
+function _winterInstructionsVQ(turn) {
+  const steps = [];
+  steps.push('Spread Morisco unrest (if applicable).');
+  steps.push('Discard unused treasures in hands (if anyone still has treasures in hand, discard them).');
+  steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in Capital (or for the HRE there are other options).');
+  steps.push('Portugal: If Portugal is allied with any player, that player will have to use "Steal → Hand" to get 1 treasure (only 1).');
+  steps.push('Discard all the remaining Portuguese treasures, using "Discard random". This can be done by any player.');
+  if (turn >= 3) {
+    steps.push('<strong style="color:var(--accent)">Check for the Catholic League formation AND UPDATE THE TOGGLE IF THE LEAGUE IS ACTIVATED (VERY IMPORTANT!!)</strong>');
+  }
+  steps.push('Roll for marriages (add VQ VP) and Patrons.');
+  steps.push('Award VP for Paris and Central Europe.');
+  steps.push('Check for victories.');
+  steps.push('If no victories yet, recalculate how many cards each power will receive and update if needed (you can update this during the turn). <em>Important: this number is only cards (no treasures), and not including HC or Held Cards. Only cards for Keys + Leaders + other extras that apply.</em>');
+  steps.push('<strong style="color:var(--accent)">Click "End Turn" in CASTLE</strong> (and also in Vassal).');
+  steps.push('Each Power with a Colony should roll. Those colonies can give Treasures (those should be drawn manually to hand).');
+  steps.push('Start Negotiating.');
+  return steps;
+}
+
+function _winterInstructionsTM(turn) {
+  const steps = [];
+  steps.push('Roll for Military Order against Corsairs (if applicable).');
+  steps.push('Check for Loss of Nasrid Home Spaces (if applicable).');
+  steps.push('Discard unused resources in hands (if anyone still has resources in hand, discard them).');
+  steps.push('Check for death from Plague (if applicable).');
+  steps.push('Roll for disbanding Militias.');
+  steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in a Home Key (possible exceptions for Nasrids, Tunis, Algiers, and powers who surrendered).');
+  steps.push('Morisco Uprising (if applicable).');
+  steps.push('Roll for Naos returning. Move loots to home if applicable. Naval units return.');
+  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly.');
+  steps.push('Roll for Trade (Mesta, French and Ragusa). Draw resources from deck.');
+  steps.push('Reveal (play) all resources except those with CP.');
+  if (turn >= 3) {
+    steps.push('Roll for Weddings and Death of characters.');
+  }
+  steps.push('Check if Catalonia, Beltranejos and/or Nasrids surrenders.');
+  steps.push('Award VP for Barcelona, Reconquista, Nasrid Resistance and Lord of Italy (if applicable).');
+  steps.push('Check for victories.');
+  steps.push('If no victories yet, recalculate how many cards each power will receive and update if needed. <em>Important: this number is only cards (no resources), not including HC or Held Cards. Only cards for Charisma + other extras. Does not include France and Aragon variable cards.</em>');
+  steps.push('Add New personages (in Vassal), add fortresses. Roll for Mesta.');
+  steps.push('<strong style="color:var(--accent)">Click "End Turn" in CASTLE</strong> (and also in Vassal).');
+  steps.push('Roll for France and Aragon variable cards and draw more cards accordingly.');
+  steps.push('For each leader in a dungeon, draw a CP resource (click that button).');
+  return steps;
+}
+
+// ── TM Colonies / Caravans ───────────────────────────────────────────────────
+const _TM_FACTIONS_FOR_OWNER = ['muslim', 'portugal', 'spain', 'france', 'none'];
+const _TM_CARAVAN_OWNERS = ['muslim', 'none'];
+
+async function renderSettlementsPanel(game, parentEl) {
+  let colonies;
+  try { colonies = await CastleAPI.tmGetColonies(game.id, activeFaction); }
+  catch { return; }
+  if (!colonies || !colonies.length) return;
+
+  // Group by ocean (null ocean = caravans)
+  const byOcean = {};
+  for (const c of colonies) {
+    const key = c.ocean || '_caravans';
+    (byOcean[key] = byOcean[key] || []).push(c);
+  }
+  // Sort: caravans first, then ocean_1 … ocean_8
+  const sortedOceanKeys = Object.keys(byOcean).sort((a, b) => {
+    if (a === '_caravans') return -1;
+    if (b === '_caravans') return 1;
+    return a.localeCompare(b, undefined, { numeric: true });
+  });
+
+  const div = el('div', 'panel mb');
+  div.innerHTML = '<div class="section-title">Settlements & Caravans</div>';
+  const fac = activeFaction;
+  const isMod = fac === 'moderator' || currentUser?.role === 'admin';
+  const opponents = ['muslim','portugal','spain','france'].filter(f => f !== fac);
+
+  for (const ocean of sortedOceanKeys) {
+    const cols = byOcean[ocean];
+    const isCaravan = ocean === '_caravans';
+    const label = isCaravan ? '🐫 Caravans' : (cols[0]?.ocean_label || ocean);
+    const groupDiv = el('div');
+    groupDiv.style.cssText = 'margin-bottom:.6rem';
+    let groupHTML = `<div class="text-xs text-muted" style="font-weight:700;margin-bottom:.25rem">${esc(label)}</div>`;
+
+    for (const c of cols) {
+      const isOwner = c.owner === fac || (isMod && fac === 'moderator');
+      // Caravans: Marrakech/Fez always locked to Muslim; Tlemcen locked
+      // to none in T1-T3, then Muslim from T4+.
+      const turn = game.current_turn || 1;
+      const caravanLocked = isCaravan && (
+        c.name === 'marrakech' || c.name === 'fez'
+        || (c.name === 'tlemcen')
+      );
+      const ownerOpts = (isCaravan ? _TM_CARAVAN_OWNERS : _TM_FACTIONS_FOR_OWNER)
+        .map(o => `<option value="${o}"${o === c.owner ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('');
+      const resLabel = c.has_resource
+        ? (c.resource_card_name ? `${esc(c.resource_card_name)} (${c.resource_ops_value}CP)` : '1 resource')
+        : '<span class="text-muted">empty</span>';
+
+      let actions = '';
+      if (isOwner && c.has_resource) {
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="take">→ Hand</button> `;
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="discard">Discard</button> `;
+        if (!isCaravan) {
+          for (const opp of opponents) {
+            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="loot" data-target="${opp}">→ ${opp.toUpperCase()} loot</button> `;
+          }
+        } else {
+          for (const f2 of ['muslim','portugal','spain','france'].filter(f3 => f3 !== c.owner)) {
+            actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="send-hand" data-target="${f2}">→ ${f2.toUpperCase()} hand</button> `;
+          }
+        }
+      }
+      if (isOwner && !c.has_resource && c.owner !== 'none') {
+        actions += `<button class="btn-ghost btn-xs col-act" data-col="${c.name}" data-act="refill">Refill</button>`;
+      }
+
+      groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
+        <span style="min-width:100px;font-size:.78rem"><strong>${esc(c.display_name)}</strong></span>
+        <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>
+        <span style="font-size:.75rem">${resLabel}</span>
+        <span style="font-size:.72rem">${actions}</span>
+      </div>`;
+    }
+
+    // Ocean-level random actions
+    if (!isCaravan && fac && fac !== 'moderator') {
+      const myColsInOcean = cols.filter(c => c.owner === fac && c.has_resource);
+      if (myColsInOcean.length >= 2) {
+        groupHTML += `<div style="display:flex;gap:.3rem;margin-top:.25rem;flex-wrap:wrap">
+          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-hand">Random → Hand</button>
+          <button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-discard">Random Discard</button>
+          ${opponents.map(o => `<button class="btn-ghost btn-xs ocean-act" data-ocean="${ocean}" data-act="random-loot" data-target="${o}">Random → ${o.toUpperCase()} loot</button>`).join(' ')}
+        </div>`;
+      }
+    }
+
+    groupDiv.innerHTML = groupHTML;
+    div.appendChild(groupDiv);
+  }
+
+  parentEl.appendChild(div);
+
+  // Wire events
+  const reload = async () => {
+    const [g2, ds, log] = await Promise.all([
+      CastleAPI.getGame(currentGameId).catch(() => currentGame),
+      CastleAPI.getDeckState(currentGameId).catch(() => []),
+      CastleAPI.getLog(currentGameId).catch(() => null),
+    ]);
+    currentGame = g2;
+    renderInfoPanel(currentGame, ds);
+    if (log) renderLog(log);
+  };
+
+  div.querySelectorAll('.col-owner-select').forEach(sel => {
+    sel.addEventListener('change', async () => {
+      try { await CastleAPI.tmSetColonyOwner(currentGameId, sel.dataset.col, sel.value); await reload(); }
+      catch (e) { alert(e.message); }
+    });
+  });
+  div.querySelectorAll('.col-act').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const col = btn.dataset.col, act = btn.dataset.act, tgt = btn.dataset.target;
+      try {
+        if (act === 'take')      await CastleAPI.tmColonyTakeToHand(currentGameId, col, activeFaction);
+        else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col);
+        else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col);
+        else if (act === 'loot')     await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt);
+        else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt);
+        await reload();
+      } catch (e) { alert(e.message); }
+    });
+  });
+  div.querySelectorAll('.ocean-act').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const ocean = btn.dataset.ocean, act = btn.dataset.act, tgt = btn.dataset.target;
+      try {
+        if (act === 'random-hand')     await CastleAPI.tmOceanRandomToHand(currentGameId, ocean, activeFaction);
+        else if (act === 'random-discard') await CastleAPI.tmOceanRandomDiscard(currentGameId, ocean, activeFaction);
+        else if (act === 'random-loot')    await CastleAPI.tmOceanRandomToLoot(currentGameId, ocean, tgt, activeFaction);
+        await reload();
+      } catch (e) { alert(e.message); }
+    });
+  });
 }
 
 // ── Headlines phase (TM only) ────────────────────────────────────────────────
@@ -3400,7 +3843,7 @@ async function renderDiplomacyPanel(game) {
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
             <div class="diplo-compose-row" style="margin-top:.4rem">
-              <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
+              <button class="btn-primary btn-sm" data-diplo-action="end-round" style="background:var(--accent);color:#fff">Done — no more proposals</button>
             </div>
           </div>`;
       } else {

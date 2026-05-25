@@ -120,6 +120,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
+  async tmToggle(gameId, toggleName, value, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });
+  },
+  async tmApplyForcedEvents(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/apply-forced-events${q}`);
+  },
   async tmBoabdilDecide(gameId, decision, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/boabdil${q}`, { decision });
@@ -141,6 +149,46 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
       minor_power: minorPower,
     });
+  },
+  // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
+  async tmDrawCpResource(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/draw-cp-resource${q}`);
+  },
+  async tmGetColonies(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/colonies${q}`);
+  },
+  async tmSetColonyOwner(gameId, colony, owner) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/owner`, { owner });
+  },
+  async tmRefillColony(gameId, colony) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/refill`);
+  },
+  async tmColonyTakeToHand(gameId, colony, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/take-to-hand${q}`);
+  },
+  async tmColonyDiscard(gameId, colony) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/discard`);
+  },
+  async tmColonySendToLoot(gameId, colony, targetFaction) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-loot`, { target_faction: targetFaction });
+  },
+  async tmColonySendToHand(gameId, colony, targetFaction) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-hand`, { target_faction: targetFaction });
+  },
+  async tmOceanRandomToHand(gameId, ocean, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-hand${q}`);
+  },
+  async tmOceanRandomDiscard(gameId, ocean, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-discard${q}`);
+  },
+  async tmOceanRandomToLoot(gameId, ocean, targetFaction, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-loot${q}`, { target_faction: targetFaction });
   },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
