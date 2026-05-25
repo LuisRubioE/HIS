@@ -510,6 +510,8 @@ def _tm_refill_colonies(
     if changed:
         gv["colonies"] = colonies
         game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
         db.flush()
 
 
@@ -534,6 +536,8 @@ def tm_set_colony_owner(
     colonies[colony_name] = col
     gv["colonies"] = colonies
     game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
     db.flush()
     turn = _current_turn(db, game.id)
     # Resolve the acting player's faction for log attribution.
@@ -591,6 +595,8 @@ def _tm_refill_single_colony(
     colonies[colony_name] = {**col, "resource_id": drawn.id}
     gv["colonies"] = colonies
     game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "colony_refill", {
         "colony": colony_name,
@@ -638,6 +644,8 @@ def _tm_colony_take_resource(
     colonies[colony_name] = col
     gv["colonies"] = colonies
     game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
     db.flush()
     turn = _current_turn(db, game.id)
     data = {
