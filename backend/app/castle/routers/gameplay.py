@@ -447,6 +447,80 @@ def tm_draw_cp_resource(
     }
 
 
+class _ToggleIn(BaseModel):
+    value: bool
+
+
+_TM_TOGGLE_DEFS = {
+    "muley_hacen_zahara": {
+        "card": "TM-022",
+        "player_can_deactivate": False,
+    },
+    "peace_alcacovas": {
+        "card": "TM-106",
+        "player_can_deactivate": True,    # once deactivated → cannot re-activate
+        "deactivate_locks": True,
+    },
+    "treaty_barcelona": {
+        "card": "TM-118",
+        "player_can_deactivate": False,
+    },
+}
+
+
+@router.post("/games/{game_id}/tm/toggle/{toggle_name}")
+def tm_toggle(
+    game_id: int, toggle_name: str,
+    data: _ToggleIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Toggles are TM-only")
+    defn = _TM_TOGGLE_DEFS.get(toggle_name)
+    if not defn:
+        raise HTTPException(404, "Unknown toggle")
+
+    gv = dict(game.game_variables or {})
+    current_val = gv.get(toggle_name, False)
+    is_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    ) or current_user.role == getattr(his_models.UserRole, "admin", None)
+
+    if data.value:
+        # ACTIVATE
+        if current_val:
+            return {"ok": True, "toggle": toggle_name, "value": True}
+        # Check if re-activation is blocked (peace_alcacovas after deactivation)
+        if gv.get(f"{toggle_name}_locked") and not is_mod:
+            raise HTTPException(400, "This toggle has been permanently deactivated and cannot be re-activated")
+        deck_engine.tm_activate_toggle(
+            db, game, toggle_name, defn["card"],
+            current_user.id, current_user.display_name,
+        )
+    else:
+        # DEACTIVATE
+        if not current_val:
+            return {"ok": True, "toggle": toggle_name, "value": False}
+        if not is_mod and not defn.get("player_can_deactivate"):
+            raise HTTPException(403, "Only the moderator can deactivate this toggle")
+        gv[toggle_name] = False
+        if defn.get("deactivate_locks"):
+            gv[f"{toggle_name}_locked"] = True
+        game.game_variables = gv
+        db.flush()
+        turn = game.current_turn or 1
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                         "toggle_deactivated", {"toggle": toggle_name})
+
+    db.commit()
+    db.refresh(game)
+    return {"ok": True, "toggle": toggle_name, "value": data.value}
+
+
 @router.post("/games/{game_id}/tm/apply-forced-events")
 def tm_apply_forced_events(
     game_id: int,

@@ -323,6 +323,17 @@ TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
 # Cards that start the game already active (in_play).
 TM_STARTS_ACTIVE_CARDS = {"TM-017"}
 
+# Toggle-linked cards: when played as event (or event+CP), the engine
+# auto-flips the corresponding game_variable toggle.
+TM_TOGGLE_CARDS = {
+    "TM-022": "muley_hacen_zahara",
+    "TM-106": "peace_alcacovas",
+    "TM-118": "treaty_barcelona",
+}
+# TM-031 Treaty of Tordesillas: mandatory card whose behavior depends on
+# whether Peace of Alcaçovas (peace_alcacovas toggle) is active.
+TM_TORDESILLAS_CARD = "TM-031"
+
 
 def _tm_card_in_state(
     db: Session, game: models.CastleGame, natural_id: str, state: str
@@ -1379,7 +1390,15 @@ def play_card(
     card = card_instance.card
 
     if play_type == "ops" and _is_mandatory(card):
-        raise ValueError(f"'{card.name}' must be played as event, not as ops")
+        # TM-031 Treaty of Tordesillas: when Peace of Alcaçovas is NOT active,
+        # this mandatory card can only be played for CP (ops), going to discard
+        # instead of being removed.
+        if (game.game_type_code == "tm"
+                and card.card_natural_id == TM_TORDESILLAS_CARD
+                and not (game.game_variables or {}).get("peace_alcacovas")):
+            pass  # Allow ops play — will route to discarded below.
+        else:
+            raise ValueError(f"'{card.name}' must be played as event, not as ops")
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -1431,6 +1450,22 @@ def play_card(
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)
+
+    # TM toggle-linked cards: auto-flip the toggle when played as event.
+    if (play_type == "event"
+            and game.game_type_code == "tm"
+            and card.card_natural_id in TM_TOGGLE_CARDS):
+        toggle_key = TM_TOGGLE_CARDS[card.card_natural_id]
+        gv = dict(game.game_variables or {})
+        if not gv.get(toggle_key):
+            gv[toggle_key] = True
+            game.game_variables = gv
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+                "toggle": toggle_key,
+                "card_natural_id": card.card_natural_id,
+                "card_name": card.name,
+            })
 
     # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
     # to Spain's board and flip philippines_conquered on, regardless of who
@@ -2390,6 +2425,77 @@ def unpass_turn(
     player.passed_current_turn = False
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
+
+
+def tm_activate_toggle(
+    db: Session, game: models.CastleGame, toggle_key: str,
+    card_natural_id: str, user_id: int, user_name: str,
+) -> None:
+    """Activate a TM toggle: move the linked card to removed (from anywhere).
+    If the card was in a player's hand, compensate them with one card from
+    the main deck."""
+    gv = dict(game.game_variables or {})
+    if gv.get(toggle_key):
+        return  # already active
+    turn = _current_turn(db, game.id)
+
+    from sqlalchemy.orm import joinedload as _jl
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .options(_jl(models.CastleGameCardInstance.card))
+        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleCard.card_natural_id == card_natural_id,
+        ).first()
+    )
+    compensate_player = None
+    if inst and inst.state != "removed":
+        if inst.state == "in_hand" and inst.held_by_player_id:
+            compensate_player = db.query(models.CastleGamePlayer).filter(
+                models.CastleGamePlayer.id == inst.held_by_player_id,
+            ).first()
+        from_state = inst.state
+        inst.state = "removed"
+        inst.held_by_player_id = None
+        inst.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "toggle_card_removed", {
+            "toggle": toggle_key,
+            "card_natural_id": card_natural_id,
+            "card_name": inst.card.name,
+            "from_state": from_state,
+            "from_faction": compensate_player.faction if compensate_player else None,
+        }, card_instance_id=inst.id)
+
+        if compensate_player:
+            replacement = (
+                db.query(models.CastleGameCardInstance)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == "main",
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .first()
+            )
+            if replacement:
+                replacement.state = "in_hand"
+                replacement.held_by_player_id = compensate_player.id
+                replacement.drawn_at = datetime.now(timezone.utc)
+                db.flush()
+                _log(db, game.id, turn, user_id, user_name, "toggle_compensation_draw", {
+                    "faction": compensate_player.faction,
+                    "card_name": replacement.card.name if hasattr(replacement, 'card') and replacement.card else "?",
+                    "toggle": toggle_key,
+                }, card_instance_id=replacement.id)
+
+    gv[toggle_key] = True
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_activated", {
+        "toggle": toggle_key,
+    })
 
 
 def _tm_assert_not_reserved_in_headlines(

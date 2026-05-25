@@ -751,6 +751,14 @@ function buildHandCard(inst, game) {
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
 
+  // TM-031 Treaty of Tordesillas: when Peace of Alcaçovas is NOT active,
+  // this mandatory card can only be played for CP (show ops button instead).
+  const isTordesillas = c.card_natural_id === 'TM-031';
+  const peaceActive = !!(game?.game_variables?.peace_alcacovas);
+  if (isTordesillas && !peaceActive) {
+    playLabel = null; // hide "Play as Event & CP" — show ops button instead
+  }
+
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
   else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
@@ -769,7 +777,7 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${(!isMandatory || (isTordesillas && !peaceActive)) && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">${isTordesillas && !peaceActive ? 'Play for CP' : 'Play as Ops'}</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -1449,7 +1457,8 @@ function renderInfoPanel(game, deckState) {
           : `<strong class="faction-${esc(ally)}">${esc(ally.toUpperCase())}</strong>`
         }
       </div>
-      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>`;
+      <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
+      ${_tmTogglesHTML(game, isModerator3 && !isObserver)}`;
     sec.appendChild(tmDiv);
     if (isModerator3 && !isObserver) {
       qs('#papacy-ally-select', tmDiv)?.addEventListener('change', async (e) => {
@@ -1460,6 +1469,7 @@ function renderInfoPanel(game, deckState) {
         } catch (err) { alert(err.message); }
       });
     }
+    _wireTmToggles(tmDiv, game);
   }
 
   // TM Settlements & Caravans panel
@@ -2599,6 +2609,11 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  toggle_activated: '🔔',
+  toggle_deactivated: '🔕',
+  toggle_auto_activated: '🔔',
+  toggle_card_removed: '🔔',
+  toggle_compensation_draw: '🔔',
   draw_cp_resource: '⚓',
   draw_cp_resource_skip: '⚓',
   draw_cp_resource_failed: '⚓',
@@ -2696,6 +2711,11 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `📰 Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `🏰 ${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `📰 <strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'toggle_activated':         return `🔔 Toggle activated: <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
+    case 'toggle_deactivated':       return `🔕 Toggle deactivated: <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>`;
+    case 'toggle_auto_activated':    return `🔔 <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong> auto-activated (${esc(d.card_name||'?')} played)`;
+    case 'toggle_card_removed':      return `🔔 ${esc(d.card_name||'?')} removed for toggle <strong>${esc((d.toggle||'').replace(/_/g,' '))}</strong>${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
+    case 'toggle_compensation_draw': return `🔔 ${f(d.faction)} drew a replacement card (toggle compensation)`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
@@ -2865,6 +2885,73 @@ function formatLogEntry(e) {
 
     default: return e.action_type.replace(/_/g, ' ');
   }
+}
+
+// ── TM Toggles ──────────────────────────────────────────────────────────────
+const _TM_TOGGLES = [
+  {
+    key: 'muley_hacen_zahara',
+    label: 'Muley Hacen seizes Zahara',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Spain and the Nasrid Kingdom go to war BEFORE this card is played (e.g. if a Muslim power conquers Rome before that). Are you sure this is the case?',
+    playerCanDeactivate: false,
+  },
+  {
+    key: 'peace_alcacovas',
+    label: 'Peace of Alcaçovas',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Portugal and Spain sign the Peace of Alcaçovas during the diplomacy phase. Are you sure?',
+    playerCanDeactivate: true,
+  },
+  {
+    key: 'treaty_barcelona',
+    label: 'Treaty of Barcelona',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
+    playerCanDeactivate: false,
+  },
+];
+
+function _tmTogglesHTML(game, canEdit) {
+  const gv = game.game_variables || {};
+  return _TM_TOGGLES.map(t => {
+    const val = !!gv[t.key];
+    const locked = !!gv[`${t.key}_locked`];
+    const disabled = !canEdit && !val && locked ? 'disabled' : '';
+    return `<div class="toggle-wrap" style="margin-top:.5rem">
+      <label class="toggle">
+        <input type="checkbox" class="tm-toggle-input" data-toggle="${t.key}" ${val ? 'checked' : ''} ${disabled}>
+        <span class="toggle-slider"></span>
+      </label>
+      <span class="text-sm">${esc(t.label)}${locked ? ' <span class="text-xs text-muted">(locked)</span>' : ''}</span>
+    </div>`;
+  }).join('');
+}
+
+function _wireTmToggles(container, game) {
+  container.querySelectorAll('.tm-toggle-input').forEach(input => {
+    input.addEventListener('change', async () => {
+      const key = input.dataset.toggle;
+      const newVal = input.checked;
+      const defn = _TM_TOGGLES.find(t => t.key === key);
+      if (newVal && defn?.confirmOn) {
+        if (!confirm(defn.confirmOn)) {
+          input.checked = !newVal;
+          return;
+        }
+      }
+      try {
+        await CastleAPI.tmToggle(currentGameId, key, newVal, activeFaction);
+        const [g2, log] = await Promise.all([
+          CastleAPI.getGame(currentGameId),
+          CastleAPI.getLog(currentGameId),
+        ]);
+        currentGame = g2;
+        renderInfoPanel(currentGame, []);
+        renderLog(log);
+      } catch (err) {
+        alert(err.message);
+        input.checked = !newVal;
+      }
+    });
+  });
 }
 
 // ── Winter Instructions ──────────────────────────────────────────────────────
