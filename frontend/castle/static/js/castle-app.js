@@ -115,14 +115,45 @@ async function loadGamesList() {
 }
 
 // ── All Games list ─────────────────────────────────────────────────────────────
+let _allGamesCache = [];
 async function loadAllGamesList() {
   const list = qs('#all-games-list');
   list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
-    const games = await CastleAPI.listAllGames();
-    if (!games.length) { list.innerHTML = '<p class="text-muted">No games yet.</p>'; return; }
-    list.innerHTML = '';
-    for (const g of games) {
+    _allGamesCache = await CastleAPI.listAllGames();
+    _renderFilteredAllGames();
+    // Wire filter controls (once)
+    ['filter-game-type', 'filter-status'].forEach(id => {
+      const el = qs(`#${id}`);
+      if (el && !el.dataset.wired) {
+        el.addEventListener('change', _renderFilteredAllGames);
+        el.dataset.wired = '1';
+      }
+    });
+    const mineBox = qs('#filter-mine-only');
+    if (mineBox && !mineBox.dataset.wired) {
+      mineBox.addEventListener('change', _renderFilteredAllGames);
+      mineBox.dataset.wired = '1';
+    }
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+function _renderFilteredAllGames() {
+  const list = qs('#all-games-list');
+  const typeFilter   = qs('#filter-game-type')?.value || '';
+  const statusFilter = qs('#filter-status')?.value || '';
+  const mineOnly     = qs('#filter-mine-only')?.checked || false;
+
+  let games = _allGamesCache;
+  if (typeFilter)   games = games.filter(g => g.game_type_code === typeFilter);
+  if (statusFilter) games = games.filter(g => g.status === statusFilter);
+  if (mineOnly)     games = games.filter(g => g.players.some(p => p.user_id === currentUser?.id));
+
+  if (!games.length) { list.innerHTML = '<p class="text-muted">No games match the current filters.</p>'; return; }
+  list.innerHTML = '';
+  for (const g of games) {
       const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
       const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
       const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'), g);
