@@ -2727,15 +2727,44 @@ function formatLogEntry(e) {
     case 'draw_cp_resource':         return `${f(d.faction)} drew CP resource: <strong>${esc(d.card_name || '?')}</strong> (${d.ops_value ?? '?'} CP)${(d.skipped||[]).length ? ` — skipped ${d.skipped.length} × 0CP` : ''}`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
-    case 'colony_owner_changed':     return `${f(d.actor_faction || d.new_owner)} changed <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}`;
-    case 'colony_refill':            return `<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> resource added${d.auto ? ' (auto)' : ''}`;
-    case 'colony_take_to_hand':      return `${f(d.faction)} took resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
-    case 'colony_discard':           return `${f(d.faction)} discarded resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>`;
-    case 'colony_send_to_loot':      return `${f(d.faction)} sent resource from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> to ${f(d.target_faction)}'s loot`;
-    case 'caravan_send_to_hand':     return `${f(d.faction)} sent caravan from <strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong> to ${f(d.target_faction)}'s hand`;
-    case 'ocean_random_to_hand':     return `${f(d.faction)} took random resource from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>)`;
-    case 'ocean_random_discard':     return `${f(d.faction)} discarded random resource from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>)`;
-    case 'ocean_random_to_loot':     return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${esc((d.colony||'?').replace(/_/g,' '))}</strong>) to ${f(d.target_faction)}'s loot`;
+    case 'colony_owner_changed': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}`;
+    }
+    case 'colony_refill': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return d.auto
+        ? `<strong>${cn}</strong> refilled automatically for ${f(d.faction)}`
+        : `${f(d.faction)} refilled a resource in <strong>${cn}</strong>`;
+    }
+    case 'colony_take_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} took resource from <strong>${cn}</strong> to hand`;
+    }
+    case 'colony_discard': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} discarded resource from <strong>${cn}</strong>`;
+    }
+    case 'colony_send_to_loot': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent resource from <strong>${cn}</strong> to ${f(d.target_faction)}'s loot`;
+    }
+    case 'caravan_send_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent caravan from <strong>${cn}</strong> to ${f(d.target_faction)}'s hand`;
+    }
+    case 'ocean_random_to_hand': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} took random resource from ${esc(d.ocean||'?')} (<strong>${cn}</strong>)`;
+    }
+    case 'ocean_random_discard': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} discarded random resource from ${esc(d.ocean||'?')} (<strong>${cn}</strong>)`;
+    }
+    case 'ocean_random_to_loot': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${cn}</strong>) to ${f(d.target_faction)}'s loot`;
+    }
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
     case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
