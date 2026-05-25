@@ -198,9 +198,6 @@ function _renderFilteredAllGames() {
       });
       list.appendChild(row);
     }
-  } catch (err) {
-    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
-  }
 }
 
 // ── Game detail ───────────────────────────────────────────────────────────────
