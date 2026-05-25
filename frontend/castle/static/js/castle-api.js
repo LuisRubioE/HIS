@@ -120,6 +120,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
+  async tmApplyForcedEvents(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/apply-forced-events${q}`);
+  },
   async tmBoabdilDecide(gameId, decision, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/boabdil${q}`, { decision });

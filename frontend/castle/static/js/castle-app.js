@@ -519,7 +519,9 @@ function renderHand(cards, game) {
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
-      <button class="btn-primary btn-sm" id="advance-turn-btn" ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
+      <button class="${allPassed ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
+        style="${allPassed ? 'background:var(--accent);color:#fff' : ''}"
+        ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
       ` : '<em class="text-muted text-xs">Moderator view</em>'}
     </div>`;
   sec.appendChild(header);
@@ -595,6 +597,50 @@ function renderHand(cards, game) {
 
   const errDiv = el('p', 'error-msg'); errDiv.id = 'hand-error'; sec.appendChild(errDiv);
 
+  // ── Winter Instructions + Forced Events panel ────────────────────────────
+  if (allPassed && !isObserver) {
+    const winterDiv = el('div', 'panel mb');
+    winterDiv.style.cssText = 'border-color:var(--accent);margin-top:1rem';
+    const gtype = game.game_type_code;
+    const turn = game.current_turn || 1;
+    const gv = game.game_variables || {};
+    const forcedApplied = gv.forced_events_applied_turn === turn;
+
+    // TM: check if there are pending forced events for this turn
+    const hasPendingForced = gtype === 'tm' && !forcedApplied && _tmHasPendingForcedEvents(turn);
+
+    if (hasPendingForced) {
+      // Show forced events that need applying before End Turn
+      const pendingList = _tmPendingForcedList(turn);
+      winterDiv.innerHTML = `
+        <div class="section-title" style="border-color:var(--accent)">⚡ Forced Events — Turn ${turn}</div>
+        <p class="text-sm" style="margin-bottom:.5rem">The following forced events must be applied before ending the turn:</p>
+        <ul class="text-sm" style="margin-left:1.2rem;margin-bottom:.75rem">${pendingList.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+        <button class="btn-primary btn-sm" id="apply-forced-btn" style="background:var(--accent);color:#fff">Apply Forced Events</button>
+        <p class="error-msg" id="forced-error"></p>`;
+    } else {
+      // Show Winter Instructions + End Turn reminder
+      const instructions = _winterInstructions(gtype, turn);
+      winterDiv.innerHTML = `
+        <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
+        <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
+    }
+    sec.appendChild(winterDiv);
+
+    qs('#apply-forced-btn', winterDiv)?.addEventListener('click', async () => {
+      const errEl = qs('#forced-error', winterDiv);
+      errEl.textContent = '';
+      try {
+        const res = await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
+        if (res && res.requires === 'boabdil_check') {
+          openBoabdilModal(turn);
+          return;
+        }
+        await loadGameDetail(currentGameId);
+      } catch (e) { errEl.textContent = e.message; }
+    });
+  }
+
   if (!cards.length && !isModerator) {
     const empty = el('p', 'text-muted text-sm');
     empty.style.marginTop = '.5rem';
@@ -638,16 +684,6 @@ function renderHand(cards, game) {
     if (!confirm('End the turn for everyone? All players have passed.')) return;
     try {
       const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
-      if (res && res.requires === 'boabdil_check') {
-        openBoabdilModal(res.current_turn);
-        return;
-      }
-      if (res && res.halted) {
-        const banner = res.reason === 'algiers_interrupt'
-          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
-          : `Turn advance halted: ${res.reason || 'unknown'}`;
-        alert(banner);
-      }
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
   });
@@ -679,14 +715,8 @@ function openBoabdilModal(turn) {
     try {
       await CastleAPI.tmBoabdilDecide(currentGameId, choice, activeFaction);
       close();
-      // Re-click End Turn to actually proceed with advancement.
-      const res = await CastleAPI.advanceTurn(currentGameId, activeFaction);
-      if (res && res.halted) {
-        const banner = res.reason === 'algiers_interrupt'
-          ? 'Algiers triggered — Muslim must play 6 CP before the turn can advance. Click End Turn again when ready.'
-          : `Turn advance halted: ${res.reason || 'unknown'}`;
-        alert(banner);
-      }
+      // Re-call apply-forced-events to finish the remaining forced cards.
+      await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
       await loadGameDetail(currentGameId);
     } catch (err) {
       qs('#boabdil-error', box).textContent = err.message;
@@ -2818,6 +2848,77 @@ function formatLogEntry(e) {
   }
 }
 
+// ── Winter Instructions ──────────────────────────────────────────────────────
+const _TM_FORCED_BY_TURN = {
+  1: ['TM-015 Sixtus IV, Pope'],
+  2: ['TM-018 Charles VIII, King of France', 'TM-020 John II, King of Portugal', 'TM-022 Muley-Hacen takes Zahara'],
+  3: ['TM-026 El Zagal takes power', 'TM-027 Innocent VIII, Pope', 'TM-030 Treaty of Etaples 1492'],
+  4: ['TM-028 Overseas Travel', 'TM-032 Alexander VI, Pope', 'TM-034 Ferdinand I of Naples dies', 'TM-035 Manuel I, King of Portugal'],
+  5: ['TM-038 Isabella dies', 'TM-040 Louis XII, King of France', 'TM-033 Regency of Algiers', 'TM-025 Boabdil (conditional)'],
+  6: ['TM-037 Cardinal Cisneros regent', 'TM-039 Julius II, Pope', 'TM-025 Boabdil (conditional)'],
+  7: ['TM-025 Boabdil (conditional)'],
+};
+
+function _tmHasPendingForcedEvents(turn) {
+  return !!(_TM_FORCED_BY_TURN[turn] && _TM_FORCED_BY_TURN[turn].length > 0);
+}
+function _tmPendingForcedList(turn) {
+  return _TM_FORCED_BY_TURN[turn] || [];
+}
+
+function _winterInstructions(gameType, turn) {
+  if (gameType === 'vq') return _winterInstructionsVQ(turn);
+  if (gameType === 'tm') return _winterInstructionsTM(turn);
+  return ['No winter instructions for this game type.'];
+}
+
+function _winterInstructionsVQ(turn) {
+  const steps = [];
+  steps.push('Spread Morisco unrest (if applicable).');
+  steps.push('Discard unused treasures in hands (if anyone still has treasures in hand, discard them).');
+  steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in Capital (or for the HRE there are other options).');
+  steps.push('Portugal: If Portugal is allied with any player, that player will have to use "Steal → Hand" to get 1 treasure (only 1).');
+  steps.push('Discard all the remaining Portuguese treasures, using "Discard random". This can be done by any player.');
+  if (turn >= 3) {
+    steps.push('<strong style="color:var(--accent)">Check for the Catholic League formation AND UPDATE THE TOGGLE IF THE LEAGUE IS ACTIVATED (VERY IMPORTANT!!)</strong>');
+  }
+  steps.push('Roll for marriages (add VQ VP) and Patrons.');
+  steps.push('Award VP for Paris and Central Europe.');
+  steps.push('Check for victories.');
+  steps.push('If no victories yet, recalculate how many cards each power will receive and update if needed (you can update this during the turn). <em>Important: this number is only cards (no treasures), and not including HC or Held Cards. Only cards for Keys + Leaders + other extras that apply.</em>');
+  steps.push('<strong style="color:var(--accent)">Click "End Turn" in CASTLE</strong> (and also in Vassal).');
+  steps.push('Each Power with a Colony should roll. Those colonies can give Treasures (those should be drawn manually to hand).');
+  steps.push('Start Negotiating.');
+  return steps;
+}
+
+function _winterInstructionsTM(turn) {
+  const steps = [];
+  steps.push('Roll for Military Order against Corsairs (if applicable).');
+  steps.push('Check for Loss of Nasrid Home Spaces (if applicable).');
+  steps.push('Discard unused resources in hands (if anyone still has resources in hand, discard them).');
+  steps.push('Check for death from Plague (if applicable).');
+  steps.push('Roll for disbanding Militias.');
+  steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in a Home Key (possible exceptions for Nasrids, Tunis, Algiers, and powers who surrendered).');
+  steps.push('Morisco Uprising (if applicable).');
+  steps.push('Roll for Naos returning. Move loots to home if applicable. Naval units return.');
+  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly.');
+  steps.push('Roll for Trade (Mesta, French and Ragusa). Draw resources from deck.');
+  steps.push('Reveal (play) all resources except those with CP.');
+  if (turn >= 3) {
+    steps.push('Roll for Weddings and Death of characters.');
+  }
+  steps.push('Check if Catalonia, Beltranejos and/or Nasrids surrenders.');
+  steps.push('Award VP for Barcelona, Reconquista, Nasrid Resistance and Lord of Italy (if applicable).');
+  steps.push('Check for victories.');
+  steps.push('If no victories yet, recalculate how many cards each power will receive and update if needed. <em>Important: this number is only cards (no resources), not including HC or Held Cards. Only cards for Charisma + other extras. Does not include France and Aragon variable cards.</em>');
+  steps.push('Add New personages (in Vassal), add fortresses. Roll for Mesta.');
+  steps.push('<strong style="color:var(--accent)">Click "End Turn" in CASTLE</strong> (and also in Vassal).');
+  steps.push('Roll for France and Aragon variable cards and draw more cards accordingly.');
+  steps.push('For each leader in a dungeon, draw a CP resource (click that button).');
+  return steps;
+}
+
 // ── TM Colonies / Caravans ───────────────────────────────────────────────────
 const _TM_FACTIONS_FOR_OWNER = ['muslim', 'portugal', 'spain', 'france', 'none'];
 const _TM_CARAVAN_OWNERS = ['muslim', 'none'];
@@ -3561,7 +3662,7 @@ async function renderDiplomacyPanel(game) {
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
             <div class="diplo-compose-row" style="margin-top:.4rem">
-              <button class="btn-secondary btn-sm" data-diplo-action="end-round">Done — no more proposals</button>
+              <button class="btn-primary btn-sm" data-diplo-action="end-round" style="background:var(--accent);color:#fff">Done — no more proposals</button>
             </div>
           </div>`;
       } else {

@@ -351,43 +351,65 @@ def advance_turn(
             "The Headlines phase is still in progress — finish it before advancing the turn.",
         )
 
-    # TM Boabdil (TM-025): in turns 5/6/7, if the card isn't already removed
-    # and no decision has been recorded for the current turn, ask the player.
-    # The frontend renders a Yes/No/Go-back modal in response.
-    if (game.game_type_code == "tm"
-            and game.current_turn in deck_engine.TM_BOABDIL_TURNS):
-        gv = game.game_variables or {}
-        already_decided = gv.get("boabdil_last_decided_turn") == game.current_turn
+    try:
+        deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return {
+        "message": "Turn advanced",
+        "game_status": game.status,
+        "current_turn": game.current_turn,
+    }
+
+
+@router.post("/games/{game_id}/tm/apply-forced-events")
+def tm_apply_forced_events(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Apply TM forced events for the current turn (separate step before
+    End Turn). Moves each unresolved forced card to removed. If Boabdil
+    needs prompting, returns {requires:'boabdil_check'}. Sets
+    forced_events_applied_turn so the frontend knows to show Winter
+    Instructions next."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Forced events only apply to TM games")
+
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+
+    # Boabdil conditional check (T5/T6/T7)
+    if turn in deck_engine.TM_BOABDIL_TURNS:
+        already_decided = gv.get("boabdil_last_decided_turn") == turn
         already_removed = deck_engine._tm_card_in_state(
             db, game, deck_engine.TM_BOABDIL_CARD, "removed",
         )
         if not already_decided and not already_removed:
             return {
-                "message": "Boabdil check required",
                 "requires": "boabdil_check",
                 "card_natural_id": deck_engine.TM_BOABDIL_CARD,
-                "current_turn": game.current_turn,
-                "game_status": game.status,
+                "current_turn": turn,
             }
 
-    try:
-        result = deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    # Process all forced cards for this turn (skip already-removed).
+    deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)
+
+    # Mark forced events as applied for this turn.
+    gv = dict(game.game_variables or {})
+    gv["forced_events_applied_turn"] = turn
+    game.game_variables = gv
+    db.flush()
     db.commit()
     db.refresh(game)
-    if result and result.get("halted"):
-        return {
-            "message": "Turn advance halted",
-            "halted": True,
-            "reason": result.get("reason"),
-            "game_status": game.status,
-            "current_turn": game.current_turn,
-        }
     return {
-        "message": "Turn advanced",
-        "game_status": game.status,
-        "current_turn": game.current_turn,
+        "ok": True,
+        "forced_events_applied": True,
+        "current_turn": turn,
     }
 
 
