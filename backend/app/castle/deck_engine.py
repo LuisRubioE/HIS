@@ -1409,15 +1409,7 @@ def play_card(
     card = card_instance.card
 
     if play_type == "ops" and _is_mandatory(card):
-        # TM-031 Treaty of Tordesillas: when Peace of Alcaçovas is NOT active,
-        # this mandatory card can only be played for CP (ops), going to discard
-        # instead of being removed.
-        if (game.game_type_code == "tm"
-                and card.card_natural_id == TM_TORDESILLAS_CARD
-                and not (game.game_variables or {}).get("peace_alcacovas")):
-            pass  # Allow ops play — will route to discarded below.
-        else:
-            raise ValueError(f"'{card.name}' must be played as event, not as ops")
+        raise ValueError(f"'{card.name}' must be played as event, not as ops")
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -2570,11 +2562,14 @@ def tm_force_card_to_removed(
         return inst
     from_state = inst.state
     from_faction = None
+    compensate_player = None
     if inst.held_by_player_id:
         holder = db.query(models.CastleGamePlayer).filter(
             models.CastleGamePlayer.id == inst.held_by_player_id
         ).first()
         from_faction = holder.faction if holder else None
+        if from_state == "in_hand" and holder:
+            compensate_player = holder
     inst.state = "removed"
     inst.held_by_player_id = None
     db.flush()
@@ -2586,6 +2581,26 @@ def tm_force_card_to_removed(
         "from_faction": from_faction,
         "reason": reason,
     }, card_instance_id=inst.id)
+    if compensate_player:
+        replacement = (
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "main",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .first()
+        )
+        if replacement:
+            replacement.state = "in_hand"
+            replacement.held_by_player_id = compensate_player.id
+            replacement.drawn_at = datetime.now(timezone.utc)
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "toggle_compensation_draw", {
+                "faction": compensate_player.faction,
+                "reason": reason,
+            }, card_instance_id=replacement.id)
     return inst
 
 

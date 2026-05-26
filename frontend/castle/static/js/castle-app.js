@@ -795,14 +795,6 @@ function buildHandCard(inst, game) {
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
 
-  // TM-031 Treaty of Tordesillas: when Peace of Alcaçovas is NOT active,
-  // this mandatory card can only be played for CP (show ops button instead).
-  const isTordesillas = c.card_natural_id === 'TM-031';
-  const peaceActive = !!(game?.game_variables?.peace_alcacovas);
-  if (isTordesillas && !peaceActive) {
-    playLabel = null; // hide "Play as Event & CP" — show ops button instead
-  }
-
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
   else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
@@ -821,7 +813,7 @@ function buildHandCard(inst, game) {
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${(!isMandatory || (isTordesillas && !peaceActive)) && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">${isTordesillas && !peaceActive ? 'Play for CP' : 'Play as Ops'}</button>` : ''}
+      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -2980,6 +2972,7 @@ const _TM_TOGGLES = [
     key: 'peace_alcacovas',
     label: 'Peace of Alcaçovas',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Portugal and Spain sign the Peace of Alcaçovas during the diplomacy phase. Are you sure?',
+    confirmOff: 'WARNING: This action is TOTALLY IRREVERSIBLE. Deactivating means the Peace of Alcaçovas has been broken. The Treaty of Tordesillas (TM-031) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: true,
   },
   {
@@ -3014,6 +3007,12 @@ function _wireTmToggles(container, game) {
       const defn = _TM_TOGGLES.find(t => t.key === key);
       if (newVal && defn?.confirmOn) {
         if (!confirm(defn.confirmOn)) {
+          input.checked = !newVal;
+          return;
+        }
+      }
+      if (!newVal && defn?.confirmOff) {
+        if (!confirm(defn.confirmOff)) {
           input.checked = !newVal;
           return;
         }

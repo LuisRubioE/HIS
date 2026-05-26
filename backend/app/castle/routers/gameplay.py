@@ -525,10 +525,21 @@ def tm_toggle(
         if defn.get("deactivate_locks"):
             gv[f"{toggle_name}_locked"] = True
         game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
         db.flush()
         turn = game.current_turn or 1
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
                          "toggle_deactivated", {"toggle": toggle_name, "faction": faction})
+
+        # Peace of Alcaçovas deactivation: TM-031 Treaty of Tordesillas
+        # must be removed from the game. If a player holds it, compensate.
+        if toggle_name == "peace_alcacovas":
+            deck_engine.tm_force_card_to_removed(
+                db, game, "TM-031",
+                current_user.id, current_user.display_name,
+                reason="peace_alcacovas_broken",
+            )
 
     db.commit()
     db.refresh(game)
