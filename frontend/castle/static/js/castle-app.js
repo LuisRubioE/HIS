@@ -237,6 +237,9 @@ async function loadGameDetail(gameId) {
       }
       if (myPlayers.length === 1 && !activeFaction) {
         activeFaction = myPlayers[0].faction;
+        // Hand wasn't fetched yet (activeFaction was null) — reload now.
+        await loadGameDetail(gameId);
+        return;
       }
     }
 
