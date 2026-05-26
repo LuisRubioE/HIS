@@ -2981,6 +2981,24 @@ const _TM_TOGGLES = [
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
     playerCanDeactivate: false,
   },
+  {
+    key: 'nasrids_surrender',
+    label: 'Nasrids Surrender',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Nasrids have surrendered. Multiple cards will be permanently removed from the game. Are you sure?',
+    playerCanDeactivate: false,
+  },
+  {
+    key: 'beltranejos_surrender',
+    label: 'Beltranejos Surrender',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Beltranejos have surrendered. Queen Joanna the Beltraneja (TM-004) will be permanently removed from the game. Are you sure?',
+    playerCanDeactivate: false,
+  },
+  {
+    key: 'catalans_surrender',
+    label: 'Catalans Surrender',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered. Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
+    playerCanDeactivate: false,
+  },
 ];
 
 function _tmTogglesHTML(game, canEdit) {

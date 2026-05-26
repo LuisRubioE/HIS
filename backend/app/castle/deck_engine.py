@@ -2544,6 +2544,7 @@ def _tm_assert_not_reserved_in_headlines(
 def tm_force_card_to_removed(
     db: Session, game: models.CastleGame, natural_id: str,
     user_id: int, user_name: str, reason: str = "forced",
+    compensate: bool = True,
 ) -> Optional[models.CastleGameCardInstance]:
     """Move the named TM card to the removed pile from wherever it is, unless
     it's already there. Logs ``forced_card_played``. Used for TM-025 Boabdil
@@ -2581,7 +2582,7 @@ def tm_force_card_to_removed(
         "from_faction": from_faction,
         "reason": reason,
     }, card_instance_id=inst.id)
-    if compensate_player:
+    if compensate_player and compensate:
         replacement = (
             db.query(models.CastleGameCardInstance)
             .filter(
