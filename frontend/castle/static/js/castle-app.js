@@ -1485,13 +1485,12 @@ function renderInfoPanel(game, deckState) {
   if (game.game_type_code === 'tm') {
     const tmDiv = el('div', 'panel mb');
     const ally = game.game_variables?.papacy_ally || 'none';
-    const isModerator3 = activeFaction === 'moderator'
-      || game.created_by_id === currentUser.id || currentUser.role === 'admin';
+    const canEditTmVars = !isObserver;
     const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
     tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
-        ${isModerator3 && !isObserver
+        ${canEditTmVars
           ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
               ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('')}
             </select>`
@@ -1499,9 +1498,9 @@ function renderInfoPanel(game, deckState) {
         }
       </div>
       <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
-      ${_tmTogglesHTML(game, isModerator3 && !isObserver)}`;
+      ${_tmTogglesHTML(game, canEditTmVars)}`;
     sec.appendChild(tmDiv);
-    if (isModerator3 && !isObserver) {
+    if (canEditTmVars) {
       qs('#papacy-ally-select', tmDiv)?.addEventListener('change', async (e) => {
         try {
           await CastleAPI.updateVariables(currentGameId, { game_variables: { papacy_ally: e.target.value } }, activeFaction);
