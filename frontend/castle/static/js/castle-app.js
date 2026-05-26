@@ -218,7 +218,7 @@ async function loadGameDetail(gameId) {
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
     ];
-    if (!isObserver) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
 
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
@@ -706,6 +706,8 @@ function renderHand(cards, game) {
     if (!confirm('Pass your turn?')) return;
     try {
       await CastleAPI.endTurn(currentGameId, activeFaction);
+      // Small delay to let the backend commit before reloading.
+      await new Promise(r => setTimeout(r, 300));
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
   });
@@ -822,7 +824,7 @@ function buildHandCard(inst, game) {
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>
-      ${isHome ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
+      ${isHome && game.game_type_code === 'vq' ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     <p class="error-msg card-error"></p>`;
 
