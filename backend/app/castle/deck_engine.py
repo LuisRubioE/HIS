@@ -321,7 +321,7 @@ TM_MAXIMILIAN_CARD = "TM-013"
 # resolved: first resolution → must discard; second+ → must remove.
 TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
 # Cards that start the game already active (in_play).
-TM_STARTS_ACTIVE_CARDS = {"TM-017"}
+TM_STARTS_ACTIVE_CARDS = {"TM-016"}
 
 # Toggle-linked cards: when played as event (or event+CP), the engine
 # auto-flips the corresponding game_variable toggle.
