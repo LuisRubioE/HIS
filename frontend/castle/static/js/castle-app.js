@@ -539,6 +539,14 @@ function renderHand(cards, game) {
     .filter(p => p.status === 'confirmed' && p.faction !== 'moderator')
     .every(p => p.passed_current_turn);
 
+  // Determine if forced events block End Turn (TM only).
+  const _gv = game.game_variables || {};
+  const _turn = game.current_turn || 1;
+  const _forcedPending = game.game_type_code === 'tm'
+    && _gv.forced_events_applied_turn !== _turn
+    && _tmHasPendingForcedEvents(_turn);
+  const endTurnEnabled = allPassed && !_forcedPending;
+
   const header = el('div', 'section-title');
   header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
   header.innerHTML = `<span>My Hand</span>
@@ -550,9 +558,9 @@ function renderHand(cards, game) {
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
-      <button class="${allPassed ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
-        style="${allPassed ? 'background:var(--accent);color:#fff' : ''}"
-        ${allPassed ? '' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
+      <button class="${endTurnEnabled ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
+        style="${endTurnEnabled ? 'background:var(--accent);color:#fff' : ''}"
+        ${endTurnEnabled ? '' : _forcedPending ? 'disabled title="Apply Forced Events first"' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
       ` : '<em class="text-muted text-xs">Moderator view</em>'}
     </div>`;
   sec.appendChild(header);
