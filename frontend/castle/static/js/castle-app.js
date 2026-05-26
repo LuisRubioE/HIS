@@ -1582,7 +1582,7 @@ function renderInfoPanel(game, deckState) {
       );
       openPileModal('Treasure Discard', cards, _modActions, _playerRetrieve, eventPlayedIds);
     });
-    qs('#view-hc-discard-btn', pileRow).addEventListener('click', async () => {
+    qs('#view-hc-discard-btn', pileRow)?.addEventListener('click', async () => {
       const cards = await CastleAPI.getHCDiscard(currentGameId, activeFaction);
       // Mod: full move controls. Players: retrieve own HCs only (no deck return for HCs).
       const hcModActions = _isModerating ? [
