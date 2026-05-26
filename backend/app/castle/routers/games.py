@@ -613,11 +613,15 @@ def get_discard_pile(
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
             castle_models.CastleGameCardInstance.state == "discarded",
-            # HCs always go to the separate HC discard pile
+        )
+    )
+    # VQ: HCs go to a separate HC discard pile, so exclude them here.
+    # TM (and other non-VQ games): HCs share the regular discard pile.
+    if game.game_type_code == "vq":
+        q = q.filter(
             castle_models.CastleCard.is_home_card == False,
             castle_models.CastleCard.card_type != "home",
         )
-    )
     if deck_type:
         q = q.filter(castle_models.CastleGameCardInstance.deck_type == deck_type)
     return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()

@@ -1524,10 +1524,11 @@ function renderInfoPanel(game, deckState) {
     const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
+    const isVQGame = game.game_type_code === 'vq';
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
-      <button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>
+      ${isVQGame ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}
       ${activeFaction === 'moderator' && hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-deck-btn">View treasures deck</button>` : ''}`;
