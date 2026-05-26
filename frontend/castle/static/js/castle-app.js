@@ -706,6 +706,8 @@ function renderHand(cards, game) {
     if (!confirm('Pass your turn?')) return;
     try {
       await CastleAPI.endTurn(currentGameId, activeFaction);
+      // Small delay to let the backend commit before reloading.
+      await new Promise(r => setTimeout(r, 300));
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
   });
