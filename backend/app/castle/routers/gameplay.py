@@ -471,11 +471,34 @@ _TM_TOGGLE_DEFS = {
     },
     "peace_alcacovas": {
         "card": "TM-106",
-        "player_can_deactivate": True,    # once deactivated → cannot re-activate
+        "player_can_deactivate": True,
         "deactivate_locks": True,
     },
     "treaty_barcelona": {
         "card": "TM-118",
+        "player_can_deactivate": False,
+    },
+    "nasrids_surrender": {
+        "cards_to_remove": [
+            ("TM-084", True),   # (natural_id, compensate_if_in_hand)
+            ("TM-100", True),
+            ("TM-112", True),
+            ("TM-025", True),
+            ("TM-110", True),
+            ("TM-001", False),  # HC — no compensation
+        ],
+        "player_can_deactivate": False,
+    },
+    "beltranejos_surrender": {
+        "cards_to_remove": [
+            ("TM-004", False),  # HC — no compensation
+        ],
+        "player_can_deactivate": False,
+    },
+    "catalans_surrender": {
+        "cards_to_remove": [
+            ("TM-009", False),  # HC — no compensation
+        ],
         "player_can_deactivate": False,
     },
 }
@@ -507,14 +530,37 @@ def tm_toggle(
         # ACTIVATE
         if current_val:
             return {"ok": True, "toggle": toggle_name, "value": True}
-        # Check if re-activation is blocked (peace_alcacovas after deactivation)
         if gv.get(f"{toggle_name}_locked") and not is_mod:
             raise HTTPException(400, "This toggle has been permanently deactivated and cannot be re-activated")
-        deck_engine.tm_activate_toggle(
-            db, game, toggle_name, defn["card"],
-            current_user.id, current_user.display_name,
-            actor_faction=faction,
-        )
+
+        if "card" in defn:
+            # Single-card toggle (Muley Hacen, Alcaçovas, Barcelona)
+            deck_engine.tm_activate_toggle(
+                db, game, toggle_name, defn["card"],
+                current_user.id, current_user.display_name,
+                actor_faction=faction,
+            )
+        elif "cards_to_remove" in defn:
+            # Multi-card toggle (surrenders): remove each listed card.
+            for natural_id, compensate in defn["cards_to_remove"]:
+                deck_engine.tm_force_card_to_removed(
+                    db, game, natural_id,
+                    current_user.id, current_user.display_name,
+                    reason=toggle_name,
+                    compensate=compensate,
+                )
+            gv = dict(game.game_variables or {})
+            gv[toggle_name] = True
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+            turn = game.current_turn or 1
+            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                             "toggle_activated", {
+                                 "toggle": toggle_name,
+                                 "faction": faction,
+                             })
     else:
         # DEACTIVATE
         if not current_val:
@@ -525,10 +571,21 @@ def tm_toggle(
         if defn.get("deactivate_locks"):
             gv[f"{toggle_name}_locked"] = True
         game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
         db.flush()
         turn = game.current_turn or 1
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
                          "toggle_deactivated", {"toggle": toggle_name, "faction": faction})
+
+        # Peace of Alcaçovas deactivation: TM-031 Treaty of Tordesillas
+        # must be removed from the game. If a player holds it, compensate.
+        if toggle_name == "peace_alcacovas":
+            deck_engine.tm_force_card_to_removed(
+                db, game, "TM-031",
+                current_user.id, current_user.display_name,
+                reason="peace_alcacovas_broken",
+            )
 
     db.commit()
     db.refresh(game)
