@@ -218,7 +218,7 @@ async function loadGameDetail(gameId) {
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
     ];
-    if (!isObserver) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
 
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
