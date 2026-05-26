@@ -2972,7 +2972,7 @@ const _TM_TOGGLES = [
     key: 'peace_alcacovas',
     label: 'Peace of Alcaçovas',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Portugal and Spain sign the Peace of Alcaçovas during the diplomacy phase. Are you sure?',
-    confirmOff: 'WARNING: This action is TOTALLY IRREVERSIBLE. Deactivating means the Peace of Alcaçovas has been broken. The Treaty of Tordesillas (TM-031) will be permanently removed from the game. Are you sure?',
+    confirmOff: 'WARNING: This option should only be used if the Peace of Alcaçovas has been broken. This action is TOTALLY IRREVERSIBLE — the Treaty of Tordesillas (TM-031) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: true,
   },
   {
