@@ -418,7 +418,7 @@ function renderObserverInfo(game, deckState) {
   for (const p of sorted) {
     if (p.faction === 'moderator') continue;
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+    tr.innerHTML = `<td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td class="text-muted text-xs">${esc(p.user_display_name || '')}</td>
       <td><strong>${p.current_vp}</strong></td>`;
     tbody.appendChild(tr);
@@ -513,7 +513,7 @@ function renderPlayers(game) {
         + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     tr.innerHTML = `
-      <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
@@ -526,12 +526,11 @@ function renderHand(cards, game) {
   const sec = qs('#hand-section');
   sec.innerHTML = '';
 
-  // Deck options: VQ only allows main + treasures
+  // Deck options per game type
   const isVQ = game.game_type_code === 'vq';
   const deckOptions = isVQ
     ? `<option value="main">Main</option><option value="treasures">Treasures</option>`
-    : `<option value="main">Main</option><option value="treasures">Treasures</option>
-       <option value="naval">Naval</option><option value="caravan">Caravan</option>`;
+    : `<option value="main">Main</option><option value="naval">Naval</option><option value="caravan">Caravan</option>`;
 
   const isModerator = activeFaction === 'moderator';
 
@@ -555,8 +554,10 @@ function renderHand(cards, game) {
   header.innerHTML = `<span>My Hand</span>
     <div class="flex gap-sm" style="flex-wrap:wrap;justify-content:flex-end">
       ${!isModerator ? `
-      <select id="draw-deck-select" style="width:auto;font-size:.75rem">${deckOptions}</select>
-      <button class="btn-secondary btn-sm" id="draw-card-btn">Draw</button>
+      <span style="display:inline-flex;align-items:center;gap:.25rem;border:1px solid var(--border);border-radius:var(--radius);padding:.15rem .35rem">
+        <select id="draw-deck-select" style="width:auto;font-size:.75rem;border:none;padding:.1rem .2rem">${deckOptions}</select>
+        <button class="btn-secondary btn-sm" id="draw-card-btn" style="padding:.2rem .5rem">Draw</button>
+      </span>
       ${alreadyPassed
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
@@ -1333,7 +1334,7 @@ function renderInfoPanel(game, deckState) {
       if (p.faction === 'moderator') continue;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+        <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
         <td class="text-muted">${esc(p.user_display_name || '')}</td>
         <td><input class="editable-num vp-input" data-faction="${esc(p.faction)}" type="number" value="${p.current_vp}" min="-99" max="999" /></td>`;
       vpTbody.appendChild(tr);
@@ -1362,7 +1363,7 @@ function renderInfoPanel(game, deckState) {
       if (p.faction === 'moderator') continue;
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+        <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
         <td><strong>${p.current_vp}</strong></td>`;
       vtbody.appendChild(tr);
     }
@@ -1386,7 +1387,7 @@ function renderInfoPanel(game, deckState) {
     const total = held + newCards;
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
+      <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
       <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
     hsTbody.appendChild(tr);

@@ -208,7 +208,7 @@ textarea { resize: vertical; min-height: 4rem; }
 /* ── Game detail 3-column ─────────────────────────────────────────────── */
 .game-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr 280px;
+  grid-template-columns: 1fr 1fr 310px;
   gap: 1rem;
   align-items: start;
 }
