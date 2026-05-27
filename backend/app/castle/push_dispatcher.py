@@ -126,7 +126,7 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "draw_cp_resource":
         skip_count = len(d.get("skipped") or [])
         skip_str = f" (skipped {skip_count}×0CP)" if skip_count else ""
-        return f"⚓ {fac} drew CP resource: {d.get('card_name', '?')} ({d.get('ops_value', '?')}CP){skip_str}"
+        return f"⚓ {fac} drew a CP resource to hand{skip_str}"
     if action_type == "draw_cp_resource_skip":
         return f"⚓ {fac} revealed 0-CP naval: {d.get('card_name', '?')} (returned to deck)"
     if action_type == "draw_cp_resource_failed":
