@@ -1349,7 +1349,6 @@ async function showPlayerProfile(userId) {
           }).join("")}
         </div>`;
       })()}
-      ${renderProfileAchievements(achEntries)}
       <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
       <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
@@ -1374,7 +1373,8 @@ async function showPlayerProfile(userId) {
               </tr>`;
             }).join("")}
           </tbody>
-        </table></div>` : ""}`;
+        </table></div>` : ""}
+      ${renderProfileAchievements(achEntries)}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -1746,9 +1746,6 @@ function renderProfileAchievements(entries) {
     <h3 style="margin:1.2rem 0 0.6rem">Achievements (${entries.length})</h3>
     <div class="ach-profile-row">
       ${entries.map(e => {
-        const mesa = e.game_id
-          ? ` · <a href="#" onclick="closeProfileModal();showGameDetail(${e.game_id});return false;">${e.game_external_id ? escHtml(e.game_external_id) : "#" + e.game_id}</a>`
-          : "";
         const imgSrc = e.has_image ? `${API.achievements.imageUrl(e.achievement_id)}${achImgVer(e.achievement_id)}` : "";
         const badge = e.has_image
           ? `<img src="${imgSrc}" class="ach-profile-img" alt="${escHtml(e.name)}">`
@@ -1756,7 +1753,6 @@ function renderProfileAchievements(entries) {
         return `<div class="ach-profile-item" title="${escHtml(e.name)}" onclick="closeProfileModal();showAchievementDetail(${e.achievement_id})">
           ${badge}
           <div class="ach-profile-name">${escHtml(e.name)}</div>
-          <div class="ach-profile-date">${e.awarded_date ? formatDate(e.awarded_date) : ""}${mesa}</div>
         </div>`;
       }).join("")}
     </div>`;
