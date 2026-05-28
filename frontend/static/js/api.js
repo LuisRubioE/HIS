@@ -119,7 +119,8 @@ const API = {
     readAll: ()   => apiFetch("/api/notifications/read-all",   { method: "PUT" }),
   },
   stats: {
-    get: (gameType) => apiFetch(`/api/stats/${gameType}`),
+    get: (gameType, skilled = false, minRating = 5000) =>
+      apiFetch(`/api/stats/${gameType}${skilled ? `?skilled=true&min_rating=${minRating}` : ""}`),
   },
   cities: {
     list:    () => apiFetch("/api/cities/"),
@@ -187,5 +188,32 @@ const API = {
   },
   emailTest: {
     smtp: (body) => apiFetch("/api/admin/email-test/smtp", { method: "POST", body }),
+  },
+  achievements: {
+    list:    (game = "his") => apiFetch(`/api/achievements/?game=${game}`),
+    get:     (id)           => apiFetch(`/api/achievements/${id}`),
+    byUser:  (userId)       => apiFetch(`/api/achievements/by-user/${userId}`),
+    create:  (body)         => apiFetch("/api/achievements/",        { method: "POST",  body }),
+    update:  (id, body)     => apiFetch(`/api/achievements/${id}`,   { method: "PATCH", body }),
+    delete:  (id)           => apiFetch(`/api/achievements/${id}`,   { method: "DELETE" }),
+    grant:   (id, body)     => apiFetch(`/api/achievements/${id}/awards`, { method: "POST", body }),
+    revoke:  (awardId)      => apiFetch(`/api/achievements/awards/${awardId}`, { method: "DELETE" }),
+    imageUrl: (id)          => `/api/achievements/${id}/image`,
+    uploadImage: async (id, file) => {
+      const token = getToken();
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`/api/achievements/${id}/image`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.detail || `Error ${res.status}`;
+        throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      }
+      return data;
+    },
   },
 };

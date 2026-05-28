@@ -136,6 +136,7 @@
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
+      <a href="#" data-page="page-achievements" onclick="navigate('page-achievements')">Achievements</a>
       <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a>
       <a href="#" data-page="page-info" onclick="navigate('page-info')">Links</a>
       <a href="/castle" class="nav-castle-link">CASTLE</a>
@@ -533,6 +534,14 @@
       <div id="registrations-content"></div>
     </div>
 
+    <!-- Achievements -->
+    <div id="page-achievements" class="page">
+      <div class="page-header" style="margin-bottom:1rem">
+        <h2 style="margin:0">Achievements</h2>
+      </div>
+      <div id="achievements-content"></div>
+    </div>
+
     <!-- Birthdays -->
     <div id="page-birthdays" class="page">
       <div class="page-header" style="margin-bottom:1rem">
@@ -601,6 +610,32 @@
       <button class="btn btn-ghost" onclick="closeProfileModal()">✕</button>
     </div>
     <div id="profile-modal-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL – Achievement detail / awards
+     ============================================================ -->
+<div id="achievement-modal-overlay" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:640px">
+    <div class="modal-header">
+      <h3 id="achievement-modal-title">Achievement</h3>
+      <button class="btn btn-ghost" onclick="closeAchievementModal()">✕</button>
+    </div>
+    <div id="achievement-modal-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL – Create / Edit achievement (mod/admin)
+     ============================================================ -->
+<div id="achievement-edit-modal-overlay" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="achievement-edit-modal-title">New achievement</h3>
+      <button class="btn btn-ghost" onclick="closeAchievementEditModal()">✕</button>
+    </div>
+    <div id="achievement-edit-modal-body"></div>
   </div>
 </div>
 

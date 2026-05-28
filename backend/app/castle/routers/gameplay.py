@@ -439,9 +439,6 @@ def tm_draw_cp_resource(
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
                          "draw_cp_resource", {
                              "faction": player.faction,
-                             "card_name": drawn_card.card.name,
-                             "card_natural_id": drawn_card.card.card_natural_id,
-                             "ops_value": drawn_card.card.ops_value,
                              "skipped": discarded_names,
                          }, card_instance_id=drawn_card.id)
         # Reshuffle naval deck

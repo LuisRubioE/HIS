@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from typing import Optional
@@ -391,6 +391,41 @@ class Notification(Base):
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     user = relationship("User", foreign_keys=[user_id])
+
+
+class Achievement(Base):
+    __tablename__ = "achievements"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    code           = Column(String(20), unique=True, index=True, nullable=False)   # H002, H003…
+    game_type      = Column(String(10), default="his", nullable=False)             # his / vq / tm
+    name           = Column(String(120), nullable=False)
+    description    = Column(Text, nullable=True)
+    image_data     = Column(LargeBinary, nullable=True)
+    image_mimetype = Column(String(50), nullable=True)
+    sort_order     = Column(Integer, default=0, nullable=False)
+    created_at     = Column(DateTime(timezone=True), server_default=func.now())
+
+    awards = relationship("UserAchievement", back_populates="achievement", cascade="all, delete-orphan")
+
+
+class UserAchievement(Base):
+    __tablename__ = "user_achievements"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    achievement_id = Column(Integer, ForeignKey("achievements.id"), nullable=False)
+    user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
+    game_id        = Column(Integer, ForeignKey("games.id"), nullable=True)   # the "mesa" where it was earned
+    awarded_date   = Column(Date, nullable=True)
+    granted_by_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at     = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("achievement_id", "user_id", name="uq_user_achievement"),)
+
+    achievement = relationship("Achievement", back_populates="awards")
+    user        = relationship("User", foreign_keys=[user_id])
+    game        = relationship("Game", foreign_keys=[game_id])
+    granted_by  = relationship("User", foreign_keys=[granted_by_id])
 
 
 class PushSubscription(Base):
