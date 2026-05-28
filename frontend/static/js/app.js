@@ -273,6 +273,9 @@ let gamesVictoryFilter = "";
 let gamesTurnFilter = "";
 let gamesSortOrder = "newest";
 let gamesPlayerFilter = [];   // array of {id, name}
+let gamesSkilledFilter = false;       // only show "skilled tables"
+let gamesSkilledMinRating = 5000;     // min CURRENT rating every player must exceed
+const _ratingsByGame = {};            // { his: {userId: currentRating}, vq:{...}, tm:{...} }
 let gamesPage = 1;
 const GAMES_PAGE_SIZE = 20;
 let currentGame = "his";   // active game type: his | vq | tm
@@ -492,6 +495,8 @@ function toggleMobileNav() {
 
 // ---- Extra global state ----
 let _statsGame    = "his";
+let _statsSkilled = false;     // restrict stats to "skilled tables"
+let _statsMinRating = 5000;    // min CURRENT rating every player must exceed
 let _helpGame     = "his";
 let _helpMode     = { his: "chooser", vq: "chooser", tm: "chooser" };
 let _citiesCache  = null;
@@ -1412,10 +1417,36 @@ async function loadGames() {
       const seen = new Set(completedGames.map(g => g.id));
       allGames = [...completedGames, ...inProgressGames.filter(g => !seen.has(g.id))];
     }
+    // Load current ratings for the "skilled tables" filter (per game type present)
+    const gameTypes = [...new Set(allGames.map(g => g.game_type))];
+    await Promise.all(gameTypes.map(_ensureRatings));
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+// Fetch and cache the CURRENT rating of every ranked player for a game type.
+// Used by the "skilled tables" filter — players with no completed games of that
+// type are absent from the ranking and treated as the default 5000 rating.
+async function _ensureRatings(gt) {
+  if (_ratingsByGame[gt]) return;
+  const field = GAME_CONFIG[gt]?.eloField || "elo_rating";
+  try {
+    const users = await API.users.ranking(gt);
+    const map = {};
+    for (const u of users) map[u.id] = u[field];
+    _ratingsByGame[gt] = map;
+  } catch {
+    _ratingsByGame[gt] = {};
+  }
+}
+
+// A game is a "skilled table" when every player's CURRENT rating exceeds the threshold.
+function _isSkilledGame(g) {
+  if (!g.players || g.players.length === 0) return false;
+  const map = _ratingsByGame[g.game_type] || {};
+  return g.players.every(p => (map[p.user_id] ?? 5000) > gamesSkilledMinRating);
 }
 
 // Collect unique players from current allGames for the player filter dropdown
@@ -1456,6 +1487,7 @@ function renderGamesPage() {
     if (gamesPlayerFilter.length > 0) {
       if (!gamesPlayerFilter.every(fp => g.players.some(p => p.user_id === fp.id))) return false;
     }
+    if (gamesSkilledFilter && !_isSkilledGame(g)) return false;
     return true;
   });
   if (gamesSortOrder === "oldest") {
@@ -1543,6 +1575,14 @@ function renderGamesPage() {
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
         <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
       </select>
+      <label class="skilled-filter" title="Only show games where every player's current rating is above the threshold">
+        <input type="checkbox" ${gamesSkilledFilter ? "checked" : ""} onchange="toggleSkilledFilter(this.checked)">
+        Skilled tables
+        <input type="number" step="100" value="${gamesSkilledMinRating}"
+          ${gamesSkilledFilter ? "" : "disabled"}
+          onchange="setSkilledMinRating(this.value)"
+          title="Minimum current rating every player must exceed">
+      </label>
     </div>
     <div class="games-player-filter">
       <select onchange="addPlayerFilter(this.value, this.options[this.selectedIndex].text); this.value=''" ${uniquePlayers.length === 0 ? "disabled" : ""}>
@@ -1552,6 +1592,19 @@ function renderGamesPage() {
       <div class="player-chips-row">${chipsHtml}</div>
     </div>
     ${tableHtml}`;
+}
+
+function toggleSkilledFilter(on) {
+  gamesSkilledFilter = on;
+  gamesPage = 1;
+  renderGamesPage();
+}
+
+function setSkilledMinRating(v) {
+  const n = parseInt(v, 10);
+  gamesSkilledMinRating = Number.isNaN(n) ? 5000 : n;
+  gamesPage = 1;
+  renderGamesPage();
 }
 
 function switchGamesGame(game) {
@@ -3657,13 +3710,17 @@ async function lobbyInvitePlayer(tableId) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _FACTION_COLORS = {
-  ottoman:    "#27ae60", hapsburg:   "#fbe559", england:    "#c0392b",
-  france:     "#2980b9", papacy:     "#8e44ad", protestant: "#7b4f2e",
-  spain:      "#fbe559", hre:        "#555555",
-  muslim:     "#27ae60", portugal:   "#b0394a",
+  ottoman:    "#009d4c", hapsburg:   "#fbe559", england:    "#e54640",
+  france:     "#0090cf", papacy:     "#7b4d96", protestant: "#a0744f",
+  spain:      "#fbe559", hre:        "#ffffff",
+  muslim:     "#009d4c", portugal:   "#992d5f",
+  "protestant-vq": "#f7941d",
 };
 
-function _factionColor(f) { return _FACTION_COLORS[f] || "#888"; }
+function _factionColor(f) {
+  const key = GAME_CONFIG[_statsGame]?.factionColorKey?.[f] || f;
+  return _FACTION_COLORS[key] || _FACTION_COLORS[f] || "#888";
+}
 
 function _statsGameTabs(active) {
   return ["his","vq","tm"].map(gt => {
@@ -3678,24 +3735,46 @@ function setStatsGame(gt) {
   loadStats();
 }
 
+function _statsSkilledControls() {
+  return `<div class="skilled-filter stats-skilled-filter" title="Only count games where every player's current rating is above the threshold">
+    <input type="checkbox" ${_statsSkilled ? "checked" : ""} onchange="toggleStatsSkilled(this.checked)">
+    Skilled tables only
+    <input type="number" step="100" value="${_statsMinRating}"
+      ${_statsSkilled ? "" : "disabled"}
+      onchange="setStatsMinRating(this.value)"
+      title="Minimum current rating every player must exceed">
+  </div>`;
+}
+
+function toggleStatsSkilled(on) {
+  _statsSkilled = on;
+  loadStats();
+}
+
+function setStatsMinRating(v) {
+  const n = parseInt(v, 10);
+  _statsMinRating = Number.isNaN(n) ? 5000 : n;
+  if (_statsSkilled) loadStats();
+}
+
 let _statsData = null;   // cached for drill-down
 
 async function loadStats() {
   const cont = el("stats-content");
   if (!cont) return;
-  cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div><div class="loader"><div class="spinner"></div> Loading…</div></div>`;
+  cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>${_statsSkilledControls()}<div class="loader"><div class="spinner"></div> Loading…</div></div>`;
   Object.values(_statsCharts).forEach(ch => { try { ch.destroy(); } catch {} });
   _statsCharts = {};
   _statsData = null;
 
   try {
-    const data = await API.stats.get(_statsGame);
+    const data = await API.stats.get(_statsGame, _statsSkilled, _statsMinRating);
     _statsData  = data;
     const cfg   = GAME_CONFIG[_statsGame];
 
     if (data.total_games === 0) {
-      cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
-        <p style="color:var(--text-muted);margin-top:1rem">No completed ${cfg.name} games yet.</p></div>`;
+      cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>${_statsSkilledControls()}
+        <p style="color:var(--text-muted);margin-top:1rem">${_statsSkilled ? `No ${cfg.name} games match the skilled-tables filter (rating > ${_statsMinRating}).` : `No completed ${cfg.name} games yet.`}</p></div>`;
       return;
     }
 
@@ -3712,8 +3791,9 @@ async function loadStats() {
     cont.innerHTML = `
       <div class="card">
         <div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
+        ${_statsSkilledControls()}
         <p style="color:var(--text-muted);margin:0.5rem 0 1.2rem;font-size:0.9rem">
-          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games.
+          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games${_statsSkilled ? ` on skilled tables (all players rated > ${_statsMinRating})` : ""}.
           <span style="font-size:0.8rem;margin-left:0.5rem;color:var(--gold-light)">Click any bar or segment to drill down.</span>
         </p>
         <div class="stats-charts-grid">

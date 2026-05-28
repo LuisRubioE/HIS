@@ -22,19 +22,19 @@
   --radius: 6px;
 
   /* Faction colors */
-  --ottoman:    #27ae60;   /* green   */
+  --ottoman:    #009d4c;   /* green   */
   --hapsburg:   #fbe559;   /* yellow  */
-  --england:    #c0392b;   /* red     */
-  --france:     #2980b9;   /* blue    */
-  --papacy:     #8e44ad;   /* purple  */
-  --protestant: #7b4f2e;   /* brown   */
+  --england:    #e54640;   /* red     */
+  --france:     #0090cf;   /* blue    */
+  --papacy:     #7b4d96;   /* purple  */
+  --protestant: #a0744f;   /* brown   (HIS Protestants) */
 
   /* VQ / TM additional faction colors */
-  --spain:    #f39c12;   /* yellow (same as hapsburg) */
-  --hre:      #1a1a1a;   /* black  (VQ HRE) */
-  --prot-vq:  #e67e22;   /* orange (VQ Protestants) */
-  --muslim:   #27ae60;   /* green  (same as ottoman, TM Muslims) */
-  --portugal: #b0394a;   /* burgundy */
+  --spain:    #fbe559;   /* yellow (same as hapsburg) */
+  --hre:      #000000;   /* black  (VQ HRE) */
+  --prot-vq:  #f7941d;   /* orange (VQ Protestants) */
+  --muslim:   #009d4c;   /* green  (same as ottoman, TM Muslims) */
+  --portugal: #992d5f;   /* burgundy */
 
   /* Help: language-zone tints used in the Debaters table.
      Subtle on the dark theme, intended as row backgrounds. */
@@ -305,12 +305,12 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .faction-papacy { color: var(--papacy); }
 .faction-protestant { color: var(--protestant); }
 /* VQ additional */
-.faction-spain { color: var(--hapsburg); }          /* yellow */
-.faction-hre { color: #ffffff; background:#1a1a1a; border-radius:3px; padding:0 3px; } /* black */
-.faction-protestant-vq { color: #e67e22; }          /* orange */
+.faction-spain { color: var(--spain); }             /* yellow */
+.faction-hre { color: #000000; background:#ffffff; border-radius:3px; padding:0 3px; } /* black on white */
+.faction-protestant-vq { color: var(--prot-vq); }   /* orange */
 /* TM additional */
 .faction-muslim { color: var(--muslim); }           /* green */
-.faction-portugal { color: #b0394a; }               /* burgundy */
+.faction-portugal { color: var(--portugal); }       /* burgundy */
 
 .faction-dot {
   display: inline-block;
@@ -325,12 +325,12 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .dot-papacy { background: var(--papacy); }
 .dot-protestant { background: var(--protestant); }
 /* VQ additional dots */
-.dot-spain { background: var(--hapsburg); }
-.dot-hre { background: var(--hre); }
-.dot-protestant-vq { background: #e67e22; }
+.dot-spain { background: var(--spain); }
+.dot-hre { background: var(--hre); box-shadow: 0 0 0 1px var(--text-muted); }
+.dot-protestant-vq { background: var(--prot-vq); }
 /* TM additional dots */
 .dot-muslim { background: var(--muslim); }
-.dot-portugal { background: #b0394a; }
+.dot-portugal { background: var(--portugal); }
 
 /* ---- Dashboard stats ---- */
 .stats-grid {
@@ -612,6 +612,30 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   flex: 1;
   min-width: 130px;
 }
+
+/* ---- Skilled-tables filter (Games & Stats) ---- */
+.skilled-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 0 0.4rem;
+}
+.skilled-filter input[type="checkbox"] { cursor: pointer; accent-color: var(--gold); }
+.skilled-filter input[type="number"] {
+  width: 5.5rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--bg-card2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: inherit;
+}
+.skilled-filter input[type="number"]:disabled { opacity: 0.45; }
+.stats-skilled-filter { margin: 0.6rem 0 0.2rem; }
 
 /* ---- Report form meta grid ---- */
 .report-meta-grid {

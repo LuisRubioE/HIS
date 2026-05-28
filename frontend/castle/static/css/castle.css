@@ -370,16 +370,16 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .user-search-wrap { position: relative; }
 
 /* ── Faction colors (aligned with main web palette) ─────────────────────── */
-.faction-ottoman    { color: #27ae60; }                                       /* green   */
+.faction-ottoman    { color: #009d4c; }                                       /* green   */
 .faction-spain      { color: #fbe559; }                                       /* yellow  */
-.faction-england    { color: #c0392b; }                                       /* red     */
-.faction-france     { color: #2980b9; }                                       /* blue    */
-.faction-hre        { color: #ffffff; background: #1a1a1a; border-radius: 3px; padding: 0 4px; } /* black bg */
-.faction-protestant { color: #e67e22; }                                       /* orange  */
+.faction-england    { color: #e54640; }                                       /* red     */
+.faction-france     { color: #0090cf; }                                       /* blue    */
+.faction-hre        { color: #000000; background: #ffffff; border-radius: 3px; padding: 0 4px; } /* black on white */
+.faction-protestant { color: #f7941d; }                                       /* orange  */
 .faction-moderator  { color: var(--text-muted); }
 /* TM factions */
-.faction-muslim     { color: #27ae60; }                                       /* green   */
-.faction-portugal   { color: #b0394a; }                                       /* burgundy */
+.faction-muslim     { color: #009d4c; }                                       /* green   */
+.faction-portugal   { color: #992d5f; }                                       /* burgundy */
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {

@@ -119,7 +119,8 @@ const API = {
     readAll: ()   => apiFetch("/api/notifications/read-all",   { method: "PUT" }),
   },
   stats: {
-    get: (gameType) => apiFetch(`/api/stats/${gameType}`),
+    get: (gameType, skilled = false, minRating = 5000) =>
+      apiFetch(`/api/stats/${gameType}${skilled ? `?skilled=true&min_rating=${minRating}` : ""}`),
   },
   cities: {
     list:    () => apiFetch("/api/cities/"),
