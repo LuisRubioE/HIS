@@ -517,6 +517,7 @@ function navigate(pageId) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
+  if (pageId === "page-achievements") loadAchievements();
   if (pageId === "page-help") {
     // Each entry to Help resets to the chooser — no anchoring to last view.
     _helpGame = "his";
@@ -1230,6 +1231,8 @@ async function showPlayerProfile(userId) {
   try {
     const p = await API.users.profile(userId, currentGame);
     const u = p.user;
+    let achEntries = [];
+    try { achEntries = await API.achievements.byUser(userId); } catch { /* non-fatal */ }
     const cfg     = GAME_CONFIG[currentGame];
     const played  = u[cfg.playedField] || 0;
     const won     = u[cfg.wonField] || 0;
@@ -1346,6 +1349,7 @@ async function showPlayerProfile(userId) {
           }).join("")}
         </div>`;
       })()}
+      ${renderProfileAchievements(achEntries)}
       <h3 style="margin-bottom:0.6rem">Wins by faction (${cfg.shortName})</h3>
       <div class="faction-wins-grid">${factionWinsHtml}</div>
       <h3 style="margin:1rem 0 0.6rem">Recent ${cfg.shortName} games</h3>
@@ -1396,6 +1400,366 @@ function profileGameTabs(userId) {
   return Object.entries(GAME_CONFIG).map(([key, cfg]) =>
     `<button class="game-tab${currentGame === key ? " active" : ""}" onclick="switchProfileGame(${userId},'${key}')">${cfg.shortName}</button>`
   ).join("");
+}
+
+// ============================================================
+//  Achievements
+// ============================================================
+let _achGame = "his";          // phase 1: only HIS has content
+let _achList = [];
+const _achImgVersion = {};     // achievement id -> cache-buster after image upload
+let _achGrantGames = [];       // cached games for the player selected in the grant form
+
+function isPrivileged() {
+  return currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
+}
+
+function achImgVer(id) {
+  return _achImgVersion[id] ? `?v=${_achImgVersion[id]}` : "";
+}
+
+// Image (or placeholder medallion when no image uploaded yet)
+function achImg(a, className) {
+  if (a.has_image) {
+    return `<img src="${API.achievements.imageUrl(a.id)}${achImgVer(a.id)}" alt="${escHtml(a.name)}"
+              class="${className}" loading="lazy">`;
+  }
+  return `<div class="${className} ach-placeholder"><span>🏅</span><small>${escHtml(a.code)}</small></div>`;
+}
+
+function achGameTabs() {
+  const tabs = [
+    { key: "his", label: "HIS", ready: true },
+    { key: "vq",  label: "VQ",  ready: false },
+    { key: "tm",  label: "TM",  ready: false },
+  ];
+  return tabs.map(t => t.ready
+    ? `<button class="game-tab${_achGame === t.key ? " active" : ""}" onclick="switchAchGame('${t.key}')">${t.label}</button>`
+    : `<button class="game-tab ach-tab-soon" title="Coming soon" disabled>${t.label} <span class="ach-soon-pill">soon</span></button>`
+  ).join("");
+}
+
+function switchAchGame(game) {
+  if (game !== "his") return;   // VQ / TM are "coming soon" in phase 1
+  _achGame = game;
+  loadAchievements();
+}
+
+async function loadAchievements() {
+  const cont = el("achievements-content");
+  if (!cont) return;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    _achList = _achGame === "his" ? await API.achievements.list("his") : [];
+
+    const newBtn = isPrivileged()
+      ? `<button class="btn btn-primary" onclick="openAchievementEditor(null)">+ New achievement</button>`
+      : "";
+
+    const grid = _achList.length === 0
+      ? `<div class="loader">No achievements yet${isPrivileged() ? " — create the first one." : "."}</div>`
+      : `<div class="ach-grid">${_achList.map(a => `
+          <div class="ach-card" onclick="showAchievementDetail(${a.id})">
+            ${achImg(a, "ach-card-img")}
+            <div class="ach-card-body">
+              <div class="ach-card-code">${escHtml(a.code)}</div>
+              <div class="ach-card-name">${escHtml(a.name)}</div>
+              <div class="ach-card-count">${a.award_count} ${a.award_count === 1 ? "player" : "players"}</div>
+            </div>
+          </div>`).join("")}</div>`;
+
+    cont.innerHTML = `
+      <p style="color:var(--text-muted);margin-bottom:0.8rem">
+        Community achievements for our games. Tap any badge to see who earned it.
+      </p>
+      <div class="game-tabs" style="margin-bottom:1rem">${achGameTabs()}</div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:0.8rem">${newBtn}</div>
+      ${grid}`;
+  } catch (err) {
+    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function closeAchievementModal() { el("achievement-modal-overlay").style.display = "none"; }
+
+async function showAchievementDetail(id) {
+  el("achievement-modal-overlay").style.display = "flex";
+  el("achievement-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    const a = await API.achievements.get(id);
+    el("achievement-modal-title").textContent = `${a.code} · ${a.name}`;
+
+    const awardsHtml = a.awards.length === 0
+      ? `<div class="loader" style="padding:1rem">No one has earned this yet.</div>`
+      : `<div class="table-wrap"><table>
+          <thead><tr><th>Player</th><th>Table</th><th>Date</th>${isPrivileged() ? "<th></th>" : ""}</tr></thead>
+          <tbody>
+            ${a.awards.map(aw => {
+              const mesaLabel = aw.game_external_id ? escHtml(aw.game_external_id) : (aw.game_id ? `#${aw.game_id}` : "—");
+              const mesaCell = aw.game_id
+                ? `<a href="#" onclick="closeAchievementModal();showGameDetail(${aw.game_id});return false;">${mesaLabel}</a>`
+                : "—";
+              return `<tr>
+                <td><a href="#" onclick="closeAchievementModal();showPlayerProfile(${aw.user_id});return false;">${flagImg(aw.country)} ${escHtml(aw.user_name)}</a></td>
+                <td>${mesaCell}</td>
+                <td>${aw.awarded_date ? formatDate(aw.awarded_date) : "—"}</td>
+                ${isPrivileged() ? `<td style="text-align:right"><button class="btn btn-ghost btn-sm" title="Revoke" onclick="revokeAward(${aw.id}, ${a.id})">✕</button></td>` : ""}
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`;
+
+    const adminTools = isPrivileged() ? `
+      <div class="ach-admin-tools">
+        <div class="ach-admin-row">
+          <button class="btn btn-ghost btn-sm" onclick="openAchievementEditor(${a.id})">Edit / image</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteAchievement(${a.id})">Delete</button>
+        </div>
+        <h4 style="margin:0.8rem 0 0.5rem">Grant to a player</h4>
+        <div id="ach-grant-alert"></div>
+        <div class="form-group">
+          <label>Player</label>
+          <select id="ach-grant-player" onchange="achLoadPlayerGames(${a.id})">
+            <option value="">— Select player —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Table (a game the player took part in)</label>
+          <select id="ach-grant-game" onchange="achSyncGrantDate()" disabled>
+            <option value="">— Select a player first —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date achieved</label>
+          <input type="date" id="ach-grant-date" max="${new Date().toISOString().split("T")[0]}">
+        </div>
+        <button class="btn btn-primary" onclick="submitGrant(${a.id})">Grant achievement</button>
+      </div>` : "";
+
+    el("achievement-modal-body").innerHTML = `
+      <div class="ach-detail-head">
+        ${achImg(a, "ach-detail-img")}
+        <div>
+          <div class="ach-detail-code">${escHtml(a.code)} <span class="game-type-badge">${a.game_type.toUpperCase()}</span></div>
+          <div class="ach-detail-name">${escHtml(a.name)}</div>
+          ${a.description ? `<p class="ach-detail-desc">${escHtml(a.description)}</p>` : ""}
+        </div>
+      </div>
+      <h4 style="margin:1rem 0 0.5rem">Earned by (${a.award_count})</h4>
+      ${awardsHtml}
+      ${adminTools}`;
+
+    if (isPrivileged()) await _achFillPlayerSelect();
+  } catch (err) {
+    el("achievement-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function _achFillPlayerSelect() {
+  const sel = el("ach-grant-player");
+  if (!sel) return;
+  let players = communityPlayers;
+  if (!players || !players.length) {
+    try { players = communityPlayers = await API.users.community(); } catch { players = []; }
+  }
+  const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name));
+  sel.innerHTML = `<option value="">— Select player —</option>` +
+    sorted.map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join("");
+}
+
+async function achLoadPlayerGames(achId) {
+  const userId = parseInt(el("ach-grant-player").value, 10);
+  const gameSel = el("ach-grant-game");
+  el("ach-grant-date").value = "";
+  if (!userId) {
+    gameSel.disabled = true;
+    gameSel.innerHTML = `<option value="">— Select a player first —</option>`;
+    return;
+  }
+  gameSel.disabled = true;
+  gameSel.innerHTML = `<option value="">Loading tables…</option>`;
+  try {
+    _achGrantGames = await API.games.list(0, 500, _achGame, userId);
+    if (!_achGrantGames.length) {
+      gameSel.innerHTML = `<option value="">No ${_achGame.toUpperCase()} tables for this player</option>`;
+      return;
+    }
+    gameSel.innerHTML = `<option value="">— Select table —</option>` +
+      _achGrantGames.map(g => {
+        const label = g.external_id ? g.external_id : `#${g.id}`;
+        const when  = g.completed_at || g.created_at;
+        return `<option value="${g.id}">${escHtml(label)} — ${formatDate(when)}</option>`;
+      }).join("");
+    gameSel.disabled = false;
+  } catch (err) {
+    gameSel.innerHTML = `<option value="">${escHtml(err.message)}</option>`;
+  }
+}
+
+function achSyncGrantDate() {
+  const gid = parseInt(el("ach-grant-game").value, 10);
+  const g = _achGrantGames.find(x => x.id === gid);
+  if (g) {
+    const when = g.completed_at || g.created_at;
+    if (when) el("ach-grant-date").value = when.split("T")[0];
+  }
+}
+
+async function submitGrant(achId) {
+  const userId = parseInt(el("ach-grant-player").value, 10);
+  const gameId = parseInt(el("ach-grant-game").value, 10);
+  const dateVal = el("ach-grant-date").value;
+  if (!userId)  { showAlert("ach-grant-alert", "Select a player.");  return; }
+  if (!gameId)  { showAlert("ach-grant-alert", "Select a table where the player took part.");  return; }
+  try {
+    await API.achievements.grant(achId, {
+      user_id: userId, game_id: gameId,
+      awarded_date: dateVal || null,
+    });
+    await showAchievementDetail(achId);   // refresh modal
+    loadAchievements();                   // refresh grid counts
+  } catch (err) {
+    showAlert("ach-grant-alert", err.message);
+  }
+}
+
+async function revokeAward(awardId, achId) {
+  if (!confirm("Revoke this achievement from the player?")) return;
+  try {
+    await API.achievements.revoke(awardId);
+    await showAchievementDetail(achId);
+    loadAchievements();
+  } catch (err) {
+    showAlert("ach-grant-alert", err.message);
+  }
+}
+
+// ---- Catalogue editor (mod/admin) ----
+function closeAchievementEditModal() { el("achievement-edit-modal-overlay").style.display = "none"; }
+
+function openAchievementEditor(id) {
+  const a = id ? _achList.find(x => x.id === id) : null;
+  el("achievement-edit-modal-title").textContent = a ? `Edit ${a.code}` : "New achievement";
+  // If editing and not in the cached list (e.g. opened from detail), fetch fresh
+  const render = (ach) => {
+    const imgBlock = id ? `
+      <div class="form-group">
+        <label>Image</label>
+        <div class="ach-edit-img-row">
+          ${ach && ach.has_image
+            ? `<img src="${API.achievements.imageUrl(id)}${achImgVer(id)}" class="ach-edit-thumb" alt="">`
+            : `<div class="ach-edit-thumb ach-placeholder"><span>🏅</span></div>`}
+          <div>
+            <input type="file" id="ach-edit-file" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button class="btn btn-ghost btn-sm" onclick="uploadAchievementImage(${id})">Upload image</button>
+            <p style="color:var(--text-muted);font-size:0.8rem;margin-top:0.3rem">PNG/JPG/WebP/GIF, max 2 MB.</p>
+          </div>
+        </div>
+      </div>` : `<p style="color:var(--text-muted);font-size:0.85rem">Save first, then you can upload an image.</p>`;
+
+    el("achievement-edit-modal-body").innerHTML = `
+      <div id="ach-edit-alert"></div>
+      <div class="form-group">
+        <label>Code</label>
+        <input type="text" id="ach-edit-code" maxlength="20" value="${ach ? escHtml(ach.code) : ""}" placeholder="H001">
+      </div>
+      <div class="form-group">
+        <label>Name</label>
+        <input type="text" id="ach-edit-name" maxlength="120" value="${ach ? escHtml(ach.name) : ""}">
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="ach-edit-desc" rows="3">${ach ? escHtml(ach.description || "") : ""}</textarea>
+      </div>
+      ${imgBlock}
+      <div style="display:flex;gap:0.8rem;margin-top:1rem">
+        <button class="btn btn-primary" onclick="submitAchievementEditor(${id || "null"})">Save</button>
+        <button class="btn btn-ghost" onclick="closeAchievementEditModal()">Cancel</button>
+      </div>`;
+  };
+
+  el("achievement-edit-modal-overlay").style.display = "flex";
+  if (id && !a) {
+    API.achievements.get(id).then(render).catch(() => render(null));
+  } else {
+    render(a);
+  }
+}
+
+async function submitAchievementEditor(id) {
+  const code = el("ach-edit-code").value.trim();
+  const name = el("ach-edit-name").value.trim();
+  const description = el("ach-edit-desc").value;
+  if (!code) { showAlert("ach-edit-alert", "Code is required."); return; }
+  if (!name) { showAlert("ach-edit-alert", "Name is required."); return; }
+  try {
+    if (id) {
+      await API.achievements.update(id, { code, name, description });
+    } else {
+      const created = await API.achievements.create({ code, name, description, game_type: _achGame });
+      id = created.id;
+      // re-open editor in edit mode so the user can upload an image
+      await loadAchievements();
+      openAchievementEditor(id);
+      return;
+    }
+    closeAchievementEditModal();
+    loadAchievements();
+    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+  } catch (err) {
+    showAlert("ach-edit-alert", err.message);
+  }
+}
+
+async function uploadAchievementImage(id) {
+  const fileInput = el("ach-edit-file");
+  const file = fileInput && fileInput.files[0];
+  if (!file) { showAlert("ach-edit-alert", "Choose an image file first."); return; }
+  try {
+    await API.achievements.uploadImage(id, file);
+    _achImgVersion[id] = Date.now();
+    openAchievementEditor(id);      // re-render with new image
+    loadAchievements();
+    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+  } catch (err) {
+    showAlert("ach-edit-alert", err.message);
+  }
+}
+
+async function deleteAchievement(id) {
+  const a = _achList.find(x => x.id === id);
+  const label = a ? `${a.code} · ${a.name}` : `#${id}`;
+  if (!confirm(`Delete achievement ${label}? This also removes it from every player who earned it. This cannot be undone.`)) return;
+  try {
+    await API.achievements.delete(id);
+    closeAchievementModal();
+    loadAchievements();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// Renders a player's earned achievements as a row of badges (used in the profile modal).
+function renderProfileAchievements(entries) {
+  if (!entries || !entries.length) return "";
+  return `
+    <h3 style="margin:1.2rem 0 0.6rem">Achievements (${entries.length})</h3>
+    <div class="ach-profile-row">
+      ${entries.map(e => {
+        const mesa = e.game_id
+          ? ` · <a href="#" onclick="closeProfileModal();showGameDetail(${e.game_id});return false;">${e.game_external_id ? escHtml(e.game_external_id) : "#" + e.game_id}</a>`
+          : "";
+        const imgSrc = e.has_image ? `${API.achievements.imageUrl(e.achievement_id)}${achImgVer(e.achievement_id)}` : "";
+        const badge = e.has_image
+          ? `<img src="${imgSrc}" class="ach-profile-img" alt="${escHtml(e.name)}">`
+          : `<div class="ach-profile-img ach-placeholder"><span>🏅</span></div>`;
+        return `<div class="ach-profile-item" title="${escHtml(e.name)}" onclick="closeProfileModal();showAchievementDetail(${e.achievement_id})">
+          ${badge}
+          <div class="ach-profile-name">${escHtml(e.name)}</div>
+          <div class="ach-profile-date">${e.awarded_date ? formatDate(e.awarded_date) : ""}${mesa}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
 }
 
 // ---- Games list ----

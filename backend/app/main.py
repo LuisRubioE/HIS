@@ -10,7 +10,7 @@ import os
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push, achievements
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
@@ -72,6 +72,27 @@ def _seed_cities():
         )
         conn.commit()
     logger.info(f"Seeded {len(rows)} cities into DB.")
+
+
+def _seed_achievements():
+    """Insert the Phase-1 HIS achievements catalogue if the table is empty."""
+    from .achievements_seed import HIS_ACHIEVEMENTS
+    rows = [
+        {"code": code, "game_type": "his", "name": name,
+         "description": desc, "sort_order": i}
+        for i, (code, name, desc) in enumerate(HIS_ACHIEVEMENTS, 1)
+    ]
+    with engine.connect() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO achievements (code, game_type, name, description, sort_order) "
+                "VALUES (:code, :game_type, :name, :description, :sort_order) "
+                "ON CONFLICT (code) DO NOTHING"
+            ),
+            rows,
+        )
+        conn.commit()
+    logger.info(f"Seeded {len(rows)} HIS achievements.")
 
 
 def _migrate_schema():
@@ -701,7 +722,49 @@ def _migrate_schema():
             conn.commit()
         logger.info("Created pending_registrations table.")
 
+    # v20: achievements + user_achievements tables
+    # Explicit DDL only for PostgreSQL; create_all handles SQLite from the ORM models.
+    if engine.dialect.name == "postgresql" and not inspector.has_table("achievements"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE achievements (
+                    id SERIAL PRIMARY KEY,
+                    code VARCHAR(20) UNIQUE NOT NULL,
+                    game_type VARCHAR(10) NOT NULL DEFAULT 'his',
+                    name VARCHAR(120) NOT NULL,
+                    description TEXT,
+                    image_data BYTEA,
+                    image_mimetype VARCHAR(50),
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """))
+            conn.commit()
+        logger.info("Created achievements table.")
+    if engine.dialect.name == "postgresql" and not inspector.has_table("user_achievements"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE user_achievements (
+                    id SERIAL PRIMARY KEY,
+                    achievement_id INTEGER NOT NULL REFERENCES achievements(id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL REFERENCES users(id),
+                    game_id INTEGER REFERENCES games(id),
+                    awarded_date DATE,
+                    granted_by_id INTEGER REFERENCES users(id),
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    UNIQUE(achievement_id, user_id)
+                )
+            """))
+            conn.commit()
+        logger.info("Created user_achievements table.")
+
     Base.metadata.create_all(bind=engine)
+
+    # Seed HIS achievements catalogue on first run
+    with engine.connect() as conn:
+        ach_count = conn.execute(text("SELECT COUNT(*) FROM achievements")).scalar()
+    if ach_count == 0:
+        _seed_achievements()
 
     # v14: seed cities table and add city_id FK to users
     inspector2 = sa_inspect(engine)
@@ -741,6 +804,7 @@ def _migrate_schema():
             "castle_shown_cards",
             "cities",
             "pending_registrations",
+            "achievements", "user_achievements",
         ]
         with engine.connect() as conn:
             for tbl in tables_with_serial:
@@ -828,6 +892,7 @@ app.include_router(cities.router)
 app.include_router(registrations.router)
 app.include_router(email_test.router)
 app.include_router(push.router)
+app.include_router(achievements.router)
 app.include_router(castle_games_router.router)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router)
