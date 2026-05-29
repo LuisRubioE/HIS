@@ -112,8 +112,7 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return (f"🎲 Rank #2 ({_fac(d.get('faction'))}) d6 = {d.get('result', '?')} — "
                 f"{d.get('message', '')}")
     if action_type == "headlines_rank_played":
-        return (f"📰 Rank #{d.get('rank', '?')} {_fac(d.get('faction'))} played "
-                f"{d.get('card_name', '?')}")
+        return f"📰 Rank #{d.get('rank', '?')} {_fac(d.get('faction'))} played their headline"
     if action_type == "headlines_rank4_prompt":
         return f"📰 Rank #4 ({_fac(d.get('faction'))}) {d.get('message', '')}"
     if action_type == "headlines_minor_power_picked":

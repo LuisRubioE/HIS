@@ -218,13 +218,16 @@ def get_game(
 ):
     game = _get_game_or_404(db, game_id)
 
-    # Populate hand counts per player
+    # Populate hand counts per player. During a Headlines submission phase
+    # we also count cards in the "headlines_committed" state so that other
+    # players can't deduce how many (or what type of) cards a player has
+    # committed by watching their hand totals drop.
     instances = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.state.in_(("in_hand", "headlines_committed")),
         ).all()
     )
     # [hc, regular, treasures, naval, caravan]
