@@ -305,6 +305,13 @@ const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
   return _FACTION_ORDER_BY_GAME[game?.game_type_code] || _FACTION_ORDER;
 }
+const _LOOT_FACTIONS_BY_GAME = {
+  vq: ['ottoman', 'england', 'france', 'hre', 'protestant'],  // VQ: no Spain loot
+  tm: ['muslim', 'portugal', 'spain', 'france'],
+};
+function _lootFactionsFor(game) {
+  return _LOOT_FACTIONS_BY_GAME[game?.game_type_code] || [];
+}
 function _sortByFactionOrder(players, game) {
   const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
@@ -594,10 +601,16 @@ function renderHand(cards, game) {
             const c = inst.card;
             const row = el('div', 'pile-card');
             const targets = otherFactions.filter(f => f !== faction);
+            const lootTargets = _lootFactionsFor(game).filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
             const isResource = c.card_type === 'treasure' || c.card_type === 'naval'
               || c.card_type === 'caravan' || inst.deck_type === 'treasures'
               || inst.deck_type === 'naval' || inst.deck_type === 'caravan';
+            // For resources the holder also can receive into their own loot
+            // (e.g. an England treasure that moves to the England loot box).
+            const selfHasLoot = _lootFactionsFor(game).includes(faction);
+            const allLootTargets = isResource && selfHasLoot
+              ? [faction, ...lootTargets] : lootTargets;
             row.innerHTML = `
               <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
               <div class="pile-card-detail" style="display:none">
@@ -610,7 +623,7 @@ function renderHand(cards, game) {
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
                        ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} hand</button>`).join('')}
-                       ${isResource ? targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="stored_loot" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} loot</button>`).join('') : ''}`
+                       ${isResource ? allLootTargets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="stored_loot" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} loot</button>`).join('') : ''}`
                   }
                 </div>
                 <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>
@@ -1911,11 +1924,7 @@ function renderInfoPanel(game, deckState) {
   }
 
   // Stored loot boxes (VQ: Ottoman, England, France, HRE, Protestant; TM: all 4)
-  const _LOOT_FACTIONS_MAP = {
-    vq: ['ottoman', 'england', 'france', 'hre', 'protestant'],
-    tm: ['muslim', 'portugal', 'spain', 'france'],
-  };
-  const _LOOT_FACTIONS = _LOOT_FACTIONS_MAP[game.game_type_code] || [];
+  const _LOOT_FACTIONS = _lootFactionsFor(game);
   const myLootFaction = _LOOT_FACTIONS.includes(activeFaction) ? activeFaction : null;
   if (_LOOT_FACTIONS.length > 0 && !isObserver) {
     const reloadLoot = async () => {
