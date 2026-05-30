@@ -2639,6 +2639,8 @@ def move_card_admin(
         raise ValueError("Home cards can only be removed or discarded, not moved to other states")
     if target_state == "in_hand" and not target_player:
         raise ValueError("target_faction required when moving to in_hand")
+    if target_state == "stored_loot" and not target_player:
+        raise ValueError("target_faction required when moving to stored_loot")
     # Universal rule: an HC may only ever be held by its rightful owner.
     if _is_home(card_instance.card) and target_state == "in_hand":
         rightful = _resolve_home_card_player(db, game, card_instance.card)

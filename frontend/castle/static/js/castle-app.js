@@ -606,7 +606,8 @@ function renderHand(cards, game) {
                     : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
-                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} hand</button>`).join('')}
+                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="stored_loot" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} loot</button>`).join('')}`
                   }
                 </div>
                 <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>
