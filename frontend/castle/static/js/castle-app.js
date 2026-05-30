@@ -595,6 +595,9 @@ function renderHand(cards, game) {
             const row = el('div', 'pile-card');
             const targets = otherFactions.filter(f => f !== faction);
             const isHC = c.is_home_card || c.card_type === 'home';
+            const isResource = c.card_type === 'treasure' || c.card_type === 'naval'
+              || c.card_type === 'caravan' || inst.deck_type === 'treasures'
+              || inst.deck_type === 'naval' || inst.deck_type === 'caravan';
             row.innerHTML = `
               <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
               <div class="pile-card-detail" style="display:none">
@@ -606,7 +609,8 @@ function renderHand(cards, game) {
                     : `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_deck" data-id="${inst.id}">→ Deck</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="discarded" data-id="${inst.id}">→ Discard</button>
                        <button class="btn-ghost btn-sm mod-mv-btn" data-state="removed" data-id="${inst.id}">→ Remove</button>
-                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())}</button>`).join('')}`
+                       ${targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="in_hand" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} hand</button>`).join('')}
+                       ${isResource ? targets.map(f => `<button class="btn-ghost btn-sm mod-mv-btn" data-state="stored_loot" data-faction="${esc(f)}" data-id="${inst.id}">→ ${esc(f.toUpperCase())} loot</button>`).join('') : ''}`
                   }
                 </div>
                 <p class="error-msg mod-card-err" style="margin:.2rem 0 0"></p>
