@@ -92,6 +92,7 @@ def start_game(
 def get_hand(
     game_id: int,
     faction: Optional[str] = Query(None),
+    include_committed: bool = Query(False, description="Include cards locked in a Headlines submission (only visible to the owner)"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -114,12 +115,13 @@ def get_hand(
     else:
         player = _get_player(db, game_id, current_user.id, faction)
 
+    states = ("in_hand", "headlines_committed") if include_committed else ("in_hand",)
     return (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.state.in_(states),
             castle_models.CastleGameCardInstance.held_by_player_id == player.id,
         )
         .all()

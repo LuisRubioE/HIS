@@ -95,8 +95,11 @@ const CastleAPI = {
   },
 
   async startGame(gameId)       { return _request('POST', `/games/${gameId}/start`); },
-  async getHand(gameId, faction = null) {
-    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+  async getHand(gameId, faction = null, { includeCommitted = false } = {}) {
+    const params = new URLSearchParams();
+    if (faction) params.set('faction', faction);
+    if (includeCommitted) params.set('include_committed', 'true');
+    const q = params.toString() ? `?${params.toString()}` : '';
     return _request('GET', `/games/${gameId}/hand${q}`);
   },
   async getDeckState(gameId)    { return _request('GET', `/games/${gameId}/deck-state`); },

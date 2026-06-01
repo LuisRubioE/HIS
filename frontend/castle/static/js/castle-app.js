@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=16';
+import { CastleAPI } from './castle-api.js?v=17';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -3471,7 +3471,7 @@ function _renderHeadlinesCompleted(phase) {
 
 async function openHeadlinesSubmitModal(game, phase) {
   let hand;
-  try { hand = await CastleAPI.getHand(game.id, activeFaction); }
+  try { hand = await CastleAPI.getHand(game.id, activeFaction, { includeCommitted: true }); }
   catch (e) { alert('Could not load hand: ' + e.message); return; }
   // Include cards already locked in a previous submission (state =
   // headlines_committed) so the player can keep them or swap one out.
