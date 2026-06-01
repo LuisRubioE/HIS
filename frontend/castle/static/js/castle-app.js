@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=16';
+import { CastleAPI } from './castle-api.js?v=17';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1499,15 +1499,22 @@ function renderInfoPanel(game, deckState) {
     const tmDiv = el('div', 'panel mb');
     const ally = game.game_variables?.papacy_ally || 'none';
     const canEditTmVars = !isObserver;
+    const allyLabels = {
+      muslim:   'MUSLIM (Alexander VI only)',
+      portugal: 'PORTUGAL',
+      spain:    'SPAIN',
+      france:   'FRANCE',
+      none:     'NONE',
+    };
     const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
     tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
         ${canEditTmVars
           ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
-              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('')}
+              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${allyLabels[o]}</option>`).join('')}
             </select>`
-          : `<strong class="faction-${esc(ally)}">${esc(ally.toUpperCase())}</strong>`
+          : `<strong class="faction-${esc(ally)}">${esc(allyLabels[ally] || ally.toUpperCase())}</strong>`
         }
       </div>
       <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
@@ -2748,7 +2755,7 @@ function formatLogEntry(e) {
     case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
     case 'headlines_phase_started':   return `<strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
-    case 'headlines_submission':      return `${f(d.faction)} submitted their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
+    case 'headlines_submission':      return `${f(d.faction)} ${d.updated ? 'updated' : 'submitted'} their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {
       const rows = (d.order || []).map(r =>
         `<div style="margin-left:1rem">#${r.rank ?? '?'} ${f(r.faction)} · Headline: <strong>${esc(r.headline_card_name || '?')}</strong> · Support: ${esc(r.support_card_name || '?')} <span class="text-muted text-xs">(${r.support_cp ?? '?'} CP)</span></div>`
@@ -3330,6 +3337,17 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
+    // Click a headline name to expand its description.
+    section.querySelectorAll('.headline-card-name').forEach(nameEl => {
+      const detailEl = nameEl.closest('div').parentElement.querySelector('.headline-card-detail');
+      if (!detailEl) return;
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        const toggleEl = nameEl.querySelector('.headline-card-toggle');
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
+    });
     return;
   }
   if (phase.status === 'completed') {
@@ -3345,11 +3363,17 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
     const ok = s.has_submitted ? '✓' : '⏳';
     return `<span style="margin-right:.75rem">${ok} ${_facLabel(s.faction)}</span>`;
   }).join('');
-  const action = (meFac && meFac !== 'moderator' && mySub && !mySub.has_submitted)
-    ? `<button class="btn-primary btn-sm" id="headlines-submit-btn">Submit your Headline + Support</button>`
-    : (mySub && mySub.has_submitted
-        ? `<p class="text-muted text-xs" style="margin-top:.3rem">✓ Submitted. Waiting for ${remaining} other player(s).</p>`
-        : '');
+  let action = '';
+  if (meFac && meFac !== 'moderator' && mySub) {
+    if (!mySub.has_submitted) {
+      action = `<button class="btn-primary btn-sm" id="headlines-submit-btn">Submit your Headline + Support</button>`;
+    } else {
+      action = `<div style="margin-top:.3rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span class="text-muted text-xs">✓ Submitted. Waiting for ${remaining} other player(s).</span>
+        <button class="btn-ghost btn-sm" id="headlines-submit-btn" title="Replace your headline + support; available until everyone has submitted">Change my picks</button>
+      </div>`;
+    }
+  }
   return `
     <div class="active-event" style="border-color:#7ec0ee">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
@@ -3369,9 +3393,20 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   const rows = ordered.map(s => {
     const played = s.headline_played ? ' ✓' : (s.rank === phase.current_rank ? ' ▶' : '');
     const supportStr = `<span class="text-muted text-xs">Support:</span> ${esc(s.support_card_name || '?')} <span class="text-muted text-xs">(${s.support_cp ?? '?'} CP)</span>`;
-    const headlineStr = s.rank === 4 && s.headline_played
-      ? `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')} <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>`
-      : `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')}`;
+    const headlineSuffix = s.rank === 4 && s.headline_played
+      ? ` <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>` : '';
+    const hasDetail = !!s.headline_card_description;
+    const headlineStr = `<span class="text-muted text-xs">Headline:</span> <span class="headline-card-name" style="${hasDetail ? 'cursor:pointer;text-decoration:underline dotted' : ''}" title="${hasDetail ? 'Click to expand' : ''}">${esc(s.headline_card_name || '?')}${hasDetail ? ' <span class="text-muted text-xs headline-card-toggle">▸</span>' : ''}</span>${headlineSuffix}`;
+    const detail = hasDetail
+      ? `<div class="headline-card-detail" style="display:none;margin-top:.25rem;padding:.35rem .5rem;background:var(--bg-hover);border-radius:var(--radius);border:1px solid var(--border)">
+           <div class="text-xs">
+             <span class="badge badge-${esc(s.headline_card_type || 'event')}">${esc(s.headline_card_type || '?')}</span>
+             <span class="text-muted" style="margin-left:.4rem">${s.headline_card_ops_value ?? '?'} ops</span>
+             <span class="text-muted" style="margin-left:.4rem;font-family:monospace">${esc(s.headline_card_natural_id || '')}</span>
+           </div>
+           <div class="text-xs" style="margin-top:.25rem;line-height:1.5">${esc(s.headline_card_description)}</div>
+         </div>`
+      : '';
     const extra = s.rank === 2 && d6 != null
       ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
       : '';
@@ -3379,6 +3414,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
       <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
       ${supportStr}<br>
       ${headlineStr}
+      ${detail}
       ${extra}
     </div>`;
   }).join('');
@@ -3435,9 +3471,15 @@ function _renderHeadlinesCompleted(phase) {
 
 async function openHeadlinesSubmitModal(game, phase) {
   let hand;
-  try { hand = await CastleAPI.getHand(game.id, activeFaction); }
+  try { hand = await CastleAPI.getHand(game.id, activeFaction, { includeCommitted: true }); }
   catch (e) { alert('Could not load hand: ' + e.message); return; }
-  const mainCards = (hand || []).filter(i => i.deck_type === 'main' && i.state === 'in_hand');
+  // Include cards already locked in a previous submission (state =
+  // headlines_committed) so the player can keep them or swap one out.
+  const mySub = phase?.submissions?.find(s => s.faction === activeFaction);
+  const isReplacing = !!(mySub && mySub.has_submitted);
+  const mainCards = (hand || []).filter(i =>
+    i.deck_type === 'main' && (i.state === 'in_hand' || i.state === 'headlines_committed')
+  );
   const headlineOptions = mainCards.filter(i => _HEADLINE_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
   const supportOptions  = mainCards.filter(i => _SUPPORT_ALLOWED_TYPES.has(_cardTypeOf(i.card)));
 
@@ -3449,28 +3491,33 @@ async function openHeadlinesSubmitModal(game, phase) {
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '500px';
-  const optHTML = list => list.map(i => {
+  const optHTML = (list, preselected) => list.map(i => {
     const c = i.card;
     const cp = c.ops_value_headline != null ? `${c.ops_value} / ${c.ops_value_headline}hl` : `${c.ops_value} CP`;
-    return `<option value="${i.id}">${esc(c.name)} — ${esc(_cardTypeOf(c))} (${cp})</option>`;
+    const sel = (preselected && i.id === preselected) ? ' selected' : '';
+    return `<option value="${i.id}"${sel}>${esc(c.name)} — ${esc(_cardTypeOf(c))} (${cp})</option>`;
   }).join('');
+  const preHeadline = isReplacing ? mySub.headline_card_instance_id : null;
+  const preSupport  = isReplacing ? mySub.support_card_instance_id  : null;
   box.innerHTML = `
-    <div class="overlay-header"><h3>📰 Submit your Headlines</h3></div>
+    <div class="overlay-header"><h3>📰 ${isReplacing ? 'Change your Headlines' : 'Submit your Headlines'}</h3></div>
     <p class="text-sm" style="margin:.4rem 0 .75rem">
       Pick one card as <strong>Headline</strong> and a different one as <strong>Support</strong>.
-      You will <strong>not be able to change them</strong> once submitted.
+      ${isReplacing
+        ? 'You can keep changing until every player has submitted.'
+        : 'You can change your picks later, as long as not everyone has submitted yet.'}
     </p>
     <div class="form-group">
       <label>Headline (home / mandatory / event)</label>
-      <select id="hl-headline">${optHTML(headlineOptions)}</select>
+      <select id="hl-headline">${optHTML(headlineOptions, preHeadline)}</select>
     </div>
     <div class="form-group">
       <label>Support (home / event / response / combat / cp)</label>
-      <select id="hl-support">${optHTML(supportOptions)}</select>
+      <select id="hl-support">${optHTML(supportOptions, preSupport)}</select>
     </div>
     <div class="flex gap" style="justify-content:flex-end">
       <button class="btn-secondary" id="hl-cancel">Cancel</button>
-      <button class="btn-primary"   id="hl-submit">Submit</button>
+      <button class="btn-primary"   id="hl-submit">${isReplacing ? 'Update' : 'Submit'}</button>
     </div>
     <p class="error-msg" id="hl-error" style="margin-top:.4rem"></p>`;
   overlay.appendChild(box);
