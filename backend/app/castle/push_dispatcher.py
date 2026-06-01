@@ -96,7 +96,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "headlines_phase_started":
         return f"📰 Headlines phase started — turn {d.get('turn', '?')}"
     if action_type == "headlines_submission":
-        return f"📰 {fac} submitted their Headline + Support"
+        verb = "updated" if d.get("updated") else "submitted"
+        return f"📰 {fac} {verb} their Headline + Support"
     if action_type == "headlines_revealed":
         rows = d.get("order") or []
         lines = [

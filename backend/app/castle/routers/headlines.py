@@ -497,9 +497,10 @@ def submit(
             raise HTTPException(400, "You control multiple factions — specify which one with ?faction=")
         raise HTTPException(403, "Only confirmed non-moderator players can submit")
 
-    # No re-submissions, per spec (same as Polish Election).
-    if any(s.player_id == player.id for s in phase.submissions):
-        raise HTTPException(400, "You have already submitted your Headlines picks")
+    # Players can change their pick until everyone has submitted. If this
+    # player already has a submission, release the old cards back to their
+    # hand and replace the row in place.
+    existing = next((s for s in phase.submissions if s.player_id == player.id), None)
 
     if data.headline_card_instance_id == data.support_card_instance_id:
         raise HTTPException(400, "Headline and Support must be different cards")
@@ -521,6 +522,14 @@ def submit(
     if not headline_inst or not support_inst:
         raise HTTPException(404, "One of the chosen cards was not found")
 
+    # If replacing an existing submission, release its old cards first so
+    # that picking the same card as before also passes the in_hand check.
+    if existing is not None:
+        for prev_inst in (existing.headline_card, existing.support_card):
+            if prev_inst and prev_inst.state == "headlines_committed":
+                prev_inst.state = "in_hand"
+        db.flush()
+
     for inst, slot, allowed in [
         (headline_inst, "Headline", HEADLINE_ALLOWED_TYPES),
         (support_inst, "Support", SUPPORT_ALLOWED_TYPES),
@@ -533,15 +542,20 @@ def submit(
         if (card_type or "") not in allowed:
             raise HTTPException(400, f"{slot} card type '{card_type}' is not allowed in this slot")
 
-    sub = castle_models.CastleHeadlinesSubmission(
-        player_id=player.id,
-        headline_card_instance_id=headline_inst.id,
-        support_card_instance_id=support_inst.id,
-    )
-    # Append via the relationship so phase.submissions is updated in-memory
-    # immediately — otherwise the auto-reveal threshold check below misses
-    # the new row until the next refresh.
-    phase.submissions.append(sub)
+    if existing is not None:
+        existing.headline_card_instance_id = headline_inst.id
+        existing.support_card_instance_id = support_inst.id
+        sub = existing
+    else:
+        sub = castle_models.CastleHeadlinesSubmission(
+            player_id=player.id,
+            headline_card_instance_id=headline_inst.id,
+            support_card_instance_id=support_inst.id,
+        )
+        # Append via the relationship so phase.submissions is updated in-memory
+        # immediately — otherwise the auto-reveal threshold check below misses
+        # the new row until the next refresh.
+        phase.submissions.append(sub)
 
     # Lock both cards out of the player's hand until the phase resolves. The
     # state mirrors how the Polish Royal Election treats committed cards.
@@ -553,6 +567,7 @@ def submit(
         current_user.id, current_user.display_name,
         "headlines_submission", {
             "faction": player.faction,
+            "updated": existing is not None,
             # Public log: don't leak the card names until reveal.
         },
     )
