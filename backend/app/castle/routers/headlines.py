@@ -60,6 +60,9 @@ class HeadlineSubmissionOut(BaseModel):
     support_card_name: Optional[str] = None
     headline_card_natural_id: Optional[str] = None
     support_card_natural_id: Optional[str] = None
+    headline_card_description: Optional[str] = None
+    headline_card_type: Optional[str] = None
+    headline_card_ops_value: Optional[int] = None
     support_cp: Optional[int] = None
     rank: Optional[int] = None
     headline_played: bool = False
@@ -260,6 +263,9 @@ def _phase_out(
             support_card_name=support_inst.card.name if (show_cards and support_inst) else None,
             headline_card_natural_id=headline_inst.card.card_natural_id if (show_cards and headline_inst) else None,
             support_card_natural_id=support_inst.card.card_natural_id if (show_cards and support_inst) else None,
+            headline_card_description=headline_inst.card.description if (show_cards and headline_inst) else None,
+            headline_card_type=headline_inst.card.card_type if (show_cards and headline_inst) else None,
+            headline_card_ops_value=headline_inst.card.ops_value if (show_cards and headline_inst) else None,
             support_cp=sub.support_cp if revealed else None,
             rank=sub.rank if revealed else None,
             headline_played=sub.headline_played,

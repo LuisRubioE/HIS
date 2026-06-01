@@ -1499,15 +1499,22 @@ function renderInfoPanel(game, deckState) {
     const tmDiv = el('div', 'panel mb');
     const ally = game.game_variables?.papacy_ally || 'none';
     const canEditTmVars = !isObserver;
+    const allyLabels = {
+      muslim:   'MUSLIM (Alexander VI only)',
+      portugal: 'PORTUGAL',
+      spain:    'SPAIN',
+      france:   'FRANCE',
+      none:     'NONE',
+    };
     const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
     tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
         ${canEditTmVars
           ? `<select id="papacy-ally-select" class="hs-input" style="width:auto">
-              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${o.toUpperCase()}</option>`).join('')}
+              ${allyOptions.map(o => `<option value="${o}"${o === ally ? ' selected' : ''}>${allyLabels[o]}</option>`).join('')}
             </select>`
-          : `<strong class="faction-${esc(ally)}">${esc(ally.toUpperCase())}</strong>`
+          : `<strong class="faction-${esc(ally)}">${esc(allyLabels[ally] || ally.toUpperCase())}</strong>`
         }
       </div>
       <p class="text-xs text-muted" style="margin-top:.3rem">The current ally receives Papal Bull at the start of each turn.</p>
@@ -3330,6 +3337,17 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
+    // Click a headline name to expand its description.
+    section.querySelectorAll('.headline-card-name').forEach(nameEl => {
+      const detailEl = nameEl.closest('div').parentElement.querySelector('.headline-card-detail');
+      if (!detailEl) return;
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        const toggleEl = nameEl.querySelector('.headline-card-toggle');
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
+    });
     return;
   }
   if (phase.status === 'completed') {
@@ -3369,9 +3387,20 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
   const rows = ordered.map(s => {
     const played = s.headline_played ? ' ✓' : (s.rank === phase.current_rank ? ' ▶' : '');
     const supportStr = `<span class="text-muted text-xs">Support:</span> ${esc(s.support_card_name || '?')} <span class="text-muted text-xs">(${s.support_cp ?? '?'} CP)</span>`;
-    const headlineStr = s.rank === 4 && s.headline_played
-      ? `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')} <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>`
-      : `<span class="text-muted text-xs">Headline:</span> ${esc(s.headline_card_name || '?')}`;
+    const headlineSuffix = s.rank === 4 && s.headline_played
+      ? ` <span class="text-muted text-xs">— discarded (rank 4 loses event)</span>` : '';
+    const hasDetail = !!s.headline_card_description;
+    const headlineStr = `<span class="text-muted text-xs">Headline:</span> <span class="headline-card-name" style="${hasDetail ? 'cursor:pointer;text-decoration:underline dotted' : ''}" title="${hasDetail ? 'Click to expand' : ''}">${esc(s.headline_card_name || '?')}${hasDetail ? ' <span class="text-muted text-xs headline-card-toggle">▸</span>' : ''}</span>${headlineSuffix}`;
+    const detail = hasDetail
+      ? `<div class="headline-card-detail" style="display:none;margin-top:.25rem;padding:.35rem .5rem;background:var(--bg-hover);border-radius:var(--radius);border:1px solid var(--border)">
+           <div class="text-xs">
+             <span class="badge badge-${esc(s.headline_card_type || 'event')}">${esc(s.headline_card_type || '?')}</span>
+             <span class="text-muted" style="margin-left:.4rem">${s.headline_card_ops_value ?? '?'} ops</span>
+             <span class="text-muted" style="margin-left:.4rem;font-family:monospace">${esc(s.headline_card_natural_id || '')}</span>
+           </div>
+           <div class="text-xs" style="margin-top:.25rem;line-height:1.5">${esc(s.headline_card_description)}</div>
+         </div>`
+      : '';
     const extra = s.rank === 2 && d6 != null
       ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
       : '';
@@ -3379,6 +3408,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
       <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
       ${supportStr}<br>
       ${headlineStr}
+      ${detail}
       ${extra}
     </div>`;
   }).join('');
