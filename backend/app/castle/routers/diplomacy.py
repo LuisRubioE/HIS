@@ -31,6 +31,7 @@ router = APIRouter(prefix="/api/castle/games/{game_id}/diplomacy", tags=["castle
 _FACTION_ORDERS = {
     "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
     "tm": ["muslim", "portugal", "spain", "france"],
+    "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
 }
 
 # Legacy default (VQ) kept for any external import.

@@ -697,11 +697,16 @@ _INITIAL_VP_BY_GAME = {
     "tm": {
         "muslim": 15, "portugal": 15, "spain": 13, "france": 17,
     },
+    # Imperial Elegy: everyone starts at 0 VP.
+    "ie": {
+        "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
+    },
 }
 
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
+    "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -807,6 +812,31 @@ def _tm_initial_setup(
     _tm_init_colonies(game)
     db.flush()
     _tm_refill_colonies(db, game, turn, user_id, user_name)
+
+
+def _ie_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Set IE initial VP (all 0) and per-faction hand sizes, then deal the
+    starting main-deck hands. IE has no treasures, colonies, loot or special
+    boards; National Goals and the Great War deck are handled separately."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["ie"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["ie"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
 
 
 def _tm_place_starts_active_cards(
@@ -1286,6 +1316,10 @@ def start_game(
     for card in initial_cards:
         if _is_home(card):
             continue
+        # National Goals (per-faction decks) and the Great War deck are never
+        # part of the shared main deck — they are seeded/managed separately.
+        if card.deck_type in ("ng", "gw"):
+            continue
         if card.available_condition and not game_variables.get(card.available_condition, False):
             continue
         db.add(models.CastleGameCardInstance(
@@ -1315,6 +1349,8 @@ def start_game(
         _vq_initial_setup(db, game, turn, user_id, user_name)
     elif game.game_type_code == "tm":
         _tm_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "ie":
+        _ie_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)

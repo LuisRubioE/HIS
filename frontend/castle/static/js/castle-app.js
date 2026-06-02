@@ -300,6 +300,7 @@ async function loadGameDetail(gameId) {
 const _FACTION_ORDER_BY_GAME = {
   vq: ['moderator','ottoman','spain','england','france','hre','protestant'],
   tm: ['moderator','muslim','portugal','spain','france'],
+  ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -3541,17 +3542,31 @@ const TM_FACTIONS = [
   { id: 'moderator', label: 'Moderator' },
 ];
 
-const FACTION_DEFAULTS = {
-  // VQ
-  ottoman: 4, england: 4, hre: 4, protestant: 4,
-  // TM
-  muslim: 4, portugal: 5,
-  // shared
-  spain: 6, france: 4, moderator: 0,
+const IE_FACTIONS = [
+  { id: 'germany',   label: 'Germany' },
+  { id: 'uk',        label: 'United Kingdom', short: 'UK' },
+  { id: 'france',    label: 'France' },
+  { id: 'austria',   label: 'Austria-Hungary', short: 'AH' },
+  { id: 'russia',    label: 'Russia' },
+  { id: 'ottoman',   label: 'Ottoman' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
+// Per-game starting hand sizes (UI prefill only; the backend is authoritative).
+const FACTION_DEFAULTS_BY_GAME = {
+  vq: { ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0 },
+  tm: { muslim: 4, portugal: 5, spain: 6, france: 4, moderator: 0 },
+  ie: { germany: 3, uk: 3, france: 3, austria: 3, russia: 3, ottoman: 4, moderator: 0 },
 };
 
 function _factionsFor(gameType) {
-  return gameType === 'tm' ? TM_FACTIONS : VQ_FACTIONS;
+  if (gameType === 'tm') return TM_FACTIONS;
+  if (gameType === 'ie') return IE_FACTIONS;
+  return VQ_FACTIONS;
+}
+
+function _handDefaultFor(gameType, factionId) {
+  return (FACTION_DEFAULTS_BY_GAME[gameType] || FACTION_DEFAULTS_BY_GAME.vq)[factionId] || 0;
 }
 
 function initNewGameForm() {
@@ -3646,7 +3661,7 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
     players.push({
       faction: f.id,
       user_id: userId,
-      cards_next_turn: FACTION_DEFAULTS[f.id] || 0,
+      cards_next_turn: _handDefaultFor(gameType, f.id),
     });
   }
 
