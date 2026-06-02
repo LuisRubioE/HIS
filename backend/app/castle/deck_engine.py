@@ -2236,10 +2236,17 @@ def validate_end_turn(
             models.CastleGameCardInstance.held_by_player_id == player.id,
         ).all()
     )
-    return [
-        inst.card.name for inst in in_hand
-        if _is_home(inst.card) or _is_mandatory(inst.card)
-    ]
+
+    def _blocks(card: models.CastleCard) -> bool:
+        if _is_home(card) or _is_mandatory(card):
+            return True
+        # IE-047 The Dual Monarchy: whoever holds it can never pass until it is
+        # played — it behaves like a mandatory card without being flagged one.
+        if game.game_type_code == "ie" and card.card_natural_id == IE_DUAL_MONARCHY_CARD:
+            return True
+        return False
+
+    return [inst.card.name for inst in in_hand if _blocks(inst.card)]
 
 
 def end_turn(
