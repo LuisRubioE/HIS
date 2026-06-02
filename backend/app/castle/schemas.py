@@ -18,6 +18,7 @@ class CastleGamePlayerOut(BaseModel):
     hand_treasures: int = 0
     hand_naval: int = 0
     hand_caravan: int = 0
+    extra_state: Dict[str, Any] = {}
 
     model_config = {"from_attributes": True}
 
