@@ -234,6 +234,9 @@ def get_game(
         pid = inst.held_by_player_id
         if pid not in count_map:
             continue
+        # National Goals are private — never expose their count to opponents.
+        if inst.deck_type == "ng":
+            continue
         if inst.deck_type == "treasures":
             count_map[pid][2] += 1
         elif inst.deck_type == "naval":

@@ -120,6 +120,34 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
   },
+
+  // ── Imperial Elegy: Great War & National Goals ──────────────────────────────
+  async ieDetonateWar(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/detonate-war${q}`);
+  },
+  async ieNgHand(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/ie/ng/hand${q}`);
+  },
+  async ieNgDraw(gameId, newAdmin = false, faction = null) {
+    const params = new URLSearchParams();
+    if (newAdmin) params.set('new_admin', 'true');
+    if (faction)  params.set('faction', faction);
+    const q = params.toString() ? '?' + params.toString() : '';
+    return _request('POST', `/games/${gameId}/ie/ng/draw${q}`);
+  },
+  async ieNgSelect(gameId, keepInstanceId, returnFromHandInstanceId = null, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/ng/select${q}`, {
+      keep_instance_id: keepInstanceId,
+      return_from_hand_instance_id: returnFromHandInstanceId,
+    });
+  },
+  async ieNgReveal(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/ng/reveal${q}`, { instance_id: instanceId });
+  },
   async tmToggle(gameId, toggleName, value, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });

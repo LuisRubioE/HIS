@@ -835,8 +835,388 @@ def _ie_initial_setup(
             players[faction].cards_next_turn = size
     db.flush()
 
+    # Seed each faction's private 10-card National Goals deck.
+    _ie_seed_ng_decks(db, game, turn, user_id, user_name)
+
     # Deal initial main-deck hands (cards_next_turn each).
     _auto_draw_for_players(db, game, turn, user_id, user_name)
+
+
+# ── Imperial Elegy: National Goals & the Great War ─────────────────────────────
+IE_NG_DRAW_TURNS = (1, 3, 5)
+IE_NEW_ADMIN_CARD = "IE-022"
+IE_DUAL_MONARCHY_CARD = "IE-047"
+IE_WAR_MAX_TURN = 5
+
+
+def _ie_shuffle_ng(
+    db: Session, game: models.CastleGame,
+    player: Optional[models.CastleGamePlayer] = None,
+) -> None:
+    """Assign a random draw_order to the in_deck National Goals cards. When
+    ``player`` is given, only that faction's mini-deck is reshuffled."""
+    q = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "in_deck",
+    )
+    if player is not None:
+        q = q.filter(models.CastleGameCardInstance.held_by_player_id == player.id)
+    cards = q.all()
+    positions = list(range(1, len(cards) + 1))
+    random.shuffle(positions)
+    for inst, pos in zip(cards, positions):
+        inst.draw_order = pos
+    db.flush()
+
+
+def _ie_seed_ng_decks(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> int:
+    """Instantiate every National Goal card as a private, face-down per-faction
+    card (state=in_deck, held_by_player_id=owner, secret=True). The owning
+    faction is read from the card's home_card_faction (used here as card_faction)."""
+    players_by_faction = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+    ng_cards = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == game.game_type_code,
+        models.CastleCard.deck_type == "ng",
+    ).all()
+    seeded = 0
+    for card in ng_cards:
+        owner = players_by_faction.get(card.home_card_faction)
+        if owner is None:
+            continue  # faction not in this game
+        db.add(models.CastleGameCardInstance(
+            game_id=game.id,
+            card_id=card.id,
+            deck_type="ng",
+            state="in_deck",
+            held_by_player_id=owner.id,
+            secret=True,
+            turn_entered=turn,
+        ))
+        seeded += 1
+    db.flush()
+    if seeded:
+        _ie_shuffle_ng(db, game)
+        _log(db, game.id, turn, user_id, user_name, "ng_decks_seeded", {"cards": seeded})
+    return seeded
+
+
+def ie_ng_players_pending(db: Session, game: models.CastleGame, turn: int) -> list[str]:
+    """Return the factions that still owe a National Goals selection this turn."""
+    pending = []
+    for p in game.players:
+        if p.status != "confirmed" or p.faction == "moderator":
+            continue
+        done = turn in ((p.extra_state or {}).get("ng_selected_turns") or [])
+        if not done:
+            pending.append(p.faction)
+    return pending
+
+
+def ie_ng_draw(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    user_id: int, user_name: str, *, new_admin: bool = False,
+) -> list[models.CastleGameCardInstance]:
+    """Draw 3 National Goals from the player's own deck into a pending
+    selection (state=ng_selecting). The player then keeps 1 via ie_ng_select."""
+    if game.game_type_code != "ie":
+        raise ValueError("National Goals are only available in Imperial Elegy")
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    if (game.game_variables or {}).get("great_war"):
+        raise ValueError("National Goals cannot be drawn during the Great War")
+
+    turn = _current_turn(db, game.id)
+    extra = dict(player.extra_state or {})
+
+    if new_admin:
+        if not extra.get("pending_new_admin"):
+            raise ValueError("No New Administration redraw is pending")
+    else:
+        if turn not in IE_NG_DRAW_TURNS:
+            raise ValueError("National Goals are only drawn at the end of turns 1, 3 and 5")
+        if turn in (extra.get("ng_selected_turns") or []):
+            raise ValueError("You have already chosen your National Goal this turn")
+
+    pending = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "ng_selecting",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).count()
+    if pending:
+        raise ValueError("You already have National Goals drawn — choose one first")
+
+    available = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "ng",
+            models.CastleGameCardInstance.state == "in_deck",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        )
+        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .all()
+    )
+    if len(available) < 3:
+        raise ValueError("Not enough National Goals left in your deck")
+
+    drawn = available[:3]
+    for inst in drawn:
+        inst.state = "ng_selecting"
+        inst.drawn_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ng_drawn", {
+        "faction": player.faction, "count": 3, "new_admin": new_admin,
+    })
+    return drawn
+
+
+def ie_ng_select(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    keep_instance_id: int, user_id: int, user_name: str, *,
+    return_from_hand_instance_id: Optional[int] = None,
+) -> models.CastleGameCardInstance:
+    """Keep one drawn National Goal (secret, in hand) and return the rest to the
+    deck. For a New Administration redraw, an extra card is returned from hand."""
+    turn = _current_turn(db, game.id)
+    pending = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "ng_selecting",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).all()
+    if not pending:
+        raise ValueError("You have no National Goals to choose from")
+    keep = next((p for p in pending if p.id == keep_instance_id), None)
+    if keep is None:
+        raise ValueError("The chosen card is not among your drawn National Goals")
+
+    extra = dict(player.extra_state or {})
+    new_admin = bool(extra.get("pending_new_admin"))
+    if new_admin and return_from_hand_instance_id is None:
+        raise ValueError("New Administration requires returning one card from your hand")
+
+    # Keep the chosen card (face-down in hand).
+    keep.state = "in_hand"
+    keep.held_by_player_id = player.id
+    keep.secret = True
+    keep.turn_entered = turn
+
+    # Return the other drawn cards to the deck (ownership preserved).
+    for inst in pending:
+        if inst.id != keep.id:
+            inst.state = "in_deck"
+            inst.draw_order = None
+            inst.drawn_at = None
+
+    if new_admin:
+        ret = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == return_from_hand_instance_id,
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "ng",
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+        if not ret:
+            raise ValueError("The card to return was not found in your National Goals hand")
+        ret.state = "in_deck"
+        ret.draw_order = None
+        ret.secret = True
+        extra.pop("pending_new_admin", None)
+    else:
+        done = list(extra.get("ng_selected_turns") or [])
+        if turn not in done:
+            done.append(turn)
+        extra["ng_selected_turns"] = done
+
+    player.extra_state = extra
+    db.flush()
+    _ie_shuffle_ng(db, game, player)
+    _log(db, game.id, turn, user_id, user_name, "ng_selected", {
+        "faction": player.faction, "new_admin": new_admin,
+    })
+    return keep
+
+
+def ie_ng_reveal(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    instance_id: int, user_id: int, user_name: str,
+) -> models.CastleGameCardInstance:
+    """Reveal one National Goal from the player's hand — it stays in hand but
+    is recorded (face-up) in the log."""
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.id == instance_id,
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).first()
+    if not inst:
+        raise ValueError("National Goal not found in your hand")
+    if not inst.secret:
+        raise ValueError("That National Goal has already been revealed")
+    inst.secret = False
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ng_revealed", {
+        "faction": player.faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+    }, card_instance_id=inst.id)
+    return inst
+
+
+def ie_detonate_great_war(
+    db: Session, game: models.CastleGame, user_id: int, user_name: str,
+) -> dict:
+    """Irreversibly start the Great War: seed the GW deck, freeze hand deals,
+    close any active diplomacy, and switch the game into war mode (turn 0)."""
+    if game.game_type_code != "ie":
+        raise ValueError("The Great War is only available in Imperial Elegy")
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    gv = dict(game.game_variables or {})
+    if gv.get("great_war"):
+        raise ValueError("The Great War has already started")
+
+    turn = _current_turn(db, game.id)
+
+    # Close any active diplomacy phase — there is no diplomacy during the war.
+    for ph in db.query(models.CastleDiplomacyPhase).filter(
+        models.CastleDiplomacyPhase.game_id == game.id,
+        models.CastleDiplomacyPhase.status == "active",
+    ).all():
+        ph.status = "completed"
+
+    # Seed the shared Great War deck.
+    gw_cards = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == game.game_type_code,
+        models.CastleCard.deck_type == "gw",
+    ).all()
+    seeded = 0
+    for card in gw_cards:
+        if _is_home(card):
+            continue
+        db.add(models.CastleGameCardInstance(
+            game_id=game.id,
+            card_id=card.id,
+            deck_type="gw",
+            state="in_deck",
+            turn_entered=turn,
+        ))
+        seeded += 1
+    db.flush()
+    _shuffle_deck(db, game.id)
+
+    # Hands are frozen at 0 from now on (cards are drawn manually from GW).
+    for p in game.players:
+        if p.status == "confirmed":
+            if p.faction != "moderator":
+                p.cards_next_turn = 0
+            p.passed_current_turn = False
+
+    gv["great_war"] = True
+    gv["war_turn"] = 0
+    game.game_variables = gv
+    state = _get_state(db, game.id)
+    if state:
+        state.active_phase = "great_war"
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "great_war_detonated", {
+        "by_turn": turn, "gw_deck_size": seeded,
+    })
+    return {"war_turn": 0, "gw_deck_size": seeded}
+
+
+def _advance_war_turn(
+    db: Session, game: models.CastleGame, user_id: int, user_name: str,
+) -> dict:
+    """Advance one Great War turn (0→5). No diplomacy, no automatic deals —
+    players draw from the GW deck manually. The game ends after war turn 5."""
+    gv = dict(game.game_variables or {})
+    war_turn = int(gv.get("war_turn", 0))
+    new_war = war_turn + 1
+
+    if new_war > IE_WAR_MAX_TURN:
+        game.status = "completed"
+        game.completed_at = datetime.now(timezone.utc)
+        _log(db, game.id, game.current_turn, user_id, user_name, "game_completed", {
+            "reason": "great_war_ended", "war_turns_played": war_turn,
+        })
+        return {"halted": False, "completed": True, "current_turn": game.current_turn}
+
+    gv["war_turn"] = new_war
+    game.game_variables = gv
+    for p in game.players:
+        if p.status == "confirmed":
+            p.passed_current_turn = False
+    db.flush()
+    _log(db, game.id, game.current_turn, user_id, user_name, "war_turn_started", {
+        "war_turn": new_war,
+    })
+
+    # Recycle GW discards back into the GW deck and reshuffle.
+    recycled = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "gw",
+        models.CastleGameCardInstance.state == "discarded",
+    ).all()
+    for inst in recycled:
+        inst.state = "in_deck"
+        inst.held_by_player_id = None
+        inst.draw_order = None
+    if recycled:
+        db.flush()
+    _shuffle_deck(db, game.id)
+    return {"halted": False, "current_turn": game.current_turn, "war_turn": new_war}
+
+
+def _handle_dual_monarchy(
+    db: Session, game: models.CastleGame, new_turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """IE-047 The Dual Monarchy: if it was not played as the event in turn 1,
+    deal it to Austria-Hungary at the start of turn 2 (before auto-draw, so it
+    does not count against the hand allotment) — analogous to Selim II in VQ."""
+    if new_turn != 2 or game.game_type_code != "ie":
+        return
+    if (game.game_variables or {}).get("dual_monarchy_played"):
+        return  # already played as event in turn 1
+
+    card = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == "ie",
+        models.CastleCard.card_natural_id == IE_DUAL_MONARCHY_CARD,
+    ).first()
+    if not card:
+        return
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.card_id == card.id,
+    ).first()
+    if not inst or inst.state == "removed":
+        return
+
+    austria = next((p for p in game.players if p.faction == "austria"), None)
+    if not austria:
+        return
+
+    inst.state = "in_hand"
+    inst.held_by_player_id = austria.id
+    inst.turn_entered = new_turn
+    db.flush()
+    _log(db, game.id, new_turn, user_id, user_name, "dual_monarchy_dealt", {
+        "faction": "austria",
+        "card_name": card.name,
+        "card_natural_id": card.card_natural_id,
+    }, card_instance_id=inst.id)
+
 
 
 def _tm_place_starts_active_cards(
@@ -1376,6 +1756,17 @@ def draw_card(
     if game.status != "active":
         raise ValueError("Game is not active")
 
+    # Imperial Elegy deck gating: the main deck closes once the Great War
+    # starts; the GW deck only opens then; National Goals use their own flow.
+    if game.game_type_code == "ie":
+        at_war = bool((game.game_variables or {}).get("great_war"))
+        if deck_type == "ng":
+            raise ValueError("National Goals are drawn via the National Goals action")
+        if deck_type == "gw" and not at_war:
+            raise ValueError("The Great War deck is not available until the Great War starts")
+        if deck_type == "main" and at_war:
+            raise ValueError("The main deck is closed during the Great War — draw from the Great War deck")
+
     turn = _current_turn(db, game.id)
 
     inst = (
@@ -1497,6 +1888,26 @@ def play_card(
         "final_state": new_state,
         "notes": notes,
     }, card_instance_id=card_instance.id)
+
+    # Imperial Elegy event hooks.
+    if play_type == "event" and game.game_type_code == "ie":
+        if card.card_natural_id == IE_NEW_ADMIN_CARD:
+            # New Administration: unlock a National Goals redraw for the player.
+            extra = dict(player.extra_state or {})
+            extra["pending_new_admin"] = True
+            player.extra_state = extra
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "ie_new_admin_unlocked", {
+                "faction": player.faction,
+                "card_natural_id": card.card_natural_id,
+                "card_name": card.name,
+            })
+        elif card.card_natural_id == IE_DUAL_MONARCHY_CARD:
+            # The Dual Monarchy was played as the event — don't auto-deal it.
+            gv = dict(game.game_variables or {})
+            gv["dual_monarchy_played"] = True
+            game.game_variables = gv
+            db.flush()
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
     if (play_type == "event"
@@ -1915,6 +2326,11 @@ def _advance_turn(
     the turn was NOT advanced (e.g. TM-033 Algiers interrupt fired) and
     callers should treat the End Turn request as a no-op transition.
     """
+    # Imperial Elegy: once the Great War has been detonated, turns follow the
+    # dedicated war track (no diplomacy, no automatic deals).
+    if (game.game_variables or {}).get("great_war"):
+        return _advance_war_turn(db, game, user_id, user_name)
+
     state = _get_state(db, game.id)
 
     # TM forced cards are now applied via a dedicated frontend step
@@ -1983,6 +2399,8 @@ def _advance_turn(
     _deal_home_cards(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "vq":
         _handle_selim_ii(db, game, new_turn, user_id, user_name)
+    if game.game_type_code == "ie":
+        _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
     _auto_draw_for_players(db, game, new_turn, user_id, user_name)
 
     _shuffle_deck(db, game.id)
