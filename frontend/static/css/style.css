@@ -22,19 +22,19 @@
   --radius: 6px;
 
   /* Faction colors */
-  --ottoman:    #27ae60;   /* green   */
+  --ottoman:    #009d4c;   /* green   */
   --hapsburg:   #fbe559;   /* yellow  */
-  --england:    #c0392b;   /* red     */
-  --france:     #2980b9;   /* blue    */
-  --papacy:     #8e44ad;   /* purple  */
-  --protestant: #7b4f2e;   /* brown   */
+  --england:    #e54640;   /* red     */
+  --france:     #0090cf;   /* blue    */
+  --papacy:     #7b4d96;   /* purple  */
+  --protestant: #a0744f;   /* brown   (HIS Protestants) */
 
   /* VQ / TM additional faction colors */
-  --spain:    #f39c12;   /* yellow (same as hapsburg) */
-  --hre:      #1a1a1a;   /* black  (VQ HRE) */
-  --prot-vq:  #e67e22;   /* orange (VQ Protestants) */
-  --muslim:   #27ae60;   /* green  (same as ottoman, TM Muslims) */
-  --portugal: #b0394a;   /* burgundy */
+  --spain:    #fbe559;   /* yellow (same as hapsburg) */
+  --hre:      #000000;   /* black  (VQ HRE) */
+  --prot-vq:  #f7941d;   /* orange (VQ Protestants) */
+  --muslim:   #009d4c;   /* green  (same as ottoman, TM Muslims) */
+  --portugal: #992d5f;   /* burgundy */
 
   /* Help: language-zone tints used in the Debaters table.
      Subtle on the dark theme, intended as row backgrounds. */
@@ -305,12 +305,12 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .faction-papacy { color: var(--papacy); }
 .faction-protestant { color: var(--protestant); }
 /* VQ additional */
-.faction-spain { color: var(--hapsburg); }          /* yellow */
-.faction-hre { color: #ffffff; background:#1a1a1a; border-radius:3px; padding:0 3px; } /* black */
-.faction-protestant-vq { color: #e67e22; }          /* orange */
+.faction-spain { color: var(--spain); }             /* yellow */
+.faction-hre { color: #000000; background:#ffffff; border-radius:3px; padding:0 3px; } /* black on white */
+.faction-protestant-vq { color: var(--prot-vq); }   /* orange */
 /* TM additional */
 .faction-muslim { color: var(--muslim); }           /* green */
-.faction-portugal { color: #b0394a; }               /* burgundy */
+.faction-portugal { color: var(--portugal); }       /* burgundy */
 
 .faction-dot {
   display: inline-block;
@@ -325,12 +325,12 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .dot-papacy { background: var(--papacy); }
 .dot-protestant { background: var(--protestant); }
 /* VQ additional dots */
-.dot-spain { background: var(--hapsburg); }
-.dot-hre { background: var(--hre); }
-.dot-protestant-vq { background: #e67e22; }
+.dot-spain { background: var(--spain); }
+.dot-hre { background: var(--hre); box-shadow: 0 0 0 1px var(--text-muted); }
+.dot-protestant-vq { background: var(--prot-vq); }
 /* TM additional dots */
 .dot-muslim { background: var(--muslim); }
-.dot-portugal { background: #b0394a; }
+.dot-portugal { background: var(--portugal); }
 
 /* ---- Dashboard stats ---- */
 .stats-grid {
@@ -612,6 +612,30 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   flex: 1;
   min-width: 130px;
 }
+
+/* ---- Skilled-tables filter (Games & Stats) ---- */
+.skilled-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 0 0.4rem;
+}
+.skilled-filter input[type="checkbox"] { cursor: pointer; accent-color: var(--gold); }
+.skilled-filter input[type="number"] {
+  width: 5.5rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--bg-card2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: inherit;
+}
+.skilled-filter input[type="number"]:disabled { opacity: 0.45; }
+.stats-skilled-filter { margin: 0.6rem 0 0.2rem; }
 
 /* ---- Report form meta grid ---- */
 .report-meta-grid {
@@ -2154,3 +2178,119 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 }
 .stats-detail-table tr:last-child td { border-bottom: none; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ============================================================
+   Achievements
+   ============================================================ */
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1rem;
+}
+.ach-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  display: flex;
+  flex-direction: column;
+}
+.ach-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+.ach-card-img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+  background: var(--bg-card2);
+}
+.ach-card-body { padding: 0.6rem 0.7rem; }
+.ach-card-code { font-size: 0.72rem; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; }
+.ach-card-name { font-size: 0.92rem; color: var(--gold-light); font-weight: 600; margin: 0.1rem 0 0.3rem; line-height: 1.2; }
+.ach-card-count { font-size: 0.78rem; color: var(--text-muted); }
+
+/* Placeholder medallion when no image uploaded */
+.ach-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  background: radial-gradient(circle at 50% 35%, var(--bg-card2), var(--bg-card));
+  color: var(--gold-dark);
+}
+.ach-placeholder span { font-size: 2.2rem; line-height: 1; filter: grayscale(0.2); }
+.ach-placeholder small { font-size: 0.7rem; color: var(--text-muted); }
+
+/* "Coming soon" game tab */
+.ach-tab-soon { opacity: 0.55; cursor: not-allowed; }
+.ach-soon-pill {
+  font-size: 0.6rem;
+  background: var(--gold-dark);
+  color: #1a1208;
+  border-radius: 8px;
+  padding: 0.05rem 0.35rem;
+  margin-left: 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Detail modal */
+.ach-detail-head { display: flex; gap: 1rem; align-items: flex-start; }
+.ach-detail-img {
+  width: 120px; height: 120px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--bg-card2);
+}
+.ach-detail-code { font-size: 0.8rem; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; }
+.ach-detail-name { font-size: 1.25rem; color: var(--gold-light); font-weight: 700; margin: 0.1rem 0 0.4rem; }
+.ach-detail-desc { color: var(--text); font-size: 0.9rem; margin: 0; }
+
+.ach-admin-tools {
+  margin-top: 1.2rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.ach-admin-row { display: flex; gap: 0.6rem; margin-bottom: 0.4rem; }
+.btn-sm { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+
+.ach-edit-img-row { display: flex; gap: 1rem; align-items: flex-start; }
+.ach-edit-thumb {
+  width: 90px; height: 90px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--bg-card2);
+}
+
+/* Achievements on a player profile */
+.ach-profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.ach-profile-item {
+  width: 96px;
+  text-align: center;
+  cursor: pointer;
+}
+.ach-profile-img {
+  width: 96px; height: 96px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card2);
+  transition: border-color 0.12s ease;
+}
+.ach-profile-item:hover .ach-profile-img { border-color: var(--gold); }
+.ach-profile-name { font-size: 0.78rem; color: var(--gold-light); margin-top: 0.25rem; line-height: 1.15; }
+.ach-profile-date { font-size: 0.7rem; color: var(--text-muted); }

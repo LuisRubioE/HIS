@@ -704,6 +704,7 @@ class LobbyTableOut(BaseModel):
 class LobbyListOut(BaseModel):
     my_seats: List[LobbyTableOut]          # tables where I have a seat
     available: List[LobbyTableOut]         # open tables I can join
+    staff_visible: List[LobbyTableOut] = []  # other open tables, visible to admins/moderators only
 
 
 # --- Notifications ---
@@ -724,6 +725,93 @@ class NotificationCountOut(BaseModel):
     total: int
     karma_pending: int
     unread_notifications: int
+
+
+# --- Achievements ---
+
+class AchievementCreate(BaseModel):
+    code: str
+    name: str
+    game_type: str = "his"
+    description: Optional[str] = None
+    sort_order: Optional[int] = None
+
+    @field_validator("code")
+    @classmethod
+    def code_valid(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Code is required")
+        if len(v) > 20:
+            raise ValueError("Code cannot exceed 20 characters")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def name_valid(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Name is required")
+        if len(v) > 120:
+            raise ValueError("Name cannot exceed 120 characters")
+        return v
+
+
+class AchievementUpdate(BaseModel):
+    code: Optional[str] = None
+    name: Optional[str] = None
+    game_type: Optional[str] = None
+    description: Optional[str] = None
+    sort_order: Optional[int] = None
+
+
+class AchievementOut(BaseModel):
+    id: int
+    code: str
+    game_type: str
+    name: str
+    description: Optional[str] = None
+    has_image: bool = False
+    sort_order: int = 0
+    award_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class AchievementAwardOut(BaseModel):
+    id: int
+    user_id: int
+    user_name: str
+    country: Optional[str] = None
+    game_id: Optional[int] = None
+    game_external_id: Optional[str] = None
+    awarded_date: Optional[date] = None
+    granted_by_id: Optional[int] = None
+    granted_by_name: Optional[str] = None
+    created_at: datetime
+
+
+class AchievementDetailOut(AchievementOut):
+    awards: List[AchievementAwardOut] = []
+
+
+class UserAchievementEntry(BaseModel):
+    """One earned achievement, as shown on a player's profile."""
+    achievement_id: int
+    code: str
+    name: str
+    description: Optional[str] = None
+    game_type: str = "his"
+    has_image: bool = False
+    game_id: Optional[int] = None
+    game_external_id: Optional[str] = None
+    awarded_date: Optional[date] = None
+
+
+class AchievementGrantIn(BaseModel):
+    user_id: int
+    game_id: int                       # the mesa where the player earned it
+    awarded_date: Optional[date] = None  # defaults to the game's completion date
 
 
 # --- Self-service password change ---

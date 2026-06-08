@@ -10,6 +10,8 @@
   <meta name="keywords" content="Here I Stand, HereIStand, Virgin Queen, VirginQueen, Tanto Monta, IHISF, wargame, boardgame, board game, GMT Games, Reformation, Renaissance, 16th century, history, competitive, ELO, ranking, tournament, league, online, ACTS, Vassal">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://www.hereistand.app/">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#8a6820">
 
   <!-- Open Graph / WhatsApp / social preview -->
   <meta property="og:type"        content="website">
@@ -134,6 +136,7 @@
       <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
       <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
       <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
+      <a href="#" data-page="page-achievements" onclick="navigate('page-achievements')">Achievements</a>
       <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a>
       <a href="#" data-page="page-info" onclick="navigate('page-info')">Links</a>
       <a href="/castle" class="nav-castle-link">CASTLE</a>
@@ -531,6 +534,14 @@
       <div id="registrations-content"></div>
     </div>
 
+    <!-- Achievements -->
+    <div id="page-achievements" class="page">
+      <div class="page-header" style="margin-bottom:1rem">
+        <h2 style="margin:0">Achievements</h2>
+      </div>
+      <div id="achievements-content"></div>
+    </div>
+
     <!-- Birthdays -->
     <div id="page-birthdays" class="page">
       <div class="page-header" style="margin-bottom:1rem">
@@ -603,6 +614,32 @@
 </div>
 
 <!-- ============================================================
+     MODAL – Achievement detail / awards
+     ============================================================ -->
+<div id="achievement-modal-overlay" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:640px">
+    <div class="modal-header">
+      <h3 id="achievement-modal-title">Achievement</h3>
+      <button class="btn btn-ghost" onclick="closeAchievementModal()">✕</button>
+    </div>
+    <div id="achievement-modal-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL – Create / Edit achievement (mod/admin)
+     ============================================================ -->
+<div id="achievement-edit-modal-overlay" class="modal-overlay" style="display:none">
+  <div class="modal-box" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="achievement-edit-modal-title">New achievement</h3>
+      <button class="btn btn-ghost" onclick="closeAchievementEditModal()">✕</button>
+    </div>
+    <div id="achievement-edit-modal-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
      MODAL – Create / Edit user (admin)
      ============================================================ -->
 <div id="user-modal-overlay" class="modal-overlay" style="display:none">
@@ -645,6 +682,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/api.js?v=20260425a"></script>
+<script src="/static/js/push.js?v=20260522a"></script>
 <script src="/static/js/app.js?v=20260425a"></script>
 </body>
 </html>

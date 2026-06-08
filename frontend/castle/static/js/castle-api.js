@@ -95,8 +95,11 @@ const CastleAPI = {
   },
 
   async startGame(gameId)       { return _request('POST', `/games/${gameId}/start`); },
-  async getHand(gameId, faction = null) {
-    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+  async getHand(gameId, faction = null, { includeCommitted = false } = {}) {
+    const params = new URLSearchParams();
+    if (faction) params.set('faction', faction);
+    if (includeCommitted) params.set('include_committed', 'true');
+    const q = params.toString() ? `?${params.toString()}` : '';
     return _request('GET', `/games/${gameId}/hand${q}`);
   },
   async getDeckState(gameId)    { return _request('GET', `/games/${gameId}/deck-state`); },
@@ -119,6 +122,108 @@ const CastleAPI = {
   async advanceTurn(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/advance-turn${q}`);
+  },
+
+  // ── Imperial Elegy: Great War & National Goals ──────────────────────────────
+  async ieDetonateWar(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/detonate-war${q}`);
+  },
+  async ieNgHand(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/ie/ng/hand${q}`);
+  },
+  async ieNgDraw(gameId, newAdmin = false, faction = null) {
+    const params = new URLSearchParams();
+    if (newAdmin) params.set('new_admin', 'true');
+    if (faction)  params.set('faction', faction);
+    const q = params.toString() ? '?' + params.toString() : '';
+    return _request('POST', `/games/${gameId}/ie/ng/draw${q}`);
+  },
+  async ieNgSelect(gameId, keepInstanceId, returnFromHandInstanceId = null, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/ng/select${q}`, {
+      keep_instance_id: keepInstanceId,
+      return_from_hand_instance_id: returnFromHandInstanceId,
+    });
+  },
+  async ieNgReveal(gameId, instanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/ng/reveal${q}`, { instance_id: instanceId });
+  },
+  async ieNgTakeUnification(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/ng/take-unification${q}`);
+  },
+  async tmToggle(gameId, toggleName, value, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });
+  },
+  async tmApplyForcedEvents(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/apply-forced-events${q}`);
+  },
+  async tmBoabdilDecide(gameId, decision, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/boabdil${q}`, { decision });
+  },
+  async tmGetHeadlines(gameId) {
+    return _request('GET', `/games/${gameId}/tm/headlines`);
+  },
+  async tmSubmitHeadlines(gameId, headlineId, supportId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/headlines/submit${q}`, {
+      headline_card_instance_id: headlineId,
+      support_card_instance_id: supportId,
+    });
+  },
+  async tmPlayCurrentHeadline(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/tm/headlines/play-current`, { notes });
+  },
+  async tmPickMinorPower(gameId, minorPower) {
+    return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
+      minor_power: minorPower,
+    });
+  },
+  // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
+  async tmDrawCpResource(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/draw-cp-resource${q}`);
+  },
+  async tmGetColonies(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/colonies${q}`);
+  },
+  async tmSetColonyOwner(gameId, colony, owner) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/owner`, { owner });
+  },
+  async tmRefillColony(gameId, colony) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/refill`);
+  },
+  async tmColonyTakeToHand(gameId, colony, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/take-to-hand${q}`);
+  },
+  async tmColonyDiscard(gameId, colony) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/discard`);
+  },
+  async tmColonySendToLoot(gameId, colony, targetFaction) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-loot`, { target_faction: targetFaction });
+  },
+  async tmColonySendToHand(gameId, colony, targetFaction) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-hand`, { target_faction: targetFaction });
+  },
+  async tmOceanRandomToHand(gameId, ocean, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-hand${q}`);
+  },
+  async tmOceanRandomDiscard(gameId, ocean, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-discard${q}`);
+  },
+  async tmOceanRandomToLoot(gameId, ocean, targetFaction, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-loot${q}`, { target_faction: targetFaction });
   },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
@@ -280,6 +385,18 @@ const CastleAPI = {
     if (!res.ok) throw Object.assign(new Error(data.detail || 'Import failed'), { status: res.status });
     return data;
   },
+
+  // ── Diplomacy ──────────────────────────────────────────────────────────────
+  async getDiplomacy(gameId)                  { return _request('GET',  `/games/${gameId}/diplomacy`); },
+  async diplomacyPropose(gameId, payload)     { return _request('POST', `/games/${gameId}/diplomacy/propose`, payload); },
+  async diplomacyRespond(gameId, proposalId, accept) {
+    return _request('POST', `/games/${gameId}/diplomacy/proposals/${proposalId}/respond`, { accept });
+  },
+  async diplomacyEndRound(gameId)             { return _request('POST', `/games/${gameId}/diplomacy/end-round`); },
+  async diplomacyModEdit(gameId, proposalId, text) {
+    return _request('PATCH', `/games/${gameId}/diplomacy/proposals/${proposalId}`, { text });
+  },
+  async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
 export { CastleAPI, _saveToken, _clearToken };

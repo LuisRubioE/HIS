@@ -273,6 +273,9 @@ let gamesVictoryFilter = "";
 let gamesTurnFilter = "";
 let gamesSortOrder = "newest";
 let gamesPlayerFilter = [];   // array of {id, name}
+let gamesSkilledFilter = false;       // only show "skilled tables"
+let gamesSkilledMinRating = 5000;     // min CURRENT rating every player must exceed
+const _ratingsByGame = {};            // { his: {userId: currentRating}, vq:{...}, tm:{...} }
 let gamesPage = 1;
 const GAMES_PAGE_SIZE = 20;
 let currentGame = "his";   // active game type: his | vq | tm
@@ -454,11 +457,13 @@ function updateNav() {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
     const ni = el("nav-notif-indicator");  if (ni) ni.style.display = "none";
+    const pt = el("nav-push-toggle");      if (pt) pt.style.display = "none";
   }
   if (el("games-new-btn"))   el("games-new-btn").style.display   = isPrivileged ? "" : "none";
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
+    refreshPushUI();
   }
 }
 
@@ -490,6 +495,8 @@ function toggleMobileNav() {
 
 // ---- Extra global state ----
 let _statsGame    = "his";
+let _statsSkilled = false;     // restrict stats to "skilled tables"
+let _statsMinRating = 5000;    // min CURRENT rating every player must exceed
 let _helpGame     = "his";
 let _helpMode     = { his: "chooser", vq: "chooser", tm: "chooser" };
 let _citiesCache  = null;
@@ -510,6 +517,7 @@ function navigate(pageId) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
+  if (pageId === "page-achievements") loadAchievements();
   if (pageId === "page-help") {
     // Each entry to Help resets to the chooser — no anchoring to last view.
     _helpGame = "his";
@@ -900,8 +908,23 @@ async function loadProfile() {
           <div class="form-group"><label>Confirm new password</label><input type="password" id="profile-pw-confirm" autocomplete="new-password"></div>
           <button class="btn btn-primary" onclick="changeProfilePassword()">Update password</button>
         </div>
+
+        <div class="card" style="margin-top:1rem">
+          <h3 style="margin-bottom:0.5rem">Browser notifications</h3>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
+            Get a push notification on this device when something happens in a CASTLE game you're part of.
+          </p>
+          <div id="profile-push-status" style="margin-bottom:0.8rem;font-size:0.9rem">Loading…</div>
+          <div style="display:flex;gap:0.6rem;flex-wrap:wrap">
+            <button id="profile-push-toggle-btn" class="btn btn-primary" onclick="togglePushFromProfile()" style="display:none">Enable notifications</button>
+            <button class="btn btn-ghost" onclick="testPushFromProfile()">Send test notification</button>
+          </div>
+          <div id="profile-push-result" style="margin-top:0.8rem;font-size:0.85rem"></div>
+        </div>
       </div>
     </div>`;
+
+    refreshPushUI();
 
   // Start clock if timezone already saved
   if (tzVal) startLocalTimeClock(tzVal, tzIanaVal);
@@ -1208,6 +1231,8 @@ async function showPlayerProfile(userId) {
   try {
     const p = await API.users.profile(userId, currentGame);
     const u = p.user;
+    let achEntries = [];
+    try { achEntries = await API.achievements.byUser(userId); } catch { /* non-fatal */ }
     const cfg     = GAME_CONFIG[currentGame];
     const played  = u[cfg.playedField] || 0;
     const won     = u[cfg.wonField] || 0;
@@ -1348,7 +1373,8 @@ async function showPlayerProfile(userId) {
               </tr>`;
             }).join("")}
           </tbody>
-        </table></div>` : ""}`;
+        </table></div>` : ""}
+      ${renderProfileAchievements(achEntries)}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -1376,6 +1402,362 @@ function profileGameTabs(userId) {
   ).join("");
 }
 
+// ============================================================
+//  Achievements
+// ============================================================
+let _achGame = "his";          // phase 1: only HIS has content
+let _achList = [];
+const _achImgVersion = {};     // achievement id -> cache-buster after image upload
+let _achGrantGames = [];       // cached games for the player selected in the grant form
+
+function isPrivileged() {
+  return currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
+}
+
+function achImgVer(id) {
+  return _achImgVersion[id] ? `?v=${_achImgVersion[id]}` : "";
+}
+
+// Image (or placeholder medallion when no image uploaded yet)
+function achImg(a, className) {
+  if (a.has_image) {
+    return `<img src="${API.achievements.imageUrl(a.id)}${achImgVer(a.id)}" alt="${escHtml(a.name)}"
+              class="${className}" loading="lazy">`;
+  }
+  return `<div class="${className} ach-placeholder"><span>🏅</span><small>${escHtml(a.code)}</small></div>`;
+}
+
+function achGameTabs() {
+  const tabs = [
+    { key: "his", label: "HIS", ready: true },
+    { key: "vq",  label: "VQ",  ready: false },
+    { key: "tm",  label: "TM",  ready: false },
+  ];
+  return tabs.map(t => t.ready
+    ? `<button class="game-tab${_achGame === t.key ? " active" : ""}" onclick="switchAchGame('${t.key}')">${t.label}</button>`
+    : `<button class="game-tab ach-tab-soon" title="Coming soon" disabled>${t.label} <span class="ach-soon-pill">soon</span></button>`
+  ).join("");
+}
+
+function switchAchGame(game) {
+  if (game !== "his") return;   // VQ / TM are "coming soon" in phase 1
+  _achGame = game;
+  loadAchievements();
+}
+
+async function loadAchievements() {
+  const cont = el("achievements-content");
+  if (!cont) return;
+  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    _achList = _achGame === "his" ? await API.achievements.list("his") : [];
+
+    const newBtn = isPrivileged()
+      ? `<button class="btn btn-primary" onclick="openAchievementEditor(null)">+ New achievement</button>`
+      : "";
+
+    const grid = _achList.length === 0
+      ? `<div class="loader">No achievements yet${isPrivileged() ? " — create the first one." : "."}</div>`
+      : `<div class="ach-grid">${_achList.map(a => `
+          <div class="ach-card" onclick="showAchievementDetail(${a.id})">
+            ${achImg(a, "ach-card-img")}
+            <div class="ach-card-body">
+              <div class="ach-card-code">${escHtml(a.code)}</div>
+              <div class="ach-card-name">${escHtml(a.name)}</div>
+              <div class="ach-card-count">${a.award_count} ${a.award_count === 1 ? "player" : "players"}</div>
+            </div>
+          </div>`).join("")}</div>`;
+
+    cont.innerHTML = `
+      <p style="color:var(--text-muted);margin-bottom:0.8rem">
+        Community achievements for our games. Tap any badge to see who earned it.
+      </p>
+      <div class="game-tabs" style="margin-bottom:1rem">${achGameTabs()}</div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:0.8rem">${newBtn}</div>
+      ${grid}`;
+  } catch (err) {
+    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+function closeAchievementModal() { el("achievement-modal-overlay").style.display = "none"; }
+
+async function showAchievementDetail(id) {
+  el("achievement-modal-overlay").style.display = "flex";
+  el("achievement-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  try {
+    const a = await API.achievements.get(id);
+    el("achievement-modal-title").textContent = `${a.code} · ${a.name}`;
+
+    const awardsHtml = a.awards.length === 0
+      ? `<div class="loader" style="padding:1rem">No one has earned this yet.</div>`
+      : `<div class="table-wrap"><table>
+          <thead><tr><th>Player</th><th>Table</th><th>Date</th>${isPrivileged() ? "<th></th>" : ""}</tr></thead>
+          <tbody>
+            ${a.awards.map(aw => {
+              const mesaLabel = aw.game_external_id ? escHtml(aw.game_external_id) : (aw.game_id ? `#${aw.game_id}` : "—");
+              const mesaCell = aw.game_id
+                ? `<a href="#" onclick="closeAchievementModal();showGameDetail(${aw.game_id});return false;">${mesaLabel}</a>`
+                : "—";
+              return `<tr>
+                <td><a href="#" onclick="closeAchievementModal();showPlayerProfile(${aw.user_id});return false;">${flagImg(aw.country)} ${escHtml(aw.user_name)}</a></td>
+                <td>${mesaCell}</td>
+                <td>${aw.awarded_date ? formatDate(aw.awarded_date) : "—"}</td>
+                ${isPrivileged() ? `<td style="text-align:right"><button class="btn btn-ghost btn-sm" title="Revoke" onclick="revokeAward(${aw.id}, ${a.id})">✕</button></td>` : ""}
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>`;
+
+    const adminTools = isPrivileged() ? `
+      <div class="ach-admin-tools">
+        <div class="ach-admin-row">
+          <button class="btn btn-ghost btn-sm" onclick="openAchievementEditor(${a.id})">Edit / image</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteAchievement(${a.id})">Delete</button>
+        </div>
+        <h4 style="margin:0.8rem 0 0.5rem">Grant to a player</h4>
+        <div id="ach-grant-alert"></div>
+        <div class="form-group">
+          <label>Player</label>
+          <select id="ach-grant-player" onchange="achLoadPlayerGames(${a.id})">
+            <option value="">— Select player —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Table (a game the player took part in)</label>
+          <select id="ach-grant-game" onchange="achSyncGrantDate()" disabled>
+            <option value="">— Select a player first —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date achieved</label>
+          <input type="date" id="ach-grant-date" max="${new Date().toISOString().split("T")[0]}">
+        </div>
+        <button class="btn btn-primary" onclick="submitGrant(${a.id})">Grant achievement</button>
+      </div>` : "";
+
+    el("achievement-modal-body").innerHTML = `
+      <div class="ach-detail-head">
+        ${achImg(a, "ach-detail-img")}
+        <div>
+          <div class="ach-detail-code">${escHtml(a.code)} <span class="game-type-badge">${a.game_type.toUpperCase()}</span></div>
+          <div class="ach-detail-name">${escHtml(a.name)}</div>
+          ${a.description ? `<p class="ach-detail-desc">${escHtml(a.description)}</p>` : ""}
+        </div>
+      </div>
+      <h4 style="margin:1rem 0 0.5rem">Earned by (${a.award_count})</h4>
+      ${awardsHtml}
+      ${adminTools}`;
+
+    if (isPrivileged()) await _achFillPlayerSelect();
+  } catch (err) {
+    el("achievement-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+  }
+}
+
+async function _achFillPlayerSelect() {
+  const sel = el("ach-grant-player");
+  if (!sel) return;
+  let players = communityPlayers;
+  if (!players || !players.length) {
+    try { players = communityPlayers = await API.users.community(); } catch { players = []; }
+  }
+  const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name));
+  sel.innerHTML = `<option value="">— Select player —</option>` +
+    sorted.map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join("");
+}
+
+async function achLoadPlayerGames(achId) {
+  const userId = parseInt(el("ach-grant-player").value, 10);
+  const gameSel = el("ach-grant-game");
+  el("ach-grant-date").value = "";
+  if (!userId) {
+    gameSel.disabled = true;
+    gameSel.innerHTML = `<option value="">— Select a player first —</option>`;
+    return;
+  }
+  gameSel.disabled = true;
+  gameSel.innerHTML = `<option value="">Loading tables…</option>`;
+  try {
+    _achGrantGames = await API.games.list(0, 500, _achGame, userId);
+    if (!_achGrantGames.length) {
+      gameSel.innerHTML = `<option value="">No ${_achGame.toUpperCase()} tables for this player</option>`;
+      return;
+    }
+    gameSel.innerHTML = `<option value="">— Select table —</option>` +
+      _achGrantGames.map(g => {
+        const label = g.external_id ? g.external_id : `#${g.id}`;
+        const when  = g.completed_at || g.created_at;
+        return `<option value="${g.id}">${escHtml(label)} — ${formatDate(when)}</option>`;
+      }).join("");
+    gameSel.disabled = false;
+  } catch (err) {
+    gameSel.innerHTML = `<option value="">${escHtml(err.message)}</option>`;
+  }
+}
+
+function achSyncGrantDate() {
+  const gid = parseInt(el("ach-grant-game").value, 10);
+  const g = _achGrantGames.find(x => x.id === gid);
+  if (g) {
+    const when = g.completed_at || g.created_at;
+    if (when) el("ach-grant-date").value = when.split("T")[0];
+  }
+}
+
+async function submitGrant(achId) {
+  const userId = parseInt(el("ach-grant-player").value, 10);
+  const gameId = parseInt(el("ach-grant-game").value, 10);
+  const dateVal = el("ach-grant-date").value;
+  if (!userId)  { showAlert("ach-grant-alert", "Select a player.");  return; }
+  if (!gameId)  { showAlert("ach-grant-alert", "Select a table where the player took part.");  return; }
+  try {
+    await API.achievements.grant(achId, {
+      user_id: userId, game_id: gameId,
+      awarded_date: dateVal || null,
+    });
+    await showAchievementDetail(achId);   // refresh modal
+    loadAchievements();                   // refresh grid counts
+  } catch (err) {
+    showAlert("ach-grant-alert", err.message);
+  }
+}
+
+async function revokeAward(awardId, achId) {
+  if (!confirm("Revoke this achievement from the player?")) return;
+  try {
+    await API.achievements.revoke(awardId);
+    await showAchievementDetail(achId);
+    loadAchievements();
+  } catch (err) {
+    showAlert("ach-grant-alert", err.message);
+  }
+}
+
+// ---- Catalogue editor (mod/admin) ----
+function closeAchievementEditModal() { el("achievement-edit-modal-overlay").style.display = "none"; }
+
+function openAchievementEditor(id) {
+  const a = id ? _achList.find(x => x.id === id) : null;
+  el("achievement-edit-modal-title").textContent = a ? `Edit ${a.code}` : "New achievement";
+  // If editing and not in the cached list (e.g. opened from detail), fetch fresh
+  const render = (ach) => {
+    const imgBlock = id ? `
+      <div class="form-group">
+        <label>Image</label>
+        <div class="ach-edit-img-row">
+          ${ach && ach.has_image
+            ? `<img src="${API.achievements.imageUrl(id)}${achImgVer(id)}" class="ach-edit-thumb" alt="">`
+            : `<div class="ach-edit-thumb ach-placeholder"><span>🏅</span></div>`}
+          <div>
+            <input type="file" id="ach-edit-file" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button class="btn btn-ghost btn-sm" onclick="uploadAchievementImage(${id})">Upload image</button>
+            <p style="color:var(--text-muted);font-size:0.8rem;margin-top:0.3rem">PNG/JPG/WebP/GIF, max 2 MB.</p>
+          </div>
+        </div>
+      </div>` : `<p style="color:var(--text-muted);font-size:0.85rem">Save first, then you can upload an image.</p>`;
+
+    el("achievement-edit-modal-body").innerHTML = `
+      <div id="ach-edit-alert"></div>
+      <div class="form-group">
+        <label>Code</label>
+        <input type="text" id="ach-edit-code" maxlength="20" value="${ach ? escHtml(ach.code) : ""}" placeholder="H001">
+      </div>
+      <div class="form-group">
+        <label>Name</label>
+        <input type="text" id="ach-edit-name" maxlength="120" value="${ach ? escHtml(ach.name) : ""}">
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="ach-edit-desc" rows="3">${ach ? escHtml(ach.description || "") : ""}</textarea>
+      </div>
+      ${imgBlock}
+      <div style="display:flex;gap:0.8rem;margin-top:1rem">
+        <button class="btn btn-primary" onclick="submitAchievementEditor(${id || "null"})">Save</button>
+        <button class="btn btn-ghost" onclick="closeAchievementEditModal()">Cancel</button>
+      </div>`;
+  };
+
+  el("achievement-edit-modal-overlay").style.display = "flex";
+  if (id && !a) {
+    API.achievements.get(id).then(render).catch(() => render(null));
+  } else {
+    render(a);
+  }
+}
+
+async function submitAchievementEditor(id) {
+  const code = el("ach-edit-code").value.trim();
+  const name = el("ach-edit-name").value.trim();
+  const description = el("ach-edit-desc").value;
+  if (!code) { showAlert("ach-edit-alert", "Code is required."); return; }
+  if (!name) { showAlert("ach-edit-alert", "Name is required."); return; }
+  try {
+    if (id) {
+      await API.achievements.update(id, { code, name, description });
+    } else {
+      const created = await API.achievements.create({ code, name, description, game_type: _achGame });
+      id = created.id;
+      // re-open editor in edit mode so the user can upload an image
+      await loadAchievements();
+      openAchievementEditor(id);
+      return;
+    }
+    closeAchievementEditModal();
+    loadAchievements();
+    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+  } catch (err) {
+    showAlert("ach-edit-alert", err.message);
+  }
+}
+
+async function uploadAchievementImage(id) {
+  const fileInput = el("ach-edit-file");
+  const file = fileInput && fileInput.files[0];
+  if (!file) { showAlert("ach-edit-alert", "Choose an image file first."); return; }
+  try {
+    await API.achievements.uploadImage(id, file);
+    _achImgVersion[id] = Date.now();
+    openAchievementEditor(id);      // re-render with new image
+    loadAchievements();
+    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+  } catch (err) {
+    showAlert("ach-edit-alert", err.message);
+  }
+}
+
+async function deleteAchievement(id) {
+  const a = _achList.find(x => x.id === id);
+  const label = a ? `${a.code} · ${a.name}` : `#${id}`;
+  if (!confirm(`Delete achievement ${label}? This also removes it from every player who earned it. This cannot be undone.`)) return;
+  try {
+    await API.achievements.delete(id);
+    closeAchievementModal();
+    loadAchievements();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// Renders a player's earned achievements as a row of badges (used in the profile modal).
+function renderProfileAchievements(entries) {
+  if (!entries || !entries.length) return "";
+  return `
+    <h3 style="margin:1.2rem 0 0.6rem">Achievements (${entries.length})</h3>
+    <div class="ach-profile-row">
+      ${entries.map(e => {
+        const imgSrc = e.has_image ? `${API.achievements.imageUrl(e.achievement_id)}${achImgVer(e.achievement_id)}` : "";
+        const badge = e.has_image
+          ? `<img src="${imgSrc}" class="ach-profile-img" alt="${escHtml(e.name)}">`
+          : `<div class="ach-profile-img ach-placeholder"><span>🏅</span></div>`;
+        return `<div class="ach-profile-item" title="${escHtml(e.name)}" onclick="closeProfileModal();showAchievementDetail(${e.achievement_id})">
+          ${badge}
+          <div class="ach-profile-name">${escHtml(e.name)}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
+}
+
 // ---- Games list ----
 async function loadGames() {
   const cont = el("games-content");
@@ -1395,10 +1777,36 @@ async function loadGames() {
       const seen = new Set(completedGames.map(g => g.id));
       allGames = [...completedGames, ...inProgressGames.filter(g => !seen.has(g.id))];
     }
+    // Load current ratings for the "skilled tables" filter (per game type present)
+    const gameTypes = [...new Set(allGames.map(g => g.game_type))];
+    await Promise.all(gameTypes.map(_ensureRatings));
     renderGamesPage();
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+// Fetch and cache the CURRENT rating of every ranked player for a game type.
+// Used by the "skilled tables" filter — players with no completed games of that
+// type are absent from the ranking and treated as the default 5000 rating.
+async function _ensureRatings(gt) {
+  if (_ratingsByGame[gt]) return;
+  const field = GAME_CONFIG[gt]?.eloField || "elo_rating";
+  try {
+    const users = await API.users.ranking(gt);
+    const map = {};
+    for (const u of users) map[u.id] = u[field];
+    _ratingsByGame[gt] = map;
+  } catch {
+    _ratingsByGame[gt] = {};
+  }
+}
+
+// A game is a "skilled table" when every player's CURRENT rating exceeds the threshold.
+function _isSkilledGame(g) {
+  if (!g.players || g.players.length === 0) return false;
+  const map = _ratingsByGame[g.game_type] || {};
+  return g.players.every(p => (map[p.user_id] ?? 5000) > gamesSkilledMinRating);
 }
 
 // Collect unique players from current allGames for the player filter dropdown
@@ -1439,6 +1847,7 @@ function renderGamesPage() {
     if (gamesPlayerFilter.length > 0) {
       if (!gamesPlayerFilter.every(fp => g.players.some(p => p.user_id === fp.id))) return false;
     }
+    if (gamesSkilledFilter && !_isSkilledGame(g)) return false;
     return true;
   });
   if (gamesSortOrder === "oldest") {
@@ -1526,6 +1935,14 @@ function renderGamesPage() {
         <option value="newest" ${gamesSortOrder==="newest" ? "selected" : ""}>Newest first</option>
         <option value="oldest" ${gamesSortOrder==="oldest" ? "selected" : ""}>Oldest first</option>
       </select>
+      <label class="skilled-filter" title="Only show games where every player's current rating is above the threshold">
+        <input type="checkbox" ${gamesSkilledFilter ? "checked" : ""} onchange="toggleSkilledFilter(this.checked)">
+        Skilled tables
+        <input type="number" step="100" value="${gamesSkilledMinRating}"
+          ${gamesSkilledFilter ? "" : "disabled"}
+          onchange="setSkilledMinRating(this.value)"
+          title="Minimum current rating every player must exceed">
+      </label>
     </div>
     <div class="games-player-filter">
       <select onchange="addPlayerFilter(this.value, this.options[this.selectedIndex].text); this.value=''" ${uniquePlayers.length === 0 ? "disabled" : ""}>
@@ -1535,6 +1952,19 @@ function renderGamesPage() {
       <div class="player-chips-row">${chipsHtml}</div>
     </div>
     ${tableHtml}`;
+}
+
+function toggleSkilledFilter(on) {
+  gamesSkilledFilter = on;
+  gamesPage = 1;
+  renderGamesPage();
+}
+
+function setSkilledMinRating(v) {
+  const n = parseInt(v, 10);
+  gamesSkilledMinRating = Number.isNaN(n) ? 5000 : n;
+  gamesPage = 1;
+  renderGamesPage();
 }
 
 function switchGamesGame(game) {
@@ -3300,13 +3730,15 @@ async function loadLobby() {
     eligibleUsers.forEach(u => { _lobbyUsersByName[u.display_name] = u.id; });
 
     const gt = currentGame || "his";
-    const mySeats   = (data.my_seats  || []).filter(t => t.game_type === gt);
-    const available = (data.available || []).filter(t => t.game_type === gt);
+    const mySeats      = (data.my_seats      || []).filter(t => t.game_type === gt);
+    const available    = (data.available     || []).filter(t => t.game_type === gt);
+    const staffVisible = (data.staff_visible || []).filter(t => t.game_type === gt);
 
     c.innerHTML = `
       <div class="game-tabs" style="margin-bottom:1rem">${gameTabs("setCurrentGame")}</div>
       ${renderMyLobbyTables(mySeats)}
       ${renderAvailableTables(available, gt)}
+      ${renderStaffVisibleTables(staffVisible)}
       ${renderCreateTableForm(eligibleUsers)}
     `;
   } catch (err) {
@@ -3314,7 +3746,7 @@ async function loadLobby() {
   }
 }
 
-function renderLobbyTable(t, showActions) {
+function renderLobbyTable(t, showActions, joinable = true) {
   const cfg = GAME_CONFIG[t.game_type] || GAME_CONFIG["his"];
   const confirmedSeats = t.seats.filter(s => s.status === "confirmed");
   const invitedSeats   = t.seats.filter(s => s.status === "invited");
@@ -3395,7 +3827,7 @@ function renderLobbyTable(t, showActions) {
         </div>`;
     } else if (myConfirmed) {
       actionsHtml = `<button class="btn btn-ghost" style="margin-top:0.5rem;font-size:0.85rem;color:#e74c3c" onclick="lobbyLeave(${t.id})">↩ Leave table</button>`;
-    } else if (t.status === "open" && filled < t.total_seats) {
+    } else if (joinable && t.status === "open" && filled < t.total_seats) {
       actionsHtml = `
         <div id="lobby-join-alert-${t.id}"></div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;align-items:center">
@@ -3444,6 +3876,14 @@ function renderAvailableTables(tables, gameType) {
   if (!tables.length) return `${_LOBBY_ASYNC_NOTE}<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
   return `${_LOBBY_ASYNC_NOTE}<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
+}
+
+// Visible only to admins/moderators: open tables you can't join (full or below
+// karma/rating bar). Staff still see edit/cancel/invite via renderLobbyTable.
+function renderStaffVisibleTables(tables) {
+  if (!tables.length) return "";
+  return `<h3 style="margin-bottom:0.5rem;color:var(--gold-light)">Other open tables <span style="font-size:0.75rem;color:var(--text-muted);font-weight:normal">— staff view</span></h3>
+    ${tables.map(t => renderLobbyTable(t, true, false)).join("")}`;
 }
 
 function renderCreateTableForm(eligibleUsers) {
@@ -3640,13 +4080,17 @@ async function lobbyInvitePlayer(tableId) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _FACTION_COLORS = {
-  ottoman:    "#27ae60", hapsburg:   "#fbe559", england:    "#c0392b",
-  france:     "#2980b9", papacy:     "#8e44ad", protestant: "#7b4f2e",
-  spain:      "#fbe559", hre:        "#555555",
-  muslim:     "#27ae60", portugal:   "#b0394a",
+  ottoman:    "#009d4c", hapsburg:   "#fbe559", england:    "#e54640",
+  france:     "#0090cf", papacy:     "#7b4d96", protestant: "#a0744f",
+  spain:      "#fbe559", hre:        "#ffffff",
+  muslim:     "#009d4c", portugal:   "#992d5f",
+  "protestant-vq": "#f7941d",
 };
 
-function _factionColor(f) { return _FACTION_COLORS[f] || "#888"; }
+function _factionColor(f) {
+  const key = GAME_CONFIG[_statsGame]?.factionColorKey?.[f] || f;
+  return _FACTION_COLORS[key] || _FACTION_COLORS[f] || "#888";
+}
 
 function _statsGameTabs(active) {
   return ["his","vq","tm"].map(gt => {
@@ -3661,24 +4105,46 @@ function setStatsGame(gt) {
   loadStats();
 }
 
+function _statsSkilledControls() {
+  return `<div class="skilled-filter stats-skilled-filter" title="Only count games where every player's current rating is above the threshold">
+    <input type="checkbox" ${_statsSkilled ? "checked" : ""} onchange="toggleStatsSkilled(this.checked)">
+    Skilled tables only
+    <input type="number" step="100" value="${_statsMinRating}"
+      ${_statsSkilled ? "" : "disabled"}
+      onchange="setStatsMinRating(this.value)"
+      title="Minimum current rating every player must exceed">
+  </div>`;
+}
+
+function toggleStatsSkilled(on) {
+  _statsSkilled = on;
+  loadStats();
+}
+
+function setStatsMinRating(v) {
+  const n = parseInt(v, 10);
+  _statsMinRating = Number.isNaN(n) ? 5000 : n;
+  if (_statsSkilled) loadStats();
+}
+
 let _statsData = null;   // cached for drill-down
 
 async function loadStats() {
   const cont = el("stats-content");
   if (!cont) return;
-  cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div><div class="loader"><div class="spinner"></div> Loading…</div></div>`;
+  cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>${_statsSkilledControls()}<div class="loader"><div class="spinner"></div> Loading…</div></div>`;
   Object.values(_statsCharts).forEach(ch => { try { ch.destroy(); } catch {} });
   _statsCharts = {};
   _statsData = null;
 
   try {
-    const data = await API.stats.get(_statsGame);
+    const data = await API.stats.get(_statsGame, _statsSkilled, _statsMinRating);
     _statsData  = data;
     const cfg   = GAME_CONFIG[_statsGame];
 
     if (data.total_games === 0) {
-      cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
-        <p style="color:var(--text-muted);margin-top:1rem">No completed ${cfg.name} games yet.</p></div>`;
+      cont.innerHTML = `<div class="card"><div class="game-tabs">${_statsGameTabs(_statsGame)}</div>${_statsSkilledControls()}
+        <p style="color:var(--text-muted);margin-top:1rem">${_statsSkilled ? `No ${cfg.name} games match the skilled-tables filter (rating > ${_statsMinRating}).` : `No completed ${cfg.name} games yet.`}</p></div>`;
       return;
     }
 
@@ -3695,8 +4161,9 @@ async function loadStats() {
     cont.innerHTML = `
       <div class="card">
         <div class="game-tabs">${_statsGameTabs(_statsGame)}</div>
+        ${_statsSkilledControls()}
         <p style="color:var(--text-muted);margin:0.5rem 0 1.2rem;font-size:0.9rem">
-          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games.
+          Based on <strong>${data.total_games}</strong> completed ${cfg.name} games${_statsSkilled ? ` on skilled tables (all players rated > ${_statsMinRating})` : ""}.
           <span style="font-size:0.8rem;margin-left:0.5rem;color:var(--gold-light)">Click any bar or segment to drill down.</span>
         </p>
         <div class="stats-charts-grid">
@@ -6848,6 +7315,120 @@ async function _regRejectConfirm(id) {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Web Push UI
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function _pushState() {
+  if (!window.Push || !Push.isSupported()) {
+    return { kind: "unsupported" };
+  }
+  if (Push.isIOSWithoutPWA()) {
+    return { kind: "ios_needs_pwa" };
+  }
+  if (Push.permission() === "denied") {
+    return { kind: "denied" };
+  }
+  try {
+    const sub = await Push.getSubscription();
+    return { kind: sub ? "subscribed" : "unsubscribed" };
+  } catch (e) {
+    return { kind: "error", message: e.message };
+  }
+}
+
+async function refreshPushUI() {
+  const state = await _pushState();
+  const navIcon = el("nav-push-toggle");
+  const statusBox = el("profile-push-status");
+  const profileBtn = el("profile-push-toggle-btn");
+
+  // Nav icon
+  if (navIcon) {
+    if (!currentUser) {
+      navIcon.style.display = "none";
+    } else if (state.kind === "subscribed") {
+      navIcon.style.display = "";
+      navIcon.textContent = "🔔";
+      navIcon.title = "Browser notifications: ON (click to disable)";
+    } else {
+      navIcon.style.display = "";
+      navIcon.textContent = "🔕";
+      navIcon.title = "Browser notifications: OFF (click to enable)";
+    }
+  }
+
+  // Profile section (only present on profile page)
+  if (statusBox && profileBtn) {
+    let label, btnText, btnShow = true, btnDisabled = false;
+    switch (state.kind) {
+      case "unsupported":
+        label = "<span style='color:var(--text-muted)'>This browser doesn't support push notifications.</span>";
+        btnShow = false; break;
+      case "ios_needs_pwa":
+        label = "<span style='color:#e67e22'>iPhone: add this site to your Home Screen first, then come back and enable.</span>";
+        btnShow = false; break;
+      case "denied":
+        label = "<span style='color:#e74c3c'>You blocked notifications for this site. Re-enable them in your browser's site settings, then reload.</span>";
+        btnShow = false; break;
+      case "subscribed":
+        label = "<span style='color:#27ae60'>✓ Notifications are enabled on this device.</span>";
+        btnText = "Disable notifications"; break;
+      case "unsubscribed":
+        label = "<span style='color:var(--text-muted)'>Notifications are off on this device.</span>";
+        btnText = "Enable notifications"; break;
+      default:
+        label = "<span style='color:#e74c3c'>" + escHtml(state.message || "Error") + "</span>";
+        btnShow = false;
+    }
+    statusBox.innerHTML = label;
+    profileBtn.style.display = btnShow ? "" : "none";
+    if (btnText) profileBtn.textContent = btnText;
+    profileBtn.disabled = btnDisabled;
+  }
+}
+
+async function _doToggle(resultEl) {
+  const setMsg = (html) => { if (resultEl) resultEl.innerHTML = html; };
+  const state = await _pushState();
+  try {
+    if (state.kind === "subscribed") {
+      await Push.unsubscribe();
+      setMsg("<span style='color:var(--text-muted)'>Notifications disabled on this device.</span>");
+    } else if (state.kind === "unsubscribed") {
+      await Push.subscribe();
+      setMsg("<span style='color:#27ae60'>✓ Notifications enabled.</span>");
+    } else if (state.kind === "ios_needs_pwa") {
+      alert("On iPhone: tap the Share icon in Safari and choose 'Add to Home Screen'. Open the app from your Home Screen and try again.");
+    } else if (state.kind === "denied") {
+      alert("Notifications are blocked for this site in your browser settings. Please re-enable them and reload.");
+    } else if (state.kind === "unsupported") {
+      alert("Push notifications are not supported in this browser.");
+    }
+  } catch (err) {
+    setMsg("<span style='color:#e74c3c'>" + escHtml(err.message || "Error") + "</span>");
+  }
+  await refreshPushUI();
+}
+
+function togglePushFromNav()     { _doToggle(null); }
+function togglePushFromProfile() { _doToggle(el("profile-push-result")); }
+
+async function testPushFromProfile() {
+  const resultEl = el("profile-push-result");
+  resultEl.innerHTML = "<span style='color:var(--text-muted)'>Sending…</span>";
+  try {
+    const r = await Push.sendTest();
+    if (r.delivered > 0) {
+      resultEl.innerHTML = `<span style='color:#27ae60'>✓ Test push delivered to ${r.delivered} device(s). Check your notifications.</span>`;
+    } else {
+      resultEl.innerHTML = `<span style='color:#e67e22'>No active subscription on this device — enable notifications first.</span>`;
+    }
+  } catch (err) {
+    resultEl.innerHTML = `<span style='color:#e74c3c'>${escHtml(err.message || "Error")}</span>`;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Bootstrap
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -6856,5 +7437,8 @@ document.addEventListener("DOMContentLoaded", () => {
   el("login-form").addEventListener("submit", handleLogin);
   el("forgot-form").addEventListener("submit", handleForgot);
   el("reset-form").addEventListener("submit", handleReset);
+  if (window.Push && Push.isSupported()) {
+    Push.registerSW().catch(() => { /* not critical */ });
+  }
   checkAuth();
 });

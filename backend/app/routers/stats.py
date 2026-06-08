@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func as sa_func
 from typing import Any
 
 from ..database import get_db
 from .. import models
-from ..models import GAME_FACTIONS
+from ..models import GAME_FACTIONS, GAME_ELO_ATTR
 
 router = APIRouter(prefix="/api/stats", tags=["stats"])
 
@@ -13,7 +13,12 @@ _VALID_GAME_TYPES = {"his", "vq", "tm"}
 
 
 @router.get("/{game_type}")
-def get_stats(game_type: str, db: Session = Depends(get_db)) -> Any:
+def get_stats(
+    game_type: str,
+    skilled: bool = Query(False, description="Only count games where every player's current rating exceeds min_rating"),
+    min_rating: float = Query(5000.0),
+    db: Session = Depends(get_db),
+) -> Any:
     if game_type not in _VALID_GAME_TYPES:
         raise HTTPException(status_code=400, detail="Invalid game type")
 
@@ -26,6 +31,18 @@ def get_stats(game_type: str, db: Session = Depends(get_db)) -> Any:
         )
         .all()
     )
+
+    if skilled:
+        # "Skilled table" = every player's CURRENT rating (not their rating at
+        # the time the game was played) is above the threshold.
+        elo_attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
+        games = [
+            g for g in games
+            if g.players and all(
+                getattr(p.user, elo_attr, 5000.0) > min_rating
+                for p in g.players
+            )
+        ]
 
     total = len(games)
     if total == 0:

@@ -160,9 +160,22 @@ def list_lobby(
         and _player_meets_criteria(t, current_user)
     ]
 
+    # Admins and moderators also see every other open table (full ones,
+    # or ones whose karma/rating bar they don't clear) — read-only visibility,
+    # plus the existing staff edit/cancel/invite controls.
+    is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+    staff_visible: list[models.LobbyTable] = []
+    if is_staff:
+        available_ids = {t.id for t in available}
+        staff_visible = [
+            t for t in all_open
+            if t.id not in my_seat_table_ids and t.id not in available_ids
+        ]
+
     return schemas.LobbyListOut(
         my_seats=[_table_out(t, db) for t in my_tables],
         available=[_table_out(t, db) for t in available],
+        staff_visible=[_table_out(t, db) for t in staff_visible],
     )
 
 
@@ -185,9 +198,33 @@ def create_table(
     if len(data.invited_user_ids) >= total_seats:
         raise HTTPException(status_code=422, detail=f"Cannot invite {len(data.invited_user_ids)} players — game only has {total_seats} seats (including you)")
 
-    # Create table; code assigned after flush (reusing cancelled slots if available)
+    # Find the lowest F-code not in use by any active (non-cancelled) table
+    active_codes = {
+        t.code for t in db.query(models.LobbyTable)
+        .filter(models.LobbyTable.status != "cancelled")
+        .all()
+    }
+    n = 1
+    while True:
+        candidate = f"F{n:03d}"
+        if candidate not in active_codes:
+            break
+        n += 1
+
+    # If a cancelled row still holds that code, remove it (and its seats) to free the unique slot
+    stale = db.query(models.LobbyTable).filter(
+        models.LobbyTable.code == candidate,
+        models.LobbyTable.status == "cancelled",
+    ).first()
+    if stale:
+        db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.table_id == stale.id
+        ).delete(synchronize_session=False)
+        db.delete(stale)
+        db.flush()
+
     table = models.LobbyTable(
-        code="TMP",
+        code=candidate,
         game_type=gt,
         created_by_id=current_user.id,
         status="open",
@@ -197,25 +234,6 @@ def create_table(
     )
     db.add(table)
     db.flush()
-
-    # Reuse the lowest cancelled code that never started a game
-    spare = (
-        db.query(models.LobbyTable)
-        .filter(
-            models.LobbyTable.status == "cancelled",
-            models.LobbyTable.game_id == None,
-            models.LobbyTable.id < table.id,
-        )
-        .order_by(models.LobbyTable.id.asc())
-        .first()
-    )
-    if spare:
-        reclaimed_code = spare.code
-        db.delete(spare)
-        db.flush()
-        table.code = reclaimed_code
-    else:
-        table.code = f"F{table.id:03d}"
 
     now = datetime.now(timezone.utc)
 
@@ -545,3 +563,29 @@ def edit_table(
     db.commit()
     db.refresh(table)
     return _table_out(table, db)
+
+
+@router.post("/cleanup-cancelled")
+def cleanup_cancelled_tables(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    """One-time cleanup: delete all cancelled lobby tables that never started a game,
+    so future table creation naturally fills code gaps (F001, F005, F006, etc.)."""
+    cancelled = (
+        db.query(models.LobbyTable)
+        .filter(
+            models.LobbyTable.status == "cancelled",
+            models.LobbyTable.game_id.is_(None),
+        )
+        .all()
+    )
+    count = len(cancelled)
+    for table in cancelled:
+        db.query(models.LobbyTableSeat).filter(
+            models.LobbyTableSeat.table_id == table.id
+        ).delete(synchronize_session=False)
+        db.delete(table)
+    db.commit()
+    log_action(db, current_user, f"Cleaned up {count} cancelled lobby tables with no associated game", "lobby_table", None)
+    return {"deleted": count}

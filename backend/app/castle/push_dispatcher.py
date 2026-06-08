@@ -1,0 +1,436 @@
+"""
+Castle push dispatcher.
+
+Called from `_append_log` and `deck_engine._log` after every action log insert.
+Sends a Web Push notification to every other player in the game who has a
+registered push subscription.
+
+The notification body mirrors the in-game journal (frontend formatLogEntry +
+the special-cased dice_roll / message renders). Plain-text only — push bodies
+are shown by the OS, no HTML.
+
+Failures are swallowed — push must never break gameplay.
+"""
+import logging
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from ..push_utils import send_push_to_user, is_configured
+from . import models as castle_models
+
+logger = logging.getLogger(__name__)
+
+
+def _fac(s) -> str:
+    return f"[{(s or '').upper()}]" if s else ""
+
+
+def _note(d: dict) -> str:
+    n = (d.get("notes") or "").strip()
+    return f" — {n}" if n else ""
+
+
+def _describe(action_type: str, data: dict, actor: str) -> str:
+    d = data or {}
+    fac = _fac(d.get("faction"))
+
+    # ── Special renders (handled outside formatLogEntry in the frontend) ─────
+    if action_type == "message":
+        text = (d.get("text") or "").strip()
+        who = fac or f"[{actor}]"
+        return f"💬 {who}{(': ' + text[:140]) if text else ''}"
+
+    if action_type == "dice_roll":
+        who = fac or f"[{actor}]"
+        sides = d.get("sides", "?")
+        count = d.get("count", "?")
+        results = d.get("results") or []
+        comment = (d.get("comment") or "").strip()
+        res_str = ", ".join(str(r) for r in results) if results else "?"
+        base = f"{who} rolled {count}d{sides}: {res_str}"
+        if comment:
+            base += f" — {comment}"
+        return base
+
+    # ── Game lifecycle ───────────────────────────────────────────────────────
+    if action_type == "game_created":
+        return "Game created"
+    if action_type == "game_started":
+        return f"Game started — {d.get('player_count', '?')} players, {d.get('initial_deck_size', '?')} cards in deck"
+    if action_type == "game_completed":
+        return f"Game completed after {d.get('turns_played', '?')} turns"
+    if action_type == "turn_started":
+        return f"── Turn {d.get('turn', '?')} started ──"
+
+    # ── Cards / deck ─────────────────────────────────────────────────────────
+    if action_type == "home_card_dealt":
+        suffix = " (transferred)" if d.get("transferred") else ""
+        return f"{fac} received HC: {d.get('card_name', '?')}{suffix}"
+    if action_type == "initial_resource_dealt":
+        dt = d.get("deck_type", "?")
+        return f"{fac} received starting {dt} resource: {d.get('card_name', '?')}"
+    if action_type == "initial_resource_unavailable":
+        dt = d.get("deck_type", "?")
+        return f"{fac} could not be dealt a starting {dt} resource (none available)"
+    # Legacy events (pre-rename): keep formatting older logs readable.
+    if action_type == "initial_naval_dealt":
+        return f"{fac} received starting naval resource: {d.get('card_name', '?')}"
+    if action_type == "initial_naval_unavailable":
+        return f"{fac} could not be dealt a starting naval resource (none available)"
+    if action_type == "tm_card_starts_active":
+        return f"🚩 {d.get('card_natural_id', '')} {d.get('card_name', '?')} starts the game ACTIVE"
+    if action_type == "tm_starts_active_missing":
+        return f"⚠️ {d.get('card_natural_id', '')} is flagged to start active but is not present in the deck"
+    if action_type == "forced_card_played":
+        from_state = d.get("from_state", "?")
+        from_fac = d.get("from_faction")
+        suffix = f" (from {from_fac.upper()}'s hand)" if from_state == "in_hand" and from_fac else f" (from {from_state})"
+        return f"⚡ Forced: {d.get('card_natural_id', '')} {d.get('card_name', '?')} → removed{suffix}"
+    if action_type == "tm_algiers_interrupt":
+        return "⛔ End Turn halted — Muslim must play 6 CP before the turn can advance"
+    if action_type == "boabdil_skipped":
+        return f"{fac or '[?]'} declined to trigger TM-025 Boabdil this winter"
+
+    # ── Headlines phase (TM only) ─────────────────────────────────────────────
+    if action_type == "headlines_phase_started":
+        return f"📰 Headlines phase started — turn {d.get('turn', '?')}"
+    if action_type == "headlines_submission":
+        verb = "updated" if d.get("updated") else "submitted"
+        return f"📰 {fac} {verb} their Headline + Support"
+    if action_type == "headlines_revealed":
+        rows = d.get("order") or []
+        lines = [
+            f"  #{r.get('rank', '?')} {(r.get('faction') or '').upper()}: "
+            f"Headline={r.get('headline_card_name', '?')} · "
+            f"Support={r.get('support_card_name', '?')} ({r.get('support_cp', '?')} CP)"
+            for r in rows
+        ]
+        return "📰 Headlines revealed\n" + "\n".join(lines)
+    if action_type == "headlines_rank1_bonus":
+        return f"🎉 {_fac(d.get('faction'))} {d.get('message', '')}"
+    if action_type == "headlines_rank2_dice":
+        return (f"🎲 Rank #2 ({_fac(d.get('faction'))}) d6 = {d.get('result', '?')} — "
+                f"{d.get('message', '')}")
+    if action_type == "headlines_rank_played":
+        return f"📰 Rank #{d.get('rank', '?')} {_fac(d.get('faction'))} played their headline"
+    if action_type == "headlines_rank4_prompt":
+        return f"📰 Rank #4 ({_fac(d.get('faction'))}) {d.get('message', '')}"
+    if action_type == "headlines_minor_power_picked":
+        return (f"🏰 {_fac(d.get('faction'))} placed 1 influence on "
+                f"{str(d.get('minor_power', '')).upper()}")
+    if action_type == "headlines_phase_completed":
+        return f"📰 Headlines phase completed — turn {d.get('turn', '?')}"
+
+    # ── Draw CP resource ──────────────────────────────────────────────────────
+    if action_type == "draw_cp_resource":
+        skip_count = len(d.get("skipped") or [])
+        skip_str = f" (skipped {skip_count}×0CP)" if skip_count else ""
+        return f"⚓ {fac} drew a CP resource to hand{skip_str}"
+    if action_type == "draw_cp_resource_skip":
+        return f"⚓ {fac} revealed 0-CP naval: {d.get('card_name', '?')} (returned to deck)"
+    if action_type == "draw_cp_resource_failed":
+        return f"⚓ {fac} tried to draw a CP resource but none found"
+
+    # ── Colonies / Caravans ──────────────────────────────────────────────────
+    if action_type == "colony_owner_changed":
+        c = d.get("colony", "?").replace("_", " ").title()
+        return f"🏝 {c}: owner {_fac(d.get('old_owner'))} → {_fac(d.get('new_owner'))} (by [{actor}])"
+    if action_type == "colony_refill":
+        c = d.get("colony", "?").replace("_", " ").title()
+        auto = " (auto)" if d.get("auto") else ""
+        return f"🏝 {c}: resource added{auto}"
+    if action_type == "colony_take_to_hand":
+        c = d.get("colony", "?").replace("_", " ").title()
+        return f"🏝 {_fac(d.get('faction'))} took resource from {c}"
+    if action_type == "colony_discard":
+        c = d.get("colony", "?").replace("_", " ").title()
+        return f"🏝 Resource discarded from {c}"
+    if action_type == "colony_send_to_loot":
+        c = d.get("colony", "?").replace("_", " ").title()
+        return f"🏝 Resource from {c} sent to {_fac(d.get('target_faction'))}'s loot"
+    if action_type == "caravan_send_to_hand":
+        c = d.get("colony", "?").replace("_", " ").title()
+        return f"🐫 Caravan from {c} sent to {_fac(d.get('target_faction'))}'s hand"
+    if action_type in ("ocean_random_to_hand", "ocean_random_discard", "ocean_random_to_loot"):
+        c = d.get("colony", "?").replace("_", " ").title()
+        ocean = d.get("ocean", "?")
+        if "to_hand" in action_type:
+            return f"🌊 Random resource from {ocean} ({c}) → {_fac(d.get('faction'))}'s hand"
+        elif "discard" in action_type:
+            return f"🌊 Random resource from {ocean} ({c}) discarded"
+        else:
+            return f"🌊 Random resource from {ocean} ({c}) → {_fac(d.get('target_faction'))}'s loot"
+    if action_type == "cards_dealt":
+        drawn = d.get("drawn") or {}
+        parts = [f"{k.upper()} ×{v}" for k, v in drawn.items()]
+        return "Cards dealt: " + (", ".join(parts) if parts else "?")
+    if action_type == "card_entered_deck":
+        return f"Card entered deck: {d.get('card_name', '?')} ({d.get('deck_type', '?')})"
+    if action_type == "draw_card":
+        item = "treasure" if d.get("deck_type") == "treasures" else "card"
+        return f"{fac} drew a {item}"
+    if action_type == "play_ops":
+        card = d.get("card_name") or "a card"
+        ops = d.get("ops_used", "?")
+        return f"{fac} played as ops: {card} ({ops} ops){_note(d)}"
+    if action_type == "play_event":
+        is_mand = d.get("card_type") == "mandatory"
+        label = "played MANDATORY event & ops" if is_mand else "played event"
+        card = d.get("card_name", "?")
+        ops = d.get("ops_used")
+        ops_str = f" ({ops} ops)" if ops is not None else ""
+        return f"{fac} {label}: {card}{ops_str}{_note(d)}"
+    if action_type == "discard_from_hand":
+        return f"{fac} discarded: {d.get('card_name', '?')}{_note(d)}"
+    if action_type == "random_discard":
+        return f"{fac} randomly discarded: {d.get('card_name', '?')}"
+    if action_type == "retrieve_from_discard":
+        is_hc = d.get("from_pile") == "hc_discarded"
+        if is_hc:
+            return f"{fac} retrieved a home card from the HC discard pile"
+        pile = f"{d.get('deck_type', '?')} discard pile"
+        return f"{fac} retrieved {d.get('card_name', '?')} from the {pile}"
+    if action_type == "card_returned_to_deck":
+        item = "treasure" if d.get("deck_type") == "treasures" else "card"
+        return f"{fac} returned a {item} to the deck"
+    if action_type == "secret_discard_hc":
+        return f"{fac} secretly discarded an HC"
+    if action_type == "give_card":
+        item = "treasure" if d.get("is_treasure") else "card"
+        from_f = _fac(d.get("from_faction"))
+        to_f = _fac(d.get("to_faction"))
+        verb = f"gave a random {item}" if d.get("random") else f"gave a specific {item}"
+        return f"{from_f} {verb} to {to_f}{_note(d)}"
+    if action_type == "show_cards":
+        item_type = d.get("item_type")
+        item = ("treasure(s)" if item_type == "treasure"
+                else "card(s)/treasure(s)" if item_type == "mixed"
+                else "card(s)")
+        how = " (full hand)" if d.get("show_type") == "hand" else ""
+        return f"{_fac(d.get('from_faction'))} privately showed {d.get('count', '?')} {item}{how}{_note(d)}"
+
+    # ── Turn flow / events ───────────────────────────────────────────────────
+    if action_type == "player_passed":
+        auto = " (auto — empty hand)" if d.get("auto") else ""
+        return f"{fac} passed their turn{auto}"
+    if action_type == "player_unpass":
+        return f"{fac} resumed their turn"
+    if action_type == "resolve_active_event":
+        return f"Active event resolved: {d.get('card_name', '?')} → {d.get('final_state', '?')}{_note(d)}"
+
+    # ── Moderation / admin ───────────────────────────────────────────────────
+    if action_type == "player_replaced":
+        return f"[MOD] replaced {fac} player: {d.get('old_user_name', '?')} → {d.get('new_user_name', '?')}"
+    if action_type == "game_renamed":
+        return f"[MOD] renamed the table: \"{d.get('old_name', '')}\" → \"{d.get('new_name', '')}\""
+    if action_type == "game_restored":
+        return "[ADMIN] restored this game from the trash"
+    if action_type == "moderator_added":
+        return f"[MOD] added {d.get('new_user_name', '?')} as the moderator"
+    if action_type == "admin_move_card":
+        ff = f" ({d.get('from_faction', '').upper()})" if d.get("from_faction") else ""
+        tf = f" ({d.get('to_faction', '').upper()})" if d.get("to_faction") else ""
+        return f"[MOD] moved a card: {d.get('from_state', '?')}{ff} → {d.get('to_state', '?')}{tf}"
+    if action_type == "deck_reshuffled":
+        if d.get("reason") == "nostradamus":
+            return "Deck reshuffled (Nostradamus — unchosen cards returned)"
+        dt = d.get("deck_type")
+        dt_str = f"{dt} " if dt and dt != "all" else ""
+        return f"[MOD] {dt_str}deck reshuffled"
+
+    # ── Grand Vizier ─────────────────────────────────────────────────────────
+    if action_type == "grand_vizier_pending":
+        return f"{fac} played {d.get('card_natural_id', '')} — awaiting [OTTOMAN]'s Grand Vizier response"
+    if action_type == "grand_vizier_used":
+        return f"[OTTOMAN] used VQ-001 Grand Vizier to cancel {d.get('cancelled_card', '')} (played by {_fac(d.get('cancelled_faction'))})"
+    if action_type == "grand_vizier_declined":
+        return f"[OTTOMAN] declined to use Grand Vizier — {d.get('cancelled_card', '')} resolves"
+
+    # ── Variables / VP / hand sizes ──────────────────────────────────────────
+    if action_type == "variables_updated":
+        parts = []
+        gv = d.get("game_variables") or {}
+        old_gv = d.get("old_game_variables") or {}
+        for k, v in gv.items():
+            if k == "catholic_league":
+                parts.append(f"Catholic League: {'activated' if v else 'deactivated'}")
+            elif k == "philippines_conquered":
+                parts.append(f"Philippines: {'conquered' if v else 'not conquered'}")
+            elif k == "protestant_spaces":
+                prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
+                parts.append(f"Protestant spaces: {prev}{v}")
+            elif k == "hre_preference":
+                parts.append(f"HRE preference: {v}")
+            elif k == "papacy_ally":
+                prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
+                parts.append(f"Papacy ally: {prev}{v}")
+            else:
+                prev = f"{old_gv[k]} → " if old_gv.get(k) is not None else ""
+                parts.append(f"{k.replace('_', ' ')}: {prev}{v}")
+        old_vp = d.get("old_vp") or {}
+        for fc, vp in (d.get("vp") or {}).items():
+            prev = f"{old_vp[fc]} → " if old_vp.get(fc) is not None else ""
+            parts.append(f"{fc.upper()} VP: {prev}{vp}")
+        old_hs = d.get("old_hand_sizes") or {}
+        for fc, sz in (d.get("hand_sizes") or {}).items():
+            prev = f"{old_hs[fc]} → " if old_hs.get(fc) is not None else ""
+            parts.append(f"{fc.upper()} hand size: {prev}{sz}")
+        actor_tag = fac or "[MOD]"
+        return f"{actor_tag} {' · '.join(parts) if parts else 'variables updated'}"
+
+    # ── HRE preference ───────────────────────────────────────────────────────
+    if action_type == "hre_preference_set":
+        return "[HRE] set their religious preference (secret)"
+    if action_type == "hre_preference_revealed":
+        return f"[HRE] revealed religious preference: {d.get('preference', '?')}"
+
+    # ── Treasure boards (Portugal / Spain) ───────────────────────────────────
+    if action_type == "board_treasures_dealt":
+        return f"{fac} received {d.get('count', '?')} board treasure(s) (not revealed)"
+    if action_type == "pt_board_dealt":
+        return f"Portuguese board received {d.get('count', '?')} treasure(s) (not revealed)"
+    if action_type == "pt_board_steal":
+        return f"{fac} stole a treasure from the Portuguese board"
+    if action_type == "pt_board_steal_loot":
+        return f"{fac} stole a treasure from Portuguese board to their loot"
+    if action_type == "pt_board_discard":
+        name = d.get("card_name")
+        suffix = f": {name}" if name else ""
+        return f"{fac} discarded a random treasure from the Portuguese board{suffix}"
+    if action_type == "pt_board_discard_all":
+        names = d.get("card_names") or []
+        suffix = (": " + ", ".join(names)) if names else ""
+        return f"{fac} discarded ALL treasures from the Portuguese board ({d.get('count', '?')}){suffix}"
+    if action_type == "pt_board_fill":
+        return f"{fac} filled Portuguese board with 1 treasure from the deck"
+    if action_type == "pt_board_refill":
+        n = d.get("count", "?")
+        plural = "" if n == 1 else "s"
+        return f"[MOD] refilled the Portuguese board (+{n} treasure{plural}, target {d.get('target', 3)})"
+    if action_type == "pt_board_end_turn_clear":
+        names = d.get("card_names") or []
+        suffix = (": " + ", ".join(names)) if names else ""
+        return f"End of turn: Portuguese board discarded ({d.get('count', '?')}){suffix}"
+    if action_type == "pt_board_end_turn_refill":
+        return f"End of turn: Portuguese board refilled (+{d.get('count', '?')}, target {d.get('target', 3)})"
+    if action_type == "spain_board_end_turn_to_hand":
+        return f"End of turn: [SPAIN] board treasures moved to hand ({d.get('count', '?')})"
+    if action_type == "spain_board_end_turn_refill":
+        phil = " — Philippines conquered" if d.get("philippines_conquered") else ""
+        return f"End of turn: [SPAIN] board refilled (+{d.get('count', '?')}, target {d.get('target', 4)}{phil})"
+    if action_type == "spain_protect_treasure":
+        return "[SPAIN] protected a treasure from distribute"
+    if action_type == "spain_unprotect_treasure":
+        return "[SPAIN] removed treasure protection"
+    if action_type == "spain_board_distribute":
+        return f"[SPAIN] sent a treasure to {_fac(d.get('to_faction'))} loot"
+    if action_type == "board_to_hand":
+        return f"{fac} took a treasure from board to hand"
+    if action_type == "loot_to_hand":
+        return f"{fac} took a card from loot to hand"
+    if action_type == "loot_discard":
+        return f"{fac} discarded a card from their loot"
+    if action_type == "treasure_added_to_board":
+        return f"{_fac(d.get('actor_faction') or 'moderator')} added a treasure to [SPAIN]'s board"
+    if action_type == "treasure_dealt":
+        return f"{fac} received treasure: {d.get('card', '?')}"
+
+    # ── Selim II / Nostradamus / Polish Election ─────────────────────────────
+    if action_type == "selim_ii_dealt":
+        return f"[OTTOMAN] received {d.get('card_name', 'Selim II')} automatically at the start of Turn 2"
+    if action_type in ("nostradamus", "nostradamus_draw"):
+        return f"{fac} drew {d.get('count', '?')} card(s) for Nostradamus' Prophecies (not revealed)"
+    if action_type == "nostradamus_pick":
+        return f"{fac} kept 1 card; the rest were shuffled back into the deck (not revealed)"
+    if action_type == "polish_election_started":
+        elig = d.get("eligible_factions") or []
+        return f"Polish Royal Election initiated — eligible: {', '.join(x.upper() for x in elig)}"
+    if action_type == "polish_election_submission":
+        return f"{fac} has submitted their choice for the Polish Royal Election"
+    if action_type == "polish_election_reveal_choice":
+        if d.get("pass"):
+            return f"{fac}: passes — no card committed"
+        return f"{fac}: commits \"{d.get('card_name', '?')}\" ({d.get('ops_value', '?')} ops)"
+    if action_type == "polish_election_result":
+        if d.get("ivan_wins"):
+            return "Polish Election result: no power reached 6 — Ivan the Terrible becomes King of Poland"
+        scores = d.get("scores") or {}
+        score_str = ", ".join(f"{k.upper()} {v}" for k, v in scores.items())
+        return f"Polish Election result: {_fac(d.get('winner'))} wins 2 VP — King of Poland ({score_str})"
+    if action_type == "polish_election_resolved":
+        # Legacy format
+        lines = []
+        for ch in d.get("choices") or []:
+            who = _fac(ch.get("faction"))
+            if ch.get("pass"):
+                lines.append(f"{who}: PASS")
+            else:
+                lines.append(f"{who}: {ch.get('card_name', '?')} ({ch.get('ops_value', '?')} ops) + rolled {ch.get('roll', '?')} = {ch.get('total', '?')}")
+        if d.get("ivan_wins"):
+            lines.append("→ Ivan the Terrible becomes King of Poland")
+        else:
+            lines.append(f"→ {_fac(d.get('winner'))} wins 2 VP")
+        return " | ".join(lines)
+
+    # ── Diplomacy phase ──────────────────────────────────────────────────────
+    if action_type == "diplomacy_phase_started":
+        return f"🤝 Diplomacy phase started — turn {d.get('turn', '?')}"
+    if action_type == "diplomacy_phase_completed":
+        return f"🤝 Diplomacy phase completed — turn {d.get('turn', '?')}"
+    if action_type == "diplomacy_round_ended":
+        return f"🤝 {_fac(d.get('faction'))} ended their diplomatic round"
+    if action_type == "diplomacy_proposal_sent":
+        return f"🤝 {_fac(d.get('from_faction'))} → {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:160]}"
+    if action_type == "diplomacy_proposal_accepted":
+        return f"✅ {_fac(d.get('to_faction'))} accepted {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_declined":
+        return f"❌ {_fac(d.get('to_faction'))} declined {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_added_by_mod":
+        return f"🤝 [MOD] added agreement {_fac(d.get('from_faction'))} ↔ {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:140]}"
+    if action_type == "diplomacy_proposal_edited_by_mod":
+        return f"🤝 [MOD] edited diplomacy text: \"{(d.get('old_text') or '')[:60]}\" → \"{(d.get('new_text') or '')[:60]}\""
+
+    # ── Fallback ─────────────────────────────────────────────────────────────
+    who = fac or f"[{actor}]"
+    return f"{who} {action_type.replace('_', ' ')}"
+
+
+def dispatch_castle_push(
+    db: Session,
+    game: castle_models.CastleGame,
+    entry: castle_models.CastleActionLog,
+    actor_user_id: Optional[int],
+) -> None:
+    if not is_configured():
+        logger.debug("Push not configured, skipping dispatch")
+        return
+    try:
+        title = f"CASTLE — {game.name}"
+        body  = _describe(entry.action_type, entry.action_data or {}, entry.user_name or "Someone")
+        url   = f"/castle/games/{game.id}"
+
+        # Targets: every player+moderator in the game with a user_id,
+        # except the actor. Opt-in is implicit: only users with a registered
+        # push subscription will actually receive anything.
+        target_user_ids = set()
+        for p in game.players:
+            if p.user_id and p.user_id != actor_user_id and p.faction:
+                target_user_ids.add(p.user_id)
+
+        logger.info(
+            "CASTLE push: game=%s type=%s actor=%s targets=%s body=%r",
+            game.id, entry.action_type, actor_user_id, sorted(target_user_ids), body[:80],
+        )
+
+        if not target_user_ids:
+            return
+
+        for uid in target_user_ids:
+            try:
+                delivered = send_push_to_user(db, uid, title=title, body=body, url=url)
+                logger.info("  → user_id=%s delivered=%s", uid, delivered)
+            except Exception as e:
+                logger.warning("CASTLE push to user_id=%s failed: %s", uid, e)
+    except Exception as e:
+        logger.exception("CASTLE push dispatcher crashed (swallowed): %s", e)

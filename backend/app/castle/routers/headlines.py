@@ -1,0 +1,681 @@
+"""Headlines phase routes for CASTLE (TM games only).
+
+Lifecycle:
+- A phase is lazily created when any /tm/headlines GET happens on a TM
+  game that has no active phase for the current turn. For Turn 1 it
+  starts immediately (no preceding diplomacy); for Turn 2-7 it starts
+  once the diplomacy phase for that turn has status='completed'.
+- Each non-moderator player secretly picks 2 cards from hand: 1 headline
+  + 1 support, submitted via /submit. Submissions cannot be edited.
+- When the 4th submission lands the system auto-reveals: support cards
+  are evaluated by CP (ops_value_headline override, then ops_value),
+  tie-broken by lower current_vp, then by impulse order. Ranks 1..4 are
+  assigned. All four supports go to discard. The rank-4 headline is also
+  discarded immediately — that player loses their event but later picks
+  a minor power.
+- After reveal the phase resolves rank-by-rank: the rank N player plays
+  their headline (event for non-mandatory, event+CP for mandatory). For
+  rank #2 the system rolls a d6 right when its turn starts. Once rank #3
+  finishes, the rank #4 player is asked to pick a minor power; that ends
+  the phase.
+"""
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session, joinedload
+
+from ...database import get_db
+from ... import models as his_models
+from ..auth import get_castle_user
+from .. import models as castle_models, deck_engine
+
+router = APIRouter(prefix="/api/castle/games/{game_id}/tm/headlines", tags=["castle-headlines"])
+
+
+# ── Constants ────────────────────────────────────────────────────────────────
+
+# Impulse order used for tie-breaking the rank assignment.
+TM_IMPULSE_ORDER = ["muslim", "portugal", "spain", "france"]
+
+# Card-type filters per slot. Resources / treasure are never eligible —
+# Headlines is a main-deck affair.
+HEADLINE_ALLOWED_TYPES = {"home", "mandatory", "event"}
+SUPPORT_ALLOWED_TYPES  = {"home", "event", "response", "combat", "cp"}
+
+MINOR_POWERS = ["papacy", "navarre", "genoa", "venice", "florence", "naples"]
+
+
+# ── Schemas ──────────────────────────────────────────────────────────────────
+
+class HeadlineSubmissionOut(BaseModel):
+    id: int
+    player_id: int
+    faction: Optional[str] = None
+    has_submitted: bool
+    headline_card_instance_id: Optional[int] = None
+    support_card_instance_id: Optional[int] = None
+    headline_card_name: Optional[str] = None
+    support_card_name: Optional[str] = None
+    headline_card_natural_id: Optional[str] = None
+    support_card_natural_id: Optional[str] = None
+    headline_card_description: Optional[str] = None
+    headline_card_type: Optional[str] = None
+    headline_card_ops_value: Optional[int] = None
+    support_cp: Optional[int] = None
+    rank: Optional[int] = None
+    headline_played: bool = False
+
+    class Config:
+        from_attributes = True
+
+
+class HeadlinesPhaseOut(BaseModel):
+    id: int
+    turn_number: int
+    status: str  # pending | revealed | completed | skipped
+    current_rank: int
+    current_rank_player_id: Optional[int] = None
+    current_rank_faction: Optional[str] = None
+    extra_state: dict
+    submissions: List[HeadlineSubmissionOut]
+    minor_powers: List[str]
+
+    class Config:
+        from_attributes = True
+
+
+class SubmitIn(BaseModel):
+    headline_card_instance_id: int = Field(..., gt=0)
+    support_card_instance_id: int  = Field(..., gt=0)
+
+
+class PlayHeadlineIn(BaseModel):
+    notes: str = ""
+
+
+class PickMinorPowerIn(BaseModel):
+    minor_power: str = Field(..., min_length=1, max_length=30)
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def _get_game(db: Session, game_id: int) -> castle_models.CastleGame:
+    g = db.query(castle_models.CastleGame).filter(castle_models.CastleGame.id == game_id).first()
+    if not g:
+        raise HTTPException(404, "Game not found")
+    return g
+
+
+def _user_factions(game: castle_models.CastleGame, user: his_models.User) -> set:
+    return {p.faction for p in game.players if p.user_id == user.id and p.faction}
+
+
+def _is_moderator(game: castle_models.CastleGame, user: his_models.User) -> bool:
+    if user.role == his_models.UserRole.admin:
+        return True
+    return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
+
+
+def _diplomacy_phase_for_turn(
+    db: Session, game: castle_models.CastleGame, turn: int,
+) -> Optional[castle_models.CastleDiplomacyPhase]:
+    return (
+        db.query(castle_models.CastleDiplomacyPhase)
+        .filter(
+            castle_models.CastleDiplomacyPhase.game_id == game.id,
+            castle_models.CastleDiplomacyPhase.turn_number == turn,
+        )
+        .first()
+    )
+
+
+def _diplomacy_ready_to_yield_to_headlines(
+    db: Session, game: castle_models.CastleGame, turn: int,
+) -> bool:
+    """True iff Headlines is allowed to open for the given turn."""
+    if turn == 1:
+        return True  # TM Turn 1 has no diplomacy
+    phase = _diplomacy_phase_for_turn(db, game, turn)
+    return bool(phase and phase.status == "completed")
+
+
+def _get_or_create_phase(
+    db: Session, game: castle_models.CastleGame,
+) -> Optional[castle_models.CastleHeadlinesPhase]:
+    """Return the Headlines phase for the current turn, creating it when
+    it's time. Returns None for games where Headlines doesn't apply
+    (non-TM) or where Headlines isn't allowed to open yet (diplomacy
+    still in progress)."""
+    if game.game_type_code != "tm":
+        return None
+    if game.status not in ("setup", "active"):
+        return (
+            db.query(castle_models.CastleHeadlinesPhase)
+            .filter(castle_models.CastleHeadlinesPhase.game_id == game.id)
+            .order_by(castle_models.CastleHeadlinesPhase.turn_number.desc())
+            .first()
+        )
+
+    turn = game.current_turn or 1
+    phase = (
+        db.query(castle_models.CastleHeadlinesPhase)
+        .filter(
+            castle_models.CastleHeadlinesPhase.game_id == game.id,
+            castle_models.CastleHeadlinesPhase.turn_number == turn,
+        )
+        .first()
+    )
+    if phase:
+        return phase
+
+    if not _diplomacy_ready_to_yield_to_headlines(db, game, turn):
+        return None
+
+    phase = castle_models.CastleHeadlinesPhase(
+        game_id=game.id, turn_number=turn,
+        status="pending", current_rank=0, extra_state={},
+    )
+    db.add(phase)
+    db.flush()
+    deck_engine._log(
+        db, game.id, turn, None, "system",
+        "headlines_phase_started", {"turn": turn},
+    )
+    db.commit()
+    db.refresh(phase)
+    return phase
+
+
+def _support_cp(card: castle_models.CastleCard) -> int:
+    if card.ops_value_headline is not None:
+        return card.ops_value_headline
+    return card.ops_value or 0
+
+
+def _player_for_user(
+    game: castle_models.CastleGame, user: his_models.User, faction: Optional[str] = None,
+) -> Optional[castle_models.CastleGamePlayer]:
+    matches = [p for p in game.players
+               if p.user_id == user.id and p.faction and p.faction != "moderator"]
+    if faction:
+        for p in matches:
+            if p.faction == faction:
+                return p
+        return None
+    return matches[0] if matches else None
+
+
+def _impulse_index(faction: Optional[str]) -> int:
+    try:
+        return TM_IMPULSE_ORDER.index(faction or "")
+    except ValueError:
+        return 99
+
+
+def _phase_out(
+    phase: Optional[castle_models.CastleHeadlinesPhase],
+    game: castle_models.CastleGame,
+    viewer_user_id: int,
+    viewer_is_mod: bool,
+) -> HeadlinesPhaseOut:
+    """Serialise the phase. While status='pending', other players' picks
+    are hidden — only the viewer's own submission shows its cards. The
+    moderator (or an admin) can see everything at all times."""
+    if phase is None:
+        # Synthetic 'skipped' shape so the frontend can show a placeholder.
+        return HeadlinesPhaseOut(
+            id=0,
+            turn_number=game.current_turn or 1,
+            status="skipped",
+            current_rank=0,
+            current_rank_player_id=None,
+            current_rank_faction=None,
+            extra_state={},
+            submissions=[],
+            minor_powers=MINOR_POWERS,
+        )
+
+    subs_out: List[HeadlineSubmissionOut] = []
+    revealed = phase.status in ("revealed", "completed")
+    for p in game.players:
+        if not p.faction or p.faction == "moderator":
+            continue
+        sub = next((s for s in phase.submissions if s.player_id == p.id), None)
+        if sub is None:
+            subs_out.append(HeadlineSubmissionOut(
+                id=0, player_id=p.id, faction=p.faction, has_submitted=False,
+            ))
+            continue
+
+        show_cards = revealed or viewer_is_mod or (sub.player.user_id == viewer_user_id)
+        headline_inst = sub.headline_card
+        support_inst  = sub.support_card
+        subs_out.append(HeadlineSubmissionOut(
+            id=sub.id,
+            player_id=p.id,
+            faction=p.faction,
+            has_submitted=True,
+            headline_card_instance_id=headline_inst.id if (show_cards and headline_inst) else None,
+            support_card_instance_id=support_inst.id if (show_cards and support_inst) else None,
+            headline_card_name=headline_inst.card.name if (show_cards and headline_inst) else None,
+            support_card_name=support_inst.card.name if (show_cards and support_inst) else None,
+            headline_card_natural_id=headline_inst.card.card_natural_id if (show_cards and headline_inst) else None,
+            support_card_natural_id=support_inst.card.card_natural_id if (show_cards and support_inst) else None,
+            headline_card_description=headline_inst.card.description if (show_cards and headline_inst) else None,
+            headline_card_type=headline_inst.card.card_type if (show_cards and headline_inst) else None,
+            headline_card_ops_value=headline_inst.card.ops_value if (show_cards and headline_inst) else None,
+            support_cp=sub.support_cp if revealed else None,
+            rank=sub.rank if revealed else None,
+            headline_played=sub.headline_played,
+        ))
+
+    current_player_id = None
+    current_faction = None
+    if phase.status == "revealed" and 1 <= phase.current_rank <= 4:
+        cur_sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
+        if cur_sub:
+            current_player_id = cur_sub.player_id
+            current_faction = cur_sub.player.faction
+
+    return HeadlinesPhaseOut(
+        id=phase.id,
+        turn_number=phase.turn_number,
+        status=phase.status,
+        current_rank=phase.current_rank,
+        current_rank_player_id=current_player_id,
+        current_rank_faction=current_faction,
+        extra_state=phase.extra_state or {},
+        submissions=subs_out,
+        minor_powers=MINOR_POWERS,
+    )
+
+
+def _do_reveal(
+    db: Session,
+    game: castle_models.CastleGame,
+    phase: castle_models.CastleHeadlinesPhase,
+) -> None:
+    """Compute CP, assign ranks, discard supports + rank-4 headline, log
+    the reveal, and arm rank #1 (and roll the d6 for #2 if rank #1 has
+    nothing to do — but we wait until rank #1 finishes before rolling)."""
+    submissions = list(phase.submissions)
+    # Compute CP for every support.
+    for s in submissions:
+        s.support_cp = _support_cp(s.support_card.card)
+
+    def _rank_key(s):
+        # CP desc, VP asc, impulse_index asc → lower is better in Python sort
+        return (-(s.support_cp or 0), s.player.current_vp or 0, _impulse_index(s.player.faction))
+
+    ordered = sorted(submissions, key=_rank_key)
+    for idx, s in enumerate(ordered, start=1):
+        s.rank = idx
+    db.flush()
+
+    # Move all supports → discarded. held_by_player_id is preserved for HCs
+    # by the engine's general rule (so they return to their owner next turn).
+    for s in submissions:
+        support_inst = s.support_card
+        support_inst.state = "discarded"
+        if not deck_engine._is_home(support_inst.card):
+            support_inst.held_by_player_id = None
+        support_inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+    # Rank-4 headline → discarded immediately (no event resolution).
+    rank4 = next((s for s in submissions if s.rank == 4), None)
+    if rank4:
+        h = rank4.headline_card
+        h.state = "discarded"
+        if not deck_engine._is_home(h.card):
+            h.held_by_player_id = None
+        h.played_at = datetime.now(timezone.utc)
+        # The headline is considered "played" (in the sense that it has been
+        # consumed by the phase) so we don't need to wait on it.
+        rank4.headline_played = True
+        db.flush()
+
+    phase.status = "revealed"
+    phase.current_rank = 1
+    phase.revealed_at = datetime.now(timezone.utc)
+    db.flush()
+
+    # Reveal log: include the ordered ranking with everyone's two cards.
+    reveal_payload = []
+    for s in sorted(submissions, key=lambda x: x.rank):
+        reveal_payload.append({
+            "rank": s.rank,
+            "faction": s.player.faction,
+            "support_card_name": s.support_card.card.name,
+            "support_card_natural_id": s.support_card.card.card_natural_id,
+            "support_cp": s.support_cp,
+            "headline_card_name": s.headline_card.card.name,
+            "headline_card_natural_id": s.headline_card.card.card_natural_id,
+        })
+    deck_engine._log(
+        db, game.id, phase.turn_number, None, "system",
+        "headlines_revealed", {"order": reveal_payload},
+    )
+
+    # Rank-1 message: eligible for +1 VP (player must record manually).
+    rank1 = next((s for s in submissions if s.rank == 1), None)
+    if rank1:
+        deck_engine._log(
+            db, game.id, phase.turn_number, None, "system",
+            "headlines_rank1_bonus", {
+                "faction": rank1.player.faction,
+                "message": "Congratulations. You gain 1 VP (don't forget to add it here and in the board).",
+            },
+        )
+
+
+def _roll_d6_for_rank2(
+    db: Session,
+    game: castle_models.CastleGame,
+    phase: castle_models.CastleHeadlinesPhase,
+) -> None:
+    """Called once when current_rank transitions to 2."""
+    rank2 = next((s for s in phase.submissions if s.rank == 2), None)
+    if rank2 is None:
+        return
+    es = dict(phase.extra_state or {})
+    if "rank2_d6" in es:
+        return  # already rolled
+    import random
+    roll = random.randint(1, 6)
+    if roll >= 5:
+        message = "Congratulations. You gain 1 VP (don't forget to add it here and in the board)."
+        outcome = "vp"
+    elif roll >= 3:
+        message = "You might reduce your admin value to get 1 VP."
+        outcome = "admin_tradeoff"
+    else:
+        message = "Unlucky — no bonus VP for you this time."
+        outcome = "none"
+    es["rank2_d6"] = roll
+    es["rank2_outcome"] = outcome
+    phase.extra_state = es
+    db.flush()
+    deck_engine._log(
+        db, game.id, phase.turn_number, None, "system",
+        "headlines_rank2_dice", {
+            "faction": rank2.player.faction,
+            "result": roll,
+            "outcome": outcome,
+            "message": message,
+        },
+    )
+
+
+def _advance_rank(
+    db: Session,
+    game: castle_models.CastleGame,
+    phase: castle_models.CastleHeadlinesPhase,
+) -> None:
+    """Move to the next rank after the current one's headline has been
+    handled. When ranks 1-3 are done we arrive at rank 4 (minor-power
+    pick). After rank 4 is resolved the phase is completed."""
+    phase.current_rank += 1
+    db.flush()
+    if phase.current_rank == 2:
+        _roll_d6_for_rank2(db, game, phase)
+    elif phase.current_rank == 4:
+        # Rank 4: the player needs to pick a minor power.
+        rank4 = next((s for s in phase.submissions if s.rank == 4), None)
+        if rank4:
+            deck_engine._log(
+                db, game.id, phase.turn_number, None, "system",
+                "headlines_rank4_prompt", {
+                    "faction": rank4.player.faction,
+                    "message": "You lost the event — pick a minor power and add 1 influence there.",
+                },
+            )
+    elif phase.current_rank >= 5:
+        _complete_phase(db, game, phase)
+
+
+def _complete_phase(
+    db: Session,
+    game: castle_models.CastleGame,
+    phase: castle_models.CastleHeadlinesPhase,
+) -> None:
+    phase.status = "completed"
+    phase.completed_at = datetime.now(timezone.utc)
+    db.flush()
+    deck_engine._log(
+        db, game.id, phase.turn_number, None, "system",
+        "headlines_phase_completed", {"turn": phase.turn_number},
+    )
+
+
+# ── Endpoints ────────────────────────────────────────────────────────────────
+
+@router.get("", response_model=HeadlinesPhaseOut)
+def get_headlines(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game(db, game_id)
+    phase = _get_or_create_phase(db, game)
+    # Self-heal: if all expected submissions are already in but the reveal
+    # never fired (e.g. older games created before the auto-reveal fix),
+    # trigger it now so the phase doesn't stay stuck on 'pending'.
+    if phase is not None and phase.status == "pending":
+        expected = len([p for p in game.players
+                        if p.faction and p.faction != "moderator"])
+        if expected > 0 and len(phase.submissions) >= expected:
+            _do_reveal(db, game, phase)
+            db.commit()
+            db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+
+@router.post("/submit", response_model=HeadlinesPhaseOut)
+def submit(
+    game_id: int,
+    data: SubmitIn,
+    faction: Optional[str] = Query(None, description="Active faction submitting (required when the user controls more than one)"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game(db, game_id)
+    phase = _get_or_create_phase(db, game)
+    if phase is None:
+        raise HTTPException(400, "Headlines is not active for this game/turn")
+    if phase.status != "pending":
+        raise HTTPException(400, "Headlines phase is not accepting submissions")
+
+    player = _player_for_user(game, current_user, faction)
+    if player is None:
+        # Disambiguate the error so the frontend knows what's missing.
+        my_factions = [p.faction for p in game.players
+                       if p.user_id == current_user.id and p.faction and p.faction != "moderator"]
+        if len(my_factions) > 1 and not faction:
+            raise HTTPException(400, "You control multiple factions — specify which one with ?faction=")
+        raise HTTPException(403, "Only confirmed non-moderator players can submit")
+
+    # Players can change their pick until everyone has submitted. If this
+    # player already has a submission, release the old cards back to their
+    # hand and replace the row in place.
+    existing = next((s for s in phase.submissions if s.player_id == player.id), None)
+
+    if data.headline_card_instance_id == data.support_card_instance_id:
+        raise HTTPException(400, "Headline and Support must be different cards")
+
+    insts = {
+        ci.id: ci
+        for ci in db.query(castle_models.CastleGameCardInstance).options(
+            joinedload(castle_models.CastleGameCardInstance.card)
+        ).filter(
+            castle_models.CastleGameCardInstance.id.in_([
+                data.headline_card_instance_id,
+                data.support_card_instance_id,
+            ]),
+            castle_models.CastleGameCardInstance.game_id == game.id,
+        ).all()
+    }
+    headline_inst = insts.get(data.headline_card_instance_id)
+    support_inst  = insts.get(data.support_card_instance_id)
+    if not headline_inst or not support_inst:
+        raise HTTPException(404, "One of the chosen cards was not found")
+
+    # If replacing an existing submission, release its old cards first so
+    # that picking the same card as before also passes the in_hand check.
+    if existing is not None:
+        for prev_inst in (existing.headline_card, existing.support_card):
+            if prev_inst and prev_inst.state == "headlines_committed":
+                prev_inst.state = "in_hand"
+        db.flush()
+
+    for inst, slot, allowed in [
+        (headline_inst, "Headline", HEADLINE_ALLOWED_TYPES),
+        (support_inst, "Support", SUPPORT_ALLOWED_TYPES),
+    ]:
+        if inst.state != "in_hand" or inst.held_by_player_id != player.id:
+            raise HTTPException(400, f"{slot} card must be in your hand")
+        if inst.deck_type != "main":
+            raise HTTPException(400, f"{slot} card must come from the main deck")
+        card_type = inst.card.card_type
+        if (card_type or "") not in allowed:
+            raise HTTPException(400, f"{slot} card type '{card_type}' is not allowed in this slot")
+
+    if existing is not None:
+        existing.headline_card_instance_id = headline_inst.id
+        existing.support_card_instance_id = support_inst.id
+        sub = existing
+    else:
+        sub = castle_models.CastleHeadlinesSubmission(
+            player_id=player.id,
+            headline_card_instance_id=headline_inst.id,
+            support_card_instance_id=support_inst.id,
+        )
+        # Append via the relationship so phase.submissions is updated in-memory
+        # immediately — otherwise the auto-reveal threshold check below misses
+        # the new row until the next refresh.
+        phase.submissions.append(sub)
+
+    # Lock both cards out of the player's hand until the phase resolves. The
+    # state mirrors how the Polish Royal Election treats committed cards.
+    for inst in (headline_inst, support_inst):
+        inst.state = "headlines_committed"
+    db.flush()
+    deck_engine._log(
+        db, game.id, phase.turn_number,
+        current_user.id, current_user.display_name,
+        "headlines_submission", {
+            "faction": player.faction,
+            "updated": existing is not None,
+            # Public log: don't leak the card names until reveal.
+        },
+    )
+
+    # 4 expected submissions (one per non-moderator faction).
+    expected = len([p for p in game.players
+                    if p.faction and p.faction != "moderator"])
+    if len(phase.submissions) >= expected:
+        _do_reveal(db, game, phase)
+
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+
+@router.post("/play-current", response_model=HeadlinesPhaseOut)
+def play_current_headline(
+    game_id: int,
+    data: PlayHeadlineIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The current-rank player plays their headline. Rank 4's headline
+    was already discarded at reveal so this endpoint never applies to
+    rank 4; that player calls /pick-minor-power instead."""
+    game = _get_game(db, game_id)
+    phase = _get_or_create_phase(db, game)
+    if phase is None or phase.status != "revealed":
+        raise HTTPException(400, "Headlines phase is not in the resolve stage")
+    if phase.current_rank not in (1, 2, 3):
+        raise HTTPException(400, "Current rank does not play a headline")
+
+    sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
+    if sub is None:
+        raise HTTPException(400, "No submission for the current rank")
+    if sub.player.user_id != current_user.id:
+        raise HTTPException(403, "Only the current-rank player can play their headline")
+    if sub.headline_played:
+        raise HTTPException(400, "Headline already played")
+
+    # Play via the engine. Mandatory cards become event+CP automatically.
+    # Play via the engine. Mandatory cards become event+CP automatically.
+    # Move the card back to in_hand first so play_card can process it.
+    sub.headline_card.state = "in_hand"
+    db.flush()
+    try:
+        deck_engine.play_card(
+            db, game, sub.player, sub.headline_card, "event",
+            current_user.id, current_user.display_name, data.notes or "",
+            from_headlines=True,
+        )
+    except ValueError as exc:
+        # Restore committed state on failure so the player can retry.
+        sub.headline_card.state = "headlines_committed"
+        db.flush()
+        raise HTTPException(400, str(exc))
+
+    sub.headline_played = True
+    db.flush()
+
+    _advance_rank(db, game, phase)
+
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+
+@router.post("/pick-minor-power", response_model=HeadlinesPhaseOut)
+def pick_minor_power(
+    game_id: int,
+    data: PickMinorPowerIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Rank-4 player's consolation: place 1 influence on a minor power.
+    The system only logs the choice — there is no influence tracker."""
+    game = _get_game(db, game_id)
+    phase = _get_or_create_phase(db, game)
+    if phase is None or phase.status != "revealed":
+        raise HTTPException(400, "Headlines phase is not in the resolve stage")
+    if phase.current_rank != 4:
+        raise HTTPException(400, "Minor power can only be picked at rank 4")
+
+    sub = next((s for s in phase.submissions if s.rank == 4), None)
+    if sub is None:
+        raise HTTPException(400, "No rank 4 submission")
+    if sub.player.user_id != current_user.id:
+        raise HTTPException(403, "Only the rank 4 player can pick the minor power")
+
+    minor = (data.minor_power or "").strip().lower()
+    if minor not in MINOR_POWERS:
+        raise HTTPException(400, f"minor_power must be one of {MINOR_POWERS}")
+
+    es = dict(phase.extra_state or {})
+    es["minor_power_choice"] = minor
+    phase.extra_state = es
+    db.flush()
+    deck_engine._log(
+        db, game.id, phase.turn_number,
+        current_user.id, current_user.display_name,
+        "headlines_minor_power_picked", {
+            "faction": sub.player.faction,
+            "minor_power": minor,
+        },
+    )
+
+    _advance_rank(db, game, phase)
+
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
