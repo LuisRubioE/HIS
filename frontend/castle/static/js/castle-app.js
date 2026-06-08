@@ -9,11 +9,37 @@ let isObserver    = false;  // true when viewing a game the user is not a player
 let _backScreen   = 'games'; // which list to go back to from game detail
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
+function _pendingGameIdFromUrl() {
+  // Push notifications send the user to /castle/games/{id}. We also accept
+  // ?game=NN and #game=NN for flexibility. Returns a numeric id or null.
+  const m = location.pathname.match(/^\/castle\/games\/(\d+)(?:\/|$)/);
+  if (m) return parseInt(m[1], 10);
+  const qp = new URLSearchParams(location.search).get('game');
+  if (qp && /^\d+$/.test(qp)) return parseInt(qp, 10);
+  const hp = (location.hash || '').match(/game=(\d+)/);
+  if (hp) return parseInt(hp[1], 10);
+  return null;
+}
+
+async function _openInitialScreen() {
+  const pending = _pendingGameIdFromUrl();
+  if (pending != null) {
+    currentGameId = pending;
+    _backScreen = 'games';
+    // Strip the deep-link from the address bar so a future reload of /castle/
+    // doesn't re-trigger the navigation if the game has since been deleted.
+    history.replaceState(null, '', '/castle/');
+    await navigateTo('game');
+    return;
+  }
+  navigateTo('games');
+}
+
 async function _boot() {
   try {
     currentUser = await CastleAPI.me();
     showApp();
-    navigateTo('games');
+    await _openInitialScreen();
   } catch {
     showScreen('auth');
   }
@@ -32,7 +58,7 @@ qs('#login-form').addEventListener('submit', async (e) => {
     await CastleAPI.login(qs('#login-email').value.trim(), qs('#login-password').value);
     currentUser = await CastleAPI.me();
     showApp();
-    navigateTo('games');
+    await _openInitialScreen();
   } catch (err) { showErr('login-error', err.message); }
 });
 
