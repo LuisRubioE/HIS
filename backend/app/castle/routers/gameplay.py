@@ -536,6 +536,27 @@ def ie_ng_reveal(
     return inst
 
 
+@router.post("/games/{game_id}/ie/ng/take-unification", response_model=CastleCardInstanceOut, status_code=201)
+def ie_ng_take_unification(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Turn 1 — Germany takes the Unification (IE-208) instead of drawing 3."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.ie_ng_take_unification(
+            db, game, player, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
 @router.post("/games/{game_id}/tm/draw-cp-resource")
 def tm_draw_cp_resource(
     game_id: int,

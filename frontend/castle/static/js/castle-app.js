@@ -830,12 +830,16 @@ async function _renderNGBody(game, myPlayer) {
 
   const kept = ng.filter(c => c.state === 'in_hand');
   const selectedTurns = extra.ng_selected_turns || [];
-  const owesThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn);
+  const passed = !!myPlayer.passed_current_turn;
+  // National Goals are offered only after you have passed your turn.
+  const owesThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && passed;
+  const pendingThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && !passed;
   const newAdmin = !!extra.pending_new_admin;
+  const canTakeUnification = owesThisTurn && turn === 1 && activeFaction === 'germany';
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your hand (only you can see these):</div>';
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your hand (only you can see the face-down ones):</div>';
     html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
         <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
         ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
@@ -843,8 +847,14 @@ async function _renderNGBody(game, myPlayer) {
   } else {
     html += '<p class="text-muted text-sm">No National Goals in hand yet.</p>';
   }
-  if (owesThisTurn && !atWar) {
+  if (pendingThisTurn) {
+    html += `<p class="text-muted text-sm" style="margin-top:.5rem">Pass your turn to draw your National Goal for Turn ${turn}.</p>`;
+  }
+  if (owesThisTurn) {
     html += `<button class="btn-primary btn-sm" id="ie-ng-draw" style="margin-top:.5rem">Draw National Goals (Turn ${turn})</button>`;
+    if (canTakeUnification) {
+      html += `<button class="btn-secondary btn-sm" id="ie-ng-unification" style="margin-top:.5rem;margin-left:.4rem">Take the Unification (IE-208) — reveal it</button>`;
+    }
   }
   if (newAdmin && !atWar) {
     html += `<button class="btn-secondary btn-sm" id="ie-ng-draw-na" style="margin-top:.5rem">New Administration — redraw a National Goal</button>`;
@@ -858,6 +868,11 @@ async function _renderNGBody(game, myPlayer) {
   }));
   qs('#ie-ng-draw', body)?.addEventListener('click', () => _ieNGDraw(false));
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
+  qs('#ie-ng-unification', body)?.addEventListener('click', async () => {
+    if (!confirm('Take the Unification (IE-208) as your Turn 1 National Goal?\n\nIt will be revealed to everyone and you will NOT draw any other National Goal this turn.')) return;
+    try { await CastleAPI.ieNgTakeUnification(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
+    catch (e) { showErr('ie-ng-error', e.message); }
+  });
 }
 
 async function _ieNGDraw(newAdmin) {
@@ -3116,7 +3131,7 @@ function formatLogEntry(e) {
     case 'dual_monarchy_dealt':
       return `[AUSTRIA] received ${esc(d.card_name || 'The Dual Monarchy')} automatically at the start of Turn 2`;
     case 'great_war_detonated':
-      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened`;
+      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}`;
     case 'war_turn_started':
       return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
     case 'ng_decks_seeded':
@@ -3126,7 +3141,9 @@ function formatLogEntry(e) {
     case 'ng_selected':
       return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
     case 'ng_revealed':
-      return `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+      return `${f(d.faction)} ${d.reason === 'great_war' ? 'National Goal revealed (Great War)' : 'revealed National Goal'}: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+    case 'ng_unification_taken':
+      return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'nostradamus_draw':
@@ -3303,9 +3320,12 @@ function _winterInstructionsIE(turn) {
   }
   const out = [];
   if ([1, 3, 5].includes(turn)) {
-    out.push('Each player must draw National Goals and secretly keep 1 (National Goals panel) before the turn can advance.');
+    out.push('After passing, each player draws National Goals and secretly keeps 1 (National Goals panel) — required before the turn can advance.');
+    if (turn === 1) {
+      out.push('Germany may instead take the Unification (IE-208) from their deck and reveal it.');
+    }
   }
-  out.push('When everyone has passed, End Turn to advance.');
+  out.push('When everyone has passed (and chosen their National Goal on turns 1/3/5), End Turn to advance.');
   return out;
 }
 

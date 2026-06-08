@@ -846,6 +846,7 @@ def _ie_initial_setup(
 IE_NG_DRAW_TURNS = (1, 3, 5)
 IE_NEW_ADMIN_CARD = "IE-022"
 IE_DUAL_MONARCHY_CARD = "IE-047"
+IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
 
 
@@ -941,6 +942,8 @@ def ie_ng_draw(
     else:
         if turn not in IE_NG_DRAW_TURNS:
             raise ValueError("National Goals are only drawn at the end of turns 1, 3 and 5")
+        if not player.passed_current_turn:
+            raise ValueError("National Goals are drawn after you pass — pass your turn first")
         if turn in (extra.get("ng_selected_turns") or []):
             raise ValueError("You have already chosen your National Goal this turn")
 
@@ -1073,6 +1076,105 @@ def ie_ng_reveal(
     return inst
 
 
+def ie_ng_take_unification(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    user_id: int, user_name: str,
+) -> models.CastleGameCardInstance:
+    """Turn 1 only — Germany may search their National Goals deck for the
+    Unification (IE-208), keep it (revealed) and draw nothing else this turn."""
+    if game.game_type_code != "ie":
+        raise ValueError("National Goals are only available in Imperial Elegy")
+    if game.status != "active":
+        raise ValueError("Game is not active")
+    if (game.game_variables or {}).get("great_war"):
+        raise ValueError("National Goals cannot be drawn during the Great War")
+    if player.faction != "germany":
+        raise ValueError("Only Germany may take the Unification")
+    turn = _current_turn(db, game.id)
+    if turn != 1:
+        raise ValueError("The Unification can only be taken as the Turn 1 National Goal")
+    if not player.passed_current_turn:
+        raise ValueError("National Goals are drawn after you pass — pass your turn first")
+    extra = dict(player.extra_state or {})
+    if turn in (extra.get("ng_selected_turns") or []):
+        raise ValueError("You have already chosen your National Goal this turn")
+
+    # Don't allow if a random draw is already pending — resolve that first.
+    pending = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "ng",
+        models.CastleGameCardInstance.state == "ng_selecting",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).count()
+    if pending:
+        raise ValueError("You already have National Goals drawn — choose one first")
+
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "ng",
+            models.CastleGameCardInstance.state == "in_deck",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+            models.CastleCard.card_natural_id == IE_UNIFICATION_CARD,
+        ).first()
+    )
+    if not inst:
+        raise ValueError("The Unification is not in your National Goals deck")
+
+    # Keep it face-up (publicly revealed) in hand; no random draw this turn.
+    inst.state = "in_hand"
+    inst.held_by_player_id = player.id
+    inst.secret = False
+    inst.turn_entered = turn
+    done = list(extra.get("ng_selected_turns") or [])
+    if turn not in done:
+        done.append(turn)
+    extra["ng_selected_turns"] = done
+    player.extra_state = extra
+    db.flush()
+    _ie_shuffle_ng(db, game, player)
+    _log(db, game.id, turn, user_id, user_name, "ng_unification_taken", {
+        "faction": player.faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+    }, card_instance_id=inst.id)
+    return inst
+
+
+def _ie_reveal_all_ng(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> int:
+    """Reveal every National Goal still held in hand (used when the Great War
+    starts). Each newly-revealed card is logged publicly."""
+    held = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.deck_type == "ng",
+            models.CastleGameCardInstance.state == "in_hand",
+        ).all()
+    )
+    revealed = 0
+    for inst in held:
+        if not inst.secret:
+            continue
+        inst.secret = False
+        faction = inst.held_by_player.faction if inst.held_by_player else None
+        revealed += 1
+        _log(db, game.id, turn, user_id, user_name, "ng_revealed", {
+            "faction": faction,
+            "card_name": inst.card.name,
+            "card_natural_id": inst.card.card_natural_id,
+            "reason": "great_war",
+        }, card_instance_id=inst.id)
+    if revealed:
+        db.flush()
+    return revealed
+
+
 def ie_detonate_great_war(
     db: Session, game: models.CastleGame, user_id: int, user_name: str,
 ) -> dict:
@@ -1115,6 +1217,9 @@ def ie_detonate_great_war(
     db.flush()
     _shuffle_deck(db, game.id)
 
+    # All National Goals become public the moment the Great War begins.
+    revealed = _ie_reveal_all_ng(db, game, turn, user_id, user_name)
+
     # Hands are frozen at 0 from now on (cards are drawn manually from GW).
     for p in game.players:
         if p.status == "confirmed":
@@ -1130,9 +1235,9 @@ def ie_detonate_great_war(
         state.active_phase = "great_war"
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "great_war_detonated", {
-        "by_turn": turn, "gw_deck_size": seeded,
+        "by_turn": turn, "gw_deck_size": seeded, "ng_revealed": revealed,
     })
-    return {"war_turn": 0, "gw_deck_size": seeded}
+    return {"war_turn": 0, "gw_deck_size": seeded, "ng_revealed": revealed}
 
 
 def _advance_war_turn(
