@@ -366,6 +366,19 @@ def advance_turn(
                 "Use the 'Apply Forced Events' button first.",
             )
 
+    # IE: on National Goals turns (1, 3, 5) every player must have chosen their
+    # National Goal before the turn can advance (no effect during the war).
+    if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+        turn = game.current_turn or 1
+        if turn in deck_engine.IE_NG_DRAW_TURNS:
+            pending = deck_engine.ie_ng_players_pending(db, game, turn)
+            if pending:
+                raise HTTPException(
+                    400,
+                    "All players must choose their National Goal before the turn can "
+                    "advance. Waiting on: " + ", ".join(pending),
+                )
+
     try:
         deck_engine.advance_turn_manually(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
@@ -377,6 +390,171 @@ def advance_turn(
         "game_status": game.status,
         "current_turn": game.current_turn,
     }
+
+
+# ── Imperial Elegy: Great War & National Goals ─────────────────────────────────
+
+class IeNgSelectRequest(BaseModel):
+    keep_instance_id: int
+    return_from_hand_instance_id: Optional[int] = None
+
+
+class IeNgRevealRequest(BaseModel):
+    instance_id: int
+
+
+@router.post("/games/{game_id}/ie/detonate-war")
+def ie_detonate_war(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Irreversibly start the Great War. Any player at the table may trigger it."""
+    game = _game_or_404(db, game_id)
+    _get_player(db, game_id, current_user.id, faction)  # must be a confirmed player
+    try:
+        result = deck_engine.ie_detonate_great_war(
+            db, game, current_user.id, current_user.display_name
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"message": "The Great War has begun", **result}
+
+
+def _ie_ng_view_player(
+    db: Session, game_id: int, current_user: his_models.User, faction: Optional[str]
+) -> castle_models.CastleGamePlayer:
+    """Resolve which player's National Goals are being viewed. Moderators may
+    view any faction via ?faction=; everyone else sees only their own."""
+    moderator = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "moderator",
+    ).first()
+    if moderator and faction:
+        player = db.query(castle_models.CastleGamePlayer).filter(
+            castle_models.CastleGamePlayer.game_id == game_id,
+            castle_models.CastleGamePlayer.faction == faction,
+        ).first()
+        if not player:
+            raise HTTPException(404, f"Faction '{faction}' not found")
+        return player
+    return _get_player(db, game_id, current_user.id, faction)
+
+
+@router.get("/games/{game_id}/ie/ng/hand", response_model=List[CastleCardInstanceOut])
+def ie_ng_hand(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Return this player's National Goals (kept hand + any pending selection)."""
+    _game_or_404(db, game_id)
+    player = _ie_ng_view_player(db, game_id, current_user, faction)
+    return (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.deck_type == "ng",
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+            castle_models.CastleGameCardInstance.state.in_(("in_hand", "ng_selecting")),
+        )
+        .order_by(castle_models.CastleGameCardInstance.id.asc())
+        .all()
+    )
+
+
+@router.post("/games/{game_id}/ie/ng/draw", response_model=List[CastleCardInstanceOut], status_code=201)
+def ie_ng_draw(
+    game_id: int,
+    new_admin: bool = Query(False),
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        cards = deck_engine.ie_ng_draw(
+            db, game, player, current_user.id, current_user.display_name,
+            new_admin=new_admin,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    for c in cards:
+        db.refresh(c)
+    return cards
+
+
+@router.post("/games/{game_id}/ie/ng/select", response_model=CastleCardInstanceOut)
+def ie_ng_select(
+    game_id: int,
+    data: IeNgSelectRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.ie_ng_select(
+            db, game, player, data.keep_instance_id,
+            current_user.id, current_user.display_name,
+            return_from_hand_instance_id=data.return_from_hand_instance_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/ie/ng/reveal", response_model=CastleCardInstanceOut)
+def ie_ng_reveal(
+    game_id: int,
+    data: IeNgRevealRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.ie_ng_reveal(
+            db, game, player, data.instance_id,
+            current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+@router.post("/games/{game_id}/ie/ng/take-unification", response_model=CastleCardInstanceOut, status_code=201)
+def ie_ng_take_unification(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Turn 1 — Germany takes the Unification (IE-208) instead of drawing 3."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        inst = deck_engine.ie_ng_take_unification(
+            db, game, player, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
 
 
 @router.post("/games/{game_id}/tm/draw-cp-resource")

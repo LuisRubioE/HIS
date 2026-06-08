@@ -160,9 +160,22 @@ def list_lobby(
         and _player_meets_criteria(t, current_user)
     ]
 
+    # Admins and moderators also see every other open table (full ones,
+    # or ones whose karma/rating bar they don't clear) — read-only visibility,
+    # plus the existing staff edit/cancel/invite controls.
+    is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
+    staff_visible: list[models.LobbyTable] = []
+    if is_staff:
+        available_ids = {t.id for t in available}
+        staff_visible = [
+            t for t in all_open
+            if t.id not in my_seat_table_ids and t.id not in available_ids
+        ]
+
     return schemas.LobbyListOut(
         my_seats=[_table_out(t, db) for t in my_tables],
         available=[_table_out(t, db) for t in available],
+        staff_visible=[_table_out(t, db) for t in staff_visible],
     )
 
 

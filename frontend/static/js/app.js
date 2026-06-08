@@ -3730,13 +3730,15 @@ async function loadLobby() {
     eligibleUsers.forEach(u => { _lobbyUsersByName[u.display_name] = u.id; });
 
     const gt = currentGame || "his";
-    const mySeats   = (data.my_seats  || []).filter(t => t.game_type === gt);
-    const available = (data.available || []).filter(t => t.game_type === gt);
+    const mySeats      = (data.my_seats      || []).filter(t => t.game_type === gt);
+    const available    = (data.available     || []).filter(t => t.game_type === gt);
+    const staffVisible = (data.staff_visible || []).filter(t => t.game_type === gt);
 
     c.innerHTML = `
       <div class="game-tabs" style="margin-bottom:1rem">${gameTabs("setCurrentGame")}</div>
       ${renderMyLobbyTables(mySeats)}
       ${renderAvailableTables(available, gt)}
+      ${renderStaffVisibleTables(staffVisible)}
       ${renderCreateTableForm(eligibleUsers)}
     `;
   } catch (err) {
@@ -3744,7 +3746,7 @@ async function loadLobby() {
   }
 }
 
-function renderLobbyTable(t, showActions) {
+function renderLobbyTable(t, showActions, joinable = true) {
   const cfg = GAME_CONFIG[t.game_type] || GAME_CONFIG["his"];
   const confirmedSeats = t.seats.filter(s => s.status === "confirmed");
   const invitedSeats   = t.seats.filter(s => s.status === "invited");
@@ -3825,7 +3827,7 @@ function renderLobbyTable(t, showActions) {
         </div>`;
     } else if (myConfirmed) {
       actionsHtml = `<button class="btn btn-ghost" style="margin-top:0.5rem;font-size:0.85rem;color:#e74c3c" onclick="lobbyLeave(${t.id})">↩ Leave table</button>`;
-    } else if (t.status === "open" && filled < t.total_seats) {
+    } else if (joinable && t.status === "open" && filled < t.total_seats) {
       actionsHtml = `
         <div id="lobby-join-alert-${t.id}"></div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;align-items:center">
@@ -3874,6 +3876,14 @@ function renderAvailableTables(tables, gameType) {
   if (!tables.length) return `${_LOBBY_ASYNC_NOTE}<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
   return `${_LOBBY_ASYNC_NOTE}<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
+}
+
+// Visible only to admins/moderators: open tables you can't join (full or below
+// karma/rating bar). Staff still see edit/cancel/invite via renderLobbyTable.
+function renderStaffVisibleTables(tables) {
+  if (!tables.length) return "";
+  return `<h3 style="margin-bottom:0.5rem;color:var(--gold-light)">Other open tables <span style="font-size:0.75rem;color:var(--text-muted);font-weight:normal">— staff view</span></h3>
+    ${tables.map(t => renderLobbyTable(t, true, false)).join("")}`;
 }
 
 function renderCreateTableForm(eligibleUsers) {

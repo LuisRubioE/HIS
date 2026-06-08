@@ -210,6 +210,14 @@ async function loadGameDetail(gameId) {
   qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
   qs('#active-events-bar').innerHTML = '';
   qs('#active-events-bar').hidden = true;
+  // Headlines + diplomacy panels are not always re-rendered (TM-only /
+  // active-phase-only), so clear them on every navigation to avoid leaking
+  // the previous game's content into the next one (e.g. TM Headlines
+  // showing up when the user opens a VQ game next).
+  const _hl = qs('#headlines-section');
+  if (_hl) { _hl.innerHTML = ''; _hl.hidden = true; }
+  const _dipl = qs('#diplomacy-section');
+  if (_dipl) { _dipl.innerHTML = ''; _dipl.hidden = true; }
 
   try {
     const fetches = [
@@ -244,8 +252,12 @@ async function loadGameDetail(gameId) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    const _gw = game.game_variables || {};
+    const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
+      ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
+      : `Turn ${game.current_turn}`;
     qs('#game-detail-meta').textContent =
-      `${game.game_type_code.toUpperCase()} · Turn ${game.current_turn} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
+      `${game.game_type_code.toUpperCase()} · ${_turnLabel} · ${game.status}${isObserver ? ' · 👁 observing' : ''}`;
     renderDeleteButton(game);
     renderPlayers(game);
 
@@ -300,6 +312,7 @@ async function loadGameDetail(gameId) {
 const _FACTION_ORDER_BY_GAME = {
   vq: ['moderator','ottoman','spain','england','france','hre','protestant'],
   tm: ['moderator','muslim','portugal','spain','france'],
+  ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -535,9 +548,21 @@ function renderHand(cards, game) {
 
   // Deck options per game type
   const isVQ = game.game_type_code === 'vq';
-  const deckOptions = isVQ
-    ? `<option value="main">Main</option><option value="treasures">Treasures</option>`
-    : `<option value="main">Main</option><option value="naval">Naval</option><option value="caravan">Caravan</option>`;
+  const isIE = game.game_type_code === 'ie';
+  const atWar = isIE && !!(game.game_variables || {}).great_war;
+  let deckOptions;
+  if (isIE) {
+    deckOptions = atWar
+      ? `<option value="gw">Great War</option>`
+      : `<option value="main">Main</option>`;
+  } else if (isVQ) {
+    deckOptions = `<option value="main">Main</option><option value="treasures">Treasures</option>`;
+  } else {
+    deckOptions = `<option value="main">Main</option><option value="naval">Naval</option><option value="caravan">Caravan</option>`;
+  }
+
+  // National Goals are managed in their own panel — keep them out of the main hand.
+  if (isIE) cards = (cards || []).filter(c => c.deck_type !== 'ng');
 
   const isModerator = activeFaction === 'moderator';
 
@@ -657,6 +682,8 @@ function renderHand(cards, game) {
 
   const errDiv = el('p', 'error-msg'); errDiv.id = 'hand-error'; sec.appendChild(errDiv);
 
+  if (isIE) renderIEPanels(sec, game, isModerator, atWar);
+
   // ── Winter Instructions + Forced Events panel ────────────────────────────
   if (allPassed && !isObserver) {
     const winterDiv = el('div', 'panel mb');
@@ -749,6 +776,179 @@ function renderHand(cards, game) {
       await loadGameDetail(currentGameId);
     } catch (err) { showErr('hand-error', err.message); }
   });
+}
+
+// ── Imperial Elegy panels: Great War & National Goals ──────────────────────────
+function renderIEPanels(sec, game, isModerator, atWar) {
+  const gv = game.game_variables || {};
+
+  if (atWar) {
+    const banner = el('div', 'panel mb');
+    banner.style.cssText = 'border-color:#b00020;background:rgba(176,0,32,.08);margin-top:1rem';
+    banner.innerHTML = `<div class="section-title" style="border-color:#b00020">⚔️ The Great War — Turn ${gv.war_turn ?? 0} / 5</div>
+      <p class="text-sm text-muted" style="margin:0">Main deck closed · draw from the Great War deck · no diplomacy · no automatic deals.</p>`;
+    sec.appendChild(banner);
+  }
+
+  if (isModerator || isObserver) return;
+  const myPlayer = game.players.find(p => p.faction === activeFaction);
+  if (!myPlayer) return;
+
+  if (!atWar) {
+    const warBox = el('div', 'panel mb');
+    warBox.style.cssText = 'border-color:#b00020;margin-top:1rem';
+    warBox.innerHTML = `<div class="section-title" style="border-color:#b00020">⚔️ Great War</div>
+      <p class="text-sm text-muted" style="margin:.2rem 0 .6rem">Any player may trigger the Great War. This is <strong>irreversible</strong>.</p>
+      <button class="btn-secondary btn-sm" id="ie-detonate-btn" style="background:#b00020;color:#fff;border-color:#b00020">⚔️ Detonate the Great War</button>
+      <p class="error-msg" id="ie-war-error"></p>`;
+    sec.appendChild(warBox);
+    qs('#ie-detonate-btn', warBox)?.addEventListener('click', () => _ieDetonateFlow());
+  }
+
+  const ngBox = el('div', 'panel mb');
+  ngBox.style.marginTop = '1rem';
+  ngBox.innerHTML = `<div class="section-title">🎯 National Goals</div>
+    <div id="ie-ng-body"><p class="text-muted text-sm">Loading…</p></div>
+    <p class="error-msg" id="ie-ng-error"></p>`;
+  sec.appendChild(ngBox);
+  _renderNGBody(game, myPlayer);
+}
+
+const _ngLabel = c => `${c.card.name}${c.card.card_natural_id ? ` (${c.card.card_natural_id})` : ''}`;
+
+async function _renderNGBody(game, myPlayer) {
+  const body = qs('#ie-ng-body'); if (!body) return;
+  const turn = game.current_turn || 1;
+  const gv = game.game_variables || {};
+  const extra = myPlayer.extra_state || {};
+  const atWar = !!gv.great_war;
+
+  let ng;
+  try { ng = await CastleAPI.ieNgHand(currentGameId, activeFaction); }
+  catch (e) { body.innerHTML = `<p class="error-msg">${esc(e.message)}</p>`; return; }
+
+  const pending = ng.filter(c => c.state === 'ng_selecting');
+  if (pending.length) {
+    body.innerHTML = `<p class="text-sm">You have National Goals drawn and waiting.</p>
+      <button class="btn-primary btn-sm" id="ie-ng-resume">Choose your National Goal</button>`;
+    qs('#ie-ng-resume', body)?.addEventListener('click', () =>
+      openNGSelectModal(pending, { newAdmin: !!extra.pending_new_admin }));
+    return;
+  }
+
+  const kept = ng.filter(c => c.state === 'in_hand');
+  const selectedTurns = extra.ng_selected_turns || [];
+  const passed = !!myPlayer.passed_current_turn;
+  // National Goals are offered only after you have passed your turn.
+  const owesThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && passed;
+  const pendingThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && !passed;
+  const newAdmin = !!extra.pending_new_admin;
+  const canTakeUnification = owesThisTurn && turn === 1 && activeFaction === 'germany';
+
+  let html = '';
+  if (kept.length) {
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your hand (only you can see the face-down ones):</div>';
+    html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+        <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
+        ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
+      </div>`).join('');
+  } else {
+    html += '<p class="text-muted text-sm">No National Goals in hand yet.</p>';
+  }
+  if (pendingThisTurn) {
+    html += `<p class="text-muted text-sm" style="margin-top:.5rem">Pass your turn to draw your National Goal for Turn ${turn}.</p>`;
+  }
+  if (owesThisTurn) {
+    html += `<button class="btn-primary btn-sm" id="ie-ng-draw" style="margin-top:.5rem">Draw National Goals (Turn ${turn})</button>`;
+    if (canTakeUnification) {
+      html += `<button class="btn-secondary btn-sm" id="ie-ng-unification" style="margin-top:.5rem;margin-left:.4rem">Take the Unification (IE-208) — reveal it</button>`;
+    }
+  }
+  if (newAdmin && !atWar) {
+    html += `<button class="btn-secondary btn-sm" id="ie-ng-draw-na" style="margin-top:.5rem">New Administration — redraw a National Goal</button>`;
+  }
+  body.innerHTML = html;
+
+  body.querySelectorAll('.ie-ng-reveal').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Reveal this National Goal? It stays in your hand but will appear in the log for everyone.')) return;
+    try { await CastleAPI.ieNgReveal(currentGameId, +b.dataset.id, activeFaction); await loadGameDetail(currentGameId); }
+    catch (e) { showErr('ie-ng-error', e.message); }
+  }));
+  qs('#ie-ng-draw', body)?.addEventListener('click', () => _ieNGDraw(false));
+  qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
+  qs('#ie-ng-unification', body)?.addEventListener('click', async () => {
+    if (!confirm('Take the Unification (IE-208) as your Turn 1 National Goal?\n\nIt will be revealed to everyone and you will NOT draw any other National Goal this turn.')) return;
+    try { await CastleAPI.ieNgTakeUnification(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
+    catch (e) { showErr('ie-ng-error', e.message); }
+  });
+}
+
+async function _ieNGDraw(newAdmin) {
+  try {
+    const cards = await CastleAPI.ieNgDraw(currentGameId, newAdmin, activeFaction);
+    openNGSelectModal(cards, { newAdmin });
+  } catch (e) { showErr('ie-ng-error', e.message); }
+}
+
+async function openNGSelectModal(cards, opts = {}) {
+  const newAdmin = !!opts.newAdmin;
+  let handCards = [];
+  if (newAdmin) {
+    try { handCards = (await CastleAPI.ieNgHand(currentGameId, activeFaction)).filter(c => c.state === 'in_hand'); }
+    catch (e) { /* non-fatal */ }
+  }
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '520px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>🎯 Choose your National Goal</h3></div>
+    <p class="text-sm" style="margin:.3rem 0">Pick <strong>1</strong> to keep (secret). The other 2 go back to your deck.</p>
+    <div id="ng-pick">${cards.map(c => `
+      <label class="pile-card" style="display:flex;gap:.5rem;align-items:flex-start;cursor:pointer">
+        <input type="radio" name="ngkeep" value="${c.id}" style="margin-top:.2rem">
+        <span><strong>${esc(c.card.name)}</strong> <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span>
+        ${c.card.description ? `<br><span class="text-xs text-muted">${esc(c.card.description)}</span>` : ''}</span>
+      </label>`).join('')}</div>
+    ${newAdmin ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
+      <p class="text-sm" style="margin:.3rem 0"><strong>New Administration:</strong> also return <strong>1</strong> card from your hand to the deck.</p>
+      <div id="ng-return">${handCards.map(c => `
+        <label class="pile-card" style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
+          <input type="radio" name="ngret" value="${c.id}"> <span>${esc(c.card.name)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span></span>
+        </label>`).join('') || '<p class="text-muted text-sm">No cards in hand to return.</p>'}</div>` : ''}
+    <p class="error-msg" id="ng-modal-err"></p>
+    <div class="flex gap-sm" style="justify-content:flex-end;margin-top:.6rem">
+      <button class="btn-ghost btn-sm" id="ng-cancel">Cancel</button>
+      <button class="btn-primary btn-sm" id="ng-confirm">Keep selected</button>
+    </div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#ng-cancel', box).addEventListener('click', close);
+  qs('#ng-confirm', box).addEventListener('click', async () => {
+    const keep = box.querySelector('input[name="ngkeep"]:checked');
+    if (!keep) { qs('#ng-modal-err', box).textContent = 'Select a card to keep.'; return; }
+    let ret = null;
+    if (newAdmin) {
+      const r = box.querySelector('input[name="ngret"]:checked');
+      if (!r && handCards.length) { qs('#ng-modal-err', box).textContent = 'Select a card to return from your hand.'; return; }
+      ret = r ? +r.value : null;
+    }
+    try {
+      await CastleAPI.ieNgSelect(currentGameId, +keep.value, ret, activeFaction);
+      close();
+      await loadGameDetail(currentGameId);
+    } catch (e) { qs('#ng-modal-err', box).textContent = e.message; }
+  });
+}
+
+async function _ieDetonateFlow() {
+  if (!confirm('⚔️ Detonate the GREAT WAR?\n\nThis is IRREVERSIBLE and permanently changes the game.')) return;
+  if (!confirm('Are you absolutely sure?\n\nThe main deck will be CLOSED and the Great War deck will open.')) return;
+  if (!confirm('FINAL WARNING — there is NO going back.\nDiplomacy ends and automatic card deals stop.\n\nStart the Great War now?')) return;
+  const typed = prompt('Type WAR (in capitals) to confirm starting the Great War:');
+  if ((typed || '').trim().toUpperCase() !== 'WAR') { alert('Cancelled — confirmation text did not match.'); return; }
+  try {
+    await CastleAPI.ieDetonateWar(currentGameId, activeFaction);
+    await loadGameDetail(currentGameId);
+  } catch (e) { showErr('ie-war-error', e.message); }
 }
 
 function openBoabdilModal(turn) {
@@ -1755,9 +1955,12 @@ function renderInfoPanel(game, deckState) {
         const otherFactions = game.players
           .filter(p => p.faction && !['spain','moderator'].includes(p.faction) && p.status === 'confirmed')
           .map(p => p.faction);
-        if (!otherFactions.length) return '';
+        const distBtns = otherFactions.length
+          ? otherFactions.map(f => `<button class="btn-ghost btn-sm spain-dist-btn" data-faction="${esc(f)}">→ ${esc(f.toUpperCase())} loot</button>`).join('')
+          : '';
         return `<div class="flex gap-sm flex-wrap" style="margin-top:.5rem">
-          ${otherFactions.map(f => `<button class="btn-ghost btn-sm spain-dist-btn" data-faction="${esc(f)}">→ ${esc(f.toUpperCase())} loot</button>`).join('')}
+          <button class="btn-ghost btn-sm" id="spain-take-random-btn">→ random to hand</button>
+          ${distBtns}
         </div>`;
       })() : ''}
       ${(isSpain || isMod3) ? `<button class="btn-ghost btn-sm" id="add-board-treasure-btn" style="margin-top:.5rem">Fill (+ 1 from deck)</button>` : ''}
@@ -1849,6 +2052,15 @@ function renderInfoPanel(game, deckState) {
         try { await CastleAPI.distributeSpainBoard(currentGameId, faction); await reloadSpainBoard(); }
         catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
       });
+    });
+
+    qs('#spain-take-random-btn', boardDiv)?.addEventListener('click', async () => {
+      if (!confirm('Move 1 random unprotected treasure from the board to your hand?')) return;
+      try {
+        await CastleAPI.takeRandomFromSpainBoard(currentGameId);
+        await refreshHand();
+        await reloadSpainBoard();
+      } catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
     });
 
     qs('#add-board-treasure-btn', boardDiv)?.addEventListener('click', async () => {
@@ -2560,7 +2772,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -2698,6 +2910,7 @@ const ACTION_EMOJI = {
   spain_protect_treasure: '💎',
   spain_unprotect_treasure: '💎',
   spain_board_distribute: '💎',
+  spain_board_to_hand_random: '💎',
   spain_board_end_turn_to_hand: '💎',
   spain_board_end_turn_refill: '💎',
   loot_to_hand: '💎',
@@ -2824,7 +3037,14 @@ function formatLogEntry(e) {
     }
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
-    case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
+    case 'draw_card': {
+      const _dt = d.deck_type;
+      const _item = _dt === 'treasures' ? 'treasure'
+        : _dt === 'naval'    ? 'naval resource'
+        : _dt === 'caravan'  ? 'caravan resource'
+        : 'card';
+      return `${f(d.faction)} drew a ${esc(_item)}`;
+    }
     case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
@@ -2925,6 +3145,7 @@ function formatLogEntry(e) {
     case 'loot_to_hand':   return `${f(d.faction)} took a card from loot to hand`;
     case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
+    case 'spain_board_to_hand_random': return `[SPAIN] took 1 random unprotected treasure from the board to hand`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
     case 'treasure_added_to_board':return `${f(d.actor_faction || 'moderator')} added a treasure to [SPAIN]'s board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
@@ -2936,6 +3157,25 @@ function formatLogEntry(e) {
     }
     case 'selim_ii_dealt':
       return `[OTTOMAN] received ${esc(d.card_name || 'Selim II')} automatically at the start of Turn 2`;
+    case 'dual_monarchy_dealt':
+      return `[AUSTRIA] received ${esc(d.card_name || 'The Dual Monarchy')} automatically at the start of Turn 2`;
+    case 'great_war_detonated':
+      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}`;
+    case 'war_turn_started':
+      return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
+    case 'ng_decks_seeded':
+      return `National Goals decks dealt (${d.cards} cards across all factions)`;
+    case 'ng_drawn':
+      return `${f(d.faction)} drew 3 National Goals${d.new_admin ? ' (New Administration)' : ''} — choosing 1 in secret`;
+    case 'ng_selected':
+      return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
+    case 'ng_revealed':
+      return `${f(d.faction)} ${d.reason === 'great_war' ? 'National Goal revealed (Great War)' : 'revealed National Goal'}: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+    case 'ng_unification_taken':
+      return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+    case 'ie_new_admin_unlocked':
+      return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
+    case 'nostradamus_draw':
       return `${f(d.faction)} drew ${d.count} card${d.count !== 1 ? 's' : ''} for Nostradamus' Prophecies (not revealed)`;
     case 'nostradamus_pick':
       return `${f(d.faction)} kept 1 card; the rest were shuffled back into the deck (not revealed)`;
@@ -3094,7 +3334,28 @@ function _tmPendingForcedList(turn) {
 function _winterInstructions(gameType, turn) {
   if (gameType === 'vq') return _winterInstructionsVQ(turn);
   if (gameType === 'tm') return _winterInstructionsTM(turn);
+  if (gameType === 'ie') return _winterInstructionsIE(turn);
   return ['No winter instructions for this game type.'];
+}
+
+function _winterInstructionsIE(turn) {
+  const gv = (currentGame && currentGame.game_variables) || {};
+  if (gv.great_war) {
+    return [
+      'Great War turn — no diplomacy and no automatic card deals.',
+      'Draw cards manually from the Great War deck as needed.',
+      'When everyone has passed, End Turn to advance the war (max 5 turns).',
+    ];
+  }
+  const out = [];
+  if ([1, 3, 5].includes(turn)) {
+    out.push('After passing, each player draws National Goals and secretly keeps 1 (National Goals panel) — required before the turn can advance.');
+    if (turn === 1) {
+      out.push('Germany may instead take the Unification (IE-208) from their deck and reveal it.');
+    }
+  }
+  out.push('When everyone has passed (and chosen their National Goal on turns 1/3/5), End Turn to advance.');
+  return out;
 }
 
 function _winterInstructionsVQ(turn) {
@@ -3601,17 +3862,31 @@ const TM_FACTIONS = [
   { id: 'moderator', label: 'Moderator' },
 ];
 
-const FACTION_DEFAULTS = {
-  // VQ
-  ottoman: 4, england: 4, hre: 4, protestant: 4,
-  // TM
-  muslim: 4, portugal: 5,
-  // shared
-  spain: 6, france: 4, moderator: 0,
+const IE_FACTIONS = [
+  { id: 'germany',   label: 'Germany' },
+  { id: 'uk',        label: 'United Kingdom', short: 'UK' },
+  { id: 'france',    label: 'France' },
+  { id: 'austria',   label: 'Austria-Hungary', short: 'AH' },
+  { id: 'russia',    label: 'Russia' },
+  { id: 'ottoman',   label: 'Ottoman' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
+// Per-game starting hand sizes (UI prefill only; the backend is authoritative).
+const FACTION_DEFAULTS_BY_GAME = {
+  vq: { ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0 },
+  tm: { muslim: 4, portugal: 5, spain: 6, france: 4, moderator: 0 },
+  ie: { germany: 3, uk: 3, france: 3, austria: 3, russia: 3, ottoman: 4, moderator: 0 },
 };
 
 function _factionsFor(gameType) {
-  return gameType === 'tm' ? TM_FACTIONS : VQ_FACTIONS;
+  if (gameType === 'tm') return TM_FACTIONS;
+  if (gameType === 'ie') return IE_FACTIONS;
+  return VQ_FACTIONS;
+}
+
+function _handDefaultFor(gameType, factionId) {
+  return (FACTION_DEFAULTS_BY_GAME[gameType] || FACTION_DEFAULTS_BY_GAME.vq)[factionId] || 0;
 }
 
 function initNewGameForm() {
@@ -3706,7 +3981,7 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
     players.push({
       faction: f.id,
       user_id: userId,
-      cards_next_turn: FACTION_DEFAULTS[f.id] || 0,
+      cards_next_turn: _handDefaultFor(gameType, f.id),
     });
   }
 

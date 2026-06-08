@@ -172,6 +172,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-naval    { background: #1a2333; color: #7ec0ee; }
 .badge-caravan  { background: #2b1f12; color: #deb887; }
 .badge-cp       { background: #1a2a3a; color: #7ec0ee; }
+.badge-objective{ background: #24203a; color: #c9b6ff; }
 .badge-passed   { background: #1a3a1a; color: var(--success); }
 
 /* ── Nav links ────────────────────────────────────────────────────── */
@@ -380,6 +381,11 @@ tr:hover td { background: rgba(255,255,255,.02); }
 /* TM factions */
 .faction-muslim     { color: #009d4c; }                                       /* green   */
 .faction-portugal   { color: #992d5f; }                                       /* burgundy */
+/* IE — Imperial Elegy factions (france & ottoman reuse the classes above) */
+.faction-germany    { color: #808080; }                                       /* grey    */
+.faction-uk         { color: #e54640; }                                       /* red     */
+.faction-austria    { color: #fbe559; }                                       /* yellow  */
+.faction-russia     { color: #ffffff; }                                       /* white   */
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {
