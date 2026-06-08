@@ -3867,14 +3867,18 @@ function renderMyLobbyTables(tables) {
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
-const _LOBBY_ASYNC_NOTE = `<div style="margin-bottom:1rem;padding:0.6rem 0.9rem;background:var(--bg-card2);border-left:3px solid var(--gold-dark);border-radius:4px;font-size:0.88rem;color:var(--text-muted)">
-  🎮 Games are played <strong>asynchronously</strong> via <strong>WhatsApp + ACTS + Vassal</strong> unless the table description says otherwise.
+function _lobbyAsyncNote(gameType) {
+  const tool = gameType === "his" ? "ACTS" : "CASTLE";
+  return `<div style="margin-bottom:1rem;padding:0.6rem 0.9rem;background:var(--bg-card2);border-left:3px solid var(--gold-dark);border-radius:4px;font-size:0.88rem;color:var(--text-muted)">
+  🎮 Games are played <strong>asynchronously</strong> via <strong>WhatsApp + ${tool} + Vassal</strong> unless the table description says otherwise.
 </div>`;
+}
 
 function renderAvailableTables(tables, gameType) {
   const gtLabel = (GAME_CONFIG[gameType]?.shortName || gameType || "").toUpperCase();
-  if (!tables.length) return `${_LOBBY_ASYNC_NOTE}<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
-  return `${_LOBBY_ASYNC_NOTE}<h3 style="margin-bottom:0.5rem">Open tables</h3>
+  const note = _lobbyAsyncNote(gameType);
+  if (!tables.length) return `${note}<div class="card" style="margin-bottom:1.5rem;padding:1rem;color:var(--text-muted)">No more ${gtLabel} tables available right now. Create one below!</div>`;
+  return `${note}<h3 style="margin-bottom:0.5rem">Open tables</h3>
     ${tables.map(t => renderLobbyTable(t, true)).join("")}`;
 }
 
