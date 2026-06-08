@@ -850,6 +850,15 @@ IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
 
 
+def _ie_all_players_passed(game: models.CastleGame) -> bool:
+    """True when every confirmed non-moderator player has passed this round."""
+    confirmed = [
+        p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    ]
+    return bool(confirmed) and all(p.passed_current_turn for p in confirmed)
+
+
 def _ie_shuffle_ng(
     db: Session, game: models.CastleGame,
     player: Optional[models.CastleGamePlayer] = None,
@@ -942,8 +951,8 @@ def ie_ng_draw(
     else:
         if turn not in IE_NG_DRAW_TURNS:
             raise ValueError("National Goals are only drawn at the end of turns 1, 3 and 5")
-        if not player.passed_current_turn:
-            raise ValueError("National Goals are drawn after you pass — pass your turn first")
+        if not _ie_all_players_passed(game):
+            raise ValueError("National Goals are drawn after everyone has passed")
         if turn in (extra.get("ng_selected_turns") or []):
             raise ValueError("You have already chosen your National Goal this turn")
 
@@ -1093,8 +1102,8 @@ def ie_ng_take_unification(
     turn = _current_turn(db, game.id)
     if turn != 1:
         raise ValueError("The Unification can only be taken as the Turn 1 National Goal")
-    if not player.passed_current_turn:
-        raise ValueError("National Goals are drawn after you pass — pass your turn first")
+    if not _ie_all_players_passed(game):
+        raise ValueError("National Goals are drawn after everyone has passed")
     extra = dict(player.extra_state or {})
     if turn in (extra.get("ng_selected_turns") or []):
         raise ValueError("You have already chosen your National Goal this turn")
