@@ -168,7 +168,11 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "card_entered_deck":
         return f"Card entered deck: {d.get('card_name', '?')} ({d.get('deck_type', '?')})"
     if action_type == "draw_card":
-        item = "treasure" if d.get("deck_type") == "treasures" else "card"
+        dt = d.get("deck_type")
+        if dt == "treasures":   item = "treasure"
+        elif dt == "naval":     item = "naval resource"
+        elif dt == "caravan":   item = "caravan resource"
+        else:                   item = "card"
         return f"{fac} drew a {item}"
     if action_type == "play_ops":
         card = d.get("card_name") or "a card"

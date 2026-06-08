@@ -704,6 +704,7 @@ class LobbyTableOut(BaseModel):
 class LobbyListOut(BaseModel):
     my_seats: List[LobbyTableOut]          # tables where I have a seat
     available: List[LobbyTableOut]         # open tables I can join
+    staff_visible: List[LobbyTableOut] = []  # other open tables, visible to admins/moderators only
 
 
 # --- Notifications ---
