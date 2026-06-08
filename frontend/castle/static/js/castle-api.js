@@ -317,6 +317,9 @@ const CastleAPI = {
   async distributeSpainBoard(gameId, targetFaction) {
     return _request('POST', `/games/${gameId}/spain-board/distribute`, { target_faction: targetFaction });
   },
+  async takeRandomFromSpainBoard(gameId) {
+    return _request('POST', `/games/${gameId}/spain-board/take-random`);
+  },
 
   async getBoardTreasures(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
