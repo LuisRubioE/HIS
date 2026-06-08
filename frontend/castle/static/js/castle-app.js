@@ -3037,7 +3037,14 @@ function formatLogEntry(e) {
     }
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
-    case 'draw_card':         return `${f(d.faction)} drew a ${d.deck_type === 'treasures' ? 'treasure' : 'card'}`;
+    case 'draw_card': {
+      const _dt = d.deck_type;
+      const _item = _dt === 'treasures' ? 'treasure'
+        : _dt === 'naval'    ? 'naval resource'
+        : _dt === 'caravan'  ? 'caravan resource'
+        : 'card';
+      return `${f(d.faction)} drew a ${esc(_item)}`;
+    }
     case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
