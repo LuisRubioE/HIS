@@ -210,6 +210,14 @@ async function loadGameDetail(gameId) {
   qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
   qs('#active-events-bar').innerHTML = '';
   qs('#active-events-bar').hidden = true;
+  // Headlines + diplomacy panels are not always re-rendered (TM-only /
+  // active-phase-only), so clear them on every navigation to avoid leaking
+  // the previous game's content into the next one (e.g. TM Headlines
+  // showing up when the user opens a VQ game next).
+  const _hl = qs('#headlines-section');
+  if (_hl) { _hl.innerHTML = ''; _hl.hidden = true; }
+  const _dipl = qs('#diplomacy-section');
+  if (_dipl) { _dipl.innerHTML = ''; _dipl.hidden = true; }
 
   try {
     const fetches = [
