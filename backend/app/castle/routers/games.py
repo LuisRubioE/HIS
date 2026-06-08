@@ -1840,6 +1840,32 @@ class DistributeRequest(BaseModel):
     target_faction: str
 
 
+@router.post("/games/{game_id}/spain-board/take-random", response_model=CastleCardInstanceOut)
+def take_random_from_spain_board(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Spain takes one random unprotected board treasure into their own hand."""
+    game = _get_game_or_404(db, game_id)
+    spain_player = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.user_id == current_user.id,
+        castle_models.CastleGamePlayer.faction == "spain",
+    ).first()
+    if not spain_player:
+        raise HTTPException(403, "Only the Spain player can take from their board")
+    try:
+        inst = deck_engine.take_random_from_spain_board_to_hand(
+            db, game, spain_player, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
 @router.post("/games/{game_id}/spain-board/distribute", response_model=CastleCardInstanceOut)
 def distribute_spain_board(
     game_id: int,

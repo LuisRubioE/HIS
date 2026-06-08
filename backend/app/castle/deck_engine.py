@@ -639,6 +639,43 @@ def distribute_from_spain_board_to_faction(
     return card
 
 
+def take_random_from_spain_board_to_hand(
+    db: Session,
+    game: models.CastleGame,
+    spain_player: models.CastleGamePlayer,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Spain pulls 1 random unprotected board treasure into their own hand."""
+    from sqlalchemy.orm import joinedload
+    protected_ids = set((game.game_variables or {}).get("spain_protected_treasure_ids", []))
+    board_cards = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "on_board",
+            models.CastleGameCardInstance.held_by_player_id == spain_player.id,
+        )
+        .all()
+    )
+    unprotected = [c for c in board_cards if c.id not in protected_ids]
+    if not unprotected:
+        raise ValueError("No unprotected treasures on Spain's board")
+
+    card = random.choice(unprotected)
+    turn = _current_turn(db, game.id)
+    card.state = "in_hand"
+    # held_by stays Spain
+    card.drawn_at = datetime.now(timezone.utc)
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "spain_board_to_hand_random", {
+        "faction": "spain",
+        "card_name": card.card.name,
+    }, card_instance_id=card.id)
+    return card
+
+
 def take_from_loot_to_hand(
     db: Session,
     game: models.CastleGame,
