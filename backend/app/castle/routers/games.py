@@ -87,6 +87,18 @@ def create_game(
     _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
+    # Moderator integrity: the moderator can't also be one of the regular
+    # players (they could cheat). Exception: a true solo game where the same
+    # user is every regular player is allowed.
+    mod_assignment = next((a for a in data.players if a.faction == "moderator"), None)
+    if mod_assignment is not None:
+        non_mod_user_ids = {a.user_id for a in data.players if a.faction != "moderator"}
+        if mod_assignment.user_id in non_mod_user_ids and len(non_mod_user_ids) > 1:
+            raise HTTPException(
+                400,
+                "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
+            )
+
     game = castle_models.CastleGame(
         game_type_code=data.game_type_code,
         name=data.name,
@@ -361,6 +373,27 @@ def replace_player(
     if not new_user:
         raise HTTPException(404, "User not found")
 
+    # Moderator integrity: after the swap, the moderator can't also be one of
+    # the regular players, unless every regular player is the same user (solo).
+    mod_user_id = next(
+        (p.user_id for p in game.players if p.faction == "moderator" and p.id != player.id),
+        None,
+    )
+    # If we're swapping the moderator slot itself, the new user_id is the
+    # incoming mod_user_id.
+    if player.faction == "moderator":
+        mod_user_id = data.new_user_id
+    non_mod_user_ids = {
+        (data.new_user_id if p.id == player.id else p.user_id)
+        for p in game.players
+        if (p.faction != "moderator" if p.id != player.id else faction != "moderator")
+    }
+    if mod_user_id is not None and mod_user_id in non_mod_user_ids and len(non_mod_user_ids) > 1:
+        raise HTTPException(
+            400,
+            "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
+        )
+
     old_name = player.user.display_name if player.user else str(player.user_id)
     player.user_id = data.new_user_id
     db.flush()
@@ -402,6 +435,16 @@ def add_moderator(
     new_user = db.query(his_models.User).filter(his_models.User.id == data.new_user_id).first()
     if not new_user:
         raise HTTPException(404, "User not found")
+
+    # Same moderator-integrity rule as create_game: the chosen moderator can't
+    # also be one of the regular players, unless the game is a solo (every
+    # regular player is the same user).
+    non_mod_user_ids = {p.user_id for p in game.players if p.faction != "moderator"}
+    if data.new_user_id in non_mod_user_ids and len(non_mod_user_ids) > 1:
+        raise HTTPException(
+            400,
+            "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
+        )
 
     seat = max((p.seat_order or 0) for p in game.players) + 1 if game.players else 0
     db.add(castle_models.CastleGamePlayer(
