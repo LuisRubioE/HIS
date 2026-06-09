@@ -4398,15 +4398,18 @@ let _helpScrollObserver = null;
 let _helpPendingScroll  = null;
 
 function _helpGameTabs(active) {
+  const ready = { his: true, vq: false, tm: false };
   return ["his","vq","tm"].map(gt => {
     const cfg = GAME_CONFIG[gt];
-    return `<button class="game-tab${active === gt ? " active" : ""}" type="button"
-      onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`;
+    return ready[gt]
+      ? `<button class="game-tab${active === gt ? " active" : ""}" type="button"
+          onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`
+      : `<button class="game-tab ach-tab-soon" type="button" title="Coming soon" disabled>${cfg.shortName} <span class="ach-soon-pill">soon</span></button>`;
   }).join("");
 }
 
 function setHelpGame(gt) {
-  if (!["his","vq","tm"].includes(gt)) return;
+  if (gt !== "his") return;   // VQ / TM help sections are still in the works
   _helpGame = gt;
   loadHelp();
 }
