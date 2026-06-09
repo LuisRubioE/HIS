@@ -708,6 +708,30 @@ async function loadHome() {
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }
+
+  // Today's birthdays banner — only shown if at least one person celebrates today
+  const bdSection = el("home-birthdays-section");
+  const bdList    = el("home-birthdays-list");
+  if (bdSection && bdList) {
+    try {
+      const todays = await API.birthdays.today();
+      if (todays && todays.length) {
+        bdList.innerHTML = todays.map(b => `
+          <div class="home-birthday-card clickable" onclick="showPlayerProfile(${b.id})">
+            <div class="home-birthday-cake">🎂</div>
+            <div class="home-birthday-flag">${flagLgImg(b.country)}</div>
+            <div class="home-birthday-name">${escHtml(b.name)}</div>
+            <div class="home-birthday-age">Turns <strong>${b.age_turning}</strong> today!</div>
+          </div>
+        `).join("");
+        bdSection.style.display = "";
+      } else {
+        bdSection.style.display = "none";
+      }
+    } catch {
+      bdSection.style.display = "none";
+    }
+  }
 }
 
 // ---- Dashboard (My stats) ----
@@ -3035,11 +3059,11 @@ async function loadAdmin() {
     const lastSeenHtml = recentlyActive.length
       ? recentlyActive.map(u => {
           const isOn = now - new Date(u.last_login_at).getTime() < ONLINE_MS;
-          return `<span style="white-space:nowrap">${isOn ? "🟢" : "⚫"} ${escHtml(u.display_name)} <span style="color:var(--text-muted);font-size:0.78rem">(${formatDate(u.last_login_at)})</span></span>`;
+          return `<span style="white-space:nowrap">${isOn ? "🟢" : "⚫"} <span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span> <span style="color:var(--text-muted);font-size:0.78rem">(${formatDate(u.last_login_at)})</span></span>`;
         }).join(" &nbsp;·&nbsp; ")
       : `<span style="color:var(--text-muted)">No login data yet.</span>`;
     const onlineSummary = onlineUsers.length
-      ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => escHtml(u.display_name)).join(", ")}`
+      ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => `<span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span>`).join(", ")}`
       : `<span style="color:var(--text-muted)">No users online right now (last 30 min).</span>`;
     cont.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
@@ -3763,7 +3787,7 @@ function renderLobbyTable(t, showActions, joinable = true) {
     return `
     <div style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0">
       ${s.faction ? factionBadge(s.faction, t.game_type) : `<span style="color:var(--text-muted);font-size:0.8rem">Any faction</span>`}
-      <span>${escHtml(s.user_name)}</span>
+      <span class="clickable-link" onclick="showPlayerProfile(${s.user_id})" title="View profile">${escHtml(s.user_name)}</span>
       <span class="badge" style="font-size:0.7rem;background:${s.status==='confirmed'?'#27ae60':'#e67e22'};color:#fff;padding:0.1rem 0.4rem;border-radius:4px">${s.status}</span>
       ${canRemove ? `<button class="btn btn-ghost" style="font-size:0.7rem;padding:0.1rem 0.4rem;color:#e74c3c;margin-left:auto" onclick="lobbyKickSeat(${t.id},${s.user_id})" title="Remove player from table">✕ Remove</button>` : ""}
     </div>`;
@@ -4374,15 +4398,18 @@ let _helpScrollObserver = null;
 let _helpPendingScroll  = null;
 
 function _helpGameTabs(active) {
+  const ready = { his: true, vq: false, tm: false };
   return ["his","vq","tm"].map(gt => {
     const cfg = GAME_CONFIG[gt];
-    return `<button class="game-tab${active === gt ? " active" : ""}" type="button"
-      onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`;
+    return ready[gt]
+      ? `<button class="game-tab${active === gt ? " active" : ""}" type="button"
+          onclick="setHelpGame('${gt}')">${cfg.shortName}</button>`
+      : `<button class="game-tab ach-tab-soon" type="button" title="Coming soon" disabled>${cfg.shortName} <span class="ach-soon-pill">soon</span></button>`;
   }).join("");
 }
 
 function setHelpGame(gt) {
-  if (!["his","vq","tm"].includes(gt)) return;
+  if (gt !== "his") return;   // VQ / TM help sections are still in the works
   _helpGame = gt;
   loadHelp();
 }
@@ -7090,7 +7117,7 @@ async function loadBirthdays() {
   if (!c) return;
   c.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const list = await API.birthdays.upcoming(3);
+    const list = await API.birthdays.upcoming(5);
     if (!list.length) {
       c.innerHTML = `<p style="color:var(--text-muted)">No birthdays on record yet.</p>`;
       return;

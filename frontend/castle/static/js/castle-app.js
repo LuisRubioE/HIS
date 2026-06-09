@@ -605,7 +605,31 @@ function renderHand(cards, game) {
   const _forcedPending = game.game_type_code === 'tm'
     && _gv.forced_events_applied_turn !== _turn
     && _tmHasPendingForcedEvents(_turn);
-  const endTurnEnabled = allPassed && !_forcedPending;
+
+  // IE National Goals winter gating: on turns 1/3/5, once everyone has passed,
+  // each player must draw/choose their National Goal before End Turn unlocks.
+  const _confirmedPlayers = game.players.filter(p => p.status === 'confirmed' && p.faction !== 'moderator');
+  const _ngDone = (p) => ((p.extra_state || {}).ng_selected_turns || []).includes(_turn);
+  const _ieNgTurn = isIE && !atWar && [1, 3, 5].includes(_turn);
+  const _ieMyNgDone = !_ieNgTurn || !myPlayer || _ngDone(myPlayer);
+  const _ieAllNgDone = !_ieNgTurn || _confirmedPlayers.every(_ngDone);
+  const _ieNgMustDraw = _ieNgTurn && allPassed && myPlayer && !_ieMyNgDone && !isModerator;
+
+  let endTurnEnabled = allPassed && !_forcedPending;
+  if (_ieNgTurn) endTurnEnabled = endTurnEnabled && _ieAllNgDone;
+
+  // The End Turn button turns into a National Goals button while NG are pending.
+  let actionBtnHtml;
+  if (_ieNgMustDraw) {
+    actionBtnHtml = `<button class="btn-primary btn-sm" id="ie-ng-winter-btn" style="background:#6b3fa0;color:#fff">🎯 Draw National Goals</button>`;
+  } else {
+    const _disabledReason = _forcedPending ? 'Apply Forced Events first'
+      : (!allPassed ? 'Waiting for all players to pass'
+      : (_ieNgTurn && !_ieAllNgDone ? 'Waiting for players to choose their National Goals' : ''));
+    actionBtnHtml = `<button class="${endTurnEnabled ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
+        style="${endTurnEnabled ? 'background:var(--accent);color:#fff' : ''}"
+        ${endTurnEnabled ? '' : `disabled title="${_disabledReason}"`}>End Turn →</button>`;
+  }
 
   const header = el('div', 'section-title');
   header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem';
@@ -620,9 +644,7 @@ function renderHand(cards, game) {
         ? `<button class="btn-ghost btn-sm" id="unpass-btn" style="color:var(--text-muted)">↩ Resume</button>
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
-      <button class="${endTurnEnabled ? 'btn-primary' : 'btn-ghost'} btn-sm" id="advance-turn-btn"
-        style="${endTurnEnabled ? 'background:var(--accent);color:#fff' : ''}"
-        ${endTurnEnabled ? '' : _forcedPending ? 'disabled title="Apply Forced Events first"' : 'disabled title="Waiting for all players to pass"'}>End Turn →</button>
+      ${actionBtnHtml}
       ` : '<em class="text-muted text-xs">Moderator view</em>'}
     </div>`;
   sec.appendChild(header);
@@ -765,6 +787,11 @@ function renderHand(cards, game) {
     }
   }
 
+  // National Goals live in their own box, below the hand.
+  if (isIE) renderIEObjectives(sec, game, isModerator, atWar);
+
+  qs('#ie-ng-winter-btn')?.addEventListener('click', () => _ieNGWinterAction());
+
   qs('#draw-card-btn')?.addEventListener('click', async () => {
     clearErr('hand-error');
     const deckType = qs('#draw-deck-select').value;
@@ -830,14 +857,39 @@ function renderIEPanels(sec, game, isModerator, atWar) {
     sec.appendChild(warBox);
     qs('#ie-detonate-btn', warBox)?.addEventListener('click', () => _ieDetonateFlow());
   }
+}
 
-  const ngBox = el('div', 'panel mb');
-  ngBox.style.marginTop = '1rem';
-  ngBox.innerHTML = `<div class="section-title">🎯 National Goals</div>
+// Objectives box, rendered below the hand. Moderators see every faction's
+// objectives; players see only their own.
+function renderIEObjectives(sec, game, isModerator, atWar) {
+  const box = el('div', 'panel mb');
+  box.style.marginTop = '1rem';
+  box.innerHTML = `<div class="section-title">🎯 National Goals (Objectives)</div>
     <div id="ie-ng-body"><p class="text-muted text-sm">Loading…</p></div>
     <p class="error-msg" id="ie-ng-error"></p>`;
-  sec.appendChild(ngBox);
-  _renderNGBody(game, myPlayer);
+  sec.appendChild(box);
+  if (isModerator) { _renderNGModView(game); return; }
+  const myPlayer = game.players.find(p => p.faction === activeFaction);
+  if (myPlayer) _renderNGBody(game, myPlayer);
+  else qs('#ie-ng-body').innerHTML = '<p class="text-muted text-sm">No objectives.</p>';
+}
+
+async function _renderNGModView(game) {
+  const body = qs('#ie-ng-body'); if (!body) return;
+  const factions = _sortByFactionOrder(game.players.filter(p => p.faction && p.faction !== 'moderator'), game).map(p => p.faction);
+  let html = '';
+  for (const f of factions) {
+    let ng = [];
+    try { ng = await CastleAPI.ieNgHand(currentGameId, f); } catch (e) { /* ignore */ }
+    const kept = ng.filter(c => c.state === 'in_hand');
+    html += `<div style="margin-bottom:.5rem"><span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span> <span class="text-muted text-xs">— ${kept.length} objective(s)</span>`;
+    html += kept.map(c => `<div class="pile-card" style="display:flex;justify-content:space-between;gap:.5rem">
+        <span>${esc(_ngLabel(c))}</span>
+        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
+      </div>`).join('');
+    html += '</div>';
+  }
+  body.innerHTML = html || '<p class="text-muted text-sm">No objectives yet.</p>';
 }
 
 const _ngLabel = c => `${c.card.name}${c.card.card_natural_id ? ` (${c.card.card_natural_id})` : ''}`;
@@ -863,32 +915,17 @@ async function _renderNGBody(game, myPlayer) {
   }
 
   const kept = ng.filter(c => c.state === 'in_hand');
-  const selectedTurns = extra.ng_selected_turns || [];
-  const passed = !!myPlayer.passed_current_turn;
-  // National Goals are offered only after you have passed your turn.
-  const owesThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && passed;
-  const pendingThisTurn = !atWar && [1, 3, 5].includes(turn) && !selectedTurns.includes(turn) && !passed;
   const newAdmin = !!extra.pending_new_admin;
-  const canTakeUnification = owesThisTurn && turn === 1 && activeFaction === 'germany';
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your hand (only you can see the face-down ones):</div>';
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives (face-down ones stay secret until you reveal them):</div>';
     html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
         <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
         ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
       </div>`).join('');
   } else {
-    html += '<p class="text-muted text-sm">No National Goals in hand yet.</p>';
-  }
-  if (pendingThisTurn) {
-    html += `<p class="text-muted text-sm" style="margin-top:.5rem">Pass your turn to draw your National Goal for Turn ${turn}.</p>`;
-  }
-  if (owesThisTurn) {
-    html += `<button class="btn-primary btn-sm" id="ie-ng-draw" style="margin-top:.5rem">Draw National Goals (Turn ${turn})</button>`;
-    if (canTakeUnification) {
-      html += `<button class="btn-secondary btn-sm" id="ie-ng-unification" style="margin-top:.5rem;margin-left:.4rem">Take the Unification (IE-208) — reveal it</button>`;
-    }
+    html += '<p class="text-muted text-sm">No objectives in hand yet.</p>';
   }
   if (newAdmin && !atWar) {
     html += `<button class="btn-secondary btn-sm" id="ie-ng-draw-na" style="margin-top:.5rem">New Administration — redraw a National Goal</button>`;
@@ -900,13 +937,39 @@ async function _renderNGBody(game, myPlayer) {
     try { await CastleAPI.ieNgReveal(currentGameId, +b.dataset.id, activeFaction); await loadGameDetail(currentGameId); }
     catch (e) { showErr('ie-ng-error', e.message); }
   }));
-  qs('#ie-ng-draw', body)?.addEventListener('click', () => _ieNGDraw(false));
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
-  qs('#ie-ng-unification', body)?.addEventListener('click', async () => {
-    if (!confirm('Take the Unification (IE-208) as your Turn 1 National Goal?\n\nIt will be revealed to everyone and you will NOT draw any other National Goal this turn.')) return;
-    try { await CastleAPI.ieNgTakeUnification(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
-    catch (e) { showErr('ie-ng-error', e.message); }
+}
+
+// Header "Draw National Goals" button (winter phase, turns 1/3/5).
+function _ieNGWinterAction() {
+  const turn = (currentGame && currentGame.current_turn) || 1;
+  if (turn === 1 && activeFaction === 'germany') {
+    openGermanyUnificationChoice();
+  } else {
+    _ieNGDraw(false);
+  }
+}
+
+function openGermanyUnificationChoice() {
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '470px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Germany — Turn 1 National Goal</h3></div>
+    <p class="text-sm" style="margin:.4rem 0">Choose how to take your Turn 1 National Goal:</p>
+    <div class="flex" style="flex-direction:column;gap:.4rem">
+      <button class="btn-primary btn-sm" id="g-unif">Take the Unification (IE-208) — revealed to all</button>
+      <button class="btn-secondary btn-sm" id="g-random">Draw 3 at random and keep 1 in secret</button>
+    </div>
+    <p class="error-msg" id="g-unif-err"></p>
+    <div class="flex" style="justify-content:flex-end;margin-top:.6rem"><button class="btn-ghost btn-sm" id="g-cancel">Cancel</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#g-cancel', box).addEventListener('click', close);
+  qs('#g-unif', box).addEventListener('click', async () => {
+    try { await CastleAPI.ieNgTakeUnification(currentGameId, activeFaction); close(); await loadGameDetail(currentGameId); }
+    catch (e) { qs('#g-unif-err', box).textContent = e.message; }
   });
+  qs('#g-random', box).addEventListener('click', () => { close(); _ieNGDraw(false); });
 }
 
 async function _ieNGDraw(newAdmin) {
@@ -3373,14 +3436,25 @@ function _winterInstructionsIE(turn) {
       'When everyone has passed, End Turn to advance the war (max 5 turns).',
     ];
   }
-  const out = [];
-  if ([1, 3, 5].includes(turn)) {
-    out.push('After passing, each player draws National Goals and secretly keeps 1 (National Goals panel) — required before the turn can advance.');
-    if (turn === 1) {
-      out.push('Germany may instead take the Unification (IE-208) from their deck and reveal it.');
-    }
-  }
-  out.push('When everyone has passed (and chosen their National Goal on turns 1/3/5), End Turn to advance.');
+  const ngStep = [1, 3, 5].includes(turn)
+    ? (turn === 1
+        ? 'Press the National Goals button: each player draws 3 NGs and keeps 1 (Germany may instead take the Reunification, IE-208, and reveal it).'
+        : 'Press the National Goals button: each player draws 3 NGs and keeps 1.')
+    : null;
+  const out = [
+    'Militarism: gain 1 army step or prevent a fort from degrading.',
+    'Degrade forts.',
+    'Minor power build step.',
+    'All naval units go to port.',
+    'Set manpower.',
+    'Industrialize.',
+    'Progress Truces.',
+    'Progress Wars of Independence.',
+    'Alliance resolution step.',
+    'Decrease the War Tension Track by 1.',
+  ];
+  if (ngStep) out.push(ngStep);
+  out.push('Press End Turn.');
   return out;
 }
 
