@@ -200,6 +200,9 @@ const CastleAPI = {
       instance_id: instanceId, target_faction: targetFaction, notes,
     });
   },
+  async witchcraftResponse(gameId, use, faction) {
+    return _request('POST', `/games/${gameId}/events/witchcraft-response`, { use, faction });
+  },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

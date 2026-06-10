@@ -63,6 +63,13 @@ def _get_player(
             400,
             "Game is waiting for the Ottoman's Grand Vizier response — no actions allowed until resolved",
         )
+    if game and (game.game_variables or {}).get("pending_witchcraft"):
+        # Same pattern for TM-062 Witchcraft — everyone is blocked while
+        # non-triggering players decide whether to cancel the event.
+        raise HTTPException(
+            400,
+            "Game is waiting for the Witchcraft response — no actions allowed until resolved",
+        )
     return p
 
 

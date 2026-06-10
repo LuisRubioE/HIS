@@ -2778,10 +2778,148 @@ def tm090_ruler_falls_ill(
         raise HTTPException(400, str(exc))
 
     turn = deck_engine._current_turn(db, game.id)
-    deck_engine._apply_tm090_ruler_falls_ill(
-        db, game, turn, current_user.id, current_user.display_name,
-        target_faction=target,
-    )
+    # Witchcraft (TM-062) can cancel TM-090 in the action phase from turn 3
+    # onward. Pause the effect and wait for the non-triggering players'
+    # decision before applying the debuff.
+    if turn >= 3:
+        deck_engine._set_pending_witchcraft(
+            db, game, turn, current_user.id, current_user.display_name,
+            card_natural_id="TM-090",
+            card_instance_id=inst.id,
+            triggering_player=player,
+            deferred={
+                "kind": "tm090_ruler_falls_ill",
+                "target_faction": target,
+            },
+        )
+    else:
+        deck_engine._apply_tm090_ruler_falls_ill(
+            db, game, turn, current_user.id, current_user.display_name,
+            target_faction=target,
+        )
 
     db.commit()
-    return {"ok": True, "target_faction": target}
+    return {"ok": True, "target_faction": target, "pending_witchcraft": turn >= 3}
+
+
+# ── TM-062 Witchcraft response ───────────────────────────────────────────────
+
+class WitchcraftResponse(BaseModel):
+    use: bool
+    faction: str
+
+
+@router.post("/games/{game_id}/events/witchcraft-response")
+def witchcraft_response(
+    game_id: int,
+    data: WitchcraftResponse,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Non-triggering TM player decides whether to play TM-062 Witchcraft to
+    cancel the current pending event. Holders see Use/Decline; non-holders
+    see Confirm-only — the two look identical from outside to keep bluff
+    intact."""
+    game = _get_game_or_404(db, game_id)
+    pending = (game.game_variables or {}).get("pending_witchcraft")
+    if not pending:
+        raise HTTPException(400, "No Witchcraft prompt is pending")
+
+    fnorm = (data.faction or "").strip().lower()
+    if not fnorm:
+        raise HTTPException(400, "faction required")
+    if fnorm == pending.get("player_faction"):
+        raise HTTPException(403, "The triggering player cannot respond to Witchcraft")
+
+    # The caller must own the responding faction (or be the moderator/admin).
+    caller_owns = any(
+        p.user_id == current_user.id and p.faction == fnorm and p.status == "confirmed"
+        for p in game.players
+    )
+    if not caller_owns:
+        raise HTTPException(403, "You don't control that faction")
+
+    no_responses = list(pending.get("no_responses") or [])
+    if fnorm in no_responses:
+        raise HTTPException(400, "You have already declined")
+
+    turn = deck_engine._current_turn(db, game.id)
+
+    if data.use:
+        # Find TM-062 in caller's hand. Move to discarded.
+        from sqlalchemy.orm import joinedload
+        responder = next(
+            (p for p in game.players if p.faction == fnorm and p.status == "confirmed"),
+            None,
+        )
+        tm062 = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .join(castle_models.CastleCard,
+                  castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id)
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game_id,
+                castle_models.CastleGameCardInstance.state == "in_hand",
+                castle_models.CastleGameCardInstance.held_by_player_id == responder.id if responder else None,
+                castle_models.CastleCard.card_natural_id == deck_engine.TM_WITCHCRAFT_CARD,
+            ).first()
+        )
+        if not tm062:
+            raise HTTPException(400, "Witchcraft is not in your hand")
+        tm062.state = "discarded"
+        tm062.held_by_player_id = None
+        tm062.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _append_log(db, game_id, current_user, "witchcraft_used", {
+            "faction": fnorm,
+            "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,
+            "card_name": tm062.card.name,
+            "cancelled_card": pending.get("card_natural_id"),
+            "cancelled_faction": pending.get("player_faction"),
+        }, card_instance_id=tm062.id)
+        # Clear pending; deferred effect does NOT fire.
+        gv = dict(game.game_variables or {})
+        gv.pop("pending_witchcraft", None)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.commit()
+        return {"ok": True, "used": True}
+
+    # Decline branch
+    no_responses.append(fnorm)
+    pending["no_responses"] = no_responses
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = pending
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    _append_log(db, game_id, current_user, "witchcraft_decline", {
+        "faction": fnorm,
+        "cancelled_card": pending.get("card_natural_id"),
+    })
+
+    # Did everyone respond? Fire deferred effect when the no-set covers every
+    # non-triggering, non-moderator TM faction.
+    eligible = {
+        p.faction for p in game.players
+        if p.faction in deck_engine.TM_INITIAL_RULERS
+        and p.status == "confirmed"
+        and p.faction != pending.get("player_faction")
+    }
+    if eligible.issubset(set(no_responses)):
+        # Fire the deferred effect.
+        deck_engine._fire_witchcraft_deferred(
+            db, game, turn, current_user.id, current_user.display_name,
+            pending.get("deferred") or {},
+        )
+        _append_log(db, game_id, current_user, "witchcraft_declined_all", {
+            "cancelled_card": pending.get("card_natural_id"),
+        })
+        gv = dict(game.game_variables or {})
+        gv.pop("pending_witchcraft", None)
+        game.game_variables = gv
+        flag_modified(game, "game_variables")
+
+    db.commit()
+    return {"ok": True, "used": False, "all_declined": not bool((game.game_variables or {}).get("pending_witchcraft"))}
