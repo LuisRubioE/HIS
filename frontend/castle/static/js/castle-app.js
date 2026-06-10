@@ -632,10 +632,18 @@ const VQ_INITIAL_RULERS = {
   hre:        'maximilian_ii',
 };
 const TM_RULERS = {
-  muley_hacen:       { name: 'Muley Hacen',       bonus_cards: 4, admin: 2 },
-  afonso_v:          { name: 'Afonso V',          bonus_cards: 5, admin: 1 },
-  catholic_monarchs: { name: 'Catholic Monarchs', bonus_cards: 4, admin: 2, extra: 'roll extra in Aragon' },
-  louis_xi:          { name: 'Louis XI',          bonus_cards: 3, admin: 0, extra: 'roll extra in France' },
+  muley_hacen:       { name: 'Muley Hacen',         bonus_cards: 4, admin: 2 },
+  afonso_v:          { name: 'Afonso V',            bonus_cards: 5, admin: 1 },
+  catholic_monarchs: { name: 'Catholic Monarchs',   bonus_cards: 4, admin: 2, extra: 'roll extra in Aragon' },
+  louis_xi:          { name: 'Louis XI',            bonus_cards: 3, admin: 0, extra: 'roll extra in France' },
+  sultans_of_fez:    { name: 'Sultans of Fez',      bonus_cards: 5, admin: 1 },
+  charles_viii:      { name: 'Charles VIII',        bonus_cards: 2, admin: 2, extra: 'roll extra in France' },
+  joao_ii:           { name: 'João II',             bonus_cards: 5, admin: 2 },
+  boabdil:           { name: 'Boabdil',             bonus_cards: 4, admin: 0 },
+  el_zagal:          { name: 'El Zagal',            bonus_cards: 5, admin: 2 },
+  manuel_i:          { name: 'Manuel I',            bonus_cards: 4, admin: 2 },
+  cardinal_cisneros: { name: 'Cardinal Cisneros',   bonus_cards: 3, admin: 1, extra: 'roll extra in Aragon' },
+  ferdinand_ii:      { name: 'Ferdinand II',        bonus_cards: 2, admin: 0, extra: 'roll extra in Aragon; show 3 cards to France for choosing 1' },
 };
 const TM_INITIAL_RULERS = {
   muslim:   'muley_hacen',
@@ -3180,6 +3188,7 @@ const ACTION_EMOJI = {
   headlines_phase_completed: '📰',
   headlines_admin_tradeoff: '⚖️',
   tm090_ruler_falls_ill: '🤒',
+  pope_succession: '✝️',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -3289,6 +3298,14 @@ function formatLogEntry(e) {
       return `${f(d.faction)} declined the headline admin tradeoff`;
     }
     case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: ruler loses 1 bonus card and admin → 0 this turn`;
+    case 'pope_succession': {
+      const newName = TM_POPES[d.new_pope]?.name || d.new_pope;
+      const oldName = d.old_pope ? (TM_POPES[d.old_pope]?.name || d.old_pope) : null;
+      const src = d.source_card ? ` (via ${esc(d.source_card)})` : '';
+      return oldName
+        ? `New Pope: ${esc(oldName)} → <strong>${esc(newName)}</strong>${src}`
+        : `New Pope: <strong>${esc(newName)}</strong>${src}`;
+    }
     case 'toggle_activated': {
       const tname = esc((d.toggle||'').replace(/_/g,' '));
       const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';

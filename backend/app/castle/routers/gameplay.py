@@ -743,6 +743,15 @@ def tm_toggle(
                                  "toggle": toggle_name,
                                  "faction": faction,
                              })
+            # Nasrids surrender also promotes Muslim's ruler to Sultans of Fez.
+            if toggle_name == "nasrids_surrender":
+                deck_engine._apply_ruler_succession(
+                    db, game, turn,
+                    current_user.id, current_user.display_name,
+                    faction="muslim",
+                    new_ruler="sultans_of_fez",
+                    reason="nasrids_surrender",
+                )
         else:
             # Pure tracking toggle — no side effects, just flip the variable.
             gv = dict(game.game_variables or {})
@@ -870,6 +879,15 @@ def tm_boabdil_decision(
             db, game, deck_engine.TM_BOABDIL_CARD,
             current_user.id, current_user.display_name,
             reason="boabdil_triggered",
+        )
+        # Boabdil's conditional event firing also crowns him as Muslim ruler.
+        deck_engine._apply_ruler_succession(
+            db, game, game.current_turn,
+            current_user.id, current_user.display_name,
+            faction="muslim",
+            new_ruler="boabdil",
+            reason="boabdil_triggered",
+            source_card=deck_engine.TM_BOABDIL_CARD,
         )
         gv["boabdil_last_decided_turn"] = game.current_turn
         gv["boabdil_last_decision"] = "yes"
