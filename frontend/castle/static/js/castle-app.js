@@ -328,6 +328,24 @@ async function loadGameDetail(gameId) {
       }
     }
 
+    // Witchcraft (TM-062) intercept: non-triggering players decide whether
+    // to cancel the event. Triggering player and already-responded players
+    // see a waiting banner; the rest get a Use/Confirm modal.
+    const wcPending = game.game_variables?.pending_witchcraft;
+    if (wcPending) {
+      renderWitchcraftBanner(wcPending);
+      const isTriggering = activeFaction === wcPending.player_faction;
+      const alreadySaidNo = (wcPending.no_responses || []).includes(activeFaction);
+      const isPlayingFaction = !isObserver
+        && activeFaction
+        && activeFaction !== 'moderator'
+        && !isTriggering
+        && !alreadySaidNo;
+      if (isPlayingFaction && !document.querySelector('#wc-modal')) {
+        openWitchcraftModal(wcPending, hand);
+      }
+    }
+
   } catch (err) {
     qs('#game-detail-title').textContent = 'Error';
     qs('#game-detail-meta').textContent = err.message;
@@ -2922,6 +2940,69 @@ function openGrandVizierModal(pending, hand) {
   qs('#gv-decline', box)?.addEventListener('click', () => respond(false));
 }
 
+// ── Witchcraft (TM-062) intercept ────────────────────────────────────────────
+
+function renderWitchcraftBanner(pending) {
+  document.getElementById('wc-banner')?.remove();
+  const banner = el('div', 'panel mb');
+  banner.id = 'wc-banner';
+  banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+  const triggering = (pending.player_faction || '').toUpperCase();
+  const card = esc(pending.card_natural_id || '');
+  const decliners = (pending.no_responses || []).map(f => f.toUpperCase()).join(', ');
+  banner.innerHTML = `
+    <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">🪄 Witchcraft response</div>
+    <p class="text-sm">${esc(triggering)} played <strong>${card}</strong>. Waiting for the other players to decide whether to cancel it with TM-062 Witchcraft.</p>
+    ${decliners ? `<p class="text-xs text-muted">Declined so far: ${esc(decliners)}.</p>` : ''}`;
+  qs('#info-section')?.prepend(banner);
+}
+
+function openWitchcraftModal(pending, hand) {
+  document.getElementById('wc-modal')?.remove();
+  const tm062 = (hand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
+  const triggering = (pending.player_faction || '').toUpperCase();
+  const card = esc(pending.card_natural_id || '');
+
+  const overlay = el('div', 'overlay');
+  overlay.id = 'wc-modal';
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+
+  const intro = `${esc(triggering)} just played <strong>${card}</strong>.`;
+  const body = tm062
+    ? `<p class="text-sm">${intro} Do you want to use <strong>TM-062 Witchcraft</strong> to cancel its effect?</p>
+       <p class="text-muted text-xs">If you do, both cards are discarded and the event does not resolve.</p>`
+    : `<p class="text-sm">${intro} You no longer have TM-062 Witchcraft. Confirm to let the event resolve.</p>`;
+
+  const buttons = tm062
+    ? `<button class="btn-primary btn-sm" id="wc-use">Use Witchcraft — cancel event</button>
+       <button class="btn-secondary btn-sm" id="wc-decline">Let it resolve</button>`
+    : `<button class="btn-primary btn-sm" id="wc-decline">OK — let it resolve</button>`;
+
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Witchcraft response</h3></div>
+    ${body}
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem">${buttons}</div>
+    <p class="error-msg" id="wc-error" style="margin-top:.5rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const errEl = qs('#wc-error', box);
+  async function respond(use) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await CastleAPI.witchcraftResponse(currentGameId, use, activeFaction);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      errEl.textContent = err.message;
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  qs('#wc-use', box)?.addEventListener('click', () => respond(true));
+  qs('#wc-decline', box)?.addEventListener('click', () => respond(false));
+}
+
 // ── Add moderator modal ──────────────────────────────────────────────────────
 function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
@@ -3189,6 +3270,10 @@ const ACTION_EMOJI = {
   headlines_admin_tradeoff: '⚖️',
   tm090_ruler_falls_ill: '🤒',
   pope_succession: '✝️',
+  witchcraft_pending: '🪄',
+  witchcraft_used: '🪄',
+  witchcraft_decline: '🪄',
+  witchcraft_declined_all: '🪄',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -3298,6 +3383,14 @@ function formatLogEntry(e) {
       return `${f(d.faction)} declined the headline admin tradeoff`;
     }
     case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: ruler loses 1 bonus card and admin → 0 this turn`;
+    case 'witchcraft_pending':
+      return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting TM-062 Witchcraft response`;
+    case 'witchcraft_used':
+      return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
+    case 'witchcraft_decline':
+      return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'witchcraft_declined_all':
+      return `Everyone declined Witchcraft — ${esc(d.cancelled_card || '')} resolves`;
     case 'pope_succession': {
       const newName = TM_POPES[d.new_pope]?.name || d.new_pope;
       const oldName = d.old_pope ? (TM_POPES[d.old_pope]?.name || d.old_pope) : null;

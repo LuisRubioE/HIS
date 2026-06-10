@@ -2137,7 +2137,41 @@ def play_card(
             )
     if play_type == "event" and game.game_type_code == "tm":
         succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
-        if succession:
+        pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
+        # TM-062 Witchcraft can cancel any of these — but only in the action
+        # phase (not headlines, not winter/forced) and only from turn 3 onward.
+        can_intercept = (
+            (succession is not None or pope_key is not None)
+            and not from_headlines
+            and turn >= 3
+        )
+        if succession and can_intercept:
+            new_faction, new_ruler = succession
+            _set_pending_witchcraft(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                triggering_player=player,
+                deferred={
+                    "kind": "ruler_succession",
+                    "faction": new_faction,
+                    "new_ruler": new_ruler,
+                    "source_card": card.card_natural_id,
+                },
+            )
+        elif pope_key and can_intercept:
+            _set_pending_witchcraft(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                triggering_player=player,
+                deferred={
+                    "kind": "pope_succession",
+                    "new_pope": pope_key,
+                    "source_card": card.card_natural_id,
+                },
+            )
+        elif succession:
             new_faction, new_ruler = succession
             _apply_ruler_succession(
                 db, game, turn, user_id, user_name,
@@ -2146,8 +2180,7 @@ def play_card(
                 reason="mandatory_card",
                 source_card=card.card_natural_id,
             )
-        pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
-        if pope_key:
+        elif pope_key:
             _apply_pope_succession(
                 db, game, turn, user_id, user_name,
                 new_pope=pope_key,
@@ -3489,6 +3522,76 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
     if last_log.action_type == "secret_discard_hc":
         return _ottoman_has_any_hc(db, game, ottoman)
     return False
+
+
+TM_WITCHCRAFT_CARD = "TM-062"
+
+
+def _set_pending_witchcraft(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    card_natural_id: str,
+    card_instance_id: int,
+    triggering_player: models.CastleGamePlayer,
+    deferred: dict,
+) -> None:
+    """Pause an event waiting for non-triggering TM players to decide whether
+    to play TM-062 Witchcraft. Any non-triggering player can cancel; the rest
+    confirm 'no' to hide their hand. `deferred` carries the info needed to
+    fire the event when nobody cancels (kind, target/ruler/pope keys)."""
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = {
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "player_id": triggering_player.id,
+        "player_faction": triggering_player.faction,
+        "no_responses": [],
+        "deferred": deferred,
+    }
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "witchcraft_pending", {
+        "faction": triggering_player.faction,
+        "card_natural_id": card_natural_id,
+    }, card_instance_id=card_instance_id)
+
+
+def _fire_witchcraft_deferred(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    deferred: dict,
+) -> None:
+    """When every non-triggering player declines TM-062, resolve the held
+    effect according to its kind."""
+    kind = (deferred or {}).get("kind")
+    if kind == "ruler_succession":
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=deferred["faction"],
+            new_ruler=deferred["new_ruler"],
+            reason="mandatory_card",
+            source_card=deferred.get("source_card"),
+        )
+    elif kind == "pope_succession":
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=deferred["new_pope"],
+            source_card=deferred.get("source_card"),
+        )
+    elif kind == "tm090_ruler_falls_ill":
+        _apply_tm090_ruler_falls_ill(
+            db, game, turn, user_id, user_name,
+            target_faction=deferred["target_faction"],
+        )
 
 
 def _apply_tm090_ruler_falls_ill(
