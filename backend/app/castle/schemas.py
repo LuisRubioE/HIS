@@ -246,5 +246,11 @@ class PolishElectionStartRequest(BaseModel):
     instance_id: int
 
 
+class Tm090RulerFallsIllRequest(BaseModel):
+    instance_id: int
+    target_faction: str
+    notes: str = ""
+
+
 class PolishElectionSubmitRequest(BaseModel):
     card_instance_id: Optional[int] = None   # None = pass
