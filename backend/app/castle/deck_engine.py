@@ -2391,6 +2391,84 @@ def validate_end_turn(
     return [inst.card.name for inst in in_hand if _blocks(inst.card)]
 
 
+# ── Ruler bonuses ────────────────────────────────────────────────────────────
+# Initial rulers and their bonuses. Mirror of the frontend table so the engine
+# can enforce the admin-rating max-hand-size-to-pass rule. Other game types
+# will get their rulers later; until then _admin_limit returns None for them
+# and the check is skipped.
+VQ_RULERS = {
+    "elizabeth_i":   {"bonus_cards": 1, "admin": 2},
+    "chwm":          {"bonus_cards": 0, "admin": 2},
+    "charles_ix":    {"bonus_cards": 0, "admin": 1},
+    "suleiman_i":    {"bonus_cards": 0, "admin": 2},
+    "philip_ii":     {"bonus_cards": 1, "admin": 2},
+    "maximilian_ii": {"bonus_cards": 0, "admin": 1},
+}
+VQ_INITIAL_RULERS = {
+    "england":    "elizabeth_i",
+    "protestant": "chwm",
+    "france":     "charles_ix",
+    "ottoman":    "suleiman_i",
+    "spain":      "philip_ii",
+    "hre":        "maximilian_ii",
+}
+
+
+def _current_ruler_key(game: models.CastleGame, faction: str) -> Optional[str]:
+    """game_variables.rulers can override the initial assignment (e.g. after a
+    succession event). Returns the ruler key for this faction, or None."""
+    stored = (game.game_variables or {}).get("rulers", {})
+    if isinstance(stored, dict) and stored.get(faction):
+        return stored.get(faction)
+    if game.game_type_code == "vq":
+        return VQ_INITIAL_RULERS.get(faction)
+    return None
+
+
+def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
+    """Maximum number of regular (non-HC, non-mandatory, non-treasure/resource)
+    cards the player may keep in hand when passing. None when there is no
+    ruler data for this game/faction yet — the rule is skipped in that case."""
+    key = _current_ruler_key(game, faction)
+    if not key:
+        return None
+    if game.game_type_code == "vq":
+        r = VQ_RULERS.get(key)
+        if r is not None:
+            return r.get("admin")
+    return None
+
+
+_NON_REGULAR_DECK_TYPES = ("treasures", "naval", "caravan", "ng")
+
+
+def _admin_passable_count(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+) -> int:
+    """Count cards in player's hand that count against the admin limit:
+    main-deck cards that aren't home and aren't mandatory."""
+    from sqlalchemy.orm import joinedload
+    rows = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    n = 0
+    for inst in rows:
+        if inst.deck_type in _NON_REGULAR_DECK_TYPES:
+            continue
+        if _is_home(inst.card) or _is_mandatory(inst.card):
+            continue
+        n += 1
+    return n
+
+
 def end_turn(
     db: Session,
     game: models.CastleGame,
@@ -2407,6 +2485,20 @@ def end_turn(
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
+
+    # Admin-rating cap: the ruler's admin number is the maximum number of
+    # regular cards the player may keep in hand when passing. Treasures and
+    # resources don't count; HC and mandatory are excluded too (they're
+    # already blocked by validate_end_turn anyway).
+    admin = _admin_limit(game, player.faction)
+    if admin is not None:
+        kept = _admin_passable_count(db, game, player)
+        if kept > admin:
+            excess = kept - admin
+            raise ValueError(
+                f"Your admin limit is {admin} card(s) in hand to pass, "
+                f"but you have {kept}. Discard {excess} before passing."
+            )
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
