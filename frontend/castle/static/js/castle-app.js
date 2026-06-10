@@ -530,12 +530,15 @@ function renderDeleteButton(game) {
 function renderPlayers(game) {
   const sec = qs('#game-players-section');
   sec.innerHTML = '';
+  const showRulers = game.game_type_code === 'vq';
+  const rulers = showRulers ? _vqRulersForGame(game) : null;
   const div = el('div', 'card');
   div.innerHTML = `
     <div class="section-title">Players</div>
     <table>
       <thead><tr>
         <th>Faction</th><th>Player</th>
+        ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -558,13 +561,56 @@ function renderPlayers(game) {
         + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : '')
         + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
+    const rulerCell = showRulers
+      ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction)}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
+      ${rulerCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
   }
+}
+
+// ── VQ rulers ─────────────────────────────────────────────────────────────────
+const VQ_RULERS = {
+  elizabeth_i:   { name: 'Elizabeth I',   bonus_cards: 1, admin: 2 },
+  chwm:          { name: 'C/H/W/M',       bonus_cards: 0, admin: 2 },
+  charles_ix:    { name: 'Charles IX',    bonus_cards: 0, admin: 1 },
+  suleiman_i:    { name: 'Suleiman I',    bonus_cards: 0, admin: 2, extra: 'keep 2 HC' },
+  philip_ii:     { name: 'Philip II',     bonus_cards: 1, admin: 2 },
+  maximilian_ii: { name: 'Maximilian II', bonus_cards: 0, admin: 1 },
+};
+const VQ_INITIAL_RULERS = {
+  england:    'elizabeth_i',
+  protestant: 'chwm',
+  france:     'charles_ix',
+  ottoman:    'suleiman_i',
+  spain:      'philip_ii',
+  hre:        'maximilian_ii',
+};
+function _vqRulersForGame(game) {
+  // Future-friendly: if game_variables.rulers ever gets populated by an event,
+  // pick from there first and fall back to the initial assignment.
+  const stored = game.game_variables?.rulers || {};
+  const out = {};
+  for (const f of Object.keys(VQ_INITIAL_RULERS)) {
+    out[f] = stored[f] || VQ_INITIAL_RULERS[f];
+  }
+  return out;
+}
+function _renderRulerCell(rulers, faction) {
+  if (!faction || faction === 'moderator') return '<span class="text-muted">—</span>';
+  const key = rulers[faction];
+  const r = VQ_RULERS[key];
+  if (!r) return '<span class="text-muted">—</span>';
+  const cards = r.bonus_cards >= 0 ? `+${r.bonus_cards}` : String(r.bonus_cards);
+  const extra = r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : '';
+  return `<div>${esc(r.name)}</div>
+    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${r.admin}</span></div>
+    ${extra}`;
 }
 
 // ── Hand ──────────────────────────────────────────────────────────────────────
