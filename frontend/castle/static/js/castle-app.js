@@ -3249,7 +3249,11 @@ function formatLogEntry(e) {
     case 'dual_monarchy_dealt':
       return `[AUSTRIA] received ${esc(d.card_name || 'The Dual Monarchy')} automatically at the start of Turn 2`;
     case 'great_war_detonated':
-      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}`;
+      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}${d.cards_discarded ? `, ${d.cards_discarded} normal card(s) discarded` : ''}`;
+    case 'great_war_discard': {
+      const _names = (d.cards || []).map(c => `${esc(c.card_name)}${c.is_home ? ' [HC]' : ''}`).join(', ');
+      return `${f(d.faction)} publicly discarded ${d.count} normal card(s): ${_names || '—'}`;
+    }
     case 'war_turn_started':
       return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
     case 'ng_decks_seeded':

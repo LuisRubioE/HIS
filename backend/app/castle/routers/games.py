@@ -498,6 +498,9 @@ def update_variables(
 
     # Update hand sizes — only log factions that actually changed
     if data.hand_sizes is not None:
+        # During the Great War hand sizes are frozen at 0 and cannot be edited.
+        if game.game_type_code == "ie" and (game.game_variables or {}).get("great_war"):
+            raise HTTPException(400, "Hand sizes are frozen during the Great War")
         old_hand_sizes = {}
         new_hand_sizes = {}
         for faction, size in data.hand_sizes.items():

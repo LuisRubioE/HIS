@@ -1184,6 +1184,42 @@ def _ie_reveal_all_ng(
     return revealed
 
 
+def _ie_discard_all_normal_cards(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> int:
+    """Great War start: every player publicly discards their normal (main-deck)
+    cards — including Home Cards, which can no longer be used. Each player's
+    discard is logged with the full list so everyone sees what was discarded."""
+    total = 0
+    for p in game.players:
+        if p.status != "confirmed" or p.faction == "moderator":
+            continue
+        cards = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.held_by_player_id == p.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.deck_type == "main",
+        ).all()
+        listed = []
+        for inst in cards:
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.secret = False
+            listed.append({
+                "card_name": inst.card.name,
+                "card_natural_id": inst.card.card_natural_id,
+                "is_home": _is_home(inst.card),
+            })
+        if listed:
+            db.flush()
+            total += len(listed)
+            _log(db, game.id, turn, user_id, user_name, "great_war_discard", {
+                "faction": p.faction, "count": len(listed), "cards": listed,
+            })
+    return total
+
+
 def ie_detonate_great_war(
     db: Session, game: models.CastleGame, user_id: int, user_name: str,
 ) -> dict:
@@ -1226,6 +1262,10 @@ def ie_detonate_great_war(
     db.flush()
     _shuffle_deck(db, game.id)
 
+    # Every player publicly discards their normal (main-deck) cards, including
+    # Home Cards, which can no longer be used once the Great War begins.
+    discarded = _ie_discard_all_normal_cards(db, game, turn, user_id, user_name)
+
     # All National Goals become public the moment the Great War begins.
     revealed = _ie_reveal_all_ng(db, game, turn, user_id, user_name)
 
@@ -1244,9 +1284,13 @@ def ie_detonate_great_war(
         state.active_phase = "great_war"
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "great_war_detonated", {
-        "by_turn": turn, "gw_deck_size": seeded, "ng_revealed": revealed,
+        "by_turn": turn, "gw_deck_size": seeded,
+        "ng_revealed": revealed, "cards_discarded": discarded,
     })
-    return {"war_turn": 0, "gw_deck_size": seeded, "ng_revealed": revealed}
+    return {
+        "war_turn": 0, "gw_deck_size": seeded,
+        "ng_revealed": revealed, "cards_discarded": discarded,
+    }
 
 
 def _advance_war_turn(
