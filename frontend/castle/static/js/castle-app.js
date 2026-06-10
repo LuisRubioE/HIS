@@ -651,6 +651,77 @@ function _rulerTablesFor(game) { return _RULER_TABLES_BY_GAME[game?.game_type_co
 function _rulerLookup(key) {
   return VQ_RULERS[key] || TM_RULERS[key] || null;
 }
+
+// ── TM Popes ──────────────────────────────────────────────────────────────────
+// Affinity entries: {value, faction, neutral?}. `value` is "Automatic" for
+// Paul II's hard-coded France affinity, otherwise a small integer.
+const TM_POPES = {
+  paul_ii:       { name: 'Paul II',       source: 'ORIGINAL',
+                   affinities: [{ value: 'Automatic', faction: 'france' }] },
+  sixtus_iv:     { name: 'Sixtus IV',     source: 'TM-015',
+                   affinities: [{ value: 3, faction: 'muslim', neutral: true }, { value: 1, faction: 'portugal' }] },
+  innocent_viii: { name: 'Innocent VIII', source: 'TM-027',
+                   affinities: [{ value: 3, faction: 'spain' }, { value: 1, faction: 'portugal' }] },
+  alexander_vi:  { name: 'Alexander VI',  source: 'TM-032',
+                   affinities: [{ value: 1, faction: 'spain' }, { value: 1, faction: 'muslim', neutral: true }] },
+  julius_ii:     { name: 'Julius II',     source: 'TM-039',
+                   affinities: [{ value: 3, faction: 'france' }, { value: 2, faction: 'muslim', neutral: true }, { value: 1, faction: 'portugal' }] },
+  leo_x:         { name: 'Leo X',         source: 'TM-041',
+                   affinities: [{ value: 2, faction: 'portugal' }, { value: 1, faction: 'muslim', neutral: true }, { value: 1, faction: 'spain' }] },
+};
+function _renderPopeBlock(game) {
+  const popeKey = game.game_variables?.current_pope || 'paul_ii';
+  const p = TM_POPES[popeKey];
+  if (!p) return '';
+  const affinity = p.affinities.map(a => {
+    const fac = `<span class="faction-${esc(a.faction)}">${esc(a.faction.toUpperCase())}</span>`;
+    const tag = a.neutral ? ` <span class="text-muted text-xs">(neutral)</span>` : '';
+    return `${esc(String(a.value))} ${fac}${tag}`;
+  }).join(' · ');
+  return `<div style="margin-bottom:.4rem">
+    <span class="text-sm">Pope:</span>
+    <strong>${esc(p.name)}</strong>
+    ${p.source !== 'ORIGINAL' ? `<span class="text-muted text-xs">(${esc(p.source)})</span>` : ''}
+    <div class="text-xs text-muted" style="margin-top:.15rem">Affinity: ${affinity}</div>
+  </div>`;
+}
+
+function _effectiveRuler(game, faction) {
+  const tables = _rulerTablesFor(game);
+  if (!tables) return null;
+  const stored = game.game_variables?.rulers || {};
+  const key = stored[faction] || tables.initial[faction];
+  if (!key) return null;
+  const base = _rulerLookup(key);
+  if (!base) return null;
+  let bonus_cards = base.bonus_cards;
+  let admin = base.admin;
+  let extra = base.extra;
+  const modifiers = [];
+
+  if (game.game_type_code === 'tm' && key === 'boabdil') {
+    if (game.game_variables?.gibraltar_controlled_by_nasrids) {
+      admin = 1;
+      modifiers.push('Gibraltar held by Nasrids: admin → 1');
+    }
+  }
+
+  const mods = game.game_variables?.ruler_modifiers?.[faction] || {};
+  if (mods.headline_admin_loss) {
+    const loss = Number(mods.headline_admin_loss) || 0;
+    if (loss > 0) {
+      modifiers.push(`Headline this turn: admin −${loss}`);
+      admin = Math.max(0, admin - loss);
+    }
+  }
+  if (mods.ruler_falls_ill) {
+    bonus_cards = bonus_cards - 1;
+    admin = 0;
+    modifiers.push('TM-090 Ruler Falls Ill this turn');
+  }
+
+  return { key, name: base.name, bonus_cards, admin, extra, modifiers };
+}
 function _rulersForGame(game) {
   // Future-friendly: if game_variables.rulers ever gets populated by an event,
   // pick from there first and fall back to the initial assignment.
@@ -665,14 +736,13 @@ function _rulersForGame(game) {
 }
 function _renderRulerCell(rulers, faction, game) {
   if (!faction || faction === 'moderator') return '<span class="text-muted">—</span>';
-  const key = rulers[faction];
-  const r = _rulerLookup(key);
-  if (!r) return '<span class="text-muted">—</span>';
-  const cards = r.bonus_cards >= 0 ? `+${r.bonus_cards}` : String(r.bonus_cards);
-  const extra = r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : '';
+  const eff = _effectiveRuler(game, faction);
+  if (!eff) return '<span class="text-muted">—</span>';
+  const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
+  const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
   // RIP / Undo are VQ-only for now — TM death table will land later.
   const isVq = game?.game_type_code === 'vq';
-  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(key);
+  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(eff.key);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
   const canRevive = isVq && !isObserver && activeFaction === 'moderator' && historyEntry;
   const ripBtn = canDie
@@ -681,9 +751,12 @@ function _renderRulerCell(rulers, faction, game) {
   const undoBtn = canRevive
     ? `<button class="btn-ghost btn-sm revive-btn" data-faction="${esc(faction)}" title="Undo last death (moderator)" style="padding:0 .35rem;margin-left:.25rem">↶ Undo death</button>`
     : '';
-  return `<div>${esc(r.name)}${ripBtn}${undoBtn}</div>
-    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${r.admin}</span></div>
-    ${extra}`;
+  const modsHtml = (eff.modifiers || []).map(m =>
+    `<div class="text-xs" style="color:var(--warning);font-style:italic">${esc(m)}</div>`
+  ).join('');
+  return `<div>${esc(eff.name)}${ripBtn}${undoBtn}</div>
+    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${eff.admin}</span></div>
+    ${extra}${modsHtml}`;
 }
 
 // ── Hand ──────────────────────────────────────────────────────────────────────
@@ -1916,6 +1989,7 @@ function renderInfoPanel(game, deckState) {
     };
     const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
     tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
+      ${_renderPopeBlock(game)}
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
         ${canEditTmVars
@@ -3480,6 +3554,11 @@ const _TM_TOGGLES = [
     label: 'Catalans Surrender',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered. Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: false,
+  },
+  {
+    key: 'gibraltar_controlled_by_nasrids',
+    label: 'Gibraltar controlled by Nasrids',
+    playerCanDeactivate: true,
   },
 ];
 

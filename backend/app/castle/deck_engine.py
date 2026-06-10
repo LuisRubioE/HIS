@@ -2699,10 +2699,17 @@ def _current_ruler_key(game: models.CastleGame, faction: str) -> Optional[str]:
     return initials.get(faction)
 
 
-def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
-    """Maximum number of regular (non-HC, non-mandatory, non-treasure/resource)
-    cards the player may keep in hand when passing. None when there is no
-    ruler data for this game/faction yet — the rule is skipped in that case."""
+def _ruler_modifiers_for(game: models.CastleGame, faction: str) -> dict:
+    """Return the per-turn modifier dict for a faction (or {})."""
+    rm = (game.game_variables or {}).get("ruler_modifiers") or {}
+    return rm.get(faction) or {}
+
+
+def _effective_ruler(game: models.CastleGame, faction: str) -> Optional[dict]:
+    """Resolve the ruler that is actually in effect for a faction, applying
+    conditional rules (e.g. Boabdil + Gibraltar) and per-turn modifiers
+    (e.g. headline VP-for-admin, TM-090 Ruler Falls Ill). Returns a dict
+    with {key, bonus_cards, admin, extra, modifiers} or None."""
     key = _current_ruler_key(game, faction)
     if not key:
         return None
@@ -2710,8 +2717,48 @@ def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
     if tables is None:
         return None
     rulers, _ = tables
-    r = rulers.get(key)
-    return r.get("admin") if r else None
+    base = rulers.get(key)
+    if base is None:
+        return None
+    bonus_cards = int(base.get("bonus_cards", 0))
+    admin = int(base.get("admin", 0))
+    extra = base.get("extra")
+    modifiers: list[str] = []
+
+    # Conditional rules
+    gv = game.game_variables or {}
+    if game.game_type_code == "tm" and key == "boabdil":
+        if gv.get("gibraltar_controlled_by_nasrids"):
+            admin = 1
+            modifiers.append("Gibraltar held by Nasrids: admin → 1")
+
+    # Per-turn modifiers (wiped at end of turn).
+    mods = _ruler_modifiers_for(game, faction)
+    loss = int(mods.get("headline_admin_loss") or 0)
+    if loss > 0:
+        new_admin = max(0, admin - loss)
+        modifiers.append(f"Headline this turn: admin −{loss}")
+        admin = new_admin
+    if mods.get("ruler_falls_ill"):
+        bonus_cards = bonus_cards - 1
+        admin = 0
+        modifiers.append("TM-090 Ruler Falls Ill this turn")
+
+    return {
+        "key": key,
+        "bonus_cards": bonus_cards,
+        "admin": admin,
+        "extra": extra,
+        "modifiers": modifiers,
+    }
+
+
+def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
+    """Maximum number of regular (non-HC, non-mandatory, non-treasure/resource)
+    cards the player may keep in hand when passing. None when there is no
+    ruler data for this game/faction yet — the rule is skipped in that case."""
+    eff = _effective_ruler(game, faction)
+    return eff["admin"] if eff else None
 
 
 _NON_REGULAR_DECK_TYPES = ("treasures", "naval", "caravan", "ng")
@@ -2871,6 +2918,16 @@ def _advance_turn(
     for p in game.players:
         if p.status == "confirmed":
             p.passed_current_turn = False
+
+    # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
+    # Ill, etc.). Persistent ruler changes (succession via card, death, etc.)
+    # live under game_variables.rulers and are NOT touched here.
+    if (game.game_variables or {}).get("ruler_modifiers"):
+        gv = dict(game.game_variables or {})
+        gv.pop("ruler_modifiers", None)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
     db.flush()
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
