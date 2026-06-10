@@ -194,6 +194,12 @@ const CastleAPI = {
   async tmHeadlinesAdminTradeoff(gameId, accept) {
     return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });
   },
+  async tm090RulerFallsIll(gameId, instanceId, targetFaction, faction = null, notes = '') {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/tm-090${q}`, {
+      instance_id: instanceId, target_faction: targetFaction, notes,
+    });
+  },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

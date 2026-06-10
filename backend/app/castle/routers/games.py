@@ -37,6 +37,7 @@ from ..schemas import (
     NostradamusPickRequest,
     PolishElectionStartRequest,
     PolishElectionSubmitRequest,
+    Tm090RulerFallsIllRequest,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle"])
@@ -2717,3 +2718,70 @@ def polish_election_status(
         "eligible_factions": election["eligible_factions"],
         "submitted": submitted,
     }
+
+
+# ── TM-090 Ruler Falls Ill ────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/events/tm-090")
+def tm090_ruler_falls_ill(
+    game_id: int,
+    data: Tm090RulerFallsIllRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Play TM-090 as event: target ruler suffers −1 cards and admin → 0 for
+    the rest of this turn. Can be cancelled by TM-062 Witchcraft (intercept
+    layer is added in a later PR)."""
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM-090 is TM-only")
+    player = _get_player_by_faction(db, game, current_user, faction)
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    if inst.card.card_natural_id != "TM-090":
+        raise HTTPException(400, "This endpoint is only for TM-090")
+    if inst.state != "in_hand":
+        raise HTTPException(400, "Card is not in hand")
+    if inst.held_by_player_id != player.id:
+        raise HTTPException(403, "Card does not belong to this player")
+
+    target = (data.target_faction or "").strip().lower()
+    valid_targets = set(deck_engine.TM_INITIAL_RULERS.keys())
+    if target not in valid_targets:
+        raise HTTPException(400, f"Target must be one of {sorted(valid_targets)}")
+    if target == player.faction:
+        raise HTTPException(400, "Cannot target your own ruler")
+
+    rm = (game.game_variables or {}).get("ruler_modifiers") or {}
+    if any((rm.get(f) or {}).get("ruler_falls_ill") for f in rm):
+        raise HTTPException(400, "TM-090 Ruler Falls Ill is already active this turn")
+
+    # Run the standard play-as-event flow (writes play_event log + moves card
+    # to its after_event_action state).
+    try:
+        deck_engine.play_card(
+            db, game, player, inst, "event",
+            current_user.id, current_user.display_name,
+            notes=data.notes or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    turn = deck_engine._current_turn(db, game.id)
+    deck_engine._apply_tm090_ruler_falls_ill(
+        db, game, turn, current_user.id, current_user.display_name,
+        target_faction=target,
+    )
+
+    db.commit()
+    return {"ok": True, "target_faction": target}

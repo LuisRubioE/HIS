@@ -1284,6 +1284,7 @@ function buildHandCard(inst, game) {
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
   const isPhilippines    = c.card_natural_id === 'VQ-049';
+  const isTm090          = c.card_natural_id === 'TM-090';
 
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
@@ -1292,7 +1293,7 @@ function buildHandCard(inst, game) {
   if (isSometimes)             playLabel = 'Play as Active Event';
   if (isResource)              playLabel = null; // resources: ops only
   if (isCp)                    playLabel = null; // CP cards can never be played as event
-  if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
+  if ((isNostradamus || isPolishElection || isPhilippines || isTm090) && playLabel) playLabel += ' (AUTOMATIC)';
 
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
@@ -1360,6 +1361,23 @@ function buildHandCard(inst, game) {
         errEl.textContent = '';
         try {
           await CastleAPI.polishElectionStart(currentGameId, inst.id, activeFaction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { errEl.textContent = err.message; }
+      });
+    } else if (isTm090) {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const errEl = div.querySelector('.card-error');
+        errEl.textContent = '';
+        const others = game.players
+          .filter(p => p.faction && p.faction !== 'moderator' && p.faction !== activeFaction)
+          .map(p => p.faction);
+        const target = await pickFactionModal('Target ruler for TM-090', others, game);
+        if (!target) return;
+        if (!confirm(`Play TM-090 against ${target.toUpperCase()}? Their ruler's bonus drops by 1 and their admin becomes 0 for the rest of this turn.`)) return;
+        const notes = div.querySelector('.play-notes')?.value || '';
+        try {
+          await CastleAPI.tm090RulerFallsIll(currentGameId, inst.id, target, activeFaction, notes);
           await loadGameDetail(currentGameId);
         } catch (err) { errEl.textContent = err.message; }
       });
@@ -3161,6 +3179,7 @@ const ACTION_EMOJI = {
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
   headlines_admin_tradeoff: '⚖️',
+  tm090_ruler_falls_ill: '🤒',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -3269,6 +3288,7 @@ function formatLogEntry(e) {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
     }
+    case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: ruler loses 1 bonus card and admin → 0 this turn`;
     case 'toggle_activated': {
       const tname = esc((d.toggle||'').replace(/_/g,' '));
       const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';

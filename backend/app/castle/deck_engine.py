@@ -3418,6 +3418,33 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
     return False
 
 
+def _apply_tm090_ruler_falls_ill(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    target_faction: str,
+) -> None:
+    """TM-090 Ruler Falls Ill: target's ruler suffers −1 bonus_cards and
+    admin override → 0, for the rest of the current turn. Modifier is wiped
+    by _advance_turn."""
+    gv = dict(game.game_variables or {})
+    rm = dict(gv.get("ruler_modifiers") or {})
+    fm = dict(rm.get(target_faction) or {})
+    fm["ruler_falls_ill"] = True
+    rm[target_faction] = fm
+    gv["ruler_modifiers"] = rm
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm090_ruler_falls_ill", {
+        "target_faction": target_faction,
+    })
+
+
 def _trigger_vq049_philippines(
     db: Session,
     game: models.CastleGame,
