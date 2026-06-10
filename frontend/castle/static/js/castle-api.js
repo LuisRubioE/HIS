@@ -191,6 +191,9 @@ const CastleAPI = {
       minor_power: minorPower,
     });
   },
+  async tmHeadlinesAdminTradeoff(gameId, accept) {
+    return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });
+  },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

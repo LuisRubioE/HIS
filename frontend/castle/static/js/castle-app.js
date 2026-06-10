@@ -3056,7 +3056,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
-    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
+    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -3160,6 +3160,7 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  headlines_admin_tradeoff: '⚖️',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -3264,6 +3265,10 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_admin_tradeoff': {
+      if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
+      return `${f(d.faction)} declined the headline admin tradeoff`;
+    }
     case 'toggle_activated': {
       const tname = esc((d.toggle||'').replace(/_/g,' '));
       const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';
@@ -3909,6 +3914,23 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
+    section.querySelectorAll('[data-headlines-tradeoff]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const accept = btn.dataset.headlinesTradeoff === 'accept';
+        const label = accept
+          ? `Accept the tradeoff? You will lose ${btn.dataset.cost} admin this turn and gain ${btn.dataset.cost} VP.`
+          : 'Decline the admin/VP tradeoff?';
+        if (!confirm(label)) return;
+        section.querySelectorAll('[data-headlines-tradeoff]').forEach(b => b.disabled = true);
+        try {
+          await CastleAPI.tmHeadlinesAdminTradeoff(currentGameId, accept);
+          await loadGameDetail(currentGameId);
+        } catch (err) {
+          alert(err.message);
+          section.querySelectorAll('[data-headlines-tradeoff]').forEach(b => b.disabled = false);
+        }
+      });
+    });
     // Click a headline name to expand its description (scoped to this row).
     section.querySelectorAll('.headline-card-name').forEach(nameEl => {
       const rowEl = nameEl.closest('div');
@@ -3980,9 +4002,29 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
            <div class="text-xs" style="margin-top:.25rem;line-height:1.5">${esc(s.headline_card_description)}</div>
          </div>`
       : '';
-    const extra = s.rank === 2 && d6 != null
+    let extra = s.rank === 2 && d6 != null
       ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
       : '';
+    if (s.rank === 2 && rank2outcome === 'admin_tradeoff') {
+      const decision = phase.extra_state?.rank2_admin_tradeoff;
+      const isMeRank2 = s.faction === meFac;
+      const cost = d6 === 4 ? 1 : d6 === 3 ? 2 : 0;
+      const eff = _effectiveRuler(currentGame, s.faction);
+      const eligible = cost > 0 && eff && eff.admin >= cost;
+      if (decision === 'accepted') {
+        const c = phase.extra_state?.rank2_admin_tradeoff_cost || cost;
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--success)">Accepted: −${c} admin (this turn), +${c} VP.</div>`;
+      } else if (decision === 'declined') {
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--text-muted)">Tradeoff declined.</div>`;
+      } else if (isMeRank2 && eligible) {
+        extra += `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap">
+          <button class="btn-primary btn-sm" data-headlines-tradeoff="accept" data-cost="${cost}">Accept −${cost} admin → +${cost} VP</button>
+          <button class="btn-ghost btn-sm" data-headlines-tradeoff="decline">Decline</button>
+        </div>`;
+      } else if (isMeRank2) {
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--text-muted)">Your current admin (${eff?.admin ?? '?'}) is too low for this tradeoff.</div>`;
+      }
+    }
     return `<div style="border-top:1px solid var(--border);padding:.3rem 0">
       <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
       ${supportStr}<br>
