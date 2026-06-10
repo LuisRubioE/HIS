@@ -2135,6 +2135,24 @@ def play_card(
                 reason="mandatory_card",
                 source_card=card.card_natural_id,
             )
+    if play_type == "event" and game.game_type_code == "tm":
+        succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
+        if succession:
+            new_faction, new_ruler = succession
+            _apply_ruler_succession(
+                db, game, turn, user_id, user_name,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                reason="mandatory_card",
+                source_card=card.card_natural_id,
+            )
+        pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
+        if pope_key:
+            _apply_pope_succession(
+                db, game, turn, user_id, user_name,
+                new_pope=pope_key,
+                source_card=card.card_natural_id,
+            )
 
     # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
     # to Spain's board and flip philippines_conquered on, regardless of who
@@ -2500,6 +2518,33 @@ TM_RULERS = {
     "afonso_v":          {"bonus_cards": 5, "admin": 1},
     "catholic_monarchs": {"bonus_cards": 4, "admin": 2},
     "louis_xi":          {"bonus_cards": 3, "admin": 0},
+    "sultans_of_fez":    {"bonus_cards": 5, "admin": 1},
+    "charles_viii":      {"bonus_cards": 2, "admin": 2},
+    "joao_ii":           {"bonus_cards": 5, "admin": 2},
+    "boabdil":           {"bonus_cards": 4, "admin": 0},
+    "el_zagal":          {"bonus_cards": 5, "admin": 2},
+    "manuel_i":          {"bonus_cards": 4, "admin": 2},
+    "cardinal_cisneros": {"bonus_cards": 3, "admin": 1},
+    "ferdinand_ii":      {"bonus_cards": 2, "admin": 0},
+}
+# Cards that promote a new ruler when played as event (action phase, headlines,
+# or forced — all paths). Card → (faction, ruler_key).
+TM_MANDATORY_SUCCESSION = {
+    "TM-018": ("france",   "charles_viii"),
+    "TM-020": ("portugal", "joao_ii"),
+    "TM-025": ("muslim",   "boabdil"),
+    "TM-026": ("muslim",   "el_zagal"),
+    "TM-035": ("portugal", "manuel_i"),
+    "TM-037": ("spain",    "cardinal_cisneros"),
+    "TM-038": ("spain",    "ferdinand_ii"),
+}
+# Cards that crown a new Pope when played as event.
+TM_POPE_SUCCESSION = {
+    "TM-015": "sixtus_iv",
+    "TM-027": "innocent_viii",
+    "TM-032": "alexander_vi",
+    "TM-039": "julius_ii",
+    "TM-041": "leo_x",
 }
 TM_INITIAL_RULERS = {
     "muslim":   "muley_hacen",
@@ -2529,6 +2574,34 @@ VQ_DEATH_SUCCESSION = {
 VQ_DEATH_REMOVES_CARDS = {
     "elizabeth_i": ["VQ-036"],  # Virgin Queen
 }
+
+
+def _apply_pope_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    new_pope: str,
+    source_card: Optional[str] = None,
+) -> None:
+    """Update game_variables.current_pope when a Pope-bearing card is played
+    as event. Idempotent — no-op if the pope is unchanged."""
+    gv = dict(game.game_variables or {})
+    old_pope = gv.get("current_pope") or "paul_ii"
+    if old_pope == new_pope:
+        return
+    gv["current_pope"] = new_pope
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pope_succession", {
+        "old_pope": old_pope,
+        "new_pope": new_pope,
+        "source_card": source_card,
+    })
 
 
 def _apply_ruler_succession(
