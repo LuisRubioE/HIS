@@ -2471,16 +2471,21 @@ def validate_end_turn(
 # will get their rulers later; until then _admin_limit returns None for them
 # and the check is skipped.
 VQ_RULERS = {
-    "elizabeth_i":   {"bonus_cards": 1, "admin": 2},
-    "chwm":          {"bonus_cards": 0, "admin": 2},
-    "charles_ix":    {"bonus_cards": 0, "admin": 1},
-    "suleiman_i":    {"bonus_cards": 0, "admin": 2},
-    "philip_ii":     {"bonus_cards": 1, "admin": 2},
-    "maximilian_ii": {"bonus_cards": 0, "admin": 1},
-    "selim_ii":      {"bonus_cards": 1, "admin": 2},
-    "henry_iii":     {"bonus_cards": 1, "admin": 1},
-    "murad_iii":     {"bonus_cards": 0, "admin": 1},
-    "rudolf_ii":     {"bonus_cards": 1, "admin": 1},
+    "elizabeth_i":      {"bonus_cards": 1, "admin": 2},
+    "chwm":             {"bonus_cards": 0, "admin": 2},
+    "charles_ix":       {"bonus_cards": 0, "admin": 1},
+    "suleiman_i":       {"bonus_cards": 0, "admin": 2},
+    "philip_ii":        {"bonus_cards": 1, "admin": 2},
+    "maximilian_ii":    {"bonus_cards": 0, "admin": 1},
+    "selim_ii":         {"bonus_cards": 1, "admin": 2},
+    "henry_iii":        {"bonus_cards": 1, "admin": 1},
+    "murad_iii":        {"bonus_cards": 0, "admin": 1},
+    "rudolf_ii":        {"bonus_cards": 1, "admin": 1},
+    "default_spain":    {"bonus_cards": 0, "admin": 1},
+    "default_england":  {"bonus_cards": 0, "admin": 1},
+    "default_france_1": {"bonus_cards": 0, "admin": 0},
+    "default_france_2": {"bonus_cards": 0, "admin": 1},
+    "default_hre":      {"bonus_cards": 0, "admin": 1},
 }
 VQ_INITIAL_RULERS = {
     "england":    "elizabeth_i",
@@ -2497,6 +2502,20 @@ VQ_MANDATORY_SUCCESSION = {
     "VQ-084": ("france",  "henry_iii"),
     "VQ-085": ("ottoman", "murad_iii"),
     "VQ-087": ("hre",     "rudolf_ii"),
+}
+# Death succession: ruler_key → new ruler_key. Only the rulers that can die
+# at all appear here; that also gates the RIP button on the frontend.
+VQ_DEATH_SUCCESSION = {
+    "philip_ii":   "default_spain",
+    "elizabeth_i": "default_england",
+    "charles_ix":  "default_france_1",
+    "henry_iii":   "default_france_2",
+    "rudolf_ii":   "default_hre",
+}
+# Some deaths also remove cards from the game permanently (any state). Listed
+# by natural_id so the snapshot/restore is unambiguous if the moderator undoes.
+VQ_DEATH_REMOVES_CARDS = {
+    "elizabeth_i": ["VQ-036"],  # Virgin Queen
 }
 
 
@@ -2529,6 +2548,123 @@ def _apply_ruler_succession(
         "new_ruler": new_ruler,
         "reason": reason,
         "source_card": source_card,
+    })
+
+
+def kill_ruler(
+    db: Session,
+    game: models.CastleGame,
+    faction: str,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Mark the current ruler of `faction` as dead. Looks up the death
+    succession + any required card removals (e.g. Virgin Queen for
+    Elizabeth I), snapshots prior state so a moderator can undo, then
+    applies the change."""
+    from sqlalchemy.orm import joinedload
+    if game.game_type_code != "vq":
+        raise ValueError("Death-based succession is only defined for VQ for now")
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    current = rulers.get(faction) or VQ_INITIAL_RULERS.get(faction)
+    if current is None:
+        raise ValueError(f"No ruler known for {faction}")
+    new_ruler = VQ_DEATH_SUCCESSION.get(current)
+    if new_ruler is None:
+        raise ValueError(f"{current} cannot die")
+
+    # Snapshot any cards that the death will remove, so the mod can undo.
+    snapshots = []
+    for natural_id in VQ_DEATH_REMOVES_CARDS.get(current, []):
+        rows = (
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleCard.card_natural_id == natural_id,
+            ).all()
+        )
+        for inst in rows:
+            snapshots.append({
+                "id": inst.id,
+                "natural_id": natural_id,
+                "prev_state": inst.state,
+                "prev_held_by": inst.held_by_player_id,
+                "prev_draw_order": inst.draw_order,
+            })
+            inst.state = "removed"
+            inst.held_by_player_id = None
+            inst.draw_order = None
+
+    # Record the undo snapshot before applying the succession itself.
+    history = dict(gv.get("rulers_history") or {})
+    history[faction] = {
+        "prev_ruler": current,
+        "removed_cards": snapshots,
+    }
+    gv["rulers_history"] = history
+    game.game_variables = gv
+    db.flush()
+
+    turn = _current_turn(db, game.id)
+    _apply_ruler_succession(
+        db, game, turn, user_id, user_name,
+        faction=faction,
+        new_ruler=new_ruler,
+        reason="death",
+    )
+
+
+def revive_ruler(
+    db: Session,
+    game: models.CastleGame,
+    faction: str,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator-only: undo the most recent death for this faction. Restores
+    the previous ruler key and any cards that were removed by the death."""
+    if game.game_type_code != "vq":
+        raise ValueError("Death-based succession is only defined for VQ for now")
+    gv = dict(game.game_variables or {})
+    history = dict(gv.get("rulers_history") or {})
+    entry = history.get(faction)
+    if not entry:
+        raise ValueError(f"No death to undo for {faction}")
+
+    prev_ruler = entry.get("prev_ruler")
+    if not prev_ruler:
+        raise ValueError("Snapshot is missing prev_ruler")
+
+    # Restore card states.
+    for snap in entry.get("removed_cards") or []:
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == snap["id"],
+            models.CastleGameCardInstance.game_id == game.id,
+        ).first()
+        if not inst:
+            continue
+        inst.state = snap.get("prev_state") or "in_deck"
+        inst.held_by_player_id = snap.get("prev_held_by")
+        inst.draw_order = snap.get("prev_draw_order")
+
+    # Restore ruler and clear the history entry.
+    rulers = dict(gv.get("rulers") or {})
+    old_dead = rulers.get(faction)
+    rulers[faction] = prev_ruler
+    gv["rulers"] = rulers
+    history.pop(faction, None)
+    gv["rulers_history"] = history
+    game.game_variables = gv
+    db.flush()
+
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ruler_succession", {
+        "faction": faction,
+        "old_ruler": old_dead,
+        "new_ruler": prev_ruler,
+        "reason": "death_undone",
     })
 
 

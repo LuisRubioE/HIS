@@ -562,7 +562,7 @@ function renderPlayers(game) {
         + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     const rulerCell = showRulers
-      ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction)}</td>`
+      ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
       : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
@@ -572,21 +572,57 @@ function renderPlayers(game) {
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
   }
+  if (showRulers) {
+    tbody.querySelectorAll('.rip-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.faction;
+        const key = rulers[faction];
+        const r = VQ_RULERS[key];
+        const name = r?.name || faction;
+        if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.killRuler(currentGameId, faction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+    tbody.querySelectorAll('.revive-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.faction;
+        if (!confirm(`Undo the death of ${faction.toUpperCase()}'s ruler? Any cards removed by the death will be restored to their previous state.`)) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.reviveRuler(currentGameId, faction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+  }
 }
 
 // ── VQ rulers ─────────────────────────────────────────────────────────────────
 const VQ_RULERS = {
-  elizabeth_i:   { name: 'Elizabeth I',       bonus_cards: 1, admin: 2 },
-  chwm:          { name: 'C/H/W/M',           bonus_cards: 0, admin: 2 },
-  charles_ix:    { name: 'Charles IX',        bonus_cards: 0, admin: 1 },
-  suleiman_i:    { name: 'Suleiman I',        bonus_cards: 0, admin: 2, extra: 'keep 2 HC' },
-  philip_ii:     { name: 'Philip II',         bonus_cards: 1, admin: 2 },
-  maximilian_ii: { name: 'Maximilian II',     bonus_cards: 0, admin: 1 },
-  selim_ii:      { name: 'Selim II',          bonus_cards: 1, admin: 2 },
-  henry_iii:     { name: 'Henry III (Anjou)', bonus_cards: 1, admin: 1 },
-  murad_iii:     { name: 'Murad III',         bonus_cards: 0, admin: 1 },
-  rudolf_ii:     { name: 'Rudolf II',         bonus_cards: 1, admin: 1 },
+  elizabeth_i:      { name: 'Elizabeth I',       bonus_cards: 1, admin: 2 },
+  chwm:             { name: 'C/H/W/M',           bonus_cards: 0, admin: 2 },
+  charles_ix:       { name: 'Charles IX',        bonus_cards: 0, admin: 1 },
+  suleiman_i:       { name: 'Suleiman I',        bonus_cards: 0, admin: 2, extra: 'keep 2 HC' },
+  philip_ii:        { name: 'Philip II',         bonus_cards: 1, admin: 2 },
+  maximilian_ii:    { name: 'Maximilian II',     bonus_cards: 0, admin: 1 },
+  selim_ii:         { name: 'Selim II',          bonus_cards: 1, admin: 2 },
+  henry_iii:        { name: 'Henry III (Anjou)', bonus_cards: 1, admin: 1 },
+  murad_iii:        { name: 'Murad III',         bonus_cards: 0, admin: 1 },
+  rudolf_ii:        { name: 'Rudolf II',         bonus_cards: 1, admin: 1 },
+  default_spain:    { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
+  default_england:  { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
+  default_france_1: { name: 'Default Ruler 1',  bonus_cards: 0, admin: 0 },
+  default_france_2: { name: 'Default Ruler 2',  bonus_cards: 0, admin: 1 },
+  default_hre:      { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
 };
+// Rulers that can die. Used to gate the RIP button.
+const VQ_DEATH_SUCCESSION = new Set([
+  'philip_ii', 'elizabeth_i', 'charles_ix', 'henry_iii', 'rudolf_ii',
+]);
 const VQ_INITIAL_RULERS = {
   england:    'elizabeth_i',
   protestant: 'chwm',
@@ -605,14 +641,23 @@ function _vqRulersForGame(game) {
   }
   return out;
 }
-function _renderRulerCell(rulers, faction) {
+function _renderRulerCell(rulers, faction, game) {
   if (!faction || faction === 'moderator') return '<span class="text-muted">—</span>';
   const key = rulers[faction];
   const r = VQ_RULERS[key];
   if (!r) return '<span class="text-muted">—</span>';
   const cards = r.bonus_cards >= 0 ? `+${r.bonus_cards}` : String(r.bonus_cards);
   const extra = r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : '';
-  return `<div>${esc(r.name)}</div>
+  const canDie = !isObserver && VQ_DEATH_SUCCESSION.has(key);
+  const historyEntry = game?.game_variables?.rulers_history?.[faction];
+  const canRevive = !isObserver && activeFaction === 'moderator' && historyEntry;
+  const ripBtn = canDie
+    ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
+    : '';
+  const undoBtn = canRevive
+    ? `<button class="btn-ghost btn-sm revive-btn" data-faction="${esc(faction)}" title="Undo last death (moderator)" style="padding:0 .35rem;margin-left:.25rem">↶ Undo death</button>`
+    : '';
+  return `<div>${esc(r.name)}${ripBtn}${undoBtn}</div>
     <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${r.admin}</span></div>
     ${extra}`;
 }

@@ -410,6 +410,63 @@ def replace_player(
     return game
 
 
+# ── Ruler death / undo ────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/rulers/{faction}/rip", response_model=CastleGameOut)
+def kill_ruler(
+    game_id: int,
+    faction: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Mark the current ruler of `faction` as dead. Any confirmed player or
+    moderator can press it — the UI shows a non-reversible confirmation."""
+    game = _get_game_or_404(db, game_id)
+    is_player_or_mod = any(
+        p.user_id == current_user.id and p.status == "confirmed"
+        for p in game.players
+    )
+    is_admin = current_user.role == his_models.UserRole.admin
+    if not (is_player_or_mod or is_admin):
+        raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
+    try:
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@router.post("/games/{game_id}/rulers/{faction}/revive", response_model=CastleGameOut)
+def revive_ruler(
+    game_id: int,
+    faction: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Undo the most recent death for `faction`. Moderator (acting as
+    moderator) / admin only — for accidental clicks."""
+    game = _get_game_or_404(db, game_id)
+    acting_as_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed"
+        for p in game.players
+    )
+    is_admin = (
+        current_user.role == his_models.UserRole.admin
+        or game.created_by_id == current_user.id
+    )
+    if not (acting_as_mod or is_admin):
+        raise HTTPException(403, "Only the moderator or an admin can undo a death")
+    try:
+        deck_engine.revive_ruler(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 @router.post("/games/{game_id}/moderator", response_model=CastleGameOut)
 def add_moderator(
     game_id: int,
