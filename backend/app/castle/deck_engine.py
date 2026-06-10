@@ -2120,6 +2120,22 @@ def play_card(
                 "card_name": card.name,
             })
 
+    # Mandatory-card ruler succession (VQ): some mandatory events change the
+    # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
+    # logic so an undecided Grand Vizier prompt can't sneak in between the
+    # play and the throne change.
+    if play_type == "event" and game.game_type_code == "vq":
+        succession = VQ_MANDATORY_SUCCESSION.get(card.card_natural_id)
+        if succession:
+            new_faction, new_ruler = succession
+            _apply_ruler_succession(
+                db, game, turn, user_id, user_name,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                reason="mandatory_card",
+                source_card=card.card_natural_id,
+            )
+
     # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
     # to Spain's board and flip philippines_conquered on, regardless of who
     # played it. The Ottoman can cancel the event by playing VQ-001 Grand
@@ -2456,6 +2472,10 @@ VQ_RULERS = {
     "suleiman_i":    {"bonus_cards": 0, "admin": 2},
     "philip_ii":     {"bonus_cards": 1, "admin": 2},
     "maximilian_ii": {"bonus_cards": 0, "admin": 1},
+    "selim_ii":      {"bonus_cards": 1, "admin": 2},
+    "henry_iii":     {"bonus_cards": 1, "admin": 1},
+    "murad_iii":     {"bonus_cards": 0, "admin": 1},
+    "rudolf_ii":     {"bonus_cards": 1, "admin": 1},
 }
 VQ_INITIAL_RULERS = {
     "england":    "elizabeth_i",
@@ -2465,6 +2485,46 @@ VQ_INITIAL_RULERS = {
     "spain":      "philip_ii",
     "hre":        "maximilian_ii",
 }
+# Mandatory-card succession: when these cards are played as event the named
+# faction gains a new ruler. Card → (faction, ruler_key).
+VQ_MANDATORY_SUCCESSION = {
+    "VQ-006": ("ottoman", "selim_ii"),
+    "VQ-084": ("france",  "henry_iii"),
+    "VQ-085": ("ottoman", "murad_iii"),
+    "VQ-087": ("hre",     "rudolf_ii"),
+}
+
+
+def _apply_ruler_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    faction: str,
+    new_ruler: str,
+    reason: str,
+    source_card: Optional[str] = None,
+) -> None:
+    """Update game_variables.rulers[faction] = new_ruler and write a
+    ruler_succession log entry. Idempotent — no-op if the ruler is unchanged."""
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    old_ruler = rulers.get(faction)
+    if old_ruler == new_ruler:
+        return
+    rulers[faction] = new_ruler
+    gv["rulers"] = rulers
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ruler_succession", {
+        "faction": faction,
+        "old_ruler": old_ruler,
+        "new_ruler": new_ruler,
+        "reason": reason,
+        "source_card": source_card,
+    })
 
 
 def _current_ruler_key(game: models.CastleGame, faction: str) -> Optional[str]:
