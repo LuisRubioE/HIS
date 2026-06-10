@@ -2117,6 +2117,8 @@ def discard_from_hand(
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != player.id:
         raise ValueError("Card does not belong to this player")
+    if card_instance.card.card_natural_id == "VQ-006":
+        raise ValueError("VQ-006 Selim II cannot be discarded")
     _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     turn = _current_turn(db, game.id)
@@ -2243,7 +2245,10 @@ def random_discard_from_hand(
             models.CastleGameCardInstance.deck_type == deck_type,
         ).all()
     )
-    eligible = [i for i in hand if not _is_home(i.card)]
+    eligible = [
+        i for i in hand
+        if not _is_home(i.card) and i.card.card_natural_id != "VQ-006"
+    ]
     # Exclude cards reserved in an active TM Headlines submission.
     if game.game_type_code == "tm":
         reserved_ids = set()
