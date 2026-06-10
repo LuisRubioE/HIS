@@ -3698,9 +3698,10 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
-    // Click a headline name to expand its description.
+    // Click a headline name to expand its description (scoped to this row).
     section.querySelectorAll('.headline-card-name').forEach(nameEl => {
-      const detailEl = nameEl.closest('div').parentElement.querySelector('.headline-card-detail');
+      const rowEl = nameEl.closest('div');
+      const detailEl = rowEl ? rowEl.querySelector('.headline-card-detail') : null;
       if (!detailEl) return;
       nameEl.addEventListener('click', () => {
         const open = detailEl.style.display !== 'none';
