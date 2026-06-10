@@ -530,8 +530,8 @@ function renderDeleteButton(game) {
 function renderPlayers(game) {
   const sec = qs('#game-players-section');
   sec.innerHTML = '';
-  const showRulers = game.game_type_code === 'vq';
-  const rulers = showRulers ? _vqRulersForGame(game) : null;
+  const showRulers = !!_rulerTablesFor(game);
+  const rulers = showRulers ? _rulersForGame(game) : null;
   const div = el('div', 'card');
   div.innerHTML = `
     <div class="section-title">Players</div>
@@ -631,26 +631,50 @@ const VQ_INITIAL_RULERS = {
   spain:      'philip_ii',
   hre:        'maximilian_ii',
 };
-function _vqRulersForGame(game) {
+const TM_RULERS = {
+  muley_hacen:       { name: 'Muley Hacen',       bonus_cards: 4, admin: 2 },
+  afonso_v:          { name: 'Afonso V',          bonus_cards: 5, admin: 1 },
+  catholic_monarchs: { name: 'Catholic Monarchs', bonus_cards: 4, admin: 2, extra: 'roll extra in Aragon' },
+  louis_xi:          { name: 'Louis XI',          bonus_cards: 3, admin: 0, extra: 'roll extra in France' },
+};
+const TM_INITIAL_RULERS = {
+  muslim:   'muley_hacen',
+  portugal: 'afonso_v',
+  spain:    'catholic_monarchs',
+  france:   'louis_xi',
+};
+const _RULER_TABLES_BY_GAME = {
+  vq: { rulers: VQ_RULERS, initial: VQ_INITIAL_RULERS },
+  tm: { rulers: TM_RULERS, initial: TM_INITIAL_RULERS },
+};
+function _rulerTablesFor(game) { return _RULER_TABLES_BY_GAME[game?.game_type_code] || null; }
+function _rulerLookup(key) {
+  return VQ_RULERS[key] || TM_RULERS[key] || null;
+}
+function _rulersForGame(game) {
   // Future-friendly: if game_variables.rulers ever gets populated by an event,
   // pick from there first and fall back to the initial assignment.
+  const tables = _rulerTablesFor(game);
+  if (!tables) return null;
   const stored = game.game_variables?.rulers || {};
   const out = {};
-  for (const f of Object.keys(VQ_INITIAL_RULERS)) {
-    out[f] = stored[f] || VQ_INITIAL_RULERS[f];
+  for (const f of Object.keys(tables.initial)) {
+    out[f] = stored[f] || tables.initial[f];
   }
   return out;
 }
 function _renderRulerCell(rulers, faction, game) {
   if (!faction || faction === 'moderator') return '<span class="text-muted">—</span>';
   const key = rulers[faction];
-  const r = VQ_RULERS[key];
+  const r = _rulerLookup(key);
   if (!r) return '<span class="text-muted">—</span>';
   const cards = r.bonus_cards >= 0 ? `+${r.bonus_cards}` : String(r.bonus_cards);
   const extra = r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : '';
-  const canDie = !isObserver && VQ_DEATH_SUCCESSION.has(key);
+  // RIP / Undo are VQ-only for now — TM death table will land later.
+  const isVq = game?.game_type_code === 'vq';
+  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(key);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
-  const canRevive = !isObserver && activeFaction === 'moderator' && historyEntry;
+  const canRevive = isVq && !isObserver && activeFaction === 'moderator' && historyEntry;
   const ripBtn = canDie
     ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
     : '';
@@ -3200,8 +3224,8 @@ function formatLogEntry(e) {
     case 'game_restored':    return `[ADMIN] restored this game from the trash`;
     case 'moderator_added':  return `[MOD] added ${esc(d.new_user_name)} as the moderator`;
     case 'ruler_succession': {
-      const newName = VQ_RULERS[d.new_ruler]?.name || d.new_ruler;
-      const oldName = d.old_ruler ? (VQ_RULERS[d.old_ruler]?.name || d.old_ruler) : null;
+      const newName = _rulerLookup(d.new_ruler)?.name || d.new_ruler;
+      const oldName = d.old_ruler ? (_rulerLookup(d.old_ruler)?.name || d.old_ruler) : null;
       const src = d.source_card ? ` (via ${esc(d.source_card)})` : '';
       return oldName
         ? `${f(d.faction)} ruler: ${esc(oldName)} → ${esc(newName)}${src}`

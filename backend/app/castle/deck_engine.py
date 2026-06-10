@@ -2442,6 +2442,18 @@ VQ_INITIAL_RULERS = {
     "spain":      "philip_ii",
     "hre":        "maximilian_ii",
 }
+TM_RULERS = {
+    "muley_hacen":       {"bonus_cards": 4, "admin": 2},
+    "afonso_v":          {"bonus_cards": 5, "admin": 1},
+    "catholic_monarchs": {"bonus_cards": 4, "admin": 2},
+    "louis_xi":          {"bonus_cards": 3, "admin": 0},
+}
+TM_INITIAL_RULERS = {
+    "muslim":   "muley_hacen",
+    "portugal": "afonso_v",
+    "spain":    "catholic_monarchs",
+    "france":   "louis_xi",
+}
 # Mandatory-card succession: when these cards are played as event the named
 # faction gains a new ruler. Card → (faction, ruler_key).
 VQ_MANDATORY_SUCCESSION = {
@@ -2615,15 +2627,23 @@ def revive_ruler(
     })
 
 
+_RULER_TABLES_BY_GAME = {
+    "vq": (VQ_RULERS, VQ_INITIAL_RULERS),
+    "tm": (TM_RULERS, TM_INITIAL_RULERS),
+}
+
+
 def _current_ruler_key(game: models.CastleGame, faction: str) -> Optional[str]:
     """game_variables.rulers can override the initial assignment (e.g. after a
     succession event). Returns the ruler key for this faction, or None."""
     stored = (game.game_variables or {}).get("rulers", {})
     if isinstance(stored, dict) and stored.get(faction):
         return stored.get(faction)
-    if game.game_type_code == "vq":
-        return VQ_INITIAL_RULERS.get(faction)
-    return None
+    tables = _RULER_TABLES_BY_GAME.get(game.game_type_code)
+    if tables is None:
+        return None
+    _, initials = tables
+    return initials.get(faction)
 
 
 def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
@@ -2633,11 +2653,12 @@ def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
     key = _current_ruler_key(game, faction)
     if not key:
         return None
-    if game.game_type_code == "vq":
-        r = VQ_RULERS.get(key)
-        if r is not None:
-            return r.get("admin")
-    return None
+    tables = _RULER_TABLES_BY_GAME.get(game.game_type_code)
+    if tables is None:
+        return None
+    rulers, _ = tables
+    r = rulers.get(key)
+    return r.get("admin") if r else None
 
 
 _NON_REGULAR_DECK_TYPES = ("treasures", "naval", "caravan", "ng")
