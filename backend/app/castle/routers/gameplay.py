@@ -678,6 +678,11 @@ _TM_TOGGLE_DEFS = {
         ],
         "player_can_deactivate": False,
     },
+    "gibraltar_controlled_by_nasrids": {
+        # Pure tracking toggle — no card side effects, freely reversible by
+        # any player. Drives Boabdil's admin (0 → 1) when active.
+        "player_can_deactivate": True,
+    },
 }
 
 
@@ -726,6 +731,20 @@ def tm_toggle(
                     reason=toggle_name,
                     compensate=compensate,
                 )
+            gv = dict(game.game_variables or {})
+            gv[toggle_name] = True
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+            turn = game.current_turn or 1
+            deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                             "toggle_activated", {
+                                 "toggle": toggle_name,
+                                 "faction": faction,
+                             })
+        else:
+            # Pure tracking toggle — no side effects, just flip the variable.
             gv = dict(game.game_variables or {})
             gv[toggle_name] = True
             game.game_variables = gv
