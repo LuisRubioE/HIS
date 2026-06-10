@@ -115,7 +115,7 @@ def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), admin: 
 
 @router.get("/birthdays", response_model=list[dict])
 def upcoming_birthdays(
-    limit: int = Query(3, ge=1, le=20),
+    limit: int = Query(5, ge=1, le=20),
     db: Session = Depends(get_db),
     _: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
@@ -151,6 +151,38 @@ def upcoming_birthdays(
 
     results.sort(key=lambda x: x["days_until"])
     return results[:limit]
+
+
+@router.get("/birthdays/today", response_model=list[dict])
+def todays_birthdays(db: Session = Depends(get_db)):
+    """Public: active users whose birthday is today (in server's local date).
+    Used by the home banner; intentionally minimal — id, name, country, age."""
+    from datetime import date
+    today = date.today()
+    users = (
+        db.query(models.User)
+        .filter(models.User.birth_date.isnot(None), models.User.is_active.is_(True))
+        .all()
+    )
+    out = []
+    for u in users:
+        bd = u.birth_date
+        # Feb 29 birthdays celebrate on Mar 1 in non-leap years.
+        match_month, match_day = bd.month, bd.day
+        if bd.month == 2 and bd.day == 29:
+            try:
+                date(today.year, 2, 29)
+            except ValueError:
+                match_month, match_day = 3, 1
+        if match_month == today.month and match_day == today.day:
+            out.append({
+                "id": u.id,
+                "name": u.display_name,
+                "country": u.country,
+                "age_turning": today.year - bd.year,
+            })
+    out.sort(key=lambda x: x["name"])
+    return out
 
 
 @router.get("/{user_id}", response_model=schemas.UserPublic)
