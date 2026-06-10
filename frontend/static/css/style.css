@@ -916,6 +916,55 @@ tr:hover td { background: rgba(200,168,75,0.05); }
   text-decoration: none;
 }
 
+/* ---- Today's birthdays banner ---- */
+.home-birthdays {
+  padding: 2rem 2rem 1.5rem;
+  text-align: center;
+  background: var(--bg-dark);
+}
+.home-birthdays > h2 {
+  margin-bottom: 1rem;
+  border: none;
+  font-size: 1.7rem;
+  color: var(--gold-light);
+}
+.home-birthdays-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.2rem;
+}
+.home-birthday-card {
+  background: var(--bg-card);
+  border: 1px solid var(--gold-dark);
+  border-radius: var(--radius);
+  padding: 1rem 1.5rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 180px;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s, border-color .15s;
+  box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+}
+.home-birthday-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-light);
+  box-shadow: 0 6px 22px rgba(0,0,0,0.6);
+}
+.home-birthday-cake { font-size: 3.5rem; line-height: 1; }
+.home-birthday-flag .flag-lg,
+.home-birthday-flag img.flag-lg { width: 72px; height: 50px; }
+.home-birthday-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  letter-spacing: 0.02em;
+}
+.home-birthday-age { font-size: 0.95rem; color: var(--text); }
+.home-birthday-age strong { color: var(--gold-light); font-size: 1.1rem; }
+
 /* ---- Community flags ---- */
 .home-community {
   padding: 2.8rem 2rem 2rem;

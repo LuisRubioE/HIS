@@ -140,7 +140,8 @@ const API = {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
   },
   birthdays: {
-    upcoming: (limit = 3) => apiFetch(`/api/users/birthdays?limit=${limit}`),
+    upcoming: (limit = 5) => apiFetch(`/api/users/birthdays?limit=${limit}`),
+    today:    ()          => apiFetch(`/api/users/birthdays/today`),
   },
   adminImport: {
     upload: async (endpoint, file) => {
