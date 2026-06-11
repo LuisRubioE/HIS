@@ -2909,32 +2909,6 @@ def witchcraft_response(
         and p.status == "confirmed"
         and p.faction != pending.get("player_faction")
     }
-    auto_skipped = []
-    if not eligible.issubset(set(no_responses)):
-        # Optimisation: once enough players have declined that only one
-        # eligible faction is still pending, peek at TM-062's location — if
-        # the remaining player(s) don't hold it, decline silently on their
-        # behalf so they don't get a useless Confirm prompt. The threshold
-        # (len(eligible) - 1 declines) preserves bluff early on.
-        if len(no_responses) >= len(eligible) - 1:
-            remaining = [f for f in eligible if f not in set(no_responses)]
-            if remaining and all(
-                not deck_engine._tm062_held_by_faction(db, game, f)
-                for f in remaining
-            ):
-                no_responses.extend(remaining)
-                auto_skipped = list(remaining)
-                pending["no_responses"] = no_responses
-                gv2 = dict(game.game_variables or {})
-                gv2["pending_witchcraft"] = pending
-                game.game_variables = gv2
-                flag_modified(game, "game_variables")
-                for f in auto_skipped:
-                    _append_log(db, game_id, current_user, "witchcraft_decline", {
-                        "faction": f,
-                        "cancelled_card": pending.get("card_natural_id"),
-                        "auto_skipped": True,
-                    })
     if eligible.issubset(set(no_responses)):
         # Fire the deferred effect.
         deck_engine._fire_witchcraft_deferred(
@@ -2954,5 +2928,4 @@ def witchcraft_response(
         "ok": True,
         "used": False,
         "all_declined": not bool((game.game_variables or {}).get("pending_witchcraft")),
-        "auto_skipped": auto_skipped,
     }
