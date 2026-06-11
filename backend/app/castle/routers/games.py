@@ -1071,8 +1071,8 @@ def return_card_to_deck(
     )
     if not inst:
         raise HTTPException(404, "Card instance not found")
-    if inst.state != "discarded":
-        raise HTTPException(400, "Card is not in the discard pile")
+    if inst.state not in ("discarded", "removed"):
+        raise HTTPException(400, "Card is not in the discard or removed pile")
 
     turn = db.query(castle_models.CastleGameState).filter(
         castle_models.CastleGameState.game_id == game_id
