@@ -2142,7 +2142,7 @@ function renderInfoPanel(game, deckState) {
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);
-      openPileModal('Removed Cards', cards, _modActions);
+      openPileModal('Removed Cards', cards, _modActions, _playerRetrieve);
     });
     qs('#view-deck-btn', pileRow)?.addEventListener('click', async () => {
       const deckType = qs('#draw-deck-select')?.value || 'main';
