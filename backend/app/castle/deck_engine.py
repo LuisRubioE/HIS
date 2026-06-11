@@ -2144,6 +2144,7 @@ def play_card(
             (succession is not None or pope_key is not None)
             and not from_headlines
             and turn >= 3
+            and _tm062_anywhere_in_hand(db, game)
         )
         if succession and can_intercept:
             new_faction, new_ruler = succession
@@ -3525,6 +3526,39 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
 
 
 TM_WITCHCRAFT_CARD = "TM-062"
+
+
+def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
+    """True if TM-062 is currently in someone's hand. Used to short-circuit
+    the Witchcraft intercept when the card is publicly elsewhere (deck,
+    discarded, removed)."""
+    return db.query(models.CastleGameCardInstance).join(
+        models.CastleCard,
+        models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first() is not None
+
+
+def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -> bool:
+    """True if the player of `faction` currently holds TM-062 in hand."""
+    player = next(
+        (p for p in game.players if p.faction == faction and p.status == "confirmed"),
+        None,
+    )
+    if not player:
+        return False
+    return db.query(models.CastleGameCardInstance).join(
+        models.CastleCard,
+        models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first() is not None
 
 
 def _set_pending_witchcraft(
