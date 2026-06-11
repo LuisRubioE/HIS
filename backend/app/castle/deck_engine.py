@@ -2420,9 +2420,11 @@ def retrieve_from_discard(
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any non-moderator player retrieves a discarded or HC-discarded card to their own hand."""
-    if card_instance.state not in ("discarded", "hc_discarded"):
-        raise ValueError("Card is not in the discard pile")
+    """Any non-moderator player retrieves a discarded / HC-discarded / removed
+    card to their own hand. Removed is allowed too so a player can recover from
+    an accidental remove (e.g. wrong button click) without bothering the mod."""
+    if card_instance.state not in ("discarded", "hc_discarded", "removed"):
+        raise ValueError("Card is not in the discard or removed pile")
     # Universal rule: a major power can never hold another power's home card.
     # If the discarded card is an HC and it didn't belong to this player,
     # refuse the retrieval.
