@@ -328,6 +328,24 @@ async function loadGameDetail(gameId) {
       }
     }
 
+    // Witchcraft (TM-062) intercept: non-triggering players decide whether
+    // to cancel the event. Triggering player and already-responded players
+    // see a waiting banner; the rest get a Use/Confirm modal.
+    const wcPending = game.game_variables?.pending_witchcraft;
+    if (wcPending) {
+      renderWitchcraftBanner(wcPending);
+      const isTriggering = activeFaction === wcPending.player_faction;
+      const alreadySaidNo = (wcPending.no_responses || []).includes(activeFaction);
+      const isPlayingFaction = !isObserver
+        && activeFaction
+        && activeFaction !== 'moderator'
+        && !isTriggering
+        && !alreadySaidNo;
+      if (isPlayingFaction && !document.querySelector('#wc-modal')) {
+        openWitchcraftModal(wcPending, hand);
+      }
+    }
+
   } catch (err) {
     qs('#game-detail-title').textContent = 'Error';
     qs('#game-detail-meta').textContent = err.message;
@@ -530,12 +548,15 @@ function renderDeleteButton(game) {
 function renderPlayers(game) {
   const sec = qs('#game-players-section');
   sec.innerHTML = '';
+  const showRulers = !!_rulerTablesFor(game);
+  const rulers = showRulers ? _rulersForGame(game) : null;
   const div = el('div', 'card');
   div.innerHTML = `
     <div class="section-title">Players</div>
     <table>
       <thead><tr>
         <th>Faction</th><th>Player</th>
+        ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -558,13 +579,210 @@ function renderPlayers(game) {
         + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : '')
         + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
+    const rulerCell = showRulers
+      ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
+      ${rulerCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
   }
+  if (showRulers) {
+    tbody.querySelectorAll('.rip-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.faction;
+        const key = rulers[faction];
+        const r = VQ_RULERS[key];
+        const name = r?.name || faction;
+        if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.killRuler(currentGameId, faction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+    tbody.querySelectorAll('.revive-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const faction = btn.dataset.faction;
+        if (!confirm(`Undo the death of ${faction.toUpperCase()}'s ruler? Any cards removed by the death will be restored to their previous state.`)) return;
+        btn.disabled = true;
+        try {
+          await CastleAPI.reviveRuler(currentGameId, faction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      });
+    });
+  }
+}
+
+// ── VQ rulers ─────────────────────────────────────────────────────────────────
+const VQ_RULERS = {
+  elizabeth_i:      { name: 'Elizabeth I',       bonus_cards: 1, admin: 2 },
+  chwm:             { name: 'C/H/W/M',           bonus_cards: 0, admin: 2 },
+  charles_ix:       { name: 'Charles IX',        bonus_cards: 0, admin: 1 },
+  suleiman_i:       { name: 'Suleiman I',        bonus_cards: 0, admin: 2, extra: 'keep 2 HC' },
+  philip_ii:        { name: 'Philip II',         bonus_cards: 1, admin: 2 },
+  maximilian_ii:    { name: 'Maximilian II',     bonus_cards: 0, admin: 1 },
+  selim_ii:         { name: 'Selim II',          bonus_cards: 1, admin: 2 },
+  henry_iii:        { name: 'Henry III (Anjou)', bonus_cards: 1, admin: 1 },
+  murad_iii:        { name: 'Murad III',         bonus_cards: 0, admin: 1 },
+  rudolf_ii:        { name: 'Rudolf II',         bonus_cards: 1, admin: 1 },
+  default_spain:    { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
+  default_england:  { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
+  default_france_1: { name: 'Default Ruler 1',  bonus_cards: 0, admin: 0 },
+  default_france_2: { name: 'Default Ruler 2',  bonus_cards: 0, admin: 1 },
+  default_hre:      { name: 'Default Ruler',    bonus_cards: 0, admin: 1 },
+};
+// Rulers that can die. Used to gate the RIP button.
+const VQ_DEATH_SUCCESSION = new Set([
+  'philip_ii', 'elizabeth_i', 'charles_ix', 'henry_iii', 'rudolf_ii',
+]);
+const VQ_INITIAL_RULERS = {
+  england:    'elizabeth_i',
+  protestant: 'chwm',
+  france:     'charles_ix',
+  ottoman:    'suleiman_i',
+  spain:      'philip_ii',
+  hre:        'maximilian_ii',
+};
+const TM_RULERS = {
+  muley_hacen:       { name: 'Muley Hacen',         bonus_cards: 4, admin: 2 },
+  afonso_v:          { name: 'Afonso V',            bonus_cards: 5, admin: 1 },
+  catholic_monarchs: { name: 'Catholic Monarchs',   bonus_cards: 4, admin: 2, extra: 'roll extra in Aragon' },
+  louis_xi:          { name: 'Louis XI',            bonus_cards: 3, admin: 0, extra: 'roll extra in France' },
+  sultans_of_fez:    { name: 'Sultans of Fez',      bonus_cards: 5, admin: 1 },
+  charles_viii:      { name: 'Charles VIII',        bonus_cards: 2, admin: 2, extra: 'roll extra in France' },
+  joao_ii:           { name: 'João II',             bonus_cards: 5, admin: 2 },
+  boabdil:           { name: 'Boabdil',             bonus_cards: 4, admin: 0 },
+  el_zagal:          { name: 'El Zagal',            bonus_cards: 5, admin: 2 },
+  manuel_i:          { name: 'Manuel I',            bonus_cards: 4, admin: 2 },
+  cardinal_cisneros: { name: 'Cardinal Cisneros',   bonus_cards: 3, admin: 1, extra: 'roll extra in Aragon' },
+  ferdinand_ii:      { name: 'Ferdinand II',        bonus_cards: 2, admin: 0, extra: 'roll extra in Aragon; show 3 cards to France for choosing 1' },
+};
+const TM_INITIAL_RULERS = {
+  muslim:   'muley_hacen',
+  portugal: 'afonso_v',
+  spain:    'catholic_monarchs',
+  france:   'louis_xi',
+};
+const _RULER_TABLES_BY_GAME = {
+  vq: { rulers: VQ_RULERS, initial: VQ_INITIAL_RULERS },
+  tm: { rulers: TM_RULERS, initial: TM_INITIAL_RULERS },
+};
+function _rulerTablesFor(game) { return _RULER_TABLES_BY_GAME[game?.game_type_code] || null; }
+function _rulerLookup(key) {
+  return VQ_RULERS[key] || TM_RULERS[key] || null;
+}
+
+// ── TM Popes ──────────────────────────────────────────────────────────────────
+// Affinity entries: {value, faction, neutral?}. `value` is "Automatic" for
+// Paul II's hard-coded France affinity, otherwise a small integer.
+const TM_POPES = {
+  paul_ii:       { name: 'Paul II',       source: 'ORIGINAL',
+                   affinities: [{ value: 'Automatic', faction: 'france' }] },
+  sixtus_iv:     { name: 'Sixtus IV',     source: 'TM-015',
+                   affinities: [{ value: 3, faction: 'muslim', neutral: true }, { value: 1, faction: 'portugal' }] },
+  innocent_viii: { name: 'Innocent VIII', source: 'TM-027',
+                   affinities: [{ value: 3, faction: 'spain' }, { value: 1, faction: 'portugal' }] },
+  alexander_vi:  { name: 'Alexander VI',  source: 'TM-032',
+                   affinities: [{ value: 1, faction: 'spain' }, { value: 1, faction: 'muslim', neutral: true }] },
+  julius_ii:     { name: 'Julius II',     source: 'TM-039',
+                   affinities: [{ value: 3, faction: 'france' }, { value: 2, faction: 'muslim', neutral: true }, { value: 1, faction: 'portugal' }] },
+  leo_x:         { name: 'Leo X',         source: 'TM-041',
+                   affinities: [{ value: 2, faction: 'portugal' }, { value: 1, faction: 'muslim', neutral: true }, { value: 1, faction: 'spain' }] },
+};
+function _renderPopeBlock(game) {
+  const popeKey = game.game_variables?.current_pope || 'paul_ii';
+  const p = TM_POPES[popeKey];
+  if (!p) return '';
+  const affinity = p.affinities.map(a => {
+    const fac = `<span class="faction-${esc(a.faction)}">${esc(a.faction.toUpperCase())}</span>`;
+    const tag = a.neutral ? ` <span class="text-muted text-xs">(neutral)</span>` : '';
+    return `${esc(String(a.value))} ${fac}${tag}`;
+  }).join(' · ');
+  return `<div style="margin-bottom:.4rem">
+    <span class="text-sm">Pope:</span>
+    <strong>${esc(p.name)}</strong>
+    ${p.source !== 'ORIGINAL' ? `<span class="text-muted text-xs">(${esc(p.source)})</span>` : ''}
+    <div class="text-xs text-muted" style="margin-top:.15rem">Affinity: ${affinity}</div>
+  </div>`;
+}
+
+function _effectiveRuler(game, faction) {
+  const tables = _rulerTablesFor(game);
+  if (!tables) return null;
+  const stored = game.game_variables?.rulers || {};
+  const key = stored[faction] || tables.initial[faction];
+  if (!key) return null;
+  const base = _rulerLookup(key);
+  if (!base) return null;
+  let bonus_cards = base.bonus_cards;
+  let admin = base.admin;
+  let extra = base.extra;
+  const modifiers = [];
+
+  if (game.game_type_code === 'tm' && key === 'boabdil') {
+    if (game.game_variables?.gibraltar_controlled_by_nasrids) {
+      admin = 1;
+      modifiers.push('Gibraltar held by Nasrids: admin → 1');
+    }
+  }
+
+  const mods = game.game_variables?.ruler_modifiers?.[faction] || {};
+  if (mods.headline_admin_loss) {
+    const loss = Number(mods.headline_admin_loss) || 0;
+    if (loss > 0) {
+      modifiers.push(`Headline this turn: admin −${loss}`);
+      admin = Math.max(0, admin - loss);
+    }
+  }
+  if (mods.ruler_falls_ill) {
+    bonus_cards = bonus_cards - 1;
+    admin = 0;
+    modifiers.push('TM-090 Ruler Falls Ill this turn');
+  }
+
+  return { key, name: base.name, bonus_cards, admin, extra, modifiers };
+}
+function _rulersForGame(game) {
+  // Future-friendly: if game_variables.rulers ever gets populated by an event,
+  // pick from there first and fall back to the initial assignment.
+  const tables = _rulerTablesFor(game);
+  if (!tables) return null;
+  const stored = game.game_variables?.rulers || {};
+  const out = {};
+  for (const f of Object.keys(tables.initial)) {
+    out[f] = stored[f] || tables.initial[f];
+  }
+  return out;
+}
+function _renderRulerCell(rulers, faction, game) {
+  if (!faction || faction === 'moderator') return '<span class="text-muted">—</span>';
+  const eff = _effectiveRuler(game, faction);
+  if (!eff) return '<span class="text-muted">—</span>';
+  const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
+  const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
+  // RIP / Undo are VQ-only for now — TM death table will land later.
+  const isVq = game?.game_type_code === 'vq';
+  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(eff.key);
+  const historyEntry = game?.game_variables?.rulers_history?.[faction];
+  const canRevive = isVq && !isObserver && activeFaction === 'moderator' && historyEntry;
+  const ripBtn = canDie
+    ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
+    : '';
+  const undoBtn = canRevive
+    ? `<button class="btn-ghost btn-sm revive-btn" data-faction="${esc(faction)}" title="Undo last death (moderator)" style="padding:0 .35rem;margin-left:.25rem">↶ Undo death</button>`
+    : '';
+  const modsHtml = (eff.modifiers || []).map(m =>
+    `<div class="text-xs" style="color:var(--warning);font-style:italic">${esc(m)}</div>`
+  ).join('');
+  return `<div>${esc(eff.name)}${ripBtn}${undoBtn}</div>
+    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${eff.admin}</span></div>
+    ${extra}${modsHtml}`;
 }
 
 // ── Hand ──────────────────────────────────────────────────────────────────────
@@ -1092,6 +1310,7 @@ function buildHandCard(inst, game) {
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
   const isPhilippines    = c.card_natural_id === 'VQ-049';
+  const isTm090          = c.card_natural_id === 'TM-090';
 
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
@@ -1100,7 +1319,7 @@ function buildHandCard(inst, game) {
   if (isSometimes)             playLabel = 'Play as Active Event';
   if (isResource)              playLabel = null; // resources: ops only
   if (isCp)                    playLabel = null; // CP cards can never be played as event
-  if ((isNostradamus || isPolishElection || isPhilippines) && playLabel) playLabel += ' (AUTOMATIC)';
+  if ((isNostradamus || isPolishElection || isPhilippines || isTm090) && playLabel) playLabel += ' (AUTOMATIC)';
 
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
@@ -1125,7 +1344,7 @@ function buildHandCard(inst, game) {
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
-      <button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>
+      ${c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
       ${isHome && game.game_type_code === 'vq' ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     <p class="error-msg card-error"></p>`;
@@ -1168,6 +1387,23 @@ function buildHandCard(inst, game) {
         errEl.textContent = '';
         try {
           await CastleAPI.polishElectionStart(currentGameId, inst.id, activeFaction);
+          await loadGameDetail(currentGameId);
+        } catch (err) { errEl.textContent = err.message; }
+      });
+    } else if (isTm090) {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const errEl = div.querySelector('.card-error');
+        errEl.textContent = '';
+        const others = game.players
+          .filter(p => p.faction && p.faction !== 'moderator' && p.faction !== activeFaction)
+          .map(p => p.faction);
+        const target = await pickFactionModal('Target ruler for TM-090', others, game);
+        if (!target) return;
+        if (!confirm(`Play TM-090 against ${target.toUpperCase()}? Their ruler's bonus drops by 1 and their admin becomes 0 for the rest of this turn.`)) return;
+        const notes = div.querySelector('.play-notes')?.value || '';
+        try {
+          await CastleAPI.tm090RulerFallsIll(currentGameId, inst.id, target, activeFaction, notes);
           await loadGameDetail(currentGameId);
         } catch (err) { errEl.textContent = err.message; }
       });
@@ -1797,6 +2033,7 @@ function renderInfoPanel(game, deckState) {
     };
     const allyOptions = ['muslim', 'portugal', 'spain', 'france', 'none'];
     tmDiv.innerHTML = `<div class="section-title">TM Variables</div>
+      ${_renderPopeBlock(game)}
       <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
         <span class="text-sm">Papacy ally</span>
         ${canEditTmVars
@@ -2703,6 +2940,69 @@ function openGrandVizierModal(pending, hand) {
   qs('#gv-decline', box)?.addEventListener('click', () => respond(false));
 }
 
+// ── Witchcraft (TM-062) intercept ────────────────────────────────────────────
+
+function renderWitchcraftBanner(pending) {
+  document.getElementById('wc-banner')?.remove();
+  const banner = el('div', 'panel mb');
+  banner.id = 'wc-banner';
+  banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+  const triggering = (pending.player_faction || '').toUpperCase();
+  const card = esc(pending.card_natural_id || '');
+  const decliners = (pending.no_responses || []).map(f => f.toUpperCase()).join(', ');
+  banner.innerHTML = `
+    <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">🪄 Witchcraft response</div>
+    <p class="text-sm">${esc(triggering)} played <strong>${card}</strong>. Waiting for the other players to decide whether to cancel it with TM-062 Witchcraft.</p>
+    ${decliners ? `<p class="text-xs text-muted">Declined so far: ${esc(decliners)}.</p>` : ''}`;
+  qs('#info-section')?.prepend(banner);
+}
+
+function openWitchcraftModal(pending, hand) {
+  document.getElementById('wc-modal')?.remove();
+  const tm062 = (hand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
+  const triggering = (pending.player_faction || '').toUpperCase();
+  const card = esc(pending.card_natural_id || '');
+
+  const overlay = el('div', 'overlay');
+  overlay.id = 'wc-modal';
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+
+  const intro = `${esc(triggering)} just played <strong>${card}</strong>.`;
+  const body = tm062
+    ? `<p class="text-sm">${intro} Do you want to use <strong>TM-062 Witchcraft</strong> to cancel its effect?</p>
+       <p class="text-muted text-xs">If you do, both cards are discarded and the event does not resolve.</p>`
+    : `<p class="text-sm">${intro} You no longer have TM-062 Witchcraft. Confirm to let the event resolve.</p>`;
+
+  const buttons = tm062
+    ? `<button class="btn-primary btn-sm" id="wc-use">Use Witchcraft — cancel event</button>
+       <button class="btn-secondary btn-sm" id="wc-decline">Let it resolve</button>`
+    : `<button class="btn-primary btn-sm" id="wc-decline">OK — let it resolve</button>`;
+
+  box.innerHTML = `
+    <div class="overlay-header"><h3>Witchcraft response</h3></div>
+    ${body}
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem">${buttons}</div>
+    <p class="error-msg" id="wc-error" style="margin-top:.5rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const errEl = qs('#wc-error', box);
+  async function respond(use) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await CastleAPI.witchcraftResponse(currentGameId, use, activeFaction);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      errEl.textContent = err.message;
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  qs('#wc-use', box)?.addEventListener('click', () => respond(true));
+  qs('#wc-decline', box)?.addEventListener('click', () => respond(false));
+}
+
 // ── Add moderator modal ──────────────────────────────────────────────────────
 function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
@@ -2862,8 +3162,8 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
-    'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled'],
-    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed'],
+    'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
+    'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
     'Dice': ['dice_roll'],
     'Messages': ['message'],
@@ -2967,6 +3267,13 @@ const ACTION_EMOJI = {
   headlines_rank4_prompt: '📰',
   headlines_minor_power_picked: '🏰',
   headlines_phase_completed: '📰',
+  headlines_admin_tradeoff: '⚖️',
+  tm090_ruler_falls_ill: '🤒',
+  pope_succession: '✝️',
+  witchcraft_pending: '🪄',
+  witchcraft_used: '🪄',
+  witchcraft_decline: '🪄',
+  witchcraft_declined_all: '🪄',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -3025,6 +3332,7 @@ const ACTION_EMOJI = {
   game_renamed: '⚙️',
   game_restored: '⚙️',
   moderator_added: '⚙️',
+  ruler_succession: '👑',
   grand_vizier_pending: '⏳',
   grand_vizier_used: '🛡',
   grand_vizier_declined: '🛡',
@@ -3070,6 +3378,27 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'headlines_admin_tradeoff': {
+      if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
+      return `${f(d.faction)} declined the headline admin tradeoff`;
+    }
+    case 'tm090_ruler_falls_ill': return `TM-090 effect on ${f(d.target_faction)}: ruler loses 1 bonus card and admin → 0 this turn`;
+    case 'witchcraft_pending':
+      return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting TM-062 Witchcraft response`;
+    case 'witchcraft_used':
+      return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
+    case 'witchcraft_decline':
+      return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'witchcraft_declined_all':
+      return `Everyone declined Witchcraft — ${esc(d.cancelled_card || '')} resolves`;
+    case 'pope_succession': {
+      const newName = TM_POPES[d.new_pope]?.name || d.new_pope;
+      const oldName = d.old_pope ? (TM_POPES[d.old_pope]?.name || d.old_pope) : null;
+      const src = d.source_card ? ` (via ${esc(d.source_card)})` : '';
+      return oldName
+        ? `New Pope: ${esc(oldName)} → <strong>${esc(newName)}</strong>${src}`
+        : `New Pope: <strong>${esc(newName)}</strong>${src}`;
+    }
     case 'toggle_activated': {
       const tname = esc((d.toggle||'').replace(/_/g,' '));
       const cname = d.card_name ? ` ${esc(d.card_natural_id || '')} ${esc(d.card_name)}` : '';
@@ -3173,6 +3502,14 @@ function formatLogEntry(e) {
     case 'game_renamed':     return `[MOD] renamed the table: "${esc(d.old_name || '')}" → "${esc(d.new_name || '')}"`;
     case 'game_restored':    return `[ADMIN] restored this game from the trash`;
     case 'moderator_added':  return `[MOD] added ${esc(d.new_user_name)} as the moderator`;
+    case 'ruler_succession': {
+      const newName = _rulerLookup(d.new_ruler)?.name || d.new_ruler;
+      const oldName = d.old_ruler ? (_rulerLookup(d.old_ruler)?.name || d.old_ruler) : null;
+      const src = d.source_card ? ` (via ${esc(d.source_card)})` : '';
+      return oldName
+        ? `${f(d.faction)} ruler: ${esc(oldName)} → ${esc(newName)}${src}`
+        : `${f(d.faction)} ruler: ${esc(newName)}${src}`;
+    }
     case 'grand_vizier_pending':
       return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting [OTTOMAN]'s Grand Vizier response`;
     case 'grand_vizier_used':
@@ -3249,7 +3586,11 @@ function formatLogEntry(e) {
     case 'dual_monarchy_dealt':
       return `[AUSTRIA] received ${esc(d.card_name || 'The Dual Monarchy')} automatically at the start of Turn 2`;
     case 'great_war_detonated':
-      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}`;
+      return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}${d.cards_discarded ? `, ${d.cards_discarded} normal card(s) discarded` : ''}`;
+    case 'great_war_discard': {
+      const _names = (d.cards || []).map(c => `${esc(c.card_name)}${c.is_home ? ' [HC]' : ''}`).join(', ');
+      return `${f(d.faction)} publicly discarded ${d.count} normal card(s): ${_names || '—'}`;
+    }
     case 'war_turn_started':
       return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
     case 'ng_decks_seeded':
@@ -3348,6 +3689,11 @@ const _TM_TOGGLES = [
     label: 'Catalans Surrender',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered. Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: false,
+  },
+  {
+    key: 'gibraltar_controlled_by_nasrids',
+    label: 'Gibraltar controlled by Nasrids',
+    playerCanDeactivate: true,
   },
 ];
 
@@ -3698,9 +4044,27 @@ async function renderHeadlinesPanel(game) {
     section.innerHTML = _renderHeadlinesRevealed(phase, meFac, isMod);
     qs('#headlines-play-btn', section)?.addEventListener('click', () => doPlayHeadline(section));
     qs('#headlines-pick-minor-btn', section)?.addEventListener('click', () => openMinorPowerModal(game));
-    // Click a headline name to expand its description.
+    section.querySelectorAll('[data-headlines-tradeoff]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const accept = btn.dataset.headlinesTradeoff === 'accept';
+        const label = accept
+          ? `Accept the tradeoff? You will lose ${btn.dataset.cost} admin this turn and gain ${btn.dataset.cost} VP.`
+          : 'Decline the admin/VP tradeoff?';
+        if (!confirm(label)) return;
+        section.querySelectorAll('[data-headlines-tradeoff]').forEach(b => b.disabled = true);
+        try {
+          await CastleAPI.tmHeadlinesAdminTradeoff(currentGameId, accept);
+          await loadGameDetail(currentGameId);
+        } catch (err) {
+          alert(err.message);
+          section.querySelectorAll('[data-headlines-tradeoff]').forEach(b => b.disabled = false);
+        }
+      });
+    });
+    // Click a headline name to expand its description (scoped to this row).
     section.querySelectorAll('.headline-card-name').forEach(nameEl => {
-      const detailEl = nameEl.closest('div').parentElement.querySelector('.headline-card-detail');
+      const rowEl = nameEl.closest('div');
+      const detailEl = rowEl ? rowEl.querySelector('.headline-card-detail') : null;
       if (!detailEl) return;
       nameEl.addEventListener('click', () => {
         const open = detailEl.style.display !== 'none';
@@ -3768,9 +4132,29 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
            <div class="text-xs" style="margin-top:.25rem;line-height:1.5">${esc(s.headline_card_description)}</div>
          </div>`
       : '';
-    const extra = s.rank === 2 && d6 != null
+    let extra = s.rank === 2 && d6 != null
       ? `<div class="text-xs" style="margin-top:.15rem">🎲 d6 = <strong>${d6}</strong> · ${esc(rank2outcome || '')}</div>`
       : '';
+    if (s.rank === 2 && rank2outcome === 'admin_tradeoff') {
+      const decision = phase.extra_state?.rank2_admin_tradeoff;
+      const isMeRank2 = s.faction === meFac;
+      const cost = d6 === 4 ? 1 : d6 === 3 ? 2 : 0;
+      const eff = _effectiveRuler(currentGame, s.faction);
+      const eligible = cost > 0 && eff && eff.admin >= cost;
+      if (decision === 'accepted') {
+        const c = phase.extra_state?.rank2_admin_tradeoff_cost || cost;
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--success)">Accepted: −${c} admin (this turn), +${c} VP.</div>`;
+      } else if (decision === 'declined') {
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--text-muted)">Tradeoff declined.</div>`;
+      } else if (isMeRank2 && eligible) {
+        extra += `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap">
+          <button class="btn-primary btn-sm" data-headlines-tradeoff="accept" data-cost="${cost}">Accept −${cost} admin → +${cost} VP</button>
+          <button class="btn-ghost btn-sm" data-headlines-tradeoff="decline">Decline</button>
+        </div>`;
+      } else if (isMeRank2) {
+        extra += `<div class="text-xs" style="margin-top:.15rem;color:var(--text-muted)">Your current admin (${eff?.admin ?? '?'}) is too low for this tradeoff.</div>`;
+      }
+    }
     return `<div style="border-top:1px solid var(--border);padding:.3rem 0">
       <strong>#${s.rank}</strong> ${_facLabel(s.faction)}${played}<br>
       ${supportStr}<br>
