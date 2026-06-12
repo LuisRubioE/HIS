@@ -144,10 +144,11 @@ const API = {
     today:    ()          => apiFetch(`/api/users/birthdays/today`),
   },
   adminImport: {
-    upload: async (endpoint, file) => {
+    upload: async (endpoint, file, extraFields = {}) => {
       const token = getToken();
       const form  = new FormData();
       form.append("file", file);
+      for (const [k, v] of Object.entries(extraFields)) form.append(k, v);
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -180,12 +181,20 @@ const API = {
         return data;
       });
     },
-    backup:  () => fetch("/api/admin/import/backup", { headers: { Authorization: `Bearer ${getToken()}` } })
-      .then(async res => {
+    backup:  (passphrase) => {
+      const headers = { Authorization: `Bearer ${getToken()}` };
+      if (passphrase) {
+        // Header values must be ISO-8859-1, so send the passphrase as base64(UTF-8)
+        const bytes = new TextEncoder().encode(passphrase);
+        headers["X-Backup-Passphrase"] = btoa(String.fromCharCode(...bytes));
+      }
+      return fetch("/api/admin/import/backup", { headers }).then(async res => {
         if (!res.ok) throw new Error("Backup failed");
         return res;
-      }),
-    restore: (file) => API.adminImport.upload("/api/admin/import/restore", file),
+      });
+    },
+    restore: (file, passphrase) =>
+      API.adminImport.upload("/api/admin/import/restore", file, passphrase ? { passphrase } : {}),
   },
   emailTest: {
     smtp: (body) => apiFetch("/api/admin/email-test/smtp", { method: "POST", body }),

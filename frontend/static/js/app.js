@@ -3333,8 +3333,14 @@ async function loadLog() {
 }
 
 async function downloadBackup() {
+  const passphrase = prompt(
+    "Passphrase to ENCRYPT the backup file (recommended — it contains emails, " +
+    "password hashes and hidden game info).\n\nLeave empty to download unencrypted. " +
+    "You will need the same passphrase to restore."
+  );
+  if (passphrase === null) return; // cancelled
   try {
-    const res = await API.adminImport.backup();
+    const res = await API.adminImport.backup(passphrase.trim() || undefined);
     const blob = await res.blob();
     const cd = res.headers.get("Content-Disposition") || "";
     const fn = cd.match(/filename="([^"]+)"/)?.[1] || "his_backup.json";
@@ -3349,10 +3355,18 @@ async function restoreBackup(input) {
   if (!file) return;
   if (!confirm("⚠ This will REPLACE ALL DATA in the database with the backup file.\n\nAre you sure?")) { input.value = ""; return; }
   if (!confirm("Second confirmation: all current data will be permanently replaced. Continue?")) { input.value = ""; return; }
+  let passphrase;
+  try {
+    const head = JSON.parse(await file.text());
+    if (head && head.format === "his-backup-encrypted") {
+      passphrase = prompt("This backup is encrypted. Enter the passphrase:");
+      if (passphrase === null) { input.value = ""; return; }
+    }
+  } catch (_) { /* not JSON — let the server report it */ }
   const msg = document.getElementById("backup-msg");
   if (msg) msg.textContent = "Restoring…";
   try {
-    const data = await API.adminImport.restore(file);
+    const data = await API.adminImport.restore(file, passphrase);
     if (msg) { msg.textContent = data.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
     setTimeout(() => loadAdmin(), 1200);
   } catch (err) {
