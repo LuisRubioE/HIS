@@ -32,6 +32,8 @@ _FACTION_ORDERS = {
     "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
     "tm": ["muslim", "portugal", "spain", "france"],
     "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
+    # PIP impulse order (alpha — TODO: confirm exact order with designer).
+    "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
 }
 
 # Legacy default (VQ) kept for any external import.

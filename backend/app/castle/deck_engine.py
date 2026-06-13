@@ -701,12 +701,19 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
+    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
+    # the designer. Placeholders (0) until provided.
+    "pip": {
+        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+    },
 }
 
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
+    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -812,6 +819,36 @@ def _tm_initial_setup(
     _tm_init_colonies(game)
     db.flush()
     _tm_refill_colonies(db, game, turn, user_id, user_name)
+
+
+def _pip_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Primus Inter Pares (alpha) — minimal skeleton setup, mirroring the other
+    games: set initial VP and per-faction hand sizes, then deal the starting
+    main-deck hands. No treasures, colonies, loot or secret objectives.
+
+    NOTE: PIP has special turn-0/turn-1 mechanics (Norman pre-game, Battle of
+    Civitate, end of the Macedonian dynasty, limited diplomacy) that are NOT
+    implemented yet — this skeleton deals standard hands like the other games;
+    those flows will override it in a later phase."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
 
 
 def _ie_initial_setup(
@@ -1926,6 +1963,8 @@ def start_game(
         _tm_initial_setup(db, game, turn, user_id, user_name)
     elif game.game_type_code == "ie":
         _ie_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "pip":
+        _pip_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
