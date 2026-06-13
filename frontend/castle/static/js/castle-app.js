@@ -123,7 +123,7 @@ async function loadGamesList() {
       } else if (myPlayers[0]?.faction) {
         factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
       }
-      const row = el('div', 'game-row');
+      const row = el('div', `game-row gtype-${g.game_type_code}`);
       row.innerHTML = `
         <span class="badge badge-${g.status}">${g.status}</span>
         <span class="game-name">${esc(g.name)}</span>
@@ -200,7 +200,7 @@ function _renderFilteredAllGames() {
         ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
         : '';
 
-      const row = el('div', 'game-row');
+      const row = el('div', `game-row gtype-${g.game_type_code}`);
       row.style.flexDirection = 'column';
       row.style.alignItems    = 'flex-start';
       row.style.gap           = '.4rem';
@@ -278,6 +278,13 @@ async function loadGameDetail(gameId) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    // Tag the game screen with its type so per-game CSS overrides apply
+    // (e.g. PIP repaints the shared 'hre' faction code red — see castle.css).
+    const _screenGame = qs('#screen-game');
+    if (_screenGame) {
+      _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
+      _screenGame.classList.add(`gtype-${game.game_type_code}`);
+    }
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -357,6 +364,7 @@ const _FACTION_ORDER_BY_GAME = {
   vq: ['moderator','ottoman','spain','england','france','hre','protestant'],
   tm: ['moderator','muslim','portugal','spain','france'],
   ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
+  pip: ['moderator','seljuk','byzantium','hre','normandy','papacy'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -4356,16 +4364,30 @@ const IE_FACTIONS = [
   { id: 'moderator', label: 'Moderator' },
 ];
 
+// PIP — Primus Inter Pares (1053-1099, alpha). HRE reuses the 'hre' code but is
+// repainted red in PIP via a .gtype-pip scoped CSS override (see castle.css).
+const PIP_FACTIONS = [
+  { id: 'seljuk',    label: 'Seljuks', short: 'SELJ' },
+  { id: 'byzantium', label: 'Byzantium (ERE)', short: 'BYZ' },
+  { id: 'hre',       label: 'Holy Roman Empire', short: 'HRE' },
+  { id: 'normandy',  label: 'Normandy', short: 'NORM' },
+  { id: 'papacy',    label: 'Papacy', short: 'PAP' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
 // Per-game starting hand sizes (UI prefill only; the backend is authoritative).
 const FACTION_DEFAULTS_BY_GAME = {
   vq: { ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0 },
   tm: { muslim: 4, portugal: 5, spain: 6, france: 4, moderator: 0 },
   ie: { germany: 3, uk: 3, france: 3, austria: 3, russia: 3, ottoman: 4, moderator: 0 },
+  // PIP alpha placeholders (TODO: real values pending from designer).
+  pip: { seljuk: 4, byzantium: 4, hre: 4, normandy: 4, papacy: 4, moderator: 0 },
 };
 
 function _factionsFor(gameType) {
   if (gameType === 'tm') return TM_FACTIONS;
   if (gameType === 'ie') return IE_FACTIONS;
+  if (gameType === 'pip') return PIP_FACTIONS;
   return VQ_FACTIONS;
 }
 

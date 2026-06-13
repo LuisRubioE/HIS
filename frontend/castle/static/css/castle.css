@@ -386,6 +386,14 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .faction-uk         { color: #e54640; }                                       /* red     */
 .faction-austria    { color: #fbe559; }                                       /* yellow  */
 .faction-russia     { color: #ffffff; }                                       /* white   */
+/* PIP — Primus Inter Pares (1053-1099). Unique codes get their own colors;
+   the shared 'hre' code is repainted red only inside a .gtype-pip context so
+   VQ's black-on-white HRE is left untouched. */
+.faction-seljuk     { color: #009d4c; }                                       /* green   */
+.faction-byzantium  { color: #fbe559; }                                       /* yellow  */
+.faction-normandy   { color: #0090cf; }                                       /* blue    */
+.faction-papacy     { color: #7b4d96; }                                       /* purple (HIS papacy) */
+.gtype-pip .faction-hre { color: #e54640; background: none; border-radius: 0; padding: 0; } /* red */
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {
