@@ -116,6 +116,10 @@ async def import_cards(
             is_home     = card_type == "home" if card_type else _bool(row.get("is_home_card", "FALSE"))
             is_mandatory = card_type == "mandatory" if card_type else _bool(row.get("mandatory_event", "FALSE"))
 
+            # PIP aligned cards: optional faction code (stored lowercase).
+            aligned = _opt_str(row.get("aligned_faction", ""))
+            aligned_faction = aligned.lower() if aligned else None
+
             fields = dict(
                 name                = name,
                 description         = _opt_str(row.get("description", "")),
@@ -130,6 +134,7 @@ async def import_cards(
                 available_condition = _opt_str(row.get("available_condition", "")),
                 after_event_action  = after_event,
                 mandatory_event     = is_mandatory,
+                aligned_faction     = aligned_faction,
             )
 
             existing = db.query(castle_models.CastleCard).filter(
