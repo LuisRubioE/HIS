@@ -181,20 +181,15 @@ const API = {
         return data;
       });
     },
-    backup:  (passphrase) => {
-      const headers = { Authorization: `Bearer ${getToken()}` };
-      if (passphrase) {
-        // Header values must be ISO-8859-1, so send the passphrase as base64(UTF-8)
-        const bytes = new TextEncoder().encode(passphrase);
-        headers["X-Backup-Passphrase"] = btoa(String.fromCharCode(...bytes));
-      }
-      return fetch("/api/admin/import/backup", { headers }).then(async res => {
-        if (!res.ok) throw new Error("Backup failed");
+    backup:  () => fetch("/api/admin/import/backup", { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(async res => {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(typeof data.detail === "string" ? data.detail : "Backup failed");
+        }
         return res;
-      });
-    },
-    restore: (file, passphrase) =>
-      API.adminImport.upload("/api/admin/import/restore", file, passphrase ? { passphrase } : {}),
+      }),
+    restore: (file) => API.adminImport.upload("/api/admin/import/restore", file),
   },
   emailTest: {
     smtp: (body) => apiFetch("/api/admin/email-test/smtp", { method: "POST", body }),

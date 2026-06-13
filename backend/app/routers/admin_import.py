@@ -18,11 +18,12 @@ Games reference seasons via the `season_code` column (matches Tournament.code).
 import base64
 import csv
 import io
+import os
 import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Header, Query
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -689,14 +690,44 @@ BACKUP_TABLES = [
     "castle_headlines_submissions",
 ]
 
-_KDF_ITERATIONS = 600_000
+# ---------------------------------------------------------------------------
+# Backup encryption (symmetric AES via Fernet)
+#
+# Backups are ALWAYS encrypted with the key in the BACKUP_ENCRYPTION_KEY env
+# var, which only the deployment owner controls. An in-app admin can trigger a
+# download but only gets an opaque blob they cannot read, and never sees the
+# key. Restore decrypts server-side with the same key, so admins can restore
+# without knowing it. Generate a key with scripts/generate_backup_key.py;
+# inspect a backup offline with scripts/decrypt_backup.py.
+# ---------------------------------------------------------------------------
+ENCRYPTED_FORMAT = "his-backup-encrypted"
 
 
-def _derive_fernet_key(passphrase: str, salt: bytes, iterations: int) -> bytes:
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=iterations)
-    return base64.urlsafe_b64encode(kdf.derive(passphrase.encode("utf-8")))
+def _load_backup_key() -> Optional[bytes]:
+    """Return the configured backup key (Fernet key bytes), or None if unset."""
+    raw = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
+    return raw.encode("ascii") if raw else None
+
+
+def encrypt_backup(plaintext: bytes, key: bytes) -> dict:
+    """Encrypt the payload with AES (Fernet)."""
+    from cryptography.fernet import Fernet
+    token = Fernet(key).encrypt(plaintext)
+    return {
+        "format": ENCRYPTED_FORMAT,
+        "version": 2,
+        "alg": "Fernet",
+        "payload": token.decode("ascii"),
+    }
+
+
+def decrypt_backup(envelope: dict, key: bytes) -> bytes:
+    """Inverse of encrypt_backup. Raises ValueError on a wrong/invalid key."""
+    from cryptography.fernet import Fernet, InvalidToken
+    try:
+        return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+    except (ValueError, InvalidToken) as e:
+        raise ValueError("Wrong backup key or corrupted backup file") from e
 
 
 def _backup_value(v):
@@ -719,30 +750,28 @@ def _restore_value(v):
 def download_backup(
     db: Session = Depends(get_db),
     _: models.User = Depends(auth_utils.require_admin),
-    x_backup_passphrase: Optional[str] = Header(default=None),
 ):
     """
-    Download a full JSON backup of all user/game data.
+    Download a full backup of all user/game data, ALWAYS encrypted.
 
-    Optionally encrypted: send the passphrase base64(UTF-8)-encoded in the
-    X-Backup-Passphrase header. The file is then an envelope
-    {format: "his-backup-encrypted", salt, iterations, payload} where payload
-    is the backup JSON encrypted with AES (Fernet), key derived via
-    PBKDF2-HMAC-SHA256.
+    The dump is encrypted with the key in BACKUP_ENCRYPTION_KEY, held only by
+    the deployment owner. In-app admins get an opaque file they cannot read;
+    restore decrypts it server-side. There is no unencrypted download.
     """
     from sqlalchemy import inspect as sa_inspect, text
+
+    key = _load_backup_key()
+    if not key:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Backups are not configured. The deployment owner must run "
+                "scripts/generate_backup_key.py and set the BACKUP_ENCRYPTION_KEY "
+                "environment variable before backups can be downloaded."
+            ),
+        )
+
     inspector = sa_inspect(db.bind)
-
-    passphrase: Optional[str] = None
-    if x_backup_passphrase:
-        try:
-            passphrase = base64.b64decode(x_backup_passphrase).decode("utf-8").strip() or None
-        except Exception:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid X-Backup-Passphrase header (must be base64-encoded UTF-8)",
-            )
-
     backup = {"version": 3, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     for table in BACKUP_TABLES:
         if not inspector.has_table(table):
@@ -752,28 +781,18 @@ def download_backup(
             {k: _backup_value(v) for k, v in row.items()} for row in rows
         ]
 
-    content = json.dumps(backup, ensure_ascii=False, indent=2)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-
-    if passphrase:
-        from cryptography.fernet import Fernet
-        salt = secrets.token_bytes(16)
-        token = Fernet(_derive_fernet_key(passphrase, salt, _KDF_ITERATIONS)).encrypt(
-            content.encode("utf-8")
+    plaintext = json.dumps(backup, ensure_ascii=False).encode("utf-8")
+    try:
+        envelope = encrypt_backup(plaintext, key)
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it",
         )
-        envelope = {
-            "format": "his-backup-encrypted",
-            "version": 1,
-            "kdf": "pbkdf2_sha256",
-            "iterations": _KDF_ITERATIONS,
-            "salt": base64.b64encode(salt).decode("ascii"),
-            "payload": token.decode("ascii"),
-        }
-        content = json.dumps(envelope, indent=2)
-        filename = f"his_backup_{stamp}_encrypted.json"
-    else:
-        filename = f"his_backup_{stamp}.json"
 
+    content = json.dumps(envelope, indent=2)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    filename = f"his_backup_{stamp}_encrypted.json"
     return StreamingResponse(
         io.BytesIO(content.encode()),
         media_type="application/json",
@@ -784,13 +803,15 @@ def download_backup(
 @router.post("/restore")
 async def restore_backup(
     file: UploadFile = File(...),
-    passphrase: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     admin: models.User = Depends(auth_utils.require_admin),
 ):
     """
-    Restore a backup file (plain or encrypted). Encrypted backups require the
-    `passphrase` form field used when the backup was downloaded.
+    Restore a backup file.
+
+    Encrypted backups are decrypted server-side with BACKUP_ENCRYPTION_KEY, so
+    admins can restore without knowing the key. Plaintext backups (v1/v2/v3,
+    e.g. one decrypted offline with scripts/decrypt_backup.py) are also accepted.
     """
     from sqlalchemy import inspect as sa_inspect, text
     content = await file.read()
@@ -799,27 +820,27 @@ async def restore_backup(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON backup file")
 
-    # Encrypted envelope? Decrypt first.
-    if isinstance(backup, dict) and backup.get("format") == "his-backup-encrypted":
-        if not passphrase:
+    # Encrypted envelope? Decrypt with the server-side key.
+    if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
+        key = _load_backup_key()
+        if not key:
             raise HTTPException(
-                status_code=400,
-                detail="This backup is encrypted — the passphrase is required",
+                status_code=503,
+                detail=(
+                    "This backup is encrypted but BACKUP_ENCRYPTION_KEY is not "
+                    "configured on the server. Set it, or decrypt the file offline "
+                    "with scripts/decrypt_backup.py and restore the result."
+                ),
             )
-        from cryptography.fernet import Fernet, InvalidToken
         try:
-            salt = base64.b64decode(backup["salt"])
-            iterations = int(backup.get("iterations", _KDF_ITERATIONS))
-            plain = Fernet(_derive_fernet_key(passphrase, salt, iterations)).decrypt(
-                backup["payload"].encode("ascii")
-            )
+            plain = decrypt_backup(backup, key)
             backup = json.loads(plain)
-        except InvalidToken:
-            raise HTTPException(status_code=400, detail="Wrong passphrase or corrupted backup file")
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except Exception:
-            raise HTTPException(status_code=400, detail="Malformed encrypted backup file")
+            raise HTTPException(status_code=400, detail="Could not decrypt backup file")
 
-    if backup.get("version") not in (1, 2, 3):
+    if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):
         raise HTTPException(status_code=400, detail="Unsupported backup version")
 
     tables = backup.get("tables", {})
