@@ -85,6 +85,21 @@ def _is_mandatory(card: models.CastleCard) -> bool:
     return card.card_type == "mandatory" or card.mandatory_event
 
 
+def _pip_forced_dual(
+    game: models.CastleGame,
+    card: models.CastleCard,
+    player: models.CastleGamePlayer,
+) -> bool:
+    """PIP aligned cards: playing ANOTHER faction's aligned card forces both
+    event AND ops (no choice), like a mandatory. A faction playing its own
+    aligned card may choose event or ops as normal."""
+    return (
+        game.game_type_code == "pip"
+        and bool(card.aligned_faction)
+        and player.faction != card.aligned_faction
+    )
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
@@ -2068,9 +2083,16 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    forced_dual = _pip_forced_dual(game, card, player)
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
+    if play_type == "ops" and forced_dual:
+        raise ValueError(
+            f"'{card.name}' is aligned to {card.aligned_faction} — when you "
+            f"play another faction's aligned card you must play it as event AND "
+            f"CP, not ops only."
+        )
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -2118,9 +2140,11 @@ def play_card(
         "card_type": card.card_type,
         "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
         "final_state": new_state,
         "notes": notes,
+        "aligned_faction": card.aligned_faction,
+        "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
     # Imperial Elegy event hooks.

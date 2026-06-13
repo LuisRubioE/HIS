@@ -1320,8 +1320,15 @@ function buildHandCard(inst, game) {
   const isPhilippines    = c.card_natural_id === 'VQ-049';
   const isTm090          = c.card_natural_id === 'TM-090';
 
+  // PIP aligned cards: playing ANOTHER faction's aligned card forces event AND
+  // CP (no choice), like a mandatory. Your own aligned card is a normal choice.
+  const alignedFaction = c.aligned_faction || null;
+  const isForcedDual = game.game_type_code === 'pip' && alignedFaction
+                       && alignedFaction !== activeFaction;
+
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
+  if (isForcedDual)            playLabel = 'Play as Event & CP';
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
@@ -1341,13 +1348,14 @@ function buildHandCard(inst, game) {
     <div class="hand-card-header">
       <strong class="hand-card-title">${esc(c.name)}</strong>
       <span class="badge badge-${cardType}">${cardType}</span>
+      ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
       <span class="hand-card-ops">${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}</span>
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
     </div>
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -3474,7 +3482,9 @@ function formatLogEntry(e) {
     case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
-      const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
+      const label   = d.forced_dual
+        ? `played aligned (${(d.aligned_faction || '?').toUpperCase()}) event & CP`
+        : isMand ? 'played MANDATORY event & ops' : 'played event';
       const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
       const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
       const notes   = note(d.notes);
