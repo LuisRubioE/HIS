@@ -1,6 +1,6 @@
 {
   "_comment": "PIP board definition (1053-1099). Zone 1: Egypt → Levant. Zone 2: Upper Mesopotamia, eastern Anatolia and the Pontic (Hospitable Sea) coast. Coordinates are in the viewBox space (origin top-left; north = small/negative y). Special regions render as large colored rectangles (only Mesopotamia and France in the game).",
-  "viewBox": "0 -290 1060 1380",
+  "viewBox": "0 -290 1080 1380",
   "powers": {
     "seljuk":     "#009d4c",
     "byzantium":  "#fbe559",
@@ -34,12 +34,13 @@
     { "id": "antioch",           "name": "Antioch",           "x": 535, "y": 300,  "shape": "key",      "colors": ["grey"],                "ports": [{ "sea": "eastern_sea" }] },
     { "id": "tarsus",            "name": "Tarsus",            "x": 490, "y": 180,  "shape": "fortress", "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] },
 
-    { "id": "mesopotamia",       "name": "Mesopotamia",       "x": 965, "y": 355,  "shape": "region",   "colors": ["seljuk"] },
-    { "id": "edessa",            "name": "Edessa",            "x": 770, "y": 250,  "shape": "space",    "colors": ["seljuk"] },
-    { "id": "mardin",            "name": "Mardin",            "x": 850, "y": 300,  "shape": "space",    "colors": ["seljuk"] },
-    { "id": "amida",             "name": "Amida",             "x": 850, "y": 200,  "shape": "space",    "colors": ["seljuk"] },
+    { "id": "mesopotamia",       "name": "Mesopotamia",       "x": 972, "y": 392,  "shape": "region",   "colors": ["seljuk"] },
+    { "id": "edessa",            "name": "Edessa",            "x": 760, "y": 235,  "shape": "space",    "colors": ["seljuk"] },
+    { "id": "mardin",            "name": "Mardin",            "x": 895, "y": 288,  "shape": "space",    "colors": ["seljuk"] },
+    { "id": "amida",             "name": "Amida",             "x": 858, "y": 172,  "shape": "space",    "colors": ["seljuk"] },
     { "id": "manzikert",         "name": "Manzikert",         "x": 930, "y": 130,  "shape": "space",    "colors": ["seljuk", "byzantium"] },
     { "id": "melitene",          "name": "Melitene",          "x": 650, "y": 150,  "shape": "space",    "colors": ["byzantium"] },
+    { "id": "caesarea",          "name": "Caesarea",          "x": 520, "y": 80,   "shape": "space",    "colors": ["byzantium"] },
     { "id": "ani",               "name": "Ani",               "x": 945, "y": 15,   "shape": "key",      "colors": ["grey"] },
     { "id": "koloneia",          "name": "Koloneia",          "x": 600, "y": 40,   "shape": "space",    "colors": ["byzantium"] },
     { "id": "trebizond",         "name": "Trebizond",         "x": 760, "y": -55,  "shape": "key",      "colors": ["byzantium"],           "ports": [{ "sea": "hospitable_sea" }] },
@@ -73,6 +74,10 @@
     { "from": "melitene",          "to": "aleppo"     },
     { "from": "melitene",          "to": "edessa"     },
     { "from": "melitene",          "to": "antioch"    },
+
+    { "from": "caesarea",          "to": "tarsus"     },
+    { "from": "caesarea",          "to": "melitene"   },
+    { "from": "caesarea",          "to": "koloneia"   },
 
     { "from": "manzikert",         "to": "amida",     "type": "pass" },
     { "from": "melitene",          "to": "manzikert", "type": "pass" },

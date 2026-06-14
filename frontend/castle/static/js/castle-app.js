@@ -1333,7 +1333,7 @@ async function renderPipBoard(game) {
 
   try {
     if (!_pipBoardDef) {
-      const res = await fetch('/castle/static/data/pip-board.json?v=2');
+      const res = await fetch('/castle/static/data/pip-board.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(`board ${res.status}`);
       _pipBoardDef = await res.json();
     }
