@@ -1,6 +1,6 @@
 {
-  "_comment": "PIP board definition (1053-1099). SAMPLE DATA — southern Italy, for renderer iteration only. Replace cities/edges/seaZones with the real map as the designer provides it. Coordinates are in the viewBox space (origin top-left).",
-  "viewBox": "0 0 1200 800",
+  "_comment": "PIP board definition (1053-1099). Zone 1: Egypt → Levant → Anatolia (Tarsus). Coordinates are in the viewBox space (origin top-left; north = small y). Expanding northward as the designer adds zones.",
+  "viewBox": "20 110 720 960",
   "powers": {
     "seljuk":     "#009d4c",
     "byzantium":  "#fbe559",
@@ -15,25 +15,38 @@
     "grey":       "#8a8a8a"
   },
   "seaZones": [
-    { "id": "tyrrhenian", "name": "Tyrrhenian Sea", "label": [250, 560],
-      "points": "120,360 360,420 380,760 120,760" },
-    { "id": "adriatic",   "name": "Adriatic Sea",   "label": [980, 360],
-      "points": "820,120 1100,160 1080,640 800,560" }
+    { "id": "eastern_sea", "name": "Eastern Sea", "label": [195, 520],
+      "points": "60,140 420,160 405,300 415,465 380,620 330,760 270,865 175,920 65,930" }
   ],
   "cities": [
-    { "id": "rome",      "name": "Rome",      "x": 470, "y": 300, "shape": "fortress", "colors": ["papacy"],            "ports": [{ "sea": "tyrrhenian" }] },
-    { "id": "civitate",  "name": "Civitate",  "x": 690, "y": 360, "shape": "space",    "colors": ["grey"] },
-    { "id": "benevento", "name": "Benevento", "x": 640, "y": 470, "shape": "key",      "colors": ["papacy", "normandy"] },
-    { "id": "capua",     "name": "Capua",     "x": 520, "y": 470, "shape": "space",    "colors": ["normandy"] },
-    { "id": "naples",    "name": "Naples",    "x": 470, "y": 560, "shape": "key",      "colors": ["grey"],              "ports": [{ "sea": "tyrrhenian" }] },
-    { "id": "bari",      "name": "Bari",      "x": 850, "y": 470, "shape": "key",      "colors": ["byzantium"],         "ports": [{ "sea": "adriatic" }] }
+    { "id": "alexandria",        "name": "Alexandria",        "x": 230, "y": 900, "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "damietta",          "name": "Damietta",          "x": 330, "y": 880, "shape": "space",    "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "fustat",            "name": "Fustat",            "x": 300, "y": 1010, "shape": "key",     "colors": ["fatimids"] },
+    { "id": "ascalon",           "name": "Ascalon",           "x": 400, "y": 760, "shape": "space",    "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "jerusalem",         "name": "Jerusalem",         "x": 475, "y": 720, "shape": "key",      "colors": ["grey"] },
+    { "id": "acre",              "name": "Acre",              "x": 445, "y": 620, "shape": "fortress", "colors": ["seljuk"],              "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "damascus",          "name": "Damascus",          "x": 575, "y": 585, "shape": "key",      "colors": ["seljuk"] },
+    { "id": "levantine_tripoli", "name": "Levantine Tripoli", "x": 490, "y": 465, "shape": "fortress", "colors": ["seljuk"],              "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "homs",              "name": "Homs",              "x": 600, "y": 445, "shape": "space",    "colors": ["seljuk"] },
+    { "id": "aleppo",            "name": "Aleppo",            "x": 660, "y": 320, "shape": "key",      "colors": ["seljuk"] },
+    { "id": "antioch",           "name": "Antioch",           "x": 535, "y": 300, "shape": "key",      "colors": ["grey"],                "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "tarsus",            "name": "Tarsus",            "x": 490, "y": 180, "shape": "fortress", "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] }
   ],
   "edges": [
-    { "from": "rome",      "to": "civitate"  },
-    { "from": "rome",      "to": "capua"     },
-    { "from": "civitate",  "to": "benevento" },
-    { "from": "capua",     "to": "benevento" },
-    { "from": "capua",     "to": "naples"    },
-    { "from": "benevento", "to": "bari", "type": "pass" }
+    { "from": "alexandria",        "to": "damietta"   },
+    { "from": "alexandria",        "to": "fustat"     },
+    { "from": "damietta",          "to": "fustat"     },
+    { "from": "damietta",          "to": "ascalon"    },
+    { "from": "ascalon",           "to": "jerusalem"  },
+    { "from": "ascalon",           "to": "acre"       },
+    { "from": "jerusalem",         "to": "acre"       },
+    { "from": "acre",              "to": "damascus"   },
+    { "from": "acre",              "to": "levantine_tripoli" },
+    { "from": "damascus",          "to": "homs"       },
+    { "from": "levantine_tripoli", "to": "homs"       },
+    { "from": "homs",              "to": "aleppo"     },
+    { "from": "aleppo",            "to": "antioch"    },
+    { "from": "levantine_tripoli", "to": "antioch"    },
+    { "from": "antioch",           "to": "tarsus"     }
   ]
 }
