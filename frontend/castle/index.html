@@ -102,6 +102,16 @@
         <!-- Active events bar -->
         <div id="active-events-bar" hidden style="margin-bottom:1rem"></div>
 
+        <!-- PIP interactive board / map (PIP games only) -->
+        <div id="pip-board-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Map</strong>
+            <span class="text-muted text-xs">— drag to pan · scroll to zoom</span>
+            <button id="pip-board-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-board-canvas"></div>
+        </div>
+
         <!-- 3-column layout -->
         <div class="game-layout">
           <!-- Left: hand + diplomacy panel during active phase -->
@@ -213,6 +223,7 @@
 
 <script src="/static/js/push.js?v=20260522a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=118"></script>
+<script src="/castle/static/js/pip-board.js?v=1"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=119"></script>
 </body>
 </html>
