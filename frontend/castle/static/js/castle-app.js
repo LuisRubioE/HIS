@@ -285,6 +285,7 @@ async function loadGameDetail(gameId) {
       _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
       _screenGame.classList.add(`gtype-${game.game_type_code}`);
     }
+    renderPipBoard(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -1304,6 +1305,42 @@ function openBoabdilModal(turn) {
   document.addEventListener('keydown', function esc(ev) {
     if (ev.key === 'Escape') { close(); document.removeEventListener('keydown', esc); }
   });
+}
+
+// ── PIP board / map ─────────────────────────────────────────────────────────
+let _pipBoardDef = null;       // cached board definition (shared across games)
+let _pipBoardWired = false;    // toggle button wired once
+
+async function renderPipBoard(game) {
+  const section = qs('#pip-board-section');
+  if (!section) return;
+  if (!game || game.game_type_code !== 'pip' || typeof PipBoard === 'undefined') {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  const canvas = qs('#pip-board-canvas');
+
+  if (!_pipBoardWired) {
+    const toggle = qs('#pip-board-toggle');
+    toggle?.addEventListener('click', () => {
+      const hidden = canvas.style.display === 'none';
+      canvas.style.display = hidden ? '' : 'none';
+      toggle.textContent = hidden ? 'Hide' : 'Show';
+    });
+    _pipBoardWired = true;
+  }
+
+  try {
+    if (!_pipBoardDef) {
+      const res = await fetch('/castle/static/data/pip-board.json?v=1');
+      if (!res.ok) throw new Error(`board ${res.status}`);
+      _pipBoardDef = await res.json();
+    }
+    PipBoard.render(canvas, _pipBoardDef);
+  } catch (err) {
+    canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable: ${esc(err.message)}</p>`;
+  }
 }
 
 function buildHandCard(inst, game) {

@@ -1,0 +1,34 @@
+{
+  "_comment": "PIP board definition (1053-1099). SAMPLE DATA — southern Italy, for renderer iteration only. Replace cities/edges/seaZones with the real map as the designer provides it. Coordinates are in the viewBox space (origin top-left).",
+  "viewBox": "0 0 1200 800",
+  "powers": {
+    "seljuk":    "#009d4c",
+    "byzantium": "#fbe559",
+    "hre":       "#e54640",
+    "normandy":  "#0090cf",
+    "papacy":    "#7b4d96",
+    "grey":      "#8a8a8a"
+  },
+  "seaZones": [
+    { "id": "tyrrhenian", "name": "Tyrrhenian Sea", "label": [250, 560],
+      "points": "120,360 360,420 380,760 120,760" },
+    { "id": "adriatic",   "name": "Adriatic Sea",   "label": [980, 360],
+      "points": "820,120 1100,160 1080,640 800,560" }
+  ],
+  "cities": [
+    { "id": "rome",      "name": "Rome",      "x": 470, "y": 300, "shape": "fortress", "colors": ["papacy"],            "ports": [{ "sea": "tyrrhenian" }] },
+    { "id": "civitate",  "name": "Civitate",  "x": 690, "y": 360, "shape": "space",    "colors": ["grey"] },
+    { "id": "benevento", "name": "Benevento", "x": 640, "y": 470, "shape": "key",      "colors": ["papacy", "normandy"] },
+    { "id": "capua",     "name": "Capua",     "x": 520, "y": 470, "shape": "space",    "colors": ["normandy"] },
+    { "id": "naples",    "name": "Naples",    "x": 470, "y": 560, "shape": "key",      "colors": ["grey"],              "ports": [{ "sea": "tyrrhenian" }] },
+    { "id": "bari",      "name": "Bari",      "x": 850, "y": 470, "shape": "key",      "colors": ["byzantium"],         "ports": [{ "sea": "adriatic" }] }
+  ],
+  "edges": [
+    { "from": "rome",      "to": "civitate"  },
+    { "from": "rome",      "to": "capua"     },
+    { "from": "civitate",  "to": "benevento" },
+    { "from": "capua",     "to": "benevento" },
+    { "from": "capua",     "to": "naples"    },
+    { "from": "benevento", "to": "bari", "type": "pass" }
+  ]
+}
