@@ -22,12 +22,17 @@
     return n;
   }
 
-  // Geometry for a shape centered at (0,0). Returns an SVG path/element factory
-  // so the same outline can be drawn AND reused as a clip path.
-  function shapeOutline(shape, r) {
+  // Geometry for a shape centered at (0,0). Returns { make, cover } where make
+  // builds the outline element (also reused as a clip path) and cover is the
+  // half-extent used to size the dual-color clip rects.
+  function shapeGeom(shape, r) {
+    if (shape === 'region') {
+      const w = 132, h = 66;
+      return { make: () => svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 9 }), cover: Math.max(w, h) / 2 };
+    }
     if (shape === 'key') {
       const s = r * 1.7;
-      return () => svg('rect', { x: -s / 2, y: -s / 2, width: s, height: s, rx: 2 });
+      return { make: () => svg('rect', { x: -s / 2, y: -s / 2, width: s, height: s, rx: 2 }), cover: s / 2 };
     }
     if (shape === 'fortress') {
       const outer = r * 1.5, inner = r * 0.62, pts = [];
@@ -36,24 +41,25 @@
         const a = (Math.PI / 8) * i - Math.PI / 2;
         pts.push(`${(Math.cos(a) * rad).toFixed(2)},${(Math.sin(a) * rad).toFixed(2)}`);
       }
-      return () => svg('polygon', { points: pts.join(' ') });
+      return { make: () => svg('polygon', { points: pts.join(' ') }), cover: outer };
     }
     // default: space (circle)
-    return () => svg('circle', { r });
+    return { make: () => svg('circle', { r }), cover: r };
   }
 
   function renderCity(g, city, def) {
     const r = 15;
     const shape = city.shape || 'space';
+    const isRegion = shape === 'region';
     const colors = (city.colors && city.colors.length ? city.colors : ['grey'])
       .map(c => def.powers[c] || DEFAULT_POWER_COLOR);
-    const makeOutline = shapeOutline(shape, r);
+    const { make, cover } = shapeGeom(shape, r);
 
     const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
     node.dataset.cityId = city.id;
 
     if (colors.length === 1) {
-      const fill = makeOutline();
+      const fill = make();
       fill.setAttribute('fill', colors[0]);
       fill.setAttribute('stroke', '#1a1a1a');
       fill.setAttribute('stroke-width', '2');
@@ -63,11 +69,10 @@
       const clipId = `pipclip-${city.id}`;
       const defs = svg('defs', {}, node);
       const clip = svg('clipPath', { id: clipId }, defs);
-      clip.appendChild(makeOutline());
-      const span = r * 2;
-      svg('rect', { x: -span, y: -span, width: span * 2, height: span, fill: colors[0], 'clip-path': `url(#${clipId})` }, node);
-      svg('rect', { x: -span, y: 0, width: span * 2, height: span, fill: colors[1], 'clip-path': `url(#${clipId})` }, node);
-      const outline = makeOutline();
+      clip.appendChild(make());
+      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: colors[0], 'clip-path': `url(#${clipId})` }, node);
+      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: colors[1], 'clip-path': `url(#${clipId})` }, node);
+      const outline = make();
       outline.setAttribute('fill', 'none');
       outline.setAttribute('stroke', '#1a1a1a');
       outline.setAttribute('stroke-width', '2');
@@ -86,11 +91,11 @@
       svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
-    // City label.
-    const label = svg('text', {
-      x: 0, y: r + 18, 'text-anchor': 'middle', class: 'pip-city-label',
-      fill: '#e8e8e8', 'font-size': 13, 'font-weight': 600,
-    }, node);
+    // Label: inside the box for a region, below the shape for a city.
+    const label = svg('text', isRegion
+      ? { x: 0, y: 5, 'text-anchor': 'middle', class: 'pip-city-label', fill: '#ffffff', 'font-size': 14, 'font-weight': 700 }
+      : { x: 0, y: r + 18, 'text-anchor': 'middle', class: 'pip-city-label', fill: '#e8e8e8', 'font-size': 13, 'font-weight': 600 },
+    node);
     label.textContent = city.name;
     svg('title', {}, node).textContent = city.name;
     return node;
