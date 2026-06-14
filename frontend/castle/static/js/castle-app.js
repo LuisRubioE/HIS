@@ -2945,9 +2945,18 @@ function renderGrandVizierBanner(pending) {
   info?.prepend(banner);
 }
 
-function openGrandVizierModal(pending, hand) {
+async function openGrandVizierModal(pending, hand) {
   document.getElementById('gv-modal')?.remove();
-  const vq001 = (hand || []).find(inst => inst.card?.card_natural_id === 'VQ-001');
+  // Always re-fetch the Ottoman's hand at modal-open time. The `hand` passed
+  // in is whatever loadGameDetail captured, which can be stale (or for the
+  // wrong faction) on multi-faction users when the first load fires before
+  // activeFaction is settled. The intercept only opens for activeFaction
+  // === 'ottoman', so this fetch is always for the Ottoman.
+  let freshHand = hand || [];
+  try {
+    freshHand = await CastleAPI.getHand(currentGameId, 'ottoman');
+  } catch { /* keep the fallback */ }
+  const vq001 = (freshHand || []).find(inst => inst.card?.card_natural_id === 'VQ-001');
   const cardLabel = _GV_CARD_LABELS[pending.card_natural_id] || pending.card_natural_id;
   const triggering = (pending.player_faction || '').toUpperCase();
 
@@ -3010,9 +3019,15 @@ function renderWitchcraftBanner(pending) {
   qs('#info-section')?.prepend(banner);
 }
 
-function openWitchcraftModal(pending, hand) {
+async function openWitchcraftModal(pending, hand) {
   document.getElementById('wc-modal')?.remove();
-  const tm062 = (hand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
+  // Same as the Grand Vizier modal — re-fetch the responder's hand so the
+  // Use/Confirm variant doesn't get decided from a stale snapshot.
+  let freshHand = hand || [];
+  try {
+    freshHand = await CastleAPI.getHand(currentGameId, activeFaction);
+  } catch { /* keep the fallback */ }
+  const tm062 = (freshHand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
   const triggering = (pending.player_faction || '').toUpperCase();
   const card = esc(pending.card_natural_id || '');
 
