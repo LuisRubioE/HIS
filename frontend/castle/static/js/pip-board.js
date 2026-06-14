@@ -22,6 +22,26 @@
     return n;
   }
 
+  // --- polygon geometry (used to place ports in the sea) ---
+  function _parsePoly(str) {
+    return str.trim().split(/\s+/).map(p => { const [x, y] = p.split(',').map(Number); return { x, y }; });
+  }
+  function _closestOnSeg(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+    let t = L ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
+    t = Math.max(0, Math.min(1, t));
+    return { x: a.x + t * dx, y: a.y + t * dy };
+  }
+  function _closestOnPoly(p, poly) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const c = _closestOnSeg(p, poly[i], poly[(i + 1) % poly.length]);
+      const d = Math.hypot(p.x - c.x, p.y - c.y);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
   // Geometry for a shape centered at (0,0). Returns { make, cover } where make
   // builds the outline element (also reused as a clip path) and cover is the
   // half-extent used to size the dual-color clip rects.
@@ -48,7 +68,7 @@
   }
 
   function renderCity(g, city, def) {
-    const r = 15;
+    const r = 22;
     const shape = city.shape || 'space';
     const isRegion = shape === 'region';
     const colors = (city.colors && city.colors.length ? city.colors : ['grey'])
@@ -79,15 +99,27 @@
       node.appendChild(outline);
     }
 
-    // Ports: small blue markers offset around the city, tooltip = sea zone.
+    // Ports: a marker sitting in the sea (nearest point of its sea zone),
+    // joined to the city by a thin connector. Coords are local to the city.
     (city.ports || []).forEach((p, i) => {
-      const angle = -Math.PI / 4 + i * (Math.PI / 4);
-      const px = Math.cos(angle) * (r + 7), py = Math.sin(angle) * (r + 7);
-      const port = svg('circle', {
-        cx: px, cy: py, r: 4.5, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1,
-        class: 'pip-port',
-      }, node);
       const sea = (def.seaZones || []).find(s => s.id === p.sea);
+      let px, py;
+      if (sea && sea.points) {
+        const near = _closestOnPoly({ x: city.x, y: city.y }, _parsePoly(sea.points));
+        let dx = near.x - city.x, dy = near.y - city.y;
+        const L = Math.hypot(dx, dy) || 1;
+        dx /= L; dy /= L;
+        // distance: sit just inside the water, but cap so inland ports stay tidy.
+        const d = Math.min(L + 7, 60);
+        px = dx * d; py = dy * d;
+      } else {
+        const a = -Math.PI / 4 + i * (Math.PI / 4);
+        px = Math.cos(a) * (r + 12); py = Math.sin(a) * (r + 12);
+      }
+      svg('line', { x1: 0, y1: 0, x2: px, y2: py, stroke: '#2980b9', 'stroke-width': 1.6, 'stroke-dasharray': '2 2', opacity: 0.85 }, node);
+      const port = svg('circle', {
+        cx: px, cy: py, r: 6, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1.5, class: 'pip-port',
+      }, node);
       svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
@@ -101,8 +133,12 @@
     return node;
   }
 
+  let _activeCleanup = null;   // tear down the previous board's window listeners
+
   function render(container, def) {
+    if (_activeCleanup) { _activeCleanup(); _activeCleanup = null; }
     container.innerHTML = '';
+    container.style.position = 'relative';
     const vb = def.viewBox || '0 0 1200 800';
     const root = svg('svg', {
       class: 'pip-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
@@ -147,38 +183,93 @@
     const cityG = svg('g', { class: 'pip-cities' }, root);
     (def.cities || []).forEach(c => renderCity(cityG, c, def));
 
-    _enablePanZoom(root, vb);
+    const ctrl = _enablePanZoom(root, vb);
+    _activeCleanup = ctrl.cleanup;
+    _addZoomControls(container, root, ctrl);
     _renderLegend(container, def);
     return root;
   }
 
-  // Simple viewBox-based pan (drag) and zoom (wheel).
+  // viewBox-based pan & zoom: mouse drag + wheel, one-finger drag + pinch on
+  // touch. Returns { zoomAt, reset, cleanup }.
   function _enablePanZoom(root, vbStr) {
     const init = vbStr.split(/\s+/).map(Number);
     let vb = { x: init[0], y: init[1], w: init[2], h: init[3] };
+    const home = { ...vb };
     const apply = () => root.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-    let drag = null;
-    root.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y }; root.style.cursor = 'grabbing'; });
-    window.addEventListener('mouseup', () => { drag = null; root.style.cursor = 'grab'; });
-    window.addEventListener('mousemove', (e) => {
-      if (!drag) return;
-      const rect = root.getBoundingClientRect();
-      const sx = vb.w / rect.width, sy = vb.h / rect.height;
-      vb.x = drag.vx - (e.clientX - drag.x) * sx;
-      vb.y = drag.vy - (e.clientY - drag.y) * sy;
-      apply();
-    });
-    root.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const rect = root.getBoundingClientRect();
-      const mx = vb.x + (e.clientX - rect.left) / rect.width * vb.w;
-      const my = vb.y + (e.clientY - rect.top) / rect.height * vb.h;
-      const factor = e.deltaY < 0 ? 0.88 : 1.14;
+    const scale = () => { const r = root.getBoundingClientRect(); return { r, sx: vb.w / r.width, sy: vb.h / r.height }; };
+    const zoomAt = (cx, cy, factor) => {
+      const { r } = scale();
+      const mx = vb.x + (cx - r.left) / r.width * vb.w;
+      const my = vb.y + (cy - r.top) / r.height * vb.h;
       vb.w *= factor; vb.h *= factor;
       vb.x = mx - (mx - vb.x) * factor;
       vb.y = my - (my - vb.y) * factor;
       apply();
-    }, { passive: false });
+    };
+
+    let drag = null, pinch = null;
+    const onDown = (e) => { drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y }; root.style.cursor = 'grabbing'; };
+    const onUp = () => { drag = null; root.style.cursor = 'grab'; };
+    const onMove = (e) => {
+      if (!drag) return;
+      const { sx, sy } = scale();
+      vb.x = drag.vx - (e.clientX - drag.x) * sx;
+      vb.y = drag.vy - (e.clientY - drag.y) * sy;
+      apply();
+    };
+    const onWheel = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 0.85 : 1.18); };
+    const onTStart = (e) => {
+      if (e.touches.length === 1) { const t = e.touches[0]; drag = { x: t.clientX, y: t.clientY, vx: vb.x, vy: vb.y }; pinch = null; }
+      else if (e.touches.length >= 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; drag = null; }
+    };
+    const onTMove = (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && drag) {
+        const t = e.touches[0], { sx, sy } = scale();
+        vb.x = drag.vx - (t.clientX - drag.x) * sx;
+        vb.y = drag.vy - (t.clientY - drag.y) * sy;
+        apply();
+      } else if (e.touches.length >= 2 && pinch) {
+        const [a, b] = e.touches;
+        const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (d > 0) zoomAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, pinch.d / d);
+        pinch.d = d;
+      }
+    };
+    const onTEnd = (e) => {
+      if (e.touches.length === 0) { drag = null; pinch = null; }
+      else if (e.touches.length === 1) { const t = e.touches[0]; drag = { x: t.clientX, y: t.clientY, vx: vb.x, vy: vb.y }; pinch = null; }
+    };
+
+    root.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    root.addEventListener('wheel', onWheel, { passive: false });
+    root.addEventListener('touchstart', onTStart, { passive: false });
+    root.addEventListener('touchmove', onTMove, { passive: false });
+    root.addEventListener('touchend', onTEnd);
+
+    return {
+      zoomAt, reset: () => { vb = { ...home }; apply(); },
+      cleanup: () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); },
+    };
+  }
+
+  function _addZoomControls(container, root, ctrl) {
+    const box = document.createElement('div');
+    box.className = 'pip-zoom-controls';
+    const center = (factor) => { const r = root.getBoundingClientRect(); ctrl.zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor); };
+    const mk = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title;
+      b.addEventListener('click', fn);
+      box.appendChild(b);
+    };
+    mk('+', 'Zoom in', () => center(0.8));
+    mk('−', 'Zoom out', () => center(1.25));
+    mk('↺', 'Reset view', () => ctrl.reset());
+    container.appendChild(box);
   }
 
   function _renderLegend(container, def) {
