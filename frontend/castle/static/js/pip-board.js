@@ -101,6 +101,7 @@
 
     // Ports: a marker sitting in the sea (nearest point of its sea zone),
     // joined to the city by a thin connector. Coords are local to the city.
+    const portPys = [];
     (city.ports || []).forEach((p, i) => {
       const sea = (def.seaZones || []).find(s => s.id === p.sea);
       let px, py;
@@ -116,6 +117,7 @@
         const a = -Math.PI / 4 + i * (Math.PI / 4);
         px = Math.cos(a) * (r + 12); py = Math.sin(a) * (r + 12);
       }
+      portPys.push(py);
       svg('line', { x1: 0, y1: 0, x2: px, y2: py, stroke: '#2980b9', 'stroke-width': 1.6, 'stroke-dasharray': '2 2', opacity: 0.85 }, node);
       const port = svg('circle', {
         cx: px, cy: py, r: 6, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1.5, class: 'pip-port',
@@ -123,11 +125,16 @@
       svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
-    // Label: inside the box for a region, below the shape for a city.
-    const label = svg('text', isRegion
-      ? { x: 0, y: 5, 'text-anchor': 'middle', class: 'pip-city-label', fill: '#ffffff', 'font-size': 14, 'font-weight': 700 }
-      : { x: 0, y: r + 18, 'text-anchor': 'middle', class: 'pip-city-label', fill: '#e8e8e8', 'font-size': 13, 'font-weight': 600 },
-    node);
+    // Label: inside the box for a region; below the shape for a city, but
+    // moved above when a port sits below (so the port marker never overlaps it).
+    const portBelow = portPys.some(v => v > r * 0.45);
+    const portAbove = portPys.some(v => v < -r * 0.45);
+    const labelY = isRegion ? 5 : (portBelow && !portAbove ? -(r + 8) : r + 18);
+    const label = svg('text', {
+      x: 0, y: labelY, 'text-anchor': 'middle', class: 'pip-city-label',
+      fill: isRegion ? '#ffffff' : '#e8e8e8',
+      'font-size': isRegion ? 14 : 13, 'font-weight': isRegion ? 700 : 600,
+    }, node);
     label.textContent = city.name;
     svg('title', {}, node).textContent = city.name;
     return node;

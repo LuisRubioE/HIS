@@ -1,6 +1,6 @@
 {
   "_comment": "PIP board definition (1053-1099). Zone 1: Egypt → Levant. Zone 2: Upper Mesopotamia, eastern Anatolia and the Pontic (Hospitable Sea) coast. Coordinates are in the viewBox space (origin top-left; north = small/negative y). Special regions render as large colored rectangles (only Mesopotamia and France in the game).",
-  "viewBox": "-260 -760 1340 1850",
+  "viewBox": "-260 -800 1340 1890",
   "powers": {
     "seljuk":     "#009d4c",
     "byzantium":  "#fbe559",
@@ -16,7 +16,7 @@
   },
   "seaZones": [
     { "id": "eastern_sea", "name": "Eastern Sea", "label": [150, 660],
-      "points": "40,300 272,288 415,278 490,212 508,305 462,465 417,620 372,760 303,886 206,914 40,950" },
+      "points": "40,300 282,284 415,278 505,283 513,315 462,465 417,620 372,760 303,886 206,914 40,950" },
     { "id": "hospitable_sea", "name": "Hospitable Sea", "label": [600, -250],
       "points": "90,-200 350,-140 510,-108 760,-83 885,-85 885,-430 620,-415 400,-385 200,-425 150,-430 95,-300" },
     { "id": "aegean_sea", "name": "Aegean Sea", "label": [-120, 90],
@@ -34,7 +34,7 @@
     { "id": "homs",              "name": "Homs",              "x": 600, "y": 445,  "shape": "space",    "colors": ["seljuk"] },
     { "id": "aleppo",            "name": "Aleppo",            "x": 660, "y": 320,  "shape": "key",      "colors": ["seljuk"] },
     { "id": "antioch",           "name": "Antioch",           "x": 535, "y": 300,  "shape": "key",      "colors": ["grey"],                "ports": [{ "sea": "eastern_sea" }] },
-    { "id": "tarsus",            "name": "Tarsus",            "x": 490, "y": 180,  "shape": "fortress", "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "tarsus",            "name": "Tarsus",            "x": 500, "y": 245,  "shape": "fortress", "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] },
 
     { "id": "mesopotamia",       "name": "Mesopotamia",       "x": 972, "y": 392,  "shape": "region",   "colors": ["seljuk"] },
     { "id": "edessa",            "name": "Edessa",            "x": 760, "y": 235,  "shape": "space",    "colors": ["seljuk"] },
@@ -71,7 +71,11 @@
     { "id": "volodymir",         "name": "Volodymir",         "x": 115, "y": -665, "shape": "space",    "colors": ["kievan_rus"] },
     { "id": "kyiv",              "name": "Kyiv",              "x": 330, "y": -615, "shape": "key",      "colors": ["kievan_rus"] },
     { "id": "pereiaslav",        "name": "Pereiaslav",        "x": 415, "y": -545, "shape": "space",    "colors": ["kievan_rus"] },
-    { "id": "chernihiv",         "name": "Chernihiv",         "x": 375, "y": -715, "shape": "fortress", "colors": ["kievan_rus"] }
+    { "id": "chernihiv",         "name": "Chernihiv",         "x": 375, "y": -715, "shape": "fortress", "colors": ["kievan_rus"] },
+
+    { "id": "lublin",            "name": "Lublin",            "x": -45, "y": -655, "shape": "space",    "colors": ["poland"] },
+    { "id": "krakow",            "name": "Krakow",            "x": -110,"y": -575, "shape": "key",      "colors": ["poland"] },
+    { "id": "gniezno",           "name": "Gniezno",           "x": -160,"y": -735, "shape": "space",    "colors": ["poland"] }
   ],
   "edges": [
     { "from": "alexandria",        "to": "damietta"   },
@@ -146,6 +150,11 @@
     { "from": "volodymir",         "to": "chernihiv", "type": "pass" },
     { "from": "halych",            "to": "kyiv",      "type": "pass" },
     { "from": "halych",            "to": "belgorod"   },
-    { "from": "halych",            "to": "volodymir"  }
+    { "from": "halych",            "to": "volodymir"  },
+
+    { "from": "lublin",            "to": "volodymir", "type": "pass" },
+    { "from": "krakow",            "to": "halych",    "type": "pass" },
+    { "from": "krakow",            "to": "lublin"     },
+    { "from": "gniezno",           "to": "lublin",    "type": "pass" }
   ]
 }
