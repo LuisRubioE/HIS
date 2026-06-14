@@ -15,10 +15,10 @@
     "grey":       "#8a8a8a"
   },
   "seaZones": [
-    { "id": "eastern_sea", "name": "Eastern Sea", "label": [195, 520],
-      "points": "60,140 420,160 405,300 415,465 380,620 330,760 270,865 175,920 65,930" },
-    { "id": "hospitable_sea", "name": "Hospitable Sea", "label": [625, -205],
-      "points": "360,-100 520,-145 770,-130 880,-95 885,-285 360,-285" }
+    { "id": "eastern_sea", "name": "Eastern Sea", "label": [150, 650],
+      "points": "30,310 300,305 455,305 520,360 470,470 425,620 380,760 300,870 200,905 60,950 30,950" },
+    { "id": "hospitable_sea", "name": "Hospitable Sea", "label": [600, -210],
+      "points": "250,-120 350,-150 520,-150 770,-135 880,-100 885,-290 250,-290" }
   ],
   "cities": [
     { "id": "alexandria",        "name": "Alexandria",        "x": 230, "y": 900,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
@@ -44,7 +44,14 @@
     { "id": "ani",               "name": "Ani",               "x": 945, "y": 15,   "shape": "key",      "colors": ["grey"] },
     { "id": "koloneia",          "name": "Koloneia",          "x": 600, "y": 40,   "shape": "space",    "colors": ["byzantium"] },
     { "id": "trebizond",         "name": "Trebizond",         "x": 760, "y": -55,  "shape": "key",      "colors": ["byzantium"],           "ports": [{ "sea": "hospitable_sea" }] },
-    { "id": "sinope",            "name": "Sinope",            "x": 510, "y": -80,  "shape": "space",    "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "hospitable_sea" }] }
+    { "id": "sinope",            "name": "Sinope",            "x": 510, "y": -80,  "shape": "space",    "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "hospitable_sea" }] },
+    { "id": "pontoheracleia",    "name": "Pontoheracleia",    "x": 350, "y": -110, "shape": "space",    "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "hospitable_sea" }] },
+    { "id": "ancyra",            "name": "Ancyra",            "x": 445, "y": 5,    "shape": "space",    "colors": ["seljuk", "byzantium"] },
+    { "id": "iconium",           "name": "Iconium",           "x": 370, "y": 155,  "shape": "key",      "colors": ["seljuk", "byzantium"] },
+    { "id": "amorium",           "name": "Amorium",           "x": 250, "y": 110,  "shape": "space",    "colors": ["seljuk", "byzantium"] },
+    { "id": "laodicea",          "name": "Laodicea",          "x": 175, "y": 200,  "shape": "space",    "colors": ["seljuk", "byzantium"] },
+    { "id": "attaleia",          "name": "Attaleia",          "x": 300, "y": 255,  "shape": "fortress", "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "seleucia",          "name": "Seleucia",          "x": 415, "y": 245,  "shape": "space",    "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "eastern_sea" }] }
   ],
   "edges": [
     { "from": "alexandria",        "to": "damietta"   },
@@ -85,6 +92,17 @@
     { "from": "koloneia",          "to": "melitene",  "type": "pass" },
     { "from": "trebizond",         "to": "koloneia",  "type": "pass" },
     { "from": "trebizond",         "to": "ani",       "type": "pass" },
-    { "from": "sinope",            "to": "koloneia",  "type": "pass" }
+    { "from": "sinope",            "to": "koloneia"   },
+
+    { "from": "iconium",           "to": "caesarea"   },
+    { "from": "iconium",           "to": "tarsus"     },
+    { "from": "ancyra",            "to": "caesarea"   },
+    { "from": "seleucia",          "to": "tarsus"     },
+    { "from": "amorium",           "to": "iconium"    },
+    { "from": "attaleia",          "to": "iconium"    },
+    { "from": "laodicea",          "to": "amorium"    },
+    { "from": "laodicea",          "to": "attaleia"   },
+    { "from": "pontoheracleia",    "to": "sinope"     },
+    { "from": "pontoheracleia",    "to": "ancyra",    "type": "pass" }
   ]
 }
