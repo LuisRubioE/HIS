@@ -2,12 +2,17 @@
   "_comment": "PIP board definition (1053-1099). SAMPLE DATA — southern Italy, for renderer iteration only. Replace cities/edges/seaZones with the real map as the designer provides it. Coordinates are in the viewBox space (origin top-left).",
   "viewBox": "0 0 1200 800",
   "powers": {
-    "seljuk":    "#009d4c",
-    "byzantium": "#fbe559",
-    "hre":       "#e54640",
-    "normandy":  "#0090cf",
-    "papacy":    "#7b4d96",
-    "grey":      "#8a8a8a"
+    "seljuk":     "#009d4c",
+    "byzantium":  "#fbe559",
+    "hre":        "#e54640",
+    "normandy":   "#0090cf",
+    "papacy":     "#7b4d96",
+    "fatimids":   "#f25fb5",
+    "hungary":    "#9ad36a",
+    "poland":     "#ffffff",
+    "kievan_rus": "#2ec4d6",
+    "venice":     "#f5871f",
+    "grey":       "#8a8a8a"
   },
   "seaZones": [
     { "id": "tyrrhenian", "name": "Tyrrhenian Sea", "label": [250, 560],
