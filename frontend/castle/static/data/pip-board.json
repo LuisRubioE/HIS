@@ -15,15 +15,15 @@
     "grey":       "#8a8a8a"
   },
   "seaZones": [
-    { "id": "eastern_sea", "name": "Eastern Sea", "label": [150, 650],
-      "points": "30,310 300,305 455,305 520,360 470,470 425,620 380,760 300,870 200,905 60,950 30,950" },
-    { "id": "hospitable_sea", "name": "Hospitable Sea", "label": [610, -215],
-      "points": "110,-200 215,-150 350,-150 520,-150 770,-135 880,-100 885,-290 110,-290" },
+    { "id": "eastern_sea", "name": "Eastern Sea", "label": [150, 660],
+      "points": "40,300 272,288 415,278 490,212 508,305 462,465 417,620 372,760 303,886 206,914 40,950" },
+    { "id": "hospitable_sea", "name": "Hospitable Sea", "label": [600, -225],
+      "points": "90,-200 350,-140 510,-108 760,-83 885,-85 885,-290 90,-290" },
     { "id": "aegean_sea", "name": "Aegean Sea", "label": [-120, 90],
       "points": "105,-175 -250,-180 -250,280 50,255 30,150 30,30 75,-90" }
   ],
   "cities": [
-    { "id": "alexandria",        "name": "Alexandria",        "x": 230, "y": 900,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
+    { "id": "alexandria",        "name": "Alexandria",        "x": 240, "y": 922,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
     { "id": "damietta",          "name": "Damietta",          "x": 330, "y": 880,  "shape": "space",    "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
     { "id": "fustat",            "name": "Fustat",            "x": 300, "y": 1010, "shape": "key",      "colors": ["fatimids"] },
     { "id": "ascalon",           "name": "Ascalon",           "x": 400, "y": 760,  "shape": "space",    "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },

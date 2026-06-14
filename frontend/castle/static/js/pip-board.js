@@ -186,7 +186,6 @@
     const ctrl = _enablePanZoom(root, vb);
     _activeCleanup = ctrl.cleanup;
     _addZoomControls(container, root, ctrl);
-    _renderLegend(container, def);
     return root;
   }
 
@@ -272,24 +271,7 @@
     container.appendChild(box);
   }
 
-  function _renderLegend(container, def) {
-    const legend = document.createElement('div');
-    legend.className = 'pip-legend';
-    const swatches = Object.entries(def.powers || {}).map(([id, color]) =>
-      `<span class="pip-legend-item"><span class="pip-swatch" style="background:${color}"></span>${id}</span>`
-    ).join('');
-    legend.innerHTML = `
-      <div class="pip-legend-row">${swatches}</div>
-      <div class="pip-legend-row pip-legend-shapes">
-        <span class="pip-legend-item">● space</span>
-        <span class="pip-legend-item">■ key</span>
-        <span class="pip-legend-item">★ fortress</span>
-        <span class="pip-legend-item">— road</span>
-        <span class="pip-legend-item">- - pass</span>
-        <span class="pip-legend-item" style="color:#2980b9">● port</span>
-      </div>`;
-    container.appendChild(legend);
-  }
+  function _renderLegend() { /* legend removed — kept as no-op for back-compat */ }
 
   window.PipBoard = { render };
 })();
