@@ -301,6 +301,7 @@ async function loadGameDetail(gameId) {
       renderObserverInfo(game, deckState);
     } else {
       renderHand(hand, game);
+      renderShownToMeUnderHand(game);
       renderLog(log);
       renderInfoPanel(game, deckState);
     }
@@ -1307,6 +1308,40 @@ function openBoabdilModal(turn) {
   });
 }
 
+// ── Shown-to-me block (under the player's own hand) ──────────────────────────
+async function renderShownToMeUnderHand(game) {
+  const handSec = qs('#hand-section');
+  if (!handSec) return;
+  // Remove any previous render in case we're refreshing.
+  qs('#shown-to-me-block', handSec)?.remove();
+  if (isObserver || !activeFaction) return;
+  let shown = [];
+  try {
+    shown = await CastleAPI.getShownToMe(currentGameId, activeFaction);
+  } catch { return; }
+  if (!Array.isArray(shown) || !shown.length) return;
+  const block = el('div', 'panel mb');
+  block.id = 'shown-to-me-block';
+  block.style.marginTop = '.75rem';
+  let html = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
+  for (const s of shown) {
+    const c = s.card || {};
+    const fromFac = (s.from_faction || '?').toUpperCase();
+    const cpStr = (c.ops_value != null) ? ` <span class="text-muted text-xs">${c.ops_value}ops</span>` : '';
+    html += `<div class="pile-card">
+      <div class="pile-card-name">
+        <span class="faction-${esc(s.from_faction || '')}">${esc(fromFac)}</span>
+        → ${esc(c.name || '?')}
+        <span class="badge badge-${esc(c.card_type || 'event')}">${esc(c.card_type || 'event')}</span>${cpStr}
+        ${c.card_natural_id ? `<span class="text-muted text-xs" style="font-family:monospace;margin-left:.25rem">${esc(c.card_natural_id)}</span>` : ''}
+      </div>
+      ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+    </div>`;
+  }
+  block.innerHTML = html;
+  handSec.appendChild(block);
+}
+
 // ── PIP board / map ─────────────────────────────────────────────────────────
 let _pipBoardDef = null;       // cached board definition (shared across games)
 let _pipBoardWired = false;    // toggle button wired once
@@ -1558,6 +1593,7 @@ async function refreshHand() {
   currentGame = game;
   renderPlayers(game);
   renderHand(hand, game);
+  renderShownToMeUnderHand(game);
   renderDeckState(deckState);
 
   // Auto-pass if hand is now empty (and not already passed)
@@ -2695,22 +2731,8 @@ function renderInfoPanel(game, deckState) {
     sec.appendChild(hreDiv);
   }
 
-  // Shown to me this turn
-  (async () => {
-    const shown = await CastleAPI.getShownToMe(currentGameId, activeFaction).catch(() => []);
-    if (shown.length) {
-      const shownDiv = el('div', 'panel mb');
-      shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
-      for (const s of shown) {
-        const c = s.card;
-        const row = el('div', 'pile-card');
-        row.innerHTML = `<div class="pile-card-name"><span class="faction-${esc(s.from_faction || '')}">${esc((s.from_faction || '?').toUpperCase())}</span> → ${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
-          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
-        shownDiv.appendChild(row);
-      }
-      sec.appendChild(shownDiv);
-    }
-  })();
+  // Shown to me this turn — moved out of the info panel; rendered under the
+  // hand instead. See renderShownToMeUnderHand below.
 
   // Player management
   const playerDiv = el('div', 'panel');
