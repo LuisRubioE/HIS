@@ -3037,6 +3037,36 @@ def _tm_maybe_flip_toggle_for_card(
     })
 
 
+def _tm_maybe_apply_succession_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+    *, reason: str = "forced_card",
+) -> None:
+    """If the given card promotes a new ruler or Pope, apply that change.
+    Used by both the play-as-event path and the forced/removed paths so a
+    forced winter event (e.g. TM-018 Charles VIII as a winter T2 forced)
+    still promotes the corresponding successor."""
+    if game.game_type_code != "tm":
+        return
+    ruler_pair = TM_MANDATORY_SUCCESSION.get(card_natural_id)
+    if ruler_pair is not None:
+        new_faction, new_ruler = ruler_pair
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=new_faction,
+            new_ruler=new_ruler,
+            reason=reason,
+            source_card=card_natural_id,
+        )
+    pope = TM_POPE_SUCCESSION.get(card_natural_id)
+    if pope is not None:
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=pope,
+            source_card=card_natural_id,
+        )
+
+
 def _tm_process_forced_cards(
     db: Session, game: models.CastleGame, old_turn: int,
     user_id: int, user_name: str,
@@ -3078,6 +3108,10 @@ def _tm_process_forced_cards(
         }, card_instance_id=inst.id)
         _tm_maybe_flip_toggle_for_card(
             db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+        )
+        _tm_maybe_apply_succession_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+            reason="forced_winter_event",
         )
         if natural_id == TM_ALGIERS_CARD:
             halted = True
@@ -3979,6 +4013,10 @@ def tm_force_card_to_removed(
             }, card_instance_id=replacement.id)
     _tm_maybe_flip_toggle_for_card(
         db, game, natural_id, turn, user_id, user_name, inst.card.name,
+    )
+    _tm_maybe_apply_succession_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+        reason=reason or "forced_card",
     )
     return inst
 
