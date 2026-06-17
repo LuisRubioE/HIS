@@ -85,7 +85,7 @@ def create_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
-    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7}
+    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
     # Moderator integrity: the moderator can't also be one of the regular
@@ -117,6 +117,8 @@ def create_game(
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
         "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
         "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+        # PIP — alpha placeholders (TODO: real values pending from designer).
+        "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
@@ -1071,8 +1073,8 @@ def return_card_to_deck(
     )
     if not inst:
         raise HTTPException(404, "Card instance not found")
-    if inst.state != "discarded":
-        raise HTTPException(400, "Card is not in the discard pile")
+    if inst.state not in ("discarded", "removed"):
+        raise HTTPException(400, "Card is not in the discard or removed pile")
 
     turn = db.query(castle_models.CastleGameState).filter(
         castle_models.CastleGameState.game_id == game_id
@@ -2156,6 +2158,18 @@ def nostradamus_start(
     inst.held_by_player_id = None
     inst.played_at = datetime.now(timezone.utc)
     db.flush()
+
+    # Standard play_event log so the journal reflects "X played event:
+    # Nostradamus" regardless of whether Grand Vizier pauses the draw.
+    _append_log(db, game_id, current_user, "play_event", {
+        "faction": player.faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+        "card_type": inst.card.card_type,
+        "card_description": inst.card.description,
+        "final_state": "removed",
+        "notes": "",
+    }, card_instance_id=inst.id)
 
     # Grand Vizier intercept: if the Ottoman can cancel non-mandatory events
     # (has an HC in hand AND VQ-001 has never been publicly played) and the

@@ -85,6 +85,21 @@ def _is_mandatory(card: models.CastleCard) -> bool:
     return card.card_type == "mandatory" or card.mandatory_event
 
 
+def _pip_forced_dual(
+    game: models.CastleGame,
+    card: models.CastleCard,
+    player: models.CastleGamePlayer,
+) -> bool:
+    """PIP aligned cards: playing ANOTHER faction's aligned card forces both
+    event AND ops (no choice), like a mandatory. A faction playing its own
+    aligned card may choose event or ops as normal."""
+    return (
+        game.game_type_code == "pip"
+        and bool(card.aligned_faction)
+        and player.faction != card.aligned_faction
+    )
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
@@ -701,12 +716,19 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
+    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
+    # the designer. Placeholders (0) until provided.
+    "pip": {
+        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+    },
 }
 
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
+    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -814,6 +836,36 @@ def _tm_initial_setup(
     _tm_refill_colonies(db, game, turn, user_id, user_name)
 
 
+def _pip_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Primus Inter Pares (alpha) — minimal skeleton setup, mirroring the other
+    games: set initial VP and per-faction hand sizes, then deal the starting
+    main-deck hands. No treasures, colonies, loot or secret objectives.
+
+    NOTE: PIP has special turn-0/turn-1 mechanics (Norman pre-game, Battle of
+    Civitate, end of the Macedonian dynasty, limited diplomacy) that are NOT
+    implemented yet — this skeleton deals standard hands like the other games;
+    those flows will override it in a later phase."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+
+
 def _ie_initial_setup(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -848,6 +900,8 @@ IE_NEW_ADMIN_CARD = "IE-022"
 IE_DUAL_MONARCHY_CARD = "IE-047"
 IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
+IE_ADMIN_LIMIT_DEFAULT = 1
+IE_ADMIN_LIMIT = {"uk": 2}  # the UK may pass holding 2 cards; everyone else 1
 
 
 def _ie_all_players_passed(game: models.CastleGame) -> bool:
@@ -1926,6 +1980,8 @@ def start_game(
         _tm_initial_setup(db, game, turn, user_id, user_name)
     elif game.game_type_code == "ie":
         _ie_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "pip":
+        _pip_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
@@ -2029,9 +2085,16 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    forced_dual = _pip_forced_dual(game, card, player)
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
+    if play_type == "ops" and forced_dual:
+        raise ValueError(
+            f"'{card.name}' is aligned to {card.aligned_faction} — when you "
+            f"play another faction's aligned card you must play it as event AND "
+            f"CP, not ops only."
+        )
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -2062,7 +2125,7 @@ def play_card(
     # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
     # non-VQ games): HCs go to the regular discard pile but keep their
     # held_by_player_id so ownership is still traceable.
-    if _is_home(card) and new_state == "discarded" and game.game_type_code == "vq":
+    if _is_home(card) and new_state == "discarded" and game.game_type_code in ("vq", "ie"):
         new_state = "hc_discarded"
 
     card_instance.state = new_state
@@ -2079,9 +2142,11 @@ def play_card(
         "card_type": card.card_type,
         "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
         "final_state": new_state,
         "notes": notes,
+        "aligned_faction": card.aligned_faction,
+        "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
     # Imperial Elegy event hooks.
@@ -2105,20 +2170,10 @@ def play_card(
             db.flush()
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
-    if (play_type == "event"
-            and game.game_type_code == "tm"
-            and card.card_natural_id in TM_TOGGLE_CARDS):
-        toggle_key = TM_TOGGLE_CARDS[card.card_natural_id]
-        gv = dict(game.game_variables or {})
-        if not gv.get(toggle_key):
-            gv[toggle_key] = True
-            game.game_variables = gv
-            db.flush()
-            _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
-                "toggle": toggle_key,
-                "card_natural_id": card.card_natural_id,
-                "card_name": card.name,
-            })
+    if play_type == "event":
+        _tm_maybe_flip_toggle_for_card(
+            db, game, card.card_natural_id, turn, user_id, user_name, card.name,
+        )
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -2228,7 +2283,7 @@ def discard_from_hand(
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
-    if is_hc and game.game_type_code == "vq":
+    if is_hc and game.game_type_code in ("vq", "ie"):
         card_instance.state = "hc_discarded"
     else:
         card_instance.state = "discarded"
@@ -2420,9 +2475,11 @@ def retrieve_from_discard(
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any non-moderator player retrieves a discarded or HC-discarded card to their own hand."""
-    if card_instance.state not in ("discarded", "hc_discarded"):
-        raise ValueError("Card is not in the discard pile")
+    """Any non-moderator player retrieves a discarded / HC-discarded / removed
+    card to their own hand. Removed is allowed too so a player can recover from
+    an accidental remove (e.g. wrong button click) without bothering the mod."""
+    if card_instance.state not in ("discarded", "hc_discarded", "removed"):
+        raise ValueError("Card is not in the discard or removed pile")
     # Universal rule: a major power can never hold another power's home card.
     # If the discarded card is an HC and it didn't belong to this player,
     # refuse the retrieval.
@@ -2514,7 +2571,24 @@ def validate_end_turn(
             return True
         return False
 
-    return [inst.card.name for inst in in_hand if _blocks(inst.card)]
+    blocking = [inst.card.name for inst in in_hand if _blocks(inst.card)]
+
+    # IE admin limit (pre-war): a player may only pass once their playable hand
+    # is down to their admin limit — 1 card for everyone, 2 for the UK. Home
+    # Cards and National Goals do not count.
+    if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+        limit = IE_ADMIN_LIMIT.get(player.faction, IE_ADMIN_LIMIT_DEFAULT)
+        playable = sum(
+            1 for inst in in_hand
+            if inst.deck_type == "main" and not _is_home(inst.card)
+        )
+        if playable > limit:
+            blocking.append(
+                f"admin limit: play down to {limit} card{'s' if limit != 1 else ''} "
+                f"(you hold {playable})"
+            )
+
+    return blocking
 
 
 # ── Ruler bonuses ────────────────────────────────────────────────────────────
@@ -2935,6 +3009,64 @@ def end_turn(
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
 
 
+def _tm_maybe_flip_toggle_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+) -> None:
+    """If the given card has an associated toggle, flip it on (idempotent).
+    Used by both the player-played-as-event path and the forced/removed paths
+    so removing TM-022 (Muley Hacen) as a forced card also activates the
+    muley_hacen_zahara toggle."""
+    if game.game_type_code != "tm":
+        return
+    toggle_key = TM_TOGGLE_CARDS.get(card_natural_id)
+    if not toggle_key:
+        return
+    gv = dict(game.game_variables or {})
+    if gv.get(toggle_key):
+        return
+    gv[toggle_key] = True
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+        "toggle": toggle_key,
+        "card_natural_id": card_natural_id,
+        "card_name": card_name,
+    })
+
+
+def _tm_maybe_apply_succession_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+    *, reason: str = "forced_card",
+) -> None:
+    """If the given card promotes a new ruler or Pope, apply that change.
+    Used by both the play-as-event path and the forced/removed paths so a
+    forced winter event (e.g. TM-018 Charles VIII as a winter T2 forced)
+    still promotes the corresponding successor."""
+    if game.game_type_code != "tm":
+        return
+    ruler_pair = TM_MANDATORY_SUCCESSION.get(card_natural_id)
+    if ruler_pair is not None:
+        new_faction, new_ruler = ruler_pair
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=new_faction,
+            new_ruler=new_ruler,
+            reason=reason,
+            source_card=card_natural_id,
+        )
+    pope = TM_POPE_SUCCESSION.get(card_natural_id)
+    if pope is not None:
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=pope,
+            source_card=card_natural_id,
+        )
+
+
 def _tm_process_forced_cards(
     db: Session, game: models.CastleGame, old_turn: int,
     user_id: int, user_name: str,
@@ -2974,6 +3106,13 @@ def _tm_process_forced_cards(
             "from_faction": from_faction,
             "algiers_interrupt": (natural_id == TM_ALGIERS_CARD),
         }, card_instance_id=inst.id)
+        _tm_maybe_flip_toggle_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+        )
+        _tm_maybe_apply_succession_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+            reason="forced_winter_event",
+        )
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
@@ -3013,9 +3152,15 @@ def _advance_turn(
     if game.max_turns and new_turn > game.max_turns:
         game.status = "completed"
         game.completed_at = datetime.now(timezone.utc)
+        ng_revealed = 0
+        # IE: if the game reaches the end of turn 7 without a Great War, all
+        # National Goals are revealed (and scored manually) at game end.
+        if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+            ng_revealed = _ie_reveal_all_ng(db, game, old_turn, user_id, user_name)
         _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
             "reason": "max_turns_reached",
             "turns_played": old_turn,
+            "ng_revealed": ng_revealed,
         })
         return {"halted": False, "completed": True, "current_turn": old_turn}
 
@@ -3866,6 +4011,13 @@ def tm_force_card_to_removed(
                 "faction": compensate_player.faction,
                 "reason": reason,
             }, card_instance_id=replacement.id)
+    _tm_maybe_flip_toggle_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+    )
+    _tm_maybe_apply_succession_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+        reason=reason or "forced_card",
+    )
     return inst
 
 

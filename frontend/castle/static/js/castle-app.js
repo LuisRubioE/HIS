@@ -123,7 +123,7 @@ async function loadGamesList() {
       } else if (myPlayers[0]?.faction) {
         factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
       }
-      const row = el('div', 'game-row');
+      const row = el('div', `game-row gtype-${g.game_type_code}`);
       row.innerHTML = `
         <span class="badge badge-${g.status}">${g.status}</span>
         <span class="game-name">${esc(g.name)}</span>
@@ -200,7 +200,7 @@ function _renderFilteredAllGames() {
         ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
         : '';
 
-      const row = el('div', 'game-row');
+      const row = el('div', `game-row gtype-${g.game_type_code}`);
       row.style.flexDirection = 'column';
       row.style.alignItems    = 'flex-start';
       row.style.gap           = '.4rem';
@@ -278,6 +278,14 @@ async function loadGameDetail(gameId) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    // Tag the game screen with its type so per-game CSS overrides apply
+    // (e.g. PIP repaints the shared 'hre' faction code red — see castle.css).
+    const _screenGame = qs('#screen-game');
+    if (_screenGame) {
+      _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
+      _screenGame.classList.add(`gtype-${game.game_type_code}`);
+    }
+    renderPipBoard(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -293,6 +301,7 @@ async function loadGameDetail(gameId) {
       renderObserverInfo(game, deckState);
     } else {
       renderHand(hand, game);
+      renderShownToMeUnderHand(game);
       renderLog(log);
       renderInfoPanel(game, deckState);
     }
@@ -357,6 +366,7 @@ const _FACTION_ORDER_BY_GAME = {
   vq: ['moderator','ottoman','spain','england','france','hre','protestant'],
   tm: ['moderator','muslim','portugal','spain','france'],
   ie: ['moderator','germany','uk','france','austria','russia','ottoman'],
+  pip: ['moderator','seljuk','byzantium','hre','normandy','papacy'],
 };
 const _FACTION_ORDER = _FACTION_ORDER_BY_GAME.vq;  // legacy default
 function _factionOrderFor(game) {
@@ -1137,10 +1147,10 @@ async function _renderNGBody(game, myPlayer) {
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives (face-down ones stay secret until you reveal them):</div>';
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until revealed at the Great War or at the end of Turn 7:</div>';
     html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-        <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
-        ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
+        <span>${esc(_ngLabel(c))}</span>
+        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
       </div>`).join('');
   } else {
     html += '<p class="text-muted text-sm">No objectives in hand yet.</p>';
@@ -1150,11 +1160,6 @@ async function _renderNGBody(game, myPlayer) {
   }
   body.innerHTML = html;
 
-  body.querySelectorAll('.ie-ng-reveal').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Reveal this National Goal? It stays in your hand but will appear in the log for everyone.')) return;
-    try { await CastleAPI.ieNgReveal(currentGameId, +b.dataset.id, activeFaction); await loadGameDetail(currentGameId); }
-    catch (e) { showErr('ie-ng-error', e.message); }
-  }));
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
 }
 
@@ -1298,6 +1303,76 @@ function openBoabdilModal(turn) {
   });
 }
 
+// ── Shown-to-me block (under the player's own hand) ──────────────────────────
+async function renderShownToMeUnderHand(game) {
+  const handSec = qs('#hand-section');
+  if (!handSec) return;
+  // Remove any previous render in case we're refreshing.
+  qs('#shown-to-me-block', handSec)?.remove();
+  if (isObserver || !activeFaction) return;
+  let shown = [];
+  try {
+    shown = await CastleAPI.getShownToMe(currentGameId, activeFaction);
+  } catch { return; }
+  if (!Array.isArray(shown) || !shown.length) return;
+  const block = el('div', 'panel mb');
+  block.id = 'shown-to-me-block';
+  block.style.marginTop = '.75rem';
+  let html = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
+  for (const s of shown) {
+    const c = s.card || {};
+    const fromFac = (s.from_faction || '?').toUpperCase();
+    const cpStr = (c.ops_value != null) ? ` <span class="text-muted text-xs">${c.ops_value}ops</span>` : '';
+    html += `<div class="pile-card">
+      <div class="pile-card-name">
+        <span class="faction-${esc(s.from_faction || '')}">${esc(fromFac)}</span>
+        → ${esc(c.name || '?')}
+        <span class="badge badge-${esc(c.card_type || 'event')}">${esc(c.card_type || 'event')}</span>${cpStr}
+        ${c.card_natural_id ? `<span class="text-muted text-xs" style="font-family:monospace;margin-left:.25rem">${esc(c.card_natural_id)}</span>` : ''}
+      </div>
+      ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+    </div>`;
+  }
+  block.innerHTML = html;
+  handSec.appendChild(block);
+}
+
+// ── PIP board / map ─────────────────────────────────────────────────────────
+let _pipBoardDef = null;       // cached board definition (shared across games)
+let _pipBoardWired = false;    // toggle button wired once
+
+async function renderPipBoard(game) {
+  const section = qs('#pip-board-section');
+  if (!section) return;
+  if (!game || game.game_type_code !== 'pip' || typeof PipBoard === 'undefined') {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  const canvas = qs('#pip-board-canvas');
+
+  if (!_pipBoardWired) {
+    const toggle = qs('#pip-board-toggle');
+    toggle?.addEventListener('click', () => {
+      const hidden = canvas.style.display === 'none';
+      canvas.style.display = hidden ? '' : 'none';
+      toggle.textContent = hidden ? 'Hide' : 'Show';
+    });
+    _pipBoardWired = true;
+  }
+
+  try {
+    if (!_pipBoardDef) {
+      const res = await fetch('/castle/static/data/pip-board.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`board ${res.status}`);
+      _pipBoardDef = await res.json();
+    }
+    PipBoard.render(canvas, _pipBoardDef);
+  } catch (err) {
+    canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable: ${esc(err.message)}</p>`;
+  }
+}
+
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -1312,8 +1387,15 @@ function buildHandCard(inst, game) {
   const isPhilippines    = c.card_natural_id === 'VQ-049';
   const isTm090          = c.card_natural_id === 'TM-090';
 
+  // PIP aligned cards: playing ANOTHER faction's aligned card forces event AND
+  // CP (no choice), like a mandatory. Your own aligned card is a normal choice.
+  const alignedFaction = c.aligned_faction || null;
+  const isForcedDual = game.game_type_code === 'pip' && alignedFaction
+                       && alignedFaction !== activeFaction;
+
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
+  if (isForcedDual)            playLabel = 'Play as Event & CP';
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
@@ -1333,13 +1415,14 @@ function buildHandCard(inst, game) {
     <div class="hand-card-header">
       <strong class="hand-card-title">${esc(c.name)}</strong>
       <span class="badge badge-${cardType}">${cardType}</span>
+      ${alignedFaction ? `<span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}${isForcedDual ? ' — must be played as Event & CP' : ''}">⚑ ${esc(alignedFaction.toUpperCase())}</span>` : ''}
       <span class="hand-card-ops">${c.ops_value} ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline} hl` : ''}</span>
       <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
     </div>
     ${c.description ? `<p class="hand-card-desc">${esc(c.description)}</p>` : ''}
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
-      ${!isMandatory && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
+      ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
       ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
@@ -1505,6 +1588,7 @@ async function refreshHand() {
   currentGame = game;
   renderPlayers(game);
   renderHand(hand, game);
+  renderShownToMeUnderHand(game);
   renderDeckState(deckState);
 
   // Auto-pass if hand is now empty (and not already passed)
@@ -2080,10 +2164,11 @@ function renderInfoPanel(game, deckState) {
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     const isVQGame = game.game_type_code === 'vq';
+    const hasHCDiscard = isVQGame || game.game_type_code === 'ie';
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
-      ${isVQGame ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
+      ${hasHCDiscard ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}
       ${activeFaction === 'moderator' && hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-deck-btn">View treasures deck</button>` : ''}`;
@@ -2142,7 +2227,7 @@ function renderInfoPanel(game, deckState) {
     });
     qs('#view-removed-btn', pileRow).addEventListener('click', async () => {
       const cards = await CastleAPI.getRemoved(currentGameId);
-      openPileModal('Removed Cards', cards, _modActions);
+      openPileModal('Removed Cards', cards, _modActions, _playerRetrieve);
     });
     qs('#view-deck-btn', pileRow)?.addEventListener('click', async () => {
       const deckType = qs('#draw-deck-select')?.value || 'main';
@@ -2187,12 +2272,13 @@ function renderInfoPanel(game, deckState) {
   if (activeFaction && activeFaction !== 'moderator') {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
+    const isIEgame = game.game_type_code === 'ie';
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
-        <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>`}
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
-        <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
       </div>
@@ -2208,7 +2294,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
+    qs('#rand-discard-treasure', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
         await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
@@ -2241,7 +2327,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#give-random-treasure-btn', actDiv).addEventListener('click', async () => {
+    qs('#give-random-treasure-btn', actDiv)?.addEventListener('click', async () => {
       const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
       if (!target) return;
       try {
@@ -2642,22 +2728,8 @@ function renderInfoPanel(game, deckState) {
     sec.appendChild(hreDiv);
   }
 
-  // Shown to me this turn
-  (async () => {
-    const shown = await CastleAPI.getShownToMe(currentGameId, activeFaction).catch(() => []);
-    if (shown.length) {
-      const shownDiv = el('div', 'panel mb');
-      shownDiv.innerHTML = `<div class="section-title">Shown to you this turn (${shown.length})</div>`;
-      for (const s of shown) {
-        const c = s.card;
-        const row = el('div', 'pile-card');
-        row.innerHTML = `<div class="pile-card-name"><span class="faction-${esc(s.from_faction || '')}">${esc((s.from_faction || '?').toUpperCase())}</span> → ${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
-          ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
-        shownDiv.appendChild(row);
-      }
-      sec.appendChild(shownDiv);
-    }
-  })();
+  // Shown to me this turn — moved out of the info panel; rendered under the
+  // hand instead. See renderShownToMeUnderHand below.
 
   // Player management
   const playerDiv = el('div', 'panel');
@@ -2892,9 +2964,18 @@ function renderGrandVizierBanner(pending) {
   info?.prepend(banner);
 }
 
-function openGrandVizierModal(pending, hand) {
+async function openGrandVizierModal(pending, hand) {
   document.getElementById('gv-modal')?.remove();
-  const vq001 = (hand || []).find(inst => inst.card?.card_natural_id === 'VQ-001');
+  // Always re-fetch the Ottoman's hand at modal-open time. The `hand` passed
+  // in is whatever loadGameDetail captured, which can be stale (or for the
+  // wrong faction) on multi-faction users when the first load fires before
+  // activeFaction is settled. The intercept only opens for activeFaction
+  // === 'ottoman', so this fetch is always for the Ottoman.
+  let freshHand = hand || [];
+  try {
+    freshHand = await CastleAPI.getHand(currentGameId, 'ottoman');
+  } catch { /* keep the fallback */ }
+  const vq001 = (freshHand || []).find(inst => inst.card?.card_natural_id === 'VQ-001');
   const cardLabel = _GV_CARD_LABELS[pending.card_natural_id] || pending.card_natural_id;
   const triggering = (pending.player_faction || '').toUpperCase();
 
@@ -2957,9 +3038,15 @@ function renderWitchcraftBanner(pending) {
   qs('#info-section')?.prepend(banner);
 }
 
-function openWitchcraftModal(pending, hand) {
+async function openWitchcraftModal(pending, hand) {
   document.getElementById('wc-modal')?.remove();
-  const tm062 = (hand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
+  // Same as the Grand Vizier modal — re-fetch the responder's hand so the
+  // Use/Confirm variant doesn't get decided from a stale snapshot.
+  let freshHand = hand || [];
+  try {
+    freshHand = await CastleAPI.getHand(currentGameId, activeFaction);
+  } catch { /* keep the fallback */ }
+  const tm062 = (freshHand || []).find(inst => inst.card?.card_natural_id === 'TM-062');
   const triggering = (pending.player_faction || '').toUpperCase();
   const card = esc(pending.card_natural_id || '');
 
@@ -3159,6 +3246,12 @@ function renderLog(entries) {
 
 function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
+  // List factions in the game's impulse/turn order.
+  const _facOrder = _factionOrderFor(currentGame);
+  factions.sort((a, b) => {
+    const ai = _facOrder.indexOf(a), bi = _facOrder.indexOf(b);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
@@ -3169,6 +3262,13 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     'Messages': ['message'],
     'Other': [],
   };
+  // Imperial Elegy has no Headlines or Settlements; add its own groups.
+  if (currentGame?.game_type_code === 'ie') {
+    delete ACTION_GROUPS['Headlines'];
+    delete ACTION_GROUPS['Settlements'];
+    ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
+    ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
+  }
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.cssText = 'max-width:680px;max-height:90vh;display:flex;flex-direction:column';
@@ -3466,7 +3566,9 @@ function formatLogEntry(e) {
     case 'play_ops':         return `${f(d.faction)} played as ops: ${esc(d.card_name)} (${d.ops_used ?? '?'} ops)${note(d.notes)}`;
     case 'play_event': {
       const isMand  = d.card_type === 'mandatory';
-      const label   = isMand ? 'played MANDATORY event & ops' : 'played event';
+      const label   = d.forced_dual
+        ? `played aligned (${(d.aligned_faction || '?').toUpperCase()}) event & CP`
+        : isMand ? 'played MANDATORY event & ops' : 'played event';
       const opsTag  = d.ops_used != null ? ` <span class="text-muted text-xs">(${d.ops_used} ops)</span>` : '';
       const desc    = d.card_description ? `<div class="log-card-desc">${esc(d.card_description)}</div>` : '';
       const notes   = note(d.notes);
@@ -3638,6 +3740,8 @@ function formatLogEntry(e) {
       return `🤝 ${f(d.faction)} ended their diplomatic round`;
     case 'diplomacy_proposal_sent':
       return `🤝 ${f(d.from_faction)} → ${f(d.to_faction)}: ${esc(d.text || '')}`;
+    case 'diplomacy_self_announce':
+      return `📢 ${f(d.from_faction)} announces: ${esc(d.text || '')}`;
     case 'diplomacy_proposal_accepted':
       return `✅ ${f(d.to_faction)} accepted ${f(d.from_faction)}'s proposal: ${esc(d.text || '')}`;
     case 'diplomacy_proposal_declined':
@@ -4356,16 +4460,30 @@ const IE_FACTIONS = [
   { id: 'moderator', label: 'Moderator' },
 ];
 
+// PIP — Primus Inter Pares (1053-1099, alpha). HRE reuses the 'hre' code but is
+// repainted red in PIP via a .gtype-pip scoped CSS override (see castle.css).
+const PIP_FACTIONS = [
+  { id: 'seljuk',    label: 'Seljuks', short: 'SELJ' },
+  { id: 'byzantium', label: 'Byzantium (ERE)', short: 'BYZ' },
+  { id: 'hre',       label: 'Holy Roman Empire', short: 'HRE' },
+  { id: 'normandy',  label: 'Normandy', short: 'NORM' },
+  { id: 'papacy',    label: 'Papacy', short: 'PAP' },
+  { id: 'moderator', label: 'Moderator' },
+];
+
 // Per-game starting hand sizes (UI prefill only; the backend is authoritative).
 const FACTION_DEFAULTS_BY_GAME = {
   vq: { ottoman: 4, spain: 6, england: 4, france: 4, hre: 4, protestant: 4, moderator: 0 },
   tm: { muslim: 4, portugal: 5, spain: 6, france: 4, moderator: 0 },
   ie: { germany: 3, uk: 3, france: 3, austria: 3, russia: 3, ottoman: 4, moderator: 0 },
+  // PIP alpha placeholders (TODO: real values pending from designer).
+  pip: { seljuk: 4, byzantium: 4, hre: 4, normandy: 4, papacy: 4, moderator: 0 },
 };
 
 function _factionsFor(gameType) {
   if (gameType === 'tm') return TM_FACTIONS;
   if (gameType === 'ie') return IE_FACTIONS;
+  if (gameType === 'pip') return PIP_FACTIONS;
   return VQ_FACTIONS;
 }
 
@@ -4611,6 +4729,7 @@ function renderDeckState(states) {
 const _DIPLO_ORDER_BY_GAME = {
   vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
   tm: ['muslim', 'portugal', 'spain', 'france'],
+  ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
 };
 function _diploOrderFor(game) {
   return (game && _DIPLO_ORDER_BY_GAME[game.game_type_code])
@@ -4682,9 +4801,16 @@ async function renderDiplomacyPanel(game) {
     } else {
       const diploOrder = _diploOrderFor(game);
       const myIdx = diploOrder.indexOf(currentFac);
-      const targets = diploOrder.slice(myIdx + 1);
+      // TM allows announcing a "deal with yourself" (auto-accepted), so the
+      // current proposer is included as an extra target and the last
+      // faction in order keeps the compose / Done buttons.
+      const isTM = game.game_type_code === 'tm';
+      const futureTargets = diploOrder.slice(myIdx + 1);
+      const targets = isTM ? [currentFac, ...futureTargets] : futureTargets;
       if (targets.length > 0) {
-        const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+        const opts = targets.map(f =>
+          `<option value="${esc(f)}">${esc(f.toUpperCase())}${isTM && f === currentFac ? ' (announce with self)' : ''}</option>`
+        ).join('');
         actionArea = `
           <div class="diplo-compose">
             <div class="diplo-compose-row">
@@ -4697,9 +4823,10 @@ async function renderDiplomacyPanel(game) {
             </div>
           </div>`;
       } else {
-        // Last faction in order (Protestant): cannot propose, cannot end round.
-        // The phase auto-completes when they respond to all pending; if none,
-        // the phase ended automatically when the previous faction finished.
+        // Last faction in order (Protestant in VQ): cannot propose, cannot
+        // end round. The phase auto-completes when they respond to all
+        // pending; if none, the phase ended automatically when the previous
+        // faction finished. (TM never hits this branch — see above.)
         actionArea = `
           <div class="diplo-banner text-muted">You are last in impulse order — respond to your pending proposals and the diplomacy phase will end automatically.</div>`;
       }
@@ -4768,10 +4895,15 @@ function _diplomacyLine(p, meFac, currentFac, phaseActive, isMod) {
     ? `<span class="diplo-line-actions">${inlineActions.join(' ')}</span>`
     : '';
 
+  const isSelfAnnounce = p.from_faction === p.to_faction;
+  const arrow = isSelfAnnounce ? '📢' : '→';
+  const target = isSelfAnnounce
+    ? `<span class="text-muted text-xs">announces</span>`
+    : _facLabel(p.to_faction);
   return `
     <div class="diplo-line">
       ${statusIcon}
-      ${_facLabel(p.from_faction)} → ${_facLabel(p.to_faction)}:
+      ${_facLabel(p.from_faction)} ${arrow} ${target}:
       <span class="diplo-line-text">${esc(p.text)}</span>
       ${flags}${actions}
     </div>
@@ -4797,7 +4929,10 @@ function _renderDiplomacySummaryInInfoPanel(game, phase, isMod) {
         const editBtn = isMod
           ? ` <button class="btn-ghost btn-xs" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`
           : '';
-        return `<div class="diplo-summary-line">${_facLabel(p.from_faction)} &amp; ${_facLabel(p.to_faction)}: ${esc(p.text)} ${flags}${editBtn}</div>`;
+        const header = p.from_faction === p.to_faction
+          ? `${_facLabel(p.from_faction)} 📢 <span class="text-muted text-xs">announces</span>`
+          : `${_facLabel(p.from_faction)} &amp; ${_facLabel(p.to_faction)}`;
+        return `<div class="diplo-summary-line">${header}: ${esc(p.text)} ${flags}${editBtn}</div>`;
       }).join('');
 
   // Mod-add affordance even after the phase ended (per spec)

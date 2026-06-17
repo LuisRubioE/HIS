@@ -582,6 +582,12 @@ def _migrate_schema():
                 conn.execute(text("ALTER TABLE castle_cards ADD COLUMN description TEXT"))
                 conn.commit()
                 logger.info("Added description column to castle_cards.")
+        # PIP aligned cards: optional faction a card is aligned to.
+        if "aligned_faction" not in cc_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_cards ADD COLUMN aligned_faction VARCHAR(30)"))
+                conn.commit()
+                logger.info("Added aligned_faction column to castle_cards.")
 
     if inspector.has_table("castle_game_players"):
         cgp_cols = {c["name"] for c in inspector.get_columns("castle_game_players")}

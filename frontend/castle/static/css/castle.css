@@ -219,6 +219,12 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-layout > * { min-width: 0; }
 @media (max-width: 900px) {
   .game-layout { grid-template-columns: 1fr; }
+  /* On narrow screens reorder so the Journal (middle column) is the first
+     panel inside the grid — players + active events still sit above it,
+     but hand and info drop below. Desktop layout is unchanged. */
+  .game-layout > :nth-child(2) { order: -1; }
+  .game-layout > :nth-child(1) { order: 1; }
+  .game-layout > :nth-child(3) { order: 2; }
 }
 
 /* ── Hand cards ─────────────────────────────────────────────────────── */
@@ -386,6 +392,65 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .faction-uk         { color: #e54640; }                                       /* red     */
 .faction-austria    { color: #fbe559; }                                       /* yellow  */
 .faction-russia     { color: #ffffff; }                                       /* white   */
+/* PIP — Primus Inter Pares (1053-1099). Unique codes get their own colors;
+   the shared 'hre' code is repainted red only inside a .gtype-pip context so
+   VQ's black-on-white HRE is left untouched. */
+.faction-seljuk     { color: #009d4c; }                                       /* green   */
+.faction-byzantium  { color: #fbe559; }                                       /* yellow  */
+.faction-normandy   { color: #0090cf; }                                       /* blue    */
+.faction-papacy     { color: #7b4d96; }                                       /* purple (HIS papacy) */
+.gtype-pip .faction-hre { color: #e54640; background: none; border-radius: 0; padding: 0; } /* red */
+
+/* ── PIP board / map ───────────────────────────────────────────────────── */
+#pip-board-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .6rem;
+  background: var(--bg-card, #161a26);
+}
+.pip-board-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.pip-board-svg { width: 100%; max-height: 70vh; touch-action: none; user-select: none; }
+.pip-zoom-controls {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+}
+.pip-zoom-controls button {
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border-light, #444);
+  background: rgba(20, 26, 38, .85);
+  color: var(--text, #e8e8e8);
+  cursor: pointer;
+}
+.pip-zoom-controls button:hover { background: rgba(40, 52, 76, .95); }
+.pip-city-label { paint-order: stroke; stroke: #0e1320; stroke-width: 3px; }
+.pip-legend {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  margin-top: .5rem;
+  font-size: .72rem;
+  color: var(--text-muted);
+}
+.pip-legend-row { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: center; }
+.pip-legend-item { display: inline-flex; align-items: center; gap: .3rem; text-transform: capitalize; }
+.pip-swatch {
+  width: 12px; height: 12px; border-radius: 3px;
+  border: 1px solid #1a1a1a; display: inline-block;
+}
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {

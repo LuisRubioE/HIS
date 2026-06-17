@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=4" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=5" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -78,6 +78,7 @@
             <option value="vq">VQ — Virgin Queen</option>
             <option value="tm">TM — Tanto Monta</option>
             <option value="ie">IE — Imperial Elegy</option>
+            <option value="pip">PIP — Primus Inter Pares</option>
           </select>
           <input id="filter-player-name" type="text" placeholder="Filter by player name…" style="width:180px;font-size:.78rem;padding:.25rem .5rem" />
         </div>
@@ -100,6 +101,16 @@
 
         <!-- Active events bar -->
         <div id="active-events-bar" hidden style="margin-bottom:1rem"></div>
+
+        <!-- PIP interactive board / map (PIP games only) -->
+        <div id="pip-board-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Map</strong>
+            <span class="text-muted text-xs">— drag to pan · scroll to zoom</span>
+            <button id="pip-board-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-board-canvas"></div>
+        </div>
 
         <!-- 3-column layout -->
         <div class="game-layout">
@@ -137,7 +148,7 @@
                 <option value="vq">Virgin Queen (VQ)</option>
                 <option value="tm">Tanto Monta (TM)</option>
                 <option value="ie">Imperial Elegy (IE)</option>
-                <option value="pip" disabled>Primus Inter Pares (PIP) — Alpha Testing</option>
+                <option value="pip">Primus Inter Pares (PIP) — Alpha Testing</option>
               </select>
             </div>
             <div class="section-title" style="margin-top:.75rem">Players</div>
@@ -166,6 +177,7 @@
                 <option value="vq">Virgin Queen (VQ)</option>
                 <option value="tm">Tanto Monta (TM)</option>
                 <option value="ie">Imperial Elegy (IE)</option>
+                <option value="pip">Primus Inter Pares (PIP)</option>
               </select>
             </div>
             <div class="form-group">
@@ -199,7 +211,7 @@
     </p>
     <p>
       <strong>Supported games:</strong> <em>Virgin Queen</em> (VQ) and <em>Tanto Monta</em> (TM) — fully supported.
-      Coming soon: <em>Imperial Elegy</em> and <em>Primus Inter Pares</em> (currently in alpha testing).
+      <em>Imperial Elegy</em> (IE) and <em>Primus Inter Pares</em> (PIP) are currently in alpha testing.
       Have a game you'd like to see added? <a href="/">Get in touch</a> and let us know!
     </p>
     <p>
@@ -211,6 +223,7 @@
 
 <script src="/static/js/push.js?v=20260522a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=118"></script>
+<script src="/castle/static/js/pip-board.js?v=4"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=123"></script>
 </body>
 </html>
