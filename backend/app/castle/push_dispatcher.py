@@ -386,6 +386,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"🤝 {_fac(d.get('faction'))} ended their diplomatic round"
     if action_type == "diplomacy_proposal_sent":
         return f"🤝 {_fac(d.get('from_faction'))} → {_fac(d.get('to_faction'))}: {(d.get('text') or '').strip()[:160]}"
+    if action_type == "diplomacy_self_announce":
+        return f"📢 {_fac(d.get('from_faction'))} announces: {(d.get('text') or '').strip()[:160]}"
     if action_type == "diplomacy_proposal_accepted":
         return f"✅ {_fac(d.get('to_faction'))} accepted {_fac(d.get('from_faction'))}'s proposal: {(d.get('text') or '').strip()[:140]}"
     if action_type == "diplomacy_proposal_declined":

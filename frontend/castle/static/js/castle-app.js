@@ -3708,6 +3708,8 @@ function formatLogEntry(e) {
       return `🤝 ${f(d.faction)} ended their diplomatic round`;
     case 'diplomacy_proposal_sent':
       return `🤝 ${f(d.from_faction)} → ${f(d.to_faction)}: ${esc(d.text || '')}`;
+    case 'diplomacy_self_announce':
+      return `📢 ${f(d.from_faction)} announces: ${esc(d.text || '')}`;
     case 'diplomacy_proposal_accepted':
       return `✅ ${f(d.to_faction)} accepted ${f(d.from_faction)}'s proposal: ${esc(d.text || '')}`;
     case 'diplomacy_proposal_declined':
@@ -4766,9 +4768,16 @@ async function renderDiplomacyPanel(game) {
     } else {
       const diploOrder = _diploOrderFor(game);
       const myIdx = diploOrder.indexOf(currentFac);
-      const targets = diploOrder.slice(myIdx + 1);
+      // TM allows announcing a "deal with yourself" (auto-accepted), so the
+      // current proposer is included as an extra target and the last
+      // faction in order keeps the compose / Done buttons.
+      const isTM = game.game_type_code === 'tm';
+      const futureTargets = diploOrder.slice(myIdx + 1);
+      const targets = isTM ? [currentFac, ...futureTargets] : futureTargets;
       if (targets.length > 0) {
-        const opts = targets.map(f => `<option value="${esc(f)}">${esc(f.toUpperCase())}</option>`).join('');
+        const opts = targets.map(f =>
+          `<option value="${esc(f)}">${esc(f.toUpperCase())}${isTM && f === currentFac ? ' (announce with self)' : ''}</option>`
+        ).join('');
         actionArea = `
           <div class="diplo-compose">
             <div class="diplo-compose-row">
@@ -4781,9 +4790,10 @@ async function renderDiplomacyPanel(game) {
             </div>
           </div>`;
       } else {
-        // Last faction in order (Protestant): cannot propose, cannot end round.
-        // The phase auto-completes when they respond to all pending; if none,
-        // the phase ended automatically when the previous faction finished.
+        // Last faction in order (Protestant in VQ): cannot propose, cannot
+        // end round. The phase auto-completes when they respond to all
+        // pending; if none, the phase ended automatically when the previous
+        // faction finished. (TM never hits this branch — see above.)
         actionArea = `
           <div class="diplo-banner text-muted">You are last in impulse order — respond to your pending proposals and the diplomacy phase will end automatically.</div>`;
       }
@@ -4852,10 +4862,15 @@ function _diplomacyLine(p, meFac, currentFac, phaseActive, isMod) {
     ? `<span class="diplo-line-actions">${inlineActions.join(' ')}</span>`
     : '';
 
+  const isSelfAnnounce = p.from_faction === p.to_faction;
+  const arrow = isSelfAnnounce ? '📢' : '→';
+  const target = isSelfAnnounce
+    ? `<span class="text-muted text-xs">announces</span>`
+    : _facLabel(p.to_faction);
   return `
     <div class="diplo-line">
       ${statusIcon}
-      ${_facLabel(p.from_faction)} → ${_facLabel(p.to_faction)}:
+      ${_facLabel(p.from_faction)} ${arrow} ${target}:
       <span class="diplo-line-text">${esc(p.text)}</span>
       ${flags}${actions}
     </div>
@@ -4881,7 +4896,10 @@ function _renderDiplomacySummaryInInfoPanel(game, phase, isMod) {
         const editBtn = isMod
           ? ` <button class="btn-ghost btn-xs" data-diplo-action="mod-edit" data-id="${p.id}">Edit</button>`
           : '';
-        return `<div class="diplo-summary-line">${_facLabel(p.from_faction)} &amp; ${_facLabel(p.to_faction)}: ${esc(p.text)} ${flags}${editBtn}</div>`;
+        const header = p.from_faction === p.to_faction
+          ? `${_facLabel(p.from_faction)} 📢 <span class="text-muted text-xs">announces</span>`
+          : `${_facLabel(p.from_faction)} &amp; ${_facLabel(p.to_faction)}`;
+        return `<div class="diplo-summary-line">${header}: ${esc(p.text)} ${flags}${editBtn}</div>`;
       }).join('');
 
   // Mod-add affordance even after the phase ended (per spec)
