@@ -560,6 +560,8 @@ function renderPlayers(game) {
   sec.innerHTML = '';
   const showRulers = !!_rulerTablesFor(game);
   const rulers = showRulers ? _rulersForGame(game) : null;
+  // Imperial Elegy has no rulers — show each power's admin limit instead.
+  const showAdmin = game.game_type_code === 'ie';
   const div = el('div', 'card');
   div.innerHTML = `
     <div class="section-title">Players</div>
@@ -567,6 +569,7 @@ function renderPlayers(game) {
       <thead><tr>
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
+        ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -592,10 +595,13 @@ function renderPlayers(game) {
     const rulerCell = showRulers
       ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
       : '';
+    const adminCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : _ieAdminLimit(p.faction)}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
-      ${rulerCell}
+      ${rulerCell}${adminCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
@@ -4731,6 +4737,9 @@ const _DIPLO_ORDER_BY_GAME = {
   tm: ['muslim', 'portugal', 'spain', 'france'],
   ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
 };
+
+// IE admin limit: the UK may pass holding 2 cards; everyone else 1.
+function _ieAdminLimit(faction) { return faction === 'uk' ? 2 : 1; }
 function _diploOrderFor(game) {
   return (game && _DIPLO_ORDER_BY_GAME[game.game_type_code])
     || _DIPLO_ORDER_BY_GAME.vq;
