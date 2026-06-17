@@ -919,10 +919,10 @@ async function _renderNGBody(game, myPlayer) {
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives (face-down ones stay secret until you reveal them):</div>';
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until revealed at the Great War or at the end of Turn 7:</div>';
     html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-        <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
-        ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
+        <span>${esc(_ngLabel(c))}</span>
+        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
       </div>`).join('');
   } else {
     html += '<p class="text-muted text-sm">No objectives in hand yet.</p>';
@@ -932,11 +932,6 @@ async function _renderNGBody(game, myPlayer) {
   }
   body.innerHTML = html;
 
-  body.querySelectorAll('.ie-ng-reveal').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Reveal this National Goal? It stays in your hand but will appear in the log for everyone.')) return;
-    try { await CastleAPI.ieNgReveal(currentGameId, +b.dataset.id, activeFaction); await loadGameDetail(currentGameId); }
-    catch (e) { showErr('ie-ng-error', e.message); }
-  }));
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
 }
 
@@ -1843,10 +1838,11 @@ function renderInfoPanel(game, deckState) {
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     const isVQGame = game.game_type_code === 'vq';
+    const hasHCDiscard = isVQGame || game.game_type_code === 'ie';
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
-      ${isVQGame ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
+      ${hasHCDiscard ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}
       ${activeFaction === 'moderator' && hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-deck-btn">View treasures deck</button>` : ''}`;
@@ -1950,12 +1946,13 @@ function renderInfoPanel(game, deckState) {
   if (activeFaction && activeFaction !== 'moderator') {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
+    const isIEgame = game.game_type_code === 'ie';
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
-        <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>`}
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
-        <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
       </div>
@@ -1971,7 +1968,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
+    qs('#rand-discard-treasure', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
         await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
@@ -2004,7 +2001,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#give-random-treasure-btn', actDiv).addEventListener('click', async () => {
+    qs('#give-random-treasure-btn', actDiv)?.addEventListener('click', async () => {
       const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
       if (!target) return;
       try {
@@ -2859,6 +2856,12 @@ function renderLog(entries) {
 
 function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
+  // List factions in the game's impulse/turn order.
+  const _facOrder = _factionOrderFor(currentGame);
+  factions.sort((a, b) => {
+    const ai = _facOrder.indexOf(a), bi = _facOrder.indexOf(b);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
@@ -2869,6 +2872,13 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     'Messages': ['message'],
     'Other': [],
   };
+  // Imperial Elegy has no Headlines or Settlements; add its own groups.
+  if (currentGame?.game_type_code === 'ie') {
+    delete ACTION_GROUPS['Headlines'];
+    delete ACTION_GROUPS['Settlements'];
+    ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
+    ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
+  }
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.cssText = 'max-width:680px;max-height:90vh;display:flex;flex-direction:column';
@@ -4232,6 +4242,7 @@ function renderDeckState(states) {
 const _DIPLO_ORDER_BY_GAME = {
   vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
   tm: ['muslim', 'portugal', 'spain', 'france'],
+  ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
 };
 function _diploOrderFor(game) {
   return (game && _DIPLO_ORDER_BY_GAME[game.game_type_code])

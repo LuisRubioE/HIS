@@ -848,6 +848,8 @@ IE_NEW_ADMIN_CARD = "IE-022"
 IE_DUAL_MONARCHY_CARD = "IE-047"
 IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
+IE_ADMIN_LIMIT_DEFAULT = 1
+IE_ADMIN_LIMIT = {"uk": 2}  # the UK may pass holding 2 cards; everyone else 1
 
 
 def _ie_all_players_passed(game: models.CastleGame) -> bool:
@@ -2062,7 +2064,7 @@ def play_card(
     # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
     # non-VQ games): HCs go to the regular discard pile but keep their
     # held_by_player_id so ownership is still traceable.
-    if _is_home(card) and new_state == "discarded" and game.game_type_code == "vq":
+    if _is_home(card) and new_state == "discarded" and game.game_type_code in ("vq", "ie"):
         new_state = "hc_discarded"
 
     card_instance.state = new_state
@@ -2158,7 +2160,7 @@ def discard_from_hand(
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
-    if is_hc and game.game_type_code == "vq":
+    if is_hc and game.game_type_code in ("vq", "ie"):
         card_instance.state = "hc_discarded"
     else:
         card_instance.state = "discarded"
@@ -2441,7 +2443,24 @@ def validate_end_turn(
             return True
         return False
 
-    return [inst.card.name for inst in in_hand if _blocks(inst.card)]
+    blocking = [inst.card.name for inst in in_hand if _blocks(inst.card)]
+
+    # IE admin limit (pre-war): a player may only pass once their playable hand
+    # is down to their admin limit — 1 card for everyone, 2 for the UK. Home
+    # Cards and National Goals do not count.
+    if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+        limit = IE_ADMIN_LIMIT.get(player.faction, IE_ADMIN_LIMIT_DEFAULT)
+        playable = sum(
+            1 for inst in in_hand
+            if inst.deck_type == "main" and not _is_home(inst.card)
+        )
+        if playable > limit:
+            blocking.append(
+                f"admin limit: play down to {limit} card{'s' if limit != 1 else ''} "
+                f"(you hold {playable})"
+            )
+
+    return blocking
 
 
 def end_turn(
@@ -2545,9 +2564,15 @@ def _advance_turn(
     if game.max_turns and new_turn > game.max_turns:
         game.status = "completed"
         game.completed_at = datetime.now(timezone.utc)
+        ng_revealed = 0
+        # IE: if the game reaches the end of turn 7 without a Great War, all
+        # National Goals are revealed (and scored manually) at game end.
+        if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+            ng_revealed = _ie_reveal_all_ng(db, game, old_turn, user_id, user_name)
         _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
             "reason": "max_turns_reached",
             "turns_played": old_turn,
+            "ng_revealed": ng_revealed,
         })
         return {"halted": False, "completed": True, "current_turn": old_turn}
 
