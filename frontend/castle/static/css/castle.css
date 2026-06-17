@@ -219,6 +219,12 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-layout > * { min-width: 0; }
 @media (max-width: 900px) {
   .game-layout { grid-template-columns: 1fr; }
+  /* On narrow screens reorder so the Journal (middle column) is the first
+     panel inside the grid — players + active events still sit above it,
+     but hand and info drop below. Desktop layout is unchanged. */
+  .game-layout > :nth-child(2) { order: -1; }
+  .game-layout > :nth-child(1) { order: 1; }
+  .game-layout > :nth-child(3) { order: 2; }
 }
 
 /* ── Hand cards ─────────────────────────────────────────────────────── */
