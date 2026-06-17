@@ -2157,6 +2157,18 @@ def nostradamus_start(
     inst.played_at = datetime.now(timezone.utc)
     db.flush()
 
+    # Standard play_event log so the journal reflects "X played event:
+    # Nostradamus" regardless of whether Grand Vizier pauses the draw.
+    _append_log(db, game_id, current_user, "play_event", {
+        "faction": player.faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+        "card_type": inst.card.card_type,
+        "card_description": inst.card.description,
+        "final_state": "removed",
+        "notes": "",
+    }, card_instance_id=inst.id)
+
     # Grand Vizier intercept: if the Ottoman can cancel non-mandatory events
     # (has an HC in hand AND VQ-001 has never been publicly played) and the
     # caller is not the Ottoman themselves, pause the event and wait for the
