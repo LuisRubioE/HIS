@@ -85,7 +85,7 @@ def create_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
-    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7}
+    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
     # Moderator integrity: the moderator can't also be one of the regular
@@ -117,6 +117,8 @@ def create_game(
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
         "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
         "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+        # PIP — alpha placeholders (TODO: real values pending from designer).
+        "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 

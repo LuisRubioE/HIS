@@ -107,6 +107,7 @@ class CastleCardOut(BaseModel):
     available_condition: Optional[str] = None
     after_event_action: str
     mandatory_event: bool
+    aligned_faction: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

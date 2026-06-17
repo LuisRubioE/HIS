@@ -85,6 +85,21 @@ def _is_mandatory(card: models.CastleCard) -> bool:
     return card.card_type == "mandatory" or card.mandatory_event
 
 
+def _pip_forced_dual(
+    game: models.CastleGame,
+    card: models.CastleCard,
+    player: models.CastleGamePlayer,
+) -> bool:
+    """PIP aligned cards: playing ANOTHER faction's aligned card forces both
+    event AND ops (no choice), like a mandatory. A faction playing its own
+    aligned card may choose event or ops as normal."""
+    return (
+        game.game_type_code == "pip"
+        and bool(card.aligned_faction)
+        and player.faction != card.aligned_faction
+    )
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
@@ -701,12 +716,19 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
+    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
+    # the designer. Placeholders (0) until provided.
+    "pip": {
+        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+    },
 }
 
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
+    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -812,6 +834,36 @@ def _tm_initial_setup(
     _tm_init_colonies(game)
     db.flush()
     _tm_refill_colonies(db, game, turn, user_id, user_name)
+
+
+def _pip_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Primus Inter Pares (alpha) — minimal skeleton setup, mirroring the other
+    games: set initial VP and per-faction hand sizes, then deal the starting
+    main-deck hands. No treasures, colonies, loot or secret objectives.
+
+    NOTE: PIP has special turn-0/turn-1 mechanics (Norman pre-game, Battle of
+    Civitate, end of the Macedonian dynasty, limited diplomacy) that are NOT
+    implemented yet — this skeleton deals standard hands like the other games;
+    those flows will override it in a later phase."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
 
 
 def _ie_initial_setup(
@@ -1926,6 +1978,8 @@ def start_game(
         _tm_initial_setup(db, game, turn, user_id, user_name)
     elif game.game_type_code == "ie":
         _ie_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "pip":
+        _pip_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
@@ -2029,9 +2083,16 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    forced_dual = _pip_forced_dual(game, card, player)
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
+    if play_type == "ops" and forced_dual:
+        raise ValueError(
+            f"'{card.name}' is aligned to {card.aligned_faction} — when you "
+            f"play another faction's aligned card you must play it as event AND "
+            f"CP, not ops only."
+        )
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -2079,9 +2140,11 @@ def play_card(
         "card_type": card.card_type,
         "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
         "final_state": new_state,
         "notes": notes,
+        "aligned_faction": card.aligned_faction,
+        "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
     # Imperial Elegy event hooks.

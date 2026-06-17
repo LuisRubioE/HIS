@@ -32,6 +32,8 @@ _FACTION_ORDERS = {
     "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
     "tm": ["muslim", "portugal", "spain", "france"],
     "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
+    # PIP impulse order (alpha — TODO: confirm exact order with designer).
+    "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
 }
 
 # Legacy default (VQ) kept for any external import.
@@ -237,8 +239,13 @@ def _auto_complete_if_done(
     The last faction can never propose anything new (no later targets), so once
     they've answered all incoming proposals — or if they had none — the phase
     is over. No manual end-round button needed for them.
+
+    Skipped for TM: the last faction there can still announce self-deals,
+    so they must close the phase explicitly with end-round.
     """
     if phase.status != "active":
+        return
+    if game.game_type_code == "tm":
         return
     order = _faction_order(game)
     if phase.current_proposer_index != len(order) - 1:
@@ -307,7 +314,10 @@ def propose(
         raise HTTPException(400, f"Invalid from_faction: {from_f}")
     if to_f not in order:
         raise HTTPException(400, f"Invalid to_faction: {to_f}")
-    if from_f == to_f:
+    # TM allows announcing a "deal with yourself" (auto-accepted, no
+    # response needed). Every other game still forbids self-proposals.
+    is_self_announce = (from_f == to_f)
+    if is_self_announce and game.game_type_code != "tm":
         raise HTTPException(400, "Cannot propose to yourself")
 
     current = _current_proposer(phase, order)
@@ -318,8 +328,9 @@ def propose(
     if from_f not in _user_factions(game, current_user):
         raise HTTPException(403, f"You do not control {from_f}")
 
-    # Order rule: target must be strictly after proposer
-    if _faction_index(to_f, order) <= _faction_index(from_f, order):
+    # Order rule: target must be strictly after proposer (except for self-
+    # announce in TM, which is allowed and auto-accepted).
+    if not is_self_announce and _faction_index(to_f, order) <= _faction_index(from_f, order):
         raise HTTPException(400, f"Cannot propose to {to_f}: must be a faction later in the order")
 
     # All incoming proposals to from_faction must be answered before proposing
@@ -333,14 +344,19 @@ def propose(
         from_faction=from_f,
         to_faction=to_f,
         text=data.text.strip(),
-        status="pending",
+        status="accepted" if is_self_announce else "pending",
+        responded_at=datetime.now(timezone.utc) if is_self_announce else None,
     )
     db.add(proposal)
     db.flush()
-    _append_log_diplomacy(db, game, current_user, "diplomacy_proposal_sent", {
-        "from_faction": from_f, "to_faction": to_f, "text": data.text.strip(),
-        "proposal_id": proposal.id,
-    })
+    _append_log_diplomacy(
+        db, game, current_user,
+        "diplomacy_self_announce" if is_self_announce else "diplomacy_proposal_sent",
+        {
+            "from_faction": from_f, "to_faction": to_f, "text": data.text.strip(),
+            "proposal_id": proposal.id,
+        },
+    )
     db.commit()
     db.refresh(phase)
     return _phase_out(phase, game)
@@ -422,10 +438,12 @@ def end_round(
     if pending_for_me:
         raise HTTPException(400, "You must respond to all incoming proposals before ending the round")
 
-    # The last faction in impulse order cannot manually end their round —
-    # the phase auto-completes when they've responded to all pending. Reject
-    # the manual call defensively (frontend already hides the button).
-    if phase.current_proposer_index >= len(order) - 1:
+    # The last faction in impulse order normally cannot manually end their
+    # round — the phase auto-completes when they've responded to all
+    # pending. In TM they can announce self-deals during their own round,
+    # so they need a manual "done" button to close the phase explicitly.
+    is_last = phase.current_proposer_index >= len(order) - 1
+    if is_last and game.game_type_code != "tm":
         raise HTTPException(
             400,
             "The last faction does not end its own round — the phase ends automatically when all incoming proposals are answered.",
@@ -435,13 +453,21 @@ def end_round(
         "faction": current, "turn": phase.turn_number,
     })
 
-    # Advance to the next proposer.
-    phase.current_proposer_index += 1
-
-    # If we've just landed on the last faction in the order and they have
-    # no pending proposals targeted at them, auto-complete immediately —
-    # there's nothing for them to do.
-    _auto_complete_if_done(db, game, phase, current_user)
+    if is_last:
+        # TM last faction explicitly closing the phase.
+        phase.status = "completed"
+        phase.completed_at = datetime.now(timezone.utc)
+        _append_log_diplomacy(db, game, current_user, "diplomacy_phase_completed", {
+            "turn": phase.turn_number,
+        })
+    else:
+        # Advance to the next proposer.
+        phase.current_proposer_index += 1
+        # If we've just landed on the last faction in the order and they have
+        # no pending proposals targeted at them, auto-complete immediately —
+        # there's nothing for them to do (only applies outside TM).
+        if game.game_type_code != "tm":
+            _auto_complete_if_done(db, game, phase, current_user)
 
     db.commit()
     db.refresh(phase)
