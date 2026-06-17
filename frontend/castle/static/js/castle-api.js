@@ -60,6 +60,12 @@ const CastleAPI = {
   async addModerator(gameId, newUserId) {
     return _request('POST', `/games/${gameId}/moderator`, { new_user_id: newUserId });
   },
+  async killRuler(gameId, faction) {
+    return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/rip`);
+  },
+  async reviveRuler(gameId, faction) {
+    return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/revive`);
+  },
   async grandVizierResponse(gameId, useVizier) {
     return _request('POST', `/games/${gameId}/events/grand-vizier-response`, { use_vizier: useVizier });
   },
@@ -184,6 +190,18 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/tm/headlines/pick-minor-power`, {
       minor_power: minorPower,
     });
+  },
+  async tmHeadlinesAdminTradeoff(gameId, accept) {
+    return _request('POST', `/games/${gameId}/tm/headlines/admin-tradeoff`, { accept });
+  },
+  async tm090RulerFallsIll(gameId, instanceId, targetFaction, faction = null, notes = '') {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/events/tm-090${q}`, {
+      instance_id: instanceId, target_faction: targetFaction, notes,
+    });
+  },
+  async witchcraftResponse(gameId, use, faction) {
+    return _request('POST', `/games/${gameId}/events/witchcraft-response`, { use, faction });
   },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {

@@ -99,6 +99,10 @@ class PickMinorPowerIn(BaseModel):
     minor_power: str = Field(..., min_length=1, max_length=30)
 
 
+class AdminTradeoffIn(BaseModel):
+    accept: bool
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _get_game(db: Session, game_id: int) -> castle_models.CastleGame:
@@ -675,6 +679,97 @@ def pick_minor_power(
     )
 
     _advance_rank(db, game, phase)
+
+    db.commit()
+    db.refresh(phase)
+    return _phase_out(phase, game, current_user.id, _is_moderator(game, current_user))
+
+
+# ── Headlines admin tradeoff (rank-2 d6 3-or-4) ──────────────────────────────
+
+@router.post("/admin-tradeoff", response_model=HeadlinesPhaseOut)
+def headlines_admin_tradeoff(
+    game_id: int,
+    data: AdminTradeoffIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Rank-2 player decides whether to spend admin for VP after rolling 3 or 4.
+       Roll 4 → −1 admin (this turn), +1 VP.
+       Roll 3 → −2 admin (this turn), +2 VP.
+       Eligible only when the current effective admin can cover the loss."""
+    game = _get_game(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Admin tradeoff is TM-only")
+    phase = _get_or_create_phase(db, game)
+    if phase is None or phase.status != "revealed":
+        raise HTTPException(400, "Headlines phase is not in the resolve stage")
+    es = dict(phase.extra_state or {})
+    if es.get("rank2_outcome") != "admin_tradeoff":
+        raise HTTPException(400, "No admin tradeoff is available this turn")
+    if es.get("rank2_admin_tradeoff"):
+        raise HTTPException(400, "Already decided")
+
+    rank2 = next((s for s in phase.submissions if s.rank == 2), None)
+    if rank2 is None:
+        raise HTTPException(400, "No rank-2 submission")
+    if rank2.player.user_id != current_user.id:
+        raise HTTPException(403, "Only the rank-2 player can decide on the tradeoff")
+
+    if data.accept:
+        roll = int(es.get("rank2_d6") or 0)
+        cost = 1 if roll == 4 else 2 if roll == 3 else None
+        if cost is None:
+            raise HTTPException(400, "Roll does not qualify for a tradeoff")
+        eff = deck_engine._effective_ruler(game, rank2.player.faction)
+        if not eff or eff["admin"] < cost:
+            raise HTTPException(400, "Your current admin is too low for this tradeoff")
+
+        gv = dict(game.game_variables or {})
+        rm = dict(gv.get("ruler_modifiers") or {})
+        fm = dict(rm.get(rank2.player.faction) or {})
+        fm["headline_admin_loss"] = (fm.get("headline_admin_loss") or 0) + cost
+        rm[rank2.player.faction] = fm
+        gv["ruler_modifiers"] = rm
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+
+        rank2.player.current_vp = (rank2.player.current_vp or 0) + cost
+
+        es["rank2_admin_tradeoff"] = "accepted"
+        es["rank2_admin_tradeoff_cost"] = cost
+        phase.extra_state = es
+        flag_modified(phase, "extra_state")
+        db.flush()
+        deck_engine._log(
+            db, game.id, phase.turn_number,
+            current_user.id, current_user.display_name,
+            "headlines_admin_tradeoff",
+            {
+                "faction": rank2.player.faction,
+                "accepted": True,
+                "admin_loss": cost,
+                "vp_gain": cost,
+                "roll": roll,
+            },
+        )
+    else:
+        es["rank2_admin_tradeoff"] = "declined"
+        phase.extra_state = es
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(phase, "extra_state")
+        db.flush()
+        deck_engine._log(
+            db, game.id, phase.turn_number,
+            current_user.id, current_user.display_name,
+            "headlines_admin_tradeoff",
+            {
+                "faction": rank2.player.faction,
+                "accepted": False,
+                "roll": int(es.get("rank2_d6") or 0),
+            },
+        )
 
     db.commit()
     db.refresh(phase)

@@ -107,6 +107,7 @@ class CastleCardOut(BaseModel):
     available_condition: Optional[str] = None
     after_event_action: str
     mandatory_event: bool
+    aligned_faction: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -244,6 +245,12 @@ class NostradamusPickRequest(BaseModel):
 
 class PolishElectionStartRequest(BaseModel):
     instance_id: int
+
+
+class Tm090RulerFallsIllRequest(BaseModel):
+    instance_id: int
+    target_faction: str
+    notes: str = ""
 
 
 class PolishElectionSubmitRequest(BaseModel):

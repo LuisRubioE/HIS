@@ -89,6 +89,10 @@ class CastleCard(Base):
     available_condition = Column(String(100), nullable=True)
     after_event_action  = Column(String(20), nullable=False, default="discard")  # discard|remove|sometimes
     mandatory_event     = Column(Boolean, nullable=False, default=False)
+    # PIP "aligned" cards: a card assigned to a faction. Played by its own
+    # faction it behaves like a normal event (event OR ops, player's choice);
+    # played by any other faction it is forced to event AND ops (no choice).
+    aligned_faction     = Column(String(30), nullable=True)
 
     UniqueConstraint("game_type_code", "card_natural_id", name="uq_castle_cards_type_id")
 

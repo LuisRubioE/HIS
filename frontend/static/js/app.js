@@ -1398,7 +1398,7 @@ async function showPlayerProfile(userId) {
             }).join("")}
           </tbody>
         </table></div>` : ""}
-      ${renderProfileAchievements(achEntries)}`;
+      ${renderProfileAchievements(achEntries.filter(e => e.game_type === currentGame))}`;
   } catch (err) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }

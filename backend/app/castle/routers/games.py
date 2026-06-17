@@ -37,6 +37,7 @@ from ..schemas import (
     NostradamusPickRequest,
     PolishElectionStartRequest,
     PolishElectionSubmitRequest,
+    Tm090RulerFallsIllRequest,
 )
 
 router = APIRouter(prefix="/api/castle", tags=["castle"])
@@ -84,7 +85,7 @@ def create_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
-    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7}
+    _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
     # Moderator integrity: the moderator can't also be one of the regular
@@ -116,6 +117,8 @@ def create_game(
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
         "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
         "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+        # PIP — alpha placeholders (TODO: real values pending from designer).
+        "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
@@ -405,6 +408,63 @@ def replace_player(
         "new_user_id": data.new_user_id,
         "new_user_name": new_user.display_name,
     })
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+# ── Ruler death / undo ────────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/rulers/{faction}/rip", response_model=CastleGameOut)
+def kill_ruler(
+    game_id: int,
+    faction: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Mark the current ruler of `faction` as dead. Any confirmed player or
+    moderator can press it — the UI shows a non-reversible confirmation."""
+    game = _get_game_or_404(db, game_id)
+    is_player_or_mod = any(
+        p.user_id == current_user.id and p.status == "confirmed"
+        for p in game.players
+    )
+    is_admin = current_user.role == his_models.UserRole.admin
+    if not (is_player_or_mod or is_admin):
+        raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
+    try:
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@router.post("/games/{game_id}/rulers/{faction}/revive", response_model=CastleGameOut)
+def revive_ruler(
+    game_id: int,
+    faction: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Undo the most recent death for `faction`. Moderator (acting as
+    moderator) / admin only — for accidental clicks."""
+    game = _get_game_or_404(db, game_id)
+    acting_as_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed"
+        for p in game.players
+    )
+    is_admin = (
+        current_user.role == his_models.UserRole.admin
+        or game.created_by_id == current_user.id
+    )
+    if not (acting_as_mod or is_admin):
+        raise HTTPException(403, "Only the moderator or an admin can undo a death")
+    try:
+        deck_engine.revive_ruler(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     db.commit()
     db.refresh(game)
     return game
@@ -1013,8 +1073,8 @@ def return_card_to_deck(
     )
     if not inst:
         raise HTTPException(404, "Card instance not found")
-    if inst.state != "discarded":
-        raise HTTPException(400, "Card is not in the discard pile")
+    if inst.state not in ("discarded", "removed"):
+        raise HTTPException(400, "Card is not in the discard or removed pile")
 
     turn = db.query(castle_models.CastleGameState).filter(
         castle_models.CastleGameState.game_id == game_id
@@ -2099,6 +2159,18 @@ def nostradamus_start(
     inst.played_at = datetime.now(timezone.utc)
     db.flush()
 
+    # Standard play_event log so the journal reflects "X played event:
+    # Nostradamus" regardless of whether Grand Vizier pauses the draw.
+    _append_log(db, game_id, current_user, "play_event", {
+        "faction": player.faction,
+        "card_name": inst.card.name,
+        "card_natural_id": inst.card.card_natural_id,
+        "card_type": inst.card.card_type,
+        "card_description": inst.card.description,
+        "final_state": "removed",
+        "notes": "",
+    }, card_instance_id=inst.id)
+
     # Grand Vizier intercept: if the Ottoman can cancel non-mandatory events
     # (has an HC in hand AND VQ-001 has never been publicly played) and the
     # caller is not the Ottoman themselves, pause the event and wait for the
@@ -2659,4 +2731,215 @@ def polish_election_status(
         "active": True,
         "eligible_factions": election["eligible_factions"],
         "submitted": submitted,
+    }
+
+
+# ── TM-090 Ruler Falls Ill ────────────────────────────────────────────────────
+
+@router.post("/games/{game_id}/events/tm-090")
+def tm090_ruler_falls_ill(
+    game_id: int,
+    data: Tm090RulerFallsIllRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Play TM-090 as event: target ruler suffers −1 cards and admin → 0 for
+    the rest of this turn. Can be cancelled by TM-062 Witchcraft (intercept
+    layer is added in a later PR)."""
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM-090 is TM-only")
+    player = _get_player_by_faction(db, game, current_user, faction)
+
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == data.instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card instance not found")
+    if inst.card.card_natural_id != "TM-090":
+        raise HTTPException(400, "This endpoint is only for TM-090")
+    if inst.state != "in_hand":
+        raise HTTPException(400, "Card is not in hand")
+    if inst.held_by_player_id != player.id:
+        raise HTTPException(403, "Card does not belong to this player")
+
+    target = (data.target_faction or "").strip().lower()
+    valid_targets = set(deck_engine.TM_INITIAL_RULERS.keys())
+    if target not in valid_targets:
+        raise HTTPException(400, f"Target must be one of {sorted(valid_targets)}")
+    if target == player.faction:
+        raise HTTPException(400, "Cannot target your own ruler")
+
+    rm = (game.game_variables or {}).get("ruler_modifiers") or {}
+    if any((rm.get(f) or {}).get("ruler_falls_ill") for f in rm):
+        raise HTTPException(400, "TM-090 Ruler Falls Ill is already active this turn")
+
+    # Run the standard play-as-event flow (writes play_event log + moves card
+    # to its after_event_action state).
+    try:
+        deck_engine.play_card(
+            db, game, player, inst, "event",
+            current_user.id, current_user.display_name,
+            notes=data.notes or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    turn = deck_engine._current_turn(db, game.id)
+    # Witchcraft (TM-062) can cancel TM-090 in the action phase from turn 3
+    # onward, but only if TM-062 is currently in someone's hand. Pause the
+    # effect and wait for the non-triggering players' decision before applying
+    # the debuff.
+    can_intercept = turn >= 3 and deck_engine._tm062_anywhere_in_hand(db, game)
+    if can_intercept:
+        deck_engine._set_pending_witchcraft(
+            db, game, turn, current_user.id, current_user.display_name,
+            card_natural_id="TM-090",
+            card_instance_id=inst.id,
+            triggering_player=player,
+            deferred={
+                "kind": "tm090_ruler_falls_ill",
+                "target_faction": target,
+            },
+        )
+    else:
+        deck_engine._apply_tm090_ruler_falls_ill(
+            db, game, turn, current_user.id, current_user.display_name,
+            target_faction=target,
+        )
+
+    db.commit()
+    return {"ok": True, "target_faction": target, "pending_witchcraft": can_intercept}
+
+
+# ── TM-062 Witchcraft response ───────────────────────────────────────────────
+
+class WitchcraftResponse(BaseModel):
+    use: bool
+    faction: str
+
+
+@router.post("/games/{game_id}/events/witchcraft-response")
+def witchcraft_response(
+    game_id: int,
+    data: WitchcraftResponse,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Non-triggering TM player decides whether to play TM-062 Witchcraft to
+    cancel the current pending event. Holders see Use/Decline; non-holders
+    see Confirm-only — the two look identical from outside to keep bluff
+    intact."""
+    game = _get_game_or_404(db, game_id)
+    pending = (game.game_variables or {}).get("pending_witchcraft")
+    if not pending:
+        raise HTTPException(400, "No Witchcraft prompt is pending")
+
+    fnorm = (data.faction or "").strip().lower()
+    if not fnorm:
+        raise HTTPException(400, "faction required")
+    if fnorm == pending.get("player_faction"):
+        raise HTTPException(403, "The triggering player cannot respond to Witchcraft")
+
+    # The caller must own the responding faction (or be the moderator/admin).
+    caller_owns = any(
+        p.user_id == current_user.id and p.faction == fnorm and p.status == "confirmed"
+        for p in game.players
+    )
+    if not caller_owns:
+        raise HTTPException(403, "You don't control that faction")
+
+    no_responses = list(pending.get("no_responses") or [])
+    if fnorm in no_responses:
+        raise HTTPException(400, "You have already declined")
+
+    turn = deck_engine._current_turn(db, game.id)
+
+    if data.use:
+        # Find TM-062 in caller's hand. Move to discarded.
+        from sqlalchemy.orm import joinedload
+        responder = next(
+            (p for p in game.players if p.faction == fnorm and p.status == "confirmed"),
+            None,
+        )
+        tm062 = (
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .join(castle_models.CastleCard,
+                  castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id)
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game_id,
+                castle_models.CastleGameCardInstance.state == "in_hand",
+                castle_models.CastleGameCardInstance.held_by_player_id == responder.id if responder else None,
+                castle_models.CastleCard.card_natural_id == deck_engine.TM_WITCHCRAFT_CARD,
+            ).first()
+        )
+        if not tm062:
+            raise HTTPException(400, "Witchcraft is not in your hand")
+        tm062.state = "discarded"
+        tm062.held_by_player_id = None
+        tm062.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _append_log(db, game_id, current_user, "witchcraft_used", {
+            "faction": fnorm,
+            "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,
+            "card_name": tm062.card.name,
+            "cancelled_card": pending.get("card_natural_id"),
+            "cancelled_faction": pending.get("player_faction"),
+        }, card_instance_id=tm062.id)
+        # Clear pending; deferred effect does NOT fire.
+        gv = dict(game.game_variables or {})
+        gv.pop("pending_witchcraft", None)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.commit()
+        return {"ok": True, "used": True}
+
+    # Decline branch
+    no_responses.append(fnorm)
+    pending["no_responses"] = no_responses
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = pending
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    _append_log(db, game_id, current_user, "witchcraft_decline", {
+        "faction": fnorm,
+        "cancelled_card": pending.get("card_natural_id"),
+    })
+
+    # Did everyone respond? Fire deferred effect when the no-set covers every
+    # non-triggering, non-moderator TM faction.
+    eligible = {
+        p.faction for p in game.players
+        if p.faction in deck_engine.TM_INITIAL_RULERS
+        and p.status == "confirmed"
+        and p.faction != pending.get("player_faction")
+    }
+    if eligible.issubset(set(no_responses)):
+        # Fire the deferred effect.
+        deck_engine._fire_witchcraft_deferred(
+            db, game, turn, current_user.id, current_user.display_name,
+            pending.get("deferred") or {},
+        )
+        _append_log(db, game_id, current_user, "witchcraft_declined_all", {
+            "cancelled_card": pending.get("card_natural_id"),
+        })
+        gv = dict(game.game_variables or {})
+        gv.pop("pending_witchcraft", None)
+        game.game_variables = gv
+        flag_modified(game, "game_variables")
+
+    db.commit()
+    return {
+        "ok": True,
+        "used": False,
+        "all_declined": not bool((game.game_variables or {}).get("pending_witchcraft")),
     }

@@ -85,6 +85,21 @@ def _is_mandatory(card: models.CastleCard) -> bool:
     return card.card_type == "mandatory" or card.mandatory_event
 
 
+def _pip_forced_dual(
+    game: models.CastleGame,
+    card: models.CastleCard,
+    player: models.CastleGamePlayer,
+) -> bool:
+    """PIP aligned cards: playing ANOTHER faction's aligned card forces both
+    event AND ops (no choice), like a mandatory. A faction playing its own
+    aligned card may choose event or ops as normal."""
+    return (
+        game.game_type_code == "pip"
+        and bool(card.aligned_faction)
+        and player.faction != card.aligned_faction
+    )
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
@@ -701,12 +716,19 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
+    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
+    # the designer. Placeholders (0) until provided.
+    "pip": {
+        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+    },
 }
 
 _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
+    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
+    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -812,6 +834,36 @@ def _tm_initial_setup(
     _tm_init_colonies(game)
     db.flush()
     _tm_refill_colonies(db, game, turn, user_id, user_name)
+
+
+def _pip_initial_setup(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Primus Inter Pares (alpha) — minimal skeleton setup, mirroring the other
+    games: set initial VP and per-faction hand sizes, then deal the starting
+    main-deck hands. No treasures, colonies, loot or secret objectives.
+
+    NOTE: PIP has special turn-0/turn-1 mechanics (Norman pre-game, Battle of
+    Civitate, end of the Macedonian dynasty, limited diplomacy) that are NOT
+    implemented yet — this skeleton deals standard hands like the other games;
+    those flows will override it in a later phase."""
+    players = {
+        p.faction: p for p in game.players
+        if p.status == "confirmed" and p.faction != "moderator"
+    }
+
+    for faction, vp in _INITIAL_VP_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].current_vp = vp
+
+    for faction, size in _HAND_SIZES_BY_GAME["pip"].items():
+        if faction in players:
+            players[faction].cards_next_turn = size
+    db.flush()
+
+    # Deal initial main-deck hands (cards_next_turn each).
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
 
 
 def _ie_initial_setup(
@@ -1928,6 +1980,8 @@ def start_game(
         _tm_initial_setup(db, game, turn, user_id, user_name)
     elif game.game_type_code == "ie":
         _ie_initial_setup(db, game, turn, user_id, user_name)
+    elif game.game_type_code == "pip":
+        _pip_initial_setup(db, game, turn, user_id, user_name)
 
     game.status = "active"
     state = _get_state(db, game.id)
@@ -2031,9 +2085,16 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    forced_dual = _pip_forced_dual(game, card, player)
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
+    if play_type == "ops" and forced_dual:
+        raise ValueError(
+            f"'{card.name}' is aligned to {card.aligned_faction} — when you "
+            f"play another faction's aligned card you must play it as event AND "
+            f"CP, not ops only."
+        )
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
     if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
@@ -2081,9 +2142,11 @@ def play_card(
         "card_type": card.card_type,
         "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card)) else None,
+        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
         "final_state": new_state,
         "notes": notes,
+        "aligned_faction": card.aligned_faction,
+        "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
     # Imperial Elegy event hooks.
@@ -2122,6 +2185,74 @@ def play_card(
                 "card_name": card.name,
             })
 
+    # Mandatory-card ruler succession (VQ): some mandatory events change the
+    # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
+    # logic so an undecided Grand Vizier prompt can't sneak in between the
+    # play and the throne change.
+    if play_type == "event" and game.game_type_code == "vq":
+        succession = VQ_MANDATORY_SUCCESSION.get(card.card_natural_id)
+        if succession:
+            new_faction, new_ruler = succession
+            _apply_ruler_succession(
+                db, game, turn, user_id, user_name,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                reason="mandatory_card",
+                source_card=card.card_natural_id,
+            )
+    if play_type == "event" and game.game_type_code == "tm":
+        succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
+        pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
+        # TM-062 Witchcraft can cancel any of these — but only in the action
+        # phase (not headlines, not winter/forced) and only from turn 3 onward.
+        can_intercept = (
+            (succession is not None or pope_key is not None)
+            and not from_headlines
+            and turn >= 3
+            and _tm062_anywhere_in_hand(db, game)
+        )
+        if succession and can_intercept:
+            new_faction, new_ruler = succession
+            _set_pending_witchcraft(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                triggering_player=player,
+                deferred={
+                    "kind": "ruler_succession",
+                    "faction": new_faction,
+                    "new_ruler": new_ruler,
+                    "source_card": card.card_natural_id,
+                },
+            )
+        elif pope_key and can_intercept:
+            _set_pending_witchcraft(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                triggering_player=player,
+                deferred={
+                    "kind": "pope_succession",
+                    "new_pope": pope_key,
+                    "source_card": card.card_natural_id,
+                },
+            )
+        elif succession:
+            new_faction, new_ruler = succession
+            _apply_ruler_succession(
+                db, game, turn, user_id, user_name,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                reason="mandatory_card",
+                source_card=card.card_natural_id,
+            )
+        elif pope_key:
+            _apply_pope_succession(
+                db, game, turn, user_id, user_name,
+                new_pope=pope_key,
+                source_card=card.card_natural_id,
+            )
+
     # VQ-049 Conquest of the Philippines: when played as event, add 1 treasure
     # to Spain's board and flip philippines_conquered on, regardless of who
     # played it. The Ottoman can cancel the event by playing VQ-001 Grand
@@ -2156,6 +2287,8 @@ def discard_from_hand(
         raise ValueError("Card is not in hand")
     if card_instance.held_by_player_id != player.id:
         raise ValueError("Card does not belong to this player")
+    if card_instance.card.card_natural_id == "VQ-006":
+        raise ValueError("VQ-006 Selim II cannot be discarded")
     _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     turn = _current_turn(db, game.id)
@@ -2282,7 +2415,10 @@ def random_discard_from_hand(
             models.CastleGameCardInstance.deck_type == deck_type,
         ).all()
     )
-    eligible = [i for i in hand if not _is_home(i.card)]
+    eligible = [
+        i for i in hand
+        if not _is_home(i.card) and i.card.card_natural_id != "VQ-006"
+    ]
     # Exclude cards reserved in an active TM Headlines submission.
     if game.game_type_code == "tm":
         reserved_ids = set()
@@ -2349,9 +2485,11 @@ def retrieve_from_discard(
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Any non-moderator player retrieves a discarded or HC-discarded card to their own hand."""
-    if card_instance.state not in ("discarded", "hc_discarded"):
-        raise ValueError("Card is not in the discard pile")
+    """Any non-moderator player retrieves a discarded / HC-discarded / removed
+    card to their own hand. Removed is allowed too so a player can recover from
+    an accidental remove (e.g. wrong button click) without bothering the mod."""
+    if card_instance.state not in ("discarded", "hc_discarded", "removed"):
+        raise ValueError("Card is not in the discard or removed pile")
     # Universal rule: a major power can never hold another power's home card.
     # If the discarded card is an HC and it didn't belong to this player,
     # refuse the retrieval.
@@ -2463,6 +2601,387 @@ def validate_end_turn(
     return blocking
 
 
+# ── Ruler bonuses ────────────────────────────────────────────────────────────
+# Initial rulers and their bonuses. Mirror of the frontend table so the engine
+# can enforce the admin-rating max-hand-size-to-pass rule. Other game types
+# will get their rulers later; until then _admin_limit returns None for them
+# and the check is skipped.
+VQ_RULERS = {
+    "elizabeth_i":      {"bonus_cards": 1, "admin": 2},
+    "chwm":             {"bonus_cards": 0, "admin": 2},
+    "charles_ix":       {"bonus_cards": 0, "admin": 1},
+    "suleiman_i":       {"bonus_cards": 0, "admin": 2},
+    "philip_ii":        {"bonus_cards": 1, "admin": 2},
+    "maximilian_ii":    {"bonus_cards": 0, "admin": 1},
+    "selim_ii":         {"bonus_cards": 1, "admin": 2},
+    "henry_iii":        {"bonus_cards": 1, "admin": 1},
+    "murad_iii":        {"bonus_cards": 0, "admin": 1},
+    "rudolf_ii":        {"bonus_cards": 1, "admin": 1},
+    "default_spain":    {"bonus_cards": 0, "admin": 1},
+    "default_england":  {"bonus_cards": 0, "admin": 1},
+    "default_france_1": {"bonus_cards": 0, "admin": 0},
+    "default_france_2": {"bonus_cards": 0, "admin": 1},
+    "default_hre":      {"bonus_cards": 0, "admin": 1},
+}
+VQ_INITIAL_RULERS = {
+    "england":    "elizabeth_i",
+    "protestant": "chwm",
+    "france":     "charles_ix",
+    "ottoman":    "suleiman_i",
+    "spain":      "philip_ii",
+    "hre":        "maximilian_ii",
+}
+TM_RULERS = {
+    "muley_hacen":       {"bonus_cards": 4, "admin": 2},
+    "afonso_v":          {"bonus_cards": 5, "admin": 1},
+    "catholic_monarchs": {"bonus_cards": 4, "admin": 2},
+    "louis_xi":          {"bonus_cards": 3, "admin": 0},
+    "sultans_of_fez":    {"bonus_cards": 5, "admin": 1},
+    "charles_viii":      {"bonus_cards": 2, "admin": 2},
+    "joao_ii":           {"bonus_cards": 5, "admin": 2},
+    "boabdil":           {"bonus_cards": 4, "admin": 0},
+    "el_zagal":          {"bonus_cards": 5, "admin": 2},
+    "manuel_i":          {"bonus_cards": 4, "admin": 2},
+    "cardinal_cisneros": {"bonus_cards": 3, "admin": 1},
+    "ferdinand_ii":      {"bonus_cards": 2, "admin": 0},
+}
+# Cards that promote a new ruler when played as event (action phase, headlines,
+# or forced — all paths). Card → (faction, ruler_key).
+TM_MANDATORY_SUCCESSION = {
+    "TM-018": ("france",   "charles_viii"),
+    "TM-020": ("portugal", "joao_ii"),
+    "TM-025": ("muslim",   "boabdil"),
+    "TM-026": ("muslim",   "el_zagal"),
+    "TM-035": ("portugal", "manuel_i"),
+    "TM-037": ("spain",    "cardinal_cisneros"),
+    "TM-038": ("spain",    "ferdinand_ii"),
+}
+# Cards that crown a new Pope when played as event.
+TM_POPE_SUCCESSION = {
+    "TM-015": "sixtus_iv",
+    "TM-027": "innocent_viii",
+    "TM-032": "alexander_vi",
+    "TM-039": "julius_ii",
+    "TM-041": "leo_x",
+}
+TM_INITIAL_RULERS = {
+    "muslim":   "muley_hacen",
+    "portugal": "afonso_v",
+    "spain":    "catholic_monarchs",
+    "france":   "louis_xi",
+}
+# Mandatory-card succession: when these cards are played as event the named
+# faction gains a new ruler. Card → (faction, ruler_key).
+VQ_MANDATORY_SUCCESSION = {
+    "VQ-006": ("ottoman", "selim_ii"),
+    "VQ-084": ("france",  "henry_iii"),
+    "VQ-085": ("ottoman", "murad_iii"),
+    "VQ-087": ("hre",     "rudolf_ii"),
+}
+# Death succession: ruler_key → new ruler_key. Only the rulers that can die
+# at all appear here; that also gates the RIP button on the frontend.
+VQ_DEATH_SUCCESSION = {
+    "philip_ii":   "default_spain",
+    "elizabeth_i": "default_england",
+    "charles_ix":  "default_france_1",
+    "henry_iii":   "default_france_2",
+    "rudolf_ii":   "default_hre",
+}
+# Some deaths also remove cards from the game permanently (any state). Listed
+# by natural_id so the snapshot/restore is unambiguous if the moderator undoes.
+VQ_DEATH_REMOVES_CARDS = {
+    "elizabeth_i": ["VQ-036"],  # Virgin Queen
+}
+
+
+def _apply_pope_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    new_pope: str,
+    source_card: Optional[str] = None,
+) -> None:
+    """Update game_variables.current_pope when a Pope-bearing card is played
+    as event. Idempotent — no-op if the pope is unchanged."""
+    gv = dict(game.game_variables or {})
+    old_pope = gv.get("current_pope") or "paul_ii"
+    if old_pope == new_pope:
+        return
+    gv["current_pope"] = new_pope
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pope_succession", {
+        "old_pope": old_pope,
+        "new_pope": new_pope,
+        "source_card": source_card,
+    })
+
+
+def _apply_ruler_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    faction: str,
+    new_ruler: str,
+    reason: str,
+    source_card: Optional[str] = None,
+) -> None:
+    """Update game_variables.rulers[faction] = new_ruler and write a
+    ruler_succession log entry. Idempotent — no-op if the ruler is unchanged."""
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    old_ruler = rulers.get(faction)
+    if old_ruler == new_ruler:
+        return
+    rulers[faction] = new_ruler
+    gv["rulers"] = rulers
+    game.game_variables = gv
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ruler_succession", {
+        "faction": faction,
+        "old_ruler": old_ruler,
+        "new_ruler": new_ruler,
+        "reason": reason,
+        "source_card": source_card,
+    })
+
+
+def kill_ruler(
+    db: Session,
+    game: models.CastleGame,
+    faction: str,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Mark the current ruler of `faction` as dead. Looks up the death
+    succession + any required card removals (e.g. Virgin Queen for
+    Elizabeth I), snapshots prior state so a moderator can undo, then
+    applies the change."""
+    from sqlalchemy.orm import joinedload
+    if game.game_type_code != "vq":
+        raise ValueError("Death-based succession is only defined for VQ for now")
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    current = rulers.get(faction) or VQ_INITIAL_RULERS.get(faction)
+    if current is None:
+        raise ValueError(f"No ruler known for {faction}")
+    new_ruler = VQ_DEATH_SUCCESSION.get(current)
+    if new_ruler is None:
+        raise ValueError(f"{current} cannot die")
+
+    # Snapshot any cards that the death will remove, so the mod can undo.
+    snapshots = []
+    for natural_id in VQ_DEATH_REMOVES_CARDS.get(current, []):
+        rows = (
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleCard.card_natural_id == natural_id,
+            ).all()
+        )
+        for inst in rows:
+            snapshots.append({
+                "id": inst.id,
+                "natural_id": natural_id,
+                "prev_state": inst.state,
+                "prev_held_by": inst.held_by_player_id,
+                "prev_draw_order": inst.draw_order,
+            })
+            inst.state = "removed"
+            inst.held_by_player_id = None
+            inst.draw_order = None
+
+    # Record the undo snapshot before applying the succession itself.
+    history = dict(gv.get("rulers_history") or {})
+    history[faction] = {
+        "prev_ruler": current,
+        "removed_cards": snapshots,
+    }
+    gv["rulers_history"] = history
+    game.game_variables = gv
+    db.flush()
+
+    turn = _current_turn(db, game.id)
+    _apply_ruler_succession(
+        db, game, turn, user_id, user_name,
+        faction=faction,
+        new_ruler=new_ruler,
+        reason="death",
+    )
+
+
+def revive_ruler(
+    db: Session,
+    game: models.CastleGame,
+    faction: str,
+    user_id: int,
+    user_name: str,
+) -> None:
+    """Moderator-only: undo the most recent death for this faction. Restores
+    the previous ruler key and any cards that were removed by the death."""
+    if game.game_type_code != "vq":
+        raise ValueError("Death-based succession is only defined for VQ for now")
+    gv = dict(game.game_variables or {})
+    history = dict(gv.get("rulers_history") or {})
+    entry = history.get(faction)
+    if not entry:
+        raise ValueError(f"No death to undo for {faction}")
+
+    prev_ruler = entry.get("prev_ruler")
+    if not prev_ruler:
+        raise ValueError("Snapshot is missing prev_ruler")
+
+    # Restore card states.
+    for snap in entry.get("removed_cards") or []:
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == snap["id"],
+            models.CastleGameCardInstance.game_id == game.id,
+        ).first()
+        if not inst:
+            continue
+        inst.state = snap.get("prev_state") or "in_deck"
+        inst.held_by_player_id = snap.get("prev_held_by")
+        inst.draw_order = snap.get("prev_draw_order")
+
+    # Restore ruler and clear the history entry.
+    rulers = dict(gv.get("rulers") or {})
+    old_dead = rulers.get(faction)
+    rulers[faction] = prev_ruler
+    gv["rulers"] = rulers
+    history.pop(faction, None)
+    gv["rulers_history"] = history
+    game.game_variables = gv
+    db.flush()
+
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ruler_succession", {
+        "faction": faction,
+        "old_ruler": old_dead,
+        "new_ruler": prev_ruler,
+        "reason": "death_undone",
+    })
+
+
+_RULER_TABLES_BY_GAME = {
+    "vq": (VQ_RULERS, VQ_INITIAL_RULERS),
+    "tm": (TM_RULERS, TM_INITIAL_RULERS),
+}
+
+
+def _current_ruler_key(game: models.CastleGame, faction: str) -> Optional[str]:
+    """game_variables.rulers can override the initial assignment (e.g. after a
+    succession event). Returns the ruler key for this faction, or None."""
+    stored = (game.game_variables or {}).get("rulers", {})
+    if isinstance(stored, dict) and stored.get(faction):
+        return stored.get(faction)
+    tables = _RULER_TABLES_BY_GAME.get(game.game_type_code)
+    if tables is None:
+        return None
+    _, initials = tables
+    return initials.get(faction)
+
+
+def _ruler_modifiers_for(game: models.CastleGame, faction: str) -> dict:
+    """Return the per-turn modifier dict for a faction (or {})."""
+    rm = (game.game_variables or {}).get("ruler_modifiers") or {}
+    return rm.get(faction) or {}
+
+
+def _effective_ruler(game: models.CastleGame, faction: str) -> Optional[dict]:
+    """Resolve the ruler that is actually in effect for a faction, applying
+    conditional rules (e.g. Boabdil + Gibraltar) and per-turn modifiers
+    (e.g. headline VP-for-admin, TM-090 Ruler Falls Ill). Returns a dict
+    with {key, bonus_cards, admin, extra, modifiers} or None."""
+    key = _current_ruler_key(game, faction)
+    if not key:
+        return None
+    tables = _RULER_TABLES_BY_GAME.get(game.game_type_code)
+    if tables is None:
+        return None
+    rulers, _ = tables
+    base = rulers.get(key)
+    if base is None:
+        return None
+    bonus_cards = int(base.get("bonus_cards", 0))
+    admin = int(base.get("admin", 0))
+    extra = base.get("extra")
+    modifiers: list[str] = []
+
+    # Conditional rules
+    gv = game.game_variables or {}
+    if game.game_type_code == "tm" and key == "boabdil":
+        if gv.get("gibraltar_controlled_by_nasrids"):
+            admin = 1
+            modifiers.append("Gibraltar held by Nasrids: admin → 1")
+
+    # Per-turn modifiers (wiped at end of turn).
+    mods = _ruler_modifiers_for(game, faction)
+    loss = int(mods.get("headline_admin_loss") or 0)
+    if loss > 0:
+        new_admin = max(0, admin - loss)
+        modifiers.append(f"Headline this turn: admin −{loss}")
+        admin = new_admin
+    if mods.get("ruler_falls_ill"):
+        bonus_cards = bonus_cards - 1
+        admin = 0
+        modifiers.append("TM-090 Ruler Falls Ill this turn")
+
+    return {
+        "key": key,
+        "bonus_cards": bonus_cards,
+        "admin": admin,
+        "extra": extra,
+        "modifiers": modifiers,
+    }
+
+
+def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
+    """Maximum number of regular (non-HC, non-mandatory, non-treasure/resource)
+    cards the player may keep in hand when passing. None when there is no
+    ruler data for this game/faction yet — the rule is skipped in that case."""
+    eff = _effective_ruler(game, faction)
+    return eff["admin"] if eff else None
+
+
+_NON_REGULAR_DECK_TYPES = ("treasures", "naval", "caravan", "ng")
+
+
+def _admin_passable_count(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+) -> int:
+    """Count cards in player's hand that count against the admin limit:
+    main-deck cards that aren't home and aren't mandatory."""
+    from sqlalchemy.orm import joinedload
+    rows = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    n = 0
+    for inst in rows:
+        if inst.deck_type in _NON_REGULAR_DECK_TYPES:
+            continue
+        if _is_home(inst.card) or _is_mandatory(inst.card):
+            continue
+        n += 1
+    return n
+
+
 def end_turn(
     db: Session,
     game: models.CastleGame,
@@ -2479,6 +2998,20 @@ def end_turn(
     blocking = validate_end_turn(db, game, player)
     if blocking:
         raise ValueError(f"Must play before passing: {', '.join(blocking)}")
+
+    # Admin-rating cap: the ruler's admin number is the maximum number of
+    # regular cards the player may keep in hand when passing. Treasures and
+    # resources don't count; HC and mandatory are excluded too (they're
+    # already blocked by validate_end_turn anyway).
+    admin = _admin_limit(game, player.faction)
+    if admin is not None:
+        kept = _admin_passable_count(db, game, player)
+        if kept > admin:
+            excess = kept - admin
+            raise ValueError(
+                f"Your admin limit is {admin} card(s) in hand to pass, "
+                f"but you have {kept}. Discard {excess} before passing."
+            )
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
@@ -2582,6 +3115,16 @@ def _advance_turn(
     for p in game.players:
         if p.status == "confirmed":
             p.passed_current_turn = False
+
+    # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
+    # Ill, etc.). Persistent ruler changes (succession via card, death, etc.)
+    # live under game_variables.rulers and are NOT touched here.
+    if (game.game_variables or {}).get("ruler_modifiers"):
+        gv = dict(game.game_variables or {})
+        gv.pop("ruler_modifiers", None)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
     db.flush()
 
     _log(db, game.id, new_turn, user_id, user_name, "turn_started", {"turn": new_turn})
@@ -3070,6 +3613,136 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
     if last_log.action_type == "secret_discard_hc":
         return _ottoman_has_any_hc(db, game, ottoman)
     return False
+
+
+TM_WITCHCRAFT_CARD = "TM-062"
+
+
+def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
+    """True if TM-062 is currently in someone's hand. Used to short-circuit
+    the Witchcraft intercept when the card is publicly elsewhere (deck,
+    discarded, removed)."""
+    return db.query(models.CastleGameCardInstance).join(
+        models.CastleCard,
+        models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first() is not None
+
+
+def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -> bool:
+    """True if the player of `faction` currently holds TM-062 in hand."""
+    player = next(
+        (p for p in game.players if p.faction == faction and p.status == "confirmed"),
+        None,
+    )
+    if not player:
+        return False
+    return db.query(models.CastleGameCardInstance).join(
+        models.CastleCard,
+        models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first() is not None
+
+
+def _set_pending_witchcraft(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    card_natural_id: str,
+    card_instance_id: int,
+    triggering_player: models.CastleGamePlayer,
+    deferred: dict,
+) -> None:
+    """Pause an event waiting for non-triggering TM players to decide whether
+    to play TM-062 Witchcraft. Any non-triggering player can cancel; the rest
+    confirm 'no' to hide their hand. `deferred` carries the info needed to
+    fire the event when nobody cancels (kind, target/ruler/pope keys)."""
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = {
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "player_id": triggering_player.id,
+        "player_faction": triggering_player.faction,
+        "no_responses": [],
+        "deferred": deferred,
+    }
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "witchcraft_pending", {
+        "faction": triggering_player.faction,
+        "card_natural_id": card_natural_id,
+    }, card_instance_id=card_instance_id)
+
+
+def _fire_witchcraft_deferred(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    deferred: dict,
+) -> None:
+    """When every non-triggering player declines TM-062, resolve the held
+    effect according to its kind."""
+    kind = (deferred or {}).get("kind")
+    if kind == "ruler_succession":
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=deferred["faction"],
+            new_ruler=deferred["new_ruler"],
+            reason="mandatory_card",
+            source_card=deferred.get("source_card"),
+        )
+    elif kind == "pope_succession":
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=deferred["new_pope"],
+            source_card=deferred.get("source_card"),
+        )
+    elif kind == "tm090_ruler_falls_ill":
+        _apply_tm090_ruler_falls_ill(
+            db, game, turn, user_id, user_name,
+            target_faction=deferred["target_faction"],
+        )
+
+
+def _apply_tm090_ruler_falls_ill(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    target_faction: str,
+) -> None:
+    """TM-090 Ruler Falls Ill: target's ruler suffers −1 bonus_cards and
+    admin override → 0, for the rest of the current turn. Modifier is wiped
+    by _advance_turn."""
+    gv = dict(game.game_variables or {})
+    rm = dict(gv.get("ruler_modifiers") or {})
+    fm = dict(rm.get(target_faction) or {})
+    fm["ruler_falls_ill"] = True
+    rm[target_faction] = fm
+    gv["ruler_modifiers"] = rm
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "tm090_ruler_falls_ill", {
+        "target_faction": target_faction,
+    })
 
 
 def _trigger_vq049_philippines(
