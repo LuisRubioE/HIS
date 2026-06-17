@@ -2170,20 +2170,10 @@ def play_card(
             db.flush()
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
-    if (play_type == "event"
-            and game.game_type_code == "tm"
-            and card.card_natural_id in TM_TOGGLE_CARDS):
-        toggle_key = TM_TOGGLE_CARDS[card.card_natural_id]
-        gv = dict(game.game_variables or {})
-        if not gv.get(toggle_key):
-            gv[toggle_key] = True
-            game.game_variables = gv
-            db.flush()
-            _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
-                "toggle": toggle_key,
-                "card_natural_id": card.card_natural_id,
-                "card_name": card.name,
-            })
+    if play_type == "event":
+        _tm_maybe_flip_toggle_for_card(
+            db, game, card.card_natural_id, turn, user_id, user_name, card.name,
+        )
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -3019,6 +3009,64 @@ def end_turn(
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
 
 
+def _tm_maybe_flip_toggle_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+) -> None:
+    """If the given card has an associated toggle, flip it on (idempotent).
+    Used by both the player-played-as-event path and the forced/removed paths
+    so removing TM-022 (Muley Hacen) as a forced card also activates the
+    muley_hacen_zahara toggle."""
+    if game.game_type_code != "tm":
+        return
+    toggle_key = TM_TOGGLE_CARDS.get(card_natural_id)
+    if not toggle_key:
+        return
+    gv = dict(game.game_variables or {})
+    if gv.get(toggle_key):
+        return
+    gv[toggle_key] = True
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+        "toggle": toggle_key,
+        "card_natural_id": card_natural_id,
+        "card_name": card_name,
+    })
+
+
+def _tm_maybe_apply_succession_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+    *, reason: str = "forced_card",
+) -> None:
+    """If the given card promotes a new ruler or Pope, apply that change.
+    Used by both the play-as-event path and the forced/removed paths so a
+    forced winter event (e.g. TM-018 Charles VIII as a winter T2 forced)
+    still promotes the corresponding successor."""
+    if game.game_type_code != "tm":
+        return
+    ruler_pair = TM_MANDATORY_SUCCESSION.get(card_natural_id)
+    if ruler_pair is not None:
+        new_faction, new_ruler = ruler_pair
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=new_faction,
+            new_ruler=new_ruler,
+            reason=reason,
+            source_card=card_natural_id,
+        )
+    pope = TM_POPE_SUCCESSION.get(card_natural_id)
+    if pope is not None:
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=pope,
+            source_card=card_natural_id,
+        )
+
+
 def _tm_process_forced_cards(
     db: Session, game: models.CastleGame, old_turn: int,
     user_id: int, user_name: str,
@@ -3058,6 +3106,13 @@ def _tm_process_forced_cards(
             "from_faction": from_faction,
             "algiers_interrupt": (natural_id == TM_ALGIERS_CARD),
         }, card_instance_id=inst.id)
+        _tm_maybe_flip_toggle_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+        )
+        _tm_maybe_apply_succession_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+            reason="forced_winter_event",
+        )
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
@@ -3956,6 +4011,13 @@ def tm_force_card_to_removed(
                 "faction": compensate_player.faction,
                 "reason": reason,
             }, card_instance_id=replacement.id)
+    _tm_maybe_flip_toggle_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+    )
+    _tm_maybe_apply_succession_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+        reason=reason or "forced_card",
+    )
     return inst
 
 
