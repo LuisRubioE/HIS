@@ -57,17 +57,23 @@ def main():
     S = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" '
          f'width="{vw}" height="{vh}">']
     S.append(f'<rect x="{vbx}" y="{vby}" width="{vw}" height="{vh}" fill="#0e1320"/>')
-    # seas
-    for s in d['seaZones']:
-        S.append(f'<polygon points="{s["points"]}" fill="rgba(70,130,180,.16)" '
-                 f'stroke="rgba(70,130,180,.5)" stroke-width="1.5" stroke-dasharray="6 4"/>')
+    # water bodies (fill + coast line)
+    for w in d.get('waters', []):
+        S.append(f'<polygon points="{w["points"]}" fill="rgba(70,130,180,.16)" '
+                 f'stroke="rgba(120,170,210,.7)" stroke-width="2.5" stroke-linejoin="round"/>')
+    # islands (land over water)
+    for isl in d.get('islands', []):
+        S.append(f'<polygon points="{isl["points"]}" fill="#0e1320" '
+                 f'stroke="rgba(120,170,210,.7)" stroke-width="2" stroke-linejoin="round"/>')
+    # sea dividers (white dashed straits)
+    for b in d.get('seaDivisions', []):
+        S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
+                 f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
+    # sea labels
+    for s in d.get('seas', []):
         lx, ly = s['label']
         S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="rgba(150,190,230,.85)" '
                  f'font-size="22" font-style="italic" font-weight="600">{s["name"]}</text>')
-    # sea borders (white dashed straits)
-    for b in d.get('seaBorders', []):
-        S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
-                 f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
     # edges
     for e in d['edges']:
         a, b = byid[e['from']], byid[e['to']]
@@ -83,13 +89,12 @@ def main():
         cols = [P.get(x, DEF_COL) for x in (c.get('colors') or ['grey'])]
         dual = (cols[0], cols[1]) if len(cols) > 1 else None
         cx, cy = c['x'], c['y']
-        # ports
+        # ports (sit a short way toward the sea's label)
         for p in c.get('ports', []):
-            sea = next((s for s in d['seaZones'] if s['id'] == p['sea']), None)
+            sea = next((s for s in d.get('seas', []) if s['id'] == p['sea']), None)
             if sea:
-                near = closest_on_poly((cx, cy), poly(sea['points']))
-                dx, dy = near[0]-cx, near[1]-cy; L = math.hypot(dx, dy) or 1
-                dist = min(L+7, 60); px, py = cx+dx/L*dist, cy+dy/L*dist
+                dx, dy = sea['label'][0]-cx, sea['label'][1]-cy; L = math.hypot(dx, dy) or 1
+                dist = min(L, 46); px, py = cx+dx/L*dist, cy+dy/L*dist
                 S.append(f'<line x1="{cx}" y1="{cy}" x2="{px}" y2="{py}" stroke="#2980b9" '
                          f'stroke-width="1.6" stroke-dasharray="2 2" opacity="0.85"/>')
                 S.append(f'<circle cx="{px}" cy="{py}" r="6" fill="#2980b9" stroke="#fff" stroke-width="1.5"/>')
