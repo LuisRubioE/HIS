@@ -100,28 +100,33 @@
       node.appendChild(outline);
     }
 
-    // Ports: a marker sitting in the sea (nearest point of its sea zone),
-    // joined to the city by a thin connector. Coords are local to the city.
+    // Ports: an anchor sitting just offshore in the relevant sea (toward that
+    // sea's label). No connector line — proximity ties it to the city.
     const portPys = [];
     (city.ports || []).forEach((p, i) => {
       const sea = (def.seas || []).find(s => s.id === p.sea);
       let px, py;
       if (sea && sea.label) {
-        // sit a short way out from the city, toward that sea's label.
         let dx = sea.label[0] - city.x, dy = sea.label[1] - city.y;
         const L = Math.hypot(dx, dy) || 1;
         const d = Math.min(L, 46);
         px = dx / L * d; py = dy / L * d;
       } else {
         const a = -Math.PI / 4 + i * (Math.PI / 4);
-        px = Math.cos(a) * (r + 12); py = Math.sin(a) * (r + 12);
+        px = Math.cos(a) * (r + 16); py = Math.sin(a) * (r + 16);
       }
       portPys.push(py);
-      svg('line', { x1: 0, y1: 0, x2: px, y2: py, stroke: '#2980b9', 'stroke-width': 1.6, 'stroke-dasharray': '2 2', opacity: 0.85 }, node);
-      const port = svg('circle', {
-        cx: px, cy: py, r: 6, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1.5, class: 'pip-port',
+      const anc = svg('g', {
+        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#cfe6f5',
+        'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }, node);
-      svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
+      svg('circle', { cx: 0, cy: -8.5, r: 2.6 }, anc);
+      svg('line', { x1: 0, y1: -6, x2: 0, y2: 8.5 }, anc);
+      svg('line', { x1: -6, y1: -3.5, x2: 6, y2: -3.5 }, anc);
+      svg('path', { d: 'M -7 2.5 Q -6.2 8.6 0 9 Q 6.2 8.6 7 2.5' }, anc);
+      svg('path', { d: 'M -7 2.5 L -9.6 3.4 M -7 2.5 L -5.4 5.2' }, anc);
+      svg('path', { d: 'M 7 2.5 L 9.6 3.4 M 7 2.5 L 5.4 5.2' }, anc);
+      svg('title', {}, anc).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
     // Label: inside the box for a region; below the shape for a city, but
@@ -160,12 +165,7 @@
       const poly = svg('polygon', { points: w.points, fill: SEA_FILL, stroke: COAST_STROKE, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, seaG);
       svg('title', {}, poly).textContent = w.id;
     });
-    // 1b) Islands — land drawn over the water.
-    (def.islands || []).forEach(is => {
-      if (!is.points) return;
-      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST_STROKE, 'stroke-width': 2, 'stroke-linejoin': 'round' }, seaG);
-    });
-    // 1c) Dividers between adjacent seas (white dashed straits).
+    // 1b) Dividers between adjacent seas (white dashed straits), coast-to-coast.
     (def.seaDivisions || []).forEach(b => {
       if (!b.points) return;
       const ln = svg('polyline', {
@@ -173,6 +173,12 @@
         'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7',
       }, seaG);
       if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
+    });
+    // 1c) Islands — land over the water AND over the dividers, so a line that
+    //     crosses an island is visually interrupted there.
+    (def.islands || []).forEach(is => {
+      if (!is.points) return;
+      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST_STROKE, 'stroke-width': 2, 'stroke-linejoin': 'round' }, seaG);
     });
     // 1d) Sea name labels.
     (def.seas || []).forEach(s => {

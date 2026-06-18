@@ -67,7 +67,7 @@ LATLON = {
     # Dalmatia
     "dyrrhachion": (41.32, 19.45), "scutari": (42.07, 19.51), "ragusa": (42.65, 18.09),
     "spalato": (43.51, 16.44), "zara": (44.12, 15.23), "corfu": (39.62, 19.92),
-    "rhodes": (36.43, 28.22), "chandax": (35.34, 25.13),
+    "rhodes": (37.00, 27.55), "chandax": (35.34, 25.13),   # nudged up-left, more into the Aegean
     # Italy
     "aquileia": (45.77, 13.37), "venice": (45.44, 12.34), "milan": (45.46, 9.19),
     "genoa": (44.41, 8.93), "canossa": (44.58, 10.45), "bologna": (44.49, 11.34),
@@ -135,9 +135,11 @@ WATERS = {
         (36.3,1.0),(35.8,-0.5),(37.5,0.0),(40.0,0.6),               # W map edge (off Iberia)
     ],
     # Black Sea (Hospitable) — its own basin, joined to the Med at the Bosphorus.
+    # The north coast traces around the Crimea peninsula so it reads as land.
     "black_sea": [
-        (41.25,29.15),(41.35,31.5),(42.0,35.2),(41.0,39.8),(43.4,40.5),(44.9,37.9),
-        (45.3,33.5),(46.0,31.5),(46.3,30.5),(45.2,29.7),(43.4,28.6),(42.0,27.95),(41.3,28.35),
+        (41.25,29.15),(41.35,31.5),(42.0,35.2),(41.0,39.8),(43.4,40.5),(44.9,37.9),  # S & E coast (Anatolia -> Caucasus -> Taman)
+        (45.0,36.5),(44.4,35.0),(44.35,34.0),(44.4,33.3),(45.0,33.1),(45.4,33.0),     # around Crimea (S coast -> W coast)
+        (46.15,31.6),(46.3,30.5),(45.2,29.7),(43.4,28.6),(42.0,27.95),(41.3,28.35),   # NW coast -> Bulgaria -> Bosphorus
     ],
     # Atlantic + the narrow seas around Britain (Channel, North Sea, Biscay).
     "atlantic": [
@@ -154,7 +156,7 @@ ISLANDS = {
     "corsica":  [(43.02,9.4),(42.35,8.55),(41.38,9.22),(42.0,9.55)],
     "crete":    [(35.5,23.5),(35.3,24.0),(35.18,24.8),(35.25,25.7),(35.3,26.3),(34.92,25.0),(34.8,24.0)],
     "cyprus":   [(35.18,32.27),(35.4,32.9),(35.7,34.55),(35.1,33.9),(34.63,32.95),(34.7,32.4)],
-    "rhodes":   [(36.45,28.0),(36.1,28.0),(36.0,27.72),(36.4,27.75)],
+    "rhodes":   [(37.12,27.46),(36.85,27.72),(36.78,27.56),(37.02,27.34)],   # moved up-left into the SE Aegean
     "euboea":   [(38.95,22.95),(38.3,23.6),(38.0,24.1),(38.7,23.5)],
     "corfu":    [(39.82,19.85),(39.4,19.85),(39.62,20.12)],
     "britain":  [(50.05,-5.3),(50.5,-2.0),(51.4,1.5),(52.9,0.4),(54.0,-0.4),(55.0,-1.6),
@@ -178,18 +180,22 @@ SEA_LABELS = [
 ]
 
 # --- divider lines between adjacent named seas (white dashed straits, §C) ---
+# Lines run coast-to-coast (or coast-to-island); islands are drawn on top, so a
+# line crossing an island is visually interrupted there.
 DIVISIONS = [
-    ("gulf_of_lyon", "tyrrhenian_sea",  [(43.8,7.6),(42.3,8.1),(40.3,8.3),(39.0,8.5)]),  # off Corsica/Sardinia
-    ("tyrrhenian_sea", "cretan_sea",    [(38.0,12.4),(36.9,11.6),(35.6,11.1)]),          # Sicilian channel (W of Sicily)
-    ("tyrrhenian_sea", "ionian_sea",    [(38.27,15.55),(37.85,15.7)]),                   # Strait of Messina
-    ("ionian_sea", "cretan_sea",        [(36.6,15.15),(36.4,18.5),(36.45,21.5)]),        # S of Sicily / Ionian
-    ("adriatic_sea", "ionian_sea",      [(40.1,18.5),(40.0,19.35)]),                     # Strait of Otranto
-    ("cretan_sea", "aegean_sea",        [(35.62,23.3),(36.4,23.0)]),                     # Antikythera (W of Crete)
-    ("cretan_sea", "eastern_sea",       [(35.05,26.4),(36.0,27.0)]),                     # Kasos (E of Crete)
-    ("aegean_sea", "eastern_sea",       [(36.6,27.55),(36.0,28.3)]),                     # by Rhodes
-    ("aegean_sea", "hospitable_sea",    [(40.2,26.3),(41.05,29.0)]),                     # straits at Constantinople
-    ("english_channel", "northern_sea", [(51.18,1.2),(50.86,1.7)]),                      # Dover Strait
-    ("english_channel", "atlantic",     [(48.4,-4.9),(49.6,-5.6)]),                      # W approaches (off Brittany)
+    # Gulf of Lyon | Tyrrhenian: Genoa -> through Corsica & Sardinia -> Africa.
+    ("gulf_of_lyon", "tyrrhenian_sea",  [(44.41,8.92),(43.6,9.15),(43.0,9.25),(42.3,9.0),
+                                         (41.6,9.1),(41.3,9.2),(40.6,8.8),(39.8,8.6),
+                                         (39.0,8.7),(38.3,9.2),(37.3,9.9)]),
+    ("tyrrhenian_sea", "cretan_sea",    [(38.0,12.4),(36.9,11.6),(35.6,11.1)]),           # Sicilian channel (W of Sicily -> Africa)
+    ("tyrrhenian_sea", "ionian_sea",    [(38.27,15.55),(37.85,15.7)]),                    # Strait of Messina
+    ("ionian_sea", "cretan_sea",        [(36.65,15.1),(36.4,18.5),(36.5,21.4),(36.4,22.6)]),  # Cape Passero -> Cape Matapan
+    ("adriatic_sea", "ionian_sea",      [(40.0,18.5),(40.2,18.98),(40.45,19.42)]),        # Strait of Otranto (Italy heel -> Albania)
+    ("cretan_sea", "aegean_sea",        [(36.42,23.0),(35.62,23.35)]),                    # Antikythera (Peloponnese -> Crete)
+    ("cretan_sea", "eastern_sea",       [(35.35,26.8),(33.6,26.2),(31.0,26.0)]),          # Kasos junction -> Africa
+    ("aegean_sea", "eastern_sea",       [(36.62,28.95),(36.0,27.9),(35.35,26.8)]),        # SW Anatolia coast -> Kasos junction (S of Rhodes)
+    ("english_channel", "northern_sea", [(51.18,1.2),(50.86,1.7)]),                       # Dover Strait
+    ("english_channel", "atlantic",     [(48.4,-4.8),(50.0,-5.5)]),                       # W approaches (Brittany -> Cornwall)
 ]
 
 

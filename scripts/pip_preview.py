@@ -61,14 +61,14 @@ def main():
     for w in d.get('waters', []):
         S.append(f'<polygon points="{w["points"]}" fill="rgba(70,130,180,.16)" '
                  f'stroke="rgba(120,170,210,.7)" stroke-width="2.5" stroke-linejoin="round"/>')
-    # islands (land over water)
-    for isl in d.get('islands', []):
-        S.append(f'<polygon points="{isl["points"]}" fill="#0e1320" '
-                 f'stroke="rgba(120,170,210,.7)" stroke-width="2" stroke-linejoin="round"/>')
-    # sea dividers (white dashed straits)
+    # sea dividers (white dashed straits), drawn before islands
     for b in d.get('seaDivisions', []):
         S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
                  f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
+    # islands (land over water AND over dividers -> lines break at islands)
+    for isl in d.get('islands', []):
+        S.append(f'<polygon points="{isl["points"]}" fill="#0e1320" '
+                 f'stroke="rgba(120,170,210,.7)" stroke-width="2" stroke-linejoin="round"/>')
     # sea labels
     for s in d.get('seas', []):
         lx, ly = s['label']
@@ -89,15 +89,19 @@ def main():
         cols = [P.get(x, DEF_COL) for x in (c.get('colors') or ['grey'])]
         dual = (cols[0], cols[1]) if len(cols) > 1 else None
         cx, cy = c['x'], c['y']
-        # ports (sit a short way toward the sea's label)
+        # ports: an anchor just offshore, toward the sea's label (no connector)
         for p in c.get('ports', []):
             sea = next((s for s in d.get('seas', []) if s['id'] == p['sea']), None)
             if sea:
                 dx, dy = sea['label'][0]-cx, sea['label'][1]-cy; L = math.hypot(dx, dy) or 1
                 dist = min(L, 46); px, py = cx+dx/L*dist, cy+dy/L*dist
-                S.append(f'<line x1="{cx}" y1="{cy}" x2="{px}" y2="{py}" stroke="#2980b9" '
-                         f'stroke-width="1.6" stroke-dasharray="2 2" opacity="0.85"/>')
-                S.append(f'<circle cx="{px}" cy="{py}" r="6" fill="#2980b9" stroke="#fff" stroke-width="1.5"/>')
+                S.append(f'<g transform="translate({px},{py})" stroke="#cfe6f5" stroke-width="2.2" '
+                         f'fill="none" stroke-linecap="round" stroke-linejoin="round">'
+                         f'<circle cx="0" cy="-8.5" r="2.8"/><line x1="0" y1="-6" x2="0" y2="9"/>'
+                         f'<line x1="-6.5" y1="-3.5" x2="6.5" y2="-3.5"/>'
+                         f'<path d="M -7.5 2.5 Q -6.6 9 0 9.5 Q 6.6 9 7.5 2.5"/>'
+                         f'<path d="M -7.5 2.5 L -10.2 3.5 M -7.5 2.5 L -5.7 5.4"/>'
+                         f'<path d="M 7.5 2.5 L 10.2 3.5 M 7.5 2.5 L 5.7 5.4"/></g>')
         S.append(shape_svg(shape, cx, cy, r, cols[0], dual))
         isreg = shape == 'region'
         ly = cy+5 if isreg else cy+r+18
