@@ -63,6 +63,10 @@ def main():
         lx, ly = s['label']
         S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="rgba(150,190,230,.85)" '
                  f'font-size="22" font-style="italic" font-weight="600">{s["name"]}</text>')
+    # sea borders (white dashed straits)
+    for b in d.get('seaBorders', []):
+        S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
+                 f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
     # edges
     for e in d['edges']:
         a, b = byid[e['from']], byid[e['to']]

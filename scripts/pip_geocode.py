@@ -113,7 +113,10 @@ SEAS = {
         (41.2,29.0),(41.3,31.4),(42.0,35.2),(41.0,39.7),(43.2,40.3),(45.3,36.6),
         (44.4,33.5),(46.4,31.4),(46.1,30.2),(43.4,28.6),(42.0,27.9)]),
     "aegean_sea": ("Aegean Sea", [
-        (40.55,23.05),(40.9,25.2),(40.0,26.2),(39.1,26.5),(38.4,26.9),(37.9,27.4),
+        (40.55,23.05),(40.9,25.2),
+        (40.15,26.25),(40.45,26.75),(40.75,27.9),(41.05,29.0),   # Marmara finger -> Constantinople
+        (40.6,28.0),(40.2,26.9),(40.0,26.35),
+        (39.1,26.5),(38.4,26.9),(37.9,27.4),
         (37.0,27.5),(36.75,25.2),(37.5,23.6),(38.4,24.1),(39.2,23.4),(39.9,22.9)]),
     "cretan_sea": ("Cretan Sea", [
         (36.75,23.4),(36.75,26.1),(35.55,26.2),(35.2,24.8),(35.35,23.5),(36.3,22.9)]),
@@ -129,8 +132,8 @@ SEAS = {
         (40.0,15.3),(38.9,15.9),(38.2,15.6),(38.1,13.4),(38.0,12.4),(39.2,8.4),
         (41.2,8.4),(43.0,9.4)]),
     "gulf_of_lyon": ("Gulf of Lyon", [
-        (43.35,5.4),(43.45,4.8),(43.55,4.0),(43.45,3.2),(42.45,3.2),(41.5,4.2),
-        (42.2,5.8),(42.9,6.5)]),
+        (43.45,3.2),(43.55,4.0),(43.45,4.8),(43.35,5.4),(43.45,6.9),(43.75,7.6),
+        (44.4,8.9),(43.2,8.2),(42.2,6.4),(41.6,4.6),(42.45,3.1)]),
     "english_channel": ("English Channel", [
         (50.85,0.6),(51.1,1.45),(50.95,1.6),(49.5,0.1),(49.3,-0.5),(49.7,-1.95),
         (50.2,-1.4),(50.7,-1.0)]),
@@ -138,6 +141,20 @@ SEAS = {
         (51.35,1.45),(52.0,1.75),(53.0,0.35),(54.1,-0.2),(55.2,-1.5),(55.6,0.3),
         (55.0,4.2),(53.8,7.2),(53.55,8.9),(52.4,4.6),(51.6,3.6),(51.4,2.0)]),
 }
+
+# --- borders between adjacent seas (the board's white dashed straits, §C) ---
+# Each: (sea_a, sea_b, [polyline of (lat, lon) across the strait]).
+SEA_BORDERS = [
+    ("northern_sea", "english_channel", [(51.18,1.2),(50.88,1.7)]),            # Dover Strait
+    ("gulf_of_lyon", "tyrrhenian_sea",  [(44.3,9.3),(42.8,9.5)]),              # off Corsica
+    ("tyrrhenian_sea", "ionian_sea",    [(38.35,15.45),(37.9,15.75)]),         # Strait of Messina
+    ("adriatic_sea", "ionian_sea",      [(40.15,18.5),(40.0,19.35)]),          # Strait of Otranto
+    ("ionian_sea", "cretan_sea",        [(36.75,21.9),(35.7,22.6)]),           # W of Crete
+    ("cretan_sea", "aegean_sea",        [(36.75,23.4),(36.75,26.05)]),         # N of Crete
+    ("cretan_sea", "eastern_sea",       [(35.5,26.3),(36.4,27.25)]),           # Kasos/Karpathos
+    ("aegean_sea", "eastern_sea",       [(36.6,27.6),(36.0,28.3)]),            # by Rhodes
+    ("aegean_sea", "hospitable_sea",    [(40.15,26.3),(41.05,29.05)]),         # straits at Constantinople
+]
 
 
 def main():
@@ -188,6 +205,16 @@ def main():
         })
     d["seaZones"] = seas
 
+    # sea-to-sea borders (white dashed straits)
+    borders = []
+    for a, b, line in SEA_BORDERS:
+        pts = [proj(lat, lon) for (lat, lon) in line]
+        borders.append({
+            "between": [a, b],
+            "points": " ".join(f"{x},{y}" for (x, y) in pts),
+        })
+    d["seaBorders"] = borders
+
     # viewBox from full bounding box (cities + sea points) + margin
     xs, ys = [], []
     for c in d["cities"]:
@@ -236,6 +263,14 @@ def write(d):
                  f'"label": [{s["label"][0]}, {s["label"][1]}],')
         L.append(f'      "points": {json.dumps(s["points"])} }}{comma}')
     L.append('  ],')
+    # seaBorders
+    if d.get("seaBorders"):
+        L.append('  "seaBorders": [')
+        for i, b in enumerate(d["seaBorders"]):
+            comma = "," if i < len(d["seaBorders"]) - 1 else ""
+            L.append(f'    {{ "between": {json.dumps(b["between"])}, '
+                     f'"points": {json.dumps(b["points"])} }}{comma}')
+        L.append('  ],')
     # cities
     L.append('  "cities": [')
     for i, c in enumerate(d["cities"]):
