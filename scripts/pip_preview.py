@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Render pip-board.json to a PNG preview (mirrors pip-board.js drawing)."""
+import json, math, os, cairosvg
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JSON = os.path.join(HERE, "..", "frontend", "castle", "static", "data", "pip-board.json")
+OUT = os.path.join(HERE, "..", "pip-board-preview.png")
+DEF_COL = "#8a8a8a"
+
+def poly(s): return [tuple(map(float, p.split(","))) for p in s.split()]
+
+def closest_on_poly(p, pts):
+    best, bd = None, 1e18
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i+1) % len(pts)]
+        dx, dy = b[0]-a[0], b[1]-a[1]; L = dx*dx+dy*dy
+        t = 0 if not L else max(0, min(1, ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L))
+        c = (a[0]+t*dx, a[1]+t*dy); d = math.hypot(p[0]-c[0], p[1]-c[1])
+        if d < bd: bd, best = d, c
+    return best
+
+def shape_svg(shape, cx, cy, r, fill, dual=None):
+    stroke = '#1a1a1a'
+    if shape == 'region':
+        w, h = 132, 66
+        return (f'<rect x="{cx-w/2}" y="{cy-h/2}" width="{w}" height="{h}" rx="9" '
+                f'fill="{fill}" stroke="{stroke}" stroke-width="2"/>')
+    if shape == 'key':
+        s = r*1.7
+        return _maybe_dual('rect', cx, cy, dict(x=cx-s/2, y=cy-s/2, width=s, height=s, rx=2), fill, dual, s/2, cx, cy)
+    if shape == 'fortress':
+        outer, inner = r*1.5, r*0.62; pts = []
+        for i in range(16):
+            rad = outer if i % 2 == 0 else inner
+            a = math.pi/8*i - math.pi/2
+            pts.append(f'{cx+math.cos(a)*rad:.1f},{cy+math.sin(a)*rad:.1f}')
+        return _maybe_dual('polygon', cx, cy, dict(points=' '.join(pts)), fill, dual, outer, cx, cy)
+    return _maybe_dual('circle', cx, cy, dict(cx=cx, cy=cy, r=r), fill, dual, r, cx, cy)
+
+def _attrs(d): return ' '.join(f'{k}="{v}"' for k, v in d.items())
+
+def _maybe_dual(tag, cx, cy, attrs, fill, dual, cover, ox, oy):
+    stroke = '#1a1a1a'
+    if not dual:
+        return f'<{tag} {_attrs(attrs)} fill="{fill}" stroke="{stroke}" stroke-width="2"/>'
+    cid = f'c{ox}_{oy}_{tag}'
+    out = [f'<clipPath id="{cid}"><{tag} {_attrs(attrs)}/></clipPath>']
+    out.append(f'<rect x="{ox-cover}" y="{oy-cover}" width="{cover*2}" height="{cover}" fill="{dual[0]}" clip-path="url(#{cid})"/>')
+    out.append(f'<rect x="{ox-cover}" y="{oy}" width="{cover*2}" height="{cover}" fill="{dual[1]}" clip-path="url(#{cid})"/>')
+    out.append(f'<{tag} {_attrs(attrs)} fill="none" stroke="{stroke}" stroke-width="2"/>')
+    return ''.join(out)
+
+def main():
+    d = json.load(open(JSON))
+    P = d['powers']; byid = {c['id']: c for c in d['cities']}
+    vb = d['viewBox']; vw = float(vb.split()[2])
+    S = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{min(vw,2600)}">']
+    S.append(f'<rect x="{vb.split()[0]}" y="{vb.split()[1]}" width="{vb.split()[2]}" height="{vb.split()[3]}" fill="#0e1320"/>')
+    # seas
+    for s in d['seaZones']:
+        S.append(f'<polygon points="{s["points"]}" fill="rgba(70,130,180,.16)" '
+                 f'stroke="rgba(70,130,180,.5)" stroke-width="1.5" stroke-dasharray="6 4"/>')
+        lx, ly = s['label']
+        S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="rgba(150,190,230,.85)" '
+                 f'font-size="22" font-style="italic" font-weight="600">{s["name"]}</text>')
+    # sea borders (white dashed straits)
+    for b in d.get('seaBorders', []):
+        S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
+                 f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
+    # edges
+    for e in d['edges']:
+        a, b = byid[e['from']], byid[e['to']]
+        isp = e.get('type') == 'pass'
+        dash = ' stroke-dasharray="9 7"' if isp else ''
+        S.append(f'<line x1="{a["x"]}" y1="{a["y"]}" x2="{b["x"]}" y2="{b["y"]}" '
+                 f'stroke="{"#caa45a" if isp else "#6b7280"}" stroke-width="{3 if isp else 3.5}" '
+                 f'stroke-linecap="round"{dash}/>')
+    # cities
+    r = 22
+    for c in d['cities']:
+        shape = c.get('shape', 'space')
+        cols = [P.get(x, DEF_COL) for x in (c.get('colors') or ['grey'])]
+        dual = (cols[0], cols[1]) if len(cols) > 1 else None
+        cx, cy = c['x'], c['y']
+        # ports
+        for p in c.get('ports', []):
+            sea = next((s for s in d['seaZones'] if s['id'] == p['sea']), None)
+            if sea:
+                near = closest_on_poly((cx, cy), poly(sea['points']))
+                dx, dy = near[0]-cx, near[1]-cy; L = math.hypot(dx, dy) or 1
+                dist = min(L+7, 60); px, py = cx+dx/L*dist, cy+dy/L*dist
+                S.append(f'<line x1="{cx}" y1="{cy}" x2="{px}" y2="{py}" stroke="#2980b9" '
+                         f'stroke-width="1.6" stroke-dasharray="2 2" opacity="0.85"/>')
+                S.append(f'<circle cx="{px}" cy="{py}" r="6" fill="#2980b9" stroke="#fff" stroke-width="1.5"/>')
+        S.append(shape_svg(shape, cx, cy, r, cols[0], dual))
+        isreg = shape == 'region'
+        ly = cy+5 if isreg else cy+r+18
+        S.append(f'<text x="{cx}" y="{ly}" text-anchor="middle" '
+                 f'fill="{"#fff" if isreg else "#e8e8e8"}" font-size="{14 if isreg else 15}" '
+                 f'font-weight="{700 if isreg else 600}">{c["name"]}</text>')
+    S.append('</svg>')
+    svg = '\n'.join(S)
+    cairosvg.svg2png(bytestring=svg.encode(), write_to=OUT, output_width=2600)
+    print("wrote", OUT)
+
+if __name__ == "__main__":
+    main()

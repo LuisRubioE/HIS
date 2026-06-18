@@ -170,6 +170,16 @@
       }
     });
 
+    // 1b) Borders between adjacent seas (the board's white dashed straits).
+    (def.seaBorders || []).forEach(b => {
+      if (!b.points) return;
+      const ln = svg('polyline', {
+        points: b.points, fill: 'none', stroke: 'rgba(235,242,255,.92)',
+        'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7',
+      }, seaG);
+      if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
+    });
+
     // 2) Edges (under cities). Dashed = pass.
     const edgeG = svg('g', { class: 'pip-edges' }, root);
     (def.edges || []).forEach(e => {
