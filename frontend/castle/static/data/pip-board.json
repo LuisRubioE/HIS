@@ -1,6 +1,6 @@
 {
-  "_comment": "PIP board definition (1053-1099). Zone 1: Egypt → Levant. Zone 2: Upper Mesopotamia, eastern Anatolia and the Pontic (Hospitable Sea) coast. Coordinates are in the viewBox space (origin top-left; north = small/negative y). Special regions render as large colored rectangles (only Mesopotamia and France in the game).",
-  "viewBox": "-700 -800 1780 1890",
+  "_comment": "PIP board definition (1053-1099). East built first (Egypt → Levant → Anatolia → Thrace → Balkans → Greece → Hungary → Poland → Kievan Rus → Dalmatia). West in progress: Italy + Sicily + N. Africa added (Tyrrhenian + Gulf of Lyon seas). Still to come: HRE/Bohemia, France/Low Countries (+ France box), British Isles. Coordinates are in the viewBox space (origin top-left; north = small/negative y; west = negative x). Special regions render as large colored rectangles (Mesopotamia, France).",
+  "viewBox": "-1380 -800 2460 1890",
   "powers": {
     "seljuk":     "#009d4c",
     "byzantium":  "#fbe559",
@@ -26,7 +26,11 @@
     { "id": "adriatic_sea", "name": "Adriatic Sea", "label": [-600, -250],
       "points": "-595,-455 -555,-385 -505,-310 -447,-235 -407,-150 -448,-30 -680,-10 -680,-470" },
     { "id": "ionian_sea", "name": "Ionian Sea", "label": [-540, 150],
-      "points": "-385,125 -330,205 -340,360 -700,360 -700,-5 -445,-5" }
+      "points": "-385,125 -330,205 -340,360 -700,360 -700,-5 -445,-5" },
+    { "id": "tyrrhenian_sea", "name": "Tyrrhenian Sea", "label": [-1095, 215],
+      "points": "-1000,-40 -1000,470 -1185,470 -1185,-40" },
+    { "id": "gulf_of_lyon", "name": "Gulf of Lyon", "label": [-1270, -110],
+      "points": "-1175,-240 -1175,30 -1360,30 -1360,-240" }
   ],
   "cities": [
     { "id": "alexandria",        "name": "Alexandria",        "x": 240, "y": 922,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "eastern_sea" }] },
@@ -105,7 +109,34 @@
     { "id": "zara",              "name": "Zara",              "x": -565,"y": -455, "shape": "fortress", "colors": ["grey"],      "ports": [{ "sea": "adriatic_sea" }] },
     { "id": "corfu",             "name": "Corfu",             "x": -420,"y": -30,  "shape": "fortress", "colors": ["byzantium"], "ports": [{ "sea": "ionian_sea" }, { "sea": "adriatic_sea" }] },
     { "id": "rhodes",            "name": "Rhodes",            "x": -30, "y": 330,  "shape": "fortress", "colors": ["byzantium"], "ports": [{ "sea": "eastern_sea" }, { "sea": "aegean_sea" }] },
-    { "id": "chandax",           "name": "Chandax",           "x": -160,"y": 460,  "shape": "fortress", "colors": ["byzantium"], "ports": [{ "sea": "eastern_sea" }, { "sea": "cretan_sea" }] }
+    { "id": "chandax",           "name": "Chandax",           "x": -160,"y": 460,  "shape": "fortress", "colors": ["byzantium"], "ports": [{ "sea": "eastern_sea" }, { "sea": "cretan_sea" }] },
+
+    { "id": "aquileia",          "name": "Aquileia",          "x": -655,"y": -495, "shape": "space",    "colors": ["hre", "papacy"],       "ports": [{ "sea": "adriatic_sea" }] },
+    { "id": "venice",            "name": "Venice",            "x": -720,"y": -445, "shape": "key",      "colors": ["venice"],              "ports": [{ "sea": "adriatic_sea" }] },
+    { "id": "milan",             "name": "Milan",             "x": -955,"y": -430, "shape": "key",      "colors": ["hre", "papacy"] },
+    { "id": "genoa",             "name": "Genoa",             "x": -1035,"y": -355,"shape": "fortress", "colors": ["hre", "papacy"],       "ports": [{ "sea": "gulf_of_lyon" }, { "sea": "tyrrhenian_sea" }] },
+    { "id": "canossa",           "name": "Canossa",           "x": -895,"y": -345, "shape": "space",    "colors": ["hre", "papacy"] },
+    { "id": "bologna",           "name": "Bologna",           "x": -835,"y": -300, "shape": "key",      "colors": ["papacy"] },
+    { "id": "pisa",              "name": "Pisa",              "x": -985,"y": -255, "shape": "space",    "colors": ["hre", "papacy"],       "ports": [{ "sea": "tyrrhenian_sea" }] },
+    { "id": "florence",          "name": "Florence",          "x": -890,"y": -235, "shape": "key",      "colors": ["hre", "papacy"] },
+    { "id": "ravenna",           "name": "Ravenna",           "x": -750,"y": -290, "shape": "space",    "colors": ["papacy"],              "ports": [{ "sea": "adriatic_sea" }] },
+    { "id": "siena",             "name": "Siena",             "x": -930,"y": -160, "shape": "space",    "colors": ["papacy"] },
+    { "id": "perugia",           "name": "Perugia",           "x": -845,"y": -110, "shape": "space",    "colors": ["papacy"] },
+    { "id": "rome",              "name": "Rome",              "x": -935,"y": -35,  "shape": "key",      "colors": ["papacy"] },
+    { "id": "civitate",          "name": "Civitate",          "x": -755,"y": -30,  "shape": "space",    "colors": ["byzantium", "normandy"] },
+    { "id": "naples",            "name": "Naples",            "x": -930,"y": 45,   "shape": "fortress", "colors": ["grey"],                "ports": [{ "sea": "tyrrhenian_sea" }] },
+    { "id": "melfi",             "name": "Melfi",             "x": -800,"y": 40,   "shape": "fortress", "colors": ["normandy"] },
+    { "id": "bari",              "name": "Bari",              "x": -680,"y": -95,  "shape": "fortress", "colors": ["byzantium", "normandy"], "ports": [{ "sea": "adriatic_sea" }] },
+    { "id": "taranto",           "name": "Taranto",           "x": -660,"y": -5,   "shape": "space",    "colors": ["byzantium", "normandy"], "ports": [{ "sea": "ionian_sea" }] },
+    { "id": "salerno",           "name": "Salerno",           "x": -895,"y": 120,  "shape": "key",      "colors": ["byzantium", "normandy"], "ports": [{ "sea": "tyrrhenian_sea" }] },
+    { "id": "reggio",            "name": "Reggio",            "x": -845,"y": 235,  "shape": "space",    "colors": ["byzantium", "normandy"], "ports": [{ "sea": "tyrrhenian_sea" }, { "sea": "ionian_sea" }] },
+
+    { "id": "messina",           "name": "Messina",           "x": -800,"y": 305,  "shape": "space",    "colors": ["fatimids"],            "ports": [{ "sea": "tyrrhenian_sea" }, { "sea": "ionian_sea" }] },
+    { "id": "palermo",           "name": "Palermo",           "x": -935,"y": 330,  "shape": "key",      "colors": ["fatimids"],            "ports": [{ "sea": "tyrrhenian_sea" }] },
+    { "id": "syracuse",          "name": "Syracuse",          "x": -820,"y": 425,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "ionian_sea" }] },
+    { "id": "malta",             "name": "Malta",             "x": -855,"y": 560,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "ionian_sea" }] },
+    { "id": "mahdia",            "name": "Mahdia",            "x": -1010,"y": 545, "shape": "key",      "colors": ["grey"],                "ports": [{ "sea": "tyrrhenian_sea" }] },
+    { "id": "western_tripoli",   "name": "Western Tripoli",   "x": -880,"y": 670,  "shape": "fortress", "colors": ["fatimids"],            "ports": [{ "sea": "ionian_sea" }] }
   ],
   "edges": [
     { "from": "alexandria",        "to": "damietta"   },
@@ -213,6 +244,40 @@
     { "from": "ragusa",            "to": "scutari"    },
     { "from": "ragusa",            "to": "belgrade",  "type": "pass" },
     { "from": "spalato",           "to": "ragusa"     },
-    { "from": "zara",              "to": "spalato"    }
+    { "from": "zara",              "to": "spalato"    },
+
+    { "from": "venice",            "to": "aquileia"   },
+    { "from": "genoa",             "to": "pisa"       },
+    { "from": "genoa",             "to": "milan"      },
+    { "from": "milan",             "to": "canossa"    },
+    { "from": "canossa",           "to": "bologna",   "type": "pass" },
+    { "from": "pisa",              "to": "florence"   },
+    { "from": "florence",          "to": "bologna"    },
+    { "from": "florence",          "to": "siena"      },
+    { "from": "bologna",           "to": "ravenna"    },
+    { "from": "ravenna",           "to": "perugia"    },
+    { "from": "siena",             "to": "perugia"    },
+    { "from": "siena",             "to": "rome"       },
+    { "from": "perugia",           "to": "rome"       },
+    { "from": "perugia",           "to": "civitate"   },
+    { "from": "rome",              "to": "naples"     },
+
+    { "from": "naples",            "to": "civitate"   },
+    { "from": "naples",            "to": "melfi"      },
+    { "from": "civitate",          "to": "bari"       },
+    { "from": "civitate",          "to": "melfi"      },
+    { "from": "melfi",             "to": "bari"       },
+    { "from": "melfi",             "to": "salerno"    },
+    { "from": "bari",              "to": "taranto"    },
+    { "from": "salerno",           "to": "reggio"     },
+    { "from": "taranto",           "to": "reggio"     },
+    { "from": "reggio",            "to": "messina",   "type": "pass" },
+
+    { "from": "palermo",           "to": "messina"    },
+    { "from": "palermo",           "to": "mahdia"     },
+    { "from": "messina",           "to": "syracuse"   },
+    { "from": "syracuse",          "to": "malta"      },
+    { "from": "malta",             "to": "western_tripoli" },
+    { "from": "mahdia",            "to": "western_tripoli" }
   ]
 }
