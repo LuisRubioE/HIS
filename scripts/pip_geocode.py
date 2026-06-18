@@ -200,6 +200,48 @@ DIVISIONS = [
     ("english_channel", "atlantic",     [(48.4,-4.8),(50.0,-5.5)]),                       # W approaches (Brittany -> Cornwall)
 ]
 
+# --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
+# (id, label, colour, [member city ids]). The region shape is an inflated
+# convex hull of the members, so every city sits comfortably inside.
+REGIONS = [
+    ("swabia",      "Swabia",      "#2bb0a3", ["strasbourg", "lausanne", "augsburg"]),          # lausanne id == Zurich
+    ("lotharingia", "Lotharingia", "#9a6fc0", ["aachen", "cologne", "trier", "metz", "liege", "cambrai", "antuerp", "utrecht"]),
+    ("franconia",   "Franconia",   "#d99a2b", ["mainz", "bamberg", "speyer", "nuremberg"]),
+    ("saxony",      "Saxony",      "#4a86d6", ["magdeburg", "hildesheim", "hamburg", "halberstadt", "merseburg"]),
+    ("bavaria",     "Bavaria",     "#6ab04a", ["regensburg", "straubing", "passau", "vienna", "salzburg", "brixen", "freising"]),
+    ("bohemia",     "Bohemia",     "#cf5b56", ["prague", "brunn", "olomouc", "cheb"]),
+    ("burgundy",    "Burgundy",    "#cc5fae", ["lyon", "besancon", "basel", "vienne", "arles", "marseille"]),  # basel id == Lausanne
+]
+
+
+def _convex_hull(points):
+    pts = sorted(set(points))
+    if len(pts) <= 2:
+        return pts
+    def cross(o, a, b):
+        return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0])
+    lower = []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    upper = []
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def region_polygon(member_pts, R=60, k=16):
+    """Convex hull of small circles around each city -> a padded, smooth blob."""
+    samples = []
+    for (x, y) in member_pts:
+        for j in range(k):
+            a = 2 * math.pi * j / k
+            samples.append((round(x + R*math.cos(a)), round(y + R*math.sin(a))))
+    return _convex_hull(samples)
+
 
 def main():
     with open(JSON) as f:
@@ -253,11 +295,25 @@ def main():
     d["seaDivisions"] = [{"between": [a, b], "points": topoly(line)} for (a, b, line) in DIVISIONS]
     d.pop("seaBorders", None)
 
-    # viewBox from full bounding box (cities + all water/island points) + margin
+    # HRE stem-duchy / kingdom background regions (inflated hull per group)
+    byid = {c["id"]: c for c in d["cities"]}
+    regions = []
+    for rid, name, color, members in REGIONS:
+        mp = [(byid[m]["x"], byid[m]["y"]) for m in members if m in byid]
+        if not mp:
+            continue
+        poly = region_polygon(mp)
+        cx = round(sum(p[0] for p in mp) / len(mp))
+        cy = round(sum(p[1] for p in mp) / len(mp))
+        regions.append({"id": rid, "name": name, "color": color, "label": [cx, cy],
+                        "points": " ".join(f"{x},{y}" for (x, y) in poly)})
+    d["regions"] = regions
+
+    # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
     for c in d["cities"]:
         xs.append(c["x"]); ys.append(c["y"])
-    for grp in (d["waters"], d["islands"]):
+    for grp in (d["waters"], d["islands"], d["regions"]):
         for s in grp:
             for tok in s["points"].split():
                 x, y = tok.split(","); xs.append(float(x)); ys.append(float(y))
@@ -320,6 +376,15 @@ def write(d):
         L.append(f'    {{ "between": {json.dumps(b["between"])}, '
                  f'"points": {json.dumps(b["points"])} }}{comma}')
     L.append('  ],')
+    # regions (HRE stem-duchy / kingdom tinted backgrounds)
+    if d.get("regions"):
+        L.append('  "regions": [')
+        for i, rg in enumerate(d["regions"]):
+            comma = "," if i < len(d["regions"]) - 1 else ""
+            L.append(f'    {{ "id": {json.dumps(rg["id"]):<16}, "name": {json.dumps(rg["name"]):<16}, '
+                     f'"color": {json.dumps(rg["color"])}, "label": [{rg["label"][0]}, {rg["label"][1]}],')
+            L.append(f'      "points": {json.dumps(rg["points"])} }}{comma}')
+        L.append('  ],')
     # cities
     L.append('  "cities": [')
     for i, c in enumerate(d["cities"]):

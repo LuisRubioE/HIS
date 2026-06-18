@@ -190,6 +190,24 @@
       t.textContent = s.name;
     });
 
+    // 1e) HRE stem-duchy / kingdom regions: a tinted background per group.
+    const regionG = svg('g', { class: 'pip-regions' }, root);
+    (def.regions || []).forEach(rg => {
+      if (!rg.points) return;
+      const poly = svg('polygon', {
+        points: rg.points, fill: rg.color, 'fill-opacity': 0.14,
+        stroke: rg.color, 'stroke-opacity': 0.5, 'stroke-width': 2, 'stroke-linejoin': 'round',
+      }, regionG);
+      svg('title', {}, poly).textContent = rg.name;
+      if (rg.label) {
+        const t = svg('text', {
+          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: rg.color,
+          'fill-opacity': 0.85, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 2,
+        }, regionG);
+        t.textContent = rg.name.toUpperCase();
+      }
+    });
+
     // 2) Edges (under cities). Dashed = pass.
     const edgeG = svg('g', { class: 'pip-edges' }, root);
     (def.edges || []).forEach(e => {

@@ -74,6 +74,13 @@ def main():
         lx, ly = s['label']
         S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="rgba(150,190,230,.85)" '
                  f'font-size="22" font-style="italic" font-weight="600">{s["name"]}</text>')
+    # HRE stem-duchy / kingdom regions (tinted backgrounds)
+    for rg in d.get('regions', []):
+        S.append(f'<polygon points="{rg["points"]}" fill="{rg["color"]}" fill-opacity="0.14" '
+                 f'stroke="{rg["color"]}" stroke-opacity="0.5" stroke-width="2" stroke-linejoin="round"/>')
+        lx, ly = rg['label']
+        S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="{rg["color"]}" fill-opacity="0.85" '
+                 f'font-size="24" font-weight="700" letter-spacing="2">{rg["name"].upper()}</text>')
     # edges
     for e in d['edges']:
         a, b = byid[e['from']], byid[e['to']]
