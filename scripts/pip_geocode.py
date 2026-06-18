@@ -44,6 +44,7 @@ LATLON = {
     "caesarea": (38.73, 35.49), "ani": (40.51, 43.57), "koloneia": (40.29, 38.42),
     "trebizond": (41.00, 39.72), "sinope": (42.03, 35.15), "pontoheracleia": (41.28, 31.42),
     "ancyra": (39.93, 32.86), "iconium": (37.87, 32.49), "amorium": (39.02, 31.30),
+    "dorylaeum": (39.78, 30.52),
     "laodicea": (37.84, 29.11), "attaleia": (36.89, 30.71), "seleucia": (36.38, 33.93),
     # NW Anatolia / Aegean coast
     "nicaea": (40.43, 29.72), "nicomedia": (40.77, 29.92), "constantinople": (41.01, 28.98),
@@ -62,12 +63,12 @@ LATLON = {
     "buda": (47.50, 18.92), "pressburg": (48.15, 17.11),
     # Balkans / Greece
     "naissus": (43.32, 21.90), "serdica": (42.70, 23.32), "serres": (41.09, 23.55),
-    "salonika": (40.64, 22.94), "larissa": (39.64, 22.42), "thebes": (38.32, 23.32),
-    "athens": (37.98, 23.73), "corinth": (37.94, 22.93), "patras": (38.25, 21.73),
+    "salonika": (40.64, 22.94), "larissa": (39.64, 22.42), "thebes": (38.55, 23.28),
+    "athens": (37.90, 23.60), "corinth": (37.68, 22.78), "patras": (38.25, 21.73),
     # Dalmatia
     "dyrrhachion": (41.32, 19.45), "scutari": (42.07, 19.51), "ragusa": (42.65, 18.09),
     "spalato": (43.51, 16.44), "zara": (44.12, 15.23), "corfu": (39.62, 19.92),
-    "rhodes": (36.43, 28.22), "chandax": (35.34, 25.13),
+    "rhodes": (37.00, 27.55), "chandax": (35.34, 25.13),   # nudged up-left, more into the Aegean
     # Italy
     "aquileia": (45.77, 13.37), "venice": (45.44, 12.34), "milan": (45.46, 9.19),
     "genoa": (44.41, 8.93), "canossa": (44.58, 10.45), "bologna": (44.49, 11.34),
@@ -75,9 +76,9 @@ LATLON = {
     "siena": (43.32, 11.33), "perugia": (43.11, 12.39), "rome": (41.90, 12.50),
     "civitate": (41.74, 15.13), "naples": (40.85, 14.27), "melfi": (40.99, 15.65),
     "bari": (41.12, 16.87), "taranto": (40.46, 17.24), "salerno": (40.68, 14.76),
-    "reggio": (38.11, 15.65),
+    "reggio": (38.45, 16.05),
     # Sicily / N. Africa
-    "messina": (38.19, 15.55), "palermo": (38.12, 13.36), "syracuse": (37.07, 15.29),
+    "messina": (37.95, 15.32), "palermo": (38.12, 13.36), "syracuse": (37.07, 15.29),
     "malta": (35.89, 14.51), "mahdia": (35.50, 11.07), "western_tripoli": (32.89, 13.19),
     # HRE - Bohemia / Austria / Bavaria
     "olomouc": (49.59, 17.25), "brunn": (49.20, 16.61), "prague": (50.08, 14.44),
@@ -90,7 +91,7 @@ LATLON = {
     "hildesheim": (52.15, 9.96), "hamburg": (53.55, 9.99),
     # HRE - Rhine / Swabia / Burgundy
     "speyer": (49.32, 8.43), "mainz": (50.00, 8.27), "strasbourg": (48.58, 7.75),
-    "basel": (47.56, 7.59), "lausanne": (46.52, 6.63), "cologne": (50.94, 6.96),
+    "basel": (46.52, 6.63), "lausanne": (47.37, 8.54), "cologne": (50.94, 6.96),   # basel->Lausanne pos, lausanne->Zurich pos
     "aachen": (50.78, 6.08), "trier": (49.75, 6.64), "metz": (49.12, 6.18),
     # Low Countries / France
     "utrecht": (52.09, 5.12), "antuerp": (51.22, 4.40), "liege": (50.63, 5.57),
@@ -103,58 +104,143 @@ LATLON = {
     "york": (53.96, -1.08),
 }
 
-# --- seas: traced from real coastline vertices (lat, lon), going round ------
-SEAS = {
-    "eastern_sea": ("Eastern Sea", [
-        (36.9,30.7),(36.4,34.0),(36.2,36.2),(35.5,35.8),(34.4,35.9),(33.0,35.3),
-        (32.5,34.9),(31.6,34.4),(31.2,30.0),(31.5,27.8),(34.2,25.0),(36.0,27.8),
-        (36.7,29.6)]),
-    "hospitable_sea": ("Hospitable Sea", [
-        (41.2,29.0),(41.3,31.4),(42.0,35.2),(41.0,39.7),(43.2,40.3),(45.3,36.6),
-        (44.4,33.5),(46.4,31.4),(46.1,30.2),(43.4,28.6),(42.0,27.9)]),
-    "aegean_sea": ("Aegean Sea", [
-        (40.55,23.05),(40.9,25.2),
-        (40.15,26.25),(40.45,26.75),(40.75,27.9),(41.05,29.0),   # Marmara finger -> Constantinople
-        (40.6,28.0),(40.2,26.9),(40.0,26.35),
-        (39.1,26.5),(38.4,26.9),(37.9,27.4),
-        (37.0,27.5),(36.75,25.2),(37.5,23.6),(38.4,24.1),(39.2,23.4),(39.9,22.9)]),
-    "cretan_sea": ("Cretan Sea", [
-        (36.75,23.4),(36.75,26.1),(35.55,26.2),(35.2,24.8),(35.35,23.5),(36.3,22.9)]),
-    "adriatic_sea": ("Adriatic Sea", [
-        (45.55,12.5),(44.5,12.3),(43.6,13.6),(42.0,14.8),(41.9,16.1),(40.5,18.5),
-        (40.0,19.1),(41.4,19.4),(42.1,18.9),(42.65,18.0),(43.5,16.3),(44.1,15.2),
-        (45.3,14.5),(45.75,13.3)]),
-    "ionian_sea": ("Ionian Sea", [
-        (40.45,18.5),(38.2,15.7),(37.0,15.3),(36.0,16.2),(36.0,20.6),(36.8,21.7),
-        (37.6,21.3),(38.3,21.4),(39.6,20.1),(40.0,19.1)]),
-    "tyrrhenian_sea": ("Tyrrhenian Sea", [
-        (44.0,9.8),(43.7,10.3),(42.4,11.2),(41.9,12.3),(41.2,13.2),(40.8,14.1),
-        (40.0,15.3),(38.9,15.9),(38.2,15.6),(38.1,13.4),(38.0,12.4),(39.2,8.4),
-        (41.2,8.4),(43.0,9.4)]),
-    "gulf_of_lyon": ("Gulf of Lyon", [
-        (43.45,3.2),(43.55,4.0),(43.45,4.8),(43.35,5.4),(43.45,6.9),(43.75,7.6),
-        (44.4,8.9),(43.2,8.2),(42.2,6.4),(41.6,4.6),(42.45,3.1)]),
-    "english_channel": ("English Channel", [
-        (50.85,0.6),(51.1,1.45),(50.95,1.6),(49.5,0.1),(49.3,-0.5),(49.7,-1.95),
-        (50.2,-1.4),(50.7,-1.0)]),
-    "northern_sea": ("Northern Sea", [
-        (51.35,1.45),(52.0,1.75),(53.0,0.35),(54.1,-0.2),(55.2,-1.5),(55.6,0.3),
-        (55.0,4.2),(53.8,7.2),(53.55,8.9),(52.4,4.6),(51.6,3.6),(51.4,2.0)]),
+# =====================================================================
+# One continuous coastline per water body (traced from real coast, lat/lon),
+# then the named seas are just labels + divider lines drawn on top.
+# Islands are land drawn over the water. Everything shares one projection.
+# =====================================================================
+
+# --- water bodies: outer coastline, going round (water on the inside) -------
+WATERS = {
+    # The whole Mediterranean as a single basin: European coast W->E around
+    # every gulf and peninsula, the Levant, then the African coast back west.
+    "mediterranean": [
+        (42.4,1.0),                                                  # W map edge (off Catalonia)
+        (43.0,3.0),(43.35,4.2),(43.3,5.36),(43.1,6.1),(43.55,7.05),(44.41,8.92),  # S France / Liguria
+        (44.0,9.8),(43.5,10.3),(42.6,11.05),(41.9,12.34),(41.21,13.0),(40.83,14.0),
+        (40.2,14.95),(39.4,15.6),(38.9,16.05),(37.9,15.62),         # Italy W coast -> toe (Reggio)
+        (38.05,16.35),(38.9,16.95),(39.85,16.9),(40.15,17.4),(40.35,17.95),(40.5,18.5),  # Ionian instep -> heel
+        (40.9,17.6),(41.13,16.87),(41.9,16.0),(42.0,14.8),(43.0,13.9),(43.62,13.51),
+        (44.5,12.28),(45.4,12.5),(45.75,13.5),                      # Italy Adriatic coast -> head
+        (45.15,14.5),(44.12,15.23),(43.51,16.44),(42.65,18.09),(42.07,19.1),(41.32,19.45),(40.45,19.35),  # Dalmatia
+        (39.7,20.2),(39.0,20.75),(38.35,21.15),(37.65,21.3),(36.75,21.7),(36.4,22.5),(36.4,23.1),  # Greece W / Peloponnese
+        (37.0,23.15),(37.45,23.55),(38.0,23.7),(38.9,23.1),(39.9,23.0),(40.55,22.95),  # Greece E
+        (40.85,24.4),(40.9,25.7),(40.45,26.2),                      # Thrace -> Dardanelles
+        (40.4,26.75),(40.7,27.9),(41.02,28.97),                     # Marmara -> Constantinople
+        (40.35,27.1),(40.2,26.5),(39.5,26.2),(39.1,26.6),(38.42,27.14),(37.95,27.3),(37.0,27.45),  # Anatolia Aegean
+        (36.7,28.1),(36.6,29.1),
+        (36.2,29.7),(36.3,30.7),(36.0,31.5),(36.3,33.0),(36.42,34.0),(36.8,34.9),(36.6,35.5),(36.2,36.0),  # S Anatolia
+        (35.5,35.8),(34.7,35.9),(34.0,35.65),(33.27,35.2),(32.5,34.9),(31.8,34.6),(31.3,34.25),  # Levant
+        (31.35,32.2),(31.62,31.55),(31.6,31.0),(31.45,30.3),(31.25,30.0),(31.15,29.0),           # Nile delta bulge
+        (31.05,28.0),(30.85,25.0),(32.1,23.0),(32.9,21.8),(31.0,18.5),(31.0,16.0),(32.9,13.2),  # Egypt -> Sirte
+        (33.9,11.2),(34.7,11.0),(35.6,11.0),(37.05,11.05),(37.3,9.9),(37.0,8.2),(36.9,6.0),(36.8,3.0),  # Tunisia -> Algeria
+        (36.3,1.0),(35.8,-0.5),(37.5,0.0),(40.0,0.6),               # W map edge (off Iberia)
+    ],
+    # Black Sea (Hospitable) — its own basin, joined to the Med at the Bosphorus.
+    # The north coast traces around the Crimea peninsula so it reads as land.
+    "black_sea": [
+        (41.25,29.15),(41.35,31.5),(42.0,35.2),(41.0,39.8),(43.4,40.5),(44.9,37.9),  # S & E coast (Anatolia -> Caucasus -> Taman)
+        (45.0,36.5),(44.4,35.0),(44.35,34.0),(44.4,33.3),(45.0,33.1),(45.4,33.0),     # around Crimea (S coast -> W coast)
+        (46.15,31.6),(46.3,30.5),(45.2,29.7),(43.4,28.6),(42.0,27.95),(41.3,28.35),   # NW coast -> Bulgaria -> Bosphorus
+    ],
+    # Atlantic + the narrow seas around Britain (Channel, North Sea, Biscay).
+    "atlantic": [
+        (43.4,-1.8),(45.5,-1.2),(46.6,-1.9),(47.6,-3.2),(48.45,-4.7),(48.8,-2.5),(49.35,-1.0),(49.5,-0.1),  # France Atlantic/Channel
+        (50.05,1.45),(51.05,1.9),(51.45,3.2),(52.4,4.6),(53.5,7.0),(53.95,8.5),(55.0,8.3),(56.0,8.3),  # Low Countries / German Bight / Jutland
+        (56.6,3.5),(56.8,-1.5),(56.0,-6.8),(54.0,-7.2),(51.0,-7.3),(48.5,-6.0),(45.0,-3.6),  # off-map N then W (Atlantic)
+    ],
 }
 
-# --- borders between adjacent seas (the board's white dashed straits, §C) ---
-# Each: (sea_a, sea_b, [polyline of (lat, lon) across the strait]).
-SEA_BORDERS = [
-    ("northern_sea", "english_channel", [(51.18,1.2),(50.88,1.7)]),            # Dover Strait
-    ("gulf_of_lyon", "tyrrhenian_sea",  [(44.3,9.3),(42.8,9.5)]),              # off Corsica
-    ("tyrrhenian_sea", "ionian_sea",    [(38.35,15.45),(37.9,15.75)]),         # Strait of Messina
-    ("adriatic_sea", "ionian_sea",      [(40.15,18.5),(40.0,19.35)]),          # Strait of Otranto
-    ("ionian_sea", "cretan_sea",        [(36.75,21.9),(35.7,22.6)]),           # W of Crete
-    ("cretan_sea", "aegean_sea",        [(36.75,23.4),(36.75,26.05)]),         # N of Crete
-    ("cretan_sea", "eastern_sea",       [(35.5,26.3),(36.4,27.25)]),           # Kasos/Karpathos
-    ("aegean_sea", "eastern_sea",       [(36.6,27.6),(36.0,28.3)]),            # by Rhodes
-    ("aegean_sea", "hospitable_sea",    [(40.15,26.3),(41.05,29.05)]),         # straits at Constantinople
+# --- islands: land drawn over the water (dark fill + coast line) ------------
+ISLANDS = {
+    "sicily":   [(38.48,15.72),(38.35,15.15),(38.25,13.3),(38.05,12.4),(37.55,12.55),(36.6,15.0),(37.1,15.4),(38.0,15.35)],
+    "sardinia": [(41.25,9.23),(40.85,8.2),(39.2,8.4),(38.9,9.1),(40.0,9.7),(41.0,9.72)],
+    "corsica":  [(43.02,9.4),(42.35,8.55),(41.38,9.22),(42.0,9.55)],
+    "crete":    [(35.5,23.5),(35.3,24.0),(35.18,24.8),(35.25,25.7),(35.3,26.3),(34.92,25.0),(34.8,24.0)],
+    "cyprus":   [(35.18,32.27),(35.4,32.9),(35.7,34.55),(35.1,33.9),(34.63,32.95),(34.7,32.4)],
+    "rhodes":   [(37.12,27.46),(36.85,27.72),(36.78,27.56),(37.02,27.34)],   # moved up-left into the SE Aegean
+    "euboea":   [(38.95,22.95),(38.3,23.6),(38.0,24.1),(38.7,23.5)],
+    "corfu":    [(39.82,19.85),(39.4,19.85),(39.62,20.12)],
+    "britain":  [(50.05,-5.3),(50.5,-2.0),(51.4,1.5),(52.9,0.4),(54.0,-0.4),(55.0,-1.6),
+                 (56.0,-2.4),(57.0,-3.6),(56.5,-5.2),(55.0,-5.9),(54.2,-4.5),(53.3,-4.6),
+                 (52.0,-4.8),(51.2,-5.0)],
+}
+
+# --- named seas: label point (lat, lon) + which water they belong to --------
+SEA_LABELS = [
+    ("eastern_sea",     "Eastern Sea",     "mediterranean", (33.8,32.0)),
+    ("aegean_sea",      "Aegean Sea",      "mediterranean", (38.6,25.0)),
+    ("cretan_sea",      "Cretan Sea",      "mediterranean", (34.2,19.8)),
+    ("adriatic_sea",    "Adriatic Sea",    "mediterranean", (42.8,16.3)),
+    ("ionian_sea",      "Ionian Sea",      "mediterranean", (37.6,18.6)),
+    ("tyrrhenian_sea",  "Tyrrhenian Sea",  "mediterranean", (40.0,11.9)),
+    ("gulf_of_lyon",    "Gulf of Lyon",    "mediterranean", (42.0,5.0)),
+    ("hospitable_sea",  "Hospitable Sea",  "black_sea",     (43.3,33.0)),
+    ("english_channel", "English Channel", "atlantic",      (49.9,-2.6)),
+    ("northern_sea",    "Northern Sea",    "atlantic",      (54.6,2.5)),
+    ("atlantic",        "Atlantic Ocean",  "atlantic",      (47.5,-6.0)),
 ]
+
+# --- divider lines between adjacent named seas (white dashed straits, §C) ---
+# Lines run coast-to-coast (or coast-to-island); islands are drawn on top, so a
+# line crossing an island is visually interrupted there.
+DIVISIONS = [
+    # Gulf of Lyon | Tyrrhenian: Genoa -> through Corsica & Sardinia -> Africa.
+    ("gulf_of_lyon", "tyrrhenian_sea",  [(44.41,8.92),(43.6,9.15),(43.0,9.25),(42.3,9.0),
+                                         (41.6,9.1),(41.3,9.2),(40.6,8.8),(39.8,8.6),
+                                         (39.0,8.7),(38.3,9.2),(37.3,9.9)]),
+    ("tyrrhenian_sea", "cretan_sea",    [(38.0,12.4),(36.9,11.6),(35.6,11.1)]),           # Sicilian channel (W of Sicily -> Africa)
+    ("tyrrhenian_sea", "ionian_sea",    [(38.27,15.55),(37.85,15.7)]),                    # Strait of Messina
+    ("ionian_sea", "cretan_sea",        [(36.65,15.1),(36.4,18.5),(36.5,21.4),(36.4,22.6)]),  # Cape Passero -> Cape Matapan
+    ("adriatic_sea", "ionian_sea",      [(40.0,18.5),(40.2,18.98),(40.45,19.42)]),        # Strait of Otranto (Italy heel -> Albania)
+    ("cretan_sea", "aegean_sea",        [(36.42,23.0),(35.62,23.35)]),                    # Antikythera (Peloponnese -> Crete)
+    ("cretan_sea", "eastern_sea",       [(35.35,26.8),(33.6,26.2),(31.0,26.0)]),          # Kasos junction -> Africa
+    ("aegean_sea", "eastern_sea",       [(36.62,28.95),(36.0,27.9),(35.35,26.8)]),        # SW Anatolia coast -> Kasos junction (S of Rhodes)
+    ("english_channel", "northern_sea", [(51.18,1.2),(50.86,1.7)]),                       # Dover Strait
+    ("english_channel", "atlantic",     [(48.4,-4.8),(50.0,-5.5)]),                       # W approaches (Brittany -> Cornwall)
+]
+
+# --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
+# (id, label, colour, [member city ids]). The region shape is an inflated
+# convex hull of the members, so every city sits comfortably inside.
+REGIONS = [
+    ("swabia",      "Swabia",      "#2bb0a3", ["strasbourg", "lausanne", "augsburg"]),          # lausanne id == Zurich
+    ("lotharingia", "Lotharingia", "#9a6fc0", ["aachen", "cologne", "trier", "metz", "liege", "cambrai", "antuerp", "utrecht"]),
+    ("franconia",   "Franconia",   "#d99a2b", ["mainz", "bamberg", "speyer", "nuremberg"]),
+    ("saxony",      "Saxony",      "#4a86d6", ["magdeburg", "hildesheim", "hamburg", "halberstadt", "merseburg"]),
+    ("bavaria",     "Bavaria",     "#6ab04a", ["regensburg", "straubing", "passau", "vienna", "salzburg", "brixen", "freising"]),
+    ("bohemia",     "Bohemia",     "#cf5b56", ["prague", "brunn", "olomouc", "cheb"]),
+    ("burgundy",    "Burgundy",    "#cc5fae", ["lyon", "besancon", "basel", "vienne", "arles", "marseille"]),  # basel id == Lausanne
+]
+
+
+def _convex_hull(points):
+    pts = sorted(set(points))
+    if len(pts) <= 2:
+        return pts
+    def cross(o, a, b):
+        return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0])
+    lower = []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    upper = []
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def region_polygon(member_pts, R=60, k=16):
+    """Convex hull of small circles around each city -> a padded, smooth blob."""
+    samples = []
+    for (x, y) in member_pts:
+        for j in range(k):
+            a = 2 * math.pi * j / k
+            samples.append((round(x + R*math.cos(a)), round(y + R*math.sin(a))))
+    return _convex_hull(samples)
 
 
 def main():
@@ -193,51 +279,64 @@ def main():
     for c in movable:
         c["x"], c["y"] = round(c["x"]), round(c["y"])
 
-    # rebuild seas from coastline vertices + centroid labels
-    seas = []
-    for sid, (name, coast) in SEAS.items():
-        pts = [proj(lat, lon) for (lat, lon) in coast]
-        cx = round(sum(p[0] for p in pts) / len(pts))
-        cy = round(sum(p[1] for p in pts) / len(pts))
-        seas.append({
-            "id": sid, "name": name, "label": [cx, cy],
-            "points": " ".join(f"{x},{y}" for (x, y) in pts),
-        })
-    d["seaZones"] = seas
+    def topoly(coast):
+        return " ".join(f"{x},{y}" for (x, y) in (proj(lat, lon) for (lat, lon) in coast))
 
-    # sea-to-sea borders (white dashed straits)
-    borders = []
-    for a, b, line in SEA_BORDERS:
-        pts = [proj(lat, lon) for (lat, lon) in line]
-        borders.append({
-            "between": [a, b],
-            "points": " ".join(f"{x},{y}" for (x, y) in pts),
-        })
-    d["seaBorders"] = borders
+    # water bodies (one continuous coast each) and island landmasses
+    d["waters"] = [{"id": wid, "points": topoly(coast)} for wid, coast in WATERS.items()]
+    d["islands"] = [{"id": iid, "points": topoly(coast)} for iid, coast in ISLANDS.items()]
 
-    # viewBox from full bounding box (cities + sea points) + margin
+    # named seas: just a label + which water they sit in (used for labels + ports)
+    d["seas"] = [{"id": sid, "name": name, "water": water, "label": list(proj(*ll))}
+                 for (sid, name, water, ll) in SEA_LABELS]
+    d.pop("seaZones", None)
+
+    # divider lines between adjacent seas (white dashed straits)
+    d["seaDivisions"] = [{"between": [a, b], "points": topoly(line)} for (a, b, line) in DIVISIONS]
+    d.pop("seaBorders", None)
+
+    # HRE stem-duchy / kingdom background regions (inflated hull per group)
+    byid = {c["id"]: c for c in d["cities"]}
+    regions = []
+    for rid, name, color, members in REGIONS:
+        mp = [(byid[m]["x"], byid[m]["y"]) for m in members if m in byid]
+        if not mp:
+            continue
+        poly = region_polygon(mp)
+        cx = round(sum(p[0] for p in mp) / len(mp))
+        cy = round(sum(p[1] for p in mp) / len(mp))
+        regions.append({"id": rid, "name": name, "color": color, "label": [cx, cy],
+                        "points": " ".join(f"{x},{y}" for (x, y) in poly)})
+    d["regions"] = regions
+
+    # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
     for c in d["cities"]:
         xs.append(c["x"]); ys.append(c["y"])
-    for s in seas:
-        for tok in s["points"].split():
-            x, y = tok.split(","); xs.append(float(x)); ys.append(float(y))
-    M = 90
+    for grp in (d["waters"], d["islands"], d["regions"]):
+        for s in grp:
+            for tok in s["points"].split():
+                x, y = tok.split(","); xs.append(float(x)); ys.append(float(y))
+    M = 70
     minx, maxx = min(xs) - M, max(xs) + M
     miny, maxy = min(ys) - M, max(ys) + M
     d["viewBox"] = f"{round(minx)} {round(miny)} {round(maxx-minx)} {round(maxy-miny)}"
 
     d["_comment"] = (
-        "PIP board (1053-1099). Cities placed by real (lat,lon) and seas traced "
-        "from real coastline vertices, all run through one equirectangular "
-        "projection (x=(lon-20)*82, y=(44-lat)*110; north=neg y, west=neg x). "
-        "Generated by scripts/pip_geocode.py. A light declutter nudges apart "
-        "only severely overlapping markers; manual fine-tuning still expected. "
-        "Region boxes (Mesopotamia, France) are abstract and placed by hand."
+        "PIP board (1053-1099). Cities placed by real (lat,lon) through one "
+        "equirectangular projection (x=(lon-20)*82, y=(44-lat)*110; north=neg y, "
+        "west=neg x). The sea is drawn as continuous water bodies (mediterranean, "
+        "black_sea, atlantic) traced along the real coast; islands are land drawn "
+        "over the water; named seas are labels (in 'seas') and the dashed dividers "
+        "in 'seaDivisions'. Ports point toward their sea's label. Generated by "
+        "scripts/pip_geocode.py; manual fine-tuning still expected. Region boxes "
+        "(Mesopotamia, France) are abstract and placed by hand."
     )
 
     write(d)
-    print(f"cities={len(d['cities'])} seas={len(seas)} edges={len(d['edges'])} viewBox={d['viewBox']}")
+    print(f"cities={len(d['cities'])} waters={len(d['waters'])} islands={len(d['islands'])} "
+          f"seas={len(d['seas'])} divisions={len(d['seaDivisions'])} edges={len(d['edges'])} "
+          f"viewBox={d['viewBox']}")
 
 
 def write(d):
@@ -255,21 +354,36 @@ def write(d):
         comma = "," if i < len(pk) - 1 else ""
         L.append(f'    {json.dumps(k) + ":":<14}{json.dumps(v)}{comma}')
     L.append('  },')
-    # seaZones
-    L.append('  "seaZones": [')
-    for i, s in enumerate(d["seaZones"]):
-        comma = "," if i < len(d["seaZones"]) - 1 else ""
-        L.append(f'    {{ "id": {json.dumps(s["id"])}, "name": {json.dumps(s["name"])}, '
-                 f'"label": [{s["label"][0]}, {s["label"][1]}],')
-        L.append(f'      "points": {json.dumps(s["points"])} }}{comma}')
+    # waters (continuous coastlines) and islands (land over water)
+    for key in ("waters", "islands"):
+        L.append(f'  "{key}": [')
+        for i, s in enumerate(d[key]):
+            comma = "," if i < len(d[key]) - 1 else ""
+            L.append(f'    {{ "id": {json.dumps(s["id"])},')
+            L.append(f'      "points": {json.dumps(s["points"])} }}{comma}')
+        L.append('  ],')
+    # seas (named zones: label + water)
+    L.append('  "seas": [')
+    for i, s in enumerate(d["seas"]):
+        comma = "," if i < len(d["seas"]) - 1 else ""
+        L.append(f'    {{ "id": {json.dumps(s["id"]):<20}, "name": {json.dumps(s["name"]):<20}, '
+                 f'"water": {json.dumps(s["water"]):<16}, "label": [{s["label"][0]}, {s["label"][1]}] }}{comma}')
     L.append('  ],')
-    # seaBorders
-    if d.get("seaBorders"):
-        L.append('  "seaBorders": [')
-        for i, b in enumerate(d["seaBorders"]):
-            comma = "," if i < len(d["seaBorders"]) - 1 else ""
-            L.append(f'    {{ "between": {json.dumps(b["between"])}, '
-                     f'"points": {json.dumps(b["points"])} }}{comma}')
+    # seaDivisions (white dashed straits)
+    L.append('  "seaDivisions": [')
+    for i, b in enumerate(d["seaDivisions"]):
+        comma = "," if i < len(d["seaDivisions"]) - 1 else ""
+        L.append(f'    {{ "between": {json.dumps(b["between"])}, '
+                 f'"points": {json.dumps(b["points"])} }}{comma}')
+    L.append('  ],')
+    # regions (HRE stem-duchy / kingdom tinted backgrounds)
+    if d.get("regions"):
+        L.append('  "regions": [')
+        for i, rg in enumerate(d["regions"]):
+            comma = "," if i < len(d["regions"]) - 1 else ""
+            L.append(f'    {{ "id": {json.dumps(rg["id"]):<16}, "name": {json.dumps(rg["name"]):<16}, '
+                     f'"color": {json.dumps(rg["color"])}, "label": [{rg["label"][0]}, {rg["label"][1]}],')
+            L.append(f'      "points": {json.dumps(rg["points"])} }}{comma}')
         L.append('  ],')
     # cities
     L.append('  "cities": [')
@@ -296,6 +410,9 @@ def write(d):
         line = f'    {{ "from": {json.dumps(e["from"]):<22}, "to": {json.dumps(e["to"]):<22}'
         if e.get("type"):
             line += f', "type": {json.dumps(e["type"])}'
+        if e.get("via"):
+            via = ", ".join(f'[{int(round(p[0]))}, {int(round(p[1]))}]' for p in e["via"])
+            line += f', "via": [{via}]'
         line += ' }' + comma
         L.append(line)
     L.append('  ]')

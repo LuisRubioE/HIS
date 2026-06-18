@@ -13,7 +13,8 @@
   const SVGNS = 'http://www.w3.org/2000/svg';
   const DEFAULT_POWER_COLOR = '#8a8a8a';
   const SEA_FILL = 'rgba(70,130,180,.16)';
-  const SEA_STROKE = 'rgba(70,130,180,.5)';
+  const COAST_STROKE = 'rgba(120,170,210,.7)';
+  const PAGE_BG = '#0e1320';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -99,30 +100,33 @@
       node.appendChild(outline);
     }
 
-    // Ports: a marker sitting in the sea (nearest point of its sea zone),
-    // joined to the city by a thin connector. Coords are local to the city.
+    // Ports: an anchor sitting just offshore in the relevant sea (toward that
+    // sea's label). No connector line — proximity ties it to the city.
     const portPys = [];
     (city.ports || []).forEach((p, i) => {
-      const sea = (def.seaZones || []).find(s => s.id === p.sea);
+      const sea = (def.seas || []).find(s => s.id === p.sea);
       let px, py;
-      if (sea && sea.points) {
-        const near = _closestOnPoly({ x: city.x, y: city.y }, _parsePoly(sea.points));
-        let dx = near.x - city.x, dy = near.y - city.y;
+      if (sea && sea.label) {
+        let dx = sea.label[0] - city.x, dy = sea.label[1] - city.y;
         const L = Math.hypot(dx, dy) || 1;
-        dx /= L; dy /= L;
-        // distance: sit just inside the water, but cap so inland ports stay tidy.
-        const d = Math.min(L + 7, 60);
-        px = dx * d; py = dy * d;
+        const d = Math.min(L, 46);
+        px = dx / L * d; py = dy / L * d;
       } else {
         const a = -Math.PI / 4 + i * (Math.PI / 4);
-        px = Math.cos(a) * (r + 12); py = Math.sin(a) * (r + 12);
+        px = Math.cos(a) * (r + 16); py = Math.sin(a) * (r + 16);
       }
       portPys.push(py);
-      svg('line', { x1: 0, y1: 0, x2: px, y2: py, stroke: '#2980b9', 'stroke-width': 1.6, 'stroke-dasharray': '2 2', opacity: 0.85 }, node);
-      const port = svg('circle', {
-        cx: px, cy: py, r: 6, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1.5, class: 'pip-port',
+      const anc = svg('g', {
+        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#cfe6f5',
+        'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }, node);
-      svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
+      svg('circle', { cx: 0, cy: -8.5, r: 2.6 }, anc);
+      svg('line', { x1: 0, y1: -6, x2: 0, y2: 8.5 }, anc);
+      svg('line', { x1: -6, y1: -3.5, x2: 6, y2: -3.5 }, anc);
+      svg('path', { d: 'M -7 2.5 Q -6.2 8.6 0 9 Q 6.2 8.6 7 2.5' }, anc);
+      svg('path', { d: 'M -7 2.5 L -9.6 3.4 M -7 2.5 L -5.4 5.2' }, anc);
+      svg('path', { d: 'M 7 2.5 L 9.6 3.4 M 7 2.5 L 5.4 5.2' }, anc);
+      svg('title', {}, anc).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
     // Label: inside the box for a region; below the shape for a city, but
@@ -154,30 +158,54 @@
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
 
-    // 1) Sea zones (background).
+    // 1) Water bodies — one continuous coastline each (water fill + coast line).
     const seaG = svg('g', { class: 'pip-seas' }, root);
-    (def.seaZones || []).forEach(s => {
-      if (s.points) {
-        const poly = svg('polygon', { points: s.points, fill: SEA_FILL, stroke: SEA_STROKE, 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, seaG);
-        svg('title', {}, poly).textContent = s.name;
-      }
-      if (s.label) {
-        const t = svg('text', {
-          x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
-          fill: 'rgba(150,190,230,.85)', 'font-size': 16, 'font-style': 'italic', 'font-weight': 600,
-        }, seaG);
-        t.textContent = s.name;
-      }
+    (def.waters || []).forEach(w => {
+      if (!w.points) return;
+      const poly = svg('polygon', { points: w.points, fill: SEA_FILL, stroke: COAST_STROKE, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, seaG);
+      svg('title', {}, poly).textContent = w.id;
     });
-
-    // 1b) Borders between adjacent seas (the board's white dashed straits).
-    (def.seaBorders || []).forEach(b => {
+    // 1b) Dividers between adjacent seas (white dashed straits), coast-to-coast.
+    (def.seaDivisions || []).forEach(b => {
       if (!b.points) return;
       const ln = svg('polyline', {
         points: b.points, fill: 'none', stroke: 'rgba(235,242,255,.92)',
         'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7',
       }, seaG);
       if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
+    });
+    // 1c) Islands — land over the water AND over the dividers, so a line that
+    //     crosses an island is visually interrupted there.
+    (def.islands || []).forEach(is => {
+      if (!is.points) return;
+      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST_STROKE, 'stroke-width': 2, 'stroke-linejoin': 'round' }, seaG);
+    });
+    // 1d) Sea name labels.
+    (def.seas || []).forEach(s => {
+      if (!s.label) return;
+      const t = svg('text', {
+        x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
+        fill: 'rgba(150,190,230,.85)', 'font-size': 16, 'font-style': 'italic', 'font-weight': 600,
+      }, seaG);
+      t.textContent = s.name;
+    });
+
+    // 1e) HRE stem-duchy / kingdom regions: a tinted background per group.
+    const regionG = svg('g', { class: 'pip-regions' }, root);
+    (def.regions || []).forEach(rg => {
+      if (!rg.points) return;
+      const poly = svg('polygon', {
+        points: rg.points, fill: rg.color, 'fill-opacity': 0.14,
+        stroke: rg.color, 'stroke-opacity': 0.5, 'stroke-width': 2, 'stroke-linejoin': 'round',
+      }, regionG);
+      svg('title', {}, poly).textContent = rg.name;
+      if (rg.label) {
+        const t = svg('text', {
+          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: rg.color,
+          'fill-opacity': 0.85, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 2,
+        }, regionG);
+        t.textContent = rg.name.toUpperCase();
+      }
     });
 
     // 2) Edges (under cities). Dashed = pass.
@@ -186,12 +214,16 @@
       const a = byId[e.from], b = byId[e.to];
       if (!a || !b) return;
       const isPass = e.type === 'pass';
-      const ln = svg('line', {
-        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-        stroke: isPass ? '#caa45a' : '#6b7280',
-        'stroke-width': isPass ? 3 : 3.5,
-        'stroke-linecap': 'round',
-      }, edgeG);
+      const stroke = isPass ? '#caa45a' : '#6b7280';
+      const sw = isPass ? 3 : 3.5;
+      let ln;
+      if (e.via && e.via.length) {
+        // route through waypoints (used to keep land links off the sea)
+        const pts = [[a.x, a.y], ...e.via, [b.x, b.y]].map(p => `${p[0]},${p[1]}`).join(' ');
+        ln = svg('polyline', { points: pts, fill: 'none', stroke, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, edgeG);
+      } else {
+        ln = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': sw, 'stroke-linecap': 'round' }, edgeG);
+      }
       if (isPass) ln.setAttribute('stroke-dasharray', '9 7');
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });

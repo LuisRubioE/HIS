@@ -11,5 +11,7 @@ build/
 *.egg-info/
 .DS_Store
 node_modules/
+# pip board preview artifacts (generated)
 pip-board-preview.png
 crop_*.png
+c_*.png

@@ -4827,8 +4827,13 @@ async function renderDiplomacyPanel(game) {
               <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
-            <div class="diplo-compose-row" style="margin-top:.4rem">
-              <button class="btn-primary btn-sm" data-diplo-action="end-round" style="background:var(--accent);color:#fff">Done — no more proposals</button>
+            <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
+              <button
+                class="btn-primary diplo-end-round-btn"
+                data-diplo-action="end-round"
+                title="Click when you have no more proposals to send — this passes the turn to the next faction"
+              >🏁 I'm DONE — pass the turn to the next faction ▶</button>
+              <span class="diplo-end-round-hint">⚠️ Don't forget! The phase only advances when you press this.</span>
             </div>
           </div>`;
       } else {
