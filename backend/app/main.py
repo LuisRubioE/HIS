@@ -673,6 +673,21 @@ def _migrate_schema():
                 conn.commit()
             logger.info("Added draw_order column to castle_game_card_instances.")
 
+    # Multi-container loot: add loot_container column; back-fill existing
+    # stored_loot rows so they all sit in container 1.
+    if inspector.has_table("castle_game_card_instances"):
+        ci_cols = {c["name"] for c in inspector.get_columns("castle_game_card_instances")}
+        if "loot_container" not in ci_cols:
+            with engine.connect() as conn:
+                conn.execute(text("ALTER TABLE castle_game_card_instances ADD COLUMN loot_container INTEGER"))
+                conn.execute(text(
+                    "UPDATE castle_game_card_instances "
+                    "SET loot_container = 1 "
+                    "WHERE state = 'stored_loot' AND loot_container IS NULL"
+                ))
+                conn.commit()
+            logger.info("Added loot_container column to castle_game_card_instances; back-filled existing stored_loot to container 1.")
+
     # v16: fix castle_shown_cards.from_player_id FK to ON DELETE CASCADE
     if inspector.has_table("castle_shown_cards") and engine.dialect.name == "postgresql":
         fks = inspector.get_foreign_keys("castle_shown_cards")

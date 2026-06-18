@@ -1580,8 +1580,9 @@ def add_treasure_to_board(
 
 class MoveCardRequest(BaseModel):
     instance_id: int
-    target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board | on_board_pt
-    target_faction: Optional[str] = None  # required when target_state = in_hand
+    target_state: str        # in_deck | in_hand | discarded | removed | in_play | on_board | on_board_pt | stored_loot
+    target_faction: Optional[str] = None  # required when target_state = in_hand or stored_loot
+    container: Optional[int] = None       # used when target_state = stored_loot
 
 
 @router.post("/games/{game_id}/admin/move-card", response_model=CastleCardInstanceOut)
@@ -1609,9 +1610,9 @@ def admin_move_card(
         raise HTTPException(404, "Card instance not found")
 
     target_player = None
-    if data.target_state == "in_hand":
+    if data.target_state in ("in_hand", "stored_loot"):
         if not data.target_faction:
-            raise HTTPException(400, "target_faction required when moving to in_hand")
+            raise HTTPException(400, f"target_faction required when moving to {data.target_state}")
         target_player = db.query(castle_models.CastleGamePlayer).filter(
             castle_models.CastleGamePlayer.game_id == game_id,
             castle_models.CastleGamePlayer.faction == data.target_faction,
@@ -1620,8 +1621,11 @@ def admin_move_card(
             raise HTTPException(404, f"Faction '{data.target_faction}' not found")
 
     try:
-        deck_engine.move_card_admin(db, game, inst, data.target_state, target_player,
-                                    current_user.id, current_user.display_name)
+        deck_engine.move_card_admin(
+            db, game, inst, data.target_state, target_player,
+            current_user.id, current_user.display_name,
+            container=data.container,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -1826,6 +1830,7 @@ def get_stored_loot(
 def steal_from_portuguese_board_to_loot(
     game_id: int,
     faction: Optional[str] = Query(None),
+    container: Optional[int] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1835,7 +1840,10 @@ def steal_from_portuguese_board_to_loot(
     if player.faction in ("england",):
         raise HTTPException(403, "England cannot steal to loot")
     try:
-        inst = deck_engine.steal_from_portuguese_board_to_loot(db, game, player, current_user.id, current_user.display_name)
+        inst = deck_engine.steal_from_portuguese_board_to_loot(
+            db, game, player, current_user.id, current_user.display_name,
+            container=container,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -1978,6 +1986,7 @@ def unprotect_spain_treasure(
 
 class DistributeRequest(BaseModel):
     target_faction: str
+    container: Optional[int] = None
 
 
 @router.post("/games/{game_id}/spain-board/take-random", response_model=CastleCardInstanceOut)
@@ -2023,7 +2032,9 @@ def distribute_spain_board(
         raise HTTPException(403, "Only the Spain player can distribute board treasures")
     try:
         inst = deck_engine.distribute_from_spain_board_to_faction(
-            db, game, spain_player, data.target_faction, current_user.id, current_user.display_name
+            db, game, spain_player, data.target_faction,
+            current_user.id, current_user.display_name,
+            container=data.container,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))

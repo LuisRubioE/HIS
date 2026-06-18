@@ -41,6 +41,7 @@ class SetOwnerIn(BaseModel):
 
 class SendToTargetIn(BaseModel):
     target_faction: str = Field(..., min_length=1, max_length=20)
+    container: Optional[int] = None
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -304,6 +305,7 @@ def send_colony_to_loot(
             db, game, colony, "stored_loot", target,
             current_user.id, current_user.display_name,
             action_type="colony_send_to_loot",
+            container=data.container,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -423,6 +425,7 @@ def ocean_random_to_loot(
             db, game, ocean, fac, "stored_loot", target,
             current_user.id, current_user.display_name,
             action_type="ocean_random_to_loot",
+            container=data.container,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))

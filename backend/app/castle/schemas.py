@@ -119,6 +119,7 @@ class CastleCardInstanceOut(BaseModel):
     deck_type: str
     state: str
     held_by_player_id: Optional[int] = None
+    loot_container: Optional[int] = None
     turn_entered: int
     card: CastleCardOut
     # Resolve actions allowed for in_play (active) cards. None when not in_play.
