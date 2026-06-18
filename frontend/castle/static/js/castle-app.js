@@ -1354,6 +1354,16 @@ let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 
+// Only the five major powers (plus independent) can hold a control marker.
+const _PIP_CONTROL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey'];
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+function _pipCurrentControl(cityId) {
+  const m = _pipMarkers.find(x => x.city === cityId && x.kind === 'control');
+  if (m) return m.power;
+  const city = _pipCityById(cityId);
+  return (city && city.colors && city.colors[0]) || 'grey';
+}
+
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
   if (!section) return;
@@ -1405,6 +1415,7 @@ function _pipAssignControl(cityId, power) {
   const city = _pipCityById(cityId);
   if (!city) return '';
   _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
+  const plabel = _pipPowerLabel(power);
   let msg;
   if (!power) {
     msg = `${city.name}: control marker cleared`;
@@ -1413,12 +1424,12 @@ function _pipAssignControl(cityId, power) {
     const cols = city.colors || [];
     if (isKey) {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'square' });
-      msg = `${city.name}: ${power} key (square MC)`;
+      msg = `${city.name}: ${plabel} key (square MC)`;
     } else if (cols.length === 1 && cols[0] === power) {
-      msg = `${city.name}: ${power} already owns it (no marker)`;
+      msg = `${city.name}: ${plabel} already owns it (no marker)`;
     } else {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'hexagon' });
-      msg = `${city.name}: ${power} control (hex MC)`;
+      msg = `${city.name}: ${plabel} control (hex MC)`;
     }
   }
   _pipSaveMarkers();
@@ -1432,6 +1443,9 @@ function _pipOnCityClick(cityId) {
   const inp = qs('#pip-city-search');
   if (inp && city) inp.value = city.name;
   qs('#pip-city-results')?.classList.add('hidden');
+  // pre-select the power that currently controls this city
+  const sel = qs('#pip-power-select');
+  if (sel) { const cur = _pipCurrentControl(cityId); sel.value = _PIP_CONTROL_POWERS.includes(cur) ? cur : 'grey'; }
   _pipRenderCityPanel(cityId);
 }
 
@@ -1447,7 +1461,7 @@ function _pipRenderCityPanel(cityId) {
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
   if (ms.length) {
     html += '<div class="pip-panel-markers">' + ms.map(m =>
-      `<span class="pip-panel-chip"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[m.power] || '#888')}"></span>${esc(m.power)} · ${esc(m.shape === 'square' ? 'key' : 'control')}</span>`
+      `<span class="pip-panel-chip"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[m.power] || '#888')}"></span>${esc(_pipPowerLabel(m.power))} · ${esc(m.shape === 'square' ? 'key' : 'control')}</span>`
     ).join('') + '</div>';
   } else {
     html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No marker — controlled by its map colour.</p>`;
@@ -1473,9 +1487,8 @@ function _pipWireControls() {
   });
   const sel = qs('#pip-power-select');
   if (sel) {
-    const powers = Object.keys(_pipBoardDef.powers || {});
-    sel.innerHTML = `<option value="">— none (clear) —</option>` +
-      powers.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    sel.innerHTML = _PIP_CONTROL_POWERS.map(p =>
+      `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
   }
   qs('#pip-set-control')?.addEventListener('click', () => {
     const msgEl = qs('#pip-control-msg');
