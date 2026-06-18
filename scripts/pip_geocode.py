@@ -116,10 +116,12 @@ SEAS = {
         (40.55,23.05),(40.9,25.2),
         (40.15,26.25),(40.45,26.75),(40.75,27.9),(41.05,29.0),   # Marmara finger -> Constantinople
         (40.6,28.0),(40.2,26.9),(40.0,26.35),
-        (39.1,26.5),(38.4,26.9),(37.9,27.4),
-        (37.0,27.5),(36.75,25.2),(37.5,23.6),(38.4,24.1),(39.2,23.4),(39.9,22.9)]),
-    "cretan_sea": ("Cretan Sea", [
-        (36.75,23.4),(36.75,26.1),(35.55,26.2),(35.2,24.8),(35.35,23.5),(36.3,22.9)]),
+        (39.1,26.5),(38.4,26.9),(37.9,27.4),(37.0,27.5),
+        (36.0,26.4),(35.6,25.0),(35.65,23.6),                    # dips south to hug N. Crete (Chandax N port)
+        (37.5,23.6),(38.4,24.1),(39.2,23.4),(39.9,22.9)]),
+    "cretan_sea": ("Cretan Sea", [                               # big south-central basin (Crete -> Malta -> Africa)
+        (35.5,11.0),(36.4,12.8),(36.6,15.0),(36.35,18.5),(36.4,21.5),
+        (35.5,23.2),(34.85,24.8),(35.05,26.3),(33.8,25.0),(32.9,13.2)]),
     "adriatic_sea": ("Adriatic Sea", [
         (45.55,12.5),(44.5,12.3),(43.6,13.6),(42.0,14.8),(41.9,16.1),(40.5,18.5),
         (40.0,19.1),(41.4,19.4),(42.1,18.9),(42.65,18.0),(43.5,16.3),(44.1,15.2),
@@ -149,9 +151,9 @@ SEA_BORDERS = [
     ("gulf_of_lyon", "tyrrhenian_sea",  [(44.3,9.3),(42.8,9.5)]),              # off Corsica
     ("tyrrhenian_sea", "ionian_sea",    [(38.35,15.45),(37.9,15.75)]),         # Strait of Messina
     ("adriatic_sea", "ionian_sea",      [(40.15,18.5),(40.0,19.35)]),          # Strait of Otranto
-    ("ionian_sea", "cretan_sea",        [(36.75,21.9),(35.7,22.6)]),           # W of Crete
-    ("cretan_sea", "aegean_sea",        [(36.75,23.4),(36.75,26.05)]),         # N of Crete
-    ("cretan_sea", "eastern_sea",       [(35.5,26.3),(36.4,27.25)]),           # Kasos/Karpathos
+    ("ionian_sea", "cretan_sea",        [(36.55,15.2),(36.4,18.5),(36.45,21.4)]),  # S of Sicily/Ionian
+    ("cretan_sea", "aegean_sea",        [(35.6,23.3),(36.35,23.0)]),           # Antikythera (W of Crete)
+    ("cretan_sea", "eastern_sea",       [(35.05,26.4),(36.2,27.2)]),           # Kasos/Karpathos (E of Crete)
     ("aegean_sea", "eastern_sea",       [(36.6,27.6),(36.0,28.3)]),            # by Rhodes
     ("aegean_sea", "hospitable_sea",    [(40.15,26.3),(41.05,29.05)]),         # straits at Constantinople
 ]

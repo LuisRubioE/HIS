@@ -53,9 +53,10 @@ def _maybe_dual(tag, cx, cy, attrs, fill, dual, cover, ox, oy):
 def main():
     d = json.load(open(JSON))
     P = d['powers']; byid = {c['id']: c for c in d['cities']}
-    vb = d['viewBox']; vw = float(vb.split()[2])
-    S = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{min(vw,2600)}">']
-    S.append(f'<rect x="{vb.split()[0]}" y="{vb.split()[1]}" width="{vb.split()[2]}" height="{vb.split()[3]}" fill="#0e1320"/>')
+    vb = d['viewBox']; vbx, vby, vw, vh = map(float, vb.split())
+    S = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" '
+         f'width="{vw}" height="{vh}">']
+    S.append(f'<rect x="{vbx}" y="{vby}" width="{vw}" height="{vh}" fill="#0e1320"/>')
     # seas
     for s in d['seaZones']:
         S.append(f'<polygon points="{s["points"]}" fill="rgba(70,130,180,.16)" '
