@@ -44,6 +44,7 @@ LATLON = {
     "caesarea": (38.73, 35.49), "ani": (40.51, 43.57), "koloneia": (40.29, 38.42),
     "trebizond": (41.00, 39.72), "sinope": (42.03, 35.15), "pontoheracleia": (41.28, 31.42),
     "ancyra": (39.93, 32.86), "iconium": (37.87, 32.49), "amorium": (39.02, 31.30),
+    "dorylaeum": (39.78, 30.52),
     "laodicea": (37.84, 29.11), "attaleia": (36.89, 30.71), "seleucia": (36.38, 33.93),
     # NW Anatolia / Aegean coast
     "nicaea": (40.43, 29.72), "nicomedia": (40.77, 29.92), "constantinople": (41.01, 28.98),
@@ -75,9 +76,9 @@ LATLON = {
     "siena": (43.32, 11.33), "perugia": (43.11, 12.39), "rome": (41.90, 12.50),
     "civitate": (41.74, 15.13), "naples": (40.85, 14.27), "melfi": (40.99, 15.65),
     "bari": (41.12, 16.87), "taranto": (40.46, 17.24), "salerno": (40.68, 14.76),
-    "reggio": (37.97, 15.95),
+    "reggio": (38.45, 16.05),
     # Sicily / N. Africa
-    "messina": (38.36, 15.28), "palermo": (38.12, 13.36), "syracuse": (37.07, 15.29),
+    "messina": (37.95, 15.32), "palermo": (38.12, 13.36), "syracuse": (37.07, 15.29),
     "malta": (35.89, 14.51), "mahdia": (35.50, 11.07), "western_tripoli": (32.89, 13.19),
     # HRE - Bohemia / Austria / Bavaria
     "olomouc": (49.59, 17.25), "brunn": (49.20, 16.61), "prague": (50.08, 14.44),
@@ -90,7 +91,7 @@ LATLON = {
     "hildesheim": (52.15, 9.96), "hamburg": (53.55, 9.99),
     # HRE - Rhine / Swabia / Burgundy
     "speyer": (49.32, 8.43), "mainz": (50.00, 8.27), "strasbourg": (48.58, 7.75),
-    "basel": (47.56, 7.59), "lausanne": (46.52, 6.63), "cologne": (50.94, 6.96),
+    "basel": (46.52, 6.63), "lausanne": (47.37, 8.54), "cologne": (50.94, 6.96),   # basel->Lausanne pos, lausanne->Zurich pos
     "aachen": (50.78, 6.08), "trier": (49.75, 6.64), "metz": (49.12, 6.18),
     # Low Countries / France
     "utrecht": (52.09, 5.12), "antuerp": (51.22, 4.40), "liege": (50.63, 5.57),
