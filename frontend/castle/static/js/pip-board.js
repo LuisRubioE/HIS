@@ -146,7 +146,7 @@
 
   let _activeCleanup = null;   // tear down the previous board's window listeners
 
-  function render(container, def) {
+  function render(container, def, opts = {}) {
     if (_activeCleanup) { _activeCleanup(); _activeCleanup = null; }
     container.innerHTML = '';
     container.style.position = 'relative';
@@ -228,14 +228,87 @@
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });
 
+    // pointer-drag guard so panning doesn't fire spurious city clicks.
+    let _downX = 0, _downY = 0, _moved = false;
+    root.addEventListener('mousedown', e => { _downX = e.clientX; _downY = e.clientY; _moved = false; });
+    root.addEventListener('mousemove', e => { if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > 6) _moved = true; });
+    const fireClick = (id) => { if (!_moved && typeof opts.onCityClick === 'function') opts.onCityClick(id); };
+
     // 3) Cities (on top).
     const cityG = svg('g', { class: 'pip-cities' }, root);
-    (def.cities || []).forEach(c => renderCity(cityG, c, def));
+    (def.cities || []).forEach(c => {
+      const node = renderCity(cityG, c, def);
+      node.style.cursor = 'pointer';
+      node.addEventListener('click', () => fireClick(c.id));
+    });
+
+    // 3b) Control / status markers stacked on their cities (toggleable layer).
+    const markersG = svg('g', { class: 'pip-markers' }, root);
+    const _contrast = (hex) => {
+      const c = (hex || '#888').replace('#', '');
+      const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#161616' : '#ffffff';
+    };
+    const _markerShape = (shape, R) => {
+      if (shape === 'square') return svg('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, rx: 3 });
+      const pts = [];
+      for (let i = 0; i < 6; i++) { const a = (-90 + 60 * i) * Math.PI / 180; pts.push(`${(R * Math.cos(a)).toFixed(1)},${(R * Math.sin(a)).toFixed(1)}`); }
+      return svg('polygon', { points: pts.join(' ') });
+    };
+    function drawMarkers(list) {
+      markersG.innerHTML = '';
+      const byCity = {};
+      (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
+      Object.entries(byCity).forEach(([cid, ms]) => {
+        const city = byId[cid]; if (!city) return;
+        ms.forEach((m, i) => {
+          const R = 17, off = i * 10;
+          const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
+          const g = svg('g', { class: 'pip-marker', transform: `translate(${city.x + off},${city.y - off})` }, markersG);
+          g.style.cursor = 'pointer';
+          const sh = _markerShape(m.shape, R);
+          sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
+          g.appendChild(sh);
+          const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: _contrast(col) }, g);
+          t.textContent = 'MC';
+          svg('title', {}, g).textContent = `${city.name} — ${m.power} control`;
+          g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(cid); });
+        });
+      });
+    }
+    drawMarkers(opts.markers || []);
+    if (opts.showMarkers === false) markersG.style.display = 'none';
+
+    // 4) "Spend N CP to cross" double-headed arrows between seas (topmost).
+    const cpG = svg('g', { class: 'pip-cp' }, root);
+    (def.cpArrows || []).forEach(ar => {
+      const pts = ar.points;
+      if (!pts || pts.length < 2) return;
+      const col = '#e8c14f';
+      svg('polyline', { points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: col,
+        'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.92 }, cpG);
+      [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]].forEach(([tip, from]) => {
+        const dx = tip[0] - from[0], dy = tip[1] - from[1], L = Math.hypot(dx, dy) || 1;
+        const ux = dx / L, uy = dy / L, s = 22, w = 13;
+        const b1 = `${tip[0] - ux * s - uy * w},${tip[1] - uy * s + ux * w}`;
+        const b2 = `${tip[0] - ux * s + uy * w},${tip[1] - uy * s - ux * w}`;
+        svg('polygon', { points: `${tip[0]},${tip[1]} ${b1} ${b2}`, fill: col }, cpG);
+      });
+      const mid = pts[Math.floor(pts.length / 2)];
+      svg('rect', { x: mid[0] - 32, y: mid[1] - 16, width: 64, height: 32, rx: 6, fill: '#15100a', stroke: col, 'stroke-width': 2 }, cpG);
+      const t = svg('text', { x: mid[0], y: mid[1] + 7, 'text-anchor': 'middle', fill: col, 'font-size': 19, 'font-weight': 800 }, cpG);
+      t.textContent = ar.label;
+    });
 
     const ctrl = _enablePanZoom(root, vb);
     _activeCleanup = ctrl.cleanup;
     _addZoomControls(container, root, ctrl);
-    return root;
+    return {
+      root,
+      setMarkers: (list) => drawMarkers(list),
+      showMarkers: (show) => { markersG.style.display = show ? '' : 'none'; },
+      cityById: (id) => byId[id],
+    };
   }
 
   // viewBox-based pan & zoom: mouse drag + wheel, one-finger drag + pinch on

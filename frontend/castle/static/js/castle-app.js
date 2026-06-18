@@ -394,7 +394,8 @@ function promptFactionChoice(players, game) {
   const sorted = _sortByFactionOrder(players, game);
   return new Promise(resolve => {
     const overlay = el('div', 'overlay');
-    const box = el('div', 'overlay-box');
+    // carry the game-type class so faction colours repaint correctly (e.g. PIP's HRE = red).
+    const box = el('div', `overlay-box gtype-${game?.game_type_code || ''}`);
     box.style.maxWidth = '360px';
     box.innerHTML = `
       <div class="overlay-header"><h3>Which faction are you playing now?</h3></div>
@@ -1345,7 +1346,13 @@ async function renderShownToMeUnderHand(game) {
 
 // ── PIP board / map ─────────────────────────────────────────────────────────
 let _pipBoardDef = null;       // cached board definition (shared across games)
-let _pipBoardWired = false;    // toggle button wired once
+let _pipBoardWired = false;    // control bar wired once
+let _pipCtrl = null;           // controller returned by PipBoard.render
+let _pipMarkers = [];          // current control/status markers for the game
+let _pipMarkersVisible = true; // markers layer toggle state
+let _pipRenderedGameId = null; // game whose board is currently drawn
+let _pipSelectedCity = null;   // city chosen in the control bar / by click
+let _pipGameId = null;         // active game id (for marker persistence)
 
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
@@ -1356,16 +1363,7 @@ async function renderPipBoard(game) {
   }
   section.hidden = false;
   const canvas = qs('#pip-board-canvas');
-
-  if (!_pipBoardWired) {
-    const toggle = qs('#pip-board-toggle');
-    toggle?.addEventListener('click', () => {
-      const hidden = canvas.style.display === 'none';
-      canvas.style.display = hidden ? '' : 'none';
-      toggle.textContent = hidden ? 'Hide' : 'Show';
-    });
-    _pipBoardWired = true;
-  }
+  _pipGameId = game.id;
 
   try {
     if (!_pipBoardDef) {
@@ -1373,10 +1371,141 @@ async function renderPipBoard(game) {
       if (!res.ok) throw new Error(`board ${res.status}`);
       _pipBoardDef = await res.json();
     }
-    PipBoard.render(canvas, _pipBoardDef);
   } catch (err) {
     canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable: ${esc(err.message)}</p>`;
+    return;
   }
+
+  _pipWireControls();
+
+  // Only (re)build the SVG when the game changes — preserves pan/zoom on refresh.
+  if (_pipRenderedGameId !== game.id || !_pipCtrl) {
+    _pipMarkers = _pipLoadMarkers(game.id);
+    _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
+      markers: _pipMarkers,
+      showMarkers: _pipMarkersVisible,
+      onCityClick: _pipOnCityClick,
+    });
+    _pipRenderedGameId = game.id;
+  }
+}
+
+const _pipMarkersKey = (id) => `pip-markers-${id}`;
+function _pipLoadMarkers(id) {
+  try { const s = localStorage.getItem(_pipMarkersKey(id)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
+  return JSON.parse(JSON.stringify(_pipBoardDef.initialMarkers || []));
+}
+function _pipSaveMarkers() {
+  try { localStorage.setItem(_pipMarkersKey(_pipGameId), JSON.stringify(_pipMarkers)); } catch (e) { /* ignore */ }
+}
+const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
+
+// Apply the control-marker rules. Returns a human-readable status string.
+function _pipAssignControl(cityId, power) {
+  const city = _pipCityById(cityId);
+  if (!city) return '';
+  _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
+  let msg;
+  if (!power) {
+    msg = `${city.name}: control marker cleared`;
+  } else {
+    const isKey = city.shape === 'key';
+    const cols = city.colors || [];
+    if (isKey) {
+      _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'square' });
+      msg = `${city.name}: ${power} key (square MC)`;
+    } else if (cols.length === 1 && cols[0] === power) {
+      msg = `${city.name}: ${power} already owns it (no marker)`;
+    } else {
+      _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'hexagon' });
+      msg = `${city.name}: ${power} control (hex MC)`;
+    }
+  }
+  _pipSaveMarkers();
+  _pipCtrl?.setMarkers(_pipMarkers);
+  return msg;
+}
+
+function _pipOnCityClick(cityId) {
+  _pipSelectedCity = cityId;
+  const city = _pipCityById(cityId);
+  const inp = qs('#pip-city-search');
+  if (inp && city) inp.value = city.name;
+  qs('#pip-city-results')?.classList.add('hidden');
+  _pipRenderCityPanel(cityId);
+}
+
+function _pipRenderCityPanel(cityId) {
+  const panel = qs('#pip-city-panel');
+  if (!panel) return;
+  const city = _pipCityById(cityId);
+  if (!city) { panel.classList.add('hidden'); return; }
+  const ms = _pipMarkers.filter(m => m.city === cityId);
+  const baseCols = (city.colors || ['grey']).join(' / ');
+  let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
+    <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
+    <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
+  if (ms.length) {
+    html += '<div class="pip-panel-markers">' + ms.map(m =>
+      `<span class="pip-panel-chip"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[m.power] || '#888')}"></span>${esc(m.power)} · ${esc(m.shape === 'square' ? 'key' : 'control')}</span>`
+    ).join('') + '</div>';
+  } else {
+    html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No marker — controlled by its map colour.</p>`;
+  }
+  panel.innerHTML = html;
+  panel.classList.remove('hidden');
+  qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
+}
+
+function _pipWireControls() {
+  if (_pipBoardWired) return;
+  _pipBoardWired = true;
+  const canvas = qs('#pip-board-canvas');
+  qs('#pip-board-toggle')?.addEventListener('click', () => {
+    const hidden = canvas.style.display === 'none';
+    canvas.style.display = hidden ? '' : 'none';
+    qs('#pip-board-toggle').textContent = hidden ? 'Hide' : 'Show';
+  });
+  qs('#pip-markers-toggle')?.addEventListener('click', () => {
+    _pipMarkersVisible = !_pipMarkersVisible;
+    _pipCtrl?.showMarkers(_pipMarkersVisible);
+    qs('#pip-markers-toggle').textContent = _pipMarkersVisible ? 'Markers: On' : 'Markers: Off';
+  });
+  const sel = qs('#pip-power-select');
+  if (sel) {
+    const powers = Object.keys(_pipBoardDef.powers || {});
+    sel.innerHTML = `<option value="">— none (clear) —</option>` +
+      powers.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  }
+  qs('#pip-set-control')?.addEventListener('click', () => {
+    const msgEl = qs('#pip-control-msg');
+    if (!_pipSelectedCity) { if (msgEl) msgEl.textContent = 'Pick a city first'; return; }
+    const msg = _pipAssignControl(_pipSelectedCity, qs('#pip-power-select').value);
+    if (msgEl) msgEl.textContent = msg;
+    _pipRenderCityPanel(_pipSelectedCity);
+  });
+  _pipWireCitySearch();
+}
+
+function _pipWireCitySearch() {
+  const input = qs('#pip-city-search');
+  const results = qs('#pip-city-results');
+  if (!input || !results) return;
+  const render = (q) => {
+    const ql = q.trim().toLowerCase();
+    if (!ql) { results.classList.add('hidden'); return; }
+    const matches = (_pipBoardDef.cities || []).filter(c => c.name.toLowerCase().includes(ql)).slice(0, 8);
+    if (!matches.length) { results.classList.add('hidden'); return; }
+    results.innerHTML = matches.map(c => `<div class="user-search-item" data-id="${esc(c.id)}">${esc(c.name)}</div>`).join('');
+    results.classList.remove('hidden');
+    results.querySelectorAll('.user-search-item').forEach(it =>
+      it.addEventListener('click', () => _pipOnCityClick(it.dataset.id)));
+  };
+  input.addEventListener('input', () => render(input.value));
+  input.addEventListener('focus', () => render(input.value));
+  document.addEventListener('click', (e) => {
+    if (!input.contains(e.target) && !results.contains(e.target)) results.classList.add('hidden');
+  });
 }
 
 function buildHandCard(inst, game) {
@@ -4507,6 +4636,8 @@ function initNewGameForm() {
   const renderSlots = () => {
     const gameType = typeEl.value;
     const factions = _factionsFor(gameType);
+    // game-type class so faction colours repaint correctly (e.g. PIP's HRE = red).
+    slotsEl.className = `faction-slots gtype-${gameType}`;
     slotsEl.innerHTML = '';
     for (const f of factions) {
       const prefill = f.id !== 'moderator' && currentUser ? currentUser.display_name : '';

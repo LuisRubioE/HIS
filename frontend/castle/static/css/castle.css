@@ -451,6 +451,19 @@ tr:hover td { background: rgba(255,255,255,.02); }
   width: 12px; height: 12px; border-radius: 3px;
   border: 1px solid #1a1a1a; display: inline-block;
 }
+.pip-control-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0; }
+.pip-power-select {
+  padding: .25rem .4rem; background: #1b2436; color: #e8e8e8;
+  border: 1px solid #2a3550; border-radius: 5px; font-size: .8rem; text-transform: capitalize;
+}
+.pip-city-panel { background: #141b2a; border: 1px solid #2a3550; border-radius: 6px; padding: .45rem .6rem; margin-bottom: .4rem; }
+.pip-panel-head { display: flex; align-items: center; gap: .4rem; }
+.pip-panel-markers { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
+.pip-panel-chip {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem;
+  background: #1b2436; border: 1px solid #2a3550; border-radius: 10px;
+  padding: .1rem .5rem; text-transform: capitalize;
+}
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {
