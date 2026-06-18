@@ -196,12 +196,16 @@
       const a = byId[e.from], b = byId[e.to];
       if (!a || !b) return;
       const isPass = e.type === 'pass';
-      const ln = svg('line', {
-        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-        stroke: isPass ? '#caa45a' : '#6b7280',
-        'stroke-width': isPass ? 3 : 3.5,
-        'stroke-linecap': 'round',
-      }, edgeG);
+      const stroke = isPass ? '#caa45a' : '#6b7280';
+      const sw = isPass ? 3 : 3.5;
+      let ln;
+      if (e.via && e.via.length) {
+        // route through waypoints (used to keep land links off the sea)
+        const pts = [[a.x, a.y], ...e.via, [b.x, b.y]].map(p => `${p[0]},${p[1]}`).join(' ');
+        ln = svg('polyline', { points: pts, fill: 'none', stroke, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, edgeG);
+      } else {
+        ln = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': sw, 'stroke-linecap': 'round' }, edgeG);
+      }
       if (isPass) ln.setAttribute('stroke-dasharray', '9 7');
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });

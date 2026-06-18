@@ -79,9 +79,14 @@ def main():
         a, b = byid[e['from']], byid[e['to']]
         isp = e.get('type') == 'pass'
         dash = ' stroke-dasharray="9 7"' if isp else ''
-        S.append(f'<line x1="{a["x"]}" y1="{a["y"]}" x2="{b["x"]}" y2="{b["y"]}" '
-                 f'stroke="{"#caa45a" if isp else "#6b7280"}" stroke-width="{3 if isp else 3.5}" '
-                 f'stroke-linecap="round"{dash}/>')
+        col = "#caa45a" if isp else "#6b7280"; sw = 3 if isp else 3.5
+        if e.get('via'):
+            pts = " ".join(f'{x},{y}' for x, y in [[a['x'], a['y']], *e['via'], [b['x'], b['y']]])
+            S.append(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="{sw}" '
+                     f'stroke-linecap="round" stroke-linejoin="round"{dash}/>')
+        else:
+            S.append(f'<line x1="{a["x"]}" y1="{a["y"]}" x2="{b["x"]}" y2="{b["y"]}" '
+                     f'stroke="{col}" stroke-width="{sw}" stroke-linecap="round"{dash}/>')
     # cities
     r = 22
     for c in d['cities']:
