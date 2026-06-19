@@ -341,6 +341,7 @@
       apply();
     };
     const onWheel = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 0.85 : 1.18); };
+    const onDblClick = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, 0.6); };   // double-click = zoom in
     const onTStart = (e) => {
       if (e.touches.length === 1) { const t = e.touches[0]; drag = { x: t.clientX, y: t.clientY, vx: vb.x, vy: vb.y }; pinch = null; }
       else if (e.touches.length >= 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; drag = null; }
@@ -368,6 +369,7 @@
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     root.addEventListener('wheel', onWheel, { passive: false });
+    root.addEventListener('dblclick', onDblClick);
     root.addEventListener('touchstart', onTStart, { passive: false });
     root.addEventListener('touchmove', onTMove, { passive: false });
     root.addEventListener('touchend', onTEnd);

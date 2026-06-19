@@ -1354,14 +1354,29 @@ let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 
-// Only the five major powers (plus independent) can hold a control marker.
-const _PIP_CONTROL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey'];
+// CM markers exist only for the five major powers (square on keys, hex on
+// spaces). Independent (grey) and the minor powers never carry a CM on a key:
+// their control is shown by absence. Minor powers can only be picked for a city
+// that already has that colour.
+const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+function _pipPowerOptions(city) {
+  const opts = [..._PIP_MAJORS, 'grey'];
+  ((city && city.colors) || []).forEach(c => { if (_PIP_MINORS.includes(c) && !opts.includes(c)) opts.push(c); });
+  return opts;
+}
 function _pipCurrentControl(cityId) {
   const m = _pipMarkers.find(x => x.city === cityId && x.kind === 'control');
   if (m) return m.power;
   const city = _pipCityById(cityId);
-  return (city && city.colors && city.colors[0]) || 'grey';
+  const cols = (city && city.colors) || [];
+  if (city && city.shape === 'key') {
+    // a major always carries a CM, so a bare key is never major-controlled
+    if (cols.length === 1 && !_PIP_MAJORS.includes(cols[0])) return cols[0]; // minor/independent by base
+    return 'grey'; // independent
+  }
+  return cols[0] || 'grey';
 }
 
 async function renderPipBoard(game) {
@@ -1417,22 +1432,31 @@ function _pipAssignControl(cityId, power) {
   if (!city) return '';
   const prev = _pipCurrentControl(cityId);   // effective controller before
   _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
+  const isKey = city.shape === 'key';
+  const cols = city.colors || [];
   const plabel = _pipPowerLabel(power);
   let msg;
-  if (!power) {
-    msg = `${city.name}: control marker cleared`;
-  } else {
-    const isKey = city.shape === 'key';
-    const cols = city.colors || [];
+  if (_PIP_MAJORS.includes(power)) {
     if (isKey) {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'square' });
       msg = `${city.name}: ${plabel} key (square CM)`;
     } else if (cols.length === 1 && cols[0] === power) {
-      msg = `${city.name}: ${plabel} already owns it (no marker)`;
+      msg = `${city.name}: ${plabel} (base colour, no CM)`;
     } else {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'hexagon' });
       msg = `${city.name}: ${plabel} control (hex CM)`;
     }
+  } else if (power === 'grey') {
+    // independent: no CM on a key (absence = independent); grey hex on a space
+    if (isKey) {
+      msg = `${city.name}: Independent (key — no CM)`;
+    } else {
+      _pipMarkers.push({ city: cityId, kind: 'control', power: 'grey', shape: 'hexagon' });
+      msg = `${city.name}: Independent`;
+    }
+  } else {
+    // minor power: control shown by base colour, never a CM
+    msg = `${city.name}: ${plabel} (base colour, no CM)`;
   }
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
@@ -1460,7 +1484,12 @@ function _pipOnCityClick(cityId, focus) {
   qs('#pip-city-results')?.classList.add('hidden');
   // pre-select the power that currently controls this city
   const sel = qs('#pip-power-select');
-  if (sel) { const cur = _pipCurrentControl(cityId); sel.value = _PIP_CONTROL_POWERS.includes(cur) ? cur : 'grey'; }
+  if (sel) {
+    const opts = _pipPowerOptions(city);   // majors + Independent + this city's minor powers
+    sel.innerHTML = opts.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
+    const cur = _pipCurrentControl(cityId);
+    sel.value = opts.includes(cur) ? cur : 'grey';
+  }
   if (focus) _pipCtrl?.focusCity(cityId);   // centre the map (only when zoomed in)
   _pipRenderCityPanel(cityId);
 }
@@ -1491,7 +1520,7 @@ function _pipRenderCityPanel(cityId) {
 function _pipRenderKeysPanel() {
   const panel = qs('#pip-keys-panel');
   if (!panel) return;
-  const majors = _PIP_CONTROL_POWERS.filter(p => p !== 'grey');
+  const majors = _PIP_MAJORS;
   const counts = Object.fromEntries(majors.map(p => [p, 0]));
   _pipMarkers.forEach(m => {
     const c = _pipCityById(m.city);
@@ -1518,7 +1547,7 @@ function _pipWireControls() {
   });
   const sel = qs('#pip-power-select');
   if (sel) {
-    sel.innerHTML = _PIP_CONTROL_POWERS.map(p =>
+    sel.innerHTML = [..._PIP_MAJORS, 'grey'].map(p =>
       `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
   }
   qs('#pip-set-control')?.addEventListener('click', () => {

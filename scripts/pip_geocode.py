@@ -359,8 +359,11 @@ def main():
     for cid in ["homs", "damascus", "levantine_tripoli", "acre"]:
         if cid in byid:
             mk[cid] = "grey"
+    # CMs exist only for major powers; an independent (grey) key carries no CM
+    # (absence = independent), independent spaces keep a grey hexagon.
     d["initialMarkers"] = [{"city": cid, "kind": "control", "power": pw, "shape": shp(cid)}
-                           for cid, pw in mk.items()]
+                           for cid, pw in mk.items()
+                           if not (pw == "grey" and byid[cid].get("shape") == "key")]
 
     # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
