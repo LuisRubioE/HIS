@@ -270,7 +270,7 @@
           sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
           g.appendChild(sh);
           const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: _contrast(col) }, g);
-          t.textContent = 'MC';
+          t.textContent = 'CM';
           svg('title', {}, g).textContent = `${city.name} — ${m.power} control`;
           g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(cid); });
         });

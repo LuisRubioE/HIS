@@ -465,6 +465,15 @@ tr:hover td { background: rgba(255,255,255,.02); }
   background: #1b2436; border: 1px solid #2a3550; border-radius: 10px;
   padding: .1rem .5rem; text-transform: capitalize;
 }
+.pip-keys-panel {
+  display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center;
+  margin-top: .5rem; padding: .45rem .6rem;
+  background: #141b2a; border: 1px solid #2a3550; border-radius: 6px; font-size: .8rem;
+}
+.pip-keys-title { font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; font-size: .7rem; }
+.pip-keys-item { display: inline-flex; align-items: center; gap: .3rem; text-transform: capitalize; }
+.pip-keys-item strong { color: var(--text); }
+
 
 /* ── Active events ─────────────────────────────────────────────────────── */
 .active-event {

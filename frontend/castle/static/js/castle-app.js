@@ -1398,6 +1398,7 @@ async function renderPipBoard(game) {
     });
     _pipRenderedGameId = game.id;
   }
+  _pipRenderKeysPanel();
 }
 
 const _pipMarkersKey = (id) => `pip-markers-${id}`;
@@ -1434,6 +1435,7 @@ function _pipAssignControl(cityId, power) {
   }
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
+  _pipRenderKeysPanel();
   return msg;
 }
 
@@ -1469,6 +1471,21 @@ function _pipRenderCityPanel(cityId) {
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
+}
+
+// Tally of keys (square markers on key cities) controlled by each major power.
+function _pipRenderKeysPanel() {
+  const panel = qs('#pip-keys-panel');
+  if (!panel) return;
+  const majors = _PIP_CONTROL_POWERS.filter(p => p !== 'grey');
+  const counts = Object.fromEntries(majors.map(p => [p, 0]));
+  _pipMarkers.forEach(m => {
+    const c = _pipCityById(m.city);
+    if (c && c.shape === 'key' && counts[m.power] !== undefined) counts[m.power]++;
+  });
+  panel.innerHTML = `<span class="pip-keys-title">Keys controlled</span>` + majors.map(p =>
+    `<span class="pip-keys-item"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>${esc(_pipPowerLabel(p))} <strong>${counts[p]}</strong></span>`
+  ).join('');
 }
 
 function _pipWireControls() {

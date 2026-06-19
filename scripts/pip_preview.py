@@ -134,7 +134,7 @@ def main():
         else:
             pts = " ".join(f'{x+R*math.cos(math.radians(-90+60*i)):.1f},{y+R*math.sin(math.radians(-90+60*i)):.1f}' for i in range(6))
             S.append(f'<polygon points="{pts}" fill="{col}" stroke="#15151a" stroke-width="2"/>')
-        S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{_contrast(col)}">MC</text>')
+        S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{_contrast(col)}">CM</text>')
     # CP-cost double arrows
     for ar in d.get('cpArrows', []):
         pts = ar['points']; col = '#e8c14f'

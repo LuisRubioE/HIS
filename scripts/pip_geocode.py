@@ -325,14 +325,42 @@ def main():
         arrows.append({"points": [pa, bow, pb], "label": lbl})
     d["cpArrows"] = arrows
 
-    # initial control markers (Byzantine setup)
-    sq = set(MC_SQUARES)
-    markers = [{"city": cid, "kind": "control", "power": "byzantium", "shape": "square"}
-               for cid in MC_SQUARES if cid in byid]
+    # initial control markers (scenario start)
+    MAJORS = {"seljuk", "byzantium", "hre", "normandy", "papacy"}
+    cset = lambda c: set(c.get("colors", []))
+    shp = lambda cid: "square" if byid[cid].get("shape") == "key" else "hexagon"
+    mk = {}  # city_id -> controlling power (later rules override earlier ones)
+    # 1) Byzantine Anatolia: squares on the listed keys, hexagons on the rest of
+    #    the yellow/green (byzantium+seljuk) spaces.
+    for cid in MC_SQUARES:
+        if cid in byid:
+            mk[cid] = "byzantium"
     for c in d["cities"]:
-        if c["id"] not in sq and set(c.get("colors", [])) == {"byzantium", "seljuk"}:
-            markers.append({"city": c["id"], "kind": "control", "power": "byzantium", "shape": "hexagon"})
-    d["initialMarkers"] = markers
+        if c["id"] not in MC_SQUARES and cset(c) == {"byzantium", "seljuk"}:
+            mk[c["id"]] = "byzantium"
+    # 2) grey+normandy -> independent (grey)
+    for c in d["cities"]:
+        if cset(c) == {"grey", "normandy"}:
+            mk[c["id"]] = "grey"
+    # 3) byzantium+normandy -> byzantium (Civitate -> papacy)
+    for c in d["cities"]:
+        if cset(c) == {"byzantium", "normandy"}:
+            mk[c["id"]] = "papacy" if c["id"] == "civitate" else "byzantium"
+    # 4) papacy+hre -> hre (red)
+    for c in d["cities"]:
+        if cset(c) == {"papacy", "hre"}:
+            mk[c["id"]] = "hre"
+    # 5) single-colour keys of a major power -> a marker of that colour
+    for c in d["cities"]:
+        cols = c.get("colors", [])
+        if c.get("shape") == "key" and len(cols) == 1 and cols[0] in MAJORS:
+            mk[c["id"]] = cols[0]
+    # 6) explicit independents
+    for cid in ["homs", "damascus", "levantine_tripoli", "acre"]:
+        if cid in byid:
+            mk[cid] = "grey"
+    d["initialMarkers"] = [{"city": cid, "kind": "control", "power": pw, "shape": shp(cid)}
+                           for cid, pw in mk.items()]
 
     # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
