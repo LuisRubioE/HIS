@@ -1415,6 +1415,7 @@ const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id)
 function _pipAssignControl(cityId, power) {
   const city = _pipCityById(cityId);
   if (!city) return '';
+  const prev = _pipCurrentControl(cityId);   // effective controller before
   _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
   const plabel = _pipPowerLabel(power);
   let msg;
@@ -1425,18 +1426,30 @@ function _pipAssignControl(cityId, power) {
     const cols = city.colors || [];
     if (isKey) {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'square' });
-      msg = `${city.name}: ${plabel} key (square MC)`;
+      msg = `${city.name}: ${plabel} key (square CM)`;
     } else if (cols.length === 1 && cols[0] === power) {
       msg = `${city.name}: ${plabel} already owns it (no marker)`;
     } else {
       _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'hexagon' });
-      msg = `${city.name}: ${plabel} control (hex MC)`;
+      msg = `${city.name}: ${plabel} control (hex CM)`;
     }
   }
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
+  const now = _pipCurrentControl(cityId);     // effective controller after
+  if (now !== prev) _pipLogControlChange(city, prev, now);
   return msg;
+}
+
+// Record a control change in the shared Journal (attributed to the acting power).
+function _pipLogControlChange(city, prev, now) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  const text = `🚩 ${city.name}: ${_pipPowerLabel(prev)} → ${_pipPowerLabel(now)} control`;
+  CastleAPI.postMessage(currentGameId, text, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId))
+    .then(renderLog)
+    .catch(() => { /* ignore — marker state already updated locally */ });
 }
 
 function _pipOnCityClick(cityId, focus) {
