@@ -69,6 +69,7 @@ LATLON = {
     "dyrrhachion": (41.32, 19.45), "scutari": (42.07, 19.51), "ragusa": (42.65, 18.09),
     "spalato": (43.51, 16.44), "zara": (44.12, 15.23), "corfu": (39.62, 19.92),
     "rhodes": (36.58, 27.45), "chandax": (35.34, 25.13),   # pushed SW into open sea, clearly surrounded by water
+    "paphos": (34.77, 32.42),
     # Italy
     "aquileia": (45.77, 13.37), "venice": (45.44, 12.34), "milan": (45.46, 9.19),
     "genoa": (44.41, 8.93), "canossa": (44.58, 10.45), "bologna": (44.49, 11.34),
@@ -206,6 +207,28 @@ CP_ARROWS = [("english_channel", "gulf_of_lyon", "2 CP")]
 # --- initial control markers (MC). Squares on the listed cities, hexagons on
 # every other Byzantine (yellow/green) space; all Byzantine-owned at start. ----
 MC_SQUARES = ["constantinople", "nicaea", "iconium", "trebizond", "antioch", "salonika"]
+
+# Scenario-start troops (one token each: city, power, type R/M/C, denomination)
+TROOP_SETUP = [
+    ("mesopotamia", "seljuk", "R", 4), ("mesopotamia", "seljuk", "R", 1),
+    ("mesopotamia", "seljuk", "C", 6), ("mesopotamia", "seljuk", "C", 1),
+    ("aleppo", "grey", "R", 1),
+    ("damascus", "grey", "R", 1),
+    ("jerusalem", "grey", "R", 2),
+    ("alexandria", "fatimids", "R", 2),
+    ("fustat", "fatimids", "R", 1),
+    ("antioch", "byzantium", "R", 2),
+    ("tarsus", "byzantium", "R", 1),
+    ("ani", "grey", "R", 2),
+    ("trebizond", "byzantium", "R", 2),
+    ("paphos", "byzantium", "R", 1),
+]
+# Scenario-start leaders: city, power, name, military rating, leadership rating
+LEADER_SETUP = [
+    ("mesopotamia", "seljuk", "Tughril", 2, 10),
+    ("mesopotamia", "seljuk", "Chaghri", 0, 6),
+    ("trebizond", "byzantium", "Gregory P", 0, 6),
+]
 
 # --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
 # (id, label, colour, [member city ids]). The region shape is an inflated
@@ -356,14 +379,25 @@ def main():
         if c.get("shape") == "key" and len(cols) == 1 and cols[0] in MAJORS:
             mk[c["id"]] = cols[0]
     # 6) explicit independents
-    for cid in ["homs", "damascus", "levantine_tripoli", "acre"]:
+    for cid in ["aleppo", "homs", "damascus", "levantine_tripoli", "acre"]:
         if cid in byid:
             mk[cid] = "grey"
-    # CMs exist only for major powers; an independent (grey) key carries no CM
-    # (absence = independent), independent spaces keep a grey hexagon.
-    d["initialMarkers"] = [{"city": cid, "kind": "control", "power": pw, "shape": shp(cid)}
-                           for cid, pw in mk.items()
-                           if not (pw == "grey" and byid[cid].get("shape") == "key")]
+    # A grey (independent) CM is only skipped when the base is plain grey
+    # already (single grey colour) — then absence = independent. Major-base or
+    # bicolour cities always carry a marker (e.g. Damascus green -> grey CM).
+    def _skip(cid, pw):
+        c = byid[cid]
+        return pw == "grey" and len(c.get("colors", [])) == 1 and c["colors"][0] == "grey"
+    markers = [{"city": cid, "kind": "control", "power": pw, "shape": shp(cid)}
+               for cid, pw in mk.items() if not _skip(cid, pw)]
+    # troops (one marker per token) and military leaders
+    for cid, pw, tt, n in TROOP_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "troops", "power": pw, "ttype": tt, "count": n})
+    for cid, pw, nm, mil, lead in LEADER_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "leader", "power": pw, "name": nm, "mil": mil, "lead": lead})
+    d["initialMarkers"] = markers
 
     # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
@@ -449,13 +483,12 @@ def write(d):
             pts = ", ".join(f'[{int(p[0])}, {int(p[1])}]' for p in ar["points"])
             L.append(f'    {{ "label": {json.dumps(ar["label"])}, "points": [{pts}] }}{comma}')
         L.append('  ],')
-    # initialMarkers (scenario start control markers)
+    # initialMarkers (scenario start: control / troops / leaders)
     if d.get("initialMarkers"):
         L.append('  "initialMarkers": [')
         for i, m in enumerate(d["initialMarkers"]):
             comma = "," if i < len(d["initialMarkers"]) - 1 else ""
-            L.append(f'    {{ "city": {json.dumps(m["city"]):<18}, "kind": {json.dumps(m["kind"])}, '
-                     f'"power": {json.dumps(m["power"])}, "shape": {json.dumps(m["shape"])} }}{comma}')
+            L.append('    ' + json.dumps(m, separators=(', ', ': ')) + comma)
         L.append('  ],')
     # cities
     L.append('  "cities": [')

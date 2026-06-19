@@ -1370,13 +1370,8 @@ function _pipCurrentControl(cityId) {
   const m = _pipMarkers.find(x => x.city === cityId && x.kind === 'control');
   if (m) return m.power;
   const city = _pipCityById(cityId);
-  const cols = (city && city.colors) || [];
-  if (city && city.shape === 'key') {
-    // a major always carries a CM, so a bare key is never major-controlled
-    if (cols.length === 1 && !_PIP_MAJORS.includes(cols[0])) return cols[0]; // minor/independent by base
-    return 'grey'; // independent
-  }
-  return cols[0] || 'grey';
+  // no CM -> controlled by the base map colour (first colour)
+  return (city && city.colors && city.colors[0]) || 'grey';
 }
 
 async function renderPipBoard(game) {
@@ -1416,7 +1411,7 @@ async function renderPipBoard(game) {
   _pipRenderKeysPanel();
 }
 
-const _pipMarkersKey = (id) => `pip-markers-${id}`;
+const _pipMarkersKey = (id) => `pip-markers-v3-${id}`;
 function _pipLoadMarkers(id) {
   try { const s = localStorage.getItem(_pipMarkersKey(id)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
   return JSON.parse(JSON.stringify(_pipBoardDef.initialMarkers || []));
@@ -1447,12 +1442,13 @@ function _pipAssignControl(cityId, power) {
       msg = `${city.name}: ${plabel} control (hex CM)`;
     }
   } else if (power === 'grey') {
-    // independent: no CM on a key (absence = independent); grey hex on a space
-    if (isKey) {
-      msg = `${city.name}: Independent (key — no CM)`;
+    // independent: no CM only when the base is already plain grey; otherwise a
+    // grey CM is needed (major-base like Damascus, or any bicolour city).
+    if (cols.length === 1 && cols[0] === 'grey') {
+      msg = `${city.name}: Independent (base colour, no CM)`;
     } else {
-      _pipMarkers.push({ city: cityId, kind: 'control', power: 'grey', shape: 'hexagon' });
-      msg = `${city.name}: Independent`;
+      _pipMarkers.push({ city: cityId, kind: 'control', power: 'grey', shape: isKey ? 'square' : 'hexagon' });
+      msg = `${city.name}: Independent (grey CM)`;
     }
   } else {
     // minor power: control shown by base colour, never a CM
@@ -1500,17 +1496,21 @@ function _pipRenderCityPanel(cityId) {
   const city = _pipCityById(cityId);
   if (!city) { panel.classList.add('hidden'); return; }
   const ms = _pipMarkers.filter(m => m.city === cityId);
-  const baseCols = (city.colors || ['grey']).join(' / ');
+  const baseCols = (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
+  const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  const chip = (p, label) => `<span class="pip-panel-chip">${swatch(p)}${esc(label)}</span>`;
   let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
     <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
-  if (ms.length) {
-    html += '<div class="pip-panel-markers">' + ms.map(m =>
-      `<span class="pip-panel-chip"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[m.power] || '#888')}"></span>${esc(_pipPowerLabel(m.power))} · ${esc(m.shape === 'square' ? 'key' : 'control')}</span>`
-    ).join('') + '</div>';
-  } else {
-    html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No marker — controlled by its map colour.</p>`;
-  }
+  const controlM = ms.find(m => m.kind === 'control');
+  const controller = _pipCurrentControl(cityId);
+  const chips = [];
+  chips.push(chip(controller, controlM
+    ? `${_pipPowerLabel(controller)} control${controlM.shape === 'square' ? ' (key)' : ''}`
+    : `controlled by ${_pipPowerLabel(controller)}`));
+  ms.filter(m => m.kind === 'troops').forEach(m => chips.push(chip(m.power, `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`)));
+  ms.filter(m => m.kind === 'leader').forEach(m => chips.push(chip(m.power, `${m.name} ${m.mil}/${m.lead}`)));
+  html += '<div class="pip-panel-markers">' + chips.join('') + '</div>';
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
@@ -1523,6 +1523,7 @@ function _pipRenderKeysPanel() {
   const majors = _PIP_MAJORS;
   const counts = Object.fromEntries(majors.map(p => [p, 0]));
   _pipMarkers.forEach(m => {
+    if (m.kind !== 'control') return;
     const c = _pipCityById(m.city);
     if (c && c.shape === 'key' && counts[m.power] !== undefined) counts[m.power]++;
   });

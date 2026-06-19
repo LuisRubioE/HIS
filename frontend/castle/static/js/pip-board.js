@@ -255,23 +255,46 @@
       for (let i = 0; i < 6; i++) { const a = (-90 + 60 * i) * Math.PI / 180; pts.push(`${(R * Math.cos(a)).toFixed(1)},${(R * Math.sin(a)).toFixed(1)}`); }
       return svg('polygon', { points: pts.join(' ') });
     };
+    const _MARKER_ORDER = { control: 0, troops: 1, leader: 2 };
+    function _drawOneMarker(g, m, col) {
+      const ink = _contrast(col);
+      if (m.kind === 'troops') {
+        svg('circle', { r: 16, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
+        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
+        t.textContent = `${m.count}${m.ttype}`;
+      } else if (m.kind === 'leader') {
+        svg('circle', { r: 19, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
+        svg('circle', { r: 16, fill: 'none', stroke: ink, 'stroke-width': 1, opacity: 0.5 }, g);
+        const nm = svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: ink }, g);
+        nm.textContent = (m.name || '').slice(0, 9);
+        const st = svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: ink }, g);
+        st.textContent = `${m.mil}/${m.lead}`;
+      } else { // control
+        const sh = _markerShape(m.shape, 17);
+        sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
+        g.appendChild(sh);
+        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
+        t.textContent = 'CM';
+      }
+    }
     function drawMarkers(list) {
       markersG.innerHTML = '';
       const byCity = {};
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
         const city = byId[cid]; if (!city) return;
+        // stack control first, then troops, then leaders — each offset up/right
+        ms.sort((a, b) => (_MARKER_ORDER[a.kind] ?? 9) - (_MARKER_ORDER[b.kind] ?? 9));
         ms.forEach((m, i) => {
-          const R = 17, off = i * 10;
+          const off = i * 13;
           const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
           const g = svg('g', { class: 'pip-marker', transform: `translate(${city.x + off},${city.y - off})` }, markersG);
           g.style.cursor = 'pointer';
-          const sh = _markerShape(m.shape, R);
-          sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
-          g.appendChild(sh);
-          const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: _contrast(col) }, g);
-          t.textContent = 'CM';
-          svg('title', {}, g).textContent = `${city.name} — ${m.power} control`;
+          _drawOneMarker(g, m, col);
+          const label = m.kind === 'troops' ? `${m.count}${m.ttype} ${m.power}`
+            : m.kind === 'leader' ? `${m.name} (${m.mil}/${m.lead}) ${m.power}`
+            : `${m.power} control`;
+          svg('title', {}, g).textContent = `${city.name} — ${label}`;
           g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(cid); });
         });
       });
