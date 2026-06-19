@@ -1425,6 +1425,7 @@ const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id)
 function _pipAssignControl(cityId, power) {
   const city = _pipCityById(cityId);
   if (!city) return '';
+  if (city.shape === 'region') return `${city.name}: fixed control (no change)`;  // Mesopotamia/France
   const prev = _pipCurrentControl(cityId);   // effective controller before
   _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
   const isKey = city.shape === 'key';
@@ -1478,14 +1479,18 @@ function _pipOnCityClick(cityId, focus) {
   const inp = qs('#pip-city-search');
   if (inp && city) inp.value = city.name;
   qs('#pip-city-results')?.classList.add('hidden');
-  // pre-select the power that currently controls this city
+  // special regions (Mesopotamia, France) have fixed control — no picker
+  const fixed = city && city.shape === 'region';
   const sel = qs('#pip-power-select');
   if (sel) {
     const opts = _pipPowerOptions(city);   // majors + Independent + this city's minor powers
     sel.innerHTML = opts.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
     const cur = _pipCurrentControl(cityId);
     sel.value = opts.includes(cur) ? cur : 'grey';
+    sel.disabled = fixed;
   }
+  const setBtn = qs('#pip-set-control');
+  if (setBtn) setBtn.disabled = fixed;
   if (focus) _pipCtrl?.focusCity(cityId);   // centre the map (only when zoomed in)
   _pipRenderCityPanel(cityId);
 }
@@ -1516,20 +1521,74 @@ function _pipRenderCityPanel(cityId) {
   qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
 }
 
-// Tally of keys (square markers on key cities) controlled by each major power.
-function _pipRenderKeysPanel() {
-  const panel = qs('#pip-keys-panel');
-  if (!panel) return;
-  const majors = _PIP_MAJORS;
-  const counts = Object.fromEntries(majors.map(p => [p, 0]));
+// Autowin key threshold and cards/VP table (indexed by key count) per power.
+const _PIP_AUTOWIN = { seljuk: 12, byzantium: 11, hre: 17, normandy: 10, papacy: 8 };
+const _PIP_VP_TABLE = {
+  seljuk:    [[1,0],[2,1],[2,3],[3,5],[3,7],[3,9],[4,11],[4,13],[4,15],[5,17],[5,19],[5,21]],
+  byzantium: [[1,0],[1,2],[2,4],[3,6],[3,8],[4,10],[4,12],[5,14],[5,16],[5,18],[6,20]],
+  hre:       [[1,0],[1,0],[1,0],[2,1],[2,2],[3,3],[3,4],[4,5],[4,6],[5,7],[5,8],[6,9],[6,10],[7,11],[7,12],[8,13],[8,14]],
+  normandy:  [[1,0],[2,2],[2,4],[3,6],[3,8],[4,10],[4,12],[5,14],[5,16],[6,18]],
+  papacy:    [[1,0],[1,2],[2,3],[2,4],[3,5],[3,6],[4,7],[4,8]],
+};
+function _pipVpFor(power, k) {
+  const lim = _PIP_AUTOWIN[power];
+  if (k < 0 || k > lim) return null;
+  if (k >= lim) return { autowin: true };
+  const row = _PIP_VP_TABLE[power][k];
+  return { cards: row[0], vp: row[1] };
+}
+function _pipKeyCounts() {
+  const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
   _pipMarkers.forEach(m => {
     if (m.kind !== 'control') return;
     const c = _pipCityById(m.city);
     if (c && c.shape === 'key' && counts[m.power] !== undefined) counts[m.power]++;
   });
-  panel.innerHTML = `<span class="pip-keys-title">Keys controlled</span>` + majors.map(p =>
-    `<span class="pip-keys-item"><span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>${esc(_pipPowerLabel(p))} <strong>${counts[p]}</strong></span>`
-  ).join('');
+  return counts;
+}
+// Keys tally: keys/autowin + current cards/VP; click a power for the ±1 view.
+function _pipRenderKeysPanel() {
+  const panel = qs('#pip-keys-panel');
+  if (!panel) return;
+  const counts = _pipKeyCounts();
+  const sw = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  panel.innerHTML = `<span class="pip-keys-title">Keys / autowin · cards·VP</span>` + _PIP_MAJORS.map(p => {
+    const k = counts[p], lim = _PIP_AUTOWIN[p], info = _pipVpFor(p, k);
+    const vp = info.autowin ? '<span class="pip-aw">AUTOWIN</span>' : `${info.cards}🂠 ${info.vp}★`;
+    return `<button class="pip-keys-item" data-power="${esc(p)}" title="Show what ±1 key would mean">${sw(p)}<span>${esc(_pipPowerLabel(p))} <strong>${k}/${lim}</strong></span><span class="pip-keys-vp">${vp}</span></button>`;
+  }).join('');
+  panel.querySelectorAll('.pip-keys-item').forEach(b =>
+    b.addEventListener('click', () => _pipShowVpDetail(b.dataset.power, counts[b.dataset.power])));
+}
+// Modal: cards/VP for the power if it loses 1 key / now / wins 1 key.
+function _pipShowVpDetail(power, k) {
+  const lim = _PIP_AUTOWIN[power];
+  const tbl = _PIP_VP_TABLE[power];
+  const maxVp = tbl[tbl.length - 1][1] || 1;
+  const col = _pipBoardDef.powers[power] || '#888';
+  const colHtml = (kk, tag, isCur) => {
+    const info = _pipVpFor(power, kk);
+    let body;
+    if (!info) body = `<div class="pip-vp-na">—</div>`;
+    else if (info.autowin) body = `<div class="pip-vp-bar-wrap"></div><div class="pip-vp-aw">AUTOWIN</div>`;
+    else {
+      const h = Math.round((info.vp / maxVp) * 64) + 3;
+      body = `<div class="pip-vp-bar-wrap"><div class="pip-vp-bar" style="height:${h}px;background:${esc(col)}"></div></div>
+        <div class="pip-vp-nums"><strong>${info.vp}</strong> VP · ${info.cards} cards</div>`;
+    }
+    return `<div class="pip-vp-col${isCur ? ' cur' : ''}"><div class="pip-vp-tag">${tag}</div><div class="pip-vp-k">${kk < 0 ? '—' : kk + ' keys'}</div>${body}</div>`;
+  };
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box gtype-pip');
+  box.style.maxWidth = '380px';
+  box.innerHTML = `<div class="overlay-header">
+      <h3><span class="pip-swatch" style="background:${esc(col)};width:14px;height:14px"></span> ${esc(_pipPowerLabel(power))} — ${k}/${lim} keys</h3>
+      <button class="btn-ghost btn-sm" id="pip-vp-close">✕</button></div>
+    <div class="pip-vp-grid">${colHtml(k - 1, 'Lose 1', false)}${colHtml(k, 'Now', true)}${colHtml(k + 1, 'Win 1', false)}</div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#pip-vp-close', box).addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 
 function _pipWireControls() {

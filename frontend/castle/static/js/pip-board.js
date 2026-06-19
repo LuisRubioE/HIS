@@ -286,7 +286,7 @@
         // stack control first, then troops, then leaders — each offset up/right
         ms.sort((a, b) => (_MARKER_ORDER[a.kind] ?? 9) - (_MARKER_ORDER[b.kind] ?? 9));
         ms.forEach((m, i) => {
-          const off = i * 13;
+          const off = i * 4;   // small step so a stack peeks out without sprawling
           const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
           const g = svg('g', { class: 'pip-marker', transform: `translate(${city.x + off},${city.y - off})` }, markersG);
           g.style.cursor = 'pointer';

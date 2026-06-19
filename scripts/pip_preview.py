@@ -133,7 +133,7 @@ def main():
         c = byid.get(cid)
         if not c: continue
         for i, m in enumerate(sorted(ms, key=lambda m: order.get(m['kind'], 9))):
-            x, y = c['x'] + i*13, c['y'] - i*13; col = P.get(m['power'], DEF_COL); ink = _contrast(col)
+            x, y = c['x'] + i*4, c['y'] - i*4; col = P.get(m['power'], DEF_COL); ink = _contrast(col)
             if m['kind'] == 'troops':
                 S.append(f'<circle cx="{x}" cy="{y}" r="16" fill="{col}" stroke="#15151a" stroke-width="2"/>')
                 S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">{m["count"]}{m["ttype"]}</text>')
