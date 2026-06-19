@@ -1439,7 +1439,7 @@ function _pipAssignControl(cityId, power) {
   return msg;
 }
 
-function _pipOnCityClick(cityId) {
+function _pipOnCityClick(cityId, focus) {
   _pipSelectedCity = cityId;
   const city = _pipCityById(cityId);
   const inp = qs('#pip-city-search');
@@ -1448,6 +1448,7 @@ function _pipOnCityClick(cityId) {
   // pre-select the power that currently controls this city
   const sel = qs('#pip-power-select');
   if (sel) { const cur = _pipCurrentControl(cityId); sel.value = _PIP_CONTROL_POWERS.includes(cur) ? cur : 'grey'; }
+  if (focus) _pipCtrl?.focusCity(cityId);   // centre the map (only when zoomed in)
   _pipRenderCityPanel(cityId);
 }
 
@@ -1529,7 +1530,7 @@ function _pipWireCitySearch() {
     results.innerHTML = matches.map(c => `<div class="user-search-item" data-id="${esc(c.id)}">${esc(c.name)}</div>`).join('');
     results.classList.remove('hidden');
     results.querySelectorAll('.user-search-item').forEach(it =>
-      it.addEventListener('click', () => _pipOnCityClick(it.dataset.id)));
+      it.addEventListener('click', () => _pipOnCityClick(it.dataset.id, true)));
   };
   input.addEventListener('input', () => render(input.value));
   input.addEventListener('focus', () => render(input.value));

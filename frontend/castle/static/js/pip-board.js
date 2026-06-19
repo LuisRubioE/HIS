@@ -307,6 +307,7 @@
       root,
       setMarkers: (list) => drawMarkers(list),
       showMarkers: (show) => { markersG.style.display = show ? '' : 'none'; },
+      focusCity: (id) => { const c = byId[id]; if (c) ctrl.centerOn(c.x, c.y); },
       cityById: (id) => byId[id],
     };
   }
@@ -373,6 +374,9 @@
 
     return {
       zoomAt, reset: () => { vb = { ...home }; apply(); },
+      // recentre on a board point, but only when zoomed in (otherwise the whole
+      // map is already visible and panning would just reveal empty space).
+      centerOn: (x, y) => { if (vb.w >= home.w * 0.98) return; vb.x = x - vb.w / 2; vb.y = y - vb.h / 2; apply(); },
       cleanup: () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); },
     };
   }
