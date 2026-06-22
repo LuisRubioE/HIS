@@ -257,30 +257,74 @@
       for (let i = 0; i < 6; i++) { const a = (-90 + 60 * i) * Math.PI / 180; pts.push(`${(R * Math.cos(a)).toFixed(1)},${(R * Math.sin(a)).toFixed(1)}`); }
       return svg('polygon', { points: pts.join(' ') });
     };
-    const _MARKER_ORDER = { control: 0, troops: 1, leader: 2 };
+    // first port anchor offset (relative to city centre) — where ships sit.
+    function _firstPortOffset(city) {
+      const p = (city.ports || [])[0];
+      if (!p) return [0, -36];
+      if (p.off) return [p.off[0], p.off[1]];
+      const sea = (def.seas || []).find(s => s.id === p.sea);
+      if (sea && sea.label) {
+        let dx = sea.label[0] - city.x, dy = sea.label[1] - city.y;
+        const L = Math.hypot(dx, dy) || 1, d = Math.min(L, 46);
+        return [dx / L * d, dy / L * d];
+      }
+      return [0, -36];
+    }
+    function _markerLabel(m) {
+      if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
+      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}`;
+      if (m.kind === 'leader' || m.kind === 'naval_leader') {
+        const s = [];
+        if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+        if (m.naval != null) s.push(`${m.naval} Nav`);
+        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}`;
+      }
+      return `${m.power} control`;
+    }
     function _drawOneMarker(g, m, col) {
       const ink = _contrast(col);
       if (m.kind === 'troops') {
         svg('circle', { r: 16, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
-        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
-        t.textContent = `${m.count}${m.ttype}`;
-      } else if (m.kind === 'leader') {
+        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.ttype}`;
+      } else if (m.kind === 'ship') {
+        const w = 40, h = 22;
+        svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
+        const boat = svg('g', { transform: 'translate(-11,1)', stroke: ink, 'stroke-width': 1.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+        svg('path', { d: 'M -5 0 L 5 0 L 3 4 L -3 4 Z', fill: ink, stroke: 'none' }, boat);   // hull
+        svg('line', { x1: 0, y1: 0, x2: 0, y2: -6 }, boat);                                    // mast
+        svg('path', { d: 'M 0.5 -6 L 0.5 -0.5 L 5 -0.5 Z', fill: ink, stroke: 'none' }, boat); // sail
+        svg('text', { x: 7, y: 5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.unit || 'SQ'}`;
+      } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
         svg('circle', { r: 19, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
         svg('circle', { r: 16, fill: 'none', stroke: ink, 'stroke-width': 1, opacity: 0.5 }, g);
-        const hasNums = (m.mil != null && m.lead != null);
-        if (hasNums) {
-          svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 7.5, 'font-weight': 700, fill: ink }, g).textContent = (m.name || '').slice(0, 10);
-          svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: ink }, g).textContent = `${m.mil}/${m.lead}`;
-        } else {  // religious leader (Pope) — name only
-          svg('text', { x: 0, y: 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: ink }, g).textContent = (m.name || '').slice(0, 10);
+        const name = (m.name || '').slice(0, 10);
+        const hasML = (m.mil != null && m.lead != null), hasNav = (m.naval != null);
+        const txt = (y, fs, s) => svg('text', { x: 0, y, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink }, g).textContent = s;
+        if (hasML && hasNav) {            // amphibious (e.g. Guiscard)
+          txt(-8, 6.5, name); txt(2, 9, `${m.mil}/${m.lead}`); txt(11, 7, `${m.naval}Nav`);
+        } else if (hasML) {
+          txt(-4, 7.5, name); txt(9, 11, `${m.mil}/${m.lead}`);
+        } else if (hasNav) {              // naval leader (e.g. M. Maurex)
+          txt(-4, 7.5, name); txt(9, 10, `${m.naval}Nav`);
+        } else {                          // religious leader (Pope) — name only
+          txt(4, 10, name);
         }
       } else { // control
         const sh = _markerShape(m.shape, 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
         g.appendChild(sh);
-        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
-        t.textContent = 'CM';
+        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
       }
+    }
+    const _LAND_ORDER = { control: 0, troops: 1, leader: 2 };
+    const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
+    function _placeMarker(city, m, ax, ay) {
+      const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
+      const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
+      g.style.cursor = 'pointer';
+      _drawOneMarker(g, m, col);
+      svg('title', {}, g).textContent = `${city.name} — ${_markerLabel(m)}`;
+      g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(city.id); });
     }
     function drawMarkers(list) {
       markersG.innerHTML = '';
@@ -288,20 +332,14 @@
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
         const city = byId[cid]; if (!city) return;
-        // stack control first, then troops, then leaders — each offset up/right
-        ms.sort((a, b) => (_MARKER_ORDER[a.kind] ?? 9) - (_MARKER_ORDER[b.kind] ?? 9));
-        ms.forEach((m, i) => {
-          const off = i * 4;   // small step so a stack peeks out without sprawling
-          const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
-          const g = svg('g', { class: 'pip-marker', transform: `translate(${city.x + off},${city.y - off})` }, markersG);
-          g.style.cursor = 'pointer';
-          _drawOneMarker(g, m, col);
-          const label = m.kind === 'troops' ? `${m.count}${m.ttype} ${m.power}`
-            : m.kind === 'leader' ? `${m.name} (${m.mil}/${m.lead}) ${m.power}`
-            : `${m.power} control`;
-          svg('title', {}, g).textContent = `${city.name} — ${label}`;
-          g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(cid); });
-        });
+        // land markers stack up/right at the city; ships/naval leaders at the port.
+        const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
+        const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
+        land.forEach((m, i) => _placeMarker(city, m, city.x + i * 4, city.y - i * 4));
+        if (naval.length) {
+          const [opx, opy] = _firstPortOffset(city);
+          naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 4, city.y + opy - i * 4));
+        }
       });
     }
     drawMarkers(opts.markers || []);

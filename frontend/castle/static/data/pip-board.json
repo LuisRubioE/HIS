@@ -224,7 +224,7 @@
     {"city": "trebizond", "kind": "leader", "power": "byzantium", "name": "Gregory P", "mil": 0, "lead": 6},
     {"city": "iconium", "kind": "leader", "power": "byzantium", "name": "Nikephoros", "mil": 1, "lead": 8},
     {"city": "krakow", "kind": "leader", "power": "poland", "name": "Boleslaw", "mil": 1, "lead": 8},
-    {"city": "melfi", "kind": "leader", "power": "normandy", "name": "Rob. Guiscard", "mil": 1, "lead": 10, "note": "2 Nav*"},
+    {"city": "melfi", "kind": "leader", "power": "normandy", "name": "Rob. Guiscard", "mil": 1, "lead": 10, "naval": 2},
     {"city": "melfi", "kind": "leader", "power": "normandy", "name": "Roger of Sicily", "mil": 0, "lead": 6},
     {"city": "civitate", "kind": "leader", "power": "papacy", "name": "Pope"},
     {"city": "regensburg", "kind": "leader", "power": "hre", "name": "Otto Nordh", "mil": 1, "lead": 6},
@@ -232,7 +232,17 @@
     {"city": "strasbourg", "kind": "leader", "power": "hre", "name": "Rudolf R", "mil": 1, "lead": 6},
     {"city": "france", "kind": "leader", "power": "france", "name": "Philip I", "mil": 0, "lead": 10},
     {"city": "rouen", "kind": "leader", "power": "normandy", "name": "William II", "mil": 2, "lead": 12},
-    {"city": "london", "kind": "leader", "power": "england", "name": "Harold II", "mil": 0, "lead": 10}
+    {"city": "london", "kind": "leader", "power": "england", "name": "Harold II", "mil": 0, "lead": 10},
+    {"city": "constantinople", "kind": "ship", "power": "byzantium", "count": 2, "unit": "SQ"},
+    {"city": "belgorod", "kind": "ship", "power": "kievan_rus", "count": 2, "unit": "SQ"},
+    {"city": "venice", "kind": "ship", "power": "venice", "count": 2, "unit": "SQ"},
+    {"city": "venice", "kind": "ship", "power": "venice", "count": 2, "unit": "SQ"},
+    {"city": "corfu", "kind": "ship", "power": "byzantium", "count": 2, "unit": "SQ"},
+    {"city": "marseille", "kind": "ship", "power": "hre", "count": 2, "unit": "SQ"},
+    {"city": "caen", "kind": "ship", "power": "normandy", "count": 2, "unit": "SQ"},
+    {"city": "caen", "kind": "ship", "power": "normandy", "count": 2, "unit": "SQ"},
+    {"city": "caen", "kind": "ship", "power": "normandy", "count": 2, "unit": "SQ"},
+    {"city": "constantinople", "kind": "naval_leader", "power": "byzantium", "name": "M. Maurex", "naval": 2}
   ],
   "cities": [
     { "id": "alexandria", "name": "Alexandria", "x":    813, "y":   1408, "shape": "fortress" , "colors": ["fatimids"], "ports": [{ "sea": "eastern_sea" }] },

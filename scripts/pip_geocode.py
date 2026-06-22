@@ -253,7 +253,7 @@ LEADER_SETUP = [
     dict(city="trebizond", power="byzantium", name="Gregory P", mil=0, lead=6),
     dict(city="iconium", power="byzantium", name="Nikephoros", mil=1, lead=8),
     dict(city="krakow", power="poland", name="Boleslaw", mil=1, lead=8),
-    dict(city="melfi", power="normandy", name="Rob. Guiscard", mil=1, lead=10, note="2 Nav*"),
+    dict(city="melfi", power="normandy", name="Rob. Guiscard", mil=1, lead=10, naval=2),
     dict(city="melfi", power="normandy", name="Roger of Sicily", mil=0, lead=6),
     dict(city="civitate", power="papacy", name="Pope", mil=None, lead=None),
     dict(city="regensburg", power="hre", name="Otto Nordh", mil=1, lead=6),
@@ -262,6 +262,16 @@ LEADER_SETUP = [
     dict(city="france", power="france", name="Philip I", mil=0, lead=10),
     dict(city="rouen", power="normandy", name="William II", mil=2, lead=12),
     dict(city="london", power="england", name="Harold II", mil=0, lead=10),
+]
+# Ships (each token = "2SQ", placed at the city's port/anchor): city, power, n
+SHIP_SETUP = [
+    ("constantinople", "byzantium", 1), ("belgorod", "kievan_rus", 1),
+    ("venice", "venice", 2), ("corfu", "byzantium", 1),
+    ("marseille", "hre", 1), ("caen", "normandy", 3),
+]
+# Naval leaders (placed at the port too): city, power, name, naval rating
+NAVAL_LEADER_SETUP = [
+    ("constantinople", "byzantium", "M. Maurex", 2),
 ]
 
 # --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
@@ -437,9 +447,19 @@ def main():
             m["mil"] = L["mil"]
         if L.get("lead") is not None:
             m["lead"] = L["lead"]
+        if L.get("naval") is not None:
+            m["naval"] = L["naval"]
         if L.get("note"):
             m["note"] = L["note"]
         markers.append(m)
+    # ships (one marker per ship, each 2SQ) and naval leaders — at the port
+    for cid, pw, n in SHIP_SETUP:
+        if cid in byid:
+            for _ in range(n):
+                markers.append({"city": cid, "kind": "ship", "power": pw, "count": 2, "unit": "SQ"})
+    for cid, pw, nm, naval in NAVAL_LEADER_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "naval_leader", "power": pw, "name": nm, "naval": naval})
     d["initialMarkers"] = markers
 
     # viewBox from full bounding box (cities + all water/island/region points) + margin

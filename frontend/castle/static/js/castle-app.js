@@ -1587,9 +1587,12 @@ function _pipRenderCityPanel(cityId) {
     ? `${_pipPowerLabel(controller)} control${controlM.shape === 'square' ? ' (key)' : ''}`
     : `controlled by ${_pipPowerLabel(controller)}`));
   ms.filter(m => m.kind === 'troops').forEach(m => chips.push(chip(m.power, `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`)));
-  ms.filter(m => m.kind === 'leader').forEach(m => {
-    const nums = (m.mil != null && m.lead != null) ? ` ${m.mil}/${m.lead}` : '';
-    chips.push(chip(m.power, `${m.name}${nums}${m.note ? ' · ' + m.note : ''}`));
+  ms.filter(m => m.kind === 'ship').forEach(m => chips.push(chip(m.power, `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`)));
+  ms.filter(m => m.kind === 'leader' || m.kind === 'naval_leader').forEach(m => {
+    const s = [];
+    if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+    if (m.naval != null) s.push(`${m.naval} Nav`);
+    chips.push(chip(m.power, `${m.name}${s.length ? ' ' + s.join(' · ') : ''}`));
   });
   html += '<div class="pip-panel-markers">' + chips.join('') + '</div>';
   panel.innerHTML = html;
