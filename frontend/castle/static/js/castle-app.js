@@ -1414,6 +1414,8 @@ let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
+let _pipMovingIdx = null;      // index of a marker being moved to another city
+const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
 // spaces). Independent (grey) and the minor powers never carry a CM on a key:
@@ -1547,6 +1549,14 @@ function _pipLogControlChange(city, prev, now) {
 }
 
 function _pipOnCityClick(cityId, focus) {
+  // move mode: a unit was picked up — drop it on the clicked city
+  if (_pipMovingIdx != null) {
+    if (_pipMarkers[_pipMovingIdx]) { _pipMarkers[_pipMovingIdx].city = cityId; _pipCommitMarkers(); }
+    _pipMovingIdx = null;
+    _pipSelectedCity = cityId;
+    _pipRenderCityPanel(cityId);
+    return;
+  }
   _pipSelectedCity = cityId;
   const city = _pipCityById(cityId);
   const inp = qs('#pip-city-search');
@@ -1568,36 +1578,85 @@ function _pipOnCityClick(cityId, focus) {
   _pipRenderCityPanel(cityId);
 }
 
+function _pipCommitMarkers() {
+  _pipSaveMarkers();
+  _pipCtrl?.setMarkers(_pipMarkers);
+  _pipRenderKeysPanel();
+}
+function _pipUnitLabel(m) {
+  if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
+  if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`;
+  const s = [];
+  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+  if (m.naval != null) s.push(`${m.naval}Nav`);
+  return `${m.name}${s.length ? ' ' + s.join('·') : ''}`;
+}
 function _pipRenderCityPanel(cityId) {
   const panel = qs('#pip-city-panel');
   if (!panel) return;
   const city = _pipCityById(cityId);
   if (!city) { panel.classList.add('hidden'); return; }
-  const ms = _pipMarkers.filter(m => m.city === cityId);
   const baseCols = (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
   const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
-  const chip = (p, label) => `<span class="pip-panel-chip">${swatch(p)}${esc(label)}</span>`;
+  const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
+  const controlM = idxd.find(o => o.m.kind === 'control');
+  const controller = _pipCurrentControl(cityId);
   let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
     <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
-  const controlM = ms.find(m => m.kind === 'control');
-  const controller = _pipCurrentControl(cityId);
-  const chips = [];
-  chips.push(chip(controller, controlM
-    ? `${_pipPowerLabel(controller)} control${controlM.shape === 'square' ? ' (key)' : ''}`
-    : `controlled by ${_pipPowerLabel(controller)}`));
-  ms.filter(m => m.kind === 'troops').forEach(m => chips.push(chip(m.power, `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`)));
-  ms.filter(m => m.kind === 'ship').forEach(m => chips.push(chip(m.power, `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`)));
-  ms.filter(m => m.kind === 'leader' || m.kind === 'naval_leader').forEach(m => {
-    const s = [];
-    if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
-    if (m.naval != null) s.push(`${m.naval} Nav`);
-    chips.push(chip(m.power, `${m.name}${s.length ? ' ' + s.join(' · ') : ''}`));
-  });
-  html += '<div class="pip-panel-markers">' + chips.join('') + '</div>';
+  html += '<div class="pip-panel-markers">';
+  if (city.id !== 'crusade') {
+    html += `<span class="pip-panel-chip">${swatch(controller)}${controlM
+      ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
+      : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
+  }
+  idxd.filter(o => o.m.kind !== 'control').forEach(o =>
+    html += `<span class="pip-unit-chip">${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`);
+  html += '</div>';
+  // add-unit form
+  html += `<div class="pip-add-unit">
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option></select>
+    <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
+    <input id="pip-au-name" placeholder="Name" style="display:none;width:78px" />
+    <input id="pip-au-mil" type="number" placeholder="Mil" style="display:none;width:44px" />
+    <input id="pip-au-lead" type="number" placeholder="Ld" style="display:none;width:44px" />
+    <input id="pip-au-nav" type="number" placeholder="Nav" style="display:none;width:44px" />
+    <select id="pip-au-power">${_PIP_ALL_POWERS.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('')}</select>
+    <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
+  if (_pipMovingIdx != null) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving a unit — click a city (or the Crusade box) to drop it. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
-  qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
+  qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
+  panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
+    _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+  }));
+  panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
+    _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
+  }));
+  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipRenderCityPanel(cityId); });
+  const kindEl = qs('#pip-au-kind', panel);
+  const sync = () => {
+    const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
+    qs('#pip-au-denom', panel).style.display = isTroop ? '' : 'none';
+    ['name', 'mil', 'lead', 'nav'].forEach(f => qs('#pip-au-' + f, panel).style.display = isLeader ? '' : 'none');
+  };
+  kindEl.addEventListener('change', sync); sync();
+  qs('#pip-au-add', panel).addEventListener('click', () => {
+    const k = kindEl.value, power = qs('#pip-au-power', panel).value;
+    let m;
+    if (k === 'leader') {
+      m = { city: cityId, kind: 'leader', power, name: (qs('#pip-au-name', panel).value || 'Leader').trim() };
+      const mil = qs('#pip-au-mil', panel).value, lead = qs('#pip-au-lead', panel).value, nav = qs('#pip-au-nav', panel).value;
+      if (mil !== '') m.mil = +mil;
+      if (lead !== '') m.lead = +lead;
+      if (nav !== '') m.naval = +nav;
+    } else if (k === 'ship') {
+      m = { city: cityId, kind: 'ship', power, count: 2, unit: 'SQ' };
+    } else {
+      m = { city: cityId, kind: 'troops', power, ttype: k, count: +qs('#pip-au-denom', panel).value };
+    }
+    _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+  });
 }
 
 // Autowin key threshold and cards/VP table (indexed by key count) per power.

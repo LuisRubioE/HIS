@@ -99,6 +99,7 @@ LATLON = {
     "cambrai": (50.18, 3.24), "besancon": (47.24, 6.02), "lyon": (45.76, 4.84),
     "vienne": (45.52, 4.87), "arles": (43.68, 4.63), "marseille": (43.30, 5.37),
     "france": (47.20, 1.80),
+    "crusade": (31.50, 41.20),
     # British Isles / Normandy
     "rouen": (49.44, 1.10), "caen": (49.18, -0.37), "hastings": (50.85, 0.57),
     "canterbury": (51.75, 1.08), "london": (51.51, -0.13), "winchester": (51.06, -1.31),  # canterbury nudged north

@@ -70,6 +70,17 @@
 
   function renderCity(g, city, def) {
     const r = 22;
+    // Crusade: a big empty placeholder box where units off-map are parked.
+    if (city.id === 'crusade') {
+      const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
+      node.dataset.cityId = city.id;
+      const w = 250, h = 150;
+      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 10,
+        fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', 'stroke-width': 2.5, 'stroke-dasharray': '8 6' }, node);
+      svg('text', { x: 0, y: -h / 2 + 22, 'text-anchor': 'middle', fill: 'rgba(205,178,228,.95)',
+        'font-size': 20, 'font-weight': 800, 'letter-spacing': 3 }, node).textContent = 'CRUSADE';
+      return node;
+    }
     const shape = city.shape || 'space';
     const isRegion = shape === 'region';
     const colors = (city.colors && city.colors.length ? city.colors : ['grey'])
@@ -332,6 +343,11 @@
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
         const city = byId[cid]; if (!city) return;
+        if (cid === 'crusade') {                 // lay out in a grid inside the box
+          const cols = 5, dx = 46, dy = 42, x0 = city.x - 92, y0 = city.y - 30;
+          ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
+          return;
+        }
         // land markers stack up/right at the city; ships/naval leaders at the port.
         const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);

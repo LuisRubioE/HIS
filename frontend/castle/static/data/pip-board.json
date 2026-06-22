@@ -392,7 +392,8 @@
     { "id": "london", "name": "London", "x":  -1651, "y":   -826, "shape": "key"      , "colors": ["grey", "normandy"] },
     { "id": "winchester", "name": "Winchester", "x":  -1747, "y":   -777, "shape": "key"      , "colors": ["normandy", "grey"] },
     { "id": "york", "name": "York", "x":  -1729, "y":  -1096, "shape": "fortress" , "colors": ["normandy", "grey"], "ports": [{ "sea": "northern_sea" }] },
-    { "id": "dorylaeum", "name": "Dorylaeum", "x":    863, "y":    464, "shape": "space"    , "colors": ["seljuk", "byzantium"] }
+    { "id": "dorylaeum", "name": "Dorylaeum", "x":    863, "y":    464, "shape": "space"    , "colors": ["seljuk", "byzantium"] },
+    { "id": "crusade", "name": "Crusade", "x":   1738, "y":   1375, "shape": "region"   , "colors": ["grey"] }
   ],
   "edges": [
     { "from": "alexandria"          , "to": "damietta"            , "via": [[890, 1420]] },

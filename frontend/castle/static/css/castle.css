@@ -465,6 +465,22 @@ tr:hover td { background: rgba(255,255,255,.02); }
   background: #1b2436; border: 1px solid #2a3550; border-radius: 10px;
   padding: .1rem .5rem; text-transform: capitalize;
 }
+.pip-unit-chip {
+  display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem;
+  background: #1b2436; border: 1px solid #2a3550; border-radius: 10px;
+  padding: .1rem .25rem .1rem .5rem; text-transform: capitalize;
+}
+.pip-unit-chip button {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: .8rem; line-height: 1; padding: 0 .15rem;
+}
+.pip-unit-chip .pip-unit-del:hover { color: var(--accent); }
+.pip-unit-chip .pip-unit-move:hover { color: var(--accent3); }
+.pip-add-unit { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .45rem; }
+.pip-add-unit select, .pip-add-unit input {
+  width: auto; padding: .2rem .35rem; background: #1b2436; color: #e8e8e8;
+  border: 1px solid #2a3550; border-radius: 5px; font-size: .76rem;
+}
 .pip-keys-panel {
   display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center;
   margin-top: .5rem; padding: .45rem .6rem;

@@ -101,6 +101,12 @@ def main():
         cols = [P.get(x, DEF_COL) for x in (c.get('colors') or ['grey'])]
         dual = (cols[0], cols[1]) if len(cols) > 1 else None
         cx, cy = c['x'], c['y']
+        if c['id'] == 'crusade':
+            S.append(f'<rect x="{cx-125}" y="{cy-75}" width="250" height="150" rx="10" '
+                     f'fill="rgba(123,77,150,.10)" stroke="rgba(180,150,210,.7)" stroke-width="2.5" stroke-dasharray="8 6"/>')
+            S.append(f'<text x="{cx}" y="{cy-53}" text-anchor="middle" fill="rgba(205,178,228,.95)" '
+                     f'font-size="20" font-weight="800" letter-spacing="3">CRUSADE</text>')
+            continue
         # ports: an anchor just offshore, toward the sea's label (no connector)
         for p in c.get('ports', []):
             sea = next((s for s in d.get('seas', []) if s['id'] == p['sea']), None)
