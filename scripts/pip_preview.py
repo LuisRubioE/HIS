@@ -104,9 +104,12 @@ def main():
         # ports: an anchor just offshore, toward the sea's label (no connector)
         for p in c.get('ports', []):
             sea = next((s for s in d.get('seas', []) if s['id'] == p['sea']), None)
-            if sea:
-                dx, dy = sea['label'][0]-cx, sea['label'][1]-cy; L = math.hypot(dx, dy) or 1
-                dist = min(L, 46); px, py = cx+dx/L*dist, cy+dy/L*dist
+            if p.get('off') or sea:
+                if p.get('off'):
+                    px, py = cx + p['off'][0], cy + p['off'][1]
+                else:
+                    dx, dy = sea['label'][0]-cx, sea['label'][1]-cy; L = math.hypot(dx, dy) or 1
+                    dist = min(L, 46); px, py = cx+dx/L*dist, cy+dy/L*dist
                 S.append(f'<g transform="translate({px},{py})" stroke="#cfe6f5" stroke-width="2.2" '
                          f'fill="none" stroke-linecap="round" stroke-linejoin="round">'
                          f'<circle cx="0" cy="-8.5" r="2.8"/><line x1="0" y1="-6" x2="0" y2="9"/>'
@@ -139,8 +142,11 @@ def main():
                 S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">{m["count"]}{m["ttype"]}</text>')
             elif m['kind'] == 'leader':
                 S.append(f'<circle cx="{x}" cy="{y}" r="19" fill="{col}" stroke="#15151a" stroke-width="2"/>')
-                S.append(f'<text x="{x}" y="{y-4}" text-anchor="middle" font-size="8" font-weight="700" fill="{ink}">{m["name"][:9]}</text>')
-                S.append(f'<text x="{x}" y="{y+9}" text-anchor="middle" font-size="11" font-weight="800" fill="{ink}">{m["mil"]}/{m["lead"]}</text>')
+                if m.get('mil') is not None and m.get('lead') is not None:
+                    S.append(f'<text x="{x}" y="{y-4}" text-anchor="middle" font-size="7.5" font-weight="700" fill="{ink}">{m["name"][:10]}</text>')
+                    S.append(f'<text x="{x}" y="{y+9}" text-anchor="middle" font-size="11" font-weight="800" fill="{ink}">{m["mil"]}/{m["lead"]}</text>')
+                else:
+                    S.append(f'<text x="{x}" y="{y+4}" text-anchor="middle" font-size="10" font-weight="800" fill="{ink}">{m["name"][:10]}</text>')
             else:
                 R = 17
                 if m['shape'] == 'square':

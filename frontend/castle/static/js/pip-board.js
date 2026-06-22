@@ -106,7 +106,9 @@
     (city.ports || []).forEach((p, i) => {
       const sea = (def.seas || []).find(s => s.id === p.sea);
       let px, py;
-      if (sea && sea.label) {
+      if (p.off) {                                  // explicit anchor offset
+        px = p.off[0]; py = p.off[1];
+      } else if (sea && sea.label) {
         let dx = sea.label[0] - city.x, dy = sea.label[1] - city.y;
         const L = Math.hypot(dx, dy) || 1;
         const d = Math.min(L, 46);
@@ -265,10 +267,13 @@
       } else if (m.kind === 'leader') {
         svg('circle', { r: 19, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
         svg('circle', { r: 16, fill: 'none', stroke: ink, 'stroke-width': 1, opacity: 0.5 }, g);
-        const nm = svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: ink }, g);
-        nm.textContent = (m.name || '').slice(0, 9);
-        const st = svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: ink }, g);
-        st.textContent = `${m.mil}/${m.lead}`;
+        const hasNums = (m.mil != null && m.lead != null);
+        if (hasNums) {
+          svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 7.5, 'font-weight': 700, fill: ink }, g).textContent = (m.name || '').slice(0, 10);
+          svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: ink }, g).textContent = `${m.mil}/${m.lead}`;
+        } else {  // religious leader (Pope) — name only
+          svg('text', { x: 0, y: 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: ink }, g).textContent = (m.name || '').slice(0, 10);
+        }
       } else { // control
         const sh = _markerShape(m.shape, 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
