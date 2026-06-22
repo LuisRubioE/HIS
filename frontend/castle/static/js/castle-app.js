@@ -663,7 +663,7 @@ function renderPlayers(game) {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.faction;
         const key = rulers[faction];
-        const r = VQ_RULERS[key];
+        const r = _rulerLookup(key);
         const name = r?.name || faction;
         if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
         btn.disabled = true;
@@ -737,13 +737,31 @@ const TM_INITIAL_RULERS = {
   spain:    'catholic_monarchs',
   france:   'louis_xi',
 };
+// PIP rulers. `bonus_cards` = extra cards the ruler grants each turn; `admin` is
+// the admin rating (null = not applicable, e.g. rulers that get replaced at the
+// start of turn 1). Substitution rules will be wired in later.
+const PIP_RULERS = {
+  empress_agnes: { name: 'Empress Agnes',           bonus_cards: 0, admin: 0 },
+  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null },
+  william_ii:    { name: 'William II',              bonus_cards: 3, admin: 1 },
+  tughril:       { name: 'Tughril',                 bonus_cards: 4, admin: 1 },
+  leo_ix:        { name: 'Leo IX',                  bonus_cards: 0, admin: null },
+};
+const PIP_INITIAL_RULERS = {
+  hre:       'empress_agnes',
+  byzantium: 'theodora',
+  normandy:  'william_ii',
+  seljuk:    'tughril',
+  papacy:    'leo_ix',
+};
 const _RULER_TABLES_BY_GAME = {
-  vq: { rulers: VQ_RULERS, initial: VQ_INITIAL_RULERS },
-  tm: { rulers: TM_RULERS, initial: TM_INITIAL_RULERS },
+  vq:  { rulers: VQ_RULERS,  initial: VQ_INITIAL_RULERS },
+  tm:  { rulers: TM_RULERS,  initial: TM_INITIAL_RULERS },
+  pip: { rulers: PIP_RULERS, initial: PIP_INITIAL_RULERS },
 };
 function _rulerTablesFor(game) { return _RULER_TABLES_BY_GAME[game?.game_type_code] || null; }
 function _rulerLookup(key) {
-  return VQ_RULERS[key] || TM_RULERS[key] || null;
+  return VQ_RULERS[key] || TM_RULERS[key] || PIP_RULERS[key] || null;
 }
 
 // ── TM Popes ──────────────────────────────────────────────────────────────────
@@ -848,8 +866,9 @@ function _renderRulerCell(rulers, faction, game) {
   const modsHtml = (eff.modifiers || []).map(m =>
     `<div class="text-xs" style="color:var(--warning);font-style:italic">${esc(m)}</div>`
   ).join('');
+  const adminTxt = (eff.admin === null || eff.admin === undefined) ? '—' : eff.admin;
   return `<div>${esc(eff.name)}${ripBtn}${undoBtn}</div>
-    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${eff.admin}</span></div>
+    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${esc(String(adminTxt))}</span></div>
     ${extra}${modsHtml}`;
 }
 

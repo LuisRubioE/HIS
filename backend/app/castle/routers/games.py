@@ -117,8 +117,13 @@ def create_game(
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
         "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
         "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
-        # PIP — alpha placeholders (TODO: real values pending from designer).
-        "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
+        # PIP turn-1 hand = cards from keys + ruler bonus cards:
+        #   seljuk    0 keys (1) + Tughril    (+4) = 5
+        #   byzantium 6 keys (4) + Theodora   (+0) = 4
+        #   hre      11 keys (6) + Agnes      (+0) = 6
+        #   normandy  1 key  (2) + William II (+3) = 5
+        #   papacy    2 keys (2) + Leo IX     (+0) = 2
+        "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
