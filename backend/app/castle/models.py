@@ -113,6 +113,12 @@ class CastleGameCardInstance(Base):
     turn_entered      = Column(Integer, nullable=False, default=1)
     drawn_at          = Column(DateTime(timezone=True), nullable=True)
     played_at         = Column(DateTime(timezone=True), nullable=True)
+    # Only meaningful when state == "stored_loot". 1-based index of the loot
+    # box this card belongs to. Some factions have multiple loot containers
+    # (see deck_engine.LOOT_CONTAINERS_PER_FACTION). NULL for non-loot cards
+    # and for legacy stored_loot rows that predate the multi-container feature
+    # (treated as container 1 at read time).
+    loot_container    = Column(Integer, nullable=True)
 
     game           = relationship("CastleGame")
     card           = relationship("CastleCard")

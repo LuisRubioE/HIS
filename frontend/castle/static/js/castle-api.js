@@ -225,8 +225,9 @@ const CastleAPI = {
   async tmColonyDiscard(gameId, colony) {
     return _request('POST', `/games/${gameId}/tm/colonies/${colony}/discard`);
   },
-  async tmColonySendToLoot(gameId, colony, targetFaction) {
-    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-loot`, { target_faction: targetFaction });
+  async tmColonySendToLoot(gameId, colony, targetFaction, container = null) {
+    return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-loot`,
+      { target_faction: targetFaction, container });
   },
   async tmColonySendToHand(gameId, colony, targetFaction) {
     return _request('POST', `/games/${gameId}/tm/colonies/${colony}/send-to-hand`, { target_faction: targetFaction });
@@ -239,9 +240,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-discard${q}`);
   },
-  async tmOceanRandomToLoot(gameId, ocean, targetFaction, faction = null) {
+  async tmOceanRandomToLoot(gameId, ocean, targetFaction, faction = null, container = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-loot${q}`, { target_faction: targetFaction });
+    return _request('POST', `/games/${gameId}/tm/colonies/ocean/${ocean}/random-to-loot${q}`,
+      { target_faction: targetFaction, container });
   },
   async giveCard(gameId, toFaction, cardInstanceId = null, isRandom = false, fromFaction = null, deckType = null, notes = '') {
     const body = { to_faction: toFaction, random: isRandom, card_instance_id: cardInstanceId };
@@ -300,8 +302,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/board-portuguese/steal${q}`);
   },
-  async stealFromPortugueseBoardToLoot(gameId, faction = null) {
-    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+  async stealFromPortugueseBoardToLoot(gameId, faction = null, container = null) {
+    const params = new URLSearchParams();
+    if (faction) params.set('faction', faction);
+    if (container != null) params.set('container', String(container));
+    const q = params.toString() ? `?${params.toString()}` : '';
     return _request('POST', `/games/${gameId}/board-portuguese/steal-to-loot${q}`);
   },
   async discardFromPortugueseBoard(gameId, faction = null) {
@@ -332,8 +337,9 @@ const CastleAPI = {
   async unprotectSpainTreasure(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/spain-board/unprotect`, { instance_id: instanceId });
   },
-  async distributeSpainBoard(gameId, targetFaction) {
-    return _request('POST', `/games/${gameId}/spain-board/distribute`, { target_faction: targetFaction });
+  async distributeSpainBoard(gameId, targetFaction, container = null) {
+    return _request('POST', `/games/${gameId}/spain-board/distribute`,
+      { target_faction: targetFaction, container });
   },
   async takeRandomFromSpainBoard(gameId) {
     return _request('POST', `/games/${gameId}/spain-board/take-random`);
@@ -351,9 +357,9 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/board/add-treasure`);
   },
 
-  async moveCard(gameId, instanceId, targetState, targetFaction = null) {
+  async moveCard(gameId, instanceId, targetState, targetFaction = null, container = null) {
     return _request('POST', `/games/${gameId}/admin/move-card`, {
-      instance_id: instanceId, target_state: targetState, target_faction: targetFaction,
+      instance_id: instanceId, target_state: targetState, target_faction: targetFaction, container,
     });
   },
   async reshuffleDeck(gameId, deckType = null) {
