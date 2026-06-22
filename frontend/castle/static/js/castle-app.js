@@ -5222,6 +5222,7 @@ const _DIPLO_ORDER_BY_GAME = {
   vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
   tm: ['muslim', 'portugal', 'spain', 'france'],
   ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
+  pip: ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'],
 };
 
 // IE admin limit: the UK may pass holding 2 cards; everyone else 1.
