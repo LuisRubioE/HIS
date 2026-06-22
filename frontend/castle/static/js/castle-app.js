@@ -5150,6 +5150,20 @@ qs('#import-cards-form').addEventListener('submit', async (e) => {
   } catch (err) { showErr('import-error', err.message); }
 });
 
+qs('#del-card-btn')?.addEventListener('click', async () => {
+  clearErr('del-card-error');
+  qs('#del-card-result').textContent = '';
+  const gt = qs('#del-card-game-type').value;
+  const id = qs('#del-card-id').value.trim();
+  if (!id) { showErr('del-card-error', 'Enter a card code'); return; }
+  if (!confirm(`Delete card ${id} (${gt.toUpperCase()})? This cannot be undone.`)) return;
+  try {
+    const res = await CastleAPI.deleteCard(gt, id);
+    qs('#del-card-result').innerHTML = `✓ Deleted <strong>${esc(res.deleted)}</strong>${res.name ? ' — ' + esc(res.name) : ''}`;
+    qs('#del-card-id').value = '';
+  } catch (err) { showErr('del-card-error', err.message); }
+});
+
 // ── App helpers ───────────────────────────────────────────────────────────────
 function showApp() {
   qs('#screen-auth').hidden = true;

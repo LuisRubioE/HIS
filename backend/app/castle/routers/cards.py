@@ -162,3 +162,39 @@ async def import_cards(
 
     db.commit()
     return {"added": added, "updated": updated, "errors": errors}
+
+
+@router.delete("/admin/cards/{game_type_code}/{natural_id}")
+def delete_card(
+    game_type_code: str,
+    natural_id: str,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Delete a single card from the catalogue (admin). Blocked if the card is
+    already dealt into any game, to avoid breaking those games."""
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Admin only")
+
+    card = db.query(castle_models.CastleCard).filter(
+        castle_models.CastleCard.game_type_code == game_type_code,
+        castle_models.CastleCard.card_natural_id == natural_id.strip(),
+    ).first()
+    if not card:
+        raise HTTPException(404, "Card not found")
+
+    n_inst = db.query(castle_models.CastleGameCardInstance).filter(
+        castle_models.CastleGameCardInstance.card_id == card.id
+    ).count()
+    if n_inst > 0:
+        raise HTTPException(
+            409,
+            f"'{card.card_natural_id}' is used in {n_inst} game instance(s); "
+            "delete those games first.",
+        )
+
+    name = card.name
+    db.delete(card)
+    db.commit()
+    return {"deleted": card.card_natural_id, "name": name}
+

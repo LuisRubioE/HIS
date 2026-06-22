@@ -202,6 +202,30 @@
           </form>
         </div>
 
+        <h2 style="margin-top:2rem">Admin — Delete a Card</h2>
+        <p class="text-muted text-sm" style="margin-bottom:.75rem">
+          To <strong>edit</strong> a card, re-upload a 1-row CSV with its code (it replaces).
+          To <strong>remove</strong> one entirely, delete it here (blocked if it's already dealt into a game).
+        </p>
+        <div class="card" style="max-width:520px">
+          <div class="form-group">
+            <label for="del-card-game-type">Game type</label>
+            <select id="del-card-game-type">
+              <option value="vq">Virgin Queen (VQ)</option>
+              <option value="tm">Tanto Monta (TM)</option>
+              <option value="ie">Imperial Elegy (IE)</option>
+              <option value="pip">Primus Inter Pares (PIP)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="del-card-id">Card code (card_natural_id)</label>
+            <input id="del-card-id" placeholder="e.g. PIP-012" autocomplete="off" />
+          </div>
+          <button id="del-card-btn" class="btn-secondary">Delete card</button>
+          <p class="error-msg" id="del-card-error"></p>
+          <div id="del-card-result" class="text-muted text-sm" style="margin-top:.5rem"></div>
+        </div>
+
         <h2 style="margin-top:2rem">Recently Deleted Games</h2>
         <p class="text-muted text-sm" style="margin-bottom:.75rem">Soft-deleted within the last 30 days. Restore brings the game back to its players.</p>
         <div class="card" id="deleted-games-card">
