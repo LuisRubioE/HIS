@@ -123,9 +123,8 @@ def create_game(
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
     # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
-    # 1 at start). Byzantium = 14 per the designer (the map currently shows 6 of
-    # its 7 keys — see the keys tally).
-    _PIP_START_VP = {"byzantium": 14, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
+    # 1 at start). Byzantium = 12 from its 6 keys.
+    _PIP_START_VP = {"byzantium": 12, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
 
     # Add all player assignments; creator always included
     creator_faction = None
