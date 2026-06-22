@@ -122,10 +122,16 @@ def create_game(
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
+    # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
+    # 1 at start). Byzantium = 14 per the designer (the map currently shows 6 of
+    # its 7 keys — see the keys tally).
+    _PIP_START_VP = {"byzantium": 14, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
+
     # Add all player assignments; creator always included
     creator_faction = None
     for seat, assignment in enumerate(data.players):
         hand_size = game_hand_sizes.get(assignment.faction, assignment.cards_next_turn)
+        start_vp = _PIP_START_VP.get(assignment.faction, 0) if data.game_type_code == "pip" else 0
         player = castle_models.CastleGamePlayer(
             game_id=game.id,
             user_id=assignment.user_id,
@@ -134,6 +140,7 @@ def create_game(
             status="confirmed",
             joined_at=datetime.now(timezone.utc),
             cards_next_turn=hand_size,
+            current_vp=start_vp,
         )
         db.add(player)
         if assignment.user_id == current_user.id and creator_faction is None:
