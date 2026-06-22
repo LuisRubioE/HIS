@@ -17,6 +17,7 @@ Games reference seasons via the `season_code` column (matches Tournament.code).
 
 import base64
 import csv
+import hashlib
 import io
 import os
 import secrets
@@ -703,10 +704,38 @@ BACKUP_TABLES = [
 ENCRYPTED_FORMAT = "his-backup-encrypted"
 
 
+# Deriving a Fernet key from a passphrase uses a fixed salt so the derivation
+# is deterministic — backup and restore must produce the same key from the same
+# BACKUP_ENCRYPTION_KEY. Security therefore rests on the passphrase being secret
+# and not trivially guessable. Keep these constants in sync with
+# scripts/decrypt_backup.py.
+_KDF_SALT = b"his-backup-kdf-v1"
+_KDF_ITERATIONS = 200_000
+
+
+def _resolve_fernet_key(raw: str) -> bytes:
+    """Turn any BACKUP_ENCRYPTION_KEY value into a valid Fernet key.
+
+    If raw is already a valid Fernet key it is used as-is (back-compat);
+    otherwise it is treated as a passphrase and a key is derived from it with
+    PBKDF2-HMAC-SHA256.
+    """
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(raw)                       # already a valid 32-byte urlsafe key?
+        return raw.encode("ascii")
+    except Exception:
+        dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), _KDF_SALT, _KDF_ITERATIONS)
+        return base64.urlsafe_b64encode(dk)
+
+
 def _load_backup_key() -> Optional[bytes]:
-    """Return the configured backup key (Fernet key bytes), or None if unset."""
+    """Return the Fernet key for BACKUP_ENCRYPTION_KEY, or None if unset.
+
+    Accepts either a ready Fernet key or any passphrase (see _resolve_fernet_key).
+    """
     raw = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
-    return raw.encode("ascii") if raw else None
+    return _resolve_fernet_key(raw) if raw else None
 
 
 def encrypt_backup(plaintext: bytes, key: bytes) -> dict:

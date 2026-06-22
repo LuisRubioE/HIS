@@ -10,17 +10,36 @@ as a second argument:
 
     python scripts/decrypt_backup.py backup.json "<BACKUP_ENCRYPTION_KEY>" > backup_plain.json
 
+BACKUP_ENCRYPTION_KEY may be a ready Fernet key or any passphrase — the same
+value you set on the server.
+
 The resulting plaintext JSON can be inspected, or uploaded to the admin panel's
 "Restore from backup".
 """
+import base64
+import hashlib
 import json
 import os
 import sys
 
+# Must match _KDF_SALT / _KDF_ITERATIONS in backend/app/routers/admin_import.py
+_KDF_SALT = b"his-backup-kdf-v1"
+_KDF_ITERATIONS = 200_000
 
-def decrypt(envelope: dict, key: bytes) -> bytes:
+
+def _resolve_fernet_key(raw: str) -> bytes:
     from cryptography.fernet import Fernet
-    return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+    try:
+        Fernet(raw)
+        return raw.encode("ascii")
+    except Exception:
+        dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), _KDF_SALT, _KDF_ITERATIONS)
+        return base64.urlsafe_b64encode(dk)
+
+
+def decrypt(envelope: dict, raw_key: str) -> bytes:
+    from cryptography.fernet import Fernet
+    return Fernet(_resolve_fernet_key(raw_key)).decrypt(envelope["payload"].encode("ascii"))
 
 
 def main(argv: list) -> int:
@@ -40,7 +59,7 @@ def main(argv: list) -> int:
         return 1
 
     try:
-        plaintext = decrypt(envelope, key.encode("ascii"))
+        plaintext = decrypt(envelope, key)
     except Exception:
         print("Decryption failed: wrong key or corrupted file.", file=sys.stderr)
         return 1
