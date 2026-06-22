@@ -1837,8 +1837,6 @@ def steal_from_portuguese_board_to_loot(
     from ..routers.gameplay import _get_player
     game = _get_game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
-    if player.faction in ("england",):
-        raise HTTPException(403, "England cannot steal to loot")
     try:
         inst = deck_engine.steal_from_portuguese_board_to_loot(
             db, game, player, current_user.id, current_user.display_name,
