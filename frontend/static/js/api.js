@@ -144,10 +144,11 @@ const API = {
     today:    ()          => apiFetch(`/api/users/birthdays/today`),
   },
   adminImport: {
-    upload: async (endpoint, file) => {
+    upload: async (endpoint, file, extraFields = {}) => {
       const token = getToken();
       const form  = new FormData();
       form.append("file", file);
+      for (const [k, v] of Object.entries(extraFields)) form.append(k, v);
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -182,7 +183,10 @@ const API = {
     },
     backup:  () => fetch("/api/admin/import/backup", { headers: { Authorization: `Bearer ${getToken()}` } })
       .then(async res => {
-        if (!res.ok) throw new Error("Backup failed");
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(typeof data.detail === "string" ? data.detail : "Backup failed");
+        }
         return res;
       }),
     restore: (file) => API.adminImport.upload("/api/admin/import/restore", file),
