@@ -620,7 +620,16 @@ def update_variables(
             changes["old_hand_sizes"] = old_hand_sizes
 
     db.flush()
-    _append_log(db, game_id, current_user, "variables_updated", changes)
+    # The PIP map state (pip_markers) changes constantly and is not log-worthy;
+    # skip the action-log entry when that's the only thing being updated.
+    _SILENT_VARS = {"pip_markers"}
+    gv_keys = set((data.game_variables or {}).keys())
+    only_silent = (
+        data.game_variables is not None and gv_keys and gv_keys.issubset(_SILENT_VARS)
+        and data.vp is None and data.hand_sizes is None
+    )
+    if not only_silent:
+        _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
     db.refresh(game)
     return game

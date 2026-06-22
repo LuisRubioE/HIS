@@ -1413,6 +1413,7 @@ let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
+let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
 
 // CM markers exist only for the five major powers (square on keys, hex on
 // spaces). Independent (grey) and the minor powers never carry a CM on a key:
@@ -1458,26 +1459,38 @@ async function renderPipBoard(game) {
 
   _pipWireControls();
 
-  // Only (re)build the SVG when the game changes — preserves pan/zoom on refresh.
+  // Marker state lives server-side in game_variables.pip_markers so every
+  // player sees the same map. Rebuild the SVG only on game change (preserves
+  // pan/zoom); otherwise just sync the marker layer if another player edited it.
+  const _clone = (x) => JSON.parse(JSON.stringify(x || []));
+  const serverMarkers = (game.game_variables && game.game_variables.pip_markers) || null;
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
-    _pipMarkers = _pipLoadMarkers(game.id);
+    _pipMarkers = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
+    _pipMarkersDirty = false;
     _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
       markers: _pipMarkers,
       showMarkers: _pipMarkersVisible,
       onCityClick: _pipOnCityClick,
     });
     _pipRenderedGameId = game.id;
+  } else if (serverMarkers) {
+    const same = JSON.stringify(serverMarkers) === JSON.stringify(_pipMarkers);
+    if (same) _pipMarkersDirty = false;            // our save landed
+    else if (!_pipMarkersDirty) {                  // another player changed it
+      _pipMarkers = _clone(serverMarkers);
+      _pipCtrl.setMarkers(_pipMarkers);
+    }
   }
   _pipRenderKeysPanel();
 }
 
-const _pipMarkersKey = (id) => `pip-markers-v3-${id}`;
-function _pipLoadMarkers(id) {
-  try { const s = localStorage.getItem(_pipMarkersKey(id)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
-  return JSON.parse(JSON.stringify(_pipBoardDef.initialMarkers || []));
-}
+// Persist the marker state to the shared game (silent: no action-log entry).
 function _pipSaveMarkers() {
-  try { localStorage.setItem(_pipMarkersKey(_pipGameId), JSON.stringify(_pipMarkers)); } catch (e) { /* ignore */ }
+  _pipMarkersDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_markers: _pipMarkers } }, activeFaction || null)
+      .catch(() => { /* keep local copy; next change retries */ });
+  }
 }
 const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
 
