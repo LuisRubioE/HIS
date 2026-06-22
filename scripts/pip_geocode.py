@@ -68,14 +68,15 @@ LATLON = {
     # Dalmatia
     "dyrrhachion": (41.32, 19.45), "scutari": (42.07, 19.51), "ragusa": (42.65, 18.09),
     "spalato": (43.51, 16.44), "zara": (44.12, 15.23), "corfu": (39.62, 19.92),
-    "rhodes": (37.00, 27.55), "chandax": (35.34, 25.13),   # nudged up-left, more into the Aegean
+    "rhodes": (36.58, 27.45), "chandax": (35.34, 25.13),   # pushed SW into open sea, clearly surrounded by water
+    "paphos": (34.77, 32.42),
     # Italy
     "aquileia": (45.77, 13.37), "venice": (45.44, 12.34), "milan": (45.46, 9.19),
     "genoa": (44.41, 8.93), "canossa": (44.58, 10.45), "bologna": (44.49, 11.34),
     "pisa": (43.72, 10.40), "florence": (43.77, 11.26), "ravenna": (44.42, 12.20),
     "siena": (43.32, 11.33), "perugia": (43.11, 12.39), "rome": (41.90, 12.50),
     "civitate": (41.74, 15.13), "naples": (40.85, 14.27), "melfi": (40.99, 15.65),
-    "bari": (41.12, 16.87), "taranto": (40.46, 17.24), "salerno": (40.68, 14.76),
+    "bari": (41.12, 16.87), "taranto": (40.46, 17.24), "salerno": (40.00, 14.95),  # pushed south (schematic)
     "reggio": (38.45, 16.05),
     # Sicily / N. Africa
     "messina": (37.95, 15.32), "palermo": (38.12, 13.36), "syracuse": (37.07, 15.29),
@@ -100,7 +101,7 @@ LATLON = {
     "france": (47.20, 1.80),
     # British Isles / Normandy
     "rouen": (49.44, 1.10), "caen": (49.18, -0.37), "hastings": (50.85, 0.57),
-    "canterbury": (51.28, 1.08), "london": (51.51, -0.13), "winchester": (51.06, -1.31),
+    "canterbury": (51.75, 1.08), "london": (51.51, -0.13), "winchester": (51.06, -1.31),  # canterbury nudged north
     "york": (53.96, -1.08),
 }
 
@@ -158,7 +159,7 @@ ISLANDS = {
     "corsica":  [(43.02,9.4),(42.35,8.55),(41.38,9.22),(42.0,9.55)],
     "crete":    [(35.5,23.5),(35.3,24.0),(35.18,24.8),(35.25,25.7),(35.3,26.3),(34.92,25.0),(34.8,24.0)],
     "cyprus":   [(35.18,32.27),(35.4,32.9),(35.7,34.55),(35.1,33.9),(34.63,32.95),(34.7,32.4)],
-    "rhodes":   [(37.12,27.46),(36.85,27.72),(36.78,27.56),(37.02,27.34)],   # moved up-left into the SE Aegean
+    "rhodes":   [(36.70,27.36),(36.43,27.62),(36.36,27.46),(36.60,27.24)],   # open sea, SW of the Anatolian coast
     "euboea":   [(38.95,22.95),(38.3,23.6),(38.0,24.1),(38.7,23.5)],
     "corfu":    [(39.82,19.85),(39.4,19.85),(39.62,20.12)],
     "britain":  [(50.05,-5.3),(50.5,-2.0),(51.4,1.5),(52.9,0.4),(54.0,-0.4),(55.0,-1.6),
@@ -192,12 +193,41 @@ DIVISIONS = [
     ("tyrrhenian_sea", "cretan_sea",    [(38.0,12.4),(36.9,11.6),(35.6,11.1)]),           # Sicilian channel (W of Sicily -> Africa)
     ("tyrrhenian_sea", "ionian_sea",    [(38.27,15.55),(37.85,15.7)]),                    # Strait of Messina
     ("ionian_sea", "cretan_sea",        [(36.65,15.1),(36.4,18.5),(36.5,21.4),(36.4,22.6)]),  # Cape Passero -> Cape Matapan
-    ("adriatic_sea", "ionian_sea",      [(40.0,18.5),(40.2,18.98),(40.45,19.42)]),        # Strait of Otranto (Italy heel -> Albania)
+    ("adriatic_sea", "ionian_sea",      [(40.45,18.38),(40.3,18.92),(40.45,19.42)]),      # Strait of Otranto (Italian heel coast -> Albania)
     ("cretan_sea", "aegean_sea",        [(36.42,23.0),(35.62,23.35)]),                    # Antikythera (Peloponnese -> Crete)
     ("cretan_sea", "eastern_sea",       [(35.35,26.8),(33.6,26.2),(31.0,26.0)]),          # Kasos junction -> Africa
     ("aegean_sea", "eastern_sea",       [(36.62,28.95),(36.0,27.9),(35.35,26.8)]),        # SW Anatolia coast -> Kasos junction (S of Rhodes)
     ("english_channel", "northern_sea", [(51.18,1.2),(50.86,1.7)]),                       # Dover Strait
     ("english_channel", "atlantic",     [(48.4,-4.8),(50.0,-5.5)]),                       # W approaches (Brittany -> Cornwall)
+]
+
+# --- double-headed "spend N CP to cross" arrows between two seas -------------
+CP_ARROWS = [("english_channel", "gulf_of_lyon", "2 CP")]
+
+# --- initial control markers (MC). Squares on the listed cities, hexagons on
+# every other Byzantine (yellow/green) space; all Byzantine-owned at start. ----
+MC_SQUARES = ["constantinople", "nicaea", "iconium", "trebizond", "antioch", "salonika"]
+
+# Scenario-start troops (one token each: city, power, type R/M/C, denomination)
+TROOP_SETUP = [
+    ("mesopotamia", "seljuk", "R", 4), ("mesopotamia", "seljuk", "R", 1),
+    ("mesopotamia", "seljuk", "C", 6), ("mesopotamia", "seljuk", "C", 1),
+    ("aleppo", "grey", "R", 1),
+    ("damascus", "grey", "R", 1),
+    ("jerusalem", "grey", "R", 2),
+    ("alexandria", "fatimids", "R", 2),
+    ("fustat", "fatimids", "R", 1),
+    ("antioch", "byzantium", "R", 2),
+    ("tarsus", "byzantium", "R", 1),
+    ("ani", "grey", "R", 2),
+    ("trebizond", "byzantium", "R", 2),
+    ("paphos", "byzantium", "R", 1),
+]
+# Scenario-start leaders: city, power, name, military rating, leadership rating
+LEADER_SETUP = [
+    ("mesopotamia", "seljuk", "Tughril", 2, 10),
+    ("mesopotamia", "seljuk", "Chaghri", 0, 6),
+    ("trebizond", "byzantium", "Gregory P", 0, 6),
 ]
 
 # --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
@@ -309,6 +339,66 @@ def main():
                         "points": " ".join(f"{x},{y}" for (x, y) in poly)})
     d["regions"] = regions
 
+    # double-headed CP-cost arrows between two seas (bowed out into open water)
+    sea_label = {s["id"]: s["label"] for s in d["seas"]}
+    arrows = []
+    for a, bb, lbl in CP_ARROWS:
+        pa, pb = sea_label[a], sea_label[bb]
+        bow = [min(pa[0], pb[0]) - 290, round((pa[1] + pb[1]) / 2)]
+        arrows.append({"points": [pa, bow, pb], "label": lbl})
+    d["cpArrows"] = arrows
+
+    # initial control markers (scenario start)
+    MAJORS = {"seljuk", "byzantium", "hre", "normandy", "papacy"}
+    cset = lambda c: set(c.get("colors", []))
+    shp = lambda cid: "square" if byid[cid].get("shape") == "key" else "hexagon"
+    mk = {}  # city_id -> controlling power (later rules override earlier ones)
+    # 1) Byzantine Anatolia: squares on the listed keys, hexagons on the rest of
+    #    the yellow/green (byzantium+seljuk) spaces.
+    for cid in MC_SQUARES:
+        if cid in byid:
+            mk[cid] = "byzantium"
+    for c in d["cities"]:
+        if c["id"] not in MC_SQUARES and cset(c) == {"byzantium", "seljuk"}:
+            mk[c["id"]] = "byzantium"
+    # 2) grey+normandy -> independent (grey)
+    for c in d["cities"]:
+        if cset(c) == {"grey", "normandy"}:
+            mk[c["id"]] = "grey"
+    # 3) byzantium+normandy -> byzantium (Civitate -> papacy)
+    for c in d["cities"]:
+        if cset(c) == {"byzantium", "normandy"}:
+            mk[c["id"]] = "papacy" if c["id"] == "civitate" else "byzantium"
+    # 4) papacy+hre -> hre (red)
+    for c in d["cities"]:
+        if cset(c) == {"papacy", "hre"}:
+            mk[c["id"]] = "hre"
+    # 5) single-colour keys of a major power -> a marker of that colour
+    for c in d["cities"]:
+        cols = c.get("colors", [])
+        if c.get("shape") == "key" and len(cols) == 1 and cols[0] in MAJORS:
+            mk[c["id"]] = cols[0]
+    # 6) explicit independents
+    for cid in ["aleppo", "homs", "damascus", "levantine_tripoli", "acre"]:
+        if cid in byid:
+            mk[cid] = "grey"
+    # A grey (independent) CM is only skipped when the base is plain grey
+    # already (single grey colour) — then absence = independent. Major-base or
+    # bicolour cities always carry a marker (e.g. Damascus green -> grey CM).
+    def _skip(cid, pw):
+        c = byid[cid]
+        return pw == "grey" and len(c.get("colors", [])) == 1 and c["colors"][0] == "grey"
+    markers = [{"city": cid, "kind": "control", "power": pw, "shape": shp(cid)}
+               for cid, pw in mk.items() if not _skip(cid, pw)]
+    # troops (one marker per token) and military leaders
+    for cid, pw, tt, n in TROOP_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "troops", "power": pw, "ttype": tt, "count": n})
+    for cid, pw, nm, mil, lead in LEADER_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "leader", "power": pw, "name": nm, "mil": mil, "lead": lead})
+    d["initialMarkers"] = markers
+
     # viewBox from full bounding box (cities + all water/island/region points) + margin
     xs, ys = [], []
     for c in d["cities"]:
@@ -384,6 +474,21 @@ def write(d):
             L.append(f'    {{ "id": {json.dumps(rg["id"]):<16}, "name": {json.dumps(rg["name"]):<16}, '
                      f'"color": {json.dumps(rg["color"])}, "label": [{rg["label"][0]}, {rg["label"][1]}],')
             L.append(f'      "points": {json.dumps(rg["points"])} }}{comma}')
+        L.append('  ],')
+    # cpArrows (double-headed "spend N CP" arrows between seas)
+    if d.get("cpArrows"):
+        L.append('  "cpArrows": [')
+        for i, ar in enumerate(d["cpArrows"]):
+            comma = "," if i < len(d["cpArrows"]) - 1 else ""
+            pts = ", ".join(f'[{int(p[0])}, {int(p[1])}]' for p in ar["points"])
+            L.append(f'    {{ "label": {json.dumps(ar["label"])}, "points": [{pts}] }}{comma}')
+        L.append('  ],')
+    # initialMarkers (scenario start: control / troops / leaders)
+    if d.get("initialMarkers"):
+        L.append('  "initialMarkers": [')
+        for i, m in enumerate(d["initialMarkers"]):
+            comma = "," if i < len(d["initialMarkers"]) - 1 else ""
+            L.append('    ' + json.dumps(m, separators=(', ', ': ')) + comma)
         L.append('  ],')
     # cities
     L.append('  "cities": [')

@@ -3123,6 +3123,11 @@ async function loadAdmin() {
     </label>
     <span id="backup-msg" style="font-size:0.85rem;color:var(--text-muted)"></span>
   </div>
+  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.8rem">
+    🔒 Backups are always encrypted with the server's backup key. The downloaded
+    file is unreadable without it; restore decrypts automatically. To read a
+    backup outside the app, decrypt it with <code>scripts/decrypt_backup.py</code>.
+  </p>
 </div>
 
       <!-- SMTP test (does not change live email config) -->

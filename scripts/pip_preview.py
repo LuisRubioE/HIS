@@ -120,6 +120,46 @@ def main():
         S.append(f'<text x="{cx}" y="{ly}" text-anchor="middle" '
                  f'fill="{"#fff" if isreg else "#e8e8e8"}" font-size="{14 if isreg else 15}" '
                  f'font-weight="{700 if isreg else 600}">{c["name"]}</text>')
+    # markers (control / troops / leaders), stacked up-right per city
+    byid = {c['id']: c for c in d['cities']}
+    def _contrast(hexc):
+        h = hexc.lstrip('#'); r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        return '#161616' if (0.299*r+0.587*g+0.114*b) > 140 else '#ffffff'
+    order = {'control': 0, 'troops': 1, 'leader': 2}
+    bycity = {}
+    for m in d.get('initialMarkers', []):
+        bycity.setdefault(m['city'], []).append(m)
+    for cid, ms in bycity.items():
+        c = byid.get(cid)
+        if not c: continue
+        for i, m in enumerate(sorted(ms, key=lambda m: order.get(m['kind'], 9))):
+            x, y = c['x'] + i*4, c['y'] - i*4; col = P.get(m['power'], DEF_COL); ink = _contrast(col)
+            if m['kind'] == 'troops':
+                S.append(f'<circle cx="{x}" cy="{y}" r="16" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">{m["count"]}{m["ttype"]}</text>')
+            elif m['kind'] == 'leader':
+                S.append(f'<circle cx="{x}" cy="{y}" r="19" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y-4}" text-anchor="middle" font-size="8" font-weight="700" fill="{ink}">{m["name"][:9]}</text>')
+                S.append(f'<text x="{x}" y="{y+9}" text-anchor="middle" font-size="11" font-weight="800" fill="{ink}">{m["mil"]}/{m["lead"]}</text>')
+            else:
+                R = 17
+                if m['shape'] == 'square':
+                    S.append(f'<rect x="{x-R}" y="{y-R}" width="{2*R}" height="{2*R}" rx="3" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                else:
+                    pts = " ".join(f'{x+R*math.cos(math.radians(-90+60*i2)):.1f},{y+R*math.sin(math.radians(-90+60*i2)):.1f}' for i2 in range(6))
+                    S.append(f'<polygon points="{pts}" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">CM</text>')
+    # CP-cost double arrows
+    for ar in d.get('cpArrows', []):
+        pts = ar['points']; col = '#e8c14f'
+        S.append(f'<polyline points="{" ".join(f"{p[0]},{p[1]}" for p in pts)}" fill="none" stroke="{col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>')
+        for tip, frm in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+            dx, dy = tip[0]-frm[0], tip[1]-frm[1]; L = math.hypot(dx, dy) or 1
+            ux, uy = dx/L, dy/L; s, w = 22, 13
+            S.append(f'<polygon points="{tip[0]},{tip[1]} {tip[0]-ux*s-uy*w},{tip[1]-uy*s+ux*w} {tip[0]-ux*s+uy*w},{tip[1]-uy*s-ux*w}" fill="{col}"/>')
+        mid = pts[len(pts)//2]
+        S.append(f'<rect x="{mid[0]-32}" y="{mid[1]-16}" width="64" height="32" rx="6" fill="#15100a" stroke="{col}" stroke-width="2"/>')
+        S.append(f'<text x="{mid[0]}" y="{mid[1]+7}" text-anchor="middle" fill="{col}" font-size="19" font-weight="800">{ar["label"]}</text>')
     S.append('</svg>')
     svg = '\n'.join(S)
     cairosvg.svg2png(bytestring=svg.encode(), write_to=OUT, output_width=2600)
