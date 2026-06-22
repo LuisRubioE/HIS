@@ -1,6 +1,10 @@
 [build]
 builder = "nixpacks"
 
+# No startCommand here on purpose: a startCommand in this file applies to (and
+# overrides) every service deployed from this repo, including the backup cron
+# service — which is why the cron service kept starting uvicorn instead of the
+# job. The web service gets its start command from the Procfile; the cron
+# service sets its own (cd backend && python -m app.backup_job) in its settings.
 [deploy]
-startCommand = "cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
 restartPolicyType = "on_failure"
