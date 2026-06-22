@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-Generate the symmetric key used to encrypt database backups.
+Generate a strong random key for encrypting database backups.
+
+You do NOT have to use this: BACKUP_ENCRYPTION_KEY also accepts any passphrase
+you choose (the server derives a Fernet key from it). This script is just for
+when you want a strong random key instead of a memorable one.
 
 Run this ONCE (locally is fine — it needs nothing but `cryptography`):
 
