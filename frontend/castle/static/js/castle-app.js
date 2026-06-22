@@ -379,6 +379,57 @@ const _LOOT_FACTIONS_BY_GAME = {
 function _lootFactionsFor(game) {
   return _LOOT_FACTIONS_BY_GAME[game?.game_type_code] || [];
 }
+
+// Per-faction loot containers (must mirror backend LOOT_CONTAINERS_PER_FACTION).
+const _LOOT_CONTAINERS_BY_GAME = {
+  vq: { ottoman: 1, spain: 0, england: 3, france: 3, hre: 1, protestant: 2 },
+  tm: { muslim: 3, portugal: 2, spain: 2, france: 2 },
+};
+function _maxLootContainers(game, faction) {
+  if (!faction) return 0;
+  const table = _LOOT_CONTAINERS_BY_GAME[game?.game_type_code] || {};
+  return table[faction] || 0;
+}
+// Log-formatter helper: returns " (loot #N)" only when the faction has more than
+// one container and a container index is present in the log entry. For
+// single-container factions or missing data, returns ''.
+function _lootCtnTag(faction, container) {
+  if (container == null) return '';
+  const n = _maxLootContainers(currentGame, faction);
+  if (n <= 1) return '';
+  return ` <span class="text-muted text-xs">(#${container})</span>`;
+}
+// Prompts when faction has >1 container, returns 1 when there's exactly one.
+// Returns null if the user cancelled.
+async function promptLootContainer(game, faction, { title = 'Send to loot' } = {}) {
+  const n = _maxLootContainers(game, faction);
+  if (n <= 0) return null;
+  if (n === 1) return 1;
+  return await openLootContainerPicker(faction, n, title);
+}
+function openLootContainerPicker(faction, n, title) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:280px;max-width:90vw;padding:1rem';
+    const buttons = Array.from({ length: n }, (_, i) =>
+      `<button class="btn-primary loot-ctn-pick" data-c="${i + 1}" style="margin:.25rem">#${i + 1}</button>`
+    ).join('');
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(title)}</div>
+      <p class="text-muted text-sm" style="margin-bottom:.6rem">Which <strong>${esc(faction.toUpperCase())}</strong> loot box?</p>
+      <div style="display:flex;flex-wrap:wrap">${buttons}</div>
+      <div style="margin-top:.75rem;text-align:right">
+        <button class="btn-secondary btn-sm loot-ctn-cancel">Cancel</button>
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = (v) => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.loot-ctn-pick').forEach(b => b.addEventListener('click', () => close(+b.dataset.c)));
+    box.querySelector('.loot-ctn-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+  });
+}
 function _sortByFactionOrder(players, game) {
   const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
@@ -952,7 +1003,16 @@ function renderHand(cards, game) {
             mvBtn.addEventListener('click', async () => {
               const errEl = mvBtn.closest('.pile-card').querySelector('.mod-card-err');
               try {
-                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, mvBtn.dataset.state, mvBtn.dataset.faction || null);
+                const targetState   = mvBtn.dataset.state;
+                const targetFaction = mvBtn.dataset.faction || null;
+                let lootCtn = null;
+                if (targetState === 'stored_loot' && targetFaction) {
+                  lootCtn = await promptLootContainer(game, targetFaction, {
+                    title: `Move to ${targetFaction.toUpperCase()} loot`,
+                  });
+                  if (lootCtn == null) return;
+                }
+                await CastleAPI.moveCard(currentGameId, +mvBtn.dataset.id, targetState, targetFaction, lootCtn);
                 // Reload hand view
                 btn.click();
               } catch (err) { errEl.textContent = err.message; }
@@ -2728,8 +2788,11 @@ function renderInfoPanel(game, deckState) {
     boardDiv.querySelectorAll('.spain-dist-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.faction;
-        if (!confirm(`Send 1 random unprotected treasure to ${faction.toUpperCase()}'s loot?`)) return;
-        try { await CastleAPI.distributeSpainBoard(currentGameId, faction); await reloadSpainBoard(); }
+        const container = await promptLootContainer(game, faction, {
+          title: `Distribute to ${faction.toUpperCase()}`,
+        });
+        if (container == null) return;
+        try { await CastleAPI.distributeSpainBoard(currentGameId, faction, container); await reloadSpainBoard(); }
         catch (err) { qs('#board-error', boardDiv).textContent = err.message; }
       });
     });
@@ -2806,8 +2869,9 @@ function renderInfoPanel(game, deckState) {
       catch (err) { ptErr.textContent = err.message; }
     });
     qs('#pt-steal-loot-btn', ptDiv)?.addEventListener('click', async () => {
-      if (!confirm('Steal 1 random treasure from Portuguese board to your loot?')) return;
-      try { await CastleAPI.stealFromPortugueseBoardToLoot(currentGameId, activeFaction); await reloadPt(); }
+      const container = await promptLootContainer(game, activeFaction, { title: 'Steal to loot' });
+      if (container == null) return;
+      try { await CastleAPI.stealFromPortugueseBoardToLoot(currentGameId, activeFaction, container); await reloadPt(); }
       catch (err) { ptErr.textContent = err.message; }
     });
     qs('#pt-discard-btn', ptDiv)?.addEventListener('click', async () => {
@@ -2861,25 +2925,47 @@ function renderInfoPanel(game, deckState) {
         <p class="error-msg" id="my-loot-error"></p>`;
       sec.appendChild(myLootDiv);
       const lootErr = qs('#my-loot-error', myLootDiv);
+      const totalCtns = _maxLootContainers(game, myLootFaction);
       (async () => {
         try {
           const cards = await CastleAPI.getStoredLoot(currentGameId, activeFaction);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
-          if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
+          if (totalCtns <= 0) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
+          // Group by container (treat NULL as 1 for legacy rows).
+          const buckets = Array.from({ length: totalCtns }, () => []);
           for (const inst of cards) {
-            const c = inst.card;
-            const row = el('div', 'pile-card');
-            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
-            row.innerHTML = `<div style="flex:1">
-              <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
-              ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
-            </div>
-            <div class="flex gap-sm" style="flex-shrink:0">
-              <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
-              <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>
-            </div>`;
-            listEl.appendChild(row);
+            const idx = Math.max(1, Math.min(totalCtns, inst.loot_container || 1)) - 1;
+            buckets[idx].push(inst);
+          }
+          for (let i = 0; i < totalCtns; i++) {
+            const block = el('div');
+            block.style.cssText = 'margin-bottom:.5rem;padding:.4rem .5rem;border:1px solid var(--border);border-radius:6px';
+            const hdr = el('div', 'text-xs text-muted');
+            hdr.style.cssText = 'font-weight:700;margin-bottom:.3rem';
+            hdr.textContent = totalCtns > 1 ? `Loot #${i + 1} (${buckets[i].length})` : `Loot (${buckets[i].length})`;
+            block.appendChild(hdr);
+            if (!buckets[i].length) {
+              const empty = el('p', 'text-muted text-xs');
+              empty.textContent = 'Empty.';
+              block.appendChild(empty);
+            } else {
+              for (const inst of buckets[i]) {
+                const c = inst.card;
+                const row = el('div', 'pile-card');
+                row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
+                row.innerHTML = `<div style="flex:1">
+                  <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                  ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+                </div>
+                <div class="flex gap-sm" style="flex-shrink:0">
+                  <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
+                  <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>
+                </div>`;
+                block.appendChild(row);
+              }
+            }
+            listEl.appendChild(block);
           }
           listEl.querySelectorAll('.loot-hand-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
@@ -2910,7 +2996,7 @@ function renderInfoPanel(game, deckState) {
           const listEl = qs('#mod-loot-list', modLootDiv);
           listEl.innerHTML = '';
           if (!cards.length) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
-          // Group by faction
+          // Group by faction → container
           const byFaction = {};
           for (const inst of cards) {
             const p = game.players.find(pl => pl.id === inst.held_by_player_id);
@@ -2923,16 +3009,39 @@ function renderInfoPanel(game, deckState) {
             hdr.style.cssText = 'text-transform:uppercase;font-weight:700;margin:.5rem 0 .2rem';
             hdr.textContent = faction;
             listEl.appendChild(hdr);
+            const totalCtns = _maxLootContainers(game, faction) || 1;
+            const buckets = Array.from({ length: totalCtns }, () => []);
             for (const inst of fCards) {
-              const c = inst.card;
-              const row = el('div', 'pile-card');
-              row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
-              row.innerHTML = `<div style="flex:1">
-                <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
-                ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
-              </div>
-              <button class="btn-ghost btn-sm mod-loot-discard-btn" data-id="${inst.id}" style="flex-shrink:0">Discard</button>`;
-              listEl.appendChild(row);
+              const idx = Math.max(1, Math.min(totalCtns, inst.loot_container || 1)) - 1;
+              buckets[idx].push(inst);
+            }
+            for (let i = 0; i < totalCtns; i++) {
+              if (totalCtns > 1) {
+                const subHdr = el('div', 'text-xs text-muted');
+                subHdr.style.cssText = 'margin:.25rem 0 .15rem .25rem;font-weight:600';
+                subHdr.textContent = `#${i + 1} (${buckets[i].length})`;
+                listEl.appendChild(subHdr);
+              }
+              if (!buckets[i].length) {
+                if (totalCtns > 1) {
+                  const empty = el('p', 'text-muted text-xs');
+                  empty.style.cssText = 'margin:0 0 .25rem .5rem';
+                  empty.textContent = 'Empty.';
+                  listEl.appendChild(empty);
+                }
+                continue;
+              }
+              for (const inst of buckets[i]) {
+                const c = inst.card;
+                const row = el('div', 'pile-card');
+                row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
+                row.innerHTML = `<div style="flex:1">
+                  <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                  ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
+                </div>
+                <button class="btn-ghost btn-sm mod-loot-discard-btn" data-id="${inst.id}" style="flex-shrink:0">Discard</button>`;
+                listEl.appendChild(row);
+              }
             }
           }
           listEl.querySelectorAll('.mod-loot-discard-btn').forEach(btn => {
@@ -3128,7 +3237,16 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
       btn.addEventListener('click', async () => {
         const errEl = btn.closest('.pile-card').querySelector('.pile-card-err');
         try {
-          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, btn.dataset.state, btn.dataset.faction || null);
+          const targetState   = btn.dataset.state;
+          const targetFaction = btn.dataset.faction || null;
+          let lootCtn = null;
+          if (targetState === 'stored_loot' && targetFaction) {
+            lootCtn = await promptLootContainer(currentGame, targetFaction, {
+              title: `Move to ${targetFaction.toUpperCase()} loot`,
+            });
+            if (lootCtn == null) return;
+          }
+          await CastleAPI.moveCard(currentGameId, +btn.dataset.id, targetState, targetFaction, lootCtn);
           btn.closest('.pile-card').style.opacity = '0.4';
           btn.closest('.pile-card').querySelectorAll('button').forEach(b => b.disabled = true);
           if (errEl) errEl.textContent = 'Moved ✓';
@@ -3803,7 +3921,7 @@ function formatLogEntry(e) {
     }
     case 'colony_send_to_loot': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
-      return `${f(d.faction)} sent resource from <strong>${cn}</strong> to ${f(d.target_faction)}'s loot`;
+      return `${f(d.faction)} sent resource from <strong>${cn}</strong> to ${f(d.target_faction)}'s loot${_lootCtnTag(d.target_faction, d.container)}`;
     }
     case 'caravan_send_to_hand': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
@@ -3819,7 +3937,7 @@ function formatLogEntry(e) {
     }
     case 'ocean_random_to_loot': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
-      return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${cn}</strong>) to ${f(d.target_faction)}'s loot`;
+      return `${f(d.faction)} sent random from ${esc(d.ocean||'?')} (<strong>${cn}</strong>) to ${f(d.target_faction)}'s loot${_lootCtnTag(d.target_faction, d.container)}`;
     }
     case 'cards_dealt':      return `Cards dealt: ${Object.entries(d.drawn || {}).map(([fac, n]) => `${fac.toUpperCase()} ×${n}`).join(', ')}`;
     case 'card_entered_deck':return `Card entered deck: ${d.card_name} (${d.deck_type})`;
@@ -3935,18 +4053,18 @@ function formatLogEntry(e) {
     case 'pt_board_end_turn_refill': return `End of turn: Portuguese board refilled (+${d.count}, target ${d.target ?? 3})`;
     case 'spain_board_end_turn_to_hand': return `End of turn: ${f('spain')} board treasures moved to hand (${d.count})`;
     case 'spain_board_end_turn_refill': return `End of turn: ${f('spain')} board refilled (+${d.count}, target ${d.target ?? 4}${d.philippines_conquered ? ' — Philippines conquered' : ''})`;
-    case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot`;
+    case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot${_lootCtnTag(d.faction, d.container)}`;
     case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
-    case 'loot_to_hand':   return `${f(d.faction)} took a card from loot to hand`;
-    case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot`;
-    case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot`;
+    case 'loot_to_hand':   return `${f(d.faction)} took a card from loot${_lootCtnTag(d.faction, d.container)} to hand`;
+    case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot${_lootCtnTag(d.faction, d.container)}`;
+    case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot${_lootCtnTag(d.to_faction, d.container)}`;
     case 'spain_board_to_hand_random': return `[SPAIN] took 1 random unprotected treasure from the board to hand`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
     case 'treasure_added_to_board':return `${f(d.actor_faction || 'moderator')} added a treasure to [SPAIN]'s board`;
     case 'treasure_dealt':         return `${f(d.faction)} received treasure: ${d.card}`;
     case 'admin_move_card':
-      return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}`;
+      return `[MOD] moved a card: ${d.from_state}${d.from_faction ? ` (${d.from_faction.toUpperCase()})` : ''} → ${d.to_state}${d.to_faction ? ` (${d.to_faction.toUpperCase()})` : ''}${_lootCtnTag(d.to_faction, d.container)}`;
     case 'deck_reshuffled': {
       if (d.reason === 'nostradamus') return `Deck reshuffled (Nostradamus — unchosen cards returned)`;
       return `[MOD] ${d.deck_type && d.deck_type !== 'all' ? d.deck_type + ' ' : ''}deck reshuffled`;
@@ -4344,7 +4462,13 @@ async function renderSettlementsPanel(game, parentEl) {
         if (act === 'take')      await CastleAPI.tmColonyTakeToHand(currentGameId, col, activeFaction);
         else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col);
         else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col);
-        else if (act === 'loot')     await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt);
+        else if (act === 'loot') {
+          const container = await promptLootContainer(currentGame, tgt, {
+            title: `Send to ${tgt.toUpperCase()} loot`,
+          });
+          if (container == null) return;
+          await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt, container);
+        }
         else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt);
         await reload();
       } catch (e) { alert(e.message); }
@@ -4356,7 +4480,13 @@ async function renderSettlementsPanel(game, parentEl) {
       try {
         if (act === 'random-hand')     await CastleAPI.tmOceanRandomToHand(currentGameId, ocean, activeFaction);
         else if (act === 'random-discard') await CastleAPI.tmOceanRandomDiscard(currentGameId, ocean, activeFaction);
-        else if (act === 'random-loot')    await CastleAPI.tmOceanRandomToLoot(currentGameId, ocean, tgt, activeFaction);
+        else if (act === 'random-loot') {
+          const container = await promptLootContainer(currentGame, tgt, {
+            title: `Send to ${tgt.toUpperCase()} loot`,
+          });
+          if (container == null) return;
+          await CastleAPI.tmOceanRandomToLoot(currentGameId, ocean, tgt, activeFaction, container);
+        }
         await reload();
       } catch (e) { alert(e.message); }
     });

@@ -629,6 +629,7 @@ def _tm_colony_take_resource(
     user_id: int, user_name: str,
     action_type: str = "colony_take_to_hand",
     extra_data: Optional[dict] = None,
+    container: Optional[int] = None,
 ) -> models.CastleGameCardInstance:
     """Generic: move the resource off a colony to a target state/player."""
     gv = dict(game.game_variables or {})
@@ -648,8 +649,16 @@ def _tm_colony_take_resource(
     ).first()
     if not inst:
         raise ValueError("Resource card not found")
+    loot_container_value: Optional[int] = None
+    if target_state == "stored_loot":
+        if not target_player:
+            raise ValueError("target_player required for stored_loot")
+        loot_container_value = _validate_loot_container(
+            game, target_player.faction, container
+        )
     inst.state = target_state
     inst.held_by_player_id = target_player.id if target_player else None
+    inst.loot_container = loot_container_value
     if target_state in ("in_hand", "stored_loot"):
         inst.drawn_at = datetime.now(timezone.utc)
     if target_state == "discarded":
@@ -671,6 +680,8 @@ def _tm_colony_take_resource(
         "target_faction": target_player.faction if target_player else None,
         **(extra_data or {}),
     }
+    if loot_container_value is not None:
+        data["container"] = loot_container_value
     _log(db, game.id, turn, user_id, user_name, action_type, data,
          card_instance_id=inst.id)
     return inst
@@ -683,6 +694,7 @@ def _tm_ocean_random_action(
     target_player: Optional[models.CastleGamePlayer],
     user_id: int, user_name: str,
     action_type: str,
+    container: Optional[int] = None,
 ) -> models.CastleGameCardInstance:
     """Pick a random resource from the faction's colonies in the given ocean
     and move it to the target state/player."""
@@ -701,6 +713,7 @@ def _tm_ocean_random_action(
         db, game, chosen_name, target_state, target_player,
         user_id, user_name, action_type,
         extra_data={"ocean": ocean, "random": True},
+        container=container,
     )
 
 
@@ -1703,8 +1716,11 @@ def steal_from_portuguese_board_to_loot(
     player: models.CastleGamePlayer,
     user_id: int,
     user_name: str,
+    container: Optional[int] = None,
 ) -> models.CastleGameCardInstance:
-    """Player (not England/Spain) steals 1 random treasure from PT board to their stored loot."""
+    """Player (not England/Spain) steals 1 random treasure from PT board to
+    their stored loot (specific container)."""
+    container = _validate_loot_container(game, player.faction, container)
     available = (
         db.query(models.CastleGameCardInstance)
         .filter(
@@ -1719,12 +1735,14 @@ def steal_from_portuguese_board_to_loot(
     turn = _current_turn(db, game.id)
     inst.state = "stored_loot"
     inst.held_by_player_id = player.id
+    inst.loot_container = container
     inst.drawn_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "pt_board_steal_loot", {
         "faction": player.faction,
         "card_name": inst.card.name,
         "card_id": inst.card_id,
+        "container": container,
     })
     return inst
 
@@ -1790,6 +1808,7 @@ def distribute_from_spain_board_to_faction(
     target_faction: str,
     user_id: int,
     user_name: str,
+    container: Optional[int] = None,
 ) -> models.CastleGameCardInstance:
     """Spain sends 1 random unprotected board treasure to a specific faction's stored loot."""
     target_player = next(
@@ -1798,6 +1817,8 @@ def distribute_from_spain_board_to_faction(
     )
     if not target_player:
         raise ValueError(f"Faction '{target_faction}' not found in this game")
+
+    container = _validate_loot_container(game, target_faction, container)
 
     protected_ids = set((game.game_variables or {}).get("spain_protected_treasure_ids", []))
     board_cards = db.query(models.CastleGameCardInstance).filter(
@@ -1814,12 +1835,14 @@ def distribute_from_spain_board_to_faction(
     turn = _current_turn(db, game.id)
     card.state = "stored_loot"
     card.held_by_player_id = target_player.id
+    card.loot_container = container
     card.drawn_at = datetime.now(timezone.utc)
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "spain_board_distribute", {
         "to_faction": target_faction,
         "card_name": card.card.name,
+        "container": container,
     })
     return card
 
@@ -1875,13 +1898,16 @@ def take_from_loot_to_hand(
     if card_instance.held_by_player_id != player.id:
         raise ValueError("This loot card does not belong to you")
     turn = _current_turn(db, game.id)
+    container = card_instance.loot_container or 1
     card_instance.state = "in_hand"
+    card_instance.loot_container = None
     card_instance.drawn_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "loot_to_hand", {
         "faction": player.faction,
         "card_name": card_instance.card.name,
         "card_id": card_instance.card_id,
+        "container": container,
     })
     return card_instance
 
@@ -1908,12 +1934,15 @@ def discard_from_loot(
         ).first()
         faction_label = owner.faction if owner else "unknown"
     turn = _current_turn(db, game.id)
+    container = card_instance.loot_container or 1
     card_instance.state = "discarded"
     card_instance.held_by_player_id = None
+    card_instance.loot_container = None
     card_instance.played_at = datetime.now(timezone.utc)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "loot_discard", {
         "faction": faction_label,
+        "container": container,
     })
     return card_instance
 
@@ -3673,6 +3702,57 @@ def _ottoman_can_intercept(db: Session, game: models.CastleGame) -> bool:
 TM_WITCHCRAFT_CARD = "TM-062"
 
 
+# ── Multi-container stored loot ──────────────────────────────────────────────
+# Maximum number of independent loot boxes per faction per game type.
+# 0 means the faction has no loot at all.
+LOOT_CONTAINERS_PER_FACTION = {
+    "vq": {
+        "ottoman":    1,
+        "spain":      0,
+        "england":    3,
+        "france":     3,
+        "hre":        1,
+        "protestant": 2,
+    },
+    "tm": {
+        "muslim":   3,
+        "portugal": 2,
+        "spain":    2,
+        "france":   2,
+    },
+}
+
+
+def _max_loot_containers(game: models.CastleGame, faction: Optional[str]) -> int:
+    """Return the maximum number of loot boxes a faction has in this game type.
+    0 means the faction can't hold loot at all."""
+    if not faction:
+        return 0
+    table = LOOT_CONTAINERS_PER_FACTION.get(game.game_type_code) or {}
+    return int(table.get(faction, 0))
+
+
+def _validate_loot_container(
+    game: models.CastleGame, faction: Optional[str], container: Optional[int]
+) -> int:
+    """Coerce + validate the requested loot container index. Returns the
+    integer to store. Raises ValueError if the faction has no loot or the
+    requested index is out of range. Treats None as container 1 (backward
+    compatibility with the single-container UI)."""
+    n = _max_loot_containers(game, faction)
+    if n == 0:
+        raise ValueError(f"{faction} has no loot in this game type")
+    if container is None:
+        container = 1
+    container = int(container)
+    if container < 1 or container > n:
+        raise ValueError(
+            f"Loot container must be between 1 and {n} for {faction} "
+            f"({game.game_type_code.upper()})"
+        )
+    return container
+
+
 def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
     """True if TM-062 is currently in someone's hand. Used to short-circuit
     the Witchcraft intercept when the card is publicly elsewhere (deck,
@@ -4046,6 +4126,7 @@ def move_card_admin(
     target_player: Optional[models.CastleGamePlayer],
     user_id: int,
     user_name: str,
+    container: Optional[int] = None,
 ) -> None:
     """Moderator/admin: forcibly move any card to any state/player."""
     valid_states = {"in_deck", "in_hand", "discarded", "hc_discarded", "removed", "in_play", "on_board", "on_board_pt", "stored_loot", "on_colony", "nostradamus_preview", "election_committed", "headlines_committed"}
@@ -4066,6 +4147,12 @@ def move_card_admin(
                 f"its rightful owner ({rightful.faction})"
             )
 
+    loot_container_value: Optional[int] = None
+    if target_state == "stored_loot":
+        loot_container_value = _validate_loot_container(
+            game, target_player.faction, container
+        )
+
     turn = _current_turn(db, game.id)
     old_state = card_instance.state
     old_faction = None
@@ -4078,17 +4165,21 @@ def move_card_admin(
 
     card_instance.state = target_state
     card_instance.held_by_player_id = target_player.id if target_player else None
+    card_instance.loot_container = loot_container_value
     if target_state == "in_deck":
         card_instance.draw_order = None
     db.flush()
 
-    _log(db, game.id, turn, user_id, user_name, "admin_move_card", {
+    log_data = {
         "card_name": card_instance.card.name,
         "from_state": old_state,
         "to_state": target_state,
         "from_faction": old_faction,
         "to_faction": target_player.faction if target_player else None,
-    })
+    }
+    if loot_container_value is not None:
+        log_data["container"] = loot_container_value
+    _log(db, game.id, turn, user_id, user_name, "admin_move_card", log_data)
 
 
 def reshuffle_deck(
