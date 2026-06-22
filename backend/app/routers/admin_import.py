@@ -775,6 +775,44 @@ def _restore_value(v):
     return v
 
 
+def build_backup_dict(db: Session) -> dict:
+    """Read every BACKUP_TABLES table into a serializable backup dict."""
+    from sqlalchemy import inspect as sa_inspect, text
+    inspector = sa_inspect(db.bind)
+    backup = {"version": 3, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    for table in BACKUP_TABLES:
+        if not inspector.has_table(table):
+            continue
+        rows = db.execute(text(f"SELECT * FROM {table}")).mappings().all()
+        backup["tables"][table] = [
+            {k: _backup_value(v) for k, v in row.items()} for row in rows
+        ]
+    return backup
+
+
+def build_encrypted_backup(db: Session) -> tuple[str, bytes]:
+    """Build the encrypted backup. Returns (filename, content_bytes).
+
+    Raises RuntimeError if BACKUP_ENCRYPTION_KEY is unset/invalid. Shared by the
+    download endpoint and the scheduled backup job.
+    """
+    key = _load_backup_key()
+    if not key:
+        raise RuntimeError(
+            "BACKUP_ENCRYPTION_KEY is not set. Run scripts/generate_backup_key.py "
+            "and set the environment variable."
+        )
+    plaintext = json.dumps(build_backup_dict(db), ensure_ascii=False).encode("utf-8")
+    try:
+        envelope = encrypt_backup(plaintext, key)
+    except Exception as e:
+        raise RuntimeError("BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it") from e
+
+    content = json.dumps(envelope, indent=2).encode("utf-8")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return f"his_backup_{stamp}_encrypted.json", content
+
+
 @router.get("/backup")
 def download_backup(
     db: Session = Depends(get_db),
@@ -787,43 +825,15 @@ def download_backup(
     the deployment owner. In-app admins get an opaque file they cannot read;
     restore decrypts it server-side. There is no unencrypted download.
     """
-    from sqlalchemy import inspect as sa_inspect, text
-
-    key = _load_backup_key()
-    if not key:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Backups are not configured. The deployment owner must run "
-                "scripts/generate_backup_key.py and set the BACKUP_ENCRYPTION_KEY "
-                "environment variable before backups can be downloaded."
-            ),
-        )
-
-    inspector = sa_inspect(db.bind)
-    backup = {"version": 3, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
-    for table in BACKUP_TABLES:
-        if not inspector.has_table(table):
-            continue
-        rows = db.execute(text(f"SELECT * FROM {table}")).mappings().all()
-        backup["tables"][table] = [
-            {k: _backup_value(v) for k, v in row.items()} for row in rows
-        ]
-
-    plaintext = json.dumps(backup, ensure_ascii=False).encode("utf-8")
     try:
-        envelope = encrypt_backup(plaintext, key)
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it",
-        )
+        filename, content = build_encrypted_backup(db)
+    except RuntimeError as e:
+        # Unset key → not configured (503); invalid key → server error (500)
+        code = 503 if "not set" in str(e) else 500
+        raise HTTPException(status_code=code, detail=str(e))
 
-    content = json.dumps(envelope, indent=2)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"his_backup_{stamp}_encrypted.json"
     return StreamingResponse(
-        io.BytesIO(content.encode()),
+        io.BytesIO(content),
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
