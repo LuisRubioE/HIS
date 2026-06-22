@@ -657,13 +657,16 @@ import io
 #
 # IMPORTANT: keep BACKUP_TABLES in sync whenever a new table is added.
 # The list is a topological FK order (parents first): restore inserts in this
-# order and deletes in reverse.
+# order and deletes in reverse. Placement constraints:
+#   cities          before users / pending_registrations (city_id FK)
+#   lobby_tables    after users + games; lobby_table_seats after lobby_tables
+#   castle_cards    before castle_game_card_instances (card_id FK)
 #
-# Excluded on purpose:
-#   cities, castle_cards            — seeded/static reference data
-#   lobby_tables, lobby_table_seats — transitory session state
+# Nothing is excluded now — this is a full snapshot, including static reference
+# data (cities, castle_cards) and lobby session state (lobby_tables/seats).
 # ---------------------------------------------------------------------------
 BACKUP_TABLES = [
+    "cities",
     "tournament_series",
     "users",
     "tournaments",
@@ -671,6 +674,8 @@ BACKUP_TABLES = [
     "games",
     "game_players",
     "game_substitutions",
+    "lobby_tables",
+    "lobby_table_seats",
     "karma_votes",
     "password_reset_tokens",
     "audit_logs",
@@ -679,6 +684,7 @@ BACKUP_TABLES = [
     "push_subscriptions",
     "achievements",
     "user_achievements",
+    "castle_cards",
     "castle_games",
     "castle_game_players",
     "castle_game_state",
