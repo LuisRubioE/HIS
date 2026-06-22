@@ -913,6 +913,8 @@ IE_NEW_ADMIN_CARD = "IE-022"
 IE_DUAL_MONARCHY_CARD = "IE-047"
 IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
+IE_ADMIN_LIMIT_DEFAULT = 1
+IE_ADMIN_LIMIT = {"uk": 2}  # the UK may pass holding 2 cards; everyone else 1
 
 
 def _ie_all_players_passed(game: models.CastleGame) -> bool:
@@ -2152,7 +2154,7 @@ def play_card(
     # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
     # non-VQ games): HCs go to the regular discard pile but keep their
     # held_by_player_id so ownership is still traceable.
-    if _is_home(card) and new_state == "discarded" and game.game_type_code == "vq":
+    if _is_home(card) and new_state == "discarded" and game.game_type_code in ("vq", "ie"):
         new_state = "hc_discarded"
 
     card_instance.state = new_state
@@ -2197,20 +2199,10 @@ def play_card(
             db.flush()
 
     # TM toggle-linked cards: auto-flip the toggle when played as event.
-    if (play_type == "event"
-            and game.game_type_code == "tm"
-            and card.card_natural_id in TM_TOGGLE_CARDS):
-        toggle_key = TM_TOGGLE_CARDS[card.card_natural_id]
-        gv = dict(game.game_variables or {})
-        if not gv.get(toggle_key):
-            gv[toggle_key] = True
-            game.game_variables = gv
-            db.flush()
-            _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
-                "toggle": toggle_key,
-                "card_natural_id": card.card_natural_id,
-                "card_name": card.name,
-            })
+    if play_type == "event":
+        _tm_maybe_flip_toggle_for_card(
+            db, game, card.card_natural_id, turn, user_id, user_name, card.name,
+        )
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -2320,7 +2312,7 @@ def discard_from_hand(
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
-    if is_hc and game.game_type_code == "vq":
+    if is_hc and game.game_type_code in ("vq", "ie"):
         card_instance.state = "hc_discarded"
     else:
         card_instance.state = "discarded"
@@ -2608,7 +2600,24 @@ def validate_end_turn(
             return True
         return False
 
-    return [inst.card.name for inst in in_hand if _blocks(inst.card)]
+    blocking = [inst.card.name for inst in in_hand if _blocks(inst.card)]
+
+    # IE admin limit (pre-war): a player may only pass once their playable hand
+    # is down to their admin limit — 1 card for everyone, 2 for the UK. Home
+    # Cards and National Goals do not count.
+    if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+        limit = IE_ADMIN_LIMIT.get(player.faction, IE_ADMIN_LIMIT_DEFAULT)
+        playable = sum(
+            1 for inst in in_hand
+            if inst.deck_type == "main" and not _is_home(inst.card)
+        )
+        if playable > limit:
+            blocking.append(
+                f"admin limit: play down to {limit} card{'s' if limit != 1 else ''} "
+                f"(you hold {playable})"
+            )
+
+    return blocking
 
 
 # ── Ruler bonuses ────────────────────────────────────────────────────────────
@@ -3029,6 +3038,64 @@ def end_turn(
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
 
 
+def _tm_maybe_flip_toggle_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+) -> None:
+    """If the given card has an associated toggle, flip it on (idempotent).
+    Used by both the player-played-as-event path and the forced/removed paths
+    so removing TM-022 (Muley Hacen) as a forced card also activates the
+    muley_hacen_zahara toggle."""
+    if game.game_type_code != "tm":
+        return
+    toggle_key = TM_TOGGLE_CARDS.get(card_natural_id)
+    if not toggle_key:
+        return
+    gv = dict(game.game_variables or {})
+    if gv.get(toggle_key):
+        return
+    gv[toggle_key] = True
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
+        "toggle": toggle_key,
+        "card_natural_id": card_natural_id,
+        "card_name": card_name,
+    })
+
+
+def _tm_maybe_apply_succession_for_card(
+    db: Session, game: models.CastleGame, card_natural_id: str,
+    turn: int, user_id: int, user_name: str, card_name: Optional[str] = None,
+    *, reason: str = "forced_card",
+) -> None:
+    """If the given card promotes a new ruler or Pope, apply that change.
+    Used by both the play-as-event path and the forced/removed paths so a
+    forced winter event (e.g. TM-018 Charles VIII as a winter T2 forced)
+    still promotes the corresponding successor."""
+    if game.game_type_code != "tm":
+        return
+    ruler_pair = TM_MANDATORY_SUCCESSION.get(card_natural_id)
+    if ruler_pair is not None:
+        new_faction, new_ruler = ruler_pair
+        _apply_ruler_succession(
+            db, game, turn, user_id, user_name,
+            faction=new_faction,
+            new_ruler=new_ruler,
+            reason=reason,
+            source_card=card_natural_id,
+        )
+    pope = TM_POPE_SUCCESSION.get(card_natural_id)
+    if pope is not None:
+        _apply_pope_succession(
+            db, game, turn, user_id, user_name,
+            new_pope=pope,
+            source_card=card_natural_id,
+        )
+
+
 def _tm_process_forced_cards(
     db: Session, game: models.CastleGame, old_turn: int,
     user_id: int, user_name: str,
@@ -3068,6 +3135,13 @@ def _tm_process_forced_cards(
             "from_faction": from_faction,
             "algiers_interrupt": (natural_id == TM_ALGIERS_CARD),
         }, card_instance_id=inst.id)
+        _tm_maybe_flip_toggle_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+        )
+        _tm_maybe_apply_succession_for_card(
+            db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
+            reason="forced_winter_event",
+        )
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
@@ -3107,9 +3181,15 @@ def _advance_turn(
     if game.max_turns and new_turn > game.max_turns:
         game.status = "completed"
         game.completed_at = datetime.now(timezone.utc)
+        ng_revealed = 0
+        # IE: if the game reaches the end of turn 7 without a Great War, all
+        # National Goals are revealed (and scored manually) at game end.
+        if game.game_type_code == "ie" and not (game.game_variables or {}).get("great_war"):
+            ng_revealed = _ie_reveal_all_ng(db, game, old_turn, user_id, user_name)
         _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
             "reason": "max_turns_reached",
             "turns_played": old_turn,
+            "ng_revealed": ng_revealed,
         })
         return {"halted": False, "completed": True, "current_turn": old_turn}
 
@@ -4011,6 +4091,13 @@ def tm_force_card_to_removed(
                 "faction": compensate_player.faction,
                 "reason": reason,
             }, card_instance_id=replacement.id)
+    _tm_maybe_flip_toggle_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+    )
+    _tm_maybe_apply_succession_for_card(
+        db, game, natural_id, turn, user_id, user_name, inst.card.name,
+        reason=reason or "forced_card",
+    )
     return inst
 
 

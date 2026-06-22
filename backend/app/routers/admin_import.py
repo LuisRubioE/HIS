@@ -15,8 +15,11 @@ Players are linked to games via the `sequential` / import_seq field (up to 4 cha
 Games reference seasons via the `season_code` column (matches Tournament.code).
 """
 
+import base64
 import csv
+import hashlib
 import io
+import os
 import secrets
 from datetime import datetime, timezone
 from typing import Optional
@@ -649,63 +652,188 @@ import json
 from fastapi.responses import StreamingResponse
 import io
 
+# ---------------------------------------------------------------------------
+# Backup / restore
+#
+# IMPORTANT: keep BACKUP_TABLES in sync whenever a new table is added.
+# The list is a topological FK order (parents first): restore inserts in this
+# order and deletes in reverse.
+#
+# Excluded on purpose:
+#   cities, castle_cards            — seeded/static reference data
+#   lobby_tables, lobby_table_seats — transitory session state
+# ---------------------------------------------------------------------------
+BACKUP_TABLES = [
+    "tournament_series",
+    "users",
+    "tournaments",
+    "tournament_players",
+    "games",
+    "game_players",
+    "game_substitutions",
+    "karma_votes",
+    "password_reset_tokens",
+    "audit_logs",
+    "pending_registrations",
+    "notifications",
+    "push_subscriptions",
+    "achievements",
+    "user_achievements",
+    "castle_games",
+    "castle_game_players",
+    "castle_game_state",
+    "castle_game_card_instances",
+    "castle_action_log",
+    "castle_shown_cards",
+    "castle_diplomacy_phases",
+    "castle_diplomacy_proposals",
+    "castle_headlines_phases",
+    "castle_headlines_submissions",
+]
+
+# ---------------------------------------------------------------------------
+# Backup encryption (symmetric AES via Fernet)
+#
+# Backups are ALWAYS encrypted with the key in the BACKUP_ENCRYPTION_KEY env
+# var, which only the deployment owner controls. An in-app admin can trigger a
+# download but only gets an opaque blob they cannot read, and never sees the
+# key. Restore decrypts server-side with the same key, so admins can restore
+# without knowing it. Generate a key with scripts/generate_backup_key.py;
+# inspect a backup offline with scripts/decrypt_backup.py.
+# ---------------------------------------------------------------------------
+ENCRYPTED_FORMAT = "his-backup-encrypted"
+
+
+# Deriving a Fernet key from a passphrase uses a fixed salt so the derivation
+# is deterministic — backup and restore must produce the same key from the same
+# BACKUP_ENCRYPTION_KEY. Security therefore rests on the passphrase being secret
+# and not trivially guessable. Keep these constants in sync with
+# scripts/decrypt_backup.py.
+_KDF_SALT = b"his-backup-kdf-v1"
+_KDF_ITERATIONS = 200_000
+
+
+def _resolve_fernet_key(raw: str) -> bytes:
+    """Turn any BACKUP_ENCRYPTION_KEY value into a valid Fernet key.
+
+    If raw is already a valid Fernet key it is used as-is (back-compat);
+    otherwise it is treated as a passphrase and a key is derived from it with
+    PBKDF2-HMAC-SHA256.
+    """
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(raw)                       # already a valid 32-byte urlsafe key?
+        return raw.encode("ascii")
+    except Exception:
+        dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), _KDF_SALT, _KDF_ITERATIONS)
+        return base64.urlsafe_b64encode(dk)
+
+
+def _load_backup_key() -> Optional[bytes]:
+    """Return the Fernet key for BACKUP_ENCRYPTION_KEY, or None if unset.
+
+    Accepts either a ready Fernet key or any passphrase (see _resolve_fernet_key).
+    """
+    raw = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
+    return _resolve_fernet_key(raw) if raw else None
+
+
+def encrypt_backup(plaintext: bytes, key: bytes) -> dict:
+    """Encrypt the payload with AES (Fernet)."""
+    from cryptography.fernet import Fernet
+    token = Fernet(key).encrypt(plaintext)
+    return {
+        "format": ENCRYPTED_FORMAT,
+        "version": 2,
+        "alg": "Fernet",
+        "payload": token.decode("ascii"),
+    }
+
+
+def decrypt_backup(envelope: dict, key: bytes) -> bytes:
+    """Inverse of encrypt_backup. Raises ValueError on a wrong/invalid key."""
+    from cryptography.fernet import Fernet, InvalidToken
+    try:
+        return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+    except (ValueError, InvalidToken) as e:
+        raise ValueError("Wrong backup key or corrupted backup file") from e
+
+
+def _backup_value(v):
+    if hasattr(v, "isoformat"):
+        return v.isoformat()
+    if isinstance(v, (bytes, memoryview)):  # e.g. achievements.image_data
+        return {"__b64__": base64.b64encode(bytes(v)).decode("ascii")}
+    return v
+
+
+def _restore_value(v):
+    if isinstance(v, dict) and set(v.keys()) == {"__b64__"}:
+        return base64.b64decode(v["__b64__"])
+    if isinstance(v, (dict, list)):  # JSON columns come back as native objects
+        return json.dumps(v)
+    return v
+
+
+def build_backup_dict(db: Session) -> dict:
+    """Read every BACKUP_TABLES table into a serializable backup dict."""
+    from sqlalchemy import inspect as sa_inspect, text
+    inspector = sa_inspect(db.bind)
+    backup = {"version": 3, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    for table in BACKUP_TABLES:
+        if not inspector.has_table(table):
+            continue
+        rows = db.execute(text(f"SELECT * FROM {table}")).mappings().all()
+        backup["tables"][table] = [
+            {k: _backup_value(v) for k, v in row.items()} for row in rows
+        ]
+    return backup
+
+
+def build_encrypted_backup(db: Session) -> tuple[str, bytes]:
+    """Build the encrypted backup. Returns (filename, content_bytes).
+
+    Raises RuntimeError if BACKUP_ENCRYPTION_KEY is unset/invalid. Shared by the
+    download endpoint and the scheduled backup job.
+    """
+    key = _load_backup_key()
+    if not key:
+        raise RuntimeError(
+            "BACKUP_ENCRYPTION_KEY is not set. Run scripts/generate_backup_key.py "
+            "and set the environment variable."
+        )
+    plaintext = json.dumps(build_backup_dict(db), ensure_ascii=False).encode("utf-8")
+    try:
+        envelope = encrypt_backup(plaintext, key)
+    except Exception as e:
+        raise RuntimeError("BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it") from e
+
+    content = json.dumps(envelope, indent=2).encode("utf-8")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return f"his_backup_{stamp}_encrypted.json", content
+
+
 @router.get("/backup")
 def download_backup(
     db: Session = Depends(get_db),
     _: models.User = Depends(auth_utils.require_admin),
 ):
-    from sqlalchemy import inspect as sa_inspect, text
-    inspector = sa_inspect(db.bind)
+    """
+    Download a full backup of all user/game data, ALWAYS encrypted.
 
-    # ---------------------------------------------------------------
-    # IMPORTANT: keep this list in sync whenever a new table is added.
-    #
-    # Included (user/game data, ordered by FK dependencies):
-    #   tournament_series → users → tournaments → tournament_players
-    #   → games → game_players → game_substitutions → karma_votes
-    #   → password_reset_tokens → audit_logs → pending_registrations
-    #   → castle_games → castle_game_players → castle_game_state
-    #   → castle_game_card_instances → castle_action_log → castle_shown_cards
-    #
-    # Excluded on purpose (transitory or static reference data):
-    #   cities, castle_cards           — seeded/static, never user-generated
-    #   notifications, lobby_tables,
-    #   lobby_table_seats              — transitory session state
-    # ---------------------------------------------------------------
-    table_names = [
-        "tournament_series",
-        "users",
-        "tournaments",
-        "tournament_players",
-        "games",
-        "game_players",
-        "game_substitutions",
-        "karma_votes",
-        "password_reset_tokens",
-        "audit_logs",
-        "pending_registrations",
-        "castle_games",
-        "castle_game_players",
-        "castle_game_state",
-        "castle_game_card_instances",
-        "castle_action_log",
-        "castle_shown_cards",
-    ]
+    The dump is encrypted with the key in BACKUP_ENCRYPTION_KEY, held only by
+    the deployment owner. In-app admins get an opaque file they cannot read;
+    restore decrypts it server-side. There is no unencrypted download.
+    """
+    try:
+        filename, content = build_encrypted_backup(db)
+    except RuntimeError as e:
+        # Unset key → not configured (503); invalid key → server error (500)
+        code = 503 if "not set" in str(e) else 500
+        raise HTTPException(status_code=code, detail=str(e))
 
-    backup = {"version": 2, "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
-    for table in table_names:
-        if not inspector.has_table(table):
-            continue
-        rows = db.execute(text(f"SELECT * FROM {table}")).mappings().all()
-        backup["tables"][table] = [
-            {k: (v.isoformat() if hasattr(v, 'isoformat') else v) for k, v in row.items()}
-            for row in rows
-        ]
-
-    content = json.dumps(backup, ensure_ascii=False, indent=2)
-    filename = f"his_backup_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
     return StreamingResponse(
-        io.BytesIO(content.encode()),
+        io.BytesIO(content),
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -717,100 +845,82 @@ async def restore_backup(
     db: Session = Depends(get_db),
     admin: models.User = Depends(auth_utils.require_admin),
 ):
-    from sqlalchemy import text
+    """
+    Restore a backup file.
+
+    Encrypted backups are decrypted server-side with BACKUP_ENCRYPTION_KEY, so
+    admins can restore without knowing the key. Plaintext backups (v1/v2/v3,
+    e.g. one decrypted offline with scripts/decrypt_backup.py) are also accepted.
+    """
+    from sqlalchemy import inspect as sa_inspect, text
     content = await file.read()
     try:
         backup = json.loads(content)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON backup file")
 
-    if backup.get("version") not in (1, 2):
+    # Encrypted envelope? Decrypt with the server-side key.
+    if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
+        key = _load_backup_key()
+        if not key:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "This backup is encrypted but BACKUP_ENCRYPTION_KEY is not "
+                    "configured on the server. Set it, or decrypt the file offline "
+                    "with scripts/decrypt_backup.py and restore the result."
+                ),
+            )
+        try:
+            plain = decrypt_backup(backup, key)
+            backup = json.loads(plain)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception:
+            raise HTTPException(status_code=400, detail="Could not decrypt backup file")
+
+    if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):
         raise HTTPException(status_code=400, detail="Unsupported backup version")
 
     tables = backup.get("tables", {})
+    inspector = sa_inspect(db.bind)
 
-    # Delete in reverse FK order (keep in sync with backup table list above)
-    delete_order = [
-        "castle_shown_cards",
-        "castle_action_log",
-        "castle_game_card_instances",
-        "castle_game_state",
-        "castle_game_players",
-        "castle_games",
-        "pending_registrations",
-        "audit_logs",
-        "karma_votes",
-        "password_reset_tokens",
-        "game_substitutions",
-        "tournament_players",
-        "game_players",
-        "games",
-        "tournaments",
-        "tournament_series",
-        "users",
-    ]
-    for table in delete_order:
+    # Delete in reverse FK order
+    for table in reversed(BACKUP_TABLES):
+        if not inspector.has_table(table):
+            continue
         try:
             db.execute(text(f"DELETE FROM {table}"))
         except Exception:
             db.rollback()
             raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
 
-    # Insert in FK order (keep in sync with backup table list above)
-    insert_order = [
-        "tournament_series",
-        "users",
-        "tournaments",
-        "tournament_players",
-        "games",
-        "game_players",
-        "game_substitutions",
-        "karma_votes",
-        "password_reset_tokens",
-        "audit_logs",
-        "pending_registrations",
-        "castle_games",
-        "castle_game_players",
-        "castle_game_state",
-        "castle_game_card_instances",
-        "castle_action_log",
-        "castle_shown_cards",
-    ]
-    for table in insert_order:
+    # Insert in FK order
+    for table in BACKUP_TABLES:
         rows = tables.get(table, [])
         if not rows:
             continue
         cols = list(rows[0].keys())
         col_list = ", ".join(cols)
         placeholders = ", ".join([f":{c}" for c in cols])
+        stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
         for row in rows:
-            db.execute(text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"), row)
-
-    # Reset PostgreSQL sequences (keep in sync with backup table list above)
-    seq_tables = {
-        "users":                    "users_id_seq",
-        "games":                    "games_id_seq",
-        "game_players":             "game_players_id_seq",
-        "game_substitutions":       "game_substitutions_id_seq",
-        "tournaments":              "tournaments_id_seq",
-        "tournament_series":        "tournament_series_id_seq",
-        "tournament_players":       "tournament_players_id_seq",
-        "audit_logs":               "audit_logs_id_seq",
-        "pending_registrations":    "pending_registrations_id_seq",
-        "castle_games":             "castle_games_id_seq",
-        "castle_game_players":      "castle_game_players_id_seq",
-        "castle_game_state":        "castle_game_state_id_seq",
-        "castle_game_card_instances": "castle_game_card_instances_id_seq",
-        "castle_action_log":        "castle_action_log_id_seq",
-        "castle_shown_cards":       "castle_shown_cards_id_seq",
-    }
-    for table, seq in seq_tables.items():
-        try:
-            db.execute(text(f"SELECT setval('{seq}', COALESCE((SELECT MAX(id) FROM {table}), 1))"))
-        except Exception:
-            pass
+            db.execute(stmt, {k: _restore_value(v) for k, v in row.items()})
 
     total = sum(len(v) for v in tables.values())
     log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)
     db.commit()
+
+    # Reset PostgreSQL sequences (after commit so a failure can't void the restore)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        for table in BACKUP_TABLES:
+            try:
+                db.execute(text(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
+                    f" COALESCE((SELECT MAX(id) FROM {table}), 1))"
+                ))
+            except Exception:
+                db.rollback()
+        db.commit()
+
     return {"message": f"Restored {total} rows across {len(tables)} tables"}

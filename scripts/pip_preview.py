@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Render pip-board.json to a PNG preview (mirrors pip-board.js drawing)."""
+import json, math, os, cairosvg
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JSON = os.path.join(HERE, "..", "frontend", "castle", "static", "data", "pip-board.json")
+OUT = os.path.join(HERE, "..", "pip-board-preview.png")
+DEF_COL = "#8a8a8a"
+
+def poly(s): return [tuple(map(float, p.split(","))) for p in s.split()]
+
+def closest_on_poly(p, pts):
+    best, bd = None, 1e18
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i+1) % len(pts)]
+        dx, dy = b[0]-a[0], b[1]-a[1]; L = dx*dx+dy*dy
+        t = 0 if not L else max(0, min(1, ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L))
+        c = (a[0]+t*dx, a[1]+t*dy); d = math.hypot(p[0]-c[0], p[1]-c[1])
+        if d < bd: bd, best = d, c
+    return best
+
+def shape_svg(shape, cx, cy, r, fill, dual=None):
+    stroke = '#1a1a1a'
+    if shape == 'region':
+        w, h = 132, 66
+        return (f'<rect x="{cx-w/2}" y="{cy-h/2}" width="{w}" height="{h}" rx="9" '
+                f'fill="{fill}" stroke="{stroke}" stroke-width="2"/>')
+    if shape == 'key':
+        s = r*1.7
+        return _maybe_dual('rect', cx, cy, dict(x=cx-s/2, y=cy-s/2, width=s, height=s, rx=2), fill, dual, s/2, cx, cy)
+    if shape == 'fortress':
+        outer, inner = r*1.5, r*0.62; pts = []
+        for i in range(16):
+            rad = outer if i % 2 == 0 else inner
+            a = math.pi/8*i - math.pi/2
+            pts.append(f'{cx+math.cos(a)*rad:.1f},{cy+math.sin(a)*rad:.1f}')
+        return _maybe_dual('polygon', cx, cy, dict(points=' '.join(pts)), fill, dual, outer, cx, cy)
+    return _maybe_dual('circle', cx, cy, dict(cx=cx, cy=cy, r=r), fill, dual, r, cx, cy)
+
+def _attrs(d): return ' '.join(f'{k}="{v}"' for k, v in d.items())
+
+def _maybe_dual(tag, cx, cy, attrs, fill, dual, cover, ox, oy):
+    stroke = '#1a1a1a'
+    if not dual:
+        return f'<{tag} {_attrs(attrs)} fill="{fill}" stroke="{stroke}" stroke-width="2"/>'
+    cid = f'c{ox}_{oy}_{tag}'
+    out = [f'<clipPath id="{cid}"><{tag} {_attrs(attrs)}/></clipPath>']
+    out.append(f'<rect x="{ox-cover}" y="{oy-cover}" width="{cover*2}" height="{cover}" fill="{dual[0]}" clip-path="url(#{cid})"/>')
+    out.append(f'<rect x="{ox-cover}" y="{oy}" width="{cover*2}" height="{cover}" fill="{dual[1]}" clip-path="url(#{cid})"/>')
+    out.append(f'<{tag} {_attrs(attrs)} fill="none" stroke="{stroke}" stroke-width="2"/>')
+    return ''.join(out)
+
+def main():
+    d = json.load(open(JSON))
+    P = d['powers']; byid = {c['id']: c for c in d['cities']}
+    vb = d['viewBox']; vbx, vby, vw, vh = map(float, vb.split())
+    S = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" '
+         f'width="{vw}" height="{vh}">']
+    S.append(f'<rect x="{vbx}" y="{vby}" width="{vw}" height="{vh}" fill="#0e1320"/>')
+    # water bodies (fill + coast line)
+    for w in d.get('waters', []):
+        S.append(f'<polygon points="{w["points"]}" fill="rgba(70,130,180,.16)" '
+                 f'stroke="rgba(120,170,210,.7)" stroke-width="2.5" stroke-linejoin="round"/>')
+    # sea dividers (white dashed straits), drawn before islands
+    for b in d.get('seaDivisions', []):
+        S.append(f'<polyline points="{b["points"]}" fill="none" stroke="rgba(235,242,255,.95)" '
+                 f'stroke-width="8" stroke-linecap="round" stroke-dasharray="6 9"/>')
+    # islands (land over water AND over dividers -> lines break at islands)
+    for isl in d.get('islands', []):
+        S.append(f'<polygon points="{isl["points"]}" fill="#0e1320" '
+                 f'stroke="rgba(120,170,210,.7)" stroke-width="2" stroke-linejoin="round"/>')
+    # sea labels
+    for s in d.get('seas', []):
+        lx, ly = s['label']
+        S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="rgba(150,190,230,.85)" '
+                 f'font-size="22" font-style="italic" font-weight="600">{s["name"]}</text>')
+    # HRE stem-duchy / kingdom regions (tinted backgrounds)
+    for rg in d.get('regions', []):
+        S.append(f'<polygon points="{rg["points"]}" fill="{rg["color"]}" fill-opacity="0.14" '
+                 f'stroke="{rg["color"]}" stroke-opacity="0.5" stroke-width="2" stroke-linejoin="round"/>')
+        lx, ly = rg['label']
+        S.append(f'<text x="{lx}" y="{ly}" text-anchor="middle" fill="{rg["color"]}" fill-opacity="0.85" '
+                 f'font-size="24" font-weight="700" letter-spacing="2">{rg["name"].upper()}</text>')
+    # edges
+    for e in d['edges']:
+        a, b = byid[e['from']], byid[e['to']]
+        isp = e.get('type') == 'pass'
+        dash = ' stroke-dasharray="9 7"' if isp else ''
+        col = "#caa45a" if isp else "#6b7280"; sw = 3 if isp else 3.5
+        if e.get('via'):
+            pts = " ".join(f'{x},{y}' for x, y in [[a['x'], a['y']], *e['via'], [b['x'], b['y']]])
+            S.append(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="{sw}" '
+                     f'stroke-linecap="round" stroke-linejoin="round"{dash}/>')
+        else:
+            S.append(f'<line x1="{a["x"]}" y1="{a["y"]}" x2="{b["x"]}" y2="{b["y"]}" '
+                     f'stroke="{col}" stroke-width="{sw}" stroke-linecap="round"{dash}/>')
+    # cities
+    r = 22
+    for c in d['cities']:
+        shape = c.get('shape', 'space')
+        cols = [P.get(x, DEF_COL) for x in (c.get('colors') or ['grey'])]
+        dual = (cols[0], cols[1]) if len(cols) > 1 else None
+        cx, cy = c['x'], c['y']
+        # ports: an anchor just offshore, toward the sea's label (no connector)
+        for p in c.get('ports', []):
+            sea = next((s for s in d.get('seas', []) if s['id'] == p['sea']), None)
+            if sea:
+                dx, dy = sea['label'][0]-cx, sea['label'][1]-cy; L = math.hypot(dx, dy) or 1
+                dist = min(L, 46); px, py = cx+dx/L*dist, cy+dy/L*dist
+                S.append(f'<g transform="translate({px},{py})" stroke="#cfe6f5" stroke-width="2.2" '
+                         f'fill="none" stroke-linecap="round" stroke-linejoin="round">'
+                         f'<circle cx="0" cy="-8.5" r="2.8"/><line x1="0" y1="-6" x2="0" y2="9"/>'
+                         f'<line x1="-6.5" y1="-3.5" x2="6.5" y2="-3.5"/>'
+                         f'<path d="M -7.5 2.5 Q -6.6 9 0 9.5 Q 6.6 9 7.5 2.5"/>'
+                         f'<path d="M -7.5 2.5 L -10.2 3.5 M -7.5 2.5 L -5.7 5.4"/>'
+                         f'<path d="M 7.5 2.5 L 10.2 3.5 M 7.5 2.5 L 5.7 5.4"/></g>')
+        S.append(shape_svg(shape, cx, cy, r, cols[0], dual))
+        isreg = shape == 'region'
+        ly = cy+5 if isreg else cy+r+18
+        S.append(f'<text x="{cx}" y="{ly}" text-anchor="middle" '
+                 f'fill="{"#fff" if isreg else "#e8e8e8"}" font-size="{14 if isreg else 15}" '
+                 f'font-weight="{700 if isreg else 600}">{c["name"]}</text>')
+    # markers (control / troops / leaders), stacked up-right per city
+    byid = {c['id']: c for c in d['cities']}
+    def _contrast(hexc):
+        h = hexc.lstrip('#'); r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        return '#161616' if (0.299*r+0.587*g+0.114*b) > 140 else '#ffffff'
+    order = {'control': 0, 'troops': 1, 'leader': 2}
+    bycity = {}
+    for m in d.get('initialMarkers', []):
+        bycity.setdefault(m['city'], []).append(m)
+    for cid, ms in bycity.items():
+        c = byid.get(cid)
+        if not c: continue
+        for i, m in enumerate(sorted(ms, key=lambda m: order.get(m['kind'], 9))):
+            x, y = c['x'] + i*4, c['y'] - i*4; col = P.get(m['power'], DEF_COL); ink = _contrast(col)
+            if m['kind'] == 'troops':
+                S.append(f'<circle cx="{x}" cy="{y}" r="16" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">{m["count"]}{m["ttype"]}</text>')
+            elif m['kind'] == 'leader':
+                S.append(f'<circle cx="{x}" cy="{y}" r="19" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y-4}" text-anchor="middle" font-size="8" font-weight="700" fill="{ink}">{m["name"][:9]}</text>')
+                S.append(f'<text x="{x}" y="{y+9}" text-anchor="middle" font-size="11" font-weight="800" fill="{ink}">{m["mil"]}/{m["lead"]}</text>')
+            else:
+                R = 17
+                if m['shape'] == 'square':
+                    S.append(f'<rect x="{x-R}" y="{y-R}" width="{2*R}" height="{2*R}" rx="3" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                else:
+                    pts = " ".join(f'{x+R*math.cos(math.radians(-90+60*i2)):.1f},{y+R*math.sin(math.radians(-90+60*i2)):.1f}' for i2 in range(6))
+                    S.append(f'<polygon points="{pts}" fill="{col}" stroke="#15151a" stroke-width="2"/>')
+                S.append(f'<text x="{x}" y="{y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="{ink}">CM</text>')
+    # CP-cost double arrows
+    for ar in d.get('cpArrows', []):
+        pts = ar['points']; col = '#e8c14f'
+        S.append(f'<polyline points="{" ".join(f"{p[0]},{p[1]}" for p in pts)}" fill="none" stroke="{col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>')
+        for tip, frm in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+            dx, dy = tip[0]-frm[0], tip[1]-frm[1]; L = math.hypot(dx, dy) or 1
+            ux, uy = dx/L, dy/L; s, w = 22, 13
+            S.append(f'<polygon points="{tip[0]},{tip[1]} {tip[0]-ux*s-uy*w},{tip[1]-uy*s+ux*w} {tip[0]-ux*s+uy*w},{tip[1]-uy*s-ux*w}" fill="{col}"/>')
+        mid = pts[len(pts)//2]
+        S.append(f'<rect x="{mid[0]-32}" y="{mid[1]-16}" width="64" height="32" rx="6" fill="#15100a" stroke="{col}" stroke-width="2"/>')
+        S.append(f'<text x="{mid[0]}" y="{mid[1]+7}" text-anchor="middle" fill="{col}" font-size="19" font-weight="800">{ar["label"]}</text>')
+    S.append('</svg>')
+    svg = '\n'.join(S)
+    cairosvg.svg2png(bytestring=svg.encode(), write_to=OUT, output_width=2600)
+    print("wrote", OUT)
+
+if __name__ == "__main__":
+    main()

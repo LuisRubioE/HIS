@@ -13,7 +13,8 @@
   const SVGNS = 'http://www.w3.org/2000/svg';
   const DEFAULT_POWER_COLOR = '#8a8a8a';
   const SEA_FILL = 'rgba(70,130,180,.16)';
-  const SEA_STROKE = 'rgba(70,130,180,.5)';
+  const COAST_STROKE = 'rgba(120,170,210,.7)';
+  const PAGE_BG = '#0e1320';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -99,30 +100,33 @@
       node.appendChild(outline);
     }
 
-    // Ports: a marker sitting in the sea (nearest point of its sea zone),
-    // joined to the city by a thin connector. Coords are local to the city.
+    // Ports: an anchor sitting just offshore in the relevant sea (toward that
+    // sea's label). No connector line — proximity ties it to the city.
     const portPys = [];
     (city.ports || []).forEach((p, i) => {
-      const sea = (def.seaZones || []).find(s => s.id === p.sea);
+      const sea = (def.seas || []).find(s => s.id === p.sea);
       let px, py;
-      if (sea && sea.points) {
-        const near = _closestOnPoly({ x: city.x, y: city.y }, _parsePoly(sea.points));
-        let dx = near.x - city.x, dy = near.y - city.y;
+      if (sea && sea.label) {
+        let dx = sea.label[0] - city.x, dy = sea.label[1] - city.y;
         const L = Math.hypot(dx, dy) || 1;
-        dx /= L; dy /= L;
-        // distance: sit just inside the water, but cap so inland ports stay tidy.
-        const d = Math.min(L + 7, 60);
-        px = dx * d; py = dy * d;
+        const d = Math.min(L, 46);
+        px = dx / L * d; py = dy / L * d;
       } else {
         const a = -Math.PI / 4 + i * (Math.PI / 4);
-        px = Math.cos(a) * (r + 12); py = Math.sin(a) * (r + 12);
+        px = Math.cos(a) * (r + 16); py = Math.sin(a) * (r + 16);
       }
       portPys.push(py);
-      svg('line', { x1: 0, y1: 0, x2: px, y2: py, stroke: '#2980b9', 'stroke-width': 1.6, 'stroke-dasharray': '2 2', opacity: 0.85 }, node);
-      const port = svg('circle', {
-        cx: px, cy: py, r: 6, fill: '#2980b9', stroke: '#fff', 'stroke-width': 1.5, class: 'pip-port',
+      const anc = svg('g', {
+        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#cfe6f5',
+        'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }, node);
-      svg('title', {}, port).textContent = `Port → ${sea ? sea.name : p.sea}`;
+      svg('circle', { cx: 0, cy: -8.5, r: 2.6 }, anc);
+      svg('line', { x1: 0, y1: -6, x2: 0, y2: 8.5 }, anc);
+      svg('line', { x1: -6, y1: -3.5, x2: 6, y2: -3.5 }, anc);
+      svg('path', { d: 'M -7 2.5 Q -6.2 8.6 0 9 Q 6.2 8.6 7 2.5' }, anc);
+      svg('path', { d: 'M -7 2.5 L -9.6 3.4 M -7 2.5 L -5.4 5.2' }, anc);
+      svg('path', { d: 'M 7 2.5 L 9.6 3.4 M 7 2.5 L 5.4 5.2' }, anc);
+      svg('title', {}, anc).textContent = `Port → ${sea ? sea.name : p.sea}`;
     });
 
     // Label: inside the box for a region; below the shape for a city, but
@@ -142,7 +146,7 @@
 
   let _activeCleanup = null;   // tear down the previous board's window listeners
 
-  function render(container, def) {
+  function render(container, def, opts = {}) {
     if (_activeCleanup) { _activeCleanup(); _activeCleanup = null; }
     container.innerHTML = '';
     container.style.position = 'relative';
@@ -154,19 +158,53 @@
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
 
-    // 1) Sea zones (background).
+    // 1) Water bodies — one continuous coastline each (water fill + coast line).
     const seaG = svg('g', { class: 'pip-seas' }, root);
-    (def.seaZones || []).forEach(s => {
-      if (s.points) {
-        const poly = svg('polygon', { points: s.points, fill: SEA_FILL, stroke: SEA_STROKE, 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }, seaG);
-        svg('title', {}, poly).textContent = s.name;
-      }
-      if (s.label) {
+    (def.waters || []).forEach(w => {
+      if (!w.points) return;
+      const poly = svg('polygon', { points: w.points, fill: SEA_FILL, stroke: COAST_STROKE, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, seaG);
+      svg('title', {}, poly).textContent = w.id;
+    });
+    // 1b) Dividers between adjacent seas (white dashed straits), coast-to-coast.
+    (def.seaDivisions || []).forEach(b => {
+      if (!b.points) return;
+      const ln = svg('polyline', {
+        points: b.points, fill: 'none', stroke: 'rgba(235,242,255,.92)',
+        'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7',
+      }, seaG);
+      if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
+    });
+    // 1c) Islands — land over the water AND over the dividers, so a line that
+    //     crosses an island is visually interrupted there.
+    (def.islands || []).forEach(is => {
+      if (!is.points) return;
+      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST_STROKE, 'stroke-width': 2, 'stroke-linejoin': 'round' }, seaG);
+    });
+    // 1d) Sea name labels.
+    (def.seas || []).forEach(s => {
+      if (!s.label) return;
+      const t = svg('text', {
+        x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
+        fill: 'rgba(150,190,230,.85)', 'font-size': 16, 'font-style': 'italic', 'font-weight': 600,
+      }, seaG);
+      t.textContent = s.name;
+    });
+
+    // 1e) HRE stem-duchy / kingdom regions: a tinted background per group.
+    const regionG = svg('g', { class: 'pip-regions' }, root);
+    (def.regions || []).forEach(rg => {
+      if (!rg.points) return;
+      const poly = svg('polygon', {
+        points: rg.points, fill: rg.color, 'fill-opacity': 0.14,
+        stroke: rg.color, 'stroke-opacity': 0.5, 'stroke-width': 2, 'stroke-linejoin': 'round',
+      }, regionG);
+      svg('title', {}, poly).textContent = rg.name;
+      if (rg.label) {
         const t = svg('text', {
-          x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
-          fill: 'rgba(150,190,230,.85)', 'font-size': 16, 'font-style': 'italic', 'font-weight': 600,
-        }, seaG);
-        t.textContent = s.name;
+          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: rg.color,
+          'fill-opacity': 0.85, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 2,
+        }, regionG);
+        t.textContent = rg.name.toUpperCase();
       }
     });
 
@@ -176,24 +214,125 @@
       const a = byId[e.from], b = byId[e.to];
       if (!a || !b) return;
       const isPass = e.type === 'pass';
-      const ln = svg('line', {
-        x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-        stroke: isPass ? '#caa45a' : '#6b7280',
-        'stroke-width': isPass ? 3 : 3.5,
-        'stroke-linecap': 'round',
-      }, edgeG);
+      const stroke = isPass ? '#caa45a' : '#6b7280';
+      const sw = isPass ? 3 : 3.5;
+      let ln;
+      if (e.via && e.via.length) {
+        // route through waypoints (used to keep land links off the sea)
+        const pts = [[a.x, a.y], ...e.via, [b.x, b.y]].map(p => `${p[0]},${p[1]}`).join(' ');
+        ln = svg('polyline', { points: pts, fill: 'none', stroke, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, edgeG);
+      } else {
+        ln = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': sw, 'stroke-linecap': 'round' }, edgeG);
+      }
       if (isPass) ln.setAttribute('stroke-dasharray', '9 7');
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });
 
+    // pointer-drag guard so panning doesn't fire spurious city clicks.
+    let _downX = 0, _downY = 0, _moved = false;
+    root.addEventListener('mousedown', e => { _downX = e.clientX; _downY = e.clientY; _moved = false; });
+    root.addEventListener('mousemove', e => { if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > 6) _moved = true; });
+    const fireClick = (id) => { if (!_moved && typeof opts.onCityClick === 'function') opts.onCityClick(id); };
+
     // 3) Cities (on top).
     const cityG = svg('g', { class: 'pip-cities' }, root);
-    (def.cities || []).forEach(c => renderCity(cityG, c, def));
+    (def.cities || []).forEach(c => {
+      const node = renderCity(cityG, c, def);
+      node.style.cursor = 'pointer';
+      node.addEventListener('click', () => fireClick(c.id));
+    });
+
+    // 3b) Control / status markers stacked on their cities (toggleable layer).
+    const markersG = svg('g', { class: 'pip-markers' }, root);
+    const _contrast = (hex) => {
+      const c = (hex || '#888').replace('#', '');
+      const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#161616' : '#ffffff';
+    };
+    const _markerShape = (shape, R) => {
+      if (shape === 'square') return svg('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, rx: 3 });
+      const pts = [];
+      for (let i = 0; i < 6; i++) { const a = (-90 + 60 * i) * Math.PI / 180; pts.push(`${(R * Math.cos(a)).toFixed(1)},${(R * Math.sin(a)).toFixed(1)}`); }
+      return svg('polygon', { points: pts.join(' ') });
+    };
+    const _MARKER_ORDER = { control: 0, troops: 1, leader: 2 };
+    function _drawOneMarker(g, m, col) {
+      const ink = _contrast(col);
+      if (m.kind === 'troops') {
+        svg('circle', { r: 16, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
+        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
+        t.textContent = `${m.count}${m.ttype}`;
+      } else if (m.kind === 'leader') {
+        svg('circle', { r: 19, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
+        svg('circle', { r: 16, fill: 'none', stroke: ink, 'stroke-width': 1, opacity: 0.5 }, g);
+        const nm = svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: ink }, g);
+        nm.textContent = (m.name || '').slice(0, 9);
+        const st = svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: ink }, g);
+        st.textContent = `${m.mil}/${m.lead}`;
+      } else { // control
+        const sh = _markerShape(m.shape, 17);
+        sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
+        g.appendChild(sh);
+        const t = svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g);
+        t.textContent = 'CM';
+      }
+    }
+    function drawMarkers(list) {
+      markersG.innerHTML = '';
+      const byCity = {};
+      (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
+      Object.entries(byCity).forEach(([cid, ms]) => {
+        const city = byId[cid]; if (!city) return;
+        // stack control first, then troops, then leaders — each offset up/right
+        ms.sort((a, b) => (_MARKER_ORDER[a.kind] ?? 9) - (_MARKER_ORDER[b.kind] ?? 9));
+        ms.forEach((m, i) => {
+          const off = i * 4;   // small step so a stack peeks out without sprawling
+          const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
+          const g = svg('g', { class: 'pip-marker', transform: `translate(${city.x + off},${city.y - off})` }, markersG);
+          g.style.cursor = 'pointer';
+          _drawOneMarker(g, m, col);
+          const label = m.kind === 'troops' ? `${m.count}${m.ttype} ${m.power}`
+            : m.kind === 'leader' ? `${m.name} (${m.mil}/${m.lead}) ${m.power}`
+            : `${m.power} control`;
+          svg('title', {}, g).textContent = `${city.name} — ${label}`;
+          g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(cid); });
+        });
+      });
+    }
+    drawMarkers(opts.markers || []);
+    if (opts.showMarkers === false) markersG.style.display = 'none';
+
+    // 4) "Spend N CP to cross" double-headed arrows between seas (topmost).
+    const cpG = svg('g', { class: 'pip-cp' }, root);
+    (def.cpArrows || []).forEach(ar => {
+      const pts = ar.points;
+      if (!pts || pts.length < 2) return;
+      const col = '#e8c14f';
+      svg('polyline', { points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: col,
+        'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.92 }, cpG);
+      [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]].forEach(([tip, from]) => {
+        const dx = tip[0] - from[0], dy = tip[1] - from[1], L = Math.hypot(dx, dy) || 1;
+        const ux = dx / L, uy = dy / L, s = 22, w = 13;
+        const b1 = `${tip[0] - ux * s - uy * w},${tip[1] - uy * s + ux * w}`;
+        const b2 = `${tip[0] - ux * s + uy * w},${tip[1] - uy * s - ux * w}`;
+        svg('polygon', { points: `${tip[0]},${tip[1]} ${b1} ${b2}`, fill: col }, cpG);
+      });
+      const mid = pts[Math.floor(pts.length / 2)];
+      svg('rect', { x: mid[0] - 32, y: mid[1] - 16, width: 64, height: 32, rx: 6, fill: '#15100a', stroke: col, 'stroke-width': 2 }, cpG);
+      const t = svg('text', { x: mid[0], y: mid[1] + 7, 'text-anchor': 'middle', fill: col, 'font-size': 19, 'font-weight': 800 }, cpG);
+      t.textContent = ar.label;
+    });
 
     const ctrl = _enablePanZoom(root, vb);
     _activeCleanup = ctrl.cleanup;
     _addZoomControls(container, root, ctrl);
-    return root;
+    return {
+      root,
+      setMarkers: (list) => drawMarkers(list),
+      showMarkers: (show) => { markersG.style.display = show ? '' : 'none'; },
+      focusCity: (id) => { const c = byId[id]; if (c) ctrl.centerOn(c.x, c.y); },
+      cityById: (id) => byId[id],
+    };
   }
 
   // viewBox-based pan & zoom: mouse drag + wheel, one-finger drag + pinch on
@@ -225,6 +364,7 @@
       apply();
     };
     const onWheel = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 0.85 : 1.18); };
+    const onDblClick = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, 0.6); };   // double-click = zoom in
     const onTStart = (e) => {
       if (e.touches.length === 1) { const t = e.touches[0]; drag = { x: t.clientX, y: t.clientY, vx: vb.x, vy: vb.y }; pinch = null; }
       else if (e.touches.length >= 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }; drag = null; }
@@ -252,12 +392,16 @@
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     root.addEventListener('wheel', onWheel, { passive: false });
+    root.addEventListener('dblclick', onDblClick);
     root.addEventListener('touchstart', onTStart, { passive: false });
     root.addEventListener('touchmove', onTMove, { passive: false });
     root.addEventListener('touchend', onTEnd);
 
     return {
       zoomAt, reset: () => { vb = { ...home }; apply(); },
+      // recentre on a board point, but only when zoomed in (otherwise the whole
+      // map is already visible and panning would just reveal empty space).
+      centerOn: (x, y) => { if (vb.w >= home.w * 0.98) return; vb.x = x - vb.w / 2; vb.y = y - vb.h / 2; apply(); },
       cleanup: () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); },
     };
   }

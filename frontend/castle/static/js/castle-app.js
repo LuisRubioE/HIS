@@ -445,7 +445,8 @@ function promptFactionChoice(players, game) {
   const sorted = _sortByFactionOrder(players, game);
   return new Promise(resolve => {
     const overlay = el('div', 'overlay');
-    const box = el('div', 'overlay-box');
+    // carry the game-type class so faction colours repaint correctly (e.g. PIP's HRE = red).
+    const box = el('div', `overlay-box gtype-${game?.game_type_code || ''}`);
     box.style.maxWidth = '360px';
     box.innerHTML = `
       <div class="overlay-header"><h3>Which faction are you playing now?</h3></div>
@@ -611,6 +612,8 @@ function renderPlayers(game) {
   sec.innerHTML = '';
   const showRulers = !!_rulerTablesFor(game);
   const rulers = showRulers ? _rulersForGame(game) : null;
+  // Imperial Elegy has no rulers — show each power's admin limit instead.
+  const showAdmin = game.game_type_code === 'ie';
   const div = el('div', 'card');
   div.innerHTML = `
     <div class="section-title">Players</div>
@@ -618,6 +621,7 @@ function renderPlayers(game) {
       <thead><tr>
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
+        ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -643,10 +647,13 @@ function renderPlayers(game) {
     const rulerCell = showRulers
       ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
       : '';
+    const adminCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : _ieAdminLimit(p.faction)}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
-      ${rulerCell}
+      ${rulerCell}${adminCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
@@ -1207,10 +1214,10 @@ async function _renderNGBody(game, myPlayer) {
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives (face-down ones stay secret until you reveal them):</div>';
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until revealed at the Great War or at the end of Turn 7:</div>';
     html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-        <span>${esc(_ngLabel(c))}${c.secret ? '' : ' <span class="text-muted text-xs">· revealed</span>'}</span>
-        ${c.secret ? `<button class="btn-ghost btn-sm ie-ng-reveal" data-id="${c.id}">Reveal</button>` : ''}
+        <span>${esc(_ngLabel(c))}</span>
+        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
       </div>`).join('');
   } else {
     html += '<p class="text-muted text-sm">No objectives in hand yet.</p>';
@@ -1220,11 +1227,6 @@ async function _renderNGBody(game, myPlayer) {
   }
   body.innerHTML = html;
 
-  body.querySelectorAll('.ie-ng-reveal').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Reveal this National Goal? It stays in your hand but will appear in the log for everyone.')) return;
-    try { await CastleAPI.ieNgReveal(currentGameId, +b.dataset.id, activeFaction); await loadGameDetail(currentGameId); }
-    catch (e) { showErr('ie-ng-error', e.message); }
-  }));
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
 }
 
@@ -1404,7 +1406,33 @@ async function renderShownToMeUnderHand(game) {
 
 // ── PIP board / map ─────────────────────────────────────────────────────────
 let _pipBoardDef = null;       // cached board definition (shared across games)
-let _pipBoardWired = false;    // toggle button wired once
+let _pipBoardWired = false;    // control bar wired once
+let _pipCtrl = null;           // controller returned by PipBoard.render
+let _pipMarkers = [];          // current control/status markers for the game
+let _pipMarkersVisible = true; // markers layer toggle state
+let _pipRenderedGameId = null; // game whose board is currently drawn
+let _pipSelectedCity = null;   // city chosen in the control bar / by click
+let _pipGameId = null;         // active game id (for marker persistence)
+
+// CM markers exist only for the five major powers (square on keys, hex on
+// spaces). Independent (grey) and the minor powers never carry a CM on a key:
+// their control is shown by absence. Minor powers can only be picked for a city
+// that already has that colour.
+const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+function _pipPowerOptions(city) {
+  const opts = [..._PIP_MAJORS, 'grey'];
+  ((city && city.colors) || []).forEach(c => { if (_PIP_MINORS.includes(c) && !opts.includes(c)) opts.push(c); });
+  return opts;
+}
+function _pipCurrentControl(cityId) {
+  const m = _pipMarkers.find(x => x.city === cityId && x.kind === 'control');
+  if (m) return m.power;
+  const city = _pipCityById(cityId);
+  // no CM -> controlled by the base map colour (first colour)
+  return (city && city.colors && city.colors[0]) || 'grey';
+}
 
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
@@ -1415,16 +1443,7 @@ async function renderPipBoard(game) {
   }
   section.hidden = false;
   const canvas = qs('#pip-board-canvas');
-
-  if (!_pipBoardWired) {
-    const toggle = qs('#pip-board-toggle');
-    toggle?.addEventListener('click', () => {
-      const hidden = canvas.style.display === 'none';
-      canvas.style.display = hidden ? '' : 'none';
-      toggle.textContent = hidden ? 'Hide' : 'Show';
-    });
-    _pipBoardWired = true;
-  }
+  _pipGameId = game.id;
 
   try {
     if (!_pipBoardDef) {
@@ -1432,10 +1451,254 @@ async function renderPipBoard(game) {
       if (!res.ok) throw new Error(`board ${res.status}`);
       _pipBoardDef = await res.json();
     }
-    PipBoard.render(canvas, _pipBoardDef);
   } catch (err) {
     canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable: ${esc(err.message)}</p>`;
+    return;
   }
+
+  _pipWireControls();
+
+  // Only (re)build the SVG when the game changes — preserves pan/zoom on refresh.
+  if (_pipRenderedGameId !== game.id || !_pipCtrl) {
+    _pipMarkers = _pipLoadMarkers(game.id);
+    _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
+      markers: _pipMarkers,
+      showMarkers: _pipMarkersVisible,
+      onCityClick: _pipOnCityClick,
+    });
+    _pipRenderedGameId = game.id;
+  }
+  _pipRenderKeysPanel();
+}
+
+const _pipMarkersKey = (id) => `pip-markers-v3-${id}`;
+function _pipLoadMarkers(id) {
+  try { const s = localStorage.getItem(_pipMarkersKey(id)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
+  return JSON.parse(JSON.stringify(_pipBoardDef.initialMarkers || []));
+}
+function _pipSaveMarkers() {
+  try { localStorage.setItem(_pipMarkersKey(_pipGameId), JSON.stringify(_pipMarkers)); } catch (e) { /* ignore */ }
+}
+const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
+
+// Apply the control-marker rules. Returns a human-readable status string.
+function _pipAssignControl(cityId, power) {
+  const city = _pipCityById(cityId);
+  if (!city) return '';
+  if (city.shape === 'region') return `${city.name}: fixed control (no change)`;  // Mesopotamia/France
+  const prev = _pipCurrentControl(cityId);   // effective controller before
+  _pipMarkers = _pipMarkers.filter(m => !(m.city === cityId && m.kind === 'control'));
+  const isKey = city.shape === 'key';
+  const cols = city.colors || [];
+  const plabel = _pipPowerLabel(power);
+  let msg;
+  if (_PIP_MAJORS.includes(power)) {
+    if (isKey) {
+      _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'square' });
+      msg = `${city.name}: ${plabel} key (square CM)`;
+    } else if (cols.length === 1 && cols[0] === power) {
+      msg = `${city.name}: ${plabel} (base colour, no CM)`;
+    } else {
+      _pipMarkers.push({ city: cityId, kind: 'control', power, shape: 'hexagon' });
+      msg = `${city.name}: ${plabel} control (hex CM)`;
+    }
+  } else if (power === 'grey') {
+    // independent: no CM only when the base is already plain grey; otherwise a
+    // grey CM is needed (major-base like Damascus, or any bicolour city).
+    if (cols.length === 1 && cols[0] === 'grey') {
+      msg = `${city.name}: Independent (base colour, no CM)`;
+    } else {
+      _pipMarkers.push({ city: cityId, kind: 'control', power: 'grey', shape: isKey ? 'square' : 'hexagon' });
+      msg = `${city.name}: Independent (grey CM)`;
+    }
+  } else {
+    // minor power: control shown by base colour, never a CM
+    msg = `${city.name}: ${plabel} (base colour, no CM)`;
+  }
+  _pipSaveMarkers();
+  _pipCtrl?.setMarkers(_pipMarkers);
+  _pipRenderKeysPanel();
+  const now = _pipCurrentControl(cityId);     // effective controller after
+  if (now !== prev) _pipLogControlChange(city, prev, now);
+  return msg;
+}
+
+// Record a control change in the shared Journal (attributed to the acting power).
+function _pipLogControlChange(city, prev, now) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  const text = `🚩 ${city.name}: ${_pipPowerLabel(prev)} → ${_pipPowerLabel(now)} control`;
+  CastleAPI.postMessage(currentGameId, text, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId))
+    .then(renderLog)
+    .catch(() => { /* ignore — marker state already updated locally */ });
+}
+
+function _pipOnCityClick(cityId, focus) {
+  _pipSelectedCity = cityId;
+  const city = _pipCityById(cityId);
+  const inp = qs('#pip-city-search');
+  if (inp && city) inp.value = city.name;
+  qs('#pip-city-results')?.classList.add('hidden');
+  // special regions (Mesopotamia, France) have fixed control — no picker
+  const fixed = city && city.shape === 'region';
+  const sel = qs('#pip-power-select');
+  if (sel) {
+    const opts = _pipPowerOptions(city);   // majors + Independent + this city's minor powers
+    sel.innerHTML = opts.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
+    const cur = _pipCurrentControl(cityId);
+    sel.value = opts.includes(cur) ? cur : 'grey';
+    sel.disabled = fixed;
+  }
+  const setBtn = qs('#pip-set-control');
+  if (setBtn) setBtn.disabled = fixed;
+  if (focus) _pipCtrl?.focusCity(cityId);   // centre the map (only when zoomed in)
+  _pipRenderCityPanel(cityId);
+}
+
+function _pipRenderCityPanel(cityId) {
+  const panel = qs('#pip-city-panel');
+  if (!panel) return;
+  const city = _pipCityById(cityId);
+  if (!city) { panel.classList.add('hidden'); return; }
+  const ms = _pipMarkers.filter(m => m.city === cityId);
+  const baseCols = (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
+  const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  const chip = (p, label) => `<span class="pip-panel-chip">${swatch(p)}${esc(label)}</span>`;
+  let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
+    <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
+    <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
+  const controlM = ms.find(m => m.kind === 'control');
+  const controller = _pipCurrentControl(cityId);
+  const chips = [];
+  chips.push(chip(controller, controlM
+    ? `${_pipPowerLabel(controller)} control${controlM.shape === 'square' ? ' (key)' : ''}`
+    : `controlled by ${_pipPowerLabel(controller)}`));
+  ms.filter(m => m.kind === 'troops').forEach(m => chips.push(chip(m.power, `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`)));
+  ms.filter(m => m.kind === 'leader').forEach(m => chips.push(chip(m.power, `${m.name} ${m.mil}/${m.lead}`)));
+  html += '<div class="pip-panel-markers">' + chips.join('') + '</div>';
+  panel.innerHTML = html;
+  panel.classList.remove('hidden');
+  qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
+}
+
+// Autowin key threshold and cards/VP table (indexed by key count) per power.
+const _PIP_AUTOWIN = { seljuk: 12, byzantium: 11, hre: 17, normandy: 10, papacy: 8 };
+const _PIP_VP_TABLE = {
+  seljuk:    [[1,0],[2,1],[2,3],[3,5],[3,7],[3,9],[4,11],[4,13],[4,15],[5,17],[5,19],[5,21]],
+  byzantium: [[1,0],[1,2],[2,4],[3,6],[3,8],[4,10],[4,12],[5,14],[5,16],[5,18],[6,20]],
+  hre:       [[1,0],[1,0],[1,0],[2,1],[2,2],[3,3],[3,4],[4,5],[4,6],[5,7],[5,8],[6,9],[6,10],[7,11],[7,12],[8,13],[8,14]],
+  normandy:  [[1,0],[2,2],[2,4],[3,6],[3,8],[4,10],[4,12],[5,14],[5,16],[6,18]],
+  papacy:    [[1,0],[1,2],[2,3],[2,4],[3,5],[3,6],[4,7],[4,8]],
+};
+function _pipVpFor(power, k) {
+  const lim = _PIP_AUTOWIN[power];
+  if (k < 0 || k > lim) return null;
+  if (k >= lim) return { autowin: true };
+  const row = _PIP_VP_TABLE[power][k];
+  return { cards: row[0], vp: row[1] };
+}
+function _pipKeyCounts() {
+  const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
+  _pipMarkers.forEach(m => {
+    if (m.kind !== 'control') return;
+    const c = _pipCityById(m.city);
+    if (c && c.shape === 'key' && counts[m.power] !== undefined) counts[m.power]++;
+  });
+  return counts;
+}
+// Keys tally: keys/autowin + current cards/VP; click a power for the ±1 view.
+function _pipRenderKeysPanel() {
+  const panel = qs('#pip-keys-panel');
+  if (!panel) return;
+  const counts = _pipKeyCounts();
+  const sw = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  panel.innerHTML = `<span class="pip-keys-title">Keys / autowin · cards·VP</span>` + _PIP_MAJORS.map(p => {
+    const k = counts[p], lim = _PIP_AUTOWIN[p], info = _pipVpFor(p, k);
+    const vp = info.autowin ? '<span class="pip-aw">AUTOWIN</span>' : `${info.cards}🂠 ${info.vp}★`;
+    return `<button class="pip-keys-item" data-power="${esc(p)}" title="Show what ±1 key would mean">${sw(p)}<span>${esc(_pipPowerLabel(p))} <strong>${k}/${lim}</strong></span><span class="pip-keys-vp">${vp}</span></button>`;
+  }).join('');
+  panel.querySelectorAll('.pip-keys-item').forEach(b =>
+    b.addEventListener('click', () => _pipShowVpDetail(b.dataset.power, counts[b.dataset.power])));
+}
+// Modal: cards/VP for the power if it loses 1 key / now / wins 1 key.
+function _pipShowVpDetail(power, k) {
+  const lim = _PIP_AUTOWIN[power];
+  const tbl = _PIP_VP_TABLE[power];
+  const maxVp = tbl[tbl.length - 1][1] || 1;
+  const col = _pipBoardDef.powers[power] || '#888';
+  const colHtml = (kk, tag, isCur) => {
+    const info = _pipVpFor(power, kk);
+    let body;
+    if (!info) body = `<div class="pip-vp-na">—</div>`;
+    else if (info.autowin) body = `<div class="pip-vp-bar-wrap"></div><div class="pip-vp-aw">AUTOWIN</div>`;
+    else {
+      const h = Math.round((info.vp / maxVp) * 64) + 3;
+      body = `<div class="pip-vp-bar-wrap"><div class="pip-vp-bar" style="height:${h}px;background:${esc(col)}"></div></div>
+        <div class="pip-vp-nums"><strong>${info.vp}</strong> VP · ${info.cards} cards</div>`;
+    }
+    return `<div class="pip-vp-col${isCur ? ' cur' : ''}"><div class="pip-vp-tag">${tag}</div><div class="pip-vp-k">${kk < 0 ? '—' : kk + ' keys'}</div>${body}</div>`;
+  };
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box gtype-pip');
+  box.style.maxWidth = '380px';
+  box.innerHTML = `<div class="overlay-header">
+      <h3><span class="pip-swatch" style="background:${esc(col)};width:14px;height:14px"></span> ${esc(_pipPowerLabel(power))} — ${k}/${lim} keys</h3>
+      <button class="btn-ghost btn-sm" id="pip-vp-close">✕</button></div>
+    <div class="pip-vp-grid">${colHtml(k - 1, 'Lose 1', false)}${colHtml(k, 'Now', true)}${colHtml(k + 1, 'Win 1', false)}</div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#pip-vp-close', box).addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+
+function _pipWireControls() {
+  if (_pipBoardWired) return;
+  _pipBoardWired = true;
+  const canvas = qs('#pip-board-canvas');
+  qs('#pip-board-toggle')?.addEventListener('click', () => {
+    const hidden = canvas.style.display === 'none';
+    canvas.style.display = hidden ? '' : 'none';
+    qs('#pip-board-toggle').textContent = hidden ? 'Hide' : 'Show';
+  });
+  qs('#pip-markers-toggle')?.addEventListener('click', () => {
+    _pipMarkersVisible = !_pipMarkersVisible;
+    _pipCtrl?.showMarkers(_pipMarkersVisible);
+    qs('#pip-markers-toggle').textContent = _pipMarkersVisible ? 'Markers: On' : 'Markers: Off';
+  });
+  const sel = qs('#pip-power-select');
+  if (sel) {
+    sel.innerHTML = [..._PIP_MAJORS, 'grey'].map(p =>
+      `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
+  }
+  qs('#pip-set-control')?.addEventListener('click', () => {
+    const msgEl = qs('#pip-control-msg');
+    if (!_pipSelectedCity) { if (msgEl) msgEl.textContent = 'Pick a city first'; return; }
+    const msg = _pipAssignControl(_pipSelectedCity, qs('#pip-power-select').value);
+    if (msgEl) msgEl.textContent = msg;
+    _pipRenderCityPanel(_pipSelectedCity);
+  });
+  _pipWireCitySearch();
+}
+
+function _pipWireCitySearch() {
+  const input = qs('#pip-city-search');
+  const results = qs('#pip-city-results');
+  if (!input || !results) return;
+  const render = (q) => {
+    const ql = q.trim().toLowerCase();
+    if (!ql) { results.classList.add('hidden'); return; }
+    const matches = (_pipBoardDef.cities || []).filter(c => c.name.toLowerCase().includes(ql)).slice(0, 8);
+    if (!matches.length) { results.classList.add('hidden'); return; }
+    results.innerHTML = matches.map(c => `<div class="user-search-item" data-id="${esc(c.id)}">${esc(c.name)}</div>`).join('');
+    results.classList.remove('hidden');
+    results.querySelectorAll('.user-search-item').forEach(it =>
+      it.addEventListener('click', () => _pipOnCityClick(it.dataset.id, true)));
+  };
+  input.addEventListener('input', () => render(input.value));
+  input.addEventListener('focus', () => render(input.value));
+  document.addEventListener('click', (e) => {
+    if (!input.contains(e.target) && !results.contains(e.target)) results.classList.add('hidden');
+  });
 }
 
 function buildHandCard(inst, game) {
@@ -2229,10 +2492,11 @@ function renderInfoPanel(game, deckState) {
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     const isVQGame = game.game_type_code === 'vq';
+    const hasHCDiscard = isVQGame || game.game_type_code === 'ie';
     pileRow.innerHTML = `
       <button class="btn-ghost btn-sm" id="view-discard-btn">Discard pile</button>
       ${hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-discard-btn">Treasure discard</button>` : ''}
-      ${isVQGame ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
+      ${hasHCDiscard ? `<button class="btn-ghost btn-sm" id="view-hc-discard-btn">HC discard</button>` : ''}
       <button class="btn-ghost btn-sm" id="view-removed-btn">Removed</button>
       ${activeFaction === 'moderator' ? `<button class="btn-ghost btn-sm" id="view-deck-btn">View deck</button>` : ''}
       ${activeFaction === 'moderator' && hasTreasures ? `<button class="btn-ghost btn-sm" id="view-treasure-deck-btn">View treasures deck</button>` : ''}`;
@@ -2336,12 +2600,13 @@ function renderInfoPanel(game, deckState) {
   if (activeFaction && activeFaction !== 'moderator') {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
+    const isIEgame = game.game_type_code === 'ie';
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
-        <button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>`}
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
-        <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>
+        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
       </div>
@@ -2357,7 +2622,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#rand-discard-treasure', actDiv).addEventListener('click', async () => {
+    qs('#rand-discard-treasure', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
         await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
@@ -2390,7 +2655,7 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#give-random-treasure-btn', actDiv).addEventListener('click', async () => {
+    qs('#give-random-treasure-btn', actDiv)?.addEventListener('click', async () => {
       const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
       if (!target) return;
       try {
@@ -3367,6 +3632,12 @@ function renderLog(entries) {
 
 function openFullLogModal(allDesc, buildLogEntryEl) {
   const factions = [...new Set(allDesc.map(e => e.action_data?.faction).filter(Boolean))];
+  // List factions in the game's impulse/turn order.
+  const _facOrder = _factionOrderFor(currentGame);
+  factions.sort((a, b) => {
+    const ai = _facOrder.indexOf(a), bi = _facOrder.indexOf(b);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
     'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
@@ -3377,6 +3648,13 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
     'Messages': ['message'],
     'Other': [],
   };
+  // Imperial Elegy has no Headlines or Settlements; add its own groups.
+  if (currentGame?.game_type_code === 'ie') {
+    delete ACTION_GROUPS['Headlines'];
+    delete ACTION_GROUPS['Settlements'];
+    ACTION_GROUPS['National Goals'] = ['ng_decks_seeded', 'ng_drawn', 'ng_selected', 'ng_revealed', 'ng_unification_taken', 'ie_new_admin_unlocked'];
+    ACTION_GROUPS['Great War'] = ['great_war_detonated', 'war_turn_started', 'great_war_discard', 'dual_monarchy_dealt'];
+  }
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.cssText = 'max-width:680px;max-height:90vh;display:flex;flex-direction:column';
@@ -4621,6 +4899,8 @@ function initNewGameForm() {
   const renderSlots = () => {
     const gameType = typeEl.value;
     const factions = _factionsFor(gameType);
+    // game-type class so faction colours repaint correctly (e.g. PIP's HRE = red).
+    slotsEl.className = `faction-slots gtype-${gameType}`;
     slotsEl.innerHTML = '';
     for (const f of factions) {
       const prefill = f.id !== 'moderator' && currentUser ? currentUser.display_name : '';
@@ -4849,7 +5129,11 @@ function renderDeckState(states) {
 const _DIPLO_ORDER_BY_GAME = {
   vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
   tm: ['muslim', 'portugal', 'spain', 'france'],
+  ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
 };
+
+// IE admin limit: the UK may pass holding 2 cards; everyone else 1.
+function _ieAdminLimit(faction) { return faction === 'uk' ? 2 : 1; }
 function _diploOrderFor(game) {
   return (game && _DIPLO_ORDER_BY_GAME[game.game_type_code])
     || _DIPLO_ORDER_BY_GAME.vq;
@@ -4937,8 +5221,13 @@ async function renderDiplomacyPanel(game) {
               <input id="diplo-text" type="text" maxlength="500" placeholder="Write your proposal…" style="flex:1;min-width:120px"/>
               <button class="btn-primary btn-sm" data-diplo-action="send">Send</button>
             </div>
-            <div class="diplo-compose-row" style="margin-top:.4rem">
-              <button class="btn-primary btn-sm" data-diplo-action="end-round" style="background:var(--accent);color:#fff">Done — no more proposals</button>
+            <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
+              <button
+                class="btn-primary diplo-end-round-btn"
+                data-diplo-action="end-round"
+                title="Click when you have no more proposals to send — this passes the turn to the next faction"
+              >🏁 I'm DONE — pass the turn to the next faction ▶</button>
+              <span class="diplo-end-round-hint">⚠️ Don't forget! The phase only advances when you press this.</span>
             </div>
           </div>`;
       } else {

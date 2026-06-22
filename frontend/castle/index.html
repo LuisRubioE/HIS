@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=5" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=6" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -106,10 +106,22 @@
         <div id="pip-board-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
             <strong>Map</strong>
-            <span class="text-muted text-xs">— drag to pan · scroll to zoom</span>
-            <button id="pip-board-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+            <span class="text-muted text-xs">— drag to pan · scroll to zoom · click a city</span>
+            <button id="pip-markers-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Markers: On</button>
+            <button id="pip-board-toggle" class="btn-ghost btn-sm">Hide</button>
           </div>
+          <div id="pip-control-bar" class="pip-control-bar">
+            <div class="user-search-wrap" style="position:relative;flex:0 1 200px;min-width:130px">
+              <input id="pip-city-search" type="text" placeholder="City…" autocomplete="off" />
+              <div id="pip-city-results" class="user-search-result hidden"></div>
+            </div>
+            <select id="pip-power-select" class="pip-power-select" title="Controlling power"></select>
+            <button id="pip-set-control" class="btn-secondary btn-sm">Set control</button>
+            <span id="pip-control-msg" class="text-muted text-xs"></span>
+          </div>
+          <div id="pip-city-panel" class="pip-city-panel hidden"></div>
           <div id="pip-board-canvas"></div>
+          <div id="pip-keys-panel" class="pip-keys-panel"></div>
         </div>
 
         <!-- 3-column layout -->
@@ -224,6 +236,6 @@
 <script src="/static/js/push.js?v=20260522a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=4"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=123"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=126"></script>
 </body>
 </html>

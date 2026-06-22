@@ -288,6 +288,73 @@ def send_test_email_via_smtp(
                 "message": f"{type(e).__name__}: {e}"}
 
 
+def _resend_key() -> str:
+    """Resolve the Resend API key from env (direct key or SMTP-as-Resend)."""
+    return os.getenv("RESEND_API_KEY") or (
+        os.getenv("SMTP_PASSWORD")
+        if os.getenv("SMTP_HOST", "").lower() == "smtp.resend.com"
+        else ""
+    )
+
+
+def send_backup_email(to_email: str, filename: str, content: bytes) -> bool:
+    """
+    Email an encrypted backup file as an attachment via the Resend HTTP API.
+
+    Railway blocks outbound SMTP ports, so this uses Resend's HTTP API only.
+    Returns True on success. The attachment is already encrypted upstream.
+    """
+    import base64 as _b64
+
+    api_key = _resend_key()
+    from_addr = os.getenv("RESEND_FROM") or os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or ""
+    if not api_key or not from_addr:
+        logger.error("Cannot send backup email: RESEND_API_KEY and RESEND_FROM/SMTP_FROM must be set")
+        return False
+
+    size_mb = len(content) / (1024 * 1024)
+    subject = f"HIS weekly backup — {filename}"
+    text = (
+        "Attached is the latest encrypted HIS database backup.\n\n"
+        f"File: {filename}\nSize: {size_mb:.1f} MB\n\n"
+        "It is encrypted with BACKUP_ENCRYPTION_KEY. Decrypt with "
+        "scripts/decrypt_backup.py or restore it directly in the admin panel."
+    )
+    payload = json.dumps({
+        "from": from_addr,
+        "to": [to_email],
+        "subject": subject,
+        "text": text,
+        "attachments": [{
+            "filename": filename,
+            "content": _b64.b64encode(content).decode("ascii"),
+        }],
+    }).encode()
+
+    try:
+        ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection("api.resend.com", timeout=30, context=ctx)
+        conn.request("POST", "/emails", body=payload, headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "resend-python/2.0.0",
+            "Accept": "application/json",
+        })
+        resp = conn.getresponse()
+        body = resp.read()
+        conn.close()
+        if resp.status in (200, 201):
+            logger.info("Backup email sent to %s (%s, %.1f MB)", to_email, filename, size_mb)
+            return True
+        logger.error("Resend API HTTP %s sending backup to %s: %s",
+                     resp.status, to_email, body.decode(errors="replace"))
+        return False
+    except Exception as e:
+        logger.error("Resend API error sending backup to %s — %s: %s",
+                     to_email, type(e).__name__, e)
+        return False
+
+
 def smtp_config_summary() -> dict:
     """Return current email config (no secrets) for diagnostic purposes."""
     resend_key  = os.getenv("RESEND_API_KEY", "")
