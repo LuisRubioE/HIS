@@ -162,7 +162,9 @@ def create_game(
             joined_at=datetime.now(timezone.utc),
         ))
 
-    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=1))
+    # PIP opens on Turn 0 (Norman pre-game); every other game starts on Turn 1.
+    start_turn = 0 if data.game_type_code == "pip" else 1
+    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=start_turn))
     db.flush()
 
     try:

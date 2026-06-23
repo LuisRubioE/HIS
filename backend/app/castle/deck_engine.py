@@ -729,10 +729,10 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
-    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
-    # the designer. Placeholders (0) until provided.
+    # Primus Inter Pares (1053-1099) — alpha. Scenario-start VP from keys
+    # (Normandy +1 for its starting fortress); Byzantium 12 from its 6 keys.
     "pip": {
-        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+        "seljuk": 0, "byzantium": 12, "hre": 9, "normandy": 3, "papacy": 3,
     },
 }
 
@@ -740,8 +740,11 @@ _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
-    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
-    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
+    # PIP turn-1 hand = cards from keys + ruler bonus cards:
+    #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 6 keys(4)+Theodora(0)=4
+    #   hre 11 keys(6)+Agnes(0)=6 · normandy 1 key(2)+William II(+3)=5
+    #   papacy 2 keys(2)+Leo IX(0)=2. Dealt when turn 0 ends (not at turn 0).
+    "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -875,8 +878,9 @@ def _pip_initial_setup(
             players[faction].cards_next_turn = size
     db.flush()
 
-    # Deal initial main-deck hands (cards_next_turn each).
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    # Turn 0 deals NO hands: cards_next_turn is staged so the regular end-of-turn
+    # deal hands them out when Turn 0 ends and play advances to Turn 1. (The
+    # Norman pre-game 2-card hand is a separate mechanic, wired in later.)
 
 
 def _ie_initial_setup(
@@ -1961,7 +1965,9 @@ def start_game(
     if game.status != "setup":
         raise ValueError("Game is not in setup status")
 
-    turn = 1
+    # PIP opens on Turn 0 (Norman pre-game): hands are dealt only when Turn 0
+    # ends and play advances to Turn 1. Every other game starts on Turn 1.
+    turn = 0 if game.game_type_code == "pip" else 1
     game_variables = game.game_variables or {}
 
     # All non-home cards available from turn 1 with no condition
