@@ -233,9 +233,20 @@ def _add_new_turn_cards(
         models.CastleCard.available_from_turn == turn,
     ).all()
 
+    # Skip any card that already has an instance in this game (e.g. Normandy's
+    # Turn 0 pre-game cards) so it isn't duplicated when its turn arrives.
+    already_instanced = {
+        cid for (cid,) in db.query(models.CastleGameCardInstance.card_id).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id.in_([c.id for c in all_cards]),
+        ).all()
+    } if all_cards else set()
+
     for card in all_cards:
         if _is_home(card):
             continue  # home cards handled by _deal_home_cards
+        if card.id in already_instanced:
+            continue
         # Check available_condition (e.g. "catholic_league")
         if card.available_condition:
             if not game_variables.get(card.available_condition, False):
@@ -878,9 +889,58 @@ def _pip_initial_setup(
             players[faction].cards_next_turn = size
     db.flush()
 
-    # Turn 0 deals NO hands: cards_next_turn is staged so the regular end-of-turn
-    # deal hands them out when Turn 0 ends and play advances to Turn 1. (The
-    # Norman pre-game 2-card hand is a separate mechanic, wired in later.)
+    # Norman pre-game: Normandy opens Turn 0 holding two specific cards. Every
+    # other faction starts empty. The rest of each hand (cards_next_turn) is
+    # dealt by the regular end-of-turn flow when Turn 0 ends → Turn 1.
+    _pip_deal_norman_pregame(db, game, turn, user_id, user_name)
+
+
+# Normandy's two opening cards, dealt straight into its hand on Turn 0.
+_PIP_NORMAN_PREGAME_CARDS = ("PIP-013", "PIP-018")
+
+
+def _pip_deal_norman_pregame(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Put Normandy's two opening cards (Favorable Terrain, Leadership) into its
+    hand. Creating the instances here means _add_new_turn_cards will skip them
+    when their available_from_turn arrives (it skips cards already instanced)."""
+    normandy = next(
+        (p for p in game.players
+         if p.faction == "normandy" and p.status == "confirmed"),
+        None,
+    )
+    if normandy is None:
+        return
+    for nat_id in _PIP_NORMAN_PREGAME_CARDS:
+        card = db.query(models.CastleCard).filter(
+            models.CastleCard.game_type_code == "pip",
+            models.CastleCard.card_natural_id == nat_id,
+        ).first()
+        if card is None:
+            continue  # not imported yet — skip gracefully
+        already = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id == card.id,
+        ).first()
+        if already is not None:
+            continue
+        inst = models.CastleGameCardInstance(
+            game_id=game.id,
+            card_id=card.id,
+            deck_type=card.deck_type,
+            state="in_hand",
+            held_by_player_id=normandy.id,
+            turn_entered=turn,
+        )
+        db.add(inst)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pip_norman_pregame_card", {
+            "card_name": card.name,
+            "card_natural_id": card.card_natural_id,
+            "faction": "normandy",
+        }, card_instance_id=inst.id)
 
 
 def _ie_initial_setup(
@@ -3028,7 +3088,10 @@ def end_turn(
     # regular cards the player may keep in hand when passing. Treasures and
     # resources don't count; HC and mandatory are excluded too (they're
     # already blocked by validate_end_turn anyway).
-    admin = _admin_limit(game, player.faction)
+    # PIP Turn 0 is exempt: factions (e.g. Normandy with its two pre-game cards)
+    # may carry their full opening hand into Turn 1 regardless of admin rating.
+    pip_turn_zero = game.game_type_code == "pip" and _current_turn(db, game.id) == 0
+    admin = None if pip_turn_zero else _admin_limit(game, player.faction)
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
