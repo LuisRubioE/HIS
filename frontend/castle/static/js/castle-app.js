@@ -1567,10 +1567,25 @@ function _pipLogControlChange(city, prev, now) {
     .catch(() => { /* ignore — marker state already updated locally */ });
 }
 
+// Record a marker change (add / move / remove a unit) in the shared Journal.
+function _pipLogMarker(text) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, text, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId))
+    .then(renderLog)
+    .catch(() => { /* ignore — marker state already saved */ });
+}
+const _pipCityName = (id) => _pipCityById(id)?.name || id;
+
 function _pipOnCityClick(cityId, focus) {
   // move mode: a unit was picked up — drop it on the clicked city
   if (_pipMovingIdx != null) {
-    if (_pipMarkers[_pipMovingIdx]) { _pipMarkers[_pipMovingIdx].city = cityId; _pipCommitMarkers(); }
+    const mk = _pipMarkers[_pipMovingIdx];
+    if (mk) {
+      const fromCity = mk.city;
+      mk.city = cityId; _pipCommitMarkers();
+      if (cityId !== fromCity) _pipLogMarker(`⤳ ${_pipUnitLabel(mk)}: ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+    }
     _pipMovingIdx = null;
     _pipSelectedCity = cityId;
     _pipRenderCityPanel(cityId);
@@ -1647,7 +1662,9 @@ function _pipRenderCityPanel(cityId) {
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
   panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
+    const removed = _pipMarkers[+b.dataset.idx];
     _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    if (removed) _pipLogMarker(`➖ ${_pipCityName(cityId)}: removed ${_pipUnitLabel(removed)}`);
   }));
   panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
     _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
@@ -1675,6 +1692,7 @@ function _pipRenderCityPanel(cityId) {
       m = { city: cityId, kind: 'troops', power, ttype: k, count: +qs('#pip-au-denom', panel).value };
     }
     _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
   });
 }
 
