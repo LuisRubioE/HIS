@@ -1967,7 +1967,8 @@ def vq_loot_captains_catalog(
     game = _get_game_or_404(db, game_id)
     if game.game_type_code != "vq":
         raise HTTPException(400, "Sea Captain loot names are VQ-only")
-    out = {"factions": {}}
+    current_turn = game.current_turn or 1
+    out = {"current_turn": current_turn, "factions": {}}
     for p in game.players:
         if not p.faction or p.faction == "moderator":
             continue
@@ -1976,8 +1977,9 @@ def vq_loot_captains_catalog(
             continue
         out["factions"][p.faction] = {
             "slots": n,
-            "available": deck_engine.VQ_SEA_CAPTAINS_BY_FACTION.get(p.faction, []),
-            "current":   deck_engine._get_loot_container_names(game, p),
+            "all":              deck_engine._vq_captain_catalog(p.faction),
+            "available_now":    deck_engine._vq_available_captains(p.faction, current_turn),
+            "current":          deck_engine._get_loot_container_names(game, p),
         }
     return out
 
