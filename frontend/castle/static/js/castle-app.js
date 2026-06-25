@@ -74,6 +74,7 @@ qs('#logout-btn').addEventListener('click', async () => {
 // ── Navigation ────────────────────────────────────────────────────────────────
 qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
 qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
+qs('#nav-manifest').addEventListener('click',  () => navigateTo('manifest'));
 qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
 qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
 qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
@@ -87,15 +88,16 @@ qs('#refresh-game-btn').addEventListener('click', async () => {
   }
 });
 
-const ALL_SCREENS = ['games', 'all-games', 'game', 'new-game', 'admin'];
+const ALL_SCREENS = ['games', 'all-games', 'manifest', 'game', 'new-game', 'admin'];
 
 async function navigateTo(screen) {
-  ['games', 'all-games', 'new-game', 'admin'].forEach(s =>
+  ['games', 'all-games', 'manifest', 'new-game', 'admin'].forEach(s =>
     qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
   if (screen === 'games')     await loadGamesList();
   if (screen === 'all-games') await loadAllGamesList();
+  if (screen === 'manifest')  await loadCardManifest();
   if (screen === 'game')      await loadGameDetail(currentGameId);
   if (screen === 'new-game')  initNewGameForm();
   if (screen === 'admin')     await loadDeletedGamesList();
@@ -224,6 +226,121 @@ function _renderFilteredAllGames() {
       });
       list.appendChild(row);
     }
+}
+
+// ── Card Manifest ──────────────────────────────────────────────────────────────
+let _manifestCache = [];
+
+const _MANIFEST_DECK_LABELS = {
+  main:      'Main deck',
+  treasures: 'Treasures',
+  naval:     'Naval',
+  caravan:   'Caravan',
+  ng:        'National Goals',
+  gw:        'Great War',
+};
+
+async function loadCardManifest() {
+  // Wire controls once.
+  const typeEl = qs('#manifest-game-type');
+  if (typeEl && !typeEl.dataset.wired) {
+    typeEl.addEventListener('change', loadCardManifest);
+    typeEl.dataset.wired = '1';
+  }
+  const searchEl = qs('#manifest-search');
+  if (searchEl && !searchEl.dataset.wired) {
+    searchEl.addEventListener('input', _renderFilteredManifest);
+    searchEl.dataset.wired = '1';
+  }
+
+  const list = qs('#manifest-list');
+  const gameType = typeEl?.value || 'vq';
+  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  try {
+    _manifestCache = await CastleAPI.listCards(gameType);
+    _renderFilteredManifest();
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+function _renderFilteredManifest() {
+  const list = qs('#manifest-list');
+  const q = (qs('#manifest-search')?.value || '').trim().toLowerCase();
+  const cards = q
+    ? _manifestCache.filter(c =>
+        `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase().includes(q))
+    : _manifestCache;
+
+  const countEl = qs('#manifest-count');
+  if (countEl) {
+    countEl.textContent = _manifestCache.length
+      ? `${cards.length} card${cards.length === 1 ? '' : 's'}${q ? ` of ${_manifestCache.length}` : ''}`
+      : '';
+  }
+
+  if (!_manifestCache.length) {
+    list.innerHTML = '<p class="text-muted text-sm">No cards have been loaded for this game yet.</p>';
+    return;
+  }
+  if (!cards.length) {
+    list.innerHTML = '<p class="text-muted text-sm">No matches found.</p>';
+    return;
+  }
+
+  // Group by deck_type, preserving the backend ordering.
+  const groups = new Map();
+  for (const c of cards) {
+    const key = c.deck_type || 'main';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+
+  list.innerHTML = '';
+  for (const [deck, deckCards] of groups) {
+    const heading = el('h3', 'section-title');
+    heading.style.cssText = 'margin:1rem 0 .4rem';
+    heading.textContent = `${_MANIFEST_DECK_LABELS[deck] || deck} (${deckCards.length})`;
+    list.appendChild(heading);
+
+    for (const c of deckCards) {
+      const ctype = c.card_type || (c.is_home_card ? 'home' : 'event');
+      const tags = [];
+      if (c.is_home_card && c.home_card_faction)
+        tags.push(`<span class="text-muted text-xs">HC: ${esc(c.home_card_faction)}</span>`);
+      if (c.aligned_faction)
+        tags.push(`<span class="text-muted text-xs">aligned: ${esc(c.aligned_faction)}</span>`);
+      if (c.available_from_turn > 1)
+        tags.push(`<span class="text-muted text-xs">from turn ${c.available_from_turn}</span>`);
+      const hasDetail = !!c.description;
+
+      const div = el('div', 'pile-card');
+      div.innerHTML = `
+        <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">
+          <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
+          ${esc(c.name)}
+          <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
+          <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
+          ${tags.join(' ')}
+          ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
+        </div>
+        ${hasDetail ? `<div class="pile-card-detail" style="display:none">
+          <div class="pile-card-desc text-xs">${esc(c.description)}</div>
+        </div>` : ''}`;
+
+      if (hasDetail) {
+        const nameEl   = div.querySelector('.pile-card-name');
+        const detailEl = div.querySelector('.pile-card-detail');
+        const toggleEl = div.querySelector('.pile-card-toggle');
+        nameEl.addEventListener('click', () => {
+          const open = detailEl.style.display !== 'none';
+          detailEl.style.display = open ? 'none' : 'block';
+          if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+        });
+      }
+      list.appendChild(div);
+    }
+  }
 }
 
 // ── Game detail ───────────────────────────────────────────────────────────────
