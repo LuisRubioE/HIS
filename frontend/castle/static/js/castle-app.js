@@ -240,12 +240,24 @@ const _MANIFEST_DECK_LABELS = {
   gw:        'Great War',
 };
 
+// Card type as shown/filtered: explicit type, else derived from legacy flags.
+function _manifestType(c) {
+  return c.card_type || (c.is_home_card ? 'home' : 'event');
+}
+
 async function loadCardManifest() {
   // Wire controls once.
   const typeEl = qs('#manifest-game-type');
   if (typeEl && !typeEl.dataset.wired) {
     typeEl.addEventListener('change', loadCardManifest);
     typeEl.dataset.wired = '1';
+  }
+  for (const sel of ['#manifest-deck-filter', '#manifest-type-filter', '#manifest-sort']) {
+    const elx = qs(sel);
+    if (elx && !elx.dataset.wired) {
+      elx.addEventListener('change', _renderFilteredManifest);
+      elx.dataset.wired = '1';
+    }
   }
   const searchEl = qs('#manifest-search');
   if (searchEl && !searchEl.dataset.wired) {
@@ -258,24 +270,66 @@ async function loadCardManifest() {
   list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
     _manifestCache = await CastleAPI.listCards(gameType);
+    _populateManifestFilters();
     _renderFilteredManifest();
   } catch (err) {
     list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
   }
 }
 
+// Build the deck / card-type filter options from whatever the loaded game
+// actually contains (decks and types vary per game).
+function _populateManifestFilters() {
+  const decks = [...new Set(_manifestCache.map(c => c.deck_type || 'main'))].sort();
+  const types = [...new Set(_manifestCache.map(_manifestType))].sort();
+  _fillManifestSelect(qs('#manifest-deck-filter'), 'All decks', decks,
+    d => _MANIFEST_DECK_LABELS[d] || d);
+  _fillManifestSelect(qs('#manifest-type-filter'), 'All card types', types, t => t);
+}
+
+function _fillManifestSelect(sel, allLabel, values, labelFn) {
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` +
+    values.map(v => `<option value="${esc(v)}">${esc(labelFn(v))}</option>`).join('');
+  sel.value = values.includes(prev) ? prev : '';
+}
+
+function _sortManifest(cards, sort) {
+  const byCode = (a, b) =>
+    (a.card_natural_id || '').localeCompare(b.card_natural_id || '', undefined, { numeric: true });
+  const arr = cards.slice();
+  switch (sort) {
+    case 'name':     arr.sort((a, b) => (a.name || '').localeCompare(b.name || '') || byCode(a, b)); break;
+    case 'ops_asc':  arr.sort((a, b) => (a.ops_value - b.ops_value) || byCode(a, b)); break;
+    case 'ops_desc': arr.sort((a, b) => (b.ops_value - a.ops_value) || byCode(a, b)); break;
+    case 'turn':     arr.sort((a, b) => (a.available_from_turn - b.available_from_turn) || byCode(a, b)); break;
+    case 'deck':     arr.sort((a, b) => (a.deck_type || '').localeCompare(b.deck_type || '') || byCode(a, b)); break;
+    case 'type':     arr.sort((a, b) => _manifestType(a).localeCompare(_manifestType(b)) || byCode(a, b)); break;
+    default:         arr.sort(byCode);
+  }
+  return arr;
+}
+
 function _renderFilteredManifest() {
   const list = qs('#manifest-list');
-  const q = (qs('#manifest-search')?.value || '').trim().toLowerCase();
-  const cards = q
-    ? _manifestCache.filter(c =>
-        `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase().includes(q))
-    : _manifestCache;
+  const q          = (qs('#manifest-search')?.value || '').trim().toLowerCase();
+  const deckFilter = qs('#manifest-deck-filter')?.value || '';
+  const typeFilter = qs('#manifest-type-filter')?.value || '';
+  const sort       = qs('#manifest-sort')?.value || 'code';
 
+  let cards = _manifestCache;
+  if (deckFilter) cards = cards.filter(c => (c.deck_type || 'main') === deckFilter);
+  if (typeFilter) cards = cards.filter(c => _manifestType(c) === typeFilter);
+  if (q) cards = cards.filter(c =>
+    `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase().includes(q));
+  cards = _sortManifest(cards, sort);
+
+  const filtered = deckFilter || typeFilter || q;
   const countEl = qs('#manifest-count');
   if (countEl) {
     countEl.textContent = _manifestCache.length
-      ? `${cards.length} card${cards.length === 1 ? '' : 's'}${q ? ` of ${_manifestCache.length}` : ''}`
+      ? `${cards.length} card${cards.length === 1 ? '' : 's'}${filtered ? ` of ${_manifestCache.length}` : ''}`
       : '';
   }
 
@@ -288,58 +342,46 @@ function _renderFilteredManifest() {
     return;
   }
 
-  // Group by deck_type, preserving the backend ordering.
-  const groups = new Map();
-  for (const c of cards) {
-    const key = c.deck_type || 'main';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(c);
-  }
-
   list.innerHTML = '';
-  for (const [deck, deckCards] of groups) {
-    const heading = el('h3', 'section-title');
-    heading.style.cssText = 'margin:1rem 0 .4rem';
-    heading.textContent = `${_MANIFEST_DECK_LABELS[deck] || deck} (${deckCards.length})`;
-    list.appendChild(heading);
+  for (const c of cards) {
+    const ctype = _manifestType(c);
+    const tags = [];
+    if (c.is_home_card && c.home_card_faction)
+      tags.push(`<span class="text-muted text-xs">HC: ${esc(c.home_card_faction)}</span>`);
+    if (c.aligned_faction)
+      tags.push(`<span class="text-muted text-xs">aligned: ${esc(c.aligned_faction)}</span>`);
+    const hasDetail = !!c.description;
+    const turnLabel = c.available_condition
+      ? `Turn ${c.available_from_turn} (${esc(c.available_condition)})`
+      : `Turn ${c.available_from_turn}`;
 
-    for (const c of deckCards) {
-      const ctype = c.card_type || (c.is_home_card ? 'home' : 'event');
-      const tags = [];
-      if (c.is_home_card && c.home_card_faction)
-        tags.push(`<span class="text-muted text-xs">HC: ${esc(c.home_card_faction)}</span>`);
-      if (c.aligned_faction)
-        tags.push(`<span class="text-muted text-xs">aligned: ${esc(c.aligned_faction)}</span>`);
-      if (c.available_from_turn > 1)
-        tags.push(`<span class="text-muted text-xs">from turn ${c.available_from_turn}</span>`);
-      const hasDetail = !!c.description;
+    const div = el('div', 'pile-card');
+    div.innerHTML = `
+      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">
+        <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
+        ${esc(c.name)}
+        <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
+        <span class="text-muted text-xs">${esc(_MANIFEST_DECK_LABELS[c.deck_type] || c.deck_type)}</span>
+        <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
+        <span class="text-muted text-xs">⏱ ${turnLabel}</span>
+        ${tags.join(' ')}
+        ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
+      </div>
+      ${hasDetail ? `<div class="pile-card-detail" style="display:none">
+        <div class="pile-card-desc text-xs">${esc(c.description)}</div>
+      </div>` : ''}`;
 
-      const div = el('div', 'pile-card');
-      div.innerHTML = `
-        <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">
-          <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
-          ${esc(c.name)}
-          <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
-          <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
-          ${tags.join(' ')}
-          ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
-        </div>
-        ${hasDetail ? `<div class="pile-card-detail" style="display:none">
-          <div class="pile-card-desc text-xs">${esc(c.description)}</div>
-        </div>` : ''}`;
-
-      if (hasDetail) {
-        const nameEl   = div.querySelector('.pile-card-name');
-        const detailEl = div.querySelector('.pile-card-detail');
-        const toggleEl = div.querySelector('.pile-card-toggle');
-        nameEl.addEventListener('click', () => {
-          const open = detailEl.style.display !== 'none';
-          detailEl.style.display = open ? 'none' : 'block';
-          if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
-        });
-      }
-      list.appendChild(div);
+    if (hasDetail) {
+      const nameEl   = div.querySelector('.pile-card-name');
+      const detailEl = div.querySelector('.pile-card-detail');
+      const toggleEl = div.querySelector('.pile-card-toggle');
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
     }
+    list.appendChild(div);
   }
 }
 
