@@ -391,38 +391,56 @@ function _maxLootContainers(game, faction) {
   return table[faction] || 0;
 }
 
-// VQ Sea Captains (must mirror backend VQ_SEA_CAPTAINS_BY_FACTION). Order
-// matches the official sea-captain table; the first N are used as defaults.
+// VQ Sea Captains (must mirror backend VQ_SEA_CAPTAINS_BY_FACTION). Each
+// entry carries the captain's entry turn — only captains whose turn has
+// arrived are selectable; the rest are hidden from the dropdown and don't
+// seed defaults until they become available.
 const _VQ_CAPTAINS_BY_FACTION = {
-  ottoman:    ['Murat Reis'],
-  england:    ['Hawkins', 'Drake', 'Frobisher', 'Raleigh', 'Cavendish'],
-  france:     ['le Testu', 'Villegaignon', 'de Sores', 'le Clerc'],
-  hre:        ['Henszlein'],
-  protestant: ['Laudonniere', 'de Sores', 'le Clerc', 'van Noort'],
+  ottoman:    [{ name: 'Murat Reis', turn: 1 }],
+  england:    [
+    { name: 'Hawkins', turn: 1 }, { name: 'Drake', turn: 3 },
+    { name: 'Frobisher', turn: 4 }, { name: 'Raleigh', turn: 5 },
+    { name: 'Cavendish', turn: 5 },
+  ],
+  france:     [
+    { name: 'le Testu', turn: 1 }, { name: 'Villegaignon', turn: 1 },
+    { name: 'de Sores', turn: 1 }, { name: 'le Clerc', turn: 1 },
+  ],
+  hre:        [{ name: 'Henszlein', turn: 1 }],
+  protestant: [
+    { name: 'Laudonniere', turn: 1 }, { name: 'de Sores', turn: 1 },
+    { name: 'le Clerc', turn: 1 }, { name: 'van Noort', turn: 5 },
+  ],
 };
-function _vqCaptainPool(faction) {
+function _vqCaptainCatalog(faction) {
   return _VQ_CAPTAINS_BY_FACTION[faction] || [];
 }
-// Resolve the captain name list for a (game, faction) pair, taking the
-// player's stored names from extra_state when present, else falling back
-// to the first N captains in the catalog. Returns [] for non-VQ games or
-// factions with no loot.
+function _vqAvailableCaptains(faction, currentTurn) {
+  return _vqCaptainCatalog(faction)
+    .filter(c => c.turn <= currentTurn)
+    .map(c => c.name);
+}
+// Resolve the captain name list for a (game, faction) pair. Each entry is
+// the captain string or null when no captain has entered play for that
+// slot yet. Empty list for non-VQ games or factions with no loot.
 function _lootContainerNames(game, faction) {
   if (!faction || game?.game_type_code !== 'vq') return [];
   const n = _maxLootContainers(game, faction);
   if (n <= 0) return [];
   const player = (game.players || []).find(p => p.faction === faction);
   const stored = player?.extra_state?.loot_container_names;
-  if (Array.isArray(stored) && stored.length === n && stored.every(s => typeof s === 'string')) {
-    return stored.slice();
+  if (Array.isArray(stored) && stored.length === n) {
+    return stored.map(s => (typeof s === 'string' && s.trim()) ? s : null);
   }
-  return _vqCaptainPool(faction).slice(0, n);
+  const turn = game.current_turn || 1;
+  const avail = _vqAvailableCaptains(faction, turn);
+  return Array.from({ length: n }, (_, i) => avail[i] || null);
 }
 function _lootContainerLabel(game, faction, container) {
   if (container == null) return '';
   const names = _lootContainerNames(game, faction);
   if (names.length && container >= 1 && container <= names.length) {
-    return names[container - 1];
+    return names[container - 1] || `#${container}`;
   }
   return `#${container}`;
 }
@@ -3092,19 +3110,31 @@ function renderInfoPanel(game, deckState) {
       const renameBtn = qs('#my-loot-rename-btn', myLootDiv);
       const renamePanel = qs('#my-loot-rename', myLootDiv);
       if (renameBtn) {
-        const pool = _vqCaptainPool(myLootFaction);
-        const current = _lootContainerNames(game, myLootFaction);
+        const turn = currentGame?.current_turn || 1;
+        const available = _vqAvailableCaptains(myLootFaction, turn);
+        const catalog = _vqCaptainCatalog(myLootFaction);
+        const futureCaptains = catalog.filter(c => c.turn > turn);
         renameBtn.addEventListener('click', () => {
           if (!renamePanel.hidden) { renamePanel.hidden = true; return; }
+          const current = _lootContainerNames(currentGame, myLootFaction);
           const rows = Array.from({ length: totalCtns }, (_, i) => {
-            const opts = pool.map(c => `<option value="${esc(c)}" ${current[i] === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+            const cur = current[i];
+            const opts = ['<option value="">— (Loot #' + (i + 1) + ')</option>']
+              .concat(available.map(c => `<option value="${esc(c)}" ${cur === c ? 'selected' : ''}>${esc(c)}</option>`))
+              .join('');
             return `<div style="display:flex;align-items:center;gap:.4rem;margin:.2rem 0">
               <span class="text-xs text-muted" style="min-width:1.5rem">#${i + 1}</span>
               <select class="my-loot-cap" data-i="${i}" style="flex:1;font-size:.85rem;padding:.25rem">${opts}</select>
             </div>`;
           }).join('');
+          const futureHint = futureCaptains.length
+            ? `<p class="text-muted text-xs" style="margin:.4rem 0 0">Future captains (unlock by turn): ${
+                futureCaptains.map(c => `${esc(c.name)} (T${c.turn})`).join(', ')
+              }</p>`
+            : '';
           renamePanel.innerHTML = `<div style="margin:.4rem 0 .6rem;padding:.4rem;border:1px solid var(--border);border-radius:6px">
             ${rows}
+            ${futureHint}
             <div style="display:flex;justify-content:flex-end;gap:.4rem;margin-top:.4rem">
               <button id="my-loot-rename-cancel" class="btn-secondary btn-sm">Cancel</button>
               <button id="my-loot-rename-save"   class="btn-primary btn-sm">Save</button>
@@ -3115,8 +3145,9 @@ function renderInfoPanel(game, deckState) {
           qs('#my-loot-rename-cancel', renamePanel).addEventListener('click', () => { renamePanel.hidden = true; });
           qs('#my-loot-rename-save', renamePanel).addEventListener('click', async () => {
             const sels = renamePanel.querySelectorAll('select.my-loot-cap');
-            const names = Array.from(sels).map(s => s.value);
-            if (new Set(names).size !== names.length) {
+            const names = Array.from(sels).map(s => s.value || null);
+            const nonEmpty = names.filter(s => s);
+            if (new Set(nonEmpty).size !== nonEmpty.length) {
               qs('#my-loot-rename-err', renamePanel).textContent = 'Each captain can only command one loot box.';
               return;
             }

@@ -3824,61 +3824,104 @@ def _validate_loot_container(
 
 # ── VQ Sea Captains (loot container names) ───────────────────────────────────
 # Each VQ loot container is identified by the Sea Captain in charge of it.
-# Order matches the official sea-captain table (turn entered, then printing
-# order on the table), so default names are the first N for the faction.
+# The list per faction is ordered by the official sea-captain table (entry
+# turn, then printing order). Captains only become selectable from their
+# entry turn onward; before that they don't appear in the dropdown and
+# aren't used as defaults — slots that have no captain yet stay as
+# numeric placeholders.
 VQ_SEA_CAPTAINS_BY_FACTION = {
-    "ottoman":    ["Murat Reis"],
-    "england":    ["Hawkins", "Drake", "Frobisher", "Raleigh", "Cavendish"],
-    "france":     ["le Testu", "Villegaignon", "de Sores", "le Clerc"],
-    "hre":        ["Henszlein"],
-    "protestant": ["Laudonniere", "de Sores", "le Clerc", "van Noort"],
+    "ottoman":    [("Murat Reis", 1)],
+    "england":    [("Hawkins", 1), ("Drake", 3), ("Frobisher", 4), ("Raleigh", 5), ("Cavendish", 5)],
+    "france":     [("le Testu", 1), ("Villegaignon", 1), ("de Sores", 1), ("le Clerc", 1)],
+    "hre":        [("Henszlein", 1)],
+    "protestant": [("Laudonniere", 1), ("de Sores", 1), ("le Clerc", 1), ("van Noort", 5)],
 }
 
 
-def _vq_default_loot_container_names(faction: str, n: int) -> List[str]:
-    pool = VQ_SEA_CAPTAINS_BY_FACTION.get(faction, [])
-    return list(pool[:n])
+def _vq_captain_catalog(faction: str) -> List[dict]:
+    return [{"name": n, "turn": t} for n, t in VQ_SEA_CAPTAINS_BY_FACTION.get(faction, [])]
 
 
-def _get_loot_container_names(game: models.CastleGame, player: models.CastleGamePlayer) -> List[str]:
+def _vq_available_captains(faction: str, current_turn: int) -> List[str]:
+    return [n for n, t in VQ_SEA_CAPTAINS_BY_FACTION.get(faction, []) if t <= current_turn]
+
+
+def _vq_default_loot_container_names(
+    faction: str, n: int, current_turn: int
+) -> List[Optional[str]]:
+    """Pick the first N captains currently available; pad with None for any
+    slot whose captain has not yet entered play."""
+    avail = _vq_available_captains(faction, current_turn)
+    return [(avail[i] if i < len(avail) else None) for i in range(n)]
+
+
+def _normalize_loot_names(raw, n: int) -> Optional[List[Optional[str]]]:
+    """Coerce a stored list into a length-N list of strings or None entries,
+    or return None if the data is malformed."""
+    if not isinstance(raw, list) or len(raw) != n:
+        return None
+    out: List[Optional[str]] = []
+    for v in raw:
+        if isinstance(v, str) and v.strip():
+            out.append(v.strip())
+        else:
+            out.append(None)
+    return out
+
+
+def _get_loot_container_names(
+    game: models.CastleGame, player: models.CastleGamePlayer
+) -> List[Optional[str]]:
     """Return the captain name list for this player's loot containers, in
-    container order (#1, #2, …). Falls back to the default order when no
-    custom names are set. Only VQ uses captain names today; other game types
-    return an empty list (the FE keeps the numeric labels)."""
+    container order (#1, #2, …). Each entry is either the captain name or
+    None when no captain has been assigned yet. Only VQ uses captain names;
+    other game types return an empty list."""
     if game.game_type_code != "vq" or not player.faction:
         return []
     n = _max_loot_containers(game, player.faction)
     if n == 0:
         return []
-    stored = (player.extra_state or {}).get("loot_container_names")
-    if isinstance(stored, list) and len(stored) == n and all(isinstance(x, str) for x in stored):
-        return list(stored)
-    return _vq_default_loot_container_names(player.faction, n)
+    current_turn = game.current_turn or 1
+    stored = _normalize_loot_names((player.extra_state or {}).get("loot_container_names"), n)
+    if stored is not None:
+        return stored
+    return _vq_default_loot_container_names(player.faction, n, current_turn)
 
 
 def set_loot_container_names(
     db: Session,
     game: models.CastleGame,
     player: models.CastleGamePlayer,
-    names: List[str],
-) -> List[str]:
-    """Persist custom captain names for the player's loot containers."""
+    names: list,
+) -> List[Optional[str]]:
+    """Persist custom captain names for the player's loot containers.
+
+    Each entry may be a captain name (must already be available at the
+    current turn for that faction) or None/empty (slot stays as a numeric
+    placeholder). Non-empty entries must all be distinct."""
     if game.game_type_code != "vq":
         raise ValueError("Captain-name loot containers are only used in VQ games")
     n = _max_loot_containers(game, player.faction)
     if n == 0:
         raise ValueError(f"{player.faction} has no loot in this game type")
     if not isinstance(names, list) or len(names) != n:
-        raise ValueError(f"Expected exactly {n} captain name(s) for {player.faction}")
-    cleaned = [str(s).strip() for s in names]
-    if any(not s for s in cleaned):
-        raise ValueError("Captain names cannot be empty")
-    pool = set(VQ_SEA_CAPTAINS_BY_FACTION.get(player.faction, []))
-    bad = [s for s in cleaned if s not in pool]
+        raise ValueError(f"Expected exactly {n} captain entry/entries for {player.faction}")
+    cleaned: List[Optional[str]] = []
+    for v in names:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            cleaned.append(None)
+        else:
+            cleaned.append(str(v).strip())
+    current_turn = game.current_turn or 1
+    avail = set(_vq_available_captains(player.faction, current_turn))
+    bad = [s for s in cleaned if s is not None and s not in avail]
     if bad:
-        raise ValueError(f"Not a valid captain for {player.faction}: {', '.join(bad)}")
-    if len(set(cleaned)) != len(cleaned):
-        raise ValueError("Captain names must be unique within a player's loot")
+        raise ValueError(
+            f"Not currently available for {player.faction} this turn: {', '.join(bad)}"
+        )
+    non_null = [s for s in cleaned if s is not None]
+    if len(set(non_null)) != len(non_null):
+        raise ValueError("A captain can only command one of your loot boxes")
     state = dict(player.extra_state or {})
     state["loot_container_names"] = cleaned
     player.extra_state = state
