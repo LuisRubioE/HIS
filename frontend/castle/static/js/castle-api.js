@@ -331,6 +331,13 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/stored-loot${q}`);
   },
+  async getVqLootCaptains(gameId) {
+    return _request('GET', `/games/${gameId}/vq/loot-captains`);
+  },
+  async setLootCaptains(gameId, names, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('PUT', `/games/${gameId}/vq/loot-captains${q}`, { names });
+  },
   async protectSpainTreasure(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/spain-board/protect`, { instance_id: instanceId });
   },
