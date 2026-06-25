@@ -6,7 +6,7 @@ Callers are responsible for db.commit().
 """
 import random
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
