@@ -3822,6 +3822,72 @@ def _validate_loot_container(
     return container
 
 
+# ── VQ Sea Captains (loot container names) ───────────────────────────────────
+# Each VQ loot container is identified by the Sea Captain in charge of it.
+# Order matches the official sea-captain table (turn entered, then printing
+# order on the table), so default names are the first N for the faction.
+VQ_SEA_CAPTAINS_BY_FACTION = {
+    "ottoman":    ["Murat Reis"],
+    "england":    ["Hawkins", "Drake", "Frobisher", "Raleigh", "Cavendish"],
+    "france":     ["le Testu", "Villegaignon", "de Sores", "le Clerc"],
+    "hre":        ["Henszlein"],
+    "protestant": ["Laudonniere", "de Sores", "le Clerc", "van Noort"],
+}
+
+
+def _vq_default_loot_container_names(faction: str, n: int) -> List[str]:
+    pool = VQ_SEA_CAPTAINS_BY_FACTION.get(faction, [])
+    return list(pool[:n])
+
+
+def _get_loot_container_names(game: models.CastleGame, player: models.CastleGamePlayer) -> List[str]:
+    """Return the captain name list for this player's loot containers, in
+    container order (#1, #2, …). Falls back to the default order when no
+    custom names are set. Only VQ uses captain names today; other game types
+    return an empty list (the FE keeps the numeric labels)."""
+    if game.game_type_code != "vq" or not player.faction:
+        return []
+    n = _max_loot_containers(game, player.faction)
+    if n == 0:
+        return []
+    stored = (player.extra_state or {}).get("loot_container_names")
+    if isinstance(stored, list) and len(stored) == n and all(isinstance(x, str) for x in stored):
+        return list(stored)
+    return _vq_default_loot_container_names(player.faction, n)
+
+
+def set_loot_container_names(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    names: List[str],
+) -> List[str]:
+    """Persist custom captain names for the player's loot containers."""
+    if game.game_type_code != "vq":
+        raise ValueError("Captain-name loot containers are only used in VQ games")
+    n = _max_loot_containers(game, player.faction)
+    if n == 0:
+        raise ValueError(f"{player.faction} has no loot in this game type")
+    if not isinstance(names, list) or len(names) != n:
+        raise ValueError(f"Expected exactly {n} captain name(s) for {player.faction}")
+    cleaned = [str(s).strip() for s in names]
+    if any(not s for s in cleaned):
+        raise ValueError("Captain names cannot be empty")
+    pool = set(VQ_SEA_CAPTAINS_BY_FACTION.get(player.faction, []))
+    bad = [s for s in cleaned if s not in pool]
+    if bad:
+        raise ValueError(f"Not a valid captain for {player.faction}: {', '.join(bad)}")
+    if len(set(cleaned)) != len(cleaned):
+        raise ValueError("Captain names must be unique within a player's loot")
+    state = dict(player.extra_state or {})
+    state["loot_container_names"] = cleaned
+    player.extra_state = state
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(player, "extra_state")
+    db.flush()
+    return cleaned
+
+
 def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
     """True if TM-062 is currently in someone's hand. Used to short-circuit
     the Witchcraft intercept when the card is publicly elsewhere (deck,

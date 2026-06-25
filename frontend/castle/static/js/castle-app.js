@@ -390,32 +390,74 @@ function _maxLootContainers(game, faction) {
   const table = _LOOT_CONTAINERS_BY_GAME[game?.game_type_code] || {};
   return table[faction] || 0;
 }
-// Log-formatter helper: returns " (loot #N)" only when the faction has more than
-// one container and a container index is present in the log entry. For
-// single-container factions or missing data, returns ''.
+
+// VQ Sea Captains (must mirror backend VQ_SEA_CAPTAINS_BY_FACTION). Order
+// matches the official sea-captain table; the first N are used as defaults.
+const _VQ_CAPTAINS_BY_FACTION = {
+  ottoman:    ['Murat Reis'],
+  england:    ['Hawkins', 'Drake', 'Frobisher', 'Raleigh', 'Cavendish'],
+  france:     ['le Testu', 'Villegaignon', 'de Sores', 'le Clerc'],
+  hre:        ['Henszlein'],
+  protestant: ['Laudonniere', 'de Sores', 'le Clerc', 'van Noort'],
+};
+function _vqCaptainPool(faction) {
+  return _VQ_CAPTAINS_BY_FACTION[faction] || [];
+}
+// Resolve the captain name list for a (game, faction) pair, taking the
+// player's stored names from extra_state when present, else falling back
+// to the first N captains in the catalog. Returns [] for non-VQ games or
+// factions with no loot.
+function _lootContainerNames(game, faction) {
+  if (!faction || game?.game_type_code !== 'vq') return [];
+  const n = _maxLootContainers(game, faction);
+  if (n <= 0) return [];
+  const player = (game.players || []).find(p => p.faction === faction);
+  const stored = player?.extra_state?.loot_container_names;
+  if (Array.isArray(stored) && stored.length === n && stored.every(s => typeof s === 'string')) {
+    return stored.slice();
+  }
+  return _vqCaptainPool(faction).slice(0, n);
+}
+function _lootContainerLabel(game, faction, container) {
+  if (container == null) return '';
+  const names = _lootContainerNames(game, faction);
+  if (names.length && container >= 1 && container <= names.length) {
+    return names[container - 1];
+  }
+  return `#${container}`;
+}
+
+// Log-formatter helper: returns a small annotation (captain name in VQ,
+// "(#N)" in TM) only when the faction has more than one container and a
+// container index is present in the log entry. For single-container
+// factions or missing data, returns ''.
 function _lootCtnTag(faction, container) {
   if (container == null) return '';
   const n = _maxLootContainers(currentGame, faction);
   if (n <= 1) return '';
-  return ` <span class="text-muted text-xs">(#${container})</span>`;
+  const label = _lootContainerLabel(currentGame, faction, container);
+  return ` <span class="text-muted text-xs">(${esc(label)})</span>`;
 }
+
 // Prompts when faction has >1 container, returns 1 when there's exactly one.
 // Returns null if the user cancelled.
 async function promptLootContainer(game, faction, { title = 'Send to loot' } = {}) {
   const n = _maxLootContainers(game, faction);
   if (n <= 0) return null;
   if (n === 1) return 1;
-  return await openLootContainerPicker(faction, n, title);
+  return await openLootContainerPicker(game, faction, n, title);
 }
-function openLootContainerPicker(faction, n, title) {
+function openLootContainerPicker(game, faction, n, title) {
+  const names = _lootContainerNames(game, faction);
   return new Promise(resolve => {
     const overlay = el('div', 'modal-overlay');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     const box = el('div', 'card');
     box.style.cssText = 'min-width:280px;max-width:90vw;padding:1rem';
-    const buttons = Array.from({ length: n }, (_, i) =>
-      `<button class="btn-primary loot-ctn-pick" data-c="${i + 1}" style="margin:.25rem">#${i + 1}</button>`
-    ).join('');
+    const buttons = Array.from({ length: n }, (_, i) => {
+      const label = names[i] || `#${i + 1}`;
+      return `<button class="btn-primary loot-ctn-pick" data-c="${i + 1}" style="margin:.25rem">${esc(label)}</button>`;
+    }).join('');
     box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(title)}</div>
       <p class="text-muted text-sm" style="margin-bottom:.6rem">Which <strong>${esc(faction.toUpperCase())}</strong> loot box?</p>
       <div style="display:flex;flex-wrap:wrap">${buttons}</div>
@@ -3035,18 +3077,67 @@ function renderInfoPanel(game, deckState) {
     // Own loot panel — only for loot factions
     if (myLootFaction) {
       const myLootDiv = el('div', 'panel mb');
-      myLootDiv.innerHTML = `<div class="section-title">My Stored Loot</div>
+      const totalCtns = _maxLootContainers(game, myLootFaction);
+      const captainsUI = (game.game_type_code === 'vq' && totalCtns >= 1)
+        ? `<button id="my-loot-rename-btn" class="btn-ghost btn-sm" style="float:right">Rename captains…</button>`
+        : '';
+      myLootDiv.innerHTML = `<div class="section-title">${captainsUI}My Stored Loot</div>
+        <div id="my-loot-rename" hidden></div>
         <div id="my-loot-list"><p class="text-muted text-sm">Loading…</p></div>
         <p class="error-msg" id="my-loot-error"></p>`;
       sec.appendChild(myLootDiv);
       const lootErr = qs('#my-loot-error', myLootDiv);
-      const totalCtns = _maxLootContainers(game, myLootFaction);
+
+      // Captain renamer (VQ only) — opens an inline form to pick captain names
+      const renameBtn = qs('#my-loot-rename-btn', myLootDiv);
+      const renamePanel = qs('#my-loot-rename', myLootDiv);
+      if (renameBtn) {
+        const pool = _vqCaptainPool(myLootFaction);
+        const current = _lootContainerNames(game, myLootFaction);
+        renameBtn.addEventListener('click', () => {
+          if (!renamePanel.hidden) { renamePanel.hidden = true; return; }
+          const rows = Array.from({ length: totalCtns }, (_, i) => {
+            const opts = pool.map(c => `<option value="${esc(c)}" ${current[i] === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+            return `<div style="display:flex;align-items:center;gap:.4rem;margin:.2rem 0">
+              <span class="text-xs text-muted" style="min-width:1.5rem">#${i + 1}</span>
+              <select class="my-loot-cap" data-i="${i}" style="flex:1;font-size:.85rem;padding:.25rem">${opts}</select>
+            </div>`;
+          }).join('');
+          renamePanel.innerHTML = `<div style="margin:.4rem 0 .6rem;padding:.4rem;border:1px solid var(--border);border-radius:6px">
+            ${rows}
+            <div style="display:flex;justify-content:flex-end;gap:.4rem;margin-top:.4rem">
+              <button id="my-loot-rename-cancel" class="btn-secondary btn-sm">Cancel</button>
+              <button id="my-loot-rename-save"   class="btn-primary btn-sm">Save</button>
+            </div>
+            <p class="error-msg" id="my-loot-rename-err" style="margin:.3rem 0 0"></p>
+          </div>`;
+          renamePanel.hidden = false;
+          qs('#my-loot-rename-cancel', renamePanel).addEventListener('click', () => { renamePanel.hidden = true; });
+          qs('#my-loot-rename-save', renamePanel).addEventListener('click', async () => {
+            const sels = renamePanel.querySelectorAll('select.my-loot-cap');
+            const names = Array.from(sels).map(s => s.value);
+            if (new Set(names).size !== names.length) {
+              qs('#my-loot-rename-err', renamePanel).textContent = 'Each captain can only command one loot box.';
+              return;
+            }
+            try {
+              await CastleAPI.setLootCaptains(currentGameId, names, activeFaction);
+              renamePanel.hidden = true;
+              await reloadLoot();
+            } catch (e) {
+              qs('#my-loot-rename-err', renamePanel).textContent = e.message;
+            }
+          });
+        });
+      }
+
       (async () => {
         try {
           const cards = await CastleAPI.getStoredLoot(currentGameId, activeFaction);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
           if (totalCtns <= 0) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
+          const captainNames = _lootContainerNames(currentGame, myLootFaction);
           // Group by container (treat NULL as 1 for legacy rows).
           const buckets = Array.from({ length: totalCtns }, () => []);
           for (const inst of cards) {
@@ -3058,7 +3149,8 @@ function renderInfoPanel(game, deckState) {
             block.style.cssText = 'margin-bottom:.5rem;padding:.4rem .5rem;border:1px solid var(--border);border-radius:6px';
             const hdr = el('div', 'text-xs text-muted');
             hdr.style.cssText = 'font-weight:700;margin-bottom:.3rem';
-            hdr.textContent = totalCtns > 1 ? `Loot #${i + 1} (${buckets[i].length})` : `Loot (${buckets[i].length})`;
+            const slotLabel = captainNames[i] || `Loot #${i + 1}`;
+            hdr.textContent = totalCtns > 1 ? `${slotLabel} (${buckets[i].length})` : `Loot (${buckets[i].length})`;
             block.appendChild(hdr);
             if (!buckets[i].length) {
               const empty = el('p', 'text-muted text-xs');
@@ -3125,6 +3217,7 @@ function renderInfoPanel(game, deckState) {
             hdr.textContent = faction;
             listEl.appendChild(hdr);
             const totalCtns = _maxLootContainers(game, faction) || 1;
+            const captainNames = _lootContainerNames(game, faction);
             const buckets = Array.from({ length: totalCtns }, () => []);
             for (const inst of fCards) {
               const idx = Math.max(1, Math.min(totalCtns, inst.loot_container || 1)) - 1;
@@ -3134,7 +3227,8 @@ function renderInfoPanel(game, deckState) {
               if (totalCtns > 1) {
                 const subHdr = el('div', 'text-xs text-muted');
                 subHdr.style.cssText = 'margin:.25rem 0 .15rem .25rem;font-weight:600';
-                subHdr.textContent = `#${i + 1} (${buckets[i].length})`;
+                const slotLabel = captainNames[i] || `#${i + 1}`;
+                subHdr.textContent = `${slotLabel} (${buckets[i].length})`;
                 listEl.appendChild(subHdr);
               }
               if (!buckets[i].length) {

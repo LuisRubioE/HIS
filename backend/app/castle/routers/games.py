@@ -1954,6 +1954,68 @@ def discard_from_loot(
     return {"ok": True}
 
 
+# ── VQ Sea Captain loot-container names ──────────────────────────────────────
+
+@router.get("/games/{game_id}/vq/loot-captains")
+def vq_loot_captains_catalog(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Per-faction catalog of available Sea Captains, plus the current
+    container slot count and each player's chosen names."""
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "vq":
+        raise HTTPException(400, "Sea Captain loot names are VQ-only")
+    out = {"factions": {}}
+    for p in game.players:
+        if not p.faction or p.faction == "moderator":
+            continue
+        n = deck_engine._max_loot_containers(game, p.faction)
+        if n == 0:
+            continue
+        out["factions"][p.faction] = {
+            "slots": n,
+            "available": deck_engine.VQ_SEA_CAPTAINS_BY_FACTION.get(p.faction, []),
+            "current":   deck_engine._get_loot_container_names(game, p),
+        }
+    return out
+
+
+class LootContainerNamesRequest(BaseModel):
+    names: List[str]
+
+
+@router.put("/games/{game_id}/vq/loot-captains")
+def set_vq_loot_captains(
+    game_id: int,
+    data: LootContainerNamesRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "vq":
+        raise HTTPException(400, "Sea Captain loot names are VQ-only")
+    owned = [
+        p for p in game.players
+        if p.user_id == current_user.id and p.faction not in (None, "moderator")
+    ]
+    requested = (faction or "").strip().lower() or None
+    if requested:
+        player = next((p for p in owned if p.faction == requested), None)
+    else:
+        player = owned[0] if len(owned) == 1 else None
+    if not player:
+        raise HTTPException(403, "You don't play this faction in this game")
+    try:
+        names = deck_engine.set_loot_container_names(db, game, player, data.names)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"faction": player.faction, "names": names}
+
+
 class ProtectTreasureRequest(BaseModel):
     instance_id: int
 
