@@ -252,7 +252,7 @@ async function loadCardManifest() {
     typeEl.addEventListener('change', loadCardManifest);
     typeEl.dataset.wired = '1';
   }
-  for (const sel of ['#manifest-deck-filter', '#manifest-type-filter', '#manifest-sort']) {
+  for (const sel of ['#manifest-deck-filter', '#manifest-type-filter', '#manifest-turn-filter', '#manifest-sort']) {
     const elx = qs(sel);
     if (elx && !elx.dataset.wired) {
       elx.addEventListener('change', _renderFilteredManifest);
@@ -285,6 +285,16 @@ function _populateManifestFilters() {
   _fillManifestSelect(qs('#manifest-deck-filter'), 'All decks', decks,
     d => _MANIFEST_DECK_LABELS[d] || d);
   _fillManifestSelect(qs('#manifest-type-filter'), 'All card types', types, t => t);
+
+  // Entry-turn options: every distinct turn present (numeric), plus a bucket
+  // for cards whose entry is gated by a condition (e.g. VQ Catholic League).
+  const turns = [...new Set(_manifestCache.map(c => c.available_from_turn ?? 1))]
+    .sort((a, b) => a - b)
+    .map(String);
+  const hasConditional = _manifestCache.some(c => c.available_condition);
+  const turnValues = hasConditional ? [...turns, 'conditional'] : turns;
+  _fillManifestSelect(qs('#manifest-turn-filter'), 'All entry turns', turnValues,
+    v => v === 'conditional' ? 'With entry condition' : `Turn ${v}`);
 }
 
 function _fillManifestSelect(sel, allLabel, values, labelFn) {
@@ -316,16 +326,19 @@ function _renderFilteredManifest() {
   const q          = (qs('#manifest-search')?.value || '').trim().toLowerCase();
   const deckFilter = qs('#manifest-deck-filter')?.value || '';
   const typeFilter = qs('#manifest-type-filter')?.value || '';
+  const turnFilter = qs('#manifest-turn-filter')?.value || '';
   const sort       = qs('#manifest-sort')?.value || 'code';
 
   let cards = _manifestCache;
   if (deckFilter) cards = cards.filter(c => (c.deck_type || 'main') === deckFilter);
   if (typeFilter) cards = cards.filter(c => _manifestType(c) === typeFilter);
+  if (turnFilter === 'conditional') cards = cards.filter(c => c.available_condition);
+  else if (turnFilter) cards = cards.filter(c => (c.available_from_turn ?? 1) === Number(turnFilter));
   if (q) cards = cards.filter(c =>
     `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase().includes(q));
   cards = _sortManifest(cards, sort);
 
-  const filtered = deckFilter || typeFilter || q;
+  const filtered = deckFilter || typeFilter || turnFilter || q;
   const countEl = qs('#manifest-count');
   if (countEl) {
     countEl.textContent = _manifestCache.length
