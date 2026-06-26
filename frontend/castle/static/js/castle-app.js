@@ -1283,7 +1283,7 @@ function renderHand(cards, game) {
     const winterDiv = el('div', 'panel mb');
     winterDiv.style.cssText = 'border-color:var(--accent);margin-top:1rem';
     const gtype = game.game_type_code;
-    const turn = game.current_turn || 1;
+    const turn = game.current_turn ?? 1;
     const gv = game.game_variables || {};
     const forcedApplied = gv.forced_events_applied_turn === turn;
 
@@ -4674,7 +4674,33 @@ function _winterInstructions(gameType, turn) {
   if (gameType === 'vq') return _winterInstructionsVQ(turn);
   if (gameType === 'tm') return _winterInstructionsTM(turn);
   if (gameType === 'ie') return _winterInstructionsIE(turn);
+  if (gameType === 'pip') return _winterInstructionsPIP(turn);
   return ['No winter instructions for this game type.'];
+}
+
+function _winterInstructionsPIP(turn) {
+  if (turn === 0) return [
+    'Turn 0 — Norman pre-game. No winter steps this turn.',
+    'Press End Turn: play advances to Turn 1 and the opening hands are dealt.',
+  ];
+  return [
+    'Remove loaned naval squadron markers.',
+    'Remove plunder markers.',
+    'Remove the Renegade Leader if in play.',
+    'Roll to disband mercenaries.',
+    'Return naval units to the nearest controlled port.',
+    'Return leaders and units to fortified spaces (attrition if there is no clear path).',
+    'Add 1 regular to each friendly controlled capital.',
+    'Remove major-power alliance markers.',
+    'Flip all religious leaders to uncommitted.',
+    'Roll for Plague.',
+    'Execute Trade Routes.',
+    'Roll for Madrasas and Cathedrals.',
+    'Apply Stem VP and Pentarchy VP if earned.',
+    'Check for victory.',
+    'Roll ruler mortality, resolve succession, advance the turn (a Conclave may follow a Pope’s death).',
+    'Calculate and deal the next hands.',
+  ];
 }
 
 function _winterInstructionsIE(turn) {
