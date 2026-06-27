@@ -399,8 +399,89 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "diplomacy_proposal_edited_by_mod":
         return f"🤝 [MOD] edited diplomacy text: \"{(d.get('old_text') or '')[:60]}\" → \"{(d.get('new_text') or '')[:60]}\""
 
+    # ── Toggle changes ───────────────────────────────────────────────────────
+    if action_type == "toggle_activated":
+        tname = (d.get("toggle") or "").replace("_", " ")
+        card = d.get("card_name")
+        suffix = f". Card {d.get('card_natural_id') or ''} {card} has been removed from the game." if card else ""
+        from_state = d.get("from_state")
+        comp = d.get("compensated_faction")
+        extra = f" It was in {_fac(comp)}'s hand. {_fac(comp)} drew a replacement card." if from_state == "in_hand" and comp else ""
+        return f"🔔 {fac} manually activated '{tname}'{suffix}{extra}"
+    if action_type == "toggle_deactivated":
+        tname = (d.get("toggle") or "").replace("_", " ")
+        return f"🔕 {fac} deactivated '{tname}'"
+    if action_type == "toggle_auto_activated":
+        tname = (d.get("toggle") or "").replace("_", " ")
+        return f"🔔 '{tname}' activated automatically — {d.get('card_natural_id', '')} {d.get('card_name', '?')} was played as event"
+    if action_type == "toggle_card_removed":
+        return f"🔔 {d.get('card_natural_id', '')} {d.get('card_name', '?')} removed from the game"
+    if action_type == "toggle_compensation_draw":
+        return f"🔔 {fac} drew a replacement card"
+
+    # ── Ruler / Pope succession ──────────────────────────────────────────────
+    if action_type == "ruler_succession":
+        target = _fac(d.get("faction"))
+        return f"👑 {target} new ruler: {d.get('new_ruler', '?')} (was {d.get('old_ruler', '?')})"
+    if action_type == "pope_succession":
+        return f"⛪ New Pope: {d.get('new_pope', '?')} (was {d.get('old_pope', '?')})"
+
+    # ── Turn VP recap ────────────────────────────────────────────────────────
+    if action_type == "turn_vp_recap":
+        rows = d.get("rows") or []
+        parts = [f"{_fac(r.get('faction'))} {r.get('vp', '?')}" for r in rows]
+        return f"🏆 Turn {d.get('turn', '?')} VP recap: " + " · ".join(parts) if parts else "🏆 Turn VP recap"
+
+    # ── Headlines admin trade-off (rank #2 d6=3-4) ───────────────────────────
+    if action_type == "headlines_admin_tradeoff":
+        return f"⚖️ {fac} took the admin trade-off (rank #2) for 1 VP"
+
+    # ── IE National Goals / Great War / Dual Monarchy / War turn ─────────────
+    if action_type == "ie_new_admin_unlocked":
+        return f"📜 {fac} unlocked a new Admin slot"
+    if action_type == "ng_drawn":
+        n = d.get("count", "?")
+        return f"📜 {fac} drew {n} National Goal(s)"
+    if action_type == "ng_revealed":
+        return f"📜 {fac} revealed a National Goal: {d.get('card_name', '?')}"
+    if action_type == "ng_selected":
+        return f"📜 {fac} kept a National Goal"
+    if action_type == "ng_unification_taken":
+        return f"📜 {fac} took the Unification goal"
+    if action_type == "ng_decks_seeded":
+        return "📜 National Goal decks seeded"
+    if action_type == "dual_monarchy_dealt":
+        return f"👑 {fac} received the Dual Monarchy card"
+    if action_type == "great_war_detonated":
+        return f"💥 {fac} DETONATED the Great War"
+    if action_type == "great_war_discard":
+        n = d.get("count", "?")
+        return f"💥 Great War: {n} card(s) discarded from hands"
+    if action_type == "war_turn_started":
+        return f"⚔️ War Turn {d.get('turn', '?')} started"
+
+    # ── VQ Witchcraft event ──────────────────────────────────────────────────
+    if action_type == "witchcraft_pending":
+        return f"🧙 Witchcraft pending — waiting for {_fac(d.get('to_faction'))} to respond"
+    if action_type == "witchcraft_used":
+        return f"🧙 {fac} used a Witchcraft response"
+    if action_type == "witchcraft_decline":
+        return f"🧙 {fac} declined Witchcraft response"
+    if action_type == "witchcraft_declined_all":
+        return "🧙 All eligible players declined Witchcraft response"
+
+    # ── Spain board random pull (VQ) ─────────────────────────────────────────
+    if action_type == "spain_board_to_hand_random":
+        return f"[SPAIN] pulled a random unprotected treasure from the board to hand"
+
+    # ── PIP Norman pregame card ──────────────────────────────────────────────
+    if action_type == "pip_norman_pregame_card":
+        return f"⚔️ Norman pregame card: {d.get('card_name', '?')}"
+
     # ── Fallback ─────────────────────────────────────────────────────────────
-    who = fac or f"[{actor}]"
+    # Never expose the user's display name in a push body — fall back to
+    # the acting faction tag, or [SYSTEM] when no faction is known.
+    who = fac or "[SYSTEM]"
     return f"{who} {action_type.replace('_', ' ')}"
 
 
