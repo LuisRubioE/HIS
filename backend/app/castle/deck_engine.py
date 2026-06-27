@@ -3220,6 +3220,36 @@ def _tm_process_forced_cards(
     return halted
 
 
+def _log_vp_recap(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> None:
+    """Record an end-of-turn snapshot of every player's VP in the journal.
+
+    Applies to every game type. Ties at game end are broken by the VP each
+    player held in earlier turns, so this leaves a permanent record of the
+    standings as each turn closes.
+    """
+    standings = [
+        {
+            "faction": p.faction,
+            "player": p.user_display_name,
+            "vp": p.current_vp,
+        }
+        for p in game.players
+        if p.faction != "moderator"
+    ]
+    # Leaderboard order: highest VP first, faction name as a stable tiebreaker.
+    standings.sort(key=lambda s: (-(s["vp"] or 0), s["faction"] or ""))
+    _log(db, game.id, turn, user_id, user_name, "turn_vp_recap", {
+        "turn": turn,
+        "standings": standings,
+    })
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
@@ -3233,6 +3263,11 @@ def _advance_turn(
     the turn was NOT advanced (e.g. TM-033 Algiers interrupt fired) and
     callers should treat the End Turn request as a no-op transition.
     """
+    # End-of-turn VP snapshot for the turn that is closing (all game types).
+    # Logged before any branch so it covers normal advance, the IE Great War
+    # track, and the max-turns game-completion path alike.
+    _log_vp_recap(db, game, old_turn, user_id, user_name)
+
     # Imperial Elegy: once the Great War has been detonated, turns follow the
     # dedicated war track (no diplomacy, no automatic deals).
     if (game.game_variables or {}).get("great_war"):
