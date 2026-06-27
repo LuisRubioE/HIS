@@ -135,32 +135,34 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     # ── Colonies / Caravans ──────────────────────────────────────────────────
     if action_type == "colony_owner_changed":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 {c}: owner {_fac(d.get('old_owner'))} → {_fac(d.get('new_owner'))} (by [{actor}])"
+        actor_fac = _fac(d.get("actor_faction") or d.get("new_owner"))
+        return f"🏝 {actor_fac} changed {c} owner: {_fac(d.get('old_owner'))} → {_fac(d.get('new_owner'))}"
     if action_type == "colony_refill":
         c = d.get("colony", "?").replace("_", " ").title()
-        auto = " (auto)" if d.get("auto") else ""
-        return f"🏝 {c}: resource added{auto}"
+        if d.get("auto"):
+            return f"🏝 {c} refilled automatically for {_fac(d.get('faction'))}"
+        return f"🏝 {_fac(d.get('faction'))} refilled a resource in {c}"
     if action_type == "colony_take_to_hand":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 {_fac(d.get('faction'))} took resource from {c}"
+        return f"🏝 {_fac(d.get('faction'))} took resource from {c} to hand"
     if action_type == "colony_discard":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 Resource discarded from {c}"
+        return f"🏝 {_fac(d.get('faction'))} discarded resource from {c}"
     if action_type == "colony_send_to_loot":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🏝 Resource from {c} sent to {_fac(d.get('target_faction'))}'s loot"
+        return f"🏝 {_fac(d.get('faction'))} sent resource from {c} to {_fac(d.get('target_faction'))}'s loot"
     if action_type == "caravan_send_to_hand":
         c = d.get("colony", "?").replace("_", " ").title()
-        return f"🐫 Caravan from {c} sent to {_fac(d.get('target_faction'))}'s hand"
+        return f"🐫 {_fac(d.get('faction'))} sent caravan from {c} to {_fac(d.get('target_faction'))}'s hand"
     if action_type in ("ocean_random_to_hand", "ocean_random_discard", "ocean_random_to_loot"):
         c = d.get("colony", "?").replace("_", " ").title()
         ocean = d.get("ocean", "?")
         if "to_hand" in action_type:
-            return f"🌊 Random resource from {ocean} ({c}) → {_fac(d.get('faction'))}'s hand"
+            return f"🌊 {_fac(d.get('faction'))} took random resource from {ocean} ({c})"
         elif "discard" in action_type:
-            return f"🌊 Random resource from {ocean} ({c}) discarded"
+            return f"🌊 {_fac(d.get('faction'))} discarded random resource from {ocean} ({c})"
         else:
-            return f"🌊 Random resource from {ocean} ({c}) → {_fac(d.get('target_faction'))}'s loot"
+            return f"🌊 {_fac(d.get('faction'))} sent random from {ocean} ({c}) to {_fac(d.get('target_faction'))}'s loot"
     if action_type == "cards_dealt":
         drawn = d.get("drawn") or {}
         parts = [f"{k.upper()} ×{v}" for k, v in drawn.items()]
