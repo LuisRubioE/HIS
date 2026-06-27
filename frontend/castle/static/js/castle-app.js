@@ -4220,6 +4220,7 @@ const ACTION_EMOJI = {
   polish_election_reveal_choice: '👑',
   polish_election_result: '👑',
   polish_election_resolved: '👑',
+  turn_vp_recap: '🏅',
   turn_started: '🎬',
   game_started: '🎬',
   game_created: '🎬',
@@ -4248,6 +4249,15 @@ function formatLogEntry(e) {
     case 'game_created':     return 'Game created';
     case 'game_completed':   return `Game completed after ${d.turns_played} turns`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
+    case 'turn_vp_recap': {
+      const rows = (d.standings || []).map(s =>
+        `<span style="display:inline-block;margin-right:.7rem;white-space:nowrap">` +
+        `<span class="faction-${esc(s.faction || '')}" style="font-weight:700">${esc((s.faction || '?').toUpperCase())}</span> ` +
+        `<span style="color:var(--accent2);font-weight:600">${s.vp} VP</span></span>`
+      ).join('');
+      return `<strong>VP recap — end of Turn ${d.turn}</strong>` +
+        (rows ? `<div style="margin-top:.25rem">${rows}</div>` : '');
+    }
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${esc(d.card_name)}${d.transferred ? ' <span class="text-muted text-xs">(transferred)</span>' : ''}`;
     case 'pip_norman_pregame_card': return `${f(d.faction)} starts with: ${esc(d.card_name)} <span class="text-muted text-xs">(${esc(d.card_natural_id)})</span>`;
     case 'initial_resource_dealt':       return `${f(d.faction)} received starting ${esc(d.deck_type || '?')} resource: ${esc(d.card_name)}`;
