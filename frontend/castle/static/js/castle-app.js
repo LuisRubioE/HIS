@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=17';
+import { CastleAPI } from './castle-api.js?v=18';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -74,6 +74,7 @@ qs('#logout-btn').addEventListener('click', async () => {
 // ── Navigation ────────────────────────────────────────────────────────────────
 qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
 qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
+qs('#nav-manifest').addEventListener('click',  () => navigateTo('manifest'));
 qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
 qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
 qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
@@ -87,15 +88,16 @@ qs('#refresh-game-btn').addEventListener('click', async () => {
   }
 });
 
-const ALL_SCREENS = ['games', 'all-games', 'game', 'new-game', 'admin'];
+const ALL_SCREENS = ['games', 'all-games', 'manifest', 'game', 'new-game', 'admin'];
 
 async function navigateTo(screen) {
-  ['games', 'all-games', 'new-game', 'admin'].forEach(s =>
+  ['games', 'all-games', 'manifest', 'new-game', 'admin'].forEach(s =>
     qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
   if (screen === 'games')     await loadGamesList();
   if (screen === 'all-games') await loadAllGamesList();
+  if (screen === 'manifest')  await loadCardManifest();
   if (screen === 'game')      await loadGameDetail(currentGameId);
   if (screen === 'new-game')  initNewGameForm();
   if (screen === 'admin')     await loadDeletedGamesList();
@@ -224,6 +226,176 @@ function _renderFilteredAllGames() {
       });
       list.appendChild(row);
     }
+}
+
+// ── Card Manifest ──────────────────────────────────────────────────────────────
+let _manifestCache = [];
+
+const _MANIFEST_DECK_LABELS = {
+  main:      'Main deck',
+  treasures: 'Treasures',
+  naval:     'Naval',
+  caravan:   'Caravan',
+  ng:        'National Goals',
+  gw:        'Great War',
+};
+
+// Card type as shown/filtered: explicit type, else derived from legacy flags.
+function _manifestType(c) {
+  return c.card_type || (c.is_home_card ? 'home' : 'event');
+}
+
+async function loadCardManifest() {
+  // Wire controls once.
+  const typeEl = qs('#manifest-game-type');
+  if (typeEl && !typeEl.dataset.wired) {
+    typeEl.addEventListener('change', loadCardManifest);
+    typeEl.dataset.wired = '1';
+  }
+  for (const sel of ['#manifest-deck-filter', '#manifest-type-filter', '#manifest-turn-filter', '#manifest-sort']) {
+    const elx = qs(sel);
+    if (elx && !elx.dataset.wired) {
+      elx.addEventListener('change', _renderFilteredManifest);
+      elx.dataset.wired = '1';
+    }
+  }
+  const searchEl = qs('#manifest-search');
+  if (searchEl && !searchEl.dataset.wired) {
+    searchEl.addEventListener('input', _renderFilteredManifest);
+    searchEl.dataset.wired = '1';
+  }
+
+  const list = qs('#manifest-list');
+  const gameType = typeEl?.value || 'vq';
+  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  try {
+    _manifestCache = await CastleAPI.listCards(gameType);
+    _populateManifestFilters();
+    _renderFilteredManifest();
+  } catch (err) {
+    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+// Build the deck / card-type filter options from whatever the loaded game
+// actually contains (decks and types vary per game).
+function _populateManifestFilters() {
+  const decks = [...new Set(_manifestCache.map(c => c.deck_type || 'main'))].sort();
+  const types = [...new Set(_manifestCache.map(_manifestType))].sort();
+  _fillManifestSelect(qs('#manifest-deck-filter'), 'All decks', decks,
+    d => _MANIFEST_DECK_LABELS[d] || d);
+  _fillManifestSelect(qs('#manifest-type-filter'), 'All card types', types, t => t);
+
+  // Entry-turn options: every distinct turn present (numeric), plus a bucket
+  // for cards whose entry is gated by a condition (e.g. VQ Catholic League).
+  const turns = [...new Set(_manifestCache.map(c => c.available_from_turn ?? 1))]
+    .sort((a, b) => a - b)
+    .map(String);
+  const hasConditional = _manifestCache.some(c => c.available_condition);
+  const turnValues = hasConditional ? [...turns, 'conditional'] : turns;
+  _fillManifestSelect(qs('#manifest-turn-filter'), 'All entry turns', turnValues,
+    v => v === 'conditional' ? 'With entry condition' : `Turn ${v}`);
+}
+
+function _fillManifestSelect(sel, allLabel, values, labelFn) {
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` +
+    values.map(v => `<option value="${esc(v)}">${esc(labelFn(v))}</option>`).join('');
+  sel.value = values.includes(prev) ? prev : '';
+}
+
+function _sortManifest(cards, sort) {
+  const byCode = (a, b) =>
+    (a.card_natural_id || '').localeCompare(b.card_natural_id || '', undefined, { numeric: true });
+  const arr = cards.slice();
+  switch (sort) {
+    case 'name':     arr.sort((a, b) => (a.name || '').localeCompare(b.name || '') || byCode(a, b)); break;
+    case 'ops_asc':  arr.sort((a, b) => (a.ops_value - b.ops_value) || byCode(a, b)); break;
+    case 'ops_desc': arr.sort((a, b) => (b.ops_value - a.ops_value) || byCode(a, b)); break;
+    case 'turn':     arr.sort((a, b) => (a.available_from_turn - b.available_from_turn) || byCode(a, b)); break;
+    case 'deck':     arr.sort((a, b) => (a.deck_type || '').localeCompare(b.deck_type || '') || byCode(a, b)); break;
+    case 'type':     arr.sort((a, b) => _manifestType(a).localeCompare(_manifestType(b)) || byCode(a, b)); break;
+    default:         arr.sort(byCode);
+  }
+  return arr;
+}
+
+function _renderFilteredManifest() {
+  const list = qs('#manifest-list');
+  const q          = (qs('#manifest-search')?.value || '').trim().toLowerCase();
+  const deckFilter = qs('#manifest-deck-filter')?.value || '';
+  const typeFilter = qs('#manifest-type-filter')?.value || '';
+  const turnFilter = qs('#manifest-turn-filter')?.value || '';
+  const sort       = qs('#manifest-sort')?.value || 'code';
+
+  let cards = _manifestCache;
+  if (deckFilter) cards = cards.filter(c => (c.deck_type || 'main') === deckFilter);
+  if (typeFilter) cards = cards.filter(c => _manifestType(c) === typeFilter);
+  if (turnFilter === 'conditional') cards = cards.filter(c => c.available_condition);
+  else if (turnFilter) cards = cards.filter(c => (c.available_from_turn ?? 1) === Number(turnFilter));
+  if (q) cards = cards.filter(c =>
+    `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase().includes(q));
+  cards = _sortManifest(cards, sort);
+
+  const filtered = deckFilter || typeFilter || turnFilter || q;
+  const countEl = qs('#manifest-count');
+  if (countEl) {
+    countEl.textContent = _manifestCache.length
+      ? `${cards.length} card${cards.length === 1 ? '' : 's'}${filtered ? ` of ${_manifestCache.length}` : ''}`
+      : '';
+  }
+
+  if (!_manifestCache.length) {
+    list.innerHTML = '<p class="text-muted text-sm">No cards have been loaded for this game yet.</p>';
+    return;
+  }
+  if (!cards.length) {
+    list.innerHTML = '<p class="text-muted text-sm">No matches found.</p>';
+    return;
+  }
+
+  list.innerHTML = '';
+  for (const c of cards) {
+    const ctype = _manifestType(c);
+    const tags = [];
+    if (c.is_home_card && c.home_card_faction)
+      tags.push(`<span class="text-muted text-xs">HC: ${esc(c.home_card_faction)}</span>`);
+    if (c.aligned_faction)
+      tags.push(`<span class="text-muted text-xs">aligned: ${esc(c.aligned_faction)}</span>`);
+    const hasDetail = !!c.description;
+    const turnLabel = c.available_condition
+      ? `Turn ${c.available_from_turn} (${esc(c.available_condition)})`
+      : `Turn ${c.available_from_turn}`;
+
+    const div = el('div', 'pile-card');
+    div.innerHTML = `
+      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">
+        <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span>
+        ${esc(c.name)}
+        <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
+        <span class="text-muted text-xs">${esc(_MANIFEST_DECK_LABELS[c.deck_type] || c.deck_type)}</span>
+        <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
+        <span class="text-muted text-xs">⏱ ${turnLabel}</span>
+        ${tags.join(' ')}
+        ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
+      </div>
+      ${hasDetail ? `<div class="pile-card-detail" style="display:none">
+        <div class="pile-card-desc text-xs">${esc(c.description)}</div>
+      </div>` : ''}`;
+
+    if (hasDetail) {
+      const nameEl   = div.querySelector('.pile-card-name');
+      const detailEl = div.querySelector('.pile-card-detail');
+      const toggleEl = div.querySelector('.pile-card-toggle');
+      nameEl.addEventListener('click', () => {
+        const open = detailEl.style.display !== 'none';
+        detailEl.style.display = open ? 'none' : 'block';
+        if (toggleEl) toggleEl.textContent = open ? '▸' : '▾';
+      });
+    }
+    list.appendChild(div);
+  }
 }
 
 // ── Game detail ───────────────────────────────────────────────────────────────
@@ -390,32 +562,92 @@ function _maxLootContainers(game, faction) {
   const table = _LOOT_CONTAINERS_BY_GAME[game?.game_type_code] || {};
   return table[faction] || 0;
 }
-// Log-formatter helper: returns " (loot #N)" only when the faction has more than
-// one container and a container index is present in the log entry. For
-// single-container factions or missing data, returns ''.
+
+// VQ Sea Captains (must mirror backend VQ_SEA_CAPTAINS_BY_FACTION). Each
+// entry carries the captain's entry turn — only captains whose turn has
+// arrived are selectable; the rest are hidden from the dropdown and don't
+// seed defaults until they become available.
+const _VQ_CAPTAINS_BY_FACTION = {
+  ottoman:    [{ name: 'Murat Reis', turn: 1 }],
+  england:    [
+    { name: 'Hawkins', turn: 1 }, { name: 'Drake', turn: 3 },
+    { name: 'Frobisher', turn: 4 }, { name: 'Raleigh', turn: 5 },
+    { name: 'Cavendish', turn: 5 },
+  ],
+  france:     [
+    { name: 'le Testu', turn: 1 }, { name: 'Villegaignon', turn: 1 },
+    { name: 'de Sores', turn: 1 }, { name: 'le Clerc', turn: 1 },
+  ],
+  hre:        [{ name: 'Henszlein', turn: 1 }],
+  protestant: [
+    { name: 'Laudonniere', turn: 1 }, { name: 'de Sores', turn: 1 },
+    { name: 'le Clerc', turn: 1 }, { name: 'van Noort', turn: 5 },
+  ],
+};
+function _vqCaptainCatalog(faction) {
+  return _VQ_CAPTAINS_BY_FACTION[faction] || [];
+}
+function _vqAvailableCaptains(faction, currentTurn) {
+  return _vqCaptainCatalog(faction)
+    .filter(c => c.turn <= currentTurn)
+    .map(c => c.name);
+}
+// Resolve the captain name list for a (game, faction) pair. Each entry is
+// the captain string or null when no captain has entered play for that
+// slot yet. Empty list for non-VQ games or factions with no loot.
+function _lootContainerNames(game, faction) {
+  if (!faction || game?.game_type_code !== 'vq') return [];
+  const n = _maxLootContainers(game, faction);
+  if (n <= 0) return [];
+  const player = (game.players || []).find(p => p.faction === faction);
+  const stored = player?.extra_state?.loot_container_names;
+  if (Array.isArray(stored) && stored.length === n) {
+    return stored.map(s => (typeof s === 'string' && s.trim()) ? s : null);
+  }
+  const turn = game.current_turn || 1;
+  const avail = _vqAvailableCaptains(faction, turn);
+  return Array.from({ length: n }, (_, i) => avail[i] || null);
+}
+function _lootContainerLabel(game, faction, container) {
+  if (container == null) return '';
+  const names = _lootContainerNames(game, faction);
+  if (names.length && container >= 1 && container <= names.length) {
+    return names[container - 1] || `#${container}`;
+  }
+  return `#${container}`;
+}
+
+// Log-formatter helper: returns a small annotation (captain name in VQ,
+// "(#N)" in TM) only when the faction has more than one container and a
+// container index is present in the log entry. For single-container
+// factions or missing data, returns ''.
 function _lootCtnTag(faction, container) {
   if (container == null) return '';
   const n = _maxLootContainers(currentGame, faction);
   if (n <= 1) return '';
-  return ` <span class="text-muted text-xs">(#${container})</span>`;
+  const label = _lootContainerLabel(currentGame, faction, container);
+  return ` <span class="text-muted text-xs">(${esc(label)})</span>`;
 }
+
 // Prompts when faction has >1 container, returns 1 when there's exactly one.
 // Returns null if the user cancelled.
 async function promptLootContainer(game, faction, { title = 'Send to loot' } = {}) {
   const n = _maxLootContainers(game, faction);
   if (n <= 0) return null;
   if (n === 1) return 1;
-  return await openLootContainerPicker(faction, n, title);
+  return await openLootContainerPicker(game, faction, n, title);
 }
-function openLootContainerPicker(faction, n, title) {
+function openLootContainerPicker(game, faction, n, title) {
+  const names = _lootContainerNames(game, faction);
   return new Promise(resolve => {
     const overlay = el('div', 'modal-overlay');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     const box = el('div', 'card');
     box.style.cssText = 'min-width:280px;max-width:90vw;padding:1rem';
-    const buttons = Array.from({ length: n }, (_, i) =>
-      `<button class="btn-primary loot-ctn-pick" data-c="${i + 1}" style="margin:.25rem">#${i + 1}</button>`
-    ).join('');
+    const buttons = Array.from({ length: n }, (_, i) => {
+      const label = names[i] || `#${i + 1}`;
+      return `<button class="btn-primary loot-ctn-pick" data-c="${i + 1}" style="margin:.25rem">${esc(label)}</button>`;
+    }).join('');
     box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(title)}</div>
       <p class="text-muted text-sm" style="margin-bottom:.6rem">Which <strong>${esc(faction.toUpperCase())}</strong> loot box?</p>
       <div style="display:flex;flex-wrap:wrap">${buttons}</div>
@@ -663,7 +895,7 @@ function renderPlayers(game) {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.faction;
         const key = rulers[faction];
-        const r = VQ_RULERS[key];
+        const r = _rulerLookup(key);
         const name = r?.name || faction;
         if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
         btn.disabled = true;
@@ -737,13 +969,31 @@ const TM_INITIAL_RULERS = {
   spain:    'catholic_monarchs',
   france:   'louis_xi',
 };
+// PIP rulers. `bonus_cards` = extra cards the ruler grants each turn; `admin` is
+// the admin rating (null = not applicable, e.g. rulers that get replaced at the
+// start of turn 1). Substitution rules will be wired in later.
+const PIP_RULERS = {
+  empress_agnes: { name: 'Empress Agnes',           bonus_cards: 0, admin: 0 },
+  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null },
+  william_ii:    { name: 'William II',              bonus_cards: 3, admin: 1 },
+  tughril:       { name: 'Tughril',                 bonus_cards: 4, admin: 1 },
+  leo_ix:        { name: 'Leo IX',                  bonus_cards: 0, admin: null },
+};
+const PIP_INITIAL_RULERS = {
+  hre:       'empress_agnes',
+  byzantium: 'theodora',
+  normandy:  'william_ii',
+  seljuk:    'tughril',
+  papacy:    'leo_ix',
+};
 const _RULER_TABLES_BY_GAME = {
-  vq: { rulers: VQ_RULERS, initial: VQ_INITIAL_RULERS },
-  tm: { rulers: TM_RULERS, initial: TM_INITIAL_RULERS },
+  vq:  { rulers: VQ_RULERS,  initial: VQ_INITIAL_RULERS },
+  tm:  { rulers: TM_RULERS,  initial: TM_INITIAL_RULERS },
+  pip: { rulers: PIP_RULERS, initial: PIP_INITIAL_RULERS },
 };
 function _rulerTablesFor(game) { return _RULER_TABLES_BY_GAME[game?.game_type_code] || null; }
 function _rulerLookup(key) {
-  return VQ_RULERS[key] || TM_RULERS[key] || null;
+  return VQ_RULERS[key] || TM_RULERS[key] || PIP_RULERS[key] || null;
 }
 
 // ── TM Popes ──────────────────────────────────────────────────────────────────
@@ -848,8 +1098,9 @@ function _renderRulerCell(rulers, faction, game) {
   const modsHtml = (eff.modifiers || []).map(m =>
     `<div class="text-xs" style="color:var(--warning);font-style:italic">${esc(m)}</div>`
   ).join('');
+  const adminTxt = (eff.admin === null || eff.admin === undefined) ? '—' : eff.admin;
   return `<div>${esc(eff.name)}${ripBtn}${undoBtn}</div>
-    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${eff.admin}</span></div>
+    <div class="text-muted text-xs"><span title="Extra cards">${esc(cards)}</span> / <span title="Admin">${esc(String(adminTxt))}</span></div>
     ${extra}${modsHtml}`;
 }
 
@@ -1032,7 +1283,7 @@ function renderHand(cards, game) {
     const winterDiv = el('div', 'panel mb');
     winterDiv.style.cssText = 'border-color:var(--accent);margin-top:1rem';
     const gtype = game.game_type_code;
-    const turn = game.current_turn || 1;
+    const turn = game.current_turn ?? 1;
     const gv = game.game_variables || {};
     const forcedApplied = gv.forced_events_applied_turn === turn;
 
@@ -1413,6 +1664,9 @@ let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
+let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
+let _pipMovingIdx = null;      // index of a marker being moved to another city
+const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
 // spaces). Independent (grey) and the minor powers never carry a CM on a key:
@@ -1458,26 +1712,38 @@ async function renderPipBoard(game) {
 
   _pipWireControls();
 
-  // Only (re)build the SVG when the game changes — preserves pan/zoom on refresh.
+  // Marker state lives server-side in game_variables.pip_markers so every
+  // player sees the same map. Rebuild the SVG only on game change (preserves
+  // pan/zoom); otherwise just sync the marker layer if another player edited it.
+  const _clone = (x) => JSON.parse(JSON.stringify(x || []));
+  const serverMarkers = (game.game_variables && game.game_variables.pip_markers) || null;
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
-    _pipMarkers = _pipLoadMarkers(game.id);
+    _pipMarkers = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
+    _pipMarkersDirty = false;
     _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
       markers: _pipMarkers,
       showMarkers: _pipMarkersVisible,
       onCityClick: _pipOnCityClick,
     });
     _pipRenderedGameId = game.id;
+  } else if (serverMarkers) {
+    const same = JSON.stringify(serverMarkers) === JSON.stringify(_pipMarkers);
+    if (same) _pipMarkersDirty = false;            // our save landed
+    else if (!_pipMarkersDirty) {                  // another player changed it
+      _pipMarkers = _clone(serverMarkers);
+      _pipCtrl.setMarkers(_pipMarkers);
+    }
   }
   _pipRenderKeysPanel();
 }
 
-const _pipMarkersKey = (id) => `pip-markers-v3-${id}`;
-function _pipLoadMarkers(id) {
-  try { const s = localStorage.getItem(_pipMarkersKey(id)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
-  return JSON.parse(JSON.stringify(_pipBoardDef.initialMarkers || []));
-}
+// Persist the marker state to the shared game (silent: no action-log entry).
 function _pipSaveMarkers() {
-  try { localStorage.setItem(_pipMarkersKey(_pipGameId), JSON.stringify(_pipMarkers)); } catch (e) { /* ignore */ }
+  _pipMarkersDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_markers: _pipMarkers } }, activeFaction || null)
+      .catch(() => { /* keep local copy; next change retries */ });
+  }
 }
 const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
 
@@ -1533,7 +1799,30 @@ function _pipLogControlChange(city, prev, now) {
     .catch(() => { /* ignore — marker state already updated locally */ });
 }
 
+// Record a marker change (add / move / remove a unit) in the shared Journal.
+function _pipLogMarker(text) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, text, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId))
+    .then(renderLog)
+    .catch(() => { /* ignore — marker state already saved */ });
+}
+const _pipCityName = (id) => _pipCityById(id)?.name || id;
+
 function _pipOnCityClick(cityId, focus) {
+  // move mode: a unit was picked up — drop it on the clicked city
+  if (_pipMovingIdx != null) {
+    const mk = _pipMarkers[_pipMovingIdx];
+    if (mk) {
+      const fromCity = mk.city;
+      mk.city = cityId; _pipCommitMarkers();
+      if (cityId !== fromCity) _pipLogMarker(`⤳ ${_pipUnitLabel(mk)}: ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+    }
+    _pipMovingIdx = null;
+    _pipSelectedCity = cityId;
+    _pipRenderCityPanel(cityId);
+    return;
+  }
   _pipSelectedCity = cityId;
   const city = _pipCityById(cityId);
   const inp = qs('#pip-city-search');
@@ -1555,30 +1844,88 @@ function _pipOnCityClick(cityId, focus) {
   _pipRenderCityPanel(cityId);
 }
 
+function _pipCommitMarkers() {
+  _pipSaveMarkers();
+  _pipCtrl?.setMarkers(_pipMarkers);
+  _pipRenderKeysPanel();
+}
+function _pipUnitLabel(m) {
+  if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
+  if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`;
+  const s = [];
+  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+  if (m.naval != null) s.push(`${m.naval}Nav`);
+  return `${m.name}${s.length ? ' ' + s.join('·') : ''}`;
+}
 function _pipRenderCityPanel(cityId) {
   const panel = qs('#pip-city-panel');
   if (!panel) return;
   const city = _pipCityById(cityId);
   if (!city) { panel.classList.add('hidden'); return; }
-  const ms = _pipMarkers.filter(m => m.city === cityId);
   const baseCols = (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
   const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
-  const chip = (p, label) => `<span class="pip-panel-chip">${swatch(p)}${esc(label)}</span>`;
+  const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
+  const controlM = idxd.find(o => o.m.kind === 'control');
+  const controller = _pipCurrentControl(cityId);
   let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
     <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
-  const controlM = ms.find(m => m.kind === 'control');
-  const controller = _pipCurrentControl(cityId);
-  const chips = [];
-  chips.push(chip(controller, controlM
-    ? `${_pipPowerLabel(controller)} control${controlM.shape === 'square' ? ' (key)' : ''}`
-    : `controlled by ${_pipPowerLabel(controller)}`));
-  ms.filter(m => m.kind === 'troops').forEach(m => chips.push(chip(m.power, `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`)));
-  ms.filter(m => m.kind === 'leader').forEach(m => chips.push(chip(m.power, `${m.name} ${m.mil}/${m.lead}`)));
-  html += '<div class="pip-panel-markers">' + chips.join('') + '</div>';
+  html += '<div class="pip-panel-markers">';
+  if (city.id !== 'crusade') {
+    html += `<span class="pip-panel-chip">${swatch(controller)}${controlM
+      ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
+      : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
+  }
+  idxd.filter(o => o.m.kind !== 'control').forEach(o =>
+    html += `<span class="pip-unit-chip">${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`);
+  html += '</div>';
+  // add-unit form
+  html += `<div class="pip-add-unit">
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option></select>
+    <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
+    <input id="pip-au-name" placeholder="Name" style="display:none;width:78px" />
+    <input id="pip-au-mil" type="number" placeholder="Mil" style="display:none;width:44px" />
+    <input id="pip-au-lead" type="number" placeholder="Ld" style="display:none;width:44px" />
+    <input id="pip-au-nav" type="number" placeholder="Nav" style="display:none;width:44px" />
+    <select id="pip-au-power">${_PIP_ALL_POWERS.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('')}</select>
+    <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
+  if (_pipMovingIdx != null) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving a unit — click a city (or the Crusade box) to drop it. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
-  qs('#pip-panel-close', panel)?.addEventListener('click', () => panel.classList.add('hidden'));
+  qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
+  panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
+    const removed = _pipMarkers[+b.dataset.idx];
+    _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    if (removed) _pipLogMarker(`➖ ${_pipCityName(cityId)}: removed ${_pipUnitLabel(removed)}`);
+  }));
+  panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
+    _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
+  }));
+  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipRenderCityPanel(cityId); });
+  const kindEl = qs('#pip-au-kind', panel);
+  const sync = () => {
+    const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
+    qs('#pip-au-denom', panel).style.display = isTroop ? '' : 'none';
+    ['name', 'mil', 'lead', 'nav'].forEach(f => qs('#pip-au-' + f, panel).style.display = isLeader ? '' : 'none');
+  };
+  kindEl.addEventListener('change', sync); sync();
+  qs('#pip-au-add', panel).addEventListener('click', () => {
+    const k = kindEl.value, power = qs('#pip-au-power', panel).value;
+    let m;
+    if (k === 'leader') {
+      m = { city: cityId, kind: 'leader', power, name: (qs('#pip-au-name', panel).value || 'Leader').trim() };
+      const mil = qs('#pip-au-mil', panel).value, lead = qs('#pip-au-lead', panel).value, nav = qs('#pip-au-nav', panel).value;
+      if (mil !== '') m.mil = +mil;
+      if (lead !== '') m.lead = +lead;
+      if (nav !== '') m.naval = +nav;
+    } else if (k === 'ship') {
+      m = { city: cityId, kind: 'ship', power, count: 2, unit: 'SQ' };
+    } else {
+      m = { city: cityId, kind: 'troops', power, ttype: k, count: +qs('#pip-au-denom', panel).value };
+    }
+    _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
+  });
 }
 
 // Autowin key threshold and cards/VP table (indexed by key count) per power.
@@ -2920,18 +3267,80 @@ function renderInfoPanel(game, deckState) {
     // Own loot panel — only for loot factions
     if (myLootFaction) {
       const myLootDiv = el('div', 'panel mb');
-      myLootDiv.innerHTML = `<div class="section-title">My Stored Loot</div>
+      const totalCtns = _maxLootContainers(game, myLootFaction);
+      const captainsUI = (game.game_type_code === 'vq' && totalCtns >= 1)
+        ? `<button id="my-loot-rename-btn" class="btn-ghost btn-sm" style="float:right">Rename captains…</button>`
+        : '';
+      myLootDiv.innerHTML = `<div class="section-title">${captainsUI}My Stored Loot</div>
+        <div id="my-loot-rename" hidden></div>
         <div id="my-loot-list"><p class="text-muted text-sm">Loading…</p></div>
         <p class="error-msg" id="my-loot-error"></p>`;
       sec.appendChild(myLootDiv);
       const lootErr = qs('#my-loot-error', myLootDiv);
-      const totalCtns = _maxLootContainers(game, myLootFaction);
+
+      // Captain renamer (VQ only) — opens an inline form to pick captain names
+      const renameBtn = qs('#my-loot-rename-btn', myLootDiv);
+      const renamePanel = qs('#my-loot-rename', myLootDiv);
+      if (renameBtn) {
+        const turn = currentGame?.current_turn || 1;
+        const available = _vqAvailableCaptains(myLootFaction, turn);
+        const catalog = _vqCaptainCatalog(myLootFaction);
+        const futureCaptains = catalog.filter(c => c.turn > turn);
+        renameBtn.addEventListener('click', () => {
+          if (!renamePanel.hidden) { renamePanel.hidden = true; return; }
+          const current = _lootContainerNames(currentGame, myLootFaction);
+          const rows = Array.from({ length: totalCtns }, (_, i) => {
+            const cur = current[i];
+            const opts = ['<option value="">— (Loot #' + (i + 1) + ')</option>']
+              .concat(available.map(c => `<option value="${esc(c)}" ${cur === c ? 'selected' : ''}>${esc(c)}</option>`))
+              .join('');
+            return `<div style="display:flex;align-items:center;gap:.4rem;margin:.2rem 0">
+              <span class="text-xs text-muted" style="min-width:1.5rem">#${i + 1}</span>
+              <select class="my-loot-cap" data-i="${i}" style="flex:1;font-size:.85rem;padding:.25rem">${opts}</select>
+            </div>`;
+          }).join('');
+          const futureHint = futureCaptains.length
+            ? `<p class="text-muted text-xs" style="margin:.4rem 0 0">Future captains (unlock by turn): ${
+                futureCaptains.map(c => `${esc(c.name)} (T${c.turn})`).join(', ')
+              }</p>`
+            : '';
+          renamePanel.innerHTML = `<div style="margin:.4rem 0 .6rem;padding:.4rem;border:1px solid var(--border);border-radius:6px">
+            ${rows}
+            ${futureHint}
+            <div style="display:flex;justify-content:flex-end;gap:.4rem;margin-top:.4rem">
+              <button id="my-loot-rename-cancel" class="btn-secondary btn-sm">Cancel</button>
+              <button id="my-loot-rename-save"   class="btn-primary btn-sm">Save</button>
+            </div>
+            <p class="error-msg" id="my-loot-rename-err" style="margin:.3rem 0 0"></p>
+          </div>`;
+          renamePanel.hidden = false;
+          qs('#my-loot-rename-cancel', renamePanel).addEventListener('click', () => { renamePanel.hidden = true; });
+          qs('#my-loot-rename-save', renamePanel).addEventListener('click', async () => {
+            const sels = renamePanel.querySelectorAll('select.my-loot-cap');
+            const names = Array.from(sels).map(s => s.value || null);
+            const nonEmpty = names.filter(s => s);
+            if (new Set(nonEmpty).size !== nonEmpty.length) {
+              qs('#my-loot-rename-err', renamePanel).textContent = 'Each captain can only command one loot box.';
+              return;
+            }
+            try {
+              await CastleAPI.setLootCaptains(currentGameId, names, activeFaction);
+              renamePanel.hidden = true;
+              await reloadLoot();
+            } catch (e) {
+              qs('#my-loot-rename-err', renamePanel).textContent = e.message;
+            }
+          });
+        });
+      }
+
       (async () => {
         try {
           const cards = await CastleAPI.getStoredLoot(currentGameId, activeFaction);
           const listEl = qs('#my-loot-list', myLootDiv);
           listEl.innerHTML = '';
           if (totalCtns <= 0) { listEl.innerHTML = '<p class="text-muted text-sm">Empty.</p>'; return; }
+          const captainNames = _lootContainerNames(currentGame, myLootFaction);
           // Group by container (treat NULL as 1 for legacy rows).
           const buckets = Array.from({ length: totalCtns }, () => []);
           for (const inst of cards) {
@@ -2943,7 +3352,8 @@ function renderInfoPanel(game, deckState) {
             block.style.cssText = 'margin-bottom:.5rem;padding:.4rem .5rem;border:1px solid var(--border);border-radius:6px';
             const hdr = el('div', 'text-xs text-muted');
             hdr.style.cssText = 'font-weight:700;margin-bottom:.3rem';
-            hdr.textContent = totalCtns > 1 ? `Loot #${i + 1} (${buckets[i].length})` : `Loot (${buckets[i].length})`;
+            const slotLabel = captainNames[i] || `Loot #${i + 1}`;
+            hdr.textContent = totalCtns > 1 ? `${slotLabel} (${buckets[i].length})` : `Loot (${buckets[i].length})`;
             block.appendChild(hdr);
             if (!buckets[i].length) {
               const empty = el('p', 'text-muted text-xs');
@@ -3010,6 +3420,7 @@ function renderInfoPanel(game, deckState) {
             hdr.textContent = faction;
             listEl.appendChild(hdr);
             const totalCtns = _maxLootContainers(game, faction) || 1;
+            const captainNames = _lootContainerNames(game, faction);
             const buckets = Array.from({ length: totalCtns }, () => []);
             for (const inst of fCards) {
               const idx = Math.max(1, Math.min(totalCtns, inst.loot_container || 1)) - 1;
@@ -3019,7 +3430,8 @@ function renderInfoPanel(game, deckState) {
               if (totalCtns > 1) {
                 const subHdr = el('div', 'text-xs text-muted');
                 subHdr.style.cssText = 'margin:.25rem 0 .15rem .25rem;font-weight:600';
-                subHdr.textContent = `#${i + 1} (${buckets[i].length})`;
+                const slotLabel = captainNames[i] || `#${i + 1}`;
+                subHdr.textContent = `${slotLabel} (${buckets[i].length})`;
                 listEl.appendChild(subHdr);
               }
               if (!buckets[i].length) {
@@ -3640,7 +4052,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -3735,6 +4147,7 @@ const ACTION_EMOJI = {
   home_card_dealt: '🃏',
   cards_dealt: '🃏',
   card_entered_deck: '🃏',
+  pip_norman_pregame_card: '🃏',
   initial_resource_dealt: '⚓',
   initial_resource_unavailable: '⚓',
   initial_naval_dealt: '⚓',
@@ -3807,6 +4220,7 @@ const ACTION_EMOJI = {
   polish_election_reveal_choice: '👑',
   polish_election_result: '👑',
   polish_election_resolved: '👑',
+  turn_vp_recap: '🏅',
   turn_started: '🎬',
   game_started: '🎬',
   game_created: '🎬',
@@ -3835,7 +4249,17 @@ function formatLogEntry(e) {
     case 'game_created':     return 'Game created';
     case 'game_completed':   return `Game completed after ${d.turns_played} turns`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
+    case 'turn_vp_recap': {
+      const rows = (d.standings || []).map(s =>
+        `<span style="display:inline-block;margin-right:.7rem;white-space:nowrap">` +
+        `<span class="faction-${esc(s.faction || '')}" style="font-weight:700">${esc((s.faction || '?').toUpperCase())}</span> ` +
+        `<span style="color:var(--accent2);font-weight:600">${s.vp} VP</span></span>`
+      ).join('');
+      return `<strong>VP recap — end of Turn ${d.turn}</strong>` +
+        (rows ? `<div style="margin-top:.25rem">${rows}</div>` : '');
+    }
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${esc(d.card_name)}${d.transferred ? ' <span class="text-muted text-xs">(transferred)</span>' : ''}`;
+    case 'pip_norman_pregame_card': return `${f(d.faction)} starts with: ${esc(d.card_name)} <span class="text-muted text-xs">(${esc(d.card_natural_id)})</span>`;
     case 'initial_resource_dealt':       return `${f(d.faction)} received starting ${esc(d.deck_type || '?')} resource: ${esc(d.card_name)}`;
     case 'initial_resource_unavailable': return `<span class="text-muted">${f(d.faction)} could not be dealt a starting ${esc(d.deck_type || '?')} resource (none available)</span>`;
     // Legacy events (kept for old games created before the resource rename)
@@ -4260,7 +4684,33 @@ function _winterInstructions(gameType, turn) {
   if (gameType === 'vq') return _winterInstructionsVQ(turn);
   if (gameType === 'tm') return _winterInstructionsTM(turn);
   if (gameType === 'ie') return _winterInstructionsIE(turn);
+  if (gameType === 'pip') return _winterInstructionsPIP(turn);
   return ['No winter instructions for this game type.'];
+}
+
+function _winterInstructionsPIP(turn) {
+  if (turn === 0) return [
+    'Turn 0 — Norman pre-game. No winter steps this turn.',
+    'Press End Turn: play advances to Turn 1 and the opening hands are dealt.',
+  ];
+  return [
+    'Remove loaned naval squadron markers.',
+    'Remove plunder markers.',
+    'Remove the Renegade Leader if in play.',
+    'Roll to disband mercenaries.',
+    'Return naval units to the nearest controlled port.',
+    'Return leaders and units to fortified spaces (attrition if there is no clear path).',
+    'Add 1 regular to each friendly controlled capital.',
+    'Remove major-power alliance markers.',
+    'Flip all religious leaders to uncommitted.',
+    'Roll for Plague.',
+    'Execute Trade Routes.',
+    'Roll for Madrasas and Cathedrals.',
+    'Apply Stem VP and Pentarchy VP if earned.',
+    'Check for victory.',
+    'Roll ruler mortality, resolve succession, advance the turn (a Conclave may follow a Pope’s death).',
+    'Calculate and deal the next hands.',
+  ];
 }
 
 function _winterInstructionsIE(turn) {
@@ -5072,6 +5522,20 @@ qs('#import-cards-form').addEventListener('submit', async (e) => {
   } catch (err) { showErr('import-error', err.message); }
 });
 
+qs('#del-card-btn')?.addEventListener('click', async () => {
+  clearErr('del-card-error');
+  qs('#del-card-result').textContent = '';
+  const gt = qs('#del-card-game-type').value;
+  const id = qs('#del-card-id').value.trim();
+  if (!id) { showErr('del-card-error', 'Enter a card code'); return; }
+  if (!confirm(`Delete card ${id} (${gt.toUpperCase()})? This cannot be undone.`)) return;
+  try {
+    const res = await CastleAPI.deleteCard(gt, id);
+    qs('#del-card-result').innerHTML = `✓ Deleted <strong>${esc(res.deleted)}</strong>${res.name ? ' — ' + esc(res.name) : ''}`;
+    qs('#del-card-id').value = '';
+  } catch (err) { showErr('del-card-error', err.message); }
+});
+
 // ── App helpers ───────────────────────────────────────────────────────────────
 function showApp() {
   qs('#screen-auth').hidden = true;
@@ -5130,6 +5594,7 @@ const _DIPLO_ORDER_BY_GAME = {
   vq: ['ottoman', 'spain', 'england', 'france', 'hre', 'protestant'],
   tm: ['muslim', 'portugal', 'spain', 'france'],
   ie: ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'],
+  pip: ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'],
 };
 
 // IE admin limit: the UK may pass holding 2 cards; everyone else 1.

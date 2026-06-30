@@ -99,6 +99,7 @@ LATLON = {
     "cambrai": (50.18, 3.24), "besancon": (47.24, 6.02), "lyon": (45.76, 4.84),
     "vienne": (45.52, 4.87), "arles": (43.68, 4.63), "marseille": (43.30, 5.37),
     "france": (47.20, 1.80),
+    "crusade": (31.50, 41.20),
     # British Isles / Normandy
     "rouen": (49.44, 1.10), "caen": (49.18, -0.37), "hastings": (50.85, 0.57),
     "canterbury": (51.75, 1.08), "london": (51.51, -0.13), "winchester": (51.06, -1.31),  # canterbury nudged north
@@ -212,22 +213,66 @@ MC_SQUARES = ["constantinople", "nicaea", "iconium", "trebizond", "antioch", "sa
 TROOP_SETUP = [
     ("mesopotamia", "seljuk", "R", 4), ("mesopotamia", "seljuk", "R", 1),
     ("mesopotamia", "seljuk", "C", 6), ("mesopotamia", "seljuk", "C", 1),
-    ("aleppo", "grey", "R", 1),
-    ("damascus", "grey", "R", 1),
-    ("jerusalem", "grey", "R", 2),
-    ("alexandria", "fatimids", "R", 2),
-    ("fustat", "fatimids", "R", 1),
-    ("antioch", "byzantium", "R", 2),
-    ("tarsus", "byzantium", "R", 1),
-    ("ani", "grey", "R", 2),
-    ("trebizond", "byzantium", "R", 2),
-    ("paphos", "byzantium", "R", 1),
+    ("aleppo", "grey", "R", 1), ("damascus", "grey", "R", 1), ("jerusalem", "grey", "R", 2),
+    ("alexandria", "fatimids", "R", 2), ("fustat", "fatimids", "R", 1),
+    ("antioch", "byzantium", "R", 2), ("tarsus", "byzantium", "R", 1),
+    ("ani", "grey", "R", 2), ("trebizond", "byzantium", "R", 2), ("paphos", "byzantium", "R", 1),
+    ("iconium", "byzantium", "R", 1), ("attaleia", "byzantium", "R", 1),
+    ("ephesus", "byzantium", "R", 1), ("pergamon", "byzantium", "R", 1),
+    ("smyrna", "byzantium", "R", 1), ("nicaea", "byzantium", "R", 1),
+    ("constantinople", "byzantium", "R", 4), ("salonika", "byzantium", "R", 1),
+    ("corfu", "byzantium", "R", 1), ("bari", "byzantium", "R", 2), ("bari", "byzantium", "R", 1),
+    ("spalato", "byzantium", "R", 1),
+    ("kyiv", "kievan_rus", "R", 2), ("kyiv", "kievan_rus", "R", 1), ("chernihiv", "kievan_rus", "R", 2),
+    ("malta", "fatimids", "R", 1), ("western_tripoli", "fatimids", "R", 1),
+    ("mahdia", "grey", "R", 2), ("syracuse", "grey", "R", 1), ("palermo", "grey", "R", 2),
+    ("scutari", "grey", "R", 2), ("ragusa", "grey", "R", 1), ("zara", "grey", "R", 1),
+    ("esztergom", "hungary", "R", 4), ("esztergom", "hungary", "R", 1),
+    ("szekesfehervar", "hungary", "R", 2), ("szekesfehervar", "hungary", "R", 1),
+    ("krakow", "poland", "R", 2), ("krakow", "poland", "R", 2),
+    ("venice", "venice", "R", 2), ("venice", "venice", "R", 2),
+    ("melfi", "normandy", "M", 2),
+    ("civitate", "hre", "R", 2), ("salerno", "grey", "R", 2), ("naples", "grey", "R", 4),
+    ("rome", "papacy", "R", 1), ("bologna", "papacy", "R", 1), ("florence", "hre", "R", 1),
+    ("milan", "hre", "R", 1), ("lyon", "hre", "R", 1), ("trier", "hre", "R", 1),
+    ("cologne", "hre", "R", 1), ("mainz", "hre", "R", 1), ("prague", "hre", "R", 1),
+    ("magdeburg", "hre", "R", 1),
+    ("regensburg", "hre", "R", 2), ("regensburg", "hre", "R", 1),
+    ("canossa", "hre", "R", 2), ("canossa", "hre", "R", 1),
+    ("strasbourg", "hre", "R", 2), ("strasbourg", "hre", "R", 1),
+    ("aachen", "hre", "R", 4),
+    ("france", "france", "R", 6), ("france", "france", "R", 2), ("france", "france", "R", 1),
+    ("rouen", "normandy", "R", 6), ("rouen", "normandy", "R", 2), ("rouen", "normandy", "R", 1),
+    ("hastings", "england", "R", 2), ("york", "england", "R", 2),
+    ("london", "england", "R", 6), ("london", "england", "R", 6), ("london", "england", "R", 2),
 ]
-# Scenario-start leaders: city, power, name, military rating, leadership rating
+# Scenario-start leaders: dict(city, power, name, mil, lead, [note]). mil/lead
+# may be None for a religious leader (the Pope) — then only the name is shown.
 LEADER_SETUP = [
-    ("mesopotamia", "seljuk", "Tughril", 2, 10),
-    ("mesopotamia", "seljuk", "Chaghri", 0, 6),
-    ("trebizond", "byzantium", "Gregory P", 0, 6),
+    dict(city="mesopotamia", power="seljuk", name="Tughril", mil=2, lead=10),
+    dict(city="mesopotamia", power="seljuk", name="Chaghri", mil=0, lead=6),
+    dict(city="trebizond", power="byzantium", name="Gregory P", mil=0, lead=6),
+    dict(city="iconium", power="byzantium", name="Nikephoros", mil=1, lead=8),
+    dict(city="krakow", power="poland", name="Boleslaw", mil=1, lead=8),
+    dict(city="melfi", power="normandy", name="Rob. Guiscard", mil=1, lead=10, naval=2),
+    dict(city="melfi", power="normandy", name="Roger of Sicily", mil=0, lead=6),
+    dict(city="civitate", power="papacy", name="Pope", mil=None, lead=None),
+    dict(city="regensburg", power="hre", name="Otto Nordh", mil=1, lead=6),
+    dict(city="canossa", power="hre", name="Matilda", mil=1, lead=6),
+    dict(city="strasbourg", power="hre", name="Rudolf R", mil=1, lead=6),
+    dict(city="france", power="france", name="Philip I", mil=0, lead=10),
+    dict(city="rouen", power="normandy", name="William II", mil=2, lead=12),
+    dict(city="london", power="england", name="Harold II", mil=0, lead=10),
+]
+# Ships (each token = "2SQ", placed at the city's port/anchor): city, power, n
+SHIP_SETUP = [
+    ("constantinople", "byzantium", 1), ("belgorod", "kievan_rus", 1),
+    ("venice", "venice", 2), ("corfu", "byzantium", 1),
+    ("marseille", "hre", 1), ("caen", "normandy", 3),
+]
+# Naval leaders (placed at the port too): city, power, name, naval rating
+NAVAL_LEADER_SETUP = [
+    ("constantinople", "byzantium", "M. Maurex", 2),
 ]
 
 # --- HRE stem duchies + kingdoms: a tinted background per group of cities ---
@@ -379,7 +424,8 @@ def main():
         if c.get("shape") == "key" and len(cols) == 1 and cols[0] in MAJORS:
             mk[c["id"]] = cols[0]
     # 6) explicit independents
-    for cid in ["aleppo", "homs", "damascus", "levantine_tripoli", "acre"]:
+    for cid in ["aleppo", "homs", "damascus", "levantine_tripoli", "acre",
+                "syracuse", "palermo", "messina", "salerno"]:
         if cid in byid:
             mk[cid] = "grey"
     # A grey (independent) CM is only skipped when the base is plain grey
@@ -394,9 +440,27 @@ def main():
     for cid, pw, tt, n in TROOP_SETUP:
         if cid in byid:
             markers.append({"city": cid, "kind": "troops", "power": pw, "ttype": tt, "count": n})
-    for cid, pw, nm, mil, lead in LEADER_SETUP:
+    for L in LEADER_SETUP:
+        if L["city"] not in byid:
+            continue
+        m = {"city": L["city"], "kind": "leader", "power": L["power"], "name": L["name"]}
+        if L.get("mil") is not None:
+            m["mil"] = L["mil"]
+        if L.get("lead") is not None:
+            m["lead"] = L["lead"]
+        if L.get("naval") is not None:
+            m["naval"] = L["naval"]
+        if L.get("note"):
+            m["note"] = L["note"]
+        markers.append(m)
+    # ships (one marker per ship, each 2SQ) and naval leaders — at the port
+    for cid, pw, n in SHIP_SETUP:
         if cid in byid:
-            markers.append({"city": cid, "kind": "leader", "power": pw, "name": nm, "mil": mil, "lead": lead})
+            for _ in range(n):
+                markers.append({"city": cid, "kind": "ship", "power": pw, "count": 2, "unit": "SQ"})
+    for cid, pw, nm, naval in NAVAL_LEADER_SETUP:
+        if cid in byid:
+            markers.append({"city": cid, "kind": "naval_leader", "power": pw, "name": nm, "naval": naval})
     d["initialMarkers"] = markers
 
     # viewBox from full bounding box (cities + all water/island/region points) + margin

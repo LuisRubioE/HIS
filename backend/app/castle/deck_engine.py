@@ -6,7 +6,7 @@ Callers are responsible for db.commit().
 """
 import random
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -233,9 +233,20 @@ def _add_new_turn_cards(
         models.CastleCard.available_from_turn == turn,
     ).all()
 
+    # Skip any card that already has an instance in this game (e.g. Normandy's
+    # Turn 0 pre-game cards) so it isn't duplicated when its turn arrives.
+    already_instanced = {
+        cid for (cid,) in db.query(models.CastleGameCardInstance.card_id).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id.in_([c.id for c in all_cards]),
+        ).all()
+    } if all_cards else set()
+
     for card in all_cards:
         if _is_home(card):
             continue  # home cards handled by _deal_home_cards
+        if card.id in already_instanced:
+            continue
         # Check available_condition (e.g. "catholic_league")
         if card.available_condition:
             if not game_variables.get(card.available_condition, False):
@@ -729,10 +740,10 @@ _INITIAL_VP_BY_GAME = {
     "ie": {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
-    # Primus Inter Pares (1053-1099) — alpha. TODO: real initial VP pending from
-    # the designer. Placeholders (0) until provided.
+    # Primus Inter Pares (1053-1099) — alpha. Scenario-start VP from keys
+    # (Normandy +1 for its starting fortress); Byzantium 12 from its 6 keys.
     "pip": {
-        "seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0,
+        "seljuk": 0, "byzantium": 12, "hre": 9, "normandy": 3, "papacy": 3,
     },
 }
 
@@ -740,8 +751,11 @@ _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
-    # PIP — alpha. TODO: real per-faction hand sizes pending from the designer.
-    "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
+    # PIP turn-1 hand = cards from keys + ruler bonus cards:
+    #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 6 keys(4)+Theodora(0)=4
+    #   hre 11 keys(6)+Agnes(0)=6 · normandy 1 key(2)+William II(+3)=5
+    #   papacy 2 keys(2)+Leo IX(0)=2. Dealt when turn 0 ends (not at turn 0).
+    "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -875,8 +889,58 @@ def _pip_initial_setup(
             players[faction].cards_next_turn = size
     db.flush()
 
-    # Deal initial main-deck hands (cards_next_turn each).
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    # Norman pre-game: Normandy opens Turn 0 holding two specific cards. Every
+    # other faction starts empty. The rest of each hand (cards_next_turn) is
+    # dealt by the regular end-of-turn flow when Turn 0 ends → Turn 1.
+    _pip_deal_norman_pregame(db, game, turn, user_id, user_name)
+
+
+# Normandy's two opening cards, dealt straight into its hand on Turn 0.
+_PIP_NORMAN_PREGAME_CARDS = ("PIP-013", "PIP-018")
+
+
+def _pip_deal_norman_pregame(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Put Normandy's two opening cards (Favorable Terrain, Leadership) into its
+    hand. Creating the instances here means _add_new_turn_cards will skip them
+    when their available_from_turn arrives (it skips cards already instanced)."""
+    normandy = next(
+        (p for p in game.players
+         if p.faction == "normandy" and p.status == "confirmed"),
+        None,
+    )
+    if normandy is None:
+        return
+    for nat_id in _PIP_NORMAN_PREGAME_CARDS:
+        card = db.query(models.CastleCard).filter(
+            models.CastleCard.game_type_code == "pip",
+            models.CastleCard.card_natural_id == nat_id,
+        ).first()
+        if card is None:
+            continue  # not imported yet — skip gracefully
+        already = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id == card.id,
+        ).first()
+        if already is not None:
+            continue
+        inst = models.CastleGameCardInstance(
+            game_id=game.id,
+            card_id=card.id,
+            deck_type=card.deck_type,
+            state="in_hand",
+            held_by_player_id=normandy.id,
+            turn_entered=turn,
+        )
+        db.add(inst)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pip_norman_pregame_card", {
+            "card_name": card.name,
+            "card_natural_id": card.card_natural_id,
+            "faction": "normandy",
+        }, card_instance_id=inst.id)
 
 
 def _ie_initial_setup(
@@ -1961,7 +2025,9 @@ def start_game(
     if game.status != "setup":
         raise ValueError("Game is not in setup status")
 
-    turn = 1
+    # PIP opens on Turn 0 (Norman pre-game): hands are dealt only when Turn 0
+    # ends and play advances to Turn 1. Every other game starts on Turn 1.
+    turn = 0 if game.game_type_code == "pip" else 1
     game_variables = game.game_variables or {}
 
     # All non-home cards available from turn 1 with no condition
@@ -3022,7 +3088,10 @@ def end_turn(
     # regular cards the player may keep in hand when passing. Treasures and
     # resources don't count; HC and mandatory are excluded too (they're
     # already blocked by validate_end_turn anyway).
-    admin = _admin_limit(game, player.faction)
+    # PIP Turn 0 is exempt: factions (e.g. Normandy with its two pre-game cards)
+    # may carry their full opening hand into Turn 1 regardless of admin rating.
+    pip_turn_zero = game.game_type_code == "pip" and _current_turn(db, game.id) == 0
+    admin = None if pip_turn_zero else _admin_limit(game, player.faction)
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
@@ -3151,6 +3220,36 @@ def _tm_process_forced_cards(
     return halted
 
 
+def _log_vp_recap(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+) -> None:
+    """Record an end-of-turn snapshot of every player's VP in the journal.
+
+    Applies to every game type. Ties at game end are broken by the VP each
+    player held in earlier turns, so this leaves a permanent record of the
+    standings as each turn closes.
+    """
+    standings = [
+        {
+            "faction": p.faction,
+            "player": p.user_display_name,
+            "vp": p.current_vp,
+        }
+        for p in game.players
+        if p.faction != "moderator"
+    ]
+    # Leaderboard order: highest VP first, faction name as a stable tiebreaker.
+    standings.sort(key=lambda s: (-(s["vp"] or 0), s["faction"] or ""))
+    _log(db, game.id, turn, user_id, user_name, "turn_vp_recap", {
+        "turn": turn,
+        "standings": standings,
+    })
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
@@ -3164,6 +3263,11 @@ def _advance_turn(
     the turn was NOT advanced (e.g. TM-033 Algiers interrupt fired) and
     callers should treat the End Turn request as a no-op transition.
     """
+    # End-of-turn VP snapshot for the turn that is closing (all game types).
+    # Logged before any branch so it covers normal advance, the IE Great War
+    # track, and the max-turns game-completion path alike.
+    _log_vp_recap(db, game, old_turn, user_id, user_name)
+
     # Imperial Elegy: once the Great War has been detonated, turns follow the
     # dedicated war track (no diplomacy, no automatic deals).
     if (game.game_variables or {}).get("great_war"):
@@ -3751,6 +3855,115 @@ def _validate_loot_container(
             f"({game.game_type_code.upper()})"
         )
     return container
+
+
+# ── VQ Sea Captains (loot container names) ───────────────────────────────────
+# Each VQ loot container is identified by the Sea Captain in charge of it.
+# The list per faction is ordered by the official sea-captain table (entry
+# turn, then printing order). Captains only become selectable from their
+# entry turn onward; before that they don't appear in the dropdown and
+# aren't used as defaults — slots that have no captain yet stay as
+# numeric placeholders.
+VQ_SEA_CAPTAINS_BY_FACTION = {
+    "ottoman":    [("Murat Reis", 1)],
+    "england":    [("Hawkins", 1), ("Drake", 3), ("Frobisher", 4), ("Raleigh", 5), ("Cavendish", 5)],
+    "france":     [("le Testu", 1), ("Villegaignon", 1), ("de Sores", 1), ("le Clerc", 1)],
+    "hre":        [("Henszlein", 1)],
+    "protestant": [("Laudonniere", 1), ("de Sores", 1), ("le Clerc", 1), ("van Noort", 5)],
+}
+
+
+def _vq_captain_catalog(faction: str) -> List[dict]:
+    return [{"name": n, "turn": t} for n, t in VQ_SEA_CAPTAINS_BY_FACTION.get(faction, [])]
+
+
+def _vq_available_captains(faction: str, current_turn: int) -> List[str]:
+    return [n for n, t in VQ_SEA_CAPTAINS_BY_FACTION.get(faction, []) if t <= current_turn]
+
+
+def _vq_default_loot_container_names(
+    faction: str, n: int, current_turn: int
+) -> List[Optional[str]]:
+    """Pick the first N captains currently available; pad with None for any
+    slot whose captain has not yet entered play."""
+    avail = _vq_available_captains(faction, current_turn)
+    return [(avail[i] if i < len(avail) else None) for i in range(n)]
+
+
+def _normalize_loot_names(raw, n: int) -> Optional[List[Optional[str]]]:
+    """Coerce a stored list into a length-N list of strings or None entries,
+    or return None if the data is malformed."""
+    if not isinstance(raw, list) or len(raw) != n:
+        return None
+    out: List[Optional[str]] = []
+    for v in raw:
+        if isinstance(v, str) and v.strip():
+            out.append(v.strip())
+        else:
+            out.append(None)
+    return out
+
+
+def _get_loot_container_names(
+    game: models.CastleGame, player: models.CastleGamePlayer
+) -> List[Optional[str]]:
+    """Return the captain name list for this player's loot containers, in
+    container order (#1, #2, …). Each entry is either the captain name or
+    None when no captain has been assigned yet. Only VQ uses captain names;
+    other game types return an empty list."""
+    if game.game_type_code != "vq" or not player.faction:
+        return []
+    n = _max_loot_containers(game, player.faction)
+    if n == 0:
+        return []
+    current_turn = game.current_turn or 1
+    stored = _normalize_loot_names((player.extra_state or {}).get("loot_container_names"), n)
+    if stored is not None:
+        return stored
+    return _vq_default_loot_container_names(player.faction, n, current_turn)
+
+
+def set_loot_container_names(
+    db: Session,
+    game: models.CastleGame,
+    player: models.CastleGamePlayer,
+    names: list,
+) -> List[Optional[str]]:
+    """Persist custom captain names for the player's loot containers.
+
+    Each entry may be a captain name (must already be available at the
+    current turn for that faction) or None/empty (slot stays as a numeric
+    placeholder). Non-empty entries must all be distinct."""
+    if game.game_type_code != "vq":
+        raise ValueError("Captain-name loot containers are only used in VQ games")
+    n = _max_loot_containers(game, player.faction)
+    if n == 0:
+        raise ValueError(f"{player.faction} has no loot in this game type")
+    if not isinstance(names, list) or len(names) != n:
+        raise ValueError(f"Expected exactly {n} captain entry/entries for {player.faction}")
+    cleaned: List[Optional[str]] = []
+    for v in names:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            cleaned.append(None)
+        else:
+            cleaned.append(str(v).strip())
+    current_turn = game.current_turn or 1
+    avail = set(_vq_available_captains(player.faction, current_turn))
+    bad = [s for s in cleaned if s is not None and s not in avail]
+    if bad:
+        raise ValueError(
+            f"Not currently available for {player.faction} this turn: {', '.join(bad)}"
+        )
+    non_null = [s for s in cleaned if s is not None]
+    if len(set(non_null)) != len(non_null):
+        raise ValueError("A captain can only command one of your loot boxes")
+    state = dict(player.extra_state or {})
+    state["loot_container_names"] = cleaned
+    player.extra_state = state
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(player, "extra_state")
+    db.flush()
+    return cleaned
 
 
 def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:

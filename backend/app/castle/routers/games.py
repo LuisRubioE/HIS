@@ -117,15 +117,25 @@ def create_game(
         "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
         "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
         "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
-        # PIP — alpha placeholders (TODO: real values pending from designer).
-        "pip": {"seljuk": 4, "byzantium": 4, "hre": 4, "normandy": 4, "papacy": 4},
+        # PIP turn-1 hand = cards from keys + ruler bonus cards:
+        #   seljuk    0 keys (1) + Tughril    (+4) = 5
+        #   byzantium 6 keys (4) + Theodora   (+0) = 4
+        #   hre      11 keys (6) + Agnes      (+0) = 6
+        #   normandy  1 key  (2) + William II (+3) = 5
+        #   papacy    2 keys (2) + Leo IX     (+0) = 2
+        "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
+
+    # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
+    # 1 at start). Byzantium = 12 from its 6 keys.
+    _PIP_START_VP = {"byzantium": 12, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
 
     # Add all player assignments; creator always included
     creator_faction = None
     for seat, assignment in enumerate(data.players):
         hand_size = game_hand_sizes.get(assignment.faction, assignment.cards_next_turn)
+        start_vp = _PIP_START_VP.get(assignment.faction, 0) if data.game_type_code == "pip" else 0
         player = castle_models.CastleGamePlayer(
             game_id=game.id,
             user_id=assignment.user_id,
@@ -134,6 +144,7 @@ def create_game(
             status="confirmed",
             joined_at=datetime.now(timezone.utc),
             cards_next_turn=hand_size,
+            current_vp=start_vp,
         )
         db.add(player)
         if assignment.user_id == current_user.id and creator_faction is None:
@@ -151,7 +162,9 @@ def create_game(
             joined_at=datetime.now(timezone.utc),
         ))
 
-    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=1))
+    # PIP opens on Turn 0 (Norman pre-game); every other game starts on Turn 1.
+    start_turn = 0 if data.game_type_code == "pip" else 1
+    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=start_turn))
     db.flush()
 
     try:
@@ -620,7 +633,16 @@ def update_variables(
             changes["old_hand_sizes"] = old_hand_sizes
 
     db.flush()
-    _append_log(db, game_id, current_user, "variables_updated", changes)
+    # The PIP map state (pip_markers) changes constantly and is not log-worthy;
+    # skip the action-log entry when that's the only thing being updated.
+    _SILENT_VARS = {"pip_markers"}
+    gv_keys = set((data.game_variables or {}).keys())
+    only_silent = (
+        data.game_variables is not None and gv_keys and gv_keys.issubset(_SILENT_VARS)
+        and data.vp is None and data.hand_sizes is None
+    )
+    if not only_silent:
+        _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
     db.refresh(game)
     return game
@@ -1930,6 +1952,70 @@ def discard_from_loot(
         raise HTTPException(400, str(exc))
     db.commit()
     return {"ok": True}
+
+
+# ── VQ Sea Captain loot-container names ──────────────────────────────────────
+
+@router.get("/games/{game_id}/vq/loot-captains")
+def vq_loot_captains_catalog(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Per-faction catalog of available Sea Captains, plus the current
+    container slot count and each player's chosen names."""
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "vq":
+        raise HTTPException(400, "Sea Captain loot names are VQ-only")
+    current_turn = game.current_turn or 1
+    out = {"current_turn": current_turn, "factions": {}}
+    for p in game.players:
+        if not p.faction or p.faction == "moderator":
+            continue
+        n = deck_engine._max_loot_containers(game, p.faction)
+        if n == 0:
+            continue
+        out["factions"][p.faction] = {
+            "slots": n,
+            "all":              deck_engine._vq_captain_catalog(p.faction),
+            "available_now":    deck_engine._vq_available_captains(p.faction, current_turn),
+            "current":          deck_engine._get_loot_container_names(game, p),
+        }
+    return out
+
+
+class LootContainerNamesRequest(BaseModel):
+    names: List[str]
+
+
+@router.put("/games/{game_id}/vq/loot-captains")
+def set_vq_loot_captains(
+    game_id: int,
+    data: LootContainerNamesRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "vq":
+        raise HTTPException(400, "Sea Captain loot names are VQ-only")
+    owned = [
+        p for p in game.players
+        if p.user_id == current_user.id and p.faction not in (None, "moderator")
+    ]
+    requested = (faction or "").strip().lower() or None
+    if requested:
+        player = next((p for p in owned if p.faction == requested), None)
+    else:
+        player = owned[0] if len(owned) == 1 else None
+    if not player:
+        raise HTTPException(403, "You don't play this faction in this game")
+    try:
+        names = deck_engine.set_loot_container_names(db, game, player, data.names)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"faction": player.faction, "names": names}
 
 
 class ProtectTreasureRequest(BaseModel):

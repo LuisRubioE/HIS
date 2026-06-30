@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=6" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=8" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -59,6 +59,7 @@
       <nav>
         <button id="nav-games"     class="nav-link active">My Games</button>
         <button id="nav-all-games" class="nav-link">All Games</button>
+        <button id="nav-manifest"  class="nav-link">Card Manifest</button>
         <button id="nav-new-game"  class="nav-link">New Game</button>
         <button id="nav-admin"     class="nav-link" hidden>Admin</button>
       </nav>
@@ -83,6 +84,43 @@
           <input id="filter-player-name" type="text" placeholder="Filter by player name…" style="width:180px;font-size:.78rem;padding:.25rem .5rem" />
         </div>
         <div id="all-games-list"></div>
+      </div>
+
+      <!-- ── Card Manifest ─────────────────────────────────────────────────── -->
+      <div id="screen-manifest" hidden>
+        <h2>Card Manifest</h2>
+        <p class="text-muted text-sm" style="margin-bottom:.75rem">
+          Browse the complete list of cards in each game supported by CASTLE.
+        </p>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.75rem">
+          <select id="manifest-game-type" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="vq">VQ — Virgin Queen</option>
+            <option value="tm">TM — Tanto Monta</option>
+            <option value="ie">IE — Imperial Elegy</option>
+            <option value="pip">PIP — Primus Inter Pares</option>
+          </select>
+          <select id="manifest-deck-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="">All decks</option>
+          </select>
+          <select id="manifest-type-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="">All card types</option>
+          </select>
+          <select id="manifest-turn-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="">All entry turns</option>
+          </select>
+          <select id="manifest-sort" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+            <option value="code">Sort: Card code</option>
+            <option value="name">Sort: Name (A→Z)</option>
+            <option value="ops_desc">Sort: OPS (high→low)</option>
+            <option value="ops_asc">Sort: OPS (low→high)</option>
+            <option value="turn">Sort: Entry turn</option>
+            <option value="deck">Sort: Deck type</option>
+            <option value="type">Sort: Card type</option>
+          </select>
+          <input id="manifest-search" type="search" placeholder="Search title or text…" style="width:200px;font-size:.78rem;padding:.25rem .5rem" />
+          <span id="manifest-count" class="text-muted text-xs"></span>
+        </div>
+        <div id="manifest-list"></div>
       </div>
 
       <!-- ── Game detail ─────────────────────────────────────────────────── -->
@@ -202,6 +240,30 @@
           </form>
         </div>
 
+        <h2 style="margin-top:2rem">Admin — Delete a Card</h2>
+        <p class="text-muted text-sm" style="margin-bottom:.75rem">
+          To <strong>edit</strong> a card, re-upload a 1-row CSV with its code (it replaces).
+          To <strong>remove</strong> one entirely, delete it here (blocked if it's already dealt into a game).
+        </p>
+        <div class="card" style="max-width:520px">
+          <div class="form-group">
+            <label for="del-card-game-type">Game type</label>
+            <select id="del-card-game-type">
+              <option value="vq">Virgin Queen (VQ)</option>
+              <option value="tm">Tanto Monta (TM)</option>
+              <option value="ie">Imperial Elegy (IE)</option>
+              <option value="pip">Primus Inter Pares (PIP)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="del-card-id">Card code (card_natural_id)</label>
+            <input id="del-card-id" placeholder="e.g. PIP-012" autocomplete="off" />
+          </div>
+          <button id="del-card-btn" class="btn-secondary">Delete card</button>
+          <p class="error-msg" id="del-card-error"></p>
+          <div id="del-card-result" class="text-muted text-sm" style="margin-top:.5rem"></div>
+        </div>
+
         <h2 style="margin-top:2rem">Recently Deleted Games</h2>
         <p class="text-muted text-sm" style="margin-bottom:.75rem">Soft-deleted within the last 30 days. Restore brings the game back to its players.</p>
         <div class="card" id="deleted-games-card">
@@ -236,6 +298,6 @@
 <script src="/static/js/push.js?v=20260522a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=4"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=126"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=135"></script>
 </body>
 </html>
