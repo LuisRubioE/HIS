@@ -681,32 +681,32 @@ tr:hover td { background: rgba(255,255,255,.02); }
   font-size: 1rem !important;
   font-weight: 700;
   letter-spacing: .02em;
-  background: #16c95f !important;
-  color: #fff !important;
-  border: 2px solid #fff2 !important;
+  background: #ffe600 !important;
+  color: #000 !important;
+  border: 2px solid #0003 !important;
   border-radius: 6px;
-  box-shadow: 0 0 0 0 rgba(22,201,95,.6);
+  box-shadow: 0 0 0 0 rgba(255,230,0,.7);
   animation: diplo-end-round-pulse 2s ease-in-out infinite;
   cursor: pointer;
   transition: transform .1s ease;
 }
 .diplo-end-round-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: #12b052 !important;
+  background: #ffd400 !important;
 }
 .diplo-end-round-btn:active:not(:disabled) {
   transform: translateY(0);
 }
 .diplo-end-round-hint {
   font-size: .78rem;
-  color: #0f9c47;
+  color: #c79a00;
   text-align: center;
   font-weight: 600;
 }
 @keyframes diplo-end-round-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(22,201,95,.55); }
-  70%  { box-shadow: 0 0 0 10px rgba(22,201,95,0); }
-  100% { box-shadow: 0 0 0 0 rgba(22,201,95,0); }
+  0%   { box-shadow: 0 0 0 0 rgba(255,230,0,.65); }
+  70%  { box-shadow: 0 0 0 10px rgba(255,230,0,0); }
+  100% { box-shadow: 0 0 0 0 rgba(255,230,0,0); }
 }
 
 .diplo-mod-add         { margin-top: .4rem; font-size: .85rem; }
