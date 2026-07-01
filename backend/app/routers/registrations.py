@@ -21,6 +21,7 @@ from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_welcome_email
 from ..audit import log_action
+from ..rate_limit import limiter
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +36,10 @@ _WELCOME_TOKEN_EXPIRE_DAYS = 7
 # ---------------------------------------------------------------------------
 
 @router.post("/api/registrations/", status_code=status.HTTP_201_CREATED)
+@limiter.limit("5/hour")
 def submit_registration(
-    data: schemas.RegistrationRequest,
     request: Request,
+    data: schemas.RegistrationRequest,
     db: Session = Depends(get_db),
 ):
     """Submit a new registration request (public, no auth required)."""

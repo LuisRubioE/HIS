@@ -345,6 +345,7 @@ def log_action(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
     if game.status not in ("setup", "active"):
         raise HTTPException(400, "Game is not active")
     entry = _append_log(db, game_id, current_user, data.action_type, data.action_data,
@@ -551,6 +552,7 @@ def update_variables(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
     turn = game.current_turn
     changes = {}
     if faction:
@@ -658,6 +660,7 @@ def roll_dice(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
     sides = max(2, min(20, data.sides))
     count = max(1, min(20, data.count))
 
@@ -706,7 +709,8 @@ def post_message(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    _get_game_or_404(db, game_id)
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
     entry = _append_log(db, game_id, current_user, "message", {
         "text": data.message,
         "faction": data.faction,
@@ -2139,6 +2143,20 @@ def _get_game_or_404(db: Session, game_id: int, *, include_deleted: bool = False
     if not game:
         raise HTTPException(404, "Game not found")
     return game
+
+
+def _assert_participant(game: castle_models.CastleGame, user: his_models.User) -> None:
+    """Raise 403 unless the user is a player in this game (or a global admin).
+
+    Read/observer endpoints stay open; this guards *state-changing* actions so a
+    random logged-in user cannot mutate a game they are not part of. Any faction
+    (including the moderator seat) counts as a participant.
+    """
+    if user.role == his_models.UserRole.admin:
+        return
+    if any(p.user_id == user.id for p in game.players):
+        return
+    raise HTTPException(403, "You are not a player in this game")
 
 
 def _append_log(

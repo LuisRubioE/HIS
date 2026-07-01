@@ -906,12 +906,26 @@ async def restore_backup(
         rows = tables.get(table, [])
         if not rows:
             continue
-        cols = list(rows[0].keys())
+        # Whitelist column identifiers against the real table schema. The column
+        # names come from the uploaded backup JSON and are interpolated into the
+        # SQL string, so an unvalidated key would be an injection vector.
+        if not inspector.has_table(table):
+            continue
+        real_cols = {c["name"] for c in inspector.get_columns(table)}
+        cols = [c for c in rows[0].keys() if c in real_cols]
+        unknown = set(rows[0].keys()) - real_cols
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Backup for table '{table}' has unknown columns: {sorted(unknown)}",
+            )
+        if not cols:
+            continue
         col_list = ", ".join(cols)
         placeholders = ", ".join([f":{c}" for c in cols])
         stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
         for row in rows:
-            db.execute(stmt, {k: _restore_value(v) for k, v in row.items()})
+            db.execute(stmt, {k: _restore_value(v) for k, v in row.items() if k in real_cols})
 
     total = sum(len(v) for v in tables.values())
     log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)

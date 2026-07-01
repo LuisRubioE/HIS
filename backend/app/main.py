@@ -4,9 +4,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect as sa_inspect, text
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 import csv as csv_mod
 import logging
 import os
+
+from .rate_limit import limiter
 
 from .database import engine, Base, SessionLocal
 from . import models
@@ -884,19 +888,64 @@ async def lifespan(app: FastAPI):
     yield
 
 
+_ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+_IS_PRODUCTION = _ENVIRONMENT == "production"
+
 app = FastAPI(
     title="Here I Stand – Game Tracker",
     version="2.0.0",
     lifespan=lifespan,
+    # Hide the interactive API docs / schema in production (recon surface).
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
 )
+
+# ---- Rate limiting (slowapi) ----
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# ---- CORS ----
+# Credentialed CORS must use an explicit origin allowlist — never "*" together
+# with allow_credentials=True. Configure extra origins via CORS_ORIGINS
+# (comma-separated) if the frontend is ever served from another host.
+_DEFAULT_ORIGINS = [
+    "https://hereistand.app",
+    "https://www.hereistand.app",
+]
+_env_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+_allowed_origins = _env_origins or _DEFAULT_ORIGINS
+if not _IS_PRODUCTION:
+    # Convenience for local dev — never applied in production.
+    _allowed_origins = _allowed_origins + [
+        "http://localhost:8000", "http://127.0.0.1:8000",
+        "http://localhost:5173", "http://127.0.0.1:5173",
+    ]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """Attach baseline security headers to every response."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+    )
+    if _IS_PRODUCTION:
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 app.include_router(auth.router)
 app.include_router(users.router)
@@ -930,6 +979,19 @@ def health():
 # Serve frontend
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
 castle_dir = os.path.join(frontend_dir, "castle")
+
+
+def _safe_static_file(base_dir: str, rel_path: str):
+    """Resolve rel_path under base_dir, returning the real path only if it stays
+    inside base_dir and is an existing file. Prevents path-traversal (../) from
+    escaping the frontend root. Returns None otherwise."""
+    base_real = os.path.realpath(base_dir)
+    target = os.path.realpath(os.path.join(base_real, rel_path))
+    if target != base_real and not target.startswith(base_real + os.sep):
+        return None
+    return target if os.path.isfile(target) else None
+
+
 if os.path.isdir(frontend_dir):
     app.mount("/static", StaticFiles(directory=os.path.join(frontend_dir, "static")), name="static")
 
@@ -946,9 +1008,9 @@ if os.path.isdir(frontend_dir):
 
         @app.get("/castle/{path:path}", include_in_schema=False)
         def serve_castle_spa(path: str):
-            file_path = os.path.join(castle_dir, path)
-            if os.path.isfile(file_path):
-                return FileResponse(file_path)
+            safe = _safe_static_file(castle_dir, path)
+            if safe:
+                return FileResponse(safe)
             return FileResponse(os.path.join(castle_dir, "index.html"))
 
     # Service Worker must be served from the root to get site-wide scope.
@@ -973,7 +1035,7 @@ if os.path.isdir(frontend_dir):
 
     @app.get("/{path:path}", include_in_schema=False)
     def serve_spa(path: str):
-        file_path = os.path.join(frontend_dir, path)
-        if os.path.isfile(file_path):
-            return FileResponse(file_path)
+        safe = _safe_static_file(frontend_dir, path)
+        if safe:
+            return FileResponse(safe)
         return FileResponse(os.path.join(frontend_dir, "index.html"))

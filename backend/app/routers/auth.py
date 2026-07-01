@@ -3,12 +3,13 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
+from ..rate_limit import limiter
 
 _COOKIE_NAME = "his_session"
 _COOKIE_SECURE = os.getenv("ENVIRONMENT", "development").lower() == "production"
@@ -21,7 +22,8 @@ RESET_TOKEN_EXPIRE_HOURS = 1
 
 
 @router.post("/login", response_model=schemas.Token)
-def login(response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def login(request: Request, response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
     user = auth_utils.authenticate_user(db, data.email, data.password)
     if not user:
         raise HTTPException(
@@ -73,7 +75,8 @@ def me(
 
 
 @router.post("/forgot-password")
-def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db)):
+@limiter.limit("5/hour")
+def forgot_password(request: Request, data: schemas.ForgotPassword, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == data.email.lower()).first()
 
     # Always return the same message to avoid email enumeration
@@ -101,7 +104,8 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
 
 
 @router.post("/reset-password")
-def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
+@limiter.limit("10/hour")
+def reset_password(request: Request, data: schemas.ResetPassword, db: Session = Depends(get_db)):
     token_obj = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == data.token,
     ).first()

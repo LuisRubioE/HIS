@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator, computed_field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, computed_field, model_validator
 from typing import Optional, List
 from datetime import datetime, date
 from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType, GameType, TournamentType
@@ -100,7 +100,7 @@ class UserUpdate(BaseModel):
     birth_date: Optional[date] = None
     city: Optional[str] = None
     timezone: Optional[str] = None
-    bio: Optional[str] = None
+    bio: Optional[str] = Field(None, max_length=2000)
 
     @field_validator("password")
     @classmethod
@@ -197,7 +197,7 @@ class UserSummary(BaseModel):
 class ProfileSelfUpdate(BaseModel):
     """Fields a player can edit in their own profile (non-admin)."""
     country:    Optional[str] = None
-    bio:        Optional[str] = None
+    bio:        Optional[str] = Field(None, max_length=2000)
     birth_date: Optional[date] = None
     city_id:    Optional[int] = None
 
@@ -212,7 +212,7 @@ class RegistrationRequest(BaseModel):
     city_id:    Optional[int] = None
     country:    Optional[str] = None
     birth_date: Optional[date] = None
-    bio:        Optional[str] = None
+    bio:        Optional[str] = Field(None, max_length=2000)
 
     @field_validator("first_name", "last_name")
     @classmethod
@@ -277,7 +277,7 @@ class RegistrationReview(BaseModel):
     email:       Optional[str] = None
     phone:       Optional[str] = None
     country:     Optional[str] = None
-    bio:         Optional[str] = None
+    bio:         Optional[str] = Field(None, max_length=2000)
 
     @field_validator("action")
     @classmethod
@@ -299,7 +299,7 @@ class GameCreate(BaseModel):
     players: List[GamePlayerIn]
     tournament_id: Optional[int] = None
     external_id: str
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=5000)
     table_moderator_id: Optional[int] = None
 
     @model_validator(mode="after")
@@ -338,7 +338,7 @@ class PlayerResultIn(BaseModel):
 
 
 class GamePatch(BaseModel):
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=5000)
     external_id: Optional[str] = None
     tournament_id: Optional[int] = None       # ≤0 means "friendly" (clear tournament)
     players: Optional[List[GamePlayerIn]] = None  # None = don't change players
@@ -349,7 +349,7 @@ class GameResult(BaseModel):
     player_results: List[PlayerResultIn]
     turn_ended: int
     victory_type: VictoryType
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=5000)
 
     @field_validator("turn_ended")
     @classmethod
