@@ -892,31 +892,44 @@ def _run_restore_job(job_id: str, content: bytes) -> None:
     t0 = time.monotonic()
     db = SessionLocal()
     try:
-        _set_job(job_id, status="running", message="Parsing backup…")
+        mb = len(content) / 1048576
+        logger.info("Restore %s: received %.1f MB", job_id, mb)
+        _set_job(job_id, status="running", message=f"Reading backup ({mb:.1f} MB)…")
         try:
-            backup = json.loads(content)
+            envelope = json.loads(content)
         except Exception:
             _set_job(job_id, status="error", message="Invalid JSON backup file.")
             return
+        content = None  # free the raw upload bytes
 
-        if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
+        if isinstance(envelope, dict) and envelope.get("format") == ENCRYPTED_FORMAT:
             raw_key = _backup_key_material()
             if not raw_key:
                 _set_job(job_id, status="error",
                          message="This backup is encrypted but BACKUP_ENCRYPTION_KEY is not configured on the server.")
                 return
-            _set_job(job_id, message="Decrypting…")
+            _set_job(job_id, message=f"Decrypting ({mb:.1f} MB)…")
+            logger.info("Restore %s: decrypting…", job_id)
             try:
-                backup = json.loads(decrypt_backup(backup, raw_key))
+                plain = decrypt_backup(envelope, raw_key)
             except Exception as e:
                 logger.warning("Restore %s decrypt failed: %s", job_id, e)
                 _set_job(job_id, status="error",
                          message="Could not decrypt the backup (wrong key or corrupt file).")
                 return
+            pmb = len(plain) / 1048576
+            logger.info("Restore %s: decrypted to %.1f MB, parsing JSON…", job_id, pmb)
+            _set_job(job_id, message=f"Parsing data ({pmb:.1f} MB)…")
+            backup = json.loads(plain)
+            plain = None
+        else:
+            backup = envelope
+        envelope = None
 
         if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):
             _set_job(job_id, status="error", message="Unsupported backup version.")
             return
+        logger.info("Restore %s: JSON parsed, starting DB restore", job_id)
 
         tables = backup.get("tables", {})
         total = sum(len(v) for v in tables.values())
@@ -955,12 +968,16 @@ def _run_restore_job(job_id: str, content: bytes) -> None:
             col_list = ", ".join(cols)
             placeholders = ", ".join([f":{c}" for c in cols])
             stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
-            params = [{c: _restore_value(row.get(c)) for c in cols} for row in rows]
-            _set_job(job_id, message=f"Restoring {table} ({len(params)} rows)…")
-            for i in range(0, len(params), _CHUNK):
-                db.execute(stmt, params[i:i + _CHUNK])
-            done += len(params)
-            logger.info("Restore %s: %s ← %d rows (%.1fs)", job_id, table, len(params), time.monotonic() - t0)
+            n = len(rows)
+            _set_job(job_id, message=f"Restoring {table} ({n} rows)…")
+            # Build parameters per chunk (not the whole table) to keep peak
+            # memory low on large tables.
+            for i in range(0, n, _CHUNK):
+                chunk = rows[i:i + _CHUNK]
+                db.execute(stmt, [{c: _restore_value(r.get(c)) for c in cols} for r in chunk])
+            done += n
+            tables[table] = None  # free this table's rows as we go
+            logger.info("Restore %s: %s ← %d rows (%.1fs)", job_id, table, n, time.monotonic() - t0)
 
         db.commit()
 
