@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, joinedload
 from sqlalchemy import func as sa_func
 from typing import Any
 
@@ -22,15 +22,18 @@ def get_stats(
     if game_type not in _VALID_GAME_TYPES:
         raise HTTPException(status_code=400, detail="Invalid game type")
 
-    games = (
-        db.query(models.Game)
-        .filter(
-            models.Game.status == models.GameStatus.completed,
-            models.Game.game_type == game_type,
-            models.Game.winning_faction.isnot(None),
-        )
-        .all()
+    q = db.query(models.Game).filter(
+        models.Game.status == models.GameStatus.completed,
+        models.Game.game_type == game_type,
+        models.Game.winning_faction.isnot(None),
     )
+    if skilled:
+        # The skilled filter inspects every player's user/rating — eager-load
+        # them so it stays a couple of queries instead of an N+1 storm at scale.
+        q = q.options(
+            selectinload(models.Game.players).joinedload(models.GamePlayer.user)
+        )
+    games = q.all()
 
     if skilled:
         # "Skilled table" = every player's CURRENT rating (not their rating at
