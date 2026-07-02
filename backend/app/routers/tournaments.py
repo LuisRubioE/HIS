@@ -74,7 +74,6 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     pgames: dict = {}
     for g in completed:
         g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
-        sub_finishers   = {s.in_user_id for s in g.substitutions}
         finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
@@ -85,20 +84,20 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
                 "position": gp.final_position or 999,
                 "pts":      g_pts.get(gp.final_position or 999, 0),
                 "vp":       (gp.victory_points or 0) + bonus,
-                "is_sub":   uid in sub_finishers,
-                "won":      won,
                 "opp_ids":  [f for f in finisher_ids if f != uid],
             })
 
-    # Phase 2 – aggregate
+    # Phase 2 – aggregate. Averages count EVERY appearance (substitute games a
+    # player won AND lost) so the numerator and denominator always cover the same
+    # set of games — otherwise a sub who won one game and lost another gets an
+    # inflated average (sum of both points over a denominator of one).
     pstats: dict = {}
     for uid, games in pgames.items():
+        cnt       = len(games)
         total_pts = sum(e["pts"] for e in games)
         total_vp  = sum(e["vp"] for e in games)
-        avg_denom = sum(1 for e in games if not e["is_sub"] or e["won"])
-        avg_vp    = sum(e["vp"] for e in games if not e["is_sub"] or e["won"])
-        pstats[uid] = {"pts": total_pts, "vp": total_vp, "denom": avg_denom,
-                       "avg_vp": avg_vp, "cnt": len(games)}
+        pstats[uid] = {"pts": total_pts, "vp": total_vp, "denom": cnt,
+                       "avg_vp": total_vp, "cnt": cnt}
 
     # Phase 3 – Buchholtz + build rows
     rows = []
