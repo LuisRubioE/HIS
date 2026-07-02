@@ -27,6 +27,27 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 RESET_TOKEN_EXPIRE_HOURS = 1
 
 
+def _issue_session(response: Response, user: models.User) -> str:
+    """Create a JWT for the user and set it as the SSO session cookie.
+
+    The token carries the user's current token_version so it can be revoked by
+    bumping that value. Returns the raw token.
+    """
+    token = auth_utils.create_access_token({"sub": user.email, "tv": user.token_version or 0})
+    # SSO cookie: shared across hereistand.app and any subdomain.
+    # HttpOnly prevents JS access; Secure enforces HTTPS outside local dev.
+    response.set_cookie(
+        key=_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=_COOKIE_DOMAIN,
+        max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
+    )
+    return token
+
+
 @router.post("/login", response_model=schemas.Token)
 @limiter.limit("10/minute")
 def login(request: Request, response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
@@ -42,20 +63,7 @@ def login(request: Request, response: Response, data: schemas.UserLogin, db: Ses
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
 
-    token = auth_utils.create_access_token({"sub": user.email})
-
-    # SSO cookie: shared across hereistand.app and any subdomain.
-    # HttpOnly prevents JS access; Secure enforces HTTPS in production.
-    response.set_cookie(
-        key=_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-        domain=_COOKIE_DOMAIN,
-        max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
-    )
-
+    token = _issue_session(response, user)
     return {"access_token": token, "token_type": "bearer"}
 
 
@@ -131,6 +139,8 @@ def reset_password(request: Request, data: schemas.ResetPassword, db: Session = 
 
     user = db.query(models.User).filter(models.User.id == token_obj.user_id).first()
     user.hashed_password = auth_utils.hash_password(data.new_password)
+    # Invalidate every outstanding session — a reset often follows a compromise.
+    user.token_version = (user.token_version or 0) + 1
     token_obj.used = True
     db.commit()
 
@@ -185,11 +195,34 @@ def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
 @router.put("/me/password")
 def change_password(
     data: schemas.ChangePassword,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
     if not auth_utils.verify_password(data.current_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     current_user.hashed_password = auth_utils.hash_password(data.new_password)
+    # Revoke all other sessions, then re-issue this one so the caller stays in.
+    current_user.token_version = (current_user.token_version or 0) + 1
     db.commit()
+    db.refresh(current_user)
+    _issue_session(response, current_user)
     return {"message": "Password updated successfully"}
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all_devices(
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """Revoke every active session for the current user (all devices)."""
+    current_user.token_version = (current_user.token_version or 0) + 1
+    db.commit()
+    response.delete_cookie(
+        key=_COOKIE_NAME,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=_COOKIE_DOMAIN,
+    )

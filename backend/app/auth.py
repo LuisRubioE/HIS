@@ -145,6 +145,9 @@ def get_current_user(
     user = get_user_by_email(db, email)
     if user is None or not user.is_active:
         raise credentials_exc
+    # Revocation check: reject tokens issued under an older token_version.
+    if int(payload.get("tv", 0)) != int(user.token_version or 0):
+        raise credentials_exc
     return user
 
 
@@ -168,6 +171,8 @@ def get_optional_user(
         return None
     user = get_user_by_email(db, email)
     if user is None or not user.is_active:
+        return None
+    if int(payload.get("tv", 0)) != int(user.token_version or 0):
         return None
     return user
 

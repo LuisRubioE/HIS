@@ -55,6 +55,7 @@ const API = {
     forgotPassword: (body) => apiFetch("/api/auth/forgot-password",{ method: "POST", body }),
     resetPassword:  (body) => apiFetch("/api/auth/reset-password", { method: "POST", body }),
     changePassword: (body) => apiFetch("/api/auth/me/password",    { method: "PUT",  body }),
+    logoutAll:      ()     => apiFetch("/api/auth/logout-all",     { method: "POST" }),
   },
   users: {
     list:            ()               => apiFetch("/api/users/"),

@@ -156,6 +156,11 @@ class User(Base):
 
     push_castle_enabled = Column(Boolean, default=False, nullable=False)
 
+    # Bumped to revoke all outstanding JWTs for this user (logout-everywhere /
+    # password change). Tokens carry the version they were issued under and are
+    # rejected when it no longer matches.
+    token_version = Column(Integer, default=0, nullable=False, server_default="0")
+
     city_obj = relationship("City", foreign_keys=[city_id], lazy="joined")
 
     @property

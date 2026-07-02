@@ -37,17 +37,18 @@ def get_castle_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    invalid_exc = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired session",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
     try:
         payload = decode_access_token(token)
         email: str = payload.get("sub", "")
         if not email:
             raise ValueError("missing sub claim")
     except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired session",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise invalid_exc
 
     user = get_user_by_email(db, email)
     if user is None or not user.is_active:
@@ -55,4 +56,7 @@ def get_castle_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
         )
+    # Revocation check: reject tokens issued under an older token_version.
+    if int(payload.get("tv", 0)) != int(user.token_version or 0):
+        raise invalid_exc
     return user

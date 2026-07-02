@@ -187,6 +187,16 @@ def _migrate_schema():
                     conn.commit()
                     logger.info("Added push_castle_enabled column to users.")
 
+            # Add token_version column if missing (JWT revocation / logout-all)
+            if "token_version" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text(
+                        "ALTER TABLE users ADD COLUMN token_version "
+                        "INTEGER NOT NULL DEFAULT 0"
+                    ))
+                    conn.commit()
+                    logger.info("Added token_version column to users.")
+
     # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
         game_cols = {c["name"] for c in inspector.get_columns("games")}
