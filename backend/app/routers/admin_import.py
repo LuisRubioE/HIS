@@ -937,17 +937,18 @@ def _run_restore_job(job_id: str, content: bytes) -> None:
         is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
         existing = [t for t in BACKUP_TABLES if inspector.has_table(t)]
 
-        # Clear existing data. TRUNCATE … CASCADE is near-instant on PostgreSQL
-        # (vs. a per-row DELETE); fall back to DELETE elsewhere (e.g. SQLite).
+        # Clear existing data with DELETE (reverse FK order), NOT TRUNCATE.
+        # TRUNCATE takes an ACCESS EXCLUSIVE lock that blocks every reader for the
+        # whole restore, freezing the app (no login/ranking). DELETE lets
+        # concurrent reads keep working on their MVCC snapshot until we commit.
         _set_job(job_id, message="Clearing existing data…")
-        if is_pg and existing:
-            db.execute(text("TRUNCATE " + ", ".join(existing) + " RESTART IDENTITY CASCADE"))
-        else:
-            for table in reversed(existing):
-                db.execute(text(f"DELETE FROM {table}"))
+        for table in reversed(existing):
+            db.execute(text(f"DELETE FROM {table}"))
 
-        # Insert in FK order, BATCHED (executemany).
-        _CHUNK = 500
+        # Insert in FK order with TRUE multi-row INSERTs. A plain
+        # executemany over psycopg2 sends one INSERT per row (per-row network
+        # round-trips = minutes for a real backup); a single
+        # "INSERT … VALUES (…),(…),…" per chunk is orders of magnitude faster.
         done = 0
         for table in BACKUP_TABLES:
             rows = tables.get(table, [])
@@ -966,15 +967,26 @@ def _run_restore_job(job_id: str, content: bytes) -> None:
             if not cols:
                 continue
             col_list = ", ".join(cols)
-            placeholders = ", ".join([f":{c}" for c in cols])
-            stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
             n = len(rows)
             _set_job(job_id, message=f"Restoring {table} ({n} rows)…")
-            # Build parameters per chunk (not the whole table) to keep peak
-            # memory low on large tables.
-            for i in range(0, n, _CHUNK):
-                chunk = rows[i:i + _CHUNK]
-                db.execute(stmt, [{c: _restore_value(r.get(c)) for c in cols} for r in chunk])
+            # Cap rows/statement so total bind params stay under the driver limit
+            # (PostgreSQL allows 65535 params per statement).
+            chunk_size = max(1, min(500, 50000 // max(1, len(cols))))
+            for start in range(0, n, chunk_size):
+                chunk = rows[start:start + chunk_size]
+                values_sql = []
+                params = {}
+                for ri, row in enumerate(chunk):
+                    ph = []
+                    for c in cols:
+                        key = f"p{ri}_{c}"
+                        params[key] = _restore_value(row.get(c))
+                        ph.append(f":{key}")
+                    values_sql.append("(" + ", ".join(ph) + ")")
+                db.execute(
+                    text(f"INSERT INTO {table} ({col_list}) VALUES " + ", ".join(values_sql)),
+                    params,
+                )
             done += n
             tables[table] = None  # free this table's rows as we go
             logger.info("Restore %s: %s ← %d rows (%.1fs)", job_id, table, n, time.monotonic() - t0)
