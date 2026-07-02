@@ -351,9 +351,9 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .standings-wrap::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 5px; }
 
 /* ---- Testing / non-production environment banner ---- */
-body.env-testing { background: #2a0b0b; }
+body.env-testing { background: #4d1414; }
 body.env-testing nav {
-  background: #3a0d0d;
+  background: #5a1616;
   border-bottom: 3px solid #e02020;
 }
 body.env-testing .nav-brand {
