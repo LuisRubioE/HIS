@@ -22,24 +22,24 @@ import json
 import os
 import sys
 
-# Must match _KDF_SALT / _KDF_ITERATIONS in backend/app/routers/admin_import.py
-_KDF_SALT = b"his-backup-kdf-v1"
+# Must match _KDF_ITERATIONS in backend/app/routers/admin_import.py. The salt is
+# no longer fixed — it is generated per backup and stored in the envelope.
 _KDF_ITERATIONS = 200_000
-
-
-def _resolve_fernet_key(raw: str) -> bytes:
-    from cryptography.fernet import Fernet
-    try:
-        Fernet(raw)
-        return raw.encode("ascii")
-    except Exception:
-        dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), _KDF_SALT, _KDF_ITERATIONS)
-        return base64.urlsafe_b64encode(dk)
 
 
 def decrypt(envelope: dict, raw_key: str) -> bytes:
     from cryptography.fernet import Fernet
-    return Fernet(_resolve_fernet_key(raw_key)).decrypt(envelope["payload"].encode("ascii"))
+    salt_b64 = envelope.get("salt")
+    if salt_b64:
+        # Passphrase-derived key: re-derive with the salt stored in the envelope.
+        salt = base64.urlsafe_b64decode(salt_b64.encode("ascii"))
+        iterations = int(envelope.get("kdf_iterations", _KDF_ITERATIONS))
+        dk = hashlib.pbkdf2_hmac("sha256", raw_key.encode("utf-8"), salt, iterations)
+        key = base64.urlsafe_b64encode(dk)
+    else:
+        # No salt → raw_key is a ready Fernet key.
+        key = raw_key.encode("ascii")
+    return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
 
 
 def main(argv: list) -> int:

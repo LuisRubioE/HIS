@@ -713,55 +713,75 @@ BACKUP_TABLES = [
 ENCRYPTED_FORMAT = "his-backup-encrypted"
 
 
-# Deriving a Fernet key from a passphrase uses a fixed salt so the derivation
-# is deterministic — backup and restore must produce the same key from the same
-# BACKUP_ENCRYPTION_KEY. Security therefore rests on the passphrase being secret
-# and not trivially guessable. Keep these constants in sync with
-# scripts/decrypt_backup.py.
-_KDF_SALT = b"his-backup-kdf-v1"
+# Deriving a Fernet key from a passphrase uses PBKDF2-HMAC-SHA256 with a RANDOM
+# per-backup salt that is stored in the encrypted envelope. Every backup thus
+# has a unique salt, so weak passphrases can't be attacked with precomputed
+# tables and no two backups share a derived key. Keep the KDF parameters in sync
+# with scripts/decrypt_backup.py.
 _KDF_ITERATIONS = 200_000
+_SALT_BYTES = 16
 
 
-def _resolve_fernet_key(raw: str) -> bytes:
-    """Turn any BACKUP_ENCRYPTION_KEY value into a valid Fernet key.
+def _backup_key_material() -> Optional[str]:
+    """Return the raw BACKUP_ENCRYPTION_KEY value, or None if unset."""
+    raw = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
+    return raw or None
 
-    If raw is already a valid Fernet key it is used as-is (back-compat);
-    otherwise it is treated as a passphrase and a key is derived from it with
-    PBKDF2-HMAC-SHA256.
-    """
+
+def _is_fernet_key(raw: str) -> bool:
+    """True if raw is already a valid 32-byte urlsafe Fernet key."""
     from cryptography.fernet import Fernet
     try:
-        Fernet(raw)                       # already a valid 32-byte urlsafe key?
-        return raw.encode("ascii")
+        Fernet(raw)
+        return True
     except Exception:
-        dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), _KDF_SALT, _KDF_ITERATIONS)
-        return base64.urlsafe_b64encode(dk)
+        return False
 
 
-def _load_backup_key() -> Optional[bytes]:
-    """Return the Fernet key for BACKUP_ENCRYPTION_KEY, or None if unset.
+def _derive_key_from_passphrase(raw: str, salt: bytes, iterations: int = _KDF_ITERATIONS) -> bytes:
+    dk = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), salt, iterations)
+    return base64.urlsafe_b64encode(dk)
 
-    Accepts either a ready Fernet key or any passphrase (see _resolve_fernet_key).
+
+def encrypt_backup(plaintext: bytes, raw_key: str) -> dict:
+    """Encrypt the payload with AES (Fernet).
+
+    If raw_key is already a valid Fernet key it is used directly; otherwise it is
+    treated as a passphrase and a key is derived with a fresh random salt, which
+    is stored in the envelope so restore can re-derive the same key.
     """
-    raw = os.getenv("BACKUP_ENCRYPTION_KEY", "").strip()
-    return _resolve_fernet_key(raw) if raw else None
-
-
-def encrypt_backup(plaintext: bytes, key: bytes) -> dict:
-    """Encrypt the payload with AES (Fernet)."""
     from cryptography.fernet import Fernet
-    token = Fernet(key).encrypt(plaintext)
-    return {
+    envelope = {
         "format": ENCRYPTED_FORMAT,
-        "version": 2,
+        "version": 3,
         "alg": "Fernet",
-        "payload": token.decode("ascii"),
     }
+    if _is_fernet_key(raw_key):
+        key = raw_key.encode("ascii")
+    else:
+        salt = os.urandom(_SALT_BYTES)
+        key = _derive_key_from_passphrase(raw_key, salt)
+        envelope["kdf"] = "pbkdf2-sha256"
+        envelope["kdf_iterations"] = _KDF_ITERATIONS
+        envelope["salt"] = base64.urlsafe_b64encode(salt).decode("ascii")
+    envelope["payload"] = Fernet(key).encrypt(plaintext).decode("ascii")
+    return envelope
 
 
-def decrypt_backup(envelope: dict, key: bytes) -> bytes:
-    """Inverse of encrypt_backup. Raises ValueError on a wrong/invalid key."""
+def decrypt_backup(envelope: dict, raw_key: str) -> bytes:
+    """Inverse of encrypt_backup. Raises ValueError on a wrong/invalid key.
+
+    Reads the per-backup salt from the envelope (if the key was passphrase-
+    derived); otherwise treats raw_key as a ready Fernet key.
+    """
     from cryptography.fernet import Fernet, InvalidToken
+    salt_b64 = envelope.get("salt")
+    if salt_b64:
+        salt = base64.urlsafe_b64decode(salt_b64.encode("ascii"))
+        iterations = int(envelope.get("kdf_iterations", _KDF_ITERATIONS))
+        key = _derive_key_from_passphrase(raw_key, salt, iterations)
+    else:
+        key = raw_key.encode("ascii")
     try:
         return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
     except (ValueError, InvalidToken) as e:
@@ -805,15 +825,15 @@ def build_encrypted_backup(db: Session) -> tuple[str, bytes]:
     Raises RuntimeError if BACKUP_ENCRYPTION_KEY is unset/invalid. Shared by the
     download endpoint and the scheduled backup job.
     """
-    key = _load_backup_key()
-    if not key:
+    raw_key = _backup_key_material()
+    if not raw_key:
         raise RuntimeError(
             "BACKUP_ENCRYPTION_KEY is not set. Run scripts/generate_backup_key.py "
             "and set the environment variable."
         )
     plaintext = json.dumps(build_backup_dict(db), ensure_ascii=False).encode("utf-8")
     try:
-        envelope = encrypt_backup(plaintext, key)
+        envelope = encrypt_backup(plaintext, raw_key)
     except Exception as e:
         raise RuntimeError("BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it") from e
 
@@ -873,8 +893,8 @@ async def restore_backup(
 
     # Encrypted envelope? Decrypt with the server-side key.
     if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
-        key = _load_backup_key()
-        if not key:
+        raw_key = _backup_key_material()
+        if not raw_key:
             raise HTTPException(
                 status_code=503,
                 detail=(
@@ -884,7 +904,7 @@ async def restore_backup(
                 ),
             )
         try:
-            plain = decrypt_backup(backup, key)
+            plain = decrypt_backup(backup, raw_key)
             backup = json.loads(plain)
         except ValueError as e:
             logger.warning("Backup decrypt rejected: %s", e)
