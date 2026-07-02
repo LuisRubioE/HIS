@@ -280,6 +280,76 @@ td { padding: 0.65rem 1rem; border-bottom: 1px solid var(--border); vertical-ali
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: rgba(200,168,75,0.05); }
 
+/* ---- Tournament standings table ---- */
+.table-wrap.standings-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.standings-table { font-size: 0.9rem; }
+.standings-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, var(--bg-card2), #281c0d);
+  color: var(--gold-light);
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+.standings-table th.num,
+.standings-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.standings-table th.pos,
+.standings-table td.pos { text-align: center; width: 3.4rem; white-space: nowrap; }
+.standings-table tbody td { border-bottom: 1px solid rgba(90, 62, 27, 0.4); }
+.standings-table tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.018); }
+.standings-table tbody tr:hover td { background: rgba(200, 168, 75, 0.09); }
+/* Podium accents (gold / silver / bronze) */
+.standings-table tbody tr.rank-1 td { background: rgba(224, 192, 112, 0.15); font-weight: 600; }
+.standings-table tbody tr.rank-2 td { background: rgba(200, 200, 210, 0.10); }
+.standings-table tbody tr.rank-3 td { background: rgba(192, 128, 64, 0.12); }
+.standings-table tbody tr.rank-1 td:first-child { box-shadow: inset 4px 0 0 #e0c070; }
+.standings-table tbody tr.rank-2 td:first-child { box-shadow: inset 4px 0 0 #c8c8d0; }
+.standings-table tbody tr.rank-3 td:first-child { box-shadow: inset 4px 0 0 #c08040; }
+/* Highlight the viewing user's own row */
+.standings-table tbody tr.is-me td { background: rgba(41, 128, 185, 0.13); }
+.standings-table tbody tr.is-me td:first-child { box-shadow: inset 4px 0 0 var(--france); }
+
+/* Horizontal-scroll affordance: right-edge fade shown only while more columns
+   remain to the right (toggled by JS via .can-scroll-right). */
+.standings-scroll { position: relative; }
+.standings-scroll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  background: linear-gradient(to right, rgba(36, 26, 14, 0), var(--bg-card));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.standings-scroll.can-scroll-right::after { opacity: 1; }
+.standings-scroll.can-scroll-right::before {
+  content: "›";
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  z-index: 2;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--gold-light);
+  pointer-events: none;
+  animation: standings-nudge 1.3s ease-in-out infinite;
+}
+@keyframes standings-nudge { 0%,100% { transform: translateY(-50%) translateX(0); } 50% { transform: translateY(-50%) translateX(3px); } }
+/* Keep the horizontal scrollbar visible as a fallback affordance */
+.standings-wrap::-webkit-scrollbar { height: 9px; }
+.standings-wrap::-webkit-scrollbar-track { background: transparent; }
+.standings-wrap::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 5px; }
+
 /* ---- Badges ---- */
 .badge {
   display: inline-block;
