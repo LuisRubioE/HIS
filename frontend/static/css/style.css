@@ -316,6 +316,40 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .standings-table tbody tr.is-me td { background: rgba(41, 128, 185, 0.13); }
 .standings-table tbody tr.is-me td:first-child { box-shadow: inset 4px 0 0 var(--france); }
 
+/* Horizontal-scroll affordance: right-edge fade shown only while more columns
+   remain to the right (toggled by JS via .can-scroll-right). */
+.standings-scroll { position: relative; }
+.standings-scroll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  background: linear-gradient(to right, rgba(36, 26, 14, 0), var(--bg-card));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.standings-scroll.can-scroll-right::after { opacity: 1; }
+.standings-scroll.can-scroll-right::before {
+  content: "›";
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  z-index: 2;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--gold-light);
+  pointer-events: none;
+  animation: standings-nudge 1.3s ease-in-out infinite;
+}
+@keyframes standings-nudge { 0%,100% { transform: translateY(-50%) translateX(0); } 50% { transform: translateY(-50%) translateX(3px); } }
+/* Keep the horizontal scrollbar visible as a fallback affordance */
+.standings-wrap::-webkit-scrollbar { height: 9px; }
+.standings-wrap::-webkit-scrollbar-track { background: transparent; }
+.standings-wrap::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 5px; }
+
 /* ---- Badges ---- */
 .badge {
   display: inline-block;

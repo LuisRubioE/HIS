@@ -2823,7 +2823,7 @@ async function _renderTournamentDetail(id) {
     ].join("") : "";
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
-      : `<div class="table-wrap standings-wrap"><table class="standings-table">
+      : `<div class="standings-scroll"><div class="table-wrap standings-wrap"><table class="standings-table">
           <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Games</th><th class="num">Victories</th>${standingHeaders}${editMode ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${(hasRanking
@@ -2846,11 +2846,8 @@ async function _renderTournamentDetail(id) {
                 p.user_id === myId ? "is-me" : "",
               ].filter(Boolean).join(" ");
               const roundCell = showRoundCol
-                ? `<td>${showRound
-                    ? `<div style="display:flex;gap:0.3rem;align-items:center">
-                         <input type="number" min="1" value="${st?.round ?? 1}" id="round-${p.user_id}" style="width:50px;text-align:center">
-                         <button class="btn btn-sm" onclick="_updatePlayerRound(${t.id},${p.user_id},el('round-${p.user_id}').value)">✓</button>
-                       </div>`
+                ? `<td class="num">${showRound
+                    ? `<input type="number" min="1" value="${st?.round ?? 1}" id="round-${p.user_id}" data-orig="${st?.round ?? 1}" style="width:56px;text-align:center">`
                     : (st?.round ?? 1)}</td>`
                 : "";
               const standingCells = showStandingCols ? `
@@ -2881,7 +2878,7 @@ async function _renderTournamentDetail(id) {
               </tr>`;
             }).join("")}
           </tbody>
-        </table></div>`;
+        </table></div></div>`;
 
     // Add player form (staff only, while editing, in_progress or upcoming)
     let addPlayerHtml = "";
@@ -2961,7 +2958,7 @@ async function _renderTournamentDetail(id) {
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem">
         <h4 style="margin:0">Players (${t.players.length})</h4>
-        ${isStaff && t.status !== "completed" ? `<button class="btn btn-ghost btn-sm" onclick="_toggleTournEdit()">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button>` : ""}
+        ${isStaff && t.status !== "completed" ? `<button class="btn btn-ghost btn-sm" onclick="${_tournEditMode ? `_saveTournEdits(${t.id})` : "_toggleTournEdit()"}">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button>` : ""}
       </div>
       ${playersHtml}
       ${addPlayerHtml}
@@ -2972,9 +2969,48 @@ async function _renderTournamentDetail(id) {
 
       ${closeFormHtml}
       ${reopenHtml}`;
+
+    _initStandingsScroll();
   } catch (err) {
     el("tourn-detail-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+// Show a right-edge fade + enable it whenever the standings table overflows
+// horizontally, so it's clear there are more columns to scroll to.
+function _initStandingsScroll() {
+  const wrap = el("tourn-detail-body").querySelector(".standings-wrap");
+  if (!wrap) return;
+  const scroller = wrap.closest(".standings-scroll");
+  if (!scroller) return;
+  const update = () => {
+    const more = wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1;
+    scroller.classList.toggle("can-scroll-right", more);
+  };
+  wrap.addEventListener("scroll", update, { passive: true });
+  update();
+}
+
+// Save all edited round values at once, then leave edit mode (no per-row save).
+async function _saveTournEdits(tid) {
+  const inputs = el("tourn-detail-body").querySelectorAll('input[id^="round-"]');
+  const changes = [];
+  inputs.forEach(inp => {
+    const uid  = parseInt(inp.id.replace("round-", ""), 10);
+    const val  = parseInt(inp.value, 10);
+    const orig = parseInt(inp.dataset.orig, 10);
+    if (!isNaN(val) && val >= 1 && val !== orig) changes.push({ uid, val });
+  });
+  try {
+    for (const ch of changes) {
+      await API.tournaments.patchPlayer(tid, ch.uid, { round: ch.val });
+    }
+  } catch (err) {
+    alert(err.message || "Could not save changes.");
+    return;
+  }
+  _tournEditMode = false;
+  _renderTournamentDetail(tid);
 }
 
 function closeTournamentDetail() {
