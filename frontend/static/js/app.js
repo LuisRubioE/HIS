@@ -2738,12 +2738,19 @@ async function selfRegisterTournament(id, btn) {
 // ---- Tournament Detail Modal ----
 let _tournDetailId = null;
 let _pendingCloseRankings = null;
+let _tournEditMode = false;   // staff-only: reveal per-row editing controls
 
 async function viewTournamentDetail(id) {
   _tournDetailId = id;
+  _tournEditMode = false;   // always open in the clean, read-only view
   el("tourn-detail-overlay").style.display = "flex";
   el("tourn-detail-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   await _renderTournamentDetail(id);
+}
+
+function _toggleTournEdit() {
+  _tournEditMode = !_tournEditMode;
+  if (_tournDetailId != null) _renderTournamentDetail(_tournDetailId);
 }
 
 async function _renderTournamentDetail(id) {
@@ -2754,6 +2761,7 @@ async function _renderTournamentDetail(id) {
     ]);
     const isStaff = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
     const isAdmin = currentUser && currentUser.role === "admin";
+    const editMode = isStaff && _tournEditMode;   // show inline editing controls
     const myId = currentUser?.id;
 
     el("tourn-detail-title").textContent = t.name;
@@ -2771,7 +2779,7 @@ async function _renderTournamentDetail(id) {
       else if (seriesCode === "IHISL") colSet = "IHISL";
       else if (seriesCode === "IHIST") colSet = "IHIST";
     }
-    const showRound     = isAdmin && t.status === "in_progress" && colSet !== "IHIST";
+    const showRound     = isAdmin && t.status === "in_progress" && colSet !== "IHIST" && editMode;
     // Each series shows exactly 3 cols (+ Round when applicable):
     // IHISC: Round(admin), AvgPts, AvgVP
     // IHISL: Round(admin), TotalPts, TotalVP
@@ -2795,7 +2803,7 @@ async function _renderTournamentDetail(id) {
     const playersHtml = t.players.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="table-wrap standings-wrap"><table class="standings-table">
-          <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Games</th><th class="num">Victories</th>${standingHeaders}${isStaff ? "<th></th>" : ""}</tr></thead>
+          <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Games</th><th class="num">Victories</th>${standingHeaders}${editMode ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${(hasRanking
                 ? [...t.players].sort((a, b) => (a.final_position ?? 9999) - (b.final_position ?? 9999))
@@ -2840,7 +2848,7 @@ async function _renderTournamentDetail(id) {
                 <td class="num">${p.games_count||0}</td>
                 <td class="num">${p.wins_count||0}</td>
                 ${standingCells}
-                ${isStaff ? `<td>
+                ${editMode ? `<td>
                   ${t.status === "upcoming"
                     ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>`
                     : t.status === "in_progress"
@@ -2854,9 +2862,9 @@ async function _renderTournamentDetail(id) {
           </tbody>
         </table></div>`;
 
-    // Add player form (staff only, in_progress or upcoming)
+    // Add player form (staff only, while editing, in_progress or upcoming)
     let addPlayerHtml = "";
-    if (isStaff && t.status !== "completed") {
+    if (editMode && t.status !== "completed") {
       const eligibleUsers = allUsers.filter(u => !registeredIds.has(u.id));
       const opts = eligibleUsers.map(u => `<option value="${u.id}">${escHtml(u.display_name || (u.first_name+" "+u.last_name))}</option>`).join("");
       addPlayerHtml = `
@@ -2930,7 +2938,10 @@ async function _renderTournamentDetail(id) {
       ${t.description ? `<p style="margin-bottom:0.5rem">${escHtml(t.description)}</p>` : ""}
       ${editDescHtml}
 
-      <h4 style="margin-bottom:0.5rem">Players (${t.players.length})</h4>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem">
+        <h4 style="margin:0">Players (${t.players.length})</h4>
+        ${isStaff && t.status !== "completed" ? `<button class="btn btn-ghost btn-sm" onclick="_toggleTournEdit()">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button>` : ""}
+      </div>
       ${playersHtml}
       ${addPlayerHtml}
       ${selfRegHtml}
