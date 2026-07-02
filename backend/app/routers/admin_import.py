@@ -885,6 +885,7 @@ async def restore_backup(
     e.g. one decrypted offline with scripts/decrypt_backup.py) are also accepted.
     """
     from sqlalchemy import inspect as sa_inspect, text
+    from starlette.concurrency import run_in_threadpool
     content = await file.read()
     try:
         backup = json.loads(content)
@@ -917,58 +918,65 @@ async def restore_backup(
         raise HTTPException(status_code=400, detail="Unsupported backup version")
 
     tables = backup.get("tables", {})
-    inspector = sa_inspect(db.bind)
-
-    # Delete in reverse FK order
-    for table in reversed(BACKUP_TABLES):
-        if not inspector.has_table(table):
-            continue
-        try:
-            db.execute(text(f"DELETE FROM {table}"))
-        except Exception:
-            db.rollback()
-            raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
-
-    # Insert in FK order
-    for table in BACKUP_TABLES:
-        rows = tables.get(table, [])
-        if not rows:
-            continue
-        # Whitelist column identifiers against the real table schema. The column
-        # names come from the uploaded backup JSON and are interpolated into the
-        # SQL string, so an unvalidated key would be an injection vector.
-        if not inspector.has_table(table):
-            continue
-        real_cols = {c["name"] for c in inspector.get_columns(table)}
-        cols = [c for c in rows[0].keys() if c in real_cols]
-        unknown = set(rows[0].keys()) - real_cols
-        if unknown:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Backup for table '{table}' has unknown columns: {sorted(unknown)}",
-            )
-        if not cols:
-            continue
-        col_list = ", ".join(cols)
-        placeholders = ", ".join([f":{c}" for c in cols])
-        stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
-        for row in rows:
-            db.execute(stmt, {k: _restore_value(v) for k, v in row.items() if k in real_cols})
-
     total = sum(len(v) for v in tables.values())
-    log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)
-    db.commit()
 
-    # Reset PostgreSQL sequences (after commit so a failure can't void the restore)
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        for table in BACKUP_TABLES:
+    def _apply_restore():
+        """Blocking DB restore — run off the event loop so a large restore does
+        not stall the whole server (which would trip the platform healthcheck)."""
+        inspector = sa_inspect(db.bind)
+
+        # Delete in reverse FK order
+        for table in reversed(BACKUP_TABLES):
+            if not inspector.has_table(table):
+                continue
             try:
-                db.execute(text(
-                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
-                    f" COALESCE((SELECT MAX(id) FROM {table}), 1))"
-                ))
+                db.execute(text(f"DELETE FROM {table}"))
             except Exception:
                 db.rollback()
+                raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
+
+        # Insert in FK order, BATCHED (executemany). Per-row inserts are far too
+        # slow for a full restore and would exceed the platform request timeout
+        # (the "502 after minutes" symptom).
+        _CHUNK = 500
+        for table in BACKUP_TABLES:
+            rows = tables.get(table, [])
+            if not rows or not inspector.has_table(table):
+                continue
+            # Whitelist column identifiers against the real table schema. The
+            # names come from the uploaded JSON and are interpolated into the SQL
+            # string, so an unvalidated key would be an injection vector.
+            real_cols = {c["name"] for c in inspector.get_columns(table)}
+            cols = [c for c in rows[0].keys() if c in real_cols]
+            unknown = set(rows[0].keys()) - real_cols
+            if unknown:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Backup for table '{table}' has unknown columns: {sorted(unknown)}",
+                )
+            if not cols:
+                continue
+            col_list = ", ".join(cols)
+            placeholders = ", ".join([f":{c}" for c in cols])
+            stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
+            params = [{c: _restore_value(row.get(c)) for c in cols} for row in rows]
+            for i in range(0, len(params), _CHUNK):
+                db.execute(stmt, params[i:i + _CHUNK])
+
+        log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)
         db.commit()
 
+        # Reset PostgreSQL sequences (after commit so a failure can't void the restore)
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            for table in BACKUP_TABLES:
+                try:
+                    db.execute(text(
+                        f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
+                        f" COALESCE((SELECT MAX(id) FROM {table}), 1))"
+                    ))
+                except Exception:
+                    db.rollback()
+            db.commit()
+
+    await run_in_threadpool(_apply_restore)
     return {"message": f"Restored {total} rows across {len(tables)} tables"}
