@@ -3201,80 +3201,11 @@ async function loadAdmin() {
     🔒 Backups are always encrypted with the server's backup key. The downloaded
     file is unreadable without it; restore decrypts automatically.
   </p>
-</div>
+</div>`;
 
-      <!-- SMTP test (does not change live email config) -->
-      <div class="card" style="margin-top:2rem">
-        <h3 style="margin-bottom:0.5rem">SMTP test</h3>
-        <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">
-          Send a one-off test email through your own SMTP server. Credentials are sent
-          with the request and discarded — nothing is saved. The live Resend setup is
-          not affected.
-        </p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.7rem;margin-bottom:0.8rem">
-          <label style="font-size:0.85rem">SMTP host
-            <input id="smtp-test-host" type="text" placeholder="mail.yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Port
-            <input id="smtp-test-port" type="number" value="465" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Use SSL (port 465)
-            <select id="smtp-test-ssl" style="width:100%">
-              <option value="true" selected>Yes (SSL / port 465)</option>
-              <option value="false">No (STARTTLS / port 587)</option>
-            </select>
-          </label>
-          <label style="font-size:0.85rem">User
-            <input id="smtp-test-user" type="text" placeholder="noreply@yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Password
-            <input id="smtp-test-password" type="password" autocomplete="off" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">From
-            <input id="smtp-test-from" type="email" placeholder="noreply@yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Send test to
-            <input id="smtp-test-to" type="email" placeholder="${escHtml(currentUser?.email || '')}" value="${escHtml(currentUser?.email || '')}" style="width:100%">
-          </label>
-        </div>
-        <button class="btn btn-primary" onclick="sendSmtpTest()">Send test email</button>
-        <div id="smtp-test-result" style="margin-top:0.8rem;font-size:0.88rem"></div>
-      </div>`;
 
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
-  }
-}
-
-async function sendSmtpTest() {
-  const result = el("smtp-test-result");
-  const host     = el("smtp-test-host").value.trim();
-  const port     = parseInt(el("smtp-test-port").value, 10);
-  const useSsl   = el("smtp-test-ssl").value === "true";
-  const user     = el("smtp-test-user").value.trim();
-  const password = el("smtp-test-password").value;
-  const fromAddr = el("smtp-test-from").value.trim();
-  const toEmail  = el("smtp-test-to").value.trim();
-
-  if (!host || !port || !user || !password || !fromAddr || !toEmail) {
-    result.innerHTML = `<span style="color:#e74c3c">All fields are required.</span>`;
-    return;
-  }
-  result.innerHTML = `<span style="color:var(--text-muted)">Sending… (this can take up to 15s)</span>`;
-  try {
-    const resp = await API.emailTest.smtp({
-      host, port, user, password,
-      from_addr: fromAddr,
-      to_email: toEmail,
-      use_ssl: useSsl,
-    });
-    if (resp.success) {
-      result.innerHTML = `<span style="color:#27ae60">✓ ${escHtml(resp.message)} — check the inbox (and spam folder).</span>`;
-    } else {
-      result.innerHTML = `<span style="color:#e74c3c">✗ ${escHtml(resp.error || 'error')}: ${escHtml(resp.message || 'unknown error')}</span>`;
-    }
-  } catch (err) {
-    result.innerHTML = `<span style="color:#e74c3c">Request failed: ${escHtml(err.message)}</span>`;
   }
 }
 
