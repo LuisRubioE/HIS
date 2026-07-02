@@ -3199,8 +3199,7 @@ async function loadAdmin() {
   </div>
   <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.8rem">
     🔒 Backups are always encrypted with the server's backup key. The downloaded
-    file is unreadable without it; restore decrypts automatically. To read a
-    backup outside the app, decrypt it with <code>scripts/decrypt_backup.py</code>.
+    file is unreadable without it; restore decrypts automatically.
   </p>
 </div>
 
@@ -3240,97 +3239,8 @@ async function loadAdmin() {
         </div>
         <button class="btn btn-primary" onclick="sendSmtpTest()">Send test email</button>
         <div id="smtp-test-result" style="margin-top:0.8rem;font-size:0.88rem"></div>
-      </div>
-
-      <!-- CSV Data Import (initial load) -->
-      <div class="card" style="margin-top:2rem">
-        <h3 style="margin-bottom:1rem">CSV Data Import</h3>
-
-        <!-- Reset zone -->
-        <div style="background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.3);border-radius:6px;padding:1rem;margin-bottom:1.5rem">
-          <p style="font-weight:600;color:#e74c3c;margin-bottom:0.4rem">⚠ Reset all data before reimporting</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
-            Deletes all games, players, seasons and series. <strong>Admin accounts are preserved.</strong>
-          </p>
-          <button class="btn btn-danger" onclick="resetForReimport()">Reset all data</button>
-        </div>
-
-        <!-- Step 1: download templates -->
-        <div style="margin-bottom:1.5rem">
-          <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates</p>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-            <a href="/static/templates/series_template.csv"      download class="btn btn-ghost">Series template</a>
-            <a href="/static/templates/seasons_template.csv"     download class="btn btn-ghost">Seasons template</a>
-            <a href="/static/templates/players_template.csv"     download class="btn btn-ghost">Players template</a>
-            <a href="/static/templates/his_games_template.csv"   download class="btn btn-ghost">HIS games template</a>
-            <a href="/static/templates/vq_games_template.csv"    download class="btn btn-ghost">VQ games template</a>
-            <a href="/static/templates/tm_games_template.csv"    download class="btn btn-ghost">TM games template</a>
-          </div>
-        </div>
-
-        <!-- Step 2: import series -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 2 — Import series</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            The top-level competitions: HIS League (IHISL), HIS Cup (IHISC), HIS Teams (IHIST)…
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-series-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('series')">Import series</button>
-          </div>
-        </div>
-
-        <!-- Step 3: import seasons -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 3 — Import seasons</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Each season of a series (e.g. IHISL-S1, IHISL-S2…). Games reference seasons by their code.
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-seasons-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('seasons')">Import seasons</button>
-          </div>
-        </div>
-
-        <!-- Step 4: import players -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 4 — Import players</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Sequential codes (up to 4 chars, letras+números) se usan para vincular jugadores a partidas.
-            Players without email get a placeholder; update later via Edit user.
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-players-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('players')">Import players</button>
-          </div>
-        </div>
-
-        <!-- Step 5: import games -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 5 — Import games</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
-            Upload each game type separately. All imported games are pre-migration
-            (no karma prompts). Run <em>Recalculate ratings</em> after all imports.
-          </p>
-          ${[["his","HIS (Here I Stand)"],["vq","VQ (Virgin Queen)"],["tm","TM (Tanto Monta)"]].map(([gt, label]) => `
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem">
-            <span style="min-width:180px;font-size:0.9rem">${label}</span>
-            <input type="file" id="import-${gt}-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('games','${gt}')">Import ${gt.toUpperCase()}</button>
-          </div>`).join("")}
-        </div>
-
-        <!-- Step 6: recalculate ratings -->
-        <div style="margin-bottom:0.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 6 — Recalculate ratings</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Rebuilds HIS, VQ and TM ratings from scratch. Run after importing all games.
-          </p>
-          <button class="btn btn-secondary" onclick="recalcRatings()">Recalculate ratings</button>
-        </div>
-
-        <div id="import-results" style="margin-top:1rem"></div>
       </div>`;
+
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -7550,5 +7460,22 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.Push && Push.isSupported()) {
     Push.registerSW().catch(() => { /* not critical */ });
   }
+  _applyEnvBanner();
   checkAuth();
 });
+
+// Non-production environments get a loud maroon theme + "TESTING ENVIRONMENT"
+// title so it's always obvious this isn't the live site.
+async function _applyEnvBanner() {
+  try {
+    const cfg = await fetch("/api/config").then(r => r.ok ? r.json() : null);
+    if (cfg && cfg.is_production === false) {
+      document.body.classList.add("env-testing");
+      const brand = document.querySelector(".nav-brand");
+      if (brand) {
+        const label = (cfg.environment || "testing").toUpperCase();
+        brand.textContent = `🚧 ${label} ENVIRONMENT`;
+      }
+    }
+  } catch { /* if the check fails, assume production styling */ }
+}

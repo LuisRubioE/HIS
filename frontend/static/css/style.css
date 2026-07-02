@@ -350,6 +350,19 @@ tr:hover td { background: rgba(200,168,75,0.05); }
 .standings-wrap::-webkit-scrollbar-track { background: transparent; }
 .standings-wrap::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 5px; }
 
+/* ---- Testing / non-production environment banner ---- */
+body.env-testing { background: #2a0b0b; }
+body.env-testing nav {
+  background: #3a0d0d;
+  border-bottom: 3px solid #e02020;
+}
+body.env-testing .nav-brand {
+  color: #ff4040 !important;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 /* ---- Badges ---- */
 .badge {
   display: inline-block;

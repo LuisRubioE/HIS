@@ -986,6 +986,12 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/config")
+def public_config():
+    """Public runtime config for the frontend (e.g. the testing-env banner)."""
+    return {"environment": _ENVIRONMENT, "is_production": _IS_PRODUCTION}
+
+
 # Serve frontend
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
 castle_dir = os.path.join(frontend_dir, "castle")
