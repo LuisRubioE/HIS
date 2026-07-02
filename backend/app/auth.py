@@ -9,7 +9,7 @@ import os
 import time
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
@@ -17,11 +17,28 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from . import models
 
-SECRET_KEY = os.getenv("SECRET_KEY", "HIS-secret-key-change-in-production-please")
+# The JWT signing key. There must be NO usable insecure default in production:
+# the built-in fallback below is public (it ships in the repo), so anyone could
+# forge admin tokens if it were ever used to sign real sessions.
+_INSECURE_SECRET_DEFAULT = "HIS-secret-key-change-in-production-please"
+SECRET_KEY = os.getenv("SECRET_KEY") or ""
+if not SECRET_KEY or SECRET_KEY == _INSECURE_SECRET_DEFAULT:
+    if os.getenv("ENVIRONMENT", "development").lower() == "production":
+        raise RuntimeError(
+            "SECRET_KEY must be set to a strong, unique value in production. "
+            "The built-in default is insecure and publicly known."
+        )
+    # Development only — allow local runs without configuring the env var.
+    SECRET_KEY = SECRET_KEY or _INSECURE_SECRET_DEFAULT
+
 ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("ACCESS_TOKEN_EXPIRE_SECONDS", str(60 * 60 * 24 * 7)))  # 7 days
 
+_COOKIE_NAME = "his_session"
+
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+# auto_error=False so we can accept the SSO cookie as a fallback when no
+# Authorization header is present (the frontend authenticates via the cookie).
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 # ---- Password ----
@@ -65,6 +82,11 @@ def decode_access_token(token: str) -> dict:
         if len(parts) != 3:
             raise ValueError("Invalid token structure")
         header_b64, body_b64, sig_b64 = parts
+        # Pin the algorithm: we only ever issue HS256. Reject anything else so a
+        # future change can't be tricked into alg-confusion / "alg:none".
+        header = json.loads(_b64_decode(header_b64))
+        if header.get("alg") != "HS256":
+            raise ValueError("Unexpected token algorithm")
         signing_input = f"{header_b64}.{body_b64}"
         expected_sig = _b64_encode(
             hmac.new(SECRET_KEY.encode(), signing_input.encode(), hashlib.sha256).digest()
@@ -94,8 +116,14 @@ def authenticate_user(db: Session, email: str, password: str) -> Optional[models
 
 # ---- FastAPI dependencies ----
 
+def _resolve_token(request: Request, bearer_token: Optional[str]) -> Optional[str]:
+    """Prefer the SSO cookie (HttpOnly, not JS-readable), fall back to Bearer."""
+    return request.cookies.get(_COOKIE_NAME) or bearer_token
+
+
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    request: Request,
+    token: Optional[str] = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> models.User:
     credentials_exc = HTTPException(
@@ -103,8 +131,11 @@ def get_current_user(
         detail="Not authenticated or invalid token",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    tok = _resolve_token(request, token)
+    if not tok:
+        raise credentials_exc
     try:
-        payload = decode_access_token(token)
+        payload = decode_access_token(tok)
         email: str = payload.get("sub")
         if not email:
             raise credentials_exc
@@ -114,6 +145,35 @@ def get_current_user(
     user = get_user_by_email(db, email)
     if user is None or not user.is_active:
         raise credentials_exc
+    # Revocation check: reject tokens issued under an older token_version.
+    if int(payload.get("tv", 0)) != int(user.token_version or 0):
+        raise credentials_exc
+    return user
+
+
+def get_optional_user(
+    request: Request,
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> Optional[models.User]:
+    """Like get_current_user but returns None instead of raising when there is
+    no valid session. Used by public endpoints that reveal extra fields
+    (e.g. contact details) only to authenticated viewers."""
+    tok = _resolve_token(request, token)
+    if not tok:
+        return None
+    try:
+        payload = decode_access_token(tok)
+        email: str = payload.get("sub")
+        if not email:
+            return None
+    except ValueError:
+        return None
+    user = get_user_by_email(db, email)
+    if user is None or not user.is_active:
+        return None
+    if int(payload.get("tv", 0)) != int(user.token_version or 0):
+        return None
     return user
 
 

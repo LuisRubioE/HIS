@@ -4,12 +4,15 @@
  */
 
 const API_BASE = '/api/castle';
-const TOKEN_KEY = 'castle_token';
+const TOKEN_KEY = 'castle_auth';
 
+// Auth is carried by the HttpOnly `his_session` SSO cookie. The JWT is NOT kept
+// in web storage (it would be readable by any script). We only persist a
+// non-sensitive marker so the UI knows a session may exist.
 function _getToken() {
-  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
+  return localStorage.getItem(TOKEN_KEY) || '';
 }
-function _saveToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+function _saveToken(_t) { localStorage.setItem(TOKEN_KEY, '1'); }
 function _clearToken() {
   sessionStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(TOKEN_KEY);
@@ -17,8 +20,6 @@ function _clearToken() {
 
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
-  const token = _getToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
   const res = await fetch(`${API_BASE}${path}`, opts);
@@ -406,11 +407,8 @@ const CastleAPI = {
     const form = new FormData();
     form.append('game_type_code', gameTypeCode);
     form.append('file', file);
-    const headers = {};
-    const token = _getToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
     const res = await fetch(`${API_BASE}/admin/cards/import`, {
-      method: 'POST', headers, credentials: 'include', body: form,
+      method: 'POST', credentials: 'include', body: form,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.detail || 'Import failed'), { status: res.status });

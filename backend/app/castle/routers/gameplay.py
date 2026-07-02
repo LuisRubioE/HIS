@@ -321,6 +321,11 @@ def advance_turn(
 ):
     """Advance the turn — only when all players have passed."""
     game = _game_or_404(db, game_id)
+    # Only a participant (or admin) may advance the turn of this game.
+    if current_user.role != his_models.UserRole.admin and not any(
+        p.user_id == current_user.id for p in game.players
+    ):
+        raise HTTPException(403, "You are not a player in this game")
     # VQ turn 1: HRE must have set preference before turn can advance
     if (game.game_type_code == "vq"
             and game.current_turn == 1):

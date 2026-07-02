@@ -3,15 +3,22 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
+from ..rate_limit import limiter
 
 _COOKIE_NAME = "his_session"
-_COOKIE_SECURE = os.getenv("ENVIRONMENT", "development").lower() == "production"
+_ENV = os.getenv("ENVIRONMENT", "development").lower()
+# Secure by default: only plain local development gets a non-Secure cookie
+# (browsers reject Secure cookies over http://localhost). Any other environment
+# (production, staging, …) forces the Secure flag so the session token is never
+# transmitted over plaintext.
+_COOKIE_SECURE = _ENV != "development"
+_COOKIE_DOMAIN = ".hereistand.app" if _ENV == "production" else None
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +27,30 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 RESET_TOKEN_EXPIRE_HOURS = 1
 
 
+def _issue_session(response: Response, user: models.User) -> str:
+    """Create a JWT for the user and set it as the SSO session cookie.
+
+    The token carries the user's current token_version so it can be revoked by
+    bumping that value. Returns the raw token.
+    """
+    token = auth_utils.create_access_token({"sub": user.email, "tv": user.token_version or 0})
+    # SSO cookie: shared across hereistand.app and any subdomain.
+    # HttpOnly prevents JS access; Secure enforces HTTPS outside local dev.
+    response.set_cookie(
+        key=_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=_COOKIE_DOMAIN,
+        max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
+    )
+    return token
+
+
 @router.post("/login", response_model=schemas.Token)
-def login(response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def login(request: Request, response: Response, data: schemas.UserLogin, db: Session = Depends(get_db)):
     user = auth_utils.authenticate_user(db, data.email, data.password)
     if not user:
         raise HTTPException(
@@ -34,20 +63,7 @@ def login(response: Response, data: schemas.UserLogin, db: Session = Depends(get
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
 
-    token = auth_utils.create_access_token({"sub": user.email})
-
-    # SSO cookie: shared across hereistand.app and any subdomain.
-    # HttpOnly prevents JS access; Secure enforces HTTPS in production.
-    response.set_cookie(
-        key=_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=_COOKIE_SECURE,
-        samesite="lax",
-        domain=".hereistand.app" if _COOKIE_SECURE else None,
-        max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
-    )
-
+    token = _issue_session(response, user)
     return {"access_token": token, "token_type": "bearer"}
 
 
@@ -58,7 +74,7 @@ def logout(response: Response):
         httponly=True,
         secure=_COOKIE_SECURE,
         samesite="lax",
-        domain=".hereistand.app" if _COOKIE_SECURE else None,
+        domain=_COOKIE_DOMAIN,
     )
 
 
@@ -73,7 +89,8 @@ def me(
 
 
 @router.post("/forgot-password")
-def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db)):
+@limiter.limit("5/hour")
+def forgot_password(request: Request, data: schemas.ForgotPassword, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == data.email.lower()).first()
 
     # Always return the same message to avoid email enumeration
@@ -101,7 +118,8 @@ def forgot_password(data: schemas.ForgotPassword, db: Session = Depends(get_db))
 
 
 @router.post("/reset-password")
-def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
+@limiter.limit("10/hour")
+def reset_password(request: Request, data: schemas.ResetPassword, db: Session = Depends(get_db)):
     token_obj = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == data.token,
     ).first()
@@ -121,6 +139,8 @@ def reset_password(data: schemas.ResetPassword, db: Session = Depends(get_db)):
 
     user = db.query(models.User).filter(models.User.id == token_obj.user_id).first()
     user.hashed_password = auth_utils.hash_password(data.new_password)
+    # Invalidate every outstanding session — a reset often follows a compromise.
+    user.token_version = (user.token_version or 0) + 1
     token_obj.used = True
     db.commit()
 
@@ -134,6 +154,8 @@ def debug_reset_tokens(
     _: models.User = Depends(auth_utils.require_admin),
 ):
     """Admin-only: inspect recent reset tokens for a given email."""
+    if _ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found")
     user = db.query(models.User).filter(models.User.email == email.lower()).first()
     if not user:
         return {"error": "user not found", "email_queried": email.lower()}
@@ -165,17 +187,42 @@ def debug_reset_tokens(
 @router.get("/smtp-check", include_in_schema=False)
 def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
     """Admin-only: returns current SMTP config (no password) for diagnostics."""
+    if _ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found")
     return smtp_config_summary()
 
 
 @router.put("/me/password")
 def change_password(
     data: schemas.ChangePassword,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
     if not auth_utils.verify_password(data.current_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     current_user.hashed_password = auth_utils.hash_password(data.new_password)
+    # Revoke all other sessions, then re-issue this one so the caller stays in.
+    current_user.token_version = (current_user.token_version or 0) + 1
     db.commit()
+    db.refresh(current_user)
+    _issue_session(response, current_user)
     return {"message": "Password updated successfully"}
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all_devices(
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.get_current_user),
+):
+    """Revoke every active session for the current user (all devices)."""
+    current_user.token_version = (current_user.token_version or 0) + 1
+    db.commit()
+    response.delete_cookie(
+        key=_COOKIE_NAME,
+        httponly=True,
+        secure=_COOKIE_SECURE,
+        samesite="lax",
+        domain=_COOKIE_DOMAIN,
+    )

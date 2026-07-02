@@ -3,7 +3,13 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import os
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./his.db")
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    # In production, refuse to fall back to an ephemeral local SQLite file —
+    # that would silently run on throwaway storage if the env var is missing.
+    if os.getenv("ENVIRONMENT", "development").lower() == "production":
+        raise RuntimeError("DATABASE_URL must be set in production")
+    DATABASE_URL = "sqlite:///./his.db"
 
 # Railway provides postgres:// URLs; SQLAlchemy requires postgresql://
 if DATABASE_URL.startswith("postgres://"):

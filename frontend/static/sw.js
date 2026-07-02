@@ -70,7 +70,17 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  const rawUrl = (event.notification.data && event.notification.data.url) || "/";
+  // Only ever navigate/open URLs on our own origin. A push payload is
+  // server-originated, but validating here prevents a notification from
+  // opening an arbitrary external site.
+  let targetUrl = "/";
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = resolved.pathname + resolved.search + resolved.hash;
+    }
+  } catch (e) { /* fall back to "/" */ }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       // Try to focus an existing tab on the same origin

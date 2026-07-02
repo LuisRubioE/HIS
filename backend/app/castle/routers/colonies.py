@@ -185,6 +185,11 @@ def set_colony_owner(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game(db, game_id)
+    # Any player in this game (or an admin) may reassign colony ownership.
+    if current_user.role != his_models.UserRole.admin and not any(
+        p.user_id == current_user.id for p in game.players
+    ):
+        raise HTTPException(403, "You are not a player in this game")
     owner = data.owner.strip().lower()
     if owner not in _VALID_OWNERS:
         raise HTTPException(400, f"owner must be one of {sorted(_VALID_OWNERS)}")

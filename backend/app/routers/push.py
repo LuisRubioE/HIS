@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from .. import models, auth as auth_utils, push_utils
+from ..rate_limit import limiter
 
 router = APIRouter(prefix="/api/push", tags=["push"])
 
@@ -67,16 +68,22 @@ def subscribe(
         models.PushSubscription.endpoint == data.endpoint,
     ).first()
 
-    if existing:
-        # If the same endpoint shows up for a different user (rare: shared browser),
-        # re-assign it to the current user.
-        existing.user_id    = current_user.id
+    if existing and existing.user_id == current_user.id:
+        # Same user re-subscribing on the same device — just refresh the keys.
         existing.p256dh_key = data.keys.p256dh
         existing.auth_key   = data.keys.auth
         existing.user_agent = ua
         db.commit()
         db.refresh(existing)
         return existing
+
+    if existing:
+        # Endpoint currently registered to a DIFFERENT user. Do not silently
+        # re-assign it (that would let anyone who learns another user's push
+        # endpoint hijack their notifications). Retire the old row and create a
+        # fresh subscription owned by the caller — this device is now theirs.
+        db.delete(existing)
+        db.flush()
 
     sub = models.PushSubscription(
         user_id    = current_user.id,
@@ -116,7 +123,9 @@ def list_my_subscriptions(
 
 
 @router.post("/test")
+@limiter.limit("10/hour")
 def send_test_push(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):

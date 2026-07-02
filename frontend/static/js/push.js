@@ -17,20 +17,11 @@ const Push = (() => {
   let vapidPublicKey = null;
 
   // Self-contained fetch — works in both HIS and CASTLE without depending on
-  // their respective API clients. Tries cookie auth (credentials: 'include')
-  // plus Bearer fallback from either app's token key.
-  function _authToken() {
-    return localStorage.getItem("his_token")
-        || sessionStorage.getItem("castle_token")
-        || localStorage.getItem("castle_token")
-        || "";
-  }
-
+  // their respective API clients. Auth is carried by the HttpOnly SSO cookie
+  // (credentials: 'include'); no token is read from web storage.
   async function _fetch(path, { method = "GET", body = null } = {}) {
     const headers = {};
     if (body !== null) headers["Content-Type"] = "application/json";
-    const tok = _authToken();
-    if (tok) headers["Authorization"] = `Bearer ${tok}`;
     const res = await fetch(path, {
       method,
       headers,
