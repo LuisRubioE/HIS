@@ -694,7 +694,9 @@ def recalculate_ratings(
 @router.get("/", response_model=List[schemas.GameOut])
 def list_games(
     skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
+    # Cap kept generous: some views (full history / stats) legitimately request
+    # up to a couple thousand rows. The bound just blocks absurd values.
+    limit: int = Query(20, ge=1, le=5000),
     game: Optional[str] = Query(None, description="Filter by game type: his, vq, tm"),
     user_id: Optional[int] = Query(None, description="Filter to games where this player participated"),
     tournament_id: Optional[int] = Query(None, description="Filter to games in this tournament"),
