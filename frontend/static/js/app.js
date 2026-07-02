@@ -657,6 +657,7 @@ async function handleReset(e) {
 }
 
 function handleLogout() {
+  API.auth.logout().catch(() => {});   // clear the server-side session cookie
   clearToken();
   currentUser = null;
   pendingKarmaForms = [];
@@ -665,6 +666,18 @@ function handleLogout() {
   _stopNavPoll();
   updateNav();
   navigate("page-ranking");
+}
+
+async function logoutAllDevices() {
+  if (!confirm("Sign out of all devices? You'll need to sign in again everywhere.")) return;
+  try {
+    await API.auth.logoutAll();
+  } catch (err) {
+    alert(err.message || "Could not sign out of all devices.");
+    return;
+  }
+  handleLogout();
+  alert("Signed out of all devices.");
 }
 
 // ---- Home / Landing ----
@@ -944,6 +957,14 @@ async function loadProfile() {
             <button class="btn btn-ghost" onclick="testPushFromProfile()">Send test notification</button>
           </div>
           <div id="profile-push-result" style="margin-top:0.8rem;font-size:0.85rem"></div>
+        </div>
+
+        <div class="card" style="margin-top:1rem">
+          <h3 style="margin-bottom:0.5rem">Security</h3>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
+            Sign out everywhere if you think someone else may have access to your account. You'll be signed out on every device and need to sign in again.
+          </p>
+          <button class="btn btn-danger" onclick="logoutAllDevices()">Sign out of all devices</button>
         </div>
       </div>
     </div>`;
