@@ -22,13 +22,16 @@ import io
 import logging
 import os
 import secrets
+import threading
+import time
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 from sqlalchemy.orm import Session
 
-from ..database import get_db
+from ..database import get_db, SessionLocal
 from .. import models, auth as auth_utils
 from ..audit import log_action
 
@@ -871,104 +874,99 @@ def download_backup(
     )
 
 
-@router.post("/restore")
-async def restore_backup(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    admin: models.User = Depends(auth_utils.require_admin),
-):
-    """
-    Restore a backup file.
+# In-memory status of restore jobs (single worker → shared across requests).
+_restore_jobs: dict = {}
+_restore_lock = threading.Lock()
 
-    Encrypted backups are decrypted server-side with BACKUP_ENCRYPTION_KEY, so
-    admins can restore without knowing the key. Plaintext backups (v1/v2/v3,
-    e.g. one decrypted offline with scripts/decrypt_backup.py) are also accepted.
-    """
+
+def _set_job(job_id: str, **kw) -> None:
+    with _restore_lock:
+        _restore_jobs.setdefault(job_id, {}).update(kw)
+
+
+def _run_restore_job(job_id: str, content: bytes) -> None:
+    """Decrypt, parse and restore a backup on a fresh DB session, off the request
+    path. Progress is reported via the _restore_jobs status dict; a full restore
+    can take a while and would otherwise time out the HTTP request (502)."""
     from sqlalchemy import inspect as sa_inspect, text
-    from starlette.concurrency import run_in_threadpool
-    content = await file.read()
+    t0 = time.monotonic()
+    db = SessionLocal()
     try:
-        backup = json.loads(content)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON backup file")
-
-    # Encrypted envelope? Decrypt with the server-side key.
-    if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
-        raw_key = _backup_key_material()
-        if not raw_key:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "This backup is encrypted but BACKUP_ENCRYPTION_KEY is not "
-                    "configured on the server. Set it, or decrypt the file offline "
-                    "with scripts/decrypt_backup.py and restore the result."
-                ),
-            )
+        _set_job(job_id, status="running", message="Parsing backup…")
         try:
-            plain = decrypt_backup(backup, raw_key)
-            backup = json.loads(plain)
-        except ValueError as e:
-            logger.warning("Backup decrypt rejected: %s", e)
-            raise HTTPException(status_code=400, detail="Could not decrypt backup file (wrong key or corrupt file)")
-        except Exception as e:
-            logger.warning("Backup decrypt error: %s", e)
-            raise HTTPException(status_code=400, detail="Could not decrypt backup file")
+            backup = json.loads(content)
+        except Exception:
+            _set_job(job_id, status="error", message="Invalid JSON backup file.")
+            return
 
-    if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):
-        raise HTTPException(status_code=400, detail="Unsupported backup version")
-
-    tables = backup.get("tables", {})
-    total = sum(len(v) for v in tables.values())
-
-    def _apply_restore():
-        """Blocking DB restore — run off the event loop so a large restore does
-        not stall the whole server (which would trip the platform healthcheck)."""
-        inspector = sa_inspect(db.bind)
-
-        # Delete in reverse FK order
-        for table in reversed(BACKUP_TABLES):
-            if not inspector.has_table(table):
-                continue
+        if isinstance(backup, dict) and backup.get("format") == ENCRYPTED_FORMAT:
+            raw_key = _backup_key_material()
+            if not raw_key:
+                _set_job(job_id, status="error",
+                         message="This backup is encrypted but BACKUP_ENCRYPTION_KEY is not configured on the server.")
+                return
+            _set_job(job_id, message="Decrypting…")
             try:
-                db.execute(text(f"DELETE FROM {table}"))
-            except Exception:
-                db.rollback()
-                raise HTTPException(status_code=500, detail=f"Failed to clear table {table}")
+                backup = json.loads(decrypt_backup(backup, raw_key))
+            except Exception as e:
+                logger.warning("Restore %s decrypt failed: %s", job_id, e)
+                _set_job(job_id, status="error",
+                         message="Could not decrypt the backup (wrong key or corrupt file).")
+                return
 
-        # Insert in FK order, BATCHED (executemany). Per-row inserts are far too
-        # slow for a full restore and would exceed the platform request timeout
-        # (the "502 after minutes" symptom).
+        if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):
+            _set_job(job_id, status="error", message="Unsupported backup version.")
+            return
+
+        tables = backup.get("tables", {})
+        total = sum(len(v) for v in tables.values())
+        inspector = sa_inspect(db.bind)
+        is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
+        existing = [t for t in BACKUP_TABLES if inspector.has_table(t)]
+
+        # Clear existing data. TRUNCATE … CASCADE is near-instant on PostgreSQL
+        # (vs. a per-row DELETE); fall back to DELETE elsewhere (e.g. SQLite).
+        _set_job(job_id, message="Clearing existing data…")
+        if is_pg and existing:
+            db.execute(text("TRUNCATE " + ", ".join(existing) + " RESTART IDENTITY CASCADE"))
+        else:
+            for table in reversed(existing):
+                db.execute(text(f"DELETE FROM {table}"))
+
+        # Insert in FK order, BATCHED (executemany).
         _CHUNK = 500
+        done = 0
         for table in BACKUP_TABLES:
             rows = tables.get(table, [])
             if not rows or not inspector.has_table(table):
                 continue
-            # Whitelist column identifiers against the real table schema. The
-            # names come from the uploaded JSON and are interpolated into the SQL
-            # string, so an unvalidated key would be an injection vector.
+            # Whitelist column names against the real schema (they are
+            # interpolated into SQL, so an unvalidated key would be injection).
             real_cols = {c["name"] for c in inspector.get_columns(table)}
             cols = [c for c in rows[0].keys() if c in real_cols]
             unknown = set(rows[0].keys()) - real_cols
             if unknown:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Backup for table '{table}' has unknown columns: {sorted(unknown)}",
-                )
+                db.rollback()
+                _set_job(job_id, status="error",
+                         message=f"Backup table '{table}' has unknown columns: {sorted(unknown)}")
+                return
             if not cols:
                 continue
             col_list = ", ".join(cols)
             placeholders = ", ".join([f":{c}" for c in cols])
             stmt = text(f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})")
             params = [{c: _restore_value(row.get(c)) for c in cols} for row in rows]
+            _set_job(job_id, message=f"Restoring {table} ({len(params)} rows)…")
             for i in range(0, len(params), _CHUNK):
                 db.execute(stmt, params[i:i + _CHUNK])
+            done += len(params)
+            logger.info("Restore %s: %s ← %d rows (%.1fs)", job_id, table, len(params), time.monotonic() - t0)
 
-        log_action(db, admin, f"Restored database backup ({total} rows across {len(tables)} tables)", "backup", None)
         db.commit()
 
-        # Reset PostgreSQL sequences (after commit so a failure can't void the restore)
-        if db.bind is not None and db.bind.dialect.name == "postgresql":
-            for table in BACKUP_TABLES:
+        # Reset PostgreSQL sequences past the restored explicit ids.
+        if is_pg:
+            for table in existing:
                 try:
                     db.execute(text(
                         f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
@@ -978,5 +976,43 @@ async def restore_backup(
                     db.rollback()
             db.commit()
 
-    await run_in_threadpool(_apply_restore)
-    return {"message": f"Restored {total} rows across {len(tables)} tables"}
+        elapsed = time.monotonic() - t0
+        logger.info("Restore %s complete: %d rows across %d tables in %.1fs", job_id, done, len(tables), elapsed)
+        _set_job(job_id, status="done",
+                 message=f"Restored {done} rows across {len(tables)} tables in {elapsed:.0f}s.")
+    except Exception as e:
+        db.rollback()
+        logger.exception("Restore %s failed", job_id)
+        _set_job(job_id, status="error", message=f"Restore failed: {e}")
+    finally:
+        db.close()
+
+
+@router.post("/restore")
+async def restore_backup(
+    file: UploadFile = File(...),
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    """
+    Start a backup restore in the background and return a job id to poll.
+
+    Encrypted backups are decrypted server-side with BACKUP_ENCRYPTION_KEY.
+    Plaintext backups (v1/v2/v3) are also accepted. The restore runs off the
+    request so large backups don't hit the platform request timeout.
+    """
+    content = await file.read()
+    job_id = uuid.uuid4().hex
+    _set_job(job_id, status="running", message="Starting restore…")
+    threading.Thread(target=_run_restore_job, args=(job_id, content), daemon=True).start()
+    return {"job_id": job_id, "status": "running"}
+
+
+@router.get("/restore/status/{job_id}")
+def restore_status(
+    job_id: str,
+    admin: models.User = Depends(auth_utils.require_admin),
+):
+    """Poll the status of a background restore job."""
+    with _restore_lock:
+        job = _restore_jobs.get(job_id)
+        return dict(job) if job else {"status": "unknown", "message": "No such restore job."}

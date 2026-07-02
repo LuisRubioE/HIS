@@ -3270,11 +3270,35 @@ async function restoreBackup(input) {
   if (!confirm("⚠ This will REPLACE ALL DATA in the database with the backup file.\n\nAre you sure?")) { input.value = ""; return; }
   if (!confirm("Second confirmation: all current data will be permanently replaced. Continue?")) { input.value = ""; return; }
   const msg = document.getElementById("backup-msg");
-  if (msg) msg.textContent = "Restoring…";
+  if (msg) { msg.style.color = "var(--text-muted)"; msg.textContent = "Uploading backup…"; }
   try {
-    const data = await API.adminImport.restore(file);
-    if (msg) { msg.textContent = data.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
-    setTimeout(() => loadAdmin(), 1200);
+    const start = await API.adminImport.restore(file);
+    // Legacy synchronous response (no background job): show it and finish.
+    if (!start || !start.job_id) {
+      if (msg) { msg.textContent = (start && start.message) || "Restored!"; msg.style.color = "var(--gold-light)"; }
+      setTimeout(() => loadAdmin(), 1200);
+      input.value = "";
+      return;
+    }
+    // Poll the background restore job until it finishes.
+    const jobId = start.job_id;
+    while (true) {
+      await new Promise(r => setTimeout(r, 2500));
+      let st;
+      try { st = await API.adminImport.restoreStatus(jobId); }
+      catch (e) { continue; }   // transient poll error → keep trying
+      if (st.status === "running") {
+        if (msg) msg.textContent = st.message || "Restoring…";
+        continue;
+      }
+      if (st.status === "done") {
+        if (msg) { msg.textContent = st.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
+        setTimeout(() => loadAdmin(), 1500);
+      } else {
+        if (msg) { msg.textContent = "Error: " + (st.message || "restore failed"); msg.style.color = "#e74c3c"; }
+      }
+      break;
+    }
   } catch (err) {
     if (msg) { msg.textContent = "Error: " + err.message; msg.style.color = "#e74c3c"; }
   }
