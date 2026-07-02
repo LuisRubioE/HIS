@@ -108,8 +108,8 @@ def _send_via_smtp(host: str, port: int, user: str, password: str,
         return True
     except Exception as e:
         logger.error(
-            "SMTP error sending to %s — ssl=%s host=%s port=%s user=%s — %s: %s",
-            to_email, use_ssl, host, port, user, type(e).__name__, e,
+            "SMTP error sending to %s — ssl=%s host=%s port=%s — %s: %s",
+            to_email, use_ssl, host, port, type(e).__name__, e,
         )
         return False
 
@@ -147,8 +147,9 @@ def send_password_reset_email(to_email: str, token: str, display_name: str) -> b
     password = os.getenv("SMTP_PASSWORD", "")
 
     if not host or not user:
+        # Never log the reset URL/token — it is an account-takeover credential.
         logger.warning(
-            "SMTP not configured. Password reset link for %s:\n%s", to_email, reset_url
+            "SMTP not configured — password reset email for %s was NOT sent.", to_email
         )
         return True  # Don't expose misconfiguration to end users
 
@@ -211,8 +212,9 @@ def send_welcome_email(to_email: str, display_name: str, set_password_url: str) 
     password = os.getenv("SMTP_PASSWORD", "")
 
     if not host or not user:
+        # Never log the set-password URL/token — it is a credential.
         logger.warning(
-            "SMTP not configured. Welcome link for %s:\n%s", to_email, set_password_url
+            "SMTP not configured — welcome email for %s was NOT sent.", to_email
         )
         return True  # Don't expose misconfiguration to end users
 

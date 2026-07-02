@@ -1,4 +1,7 @@
+import os
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -9,6 +12,8 @@ from .games import _player_intervals, _coexist
 
 router = APIRouter(prefix="/api/karma", tags=["karma"])
 
+_IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+
 
 @router.get("/debug")
 def debug_karma(
@@ -16,6 +21,8 @@ def debug_karma(
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
     """Admin-only: explain why each completed game is or isn't in pending karma."""
+    if _IS_PRODUCTION:
+        raise HTTPException(status_code=404, detail="Not found")
     if current_user.role not in ("admin", "moderator"):
         raise HTTPException(status_code=403, detail="Admin only")
 
@@ -159,7 +166,13 @@ def submit_karma(
             would_play_again=vote.would_play_again,
         ))
 
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        # Concurrent double-submit: the (game_id, voter_id, target_id) unique
+        # constraint rejected the duplicate. Treat as already-voted.
+        db.rollback()
+        raise HTTPException(status_code=400, detail="You have already submitted karma votes for this game")
 
     for target_id in expected_targets:
         target_user = db.query(models.User).filter(models.User.id == target_id).first()

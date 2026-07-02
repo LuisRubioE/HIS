@@ -62,7 +62,11 @@ def community_players(db: Session = Depends(get_db)):
 
 
 @router.get("/ranking", response_model=List[schemas.UserSummary])
-def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
+def ranking(
+    game: str = Query("his"),
+    db: Session = Depends(get_db),
+    viewer: Optional[models.User] = Depends(auth_utils.get_optional_user),
+):
     sort_col = _ELO_SORT_COL.get(game, models.User.elo_rating)
     played_col = {
         "his": models.User.games_played,
@@ -94,7 +98,12 @@ def ranking(game: str = Query("his"), db: Session = Depends(get_db)):
     last_game_map = {row.user_id: row.lg for row in last_game_rows}
     for u in users:
         u.last_game_at = last_game_map.get(u.id)
-    return users
+    result = [schemas.UserSummary.model_validate(u) for u in users]
+    # Contact details (email) are visible only to authenticated viewers.
+    if viewer is None:
+        for r in result:
+            r.email = None
+    return result
 
 
 @router.post("/", response_model=schemas.UserPublic, status_code=201)
@@ -249,7 +258,12 @@ def update_my_profile(
 
 
 @router.get("/{user_id}/profile", response_model=schemas.PlayerProfile)
-def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends(get_db)):
+def player_profile(
+    user_id: int,
+    game: str = Query("his"),
+    db: Session = Depends(get_db),
+    viewer: Optional[models.User] = Depends(auth_utils.get_optional_user),
+):
     if game not in ("his", "vq", "tm"):
         game = "his"
     user = db.query(models.User).filter(models.User.id == user_id).first()
@@ -421,8 +435,13 @@ def player_profile(user_id: int, game: str = Query("his"), db: Session = Depends
             wins_count=stats["wins"],
         ))
 
+    user_out = schemas.UserPublic.model_validate(user)
+    # Contact details (email, phone) are visible only to authenticated viewers.
+    if viewer is None:
+        user_out.email = None
+        user_out.phone = None
     return schemas.PlayerProfile(
-        user=schemas.UserPublic.model_validate(user),
+        user=user_out,
         recent_games=recent_games,
         wins_by_faction=wins_by_faction,
         games_by_faction=games_by_faction,

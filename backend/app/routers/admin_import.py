@@ -19,6 +19,7 @@ import base64
 import csv
 import hashlib
 import io
+import logging
 import os
 import secrets
 from datetime import datetime, timezone
@@ -30,6 +31,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import models, auth as auth_utils
 from ..audit import log_action
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin/import", tags=["admin-import"])
 
@@ -834,9 +837,12 @@ def download_backup(
     try:
         filename, content = build_encrypted_backup(db)
     except RuntimeError as e:
-        # Unset key → not configured (503); invalid key → server error (500)
-        code = 503 if "not set" in str(e) else 500
-        raise HTTPException(status_code=code, detail=str(e))
+        # Unset key → not configured (503); invalid key → server error (500).
+        # Don't echo raw exception text to the client on the 500 path.
+        if "not set" in str(e):
+            raise HTTPException(status_code=503, detail="Backup encryption key is not configured on the server")
+        logger.error("Backup encryption failed: %s", e)
+        raise HTTPException(status_code=500, detail="Could not build encrypted backup")
 
     return StreamingResponse(
         io.BytesIO(content),
@@ -881,8 +887,10 @@ async def restore_backup(
             plain = decrypt_backup(backup, key)
             backup = json.loads(plain)
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except Exception:
+            logger.warning("Backup decrypt rejected: %s", e)
+            raise HTTPException(status_code=400, detail="Could not decrypt backup file (wrong key or corrupt file)")
+        except Exception as e:
+            logger.warning("Backup decrypt error: %s", e)
             raise HTTPException(status_code=400, detail="Could not decrypt backup file")
 
     if not isinstance(backup, dict) or backup.get("version") not in (1, 2, 3):

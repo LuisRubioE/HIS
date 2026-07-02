@@ -121,7 +121,7 @@ class UserPublic(BaseModel):
     id: int
     first_name: str
     last_name: str
-    email: str
+    email: Optional[str] = None   # hidden from unauthenticated viewers
     phone: Optional[str]
     country: Optional[str]
     role: UserRole
@@ -164,7 +164,7 @@ class UserSummary(BaseModel):
     id: int
     first_name: str
     last_name: str
-    email: str
+    email: Optional[str] = None   # hidden from unauthenticated viewers
     country: Optional[str]
     role: str = "player"
     is_active: bool = True

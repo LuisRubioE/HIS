@@ -12,7 +12,13 @@ from ..email_utils import send_password_reset_email, smtp_config_summary
 from ..rate_limit import limiter
 
 _COOKIE_NAME = "his_session"
-_COOKIE_SECURE = os.getenv("ENVIRONMENT", "development").lower() == "production"
+_ENV = os.getenv("ENVIRONMENT", "development").lower()
+# Secure by default: only plain local development gets a non-Secure cookie
+# (browsers reject Secure cookies over http://localhost). Any other environment
+# (production, staging, …) forces the Secure flag so the session token is never
+# transmitted over plaintext.
+_COOKIE_SECURE = _ENV != "development"
+_COOKIE_DOMAIN = ".hereistand.app" if _ENV == "production" else None
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +52,7 @@ def login(request: Request, response: Response, data: schemas.UserLogin, db: Ses
         httponly=True,
         secure=_COOKIE_SECURE,
         samesite="lax",
-        domain=".hereistand.app" if _COOKIE_SECURE else None,
+        domain=_COOKIE_DOMAIN,
         max_age=auth_utils.ACCESS_TOKEN_EXPIRE_SECONDS,
     )
 
@@ -60,7 +66,7 @@ def logout(response: Response):
         httponly=True,
         secure=_COOKIE_SECURE,
         samesite="lax",
-        domain=".hereistand.app" if _COOKIE_SECURE else None,
+        domain=_COOKIE_DOMAIN,
     )
 
 
@@ -138,6 +144,8 @@ def debug_reset_tokens(
     _: models.User = Depends(auth_utils.require_admin),
 ):
     """Admin-only: inspect recent reset tokens for a given email."""
+    if _ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found")
     user = db.query(models.User).filter(models.User.email == email.lower()).first()
     if not user:
         return {"error": "user not found", "email_queried": email.lower()}
@@ -169,6 +177,8 @@ def debug_reset_tokens(
 @router.get("/smtp-check", include_in_schema=False)
 def smtp_check(_: models.User = Depends(auth_utils.require_admin)):
     """Admin-only: returns current SMTP config (no password) for diagnostics."""
+    if _ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found")
     return smtp_config_summary()
 
 

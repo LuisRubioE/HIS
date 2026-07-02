@@ -277,7 +277,14 @@ def join_table(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    # Lock the table row for the duration of the transaction so two players
+    # can't both pass the "table full" / faction-free checks and over-fill it.
+    table = (
+        db.query(models.LobbyTable)
+        .filter(models.LobbyTable.id == table_id)
+        .with_for_update()
+        .first()
+    )
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
     if table.status != "open":
@@ -333,7 +340,12 @@ def respond_to_invite(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    table = db.query(models.LobbyTable).filter(models.LobbyTable.id == table_id).first()
+    table = (
+        db.query(models.LobbyTable)
+        .filter(models.LobbyTable.id == table_id)
+        .with_for_update()
+        .first()
+    )
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
     if table.status != "open":

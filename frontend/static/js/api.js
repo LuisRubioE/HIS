@@ -4,12 +4,15 @@
 
 const API_BASE = "";
 
-function getToken()       { return localStorage.getItem("his_token"); }
-function setToken(t)      { localStorage.setItem("his_token", t); }
-function clearToken()     { localStorage.removeItem("his_token"); }
+// Authentication is carried by the HttpOnly `his_session` cookie set at login.
+// The JWT is deliberately NOT stored in localStorage (it would be readable by
+// any script, so an XSS could steal it). We only keep a non-sensitive marker so
+// the app knows whether to attempt restoring a session on load.
+function getToken()       { return localStorage.getItem("his_auth"); }
+function setToken(_t)     { localStorage.setItem("his_auth", "1"); }
+function clearToken()     { localStorage.removeItem("his_auth"); }
 
 async function apiFetch(path, options = {}) {
-  const token  = getToken();
   const method = (options.method || "GET").toUpperCase();
   const headers = { ...(options.headers || {}) };
   // Only set Content-Type for requests that carry a body (POST/PUT/PATCH).
@@ -17,7 +20,6 @@ async function apiFetch(path, options = {}) {
   if (method !== "GET" && method !== "HEAD" && method !== "DELETE") {
     headers["Content-Type"] = "application/json";
   }
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
   const tid = setTimeout(() => controller.abort(), 20000);
@@ -27,6 +29,7 @@ async function apiFetch(path, options = {}) {
       ...options,
       method,
       headers,
+      credentials: "include",   // send the session cookie
       body: options.body ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     });
@@ -145,13 +148,12 @@ const API = {
   },
   adminImport: {
     upload: async (endpoint, file, extraFields = {}) => {
-      const token = getToken();
       const form  = new FormData();
       form.append("file", file);
       for (const [k, v] of Object.entries(extraFields)) form.append(k, v);
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
         body: form,
       });
       const data = await res.json().catch(() => ({}));
@@ -168,10 +170,9 @@ const API = {
     importGames: (file, gameType) =>
       API.adminImport.upload(`/api/admin/import/games?game_type=${gameType}`, file),
     reset: () => {
-      const token = getToken();
       return fetch("/api/admin/import/reset", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       }).then(async res => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -181,7 +182,7 @@ const API = {
         return data;
       });
     },
-    backup:  () => fetch("/api/admin/import/backup", { headers: { Authorization: `Bearer ${getToken()}` } })
+    backup:  () => fetch("/api/admin/import/backup", { credentials: "include" })
       .then(async res => {
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -205,12 +206,11 @@ const API = {
     revoke:  (awardId)      => apiFetch(`/api/achievements/awards/${awardId}`, { method: "DELETE" }),
     imageUrl: (id)          => `/api/achievements/${id}/image`,
     uploadImage: async (id, file) => {
-      const token = getToken();
       const form = new FormData();
       form.append("file", file);
       const res = await fetch(`/api/achievements/${id}/image`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
         body: form,
       });
       const data = await res.json().catch(() => ({}));
