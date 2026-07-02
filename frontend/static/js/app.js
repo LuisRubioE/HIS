@@ -2860,8 +2860,8 @@ async function _renderTournamentDetail(id) {
               ` : "";
               return `<tr class="${_rowCls}">
                 <td class="pos" style="${statusStyle}">${pos}</td>
-                <td class="clickable-link" onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})">
-                  <div style="display:flex;align-items:center;gap:0.4rem">${p.country ? flagLgImg(p.country) : ""}${escHtml(p.user_name)}</div>
+                <td onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" style="cursor:pointer">
+                  <div class="clickable-link">${p.country ? flagLgImg(p.country) : ""}${escHtml(p.user_name)}</div>
                 </td>
                 <td class="num">${p.games_count||0}</td>
                 <td class="num">${p.wins_count||0}</td>
