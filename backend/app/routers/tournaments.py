@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, joinedload
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -265,7 +265,19 @@ def create_tournament(
 
 @router.get("/", response_model=List[schemas.TournamentOut])
 def list_tournaments(db: Session = Depends(get_db)):
-    ts = db.query(models.Tournament).order_by(models.Tournament.created_at.desc()).all()
+    # Eager-load the relationships walked by _sync_players_from_games and _t_out
+    # so listing all tournaments is a handful of queries instead of an N+1 storm
+    # (tournaments × games × players) that could time out on large datasets.
+    ts = (
+        db.query(models.Tournament)
+        .options(
+            joinedload(models.Tournament.series),
+            selectinload(models.Tournament.players),
+            selectinload(models.Tournament.games).selectinload(models.Game.players),
+        )
+        .order_by(models.Tournament.created_at.desc())
+        .all()
+    )
     changed = any(_sync_players_from_games(db, t) for t in ts)
     if changed:
         db.commit()
@@ -276,7 +288,17 @@ def list_tournaments(db: Session = Depends(get_db)):
 
 @router.get("/{tournament_id}", response_model=schemas.TournamentDetailOut)
 def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
-    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    t = (
+        db.query(models.Tournament)
+        .options(
+            joinedload(models.Tournament.series),
+            selectinload(models.Tournament.players).joinedload(models.TournamentPlayer.user),
+            selectinload(models.Tournament.games).selectinload(models.Game.players),
+            selectinload(models.Tournament.games).selectinload(models.Game.substitutions),
+        )
+        .filter(models.Tournament.id == tournament_id)
+        .first()
+    )
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
     if _sync_players_from_games(db, t):
