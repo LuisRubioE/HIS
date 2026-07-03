@@ -206,6 +206,47 @@ textarea { resize: vertical; min-height: 4rem; }
 .game-name { font-weight: 600; flex: 1; min-width: 150px; }
 .game-meta { color: var(--text-muted); font-size: .8rem; }
 
+/* ── Game-type identity (My Games / All Games) ───────────────────────── */
+/* One colour per game so tables are recognisable at a glance:
+   VQ purple · TM amber · IE steel blue · PIP teal. */
+.gtype-badge {
+  display: inline-block;
+  padding: .18em .5em;
+  border-radius: 4px;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: #fff;
+  white-space: nowrap;
+}
+.gtype-badge-vq  { background: #7b5ea7; }
+.gtype-badge-tm  { background: #b8860b; }
+.gtype-badge-ie  { background: #3b6ea5; }
+.gtype-badge-pip { background: #2a9d8f; }
+.game-row.gtype-vq  { border-left: 4px solid #7b5ea7; }
+.game-row.gtype-tm  { border-left: 4px solid #b8860b; }
+.game-row.gtype-ie  { border-left: 4px solid #3b6ea5; }
+.game-row.gtype-pip { border-left: 4px solid #2a9d8f; }
+
+/* Section headers used to group game lists (by game type, or mine/others) */
+.games-group-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 1.1rem 0 .5rem;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.games-group-title:first-child { margin-top: .25rem; }
+.games-group-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.games-group-count { font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+/* Badge marking games where the current user sits at the table */
+.badge-you { background: var(--success); color: #fff; }
+
 /* ── Game detail 3-column ─────────────────────────────────────────────── */
 .game-layout {
   display: grid;

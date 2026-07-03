@@ -104,6 +104,27 @@ async function navigateTo(screen) {
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
+const GAME_TYPE_NAMES = {
+  vq:  'Virgin Queen',
+  tm:  'Tanto Monta',
+  ie:  'Imperial Elegy',
+  pip: 'Primus Inter Pares',
+};
+const _gtypeLabel = code => GAME_TYPE_NAMES[code] || (code || '?').toUpperCase();
+const _gtypeBadge = code =>
+  `<span class="gtype-badge gtype-badge-${esc(code)}">${esc((code || '?').toUpperCase())}</span>`;
+
+// Most-recent-first ordering by last logged action (created_at as fallback
+// for tables where nothing has happened yet).
+const _lastActivityTs = g => new Date(g.last_activity_at || g.created_at || 0).getTime();
+const _byLastActivity = (a, b) => _lastActivityTs(b) - _lastActivityTs(a);
+
+function _gamesGroupTitle(html) {
+  const t = el('div', 'games-group-title');
+  t.innerHTML = html;
+  return t;
+}
+
 async function loadGamesList() {
   const list = qs('#games-list');
   list.innerHTML = '<p class="text-muted">Loading…</p>';
@@ -113,38 +134,60 @@ async function loadGamesList() {
       list.innerHTML = '<p class="text-muted">No games yet. Create one!</p>';
       return;
     }
-    list.innerHTML = '';
+
+    // One section per game type; games inside each section sorted by most
+    // recent move, and the sections themselves ordered by their liveliest
+    // table so whatever moved last is always at the top of the page.
+    const groups = new Map();
     for (const g of games) {
-      const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
-      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
-      let factionBadge  = '';
-      if (myPlayers.length > 1) {
-        factionBadge = `<span class="badge" style="background:var(--accent2);color:#fff;font-size:.7rem">MULTIPLE FACTIONS</span>`;
-      } else if (myPlayers[0]?.faction === 'moderator') {
-        factionBadge = `<span class="badge" style="background:var(--text-muted);color:#fff;font-size:.7rem">MOD</span>`;
-      } else if (myPlayers[0]?.faction) {
-        factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
-      }
-      const row = el('div', `game-row gtype-${g.game_type_code}`);
-      row.innerHTML = `
-        <span class="badge badge-${g.status}">${g.status}</span>
-        <span class="game-name">${esc(g.name)}</span>
-        <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-        ${factionBadge}
-        <span class="game-meta">${nonModCount} players</span>
-        <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>`;
-      row.addEventListener('click', () => {
-        currentGameId = g.id;
-        activeFaction = null;
-        isObserver    = false;
-        _backScreen   = 'games';
-        navigateTo('game');
-      });
-      list.appendChild(row);
+      const key = g.game_type_code || '?';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(g);
+    }
+    const ordered = [...groups.entries()]
+      .map(([code, gs]) => [code, gs.sort(_byLastActivity)])
+      .sort((a, b) => _byLastActivity(a[1][0], b[1][0]));
+
+    list.innerHTML = '';
+    for (const [code, gs] of ordered) {
+      list.appendChild(_gamesGroupTitle(
+        `${_gtypeBadge(code)} <span>${esc(_gtypeLabel(code))}</span>` +
+        `<span class="games-group-count text-muted">· ${gs.length} table${gs.length === 1 ? '' : 's'}</span>`
+      ));
+      for (const g of gs) list.appendChild(_buildMyGameRow(g));
     }
   } catch (err) {
     list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
   }
+}
+
+function _buildMyGameRow(g) {
+  const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
+  const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+  let factionBadge  = '';
+  if (myPlayers.length > 1) {
+    factionBadge = `<span class="badge" style="background:var(--accent2);color:#fff;font-size:.7rem">MULTIPLE FACTIONS</span>`;
+  } else if (myPlayers[0]?.faction === 'moderator') {
+    factionBadge = `<span class="badge" style="background:var(--text-muted);color:#fff;font-size:.7rem">MOD</span>`;
+  } else if (myPlayers[0]?.faction) {
+    factionBadge = `<span class="badge badge-home faction-${esc(myPlayers[0].faction)}">${esc(myPlayers[0].faction)}</span>`;
+  }
+  const row = el('div', `game-row gtype-${g.game_type_code}`);
+  row.innerHTML = `
+    <span class="badge badge-${g.status}">${g.status}</span>
+    <span class="game-name">${esc(g.name)}</span>
+    <span class="game-meta">Turn ${g.current_turn}</span>
+    ${factionBadge}
+    <span class="game-meta">${nonModCount} players</span>
+    <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>`;
+  row.addEventListener('click', () => {
+    currentGameId = g.id;
+    activeFaction = null;
+    isObserver    = false;
+    _backScreen   = 'games';
+    navigateTo('game');
+  });
+  return row;
 }
 
 // ── All Games list ─────────────────────────────────────────────────────────────
@@ -183,49 +226,83 @@ function _renderFilteredAllGames() {
   );
 
   if (!games.length) { list.innerHTML = '<p class="text-muted">No games match the current filters.</p>'; return; }
+
+  // Split the tables where I sit (player or moderator — the ones that also
+  // live in My Games) from the ones I can only observe; both sections sorted
+  // by most recent move.
+  const isMine = g => g.players.some(p => p.user_id === currentUser.id);
+  const mine   = games.filter(isMine).sort(_byLastActivity);
+  const others = games.filter(g => !isMine(g)).sort(_byLastActivity);
+
   list.innerHTML = '';
-  for (const g of games) {
-      const myPlayer    = g.players.find(p => p.user_id === currentUser.id);
-      const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
-      const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'), g);
-      const mod         = g.players.find(p => p.faction === 'moderator');
+  if (mine.length) {
+    list.appendChild(_gamesGroupTitle(
+      `<span>🎮 Your tables — you play or moderate</span>` +
+      `<span class="games-group-count text-muted">· ${mine.length}</span>`
+    ));
+    for (const g of mine) list.appendChild(_buildAllGameRow(g, true));
+  }
+  if (others.length) {
+    list.appendChild(_gamesGroupTitle(
+      `<span>👁️ Other tables — open as observer</span>` +
+      `<span class="games-group-count text-muted">· ${others.length}</span>`
+    ));
+    for (const g of others) list.appendChild(_buildAllGameRow(g, false));
+  }
+}
 
-      const playerChips = sorted.map(p =>
-        `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem">
-          <span class="faction-${esc(p.faction || '')}" style="font-weight:700;font-size:.7rem">${esc((p.faction || '?').toUpperCase())}</span>
-          <span class="text-muted">${esc(p.user_display_name || '—')}</span>
-          <span style="color:var(--accent2);font-size:.68rem">${p.current_vp} VP</span>
-        </span>`
-      ).join('<span class="text-muted" style="font-size:.65rem;margin:0 .2rem">·</span>');
+function _buildAllGameRow(g, mineSection) {
+  const myPlayers   = g.players.filter(p => p.user_id === currentUser.id);
+  const nonModCount = g.players.filter(p => p.faction !== 'moderator').length;
+  const sorted      = _sortByFactionOrder(g.players.filter(p => p.faction !== 'moderator'), g);
+  const mod         = g.players.find(p => p.faction === 'moderator');
 
-      const modLine = mod
-        ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
-        : '';
+  // In the "your tables" section, show which seat(s) are yours.
+  let youBadge = '';
+  if (mineSection && myPlayers.length) {
+    const seats = myPlayers
+      .map(p => (p.faction === 'moderator' ? 'MOD' : (p.faction || '?').toUpperCase()))
+      .join(' + ');
+    youBadge = `<span class="badge badge-you">YOU · ${esc(seats)}</span>`;
+  }
 
-      const row = el('div', `game-row gtype-${g.game_type_code}`);
-      row.style.flexDirection = 'column';
-      row.style.alignItems    = 'flex-start';
-      row.style.gap           = '.4rem';
-      row.innerHTML = `
-        <div style="display:flex;align-items:center;gap:.75rem;width:100%;flex-wrap:wrap">
-          <span class="badge badge-${g.status}">${g.status}</span>
-          <span class="game-name">${esc(g.name)}</span>
-          <span class="game-meta">${esc(g.game_type_code.toUpperCase())} · Turn ${g.current_turn}</span>
-          <span class="game-meta">${nonModCount} players</span>
-          <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
-          ${playerChips}${modLine}
-        </div>`;
-      row.addEventListener('click', () => {
-        currentGameId = g.id;
-        activeFaction = null;
-        isObserver    = !myPlayer;
-        _backScreen   = 'all-games';
-        navigateTo('game');
-      });
-      list.appendChild(row);
-    }
+  const playerChips = sorted.map(p =>
+    `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem">
+      <span class="faction-${esc(p.faction || '')}" style="font-weight:700;font-size:.7rem">${esc((p.faction || '?').toUpperCase())}</span>
+      <span class="text-muted">${esc(p.user_display_name || '—')}</span>
+      <span style="color:var(--accent2);font-size:.68rem">${p.current_vp} VP</span>
+    </span>`
+  ).join('<span class="text-muted" style="font-size:.65rem;margin:0 .2rem">·</span>');
+
+  const modLine = mod
+    ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
+    : '';
+
+  const row = el('div', `game-row gtype-${g.game_type_code}`);
+  row.style.flexDirection = 'column';
+  row.style.alignItems    = 'flex-start';
+  row.style.gap           = '.4rem';
+  row.innerHTML = `
+    <div style="display:flex;align-items:center;gap:.75rem;width:100%;flex-wrap:wrap">
+      ${_gtypeBadge(g.game_type_code)}
+      <span class="badge badge-${g.status}">${g.status}</span>
+      <span class="game-name">${esc(g.name)}</span>
+      ${youBadge}
+      <span class="game-meta">Turn ${g.current_turn}</span>
+      <span class="game-meta">${nonModCount} players</span>
+      <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
+      ${playerChips}${modLine}
+    </div>`;
+  row.addEventListener('click', () => {
+    currentGameId = g.id;
+    activeFaction = null;
+    isObserver    = !myPlayers.length;
+    _backScreen   = 'all-games';
+    navigateTo('game');
+  });
+  return row;
 }
 
 // ── Card Manifest ──────────────────────────────────────────────────────────────
