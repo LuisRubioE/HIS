@@ -3199,172 +3199,13 @@ async function loadAdmin() {
   </div>
   <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.8rem">
     🔒 Backups are always encrypted with the server's backup key. The downloaded
-    file is unreadable without it; restore decrypts automatically. To read a
-    backup outside the app, decrypt it with <code>scripts/decrypt_backup.py</code>.
+    file is unreadable without it; restore decrypts automatically.
   </p>
-</div>
+</div>`;
 
-      <!-- SMTP test (does not change live email config) -->
-      <div class="card" style="margin-top:2rem">
-        <h3 style="margin-bottom:0.5rem">SMTP test</h3>
-        <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem">
-          Send a one-off test email through your own SMTP server. Credentials are sent
-          with the request and discarded — nothing is saved. The live Resend setup is
-          not affected.
-        </p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.7rem;margin-bottom:0.8rem">
-          <label style="font-size:0.85rem">SMTP host
-            <input id="smtp-test-host" type="text" placeholder="mail.yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Port
-            <input id="smtp-test-port" type="number" value="465" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Use SSL (port 465)
-            <select id="smtp-test-ssl" style="width:100%">
-              <option value="true" selected>Yes (SSL / port 465)</option>
-              <option value="false">No (STARTTLS / port 587)</option>
-            </select>
-          </label>
-          <label style="font-size:0.85rem">User
-            <input id="smtp-test-user" type="text" placeholder="noreply@yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Password
-            <input id="smtp-test-password" type="password" autocomplete="off" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">From
-            <input id="smtp-test-from" type="email" placeholder="noreply@yourdomain.com" style="width:100%">
-          </label>
-          <label style="font-size:0.85rem">Send test to
-            <input id="smtp-test-to" type="email" placeholder="${escHtml(currentUser?.email || '')}" value="${escHtml(currentUser?.email || '')}" style="width:100%">
-          </label>
-        </div>
-        <button class="btn btn-primary" onclick="sendSmtpTest()">Send test email</button>
-        <div id="smtp-test-result" style="margin-top:0.8rem;font-size:0.88rem"></div>
-      </div>
 
-      <!-- CSV Data Import (initial load) -->
-      <div class="card" style="margin-top:2rem">
-        <h3 style="margin-bottom:1rem">CSV Data Import</h3>
-
-        <!-- Reset zone -->
-        <div style="background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.3);border-radius:6px;padding:1rem;margin-bottom:1.5rem">
-          <p style="font-weight:600;color:#e74c3c;margin-bottom:0.4rem">⚠ Reset all data before reimporting</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
-            Deletes all games, players, seasons and series. <strong>Admin accounts are preserved.</strong>
-          </p>
-          <button class="btn btn-danger" onclick="resetForReimport()">Reset all data</button>
-        </div>
-
-        <!-- Step 1: download templates -->
-        <div style="margin-bottom:1.5rem">
-          <p style="margin-bottom:0.5rem;font-weight:600">Step 1 — Download templates</p>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-            <a href="/static/templates/series_template.csv"      download class="btn btn-ghost">Series template</a>
-            <a href="/static/templates/seasons_template.csv"     download class="btn btn-ghost">Seasons template</a>
-            <a href="/static/templates/players_template.csv"     download class="btn btn-ghost">Players template</a>
-            <a href="/static/templates/his_games_template.csv"   download class="btn btn-ghost">HIS games template</a>
-            <a href="/static/templates/vq_games_template.csv"    download class="btn btn-ghost">VQ games template</a>
-            <a href="/static/templates/tm_games_template.csv"    download class="btn btn-ghost">TM games template</a>
-          </div>
-        </div>
-
-        <!-- Step 2: import series -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 2 — Import series</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            The top-level competitions: HIS League (IHISL), HIS Cup (IHISC), HIS Teams (IHIST)…
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-series-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('series')">Import series</button>
-          </div>
-        </div>
-
-        <!-- Step 3: import seasons -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 3 — Import seasons</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Each season of a series (e.g. IHISL-S1, IHISL-S2…). Games reference seasons by their code.
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-seasons-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('seasons')">Import seasons</button>
-          </div>
-        </div>
-
-        <!-- Step 4: import players -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 4 — Import players</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Sequential codes (up to 4 chars, letras+números) se usan para vincular jugadores a partidas.
-            Players without email get a placeholder; update later via Edit user.
-          </p>
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
-            <input type="file" id="import-players-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('players')">Import players</button>
-          </div>
-        </div>
-
-        <!-- Step 5: import games -->
-        <div style="margin-bottom:1.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 5 — Import games</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.7rem">
-            Upload each game type separately. All imported games are pre-migration
-            (no karma prompts). Run <em>Recalculate ratings</em> after all imports.
-          </p>
-          ${[["his","HIS (Here I Stand)"],["vq","VQ (Virgin Queen)"],["tm","TM (Tanto Monta)"]].map(([gt, label]) => `
-          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem">
-            <span style="min-width:180px;font-size:0.9rem">${label}</span>
-            <input type="file" id="import-${gt}-file" accept=".csv" style="flex:1;min-width:200px">
-            <button class="btn btn-primary" onclick="runImport('games','${gt}')">Import ${gt.toUpperCase()}</button>
-          </div>`).join("")}
-        </div>
-
-        <!-- Step 6: recalculate ratings -->
-        <div style="margin-bottom:0.5rem">
-          <p style="font-weight:600;margin-bottom:0.4rem">Step 6 — Recalculate ratings</p>
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:0.5rem">
-            Rebuilds HIS, VQ and TM ratings from scratch. Run after importing all games.
-          </p>
-          <button class="btn btn-secondary" onclick="recalcRatings()">Recalculate ratings</button>
-        </div>
-
-        <div id="import-results" style="margin-top:1rem"></div>
-      </div>`;
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
-  }
-}
-
-async function sendSmtpTest() {
-  const result = el("smtp-test-result");
-  const host     = el("smtp-test-host").value.trim();
-  const port     = parseInt(el("smtp-test-port").value, 10);
-  const useSsl   = el("smtp-test-ssl").value === "true";
-  const user     = el("smtp-test-user").value.trim();
-  const password = el("smtp-test-password").value;
-  const fromAddr = el("smtp-test-from").value.trim();
-  const toEmail  = el("smtp-test-to").value.trim();
-
-  if (!host || !port || !user || !password || !fromAddr || !toEmail) {
-    result.innerHTML = `<span style="color:#e74c3c">All fields are required.</span>`;
-    return;
-  }
-  result.innerHTML = `<span style="color:var(--text-muted)">Sending… (this can take up to 15s)</span>`;
-  try {
-    const resp = await API.emailTest.smtp({
-      host, port, user, password,
-      from_addr: fromAddr,
-      to_email: toEmail,
-      use_ssl: useSsl,
-    });
-    if (resp.success) {
-      result.innerHTML = `<span style="color:#27ae60">✓ ${escHtml(resp.message)} — check the inbox (and spam folder).</span>`;
-    } else {
-      result.innerHTML = `<span style="color:#e74c3c">✗ ${escHtml(resp.error || 'error')}: ${escHtml(resp.message || 'unknown error')}</span>`;
-    }
-  } catch (err) {
-    result.innerHTML = `<span style="color:#e74c3c">Request failed: ${escHtml(err.message)}</span>`;
   }
 }
 
@@ -3429,11 +3270,35 @@ async function restoreBackup(input) {
   if (!confirm("⚠ This will REPLACE ALL DATA in the database with the backup file.\n\nAre you sure?")) { input.value = ""; return; }
   if (!confirm("Second confirmation: all current data will be permanently replaced. Continue?")) { input.value = ""; return; }
   const msg = document.getElementById("backup-msg");
-  if (msg) msg.textContent = "Restoring…";
+  if (msg) { msg.style.color = "var(--text-muted)"; msg.textContent = "Uploading backup…"; }
   try {
-    const data = await API.adminImport.restore(file);
-    if (msg) { msg.textContent = data.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
-    setTimeout(() => loadAdmin(), 1200);
+    const start = await API.adminImport.restore(file);
+    // Legacy synchronous response (no background job): show it and finish.
+    if (!start || !start.job_id) {
+      if (msg) { msg.textContent = (start && start.message) || "Restored!"; msg.style.color = "var(--gold-light)"; }
+      setTimeout(() => loadAdmin(), 1200);
+      input.value = "";
+      return;
+    }
+    // Poll the background restore job until it finishes.
+    const jobId = start.job_id;
+    while (true) {
+      await new Promise(r => setTimeout(r, 2500));
+      let st;
+      try { st = await API.adminImport.restoreStatus(jobId); }
+      catch (e) { continue; }   // transient poll error → keep trying
+      if (st.status === "running") {
+        if (msg) msg.textContent = st.message || "Restoring…";
+        continue;
+      }
+      if (st.status === "done") {
+        if (msg) { msg.textContent = st.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
+        setTimeout(() => loadAdmin(), 1500);
+      } else {
+        if (msg) { msg.textContent = "Error: " + (st.message || "restore failed"); msg.style.color = "#e74c3c"; }
+      }
+      break;
+    }
   } catch (err) {
     if (msg) { msg.textContent = "Error: " + err.message; msg.style.color = "#e74c3c"; }
   }
@@ -7550,5 +7415,22 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.Push && Push.isSupported()) {
     Push.registerSW().catch(() => { /* not critical */ });
   }
+  _applyEnvBanner();
   checkAuth();
 });
+
+// Non-production environments get a loud maroon theme + "TESTING ENVIRONMENT"
+// title so it's always obvious this isn't the live site.
+async function _applyEnvBanner() {
+  try {
+    const cfg = await fetch("/api/config").then(r => r.ok ? r.json() : null);
+    if (cfg && cfg.is_production === false) {
+      document.body.classList.add("env-testing");
+      const brand = document.querySelector(".nav-brand");
+      if (brand) {
+        const label = (cfg.environment || "testing").toUpperCase();
+        brand.textContent = `🚧 ${label} ENVIRONMENT`;
+      }
+    }
+  } catch { /* if the check fails, assume production styling */ }
+}

@@ -197,6 +197,7 @@ const API = {
         return res;
       }),
     restore: (file) => API.adminImport.upload("/api/admin/import/restore", file),
+    restoreStatus: (jobId) => apiFetch(`/api/admin/import/restore/status/${jobId}`),
   },
   emailTest: {
     smtp: (body) => apiFetch("/api/admin/email-test/smtp", { method: "POST", body }),

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=8" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=9" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -299,5 +299,18 @@
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=4"></script>
 <script type="module" src="/castle/static/js/castle-app.js?v=136"></script>
+<script>
+  // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
+  // obvious this is the testing environment (mirrors the main app).
+  (async function () {
+    try {
+      const cfg = await fetch("/api/config").then(function (r) { return r.ok ? r.json() : null; });
+      if (cfg && cfg.is_production === false) {
+        document.body.classList.add("env-testing");
+        document.querySelectorAll(".castle-home-link").forEach(function (el) { el.textContent = "🚧"; });
+      }
+    } catch (e) { /* assume production styling on failure */ }
+  })();
+</script>
 </body>
 </html>

@@ -27,6 +27,15 @@ body {
   min-height: 100vh;
 }
 
+/* Testing / non-production environment: loud maroon theme (set by an inline
+   check against /api/config in index.html). */
+body.env-testing { background: #4d1414; }
+body.env-testing header {
+  background: #5a1616;
+  border-bottom: 2px solid #e02020;
+}
+body.env-testing .castle-home-link { font-size: 1.25rem; }
+
 /* ── Typography ──────────────────────────────────────────────── */
 h1 { font-size: 1.4rem; font-weight: 700; letter-spacing:.05em; }
 h2 { font-size: 1.15rem; font-weight: 600; margin-bottom:.75rem; }
