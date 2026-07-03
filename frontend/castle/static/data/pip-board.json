@@ -442,7 +442,7 @@
     { "from": "pontoheracleia"      , "to": "ancyra"              , "type": "pass" },
     { "from": "nicomedia"           , "to": "pontoheracleia"       },
     { "from": "nicomedia"           , "to": "nicaea"               },
-    { "from": "constantinople"      , "to": "nicomedia"            },
+    { "from": "constantinople"      , "to": "nicomedia"            , "type": "pass" },
     { "from": "pergamon"            , "to": "smyrna"               },
     { "from": "ephesus"             , "to": "laodicea"             },
     { "from": "adrianopolis"        , "to": "constantinople"       },
