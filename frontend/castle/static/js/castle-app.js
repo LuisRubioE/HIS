@@ -227,27 +227,27 @@ function _renderFilteredAllGames() {
 
   if (!games.length) { list.innerHTML = '<p class="text-muted">No games match the current filters.</p>'; return; }
 
-  // Split the tables where I sit (player or moderator — the ones that also
-  // live in My Games) from the ones I can only observe; both sections sorted
-  // by most recent move.
+  // Split the tables I can only observe from the ones where I sit (player or
+  // moderator — those also live in My Games, so they go last here); both
+  // sections sorted by most recent move.
   const isMine = g => g.players.some(p => p.user_id === currentUser.id);
   const mine   = games.filter(isMine).sort(_byLastActivity);
   const others = games.filter(g => !isMine(g)).sort(_byLastActivity);
 
   list.innerHTML = '';
-  if (mine.length) {
-    list.appendChild(_gamesGroupTitle(
-      `<span>🎮 Your tables — you play or moderate</span>` +
-      `<span class="games-group-count text-muted">· ${mine.length}</span>`
-    ));
-    for (const g of mine) list.appendChild(_buildAllGameRow(g, true));
-  }
   if (others.length) {
     list.appendChild(_gamesGroupTitle(
       `<span>👁️ Other tables — open as observer</span>` +
       `<span class="games-group-count text-muted">· ${others.length}</span>`
     ));
     for (const g of others) list.appendChild(_buildAllGameRow(g, false));
+  }
+  if (mine.length) {
+    list.appendChild(_gamesGroupTitle(
+      `<span>🎮 Your tables — you play or moderate (also in My Games)</span>` +
+      `<span class="games-group-count text-muted">· ${mine.length}</span>`
+    ));
+    for (const g of mine) list.appendChild(_buildAllGameRow(g, true));
   }
 }
 
