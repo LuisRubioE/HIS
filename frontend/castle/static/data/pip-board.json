@@ -459,7 +459,6 @@
     { "from": "pereiaslav"          , "to": "belgorod"            , "type": "pass" },
     { "from": "kyiv"                , "to": "pereiaslav"           },
     { "from": "chernihiv"           , "to": "kyiv"                 },
-    { "from": "halych"              , "to": "belgorod"            , "type": "pass" },
     { "from": "halych"              , "to": "volodymir"            },
     { "from": "lublin"              , "to": "volodymir"            },
     { "from": "krakow"              , "to": "halych"              , "type": "pass" },
