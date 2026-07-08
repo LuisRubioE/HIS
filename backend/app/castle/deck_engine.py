@@ -741,9 +741,9 @@ _INITIAL_VP_BY_GAME = {
         "germany": 0, "uk": 0, "france": 0, "austria": 0, "russia": 0, "ottoman": 0,
     },
     # Primus Inter Pares (1053-1099) — alpha. Scenario-start VP from keys
-    # (Normandy +1 for its starting fortress); Byzantium 12 from its 6 keys.
+    # (Normandy +1 for its starting fortress); Byzantium 14 from its 7 keys.
     "pip": {
-        "seljuk": 0, "byzantium": 12, "hre": 9, "normandy": 3, "papacy": 3,
+        "seljuk": 0, "byzantium": 14, "hre": 9, "normandy": 3, "papacy": 3,
     },
 }
 

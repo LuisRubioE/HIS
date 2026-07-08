@@ -153,6 +153,7 @@
     {"city": "fustat", "kind": "troops", "power": "fatimids", "ttype": "R", "count": 1},
     {"city": "antioch", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 2},
     {"city": "tarsus", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
+    {"city": "ani", "kind": "control", "power": "byzantium", "shape": "square"},
     {"city": "ani", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
     {"city": "trebizond", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 2},
     {"city": "paphos", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
@@ -269,7 +270,7 @@
     { "id": "manzikert", "name": "Manzikert", "x":   1848, "y":    534, "shape": "space"    , "colors": ["seljuk", "byzantium"] },
     { "id": "melitene", "name": "Melitene", "x":   1502, "y":    621, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "caesarea", "name": "Caesarea", "x":   1270, "y":    580, "shape": "space"    , "colors": ["byzantium"] },
-    { "id": "ani", "name": "Ani", "x":   1933, "y":    384, "shape": "key"      , "colors": ["byzantium"] },
+    { "id": "ani", "name": "Ani", "x":   1933, "y":    384, "shape": "key"      , "colors": ["grey"] },
     { "id": "koloneia", "name": "Koloneia", "x":   1510, "y":    408, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "trebizond", "name": "Trebizond", "x":   1617, "y":    330, "shape": "key"      , "colors": ["byzantium"], "ports": [{ "sea": "hospitable_sea" }] },
     { "id": "sinope", "name": "Sinope", "x":   1242, "y":    217, "shape": "space"    , "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "hospitable_sea" }] },
@@ -398,6 +399,7 @@
     { "id": "dorylaeum", "name": "Dorylaeum", "x":    863, "y":    464, "shape": "space"    , "colors": ["seljuk", "byzantium"] },
     { "id": "skopia", "name": "Skopia", "x":    195, "y":    205, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "sebasteia", "name": "Sebasteia", "x":   1420, "y":    500, "shape": "space"    , "colors": ["byzantium"] },
+    { "id": "oradea", "name": "Oradea", "x":    110, "y":   -320, "shape": "space"    , "colors": ["hungary"] },
     { "id": "crusade", "name": "Crusade", "x":   1738, "y":   1375, "shape": "region"   , "colors": ["grey"] }
   ],
   "edges": [
@@ -609,11 +611,12 @@
     { "from": "canossa"             , "to": "pisa"                 },
     { "from": "naples"              , "to": "salerno"              },
     { "from": "regensburg"          , "to": "prague"              , "type": "pass" },
-    { "from": "pest"                , "to": "alba_iulia"          , "type": "pass" },
     { "from": "koloneia"            , "to": "sebasteia"            },
     { "from": "sebasteia"           , "to": "caesarea"             },
     { "from": "skopia"              , "to": "naissus"              },
     { "from": "skopia"              , "to": "salonika"             },
+    { "from": "pest"                , "to": "oradea"               },
+    { "from": "oradea"              , "to": "alba_iulia"          , "type": "pass" },
     { "from": "ephesus"             , "to": "smyrna"               }
   ]
 }
