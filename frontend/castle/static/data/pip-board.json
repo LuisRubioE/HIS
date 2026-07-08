@@ -400,6 +400,7 @@
     { "id": "skopia", "name": "Skopia", "x":    195, "y":    205, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "sebasteia", "name": "Sebasteia", "x":   1420, "y":    500, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "oradea", "name": "Oradea", "x":    110, "y":   -320, "shape": "space"    , "colors": ["hungary"] },
+    { "id": "cluj", "name": "Cluj", "x":    205, "y":   -275, "shape": "space"    , "colors": ["hungary"] },
     { "id": "crusade", "name": "Crusade", "x":   1738, "y":   1375, "shape": "region"   , "colors": ["grey"] }
   ],
   "edges": [
@@ -584,7 +585,7 @@
     { "from": "london"              , "to": "canterbury"           },
     { "from": "london"              , "to": "winchester"           },
     { "from": "london"              , "to": "york"                 },
-    { "from": "halych"              , "to": "alba_iulia"          , "type": "pass" },
+    { "from": "halych"              , "to": "cluj"                , "type": "pass" },
     { "from": "merseburg"           , "to": "prague"               },
     { "from": "rome"                , "to": "civitate"            , "type": "pass" },
     { "from": "pergamon"            , "to": "nicaea"               },
@@ -614,7 +615,8 @@
     { "from": "skopia"              , "to": "naissus"              },
     { "from": "skopia"              , "to": "salonika"             },
     { "from": "pest"                , "to": "oradea"               },
-    { "from": "oradea"              , "to": "alba_iulia"          , "type": "pass" },
+    { "from": "oradea"              , "to": "cluj"                 },
+    { "from": "cluj"                , "to": "alba_iulia"           },
     { "from": "ephesus"             , "to": "smyrna"               }
   ]
 }
