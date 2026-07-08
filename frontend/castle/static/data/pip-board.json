@@ -401,6 +401,7 @@
     { "id": "sebasteia", "name": "Sebasteia", "x":   1420, "y":    500, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "oradea", "name": "Oradea", "x":    110, "y":   -320, "shape": "space"    , "colors": ["hungary"] },
     { "id": "cluj", "name": "Cluj", "x":    205, "y":   -275, "shape": "space"    , "colors": ["hungary"] },
+    { "id": "dristra", "name": "Dristra", "x":    620, "y":    -30, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "crusade", "name": "Crusade", "x":   1738, "y":   1375, "shape": "region"   , "colors": ["grey"] }
   ],
   "edges": [
@@ -455,7 +456,6 @@
     { "from": "ephesus"             , "to": "laodicea"             },
     { "from": "adrianopolis"        , "to": "constantinople"       },
     { "from": "preslav"             , "to": "adrianopolis"         },
-    { "from": "alba_iulia"          , "to": "preslav"             , "type": "pass" },
     { "from": "chersonesus"         , "to": "belgorod"            , "via": [[1107, -220], [984, -275]], "type": "pass" },
     { "from": "pereiaslav"          , "to": "belgorod"            , "type": "pass" },
     { "from": "kyiv"                , "to": "pereiaslav"           },
@@ -617,6 +617,9 @@
     { "from": "pest"                , "to": "oradea"               },
     { "from": "oradea"              , "to": "cluj"                 },
     { "from": "cluj"                , "to": "alba_iulia"           },
+    { "from": "belgorod"            , "to": "dristra"             , "type": "pass" },
+    { "from": "dristra"             , "to": "preslav"              },
+    { "from": "alba_iulia"          , "to": "dristra"             , "type": "pass" },
     { "from": "ephesus"             , "to": "smyrna"               }
   ]
 }
