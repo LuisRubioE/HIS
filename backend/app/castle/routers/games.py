@@ -2347,15 +2347,17 @@ def _nostradamus_draw_preview(db: Session, game, player, current_user) -> list:
     endpoint when the Ottoman declines."""
     n = 8 if player.faction == "france" else 4
     preview_cards = (
-        db.query(castle_models.CastleGameCardInstance)
-        .options(joinedload(castle_models.CastleGameCardInstance.card))
-        .filter(
-            castle_models.CastleGameCardInstance.game_id == game.id,
-            castle_models.CastleGameCardInstance.state == "in_deck",
-            castle_models.CastleGameCardInstance.deck_type == "main",
+        deck_engine._lock_deck_rows(
+            db.query(castle_models.CastleGameCardInstance)
+            .options(joinedload(castle_models.CastleGameCardInstance.card))
+            .filter(
+                castle_models.CastleGameCardInstance.game_id == game.id,
+                castle_models.CastleGameCardInstance.state == "in_deck",
+                castle_models.CastleGameCardInstance.deck_type == "main",
+            )
+            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .limit(n)
         )
-        .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
-        .limit(n)
         .all()
     )
     for c in preview_cards:
