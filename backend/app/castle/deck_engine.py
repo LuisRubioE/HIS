@@ -541,10 +541,46 @@ def _tm_refill_colonies(
         db.flush()
 
 
+def _resolve_actor_faction(
+    db: Session, game: models.CastleGame,
+    user_id: Optional[int],
+    prefer_faction: Optional[str] = None,
+) -> Optional[str]:
+    """Return the faction to attribute an action to for log/push output.
+
+    Priority:
+      1. The explicit `prefer_faction` (e.g. the ?faction=… the frontend
+         sends when the acting user controls multiple roles) — that's
+         the seat the user is currently playing.
+      2. The user's moderator seat, when they have one — otherwise a
+         mod's action gets misattributed to whichever regular faction
+         they also happen to hold.
+      3. Any confirmed non-moderator seat they hold as a final fallback
+         (single-role case where the frontend doesn't bother passing
+         ?faction=).
+    """
+    if prefer_faction:
+        return prefer_faction
+    if not user_id:
+        return None
+    seats = db.query(models.CastleGamePlayer).filter(
+        models.CastleGamePlayer.game_id == game.id,
+        models.CastleGamePlayer.user_id == user_id,
+        models.CastleGamePlayer.status == "confirmed",
+    ).all()
+    if not seats:
+        return None
+    mod_seat = next((p for p in seats if p.faction == "moderator"), None)
+    if mod_seat:
+        return "moderator"
+    return seats[0].faction
+
+
 def tm_set_colony_owner(
     db: Session, game: models.CastleGame,
     colony_name: str, new_owner: str,
     user_id: int, user_name: str,
+    acting_faction: Optional[str] = None,
 ) -> dict:
     """Set colony owner. If the colony is empty, auto-refill."""
     gv = dict(game.game_variables or {})
@@ -566,16 +602,7 @@ def tm_set_colony_owner(
     flag_modified(game, "game_variables")
     db.flush()
     turn = _current_turn(db, game.id)
-    # Resolve the acting player's faction for log attribution.
-    actor_faction = None
-    if user_id:
-        actor_p = db.query(models.CastleGamePlayer).filter(
-            models.CastleGamePlayer.game_id == game.id,
-            models.CastleGamePlayer.user_id == user_id,
-            models.CastleGamePlayer.faction != "moderator",
-        ).first()
-        if actor_p:
-            actor_faction = actor_p.faction
+    actor_faction = _resolve_actor_faction(db, game, user_id, prefer_faction=acting_faction)
     _log(db, game.id, turn, user_id, user_name, "colony_owner_changed", {
         "colony": colony_name,
         "old_owner": old_owner,
@@ -641,8 +668,14 @@ def _tm_colony_take_resource(
     action_type: str = "colony_take_to_hand",
     extra_data: Optional[dict] = None,
     container: Optional[int] = None,
+    acting_faction: Optional[str] = None,
 ) -> models.CastleGameCardInstance:
-    """Generic: move the resource off a colony to a target state/player."""
+    """Generic: move the resource off a colony to a target state/player.
+
+    `acting_faction` overrides the log's 'faction' attribution — used when
+    the mod triggers the action on behalf of a colony (so the log reads
+    '[MOD] sent…' instead of misattributing to the colony's owner or to
+    another seat the user happens to hold)."""
     gv = dict(game.game_variables or {})
     colonies = dict(gv.get("colonies", {}))
     col = colonies.get(colony_name)
@@ -683,9 +716,14 @@ def _tm_colony_take_resource(
     flag_modified(game, "game_variables")
     db.flush()
     turn = _current_turn(db, game.id)
+    actor = _resolve_actor_faction(db, game, user_id, prefer_faction=acting_faction)
+    # `faction` is the log's primary actor tag ('[FACTION] sent …'). Prefer
+    # the resolved actor so moderator-triggered actions read '[MOD] …'
+    # instead of leaking the seat the user might also hold.
     data = {
         "colony": colony_name,
-        "faction": col.get("owner", "none"),
+        "faction": actor or col.get("owner", "none"),
+        "owner_faction": col.get("owner", "none"),
         "card_name": inst.card.name,
         "target_state": target_state,
         "target_faction": target_player.faction if target_player else None,
@@ -3370,17 +3408,27 @@ def _advance_turn(
 
     # TM T3→T4: Tlemcen automatically becomes Muslim.
     if game.game_type_code == "tm" and new_turn == 4:
+        from sqlalchemy.orm.attributes import flag_modified
         gv2 = dict(game.game_variables or {})
         cols = dict(gv2.get("colonies", {}))
-        tlem = cols.get("tlemcen")
+        tlem = dict(cols.get("tlemcen") or {})
         if tlem and tlem.get("owner") != "muslim":
+            old_owner = tlem.get("owner") or "none"
             tlem["owner"] = "muslim"
             cols["tlemcen"] = tlem
             gv2["colonies"] = cols
             game.game_variables = gv2
+            # SQLAlchemy doesn't track deep mutations of JSON columns —
+            # without flag_modified() the reassignment above is a no-op at
+            # commit time, which is why players saw the log entry but the
+            # colony panel kept showing owner=NONE (bug reported on T3→T4).
+            flag_modified(game, "game_variables")
             db.flush()
             _log(db, game.id, new_turn, user_id, user_name, "colony_owner_changed", {
-                "colony": "tlemcen", "old_owner": "none", "new_owner": "muslim",
+                "colony": "tlemcen",
+                "old_owner": old_owner,
+                "new_owner": "muslim",
+                "actor_faction": "system",
             })
 
     # TM: auto-refill colonies/caravans that have an owner but no resource.

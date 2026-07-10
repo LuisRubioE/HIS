@@ -5000,8 +5000,10 @@ async function renderSettlementsPanel(game, parentEl) {
 
   div.querySelectorAll('.col-owner-select').forEach(sel => {
     sel.addEventListener('change', async () => {
-      try { await CastleAPI.tmSetColonyOwner(currentGameId, sel.dataset.col, sel.value); await reload(); }
-      catch (e) { alert(e.message); }
+      try {
+        await CastleAPI.tmSetColonyOwner(currentGameId, sel.dataset.col, sel.value, activeFaction);
+        await reload();
+      } catch (e) { alert(e.message); }
     });
   });
   div.querySelectorAll('.col-act').forEach(btn => {
@@ -5009,16 +5011,16 @@ async function renderSettlementsPanel(game, parentEl) {
       const col = btn.dataset.col, act = btn.dataset.act, tgt = btn.dataset.target;
       try {
         if (act === 'take')      await CastleAPI.tmColonyTakeToHand(currentGameId, col, activeFaction);
-        else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col);
-        else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col);
+        else if (act === 'discard')  await CastleAPI.tmColonyDiscard(currentGameId, col, activeFaction);
+        else if (act === 'refill')   await CastleAPI.tmRefillColony(currentGameId, col, activeFaction);
         else if (act === 'loot') {
           const container = await promptLootContainer(currentGame, tgt, {
             title: `Send to ${tgt.toUpperCase()} loot`,
           });
           if (container == null) return;
-          await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt, container);
+          await CastleAPI.tmColonySendToLoot(currentGameId, col, tgt, container, activeFaction);
         }
-        else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt);
+        else if (act === 'send-hand') await CastleAPI.tmColonySendToHand(currentGameId, col, tgt, activeFaction);
         await reload();
       } catch (e) { alert(e.message); }
     });

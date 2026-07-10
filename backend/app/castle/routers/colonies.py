@@ -165,6 +165,35 @@ def get_colonies(
         deck_engine._tm_refill_colonies(db, game, turn, current_user.id, current_user.display_name)
         db.commit()
         db.refresh(game)
+    # Self-heal for the T3→T4 Tlemcen bug: earlier _advance_turn wrote the
+    # owner change to game_variables without flag_modified(), so a game that
+    # crossed that boundary before the fix landed still shows Tlemcen with
+    # owner=none in T4+. Fix it in-place on the next read.
+    if (game.game_type_code == "tm"
+            and (game.current_turn or 1) >= 4):
+        gv2 = game.game_variables or {}
+        cols = dict(gv2.get("colonies") or {})
+        tlem = dict(cols.get("tlemcen") or {})
+        if tlem.get("owner") in (None, "", "none"):
+            from sqlalchemy.orm.attributes import flag_modified
+            old_owner = tlem.get("owner") or "none"
+            tlem["owner"] = "muslim"
+            cols["tlemcen"] = tlem
+            gv2 = dict(gv2)
+            gv2["colonies"] = cols
+            game.game_variables = gv2
+            flag_modified(game, "game_variables")
+            db.flush()
+            deck_engine._log(
+                db, game.id, game.current_turn or 1,
+                current_user.id, current_user.display_name,
+                "colony_owner_changed",
+                {"colony": "tlemcen", "old_owner": old_owner,
+                 "new_owner": "muslim", "actor_faction": "system",
+                 "reason": "t3_to_t4_self_heal"},
+            )
+            db.commit()
+            db.refresh(game)
     viewer_faction = faction or next(
         (p.faction for p in game.players
          if p.user_id == current_user.id and p.faction and p.faction != "moderator"),
@@ -181,6 +210,7 @@ def get_colonies(
 def set_colony_owner(
     game_id: int, colony: str,
     data: SetOwnerIn,
+    faction: Optional[str] = Query(None, description="The seat the caller is acting from (moderator / muslim / …). Used to attribute the log entry correctly when the same user holds several roles."),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -197,6 +227,7 @@ def set_colony_owner(
         col = deck_engine.tm_set_colony_owner(
             db, game, colony, owner,
             current_user.id, current_user.display_name,
+            acting_faction=faction,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -256,6 +287,7 @@ def take_colony_to_hand(
             db, game, colony, "in_hand", player,
             current_user.id, current_user.display_name,
             action_type="colony_take_to_hand",
+            acting_faction=faction,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -266,6 +298,7 @@ def take_colony_to_hand(
 @router.post("/{colony}/discard")
 def discard_colony_resource(
     game_id: int, colony: str,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -274,12 +307,13 @@ def discard_colony_resource(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
-    _assert_colony_owner(game, current_user, col)
+    _assert_colony_owner(game, current_user, col, faction)
     try:
         deck_engine._tm_colony_take_resource(
             db, game, colony, "discarded", None,
             current_user.id, current_user.display_name,
             action_type="colony_discard",
+            acting_faction=faction,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -291,6 +325,7 @@ def discard_colony_resource(
 def send_colony_to_loot(
     game_id: int, colony: str,
     data: SendToTargetIn,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -299,7 +334,7 @@ def send_colony_to_loot(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
-    _assert_colony_owner(game, current_user, col)
+    _assert_colony_owner(game, current_user, col, faction)
     if col.get("type") == "caravan":
         raise HTTPException(400, "Caravans do not use loot — use send-to-hand instead")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())
@@ -311,6 +346,7 @@ def send_colony_to_loot(
             current_user.id, current_user.display_name,
             action_type="colony_send_to_loot",
             container=data.container,
+            acting_faction=faction,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -322,6 +358,7 @@ def send_colony_to_loot(
 def send_colony_to_player_hand(
     game_id: int, colony: str,
     data: SendToTargetIn,
+    faction: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -331,7 +368,7 @@ def send_colony_to_player_hand(
     col = gv.get("colonies", {}).get(colony)
     if not col:
         raise HTTPException(404, "Colony not found")
-    _assert_colony_owner(game, current_user, col)
+    _assert_colony_owner(game, current_user, col, faction)
     if col.get("type") != "caravan":
         raise HTTPException(400, "send-to-hand is only for caravans — use take-to-hand for colonies")
     target = _player_for_faction(db, game, data.target_faction.strip().lower())
@@ -342,6 +379,7 @@ def send_colony_to_player_hand(
             db, game, colony, "in_hand", target,
             current_user.id, current_user.display_name,
             action_type="caravan_send_to_hand",
+            acting_faction=faction,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
