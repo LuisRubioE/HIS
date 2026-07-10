@@ -649,6 +649,69 @@ def tm_draw_cp_resource(
     }
 
 
+@router.post("/games/{game_id}/tm/draw-naval-to-loot")
+def tm_draw_naval_to_loot(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    container: Optional[int] = Query(None, description="Which nao (loot container) to stash the resource in — required when the faction has more than one nao"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """TM only. Draw a random naval resource from the deck and put it in
+    the player's stored loot (one of their naos). Card identity stays
+    hidden from other players (standard loot visibility). Reshuffles the
+    naval deck afterwards so 'random' stays random."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "This action is only available in TM games")
+    player = _get_player(db, game_id, current_user.id, faction)
+    turn = game.current_turn or 1
+
+    try:
+        container_val = deck_engine._validate_loot_container(
+            game, player.faction, container,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    import random as _rand
+    from datetime import datetime as _dt, timezone as _tz
+
+    candidates = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game.id,
+            castle_models.CastleGameCardInstance.deck_type == "naval",
+            castle_models.CastleGameCardInstance.state == "in_deck",
+        ).all()
+    )
+    if not candidates:
+        return {"ok": False, "reason": "no_naval_in_deck"}
+
+    inst = _rand.choice(candidates)
+    inst.state = "stored_loot"
+    inst.held_by_player_id = player.id
+    inst.loot_container = container_val
+    inst.drawn_at = _dt.now(_tz.utc)
+    db.flush()
+
+    deck_engine._log(
+        db, game.id, turn, current_user.id, current_user.display_name,
+        "draw_naval_to_loot", {
+            "faction": player.faction,
+            "container": container_val,
+        }, card_instance_id=inst.id,
+    )
+    # Reshuffle so subsequent operations that read from draw_order aren't
+    # biased by whatever we happened to pull.
+    deck_engine.reshuffle_deck(
+        db, game, current_user.id, current_user.display_name, deck_type="naval",
+    )
+    db.commit()
+    return {"ok": True, "card_name": inst.card.name, "container": container_val}
+
+
 class _ToggleIn(BaseModel):
     value: bool
 

@@ -131,6 +131,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"⚓ {fac} revealed 0-CP naval: {d.get('card_name', '?')} (returned to deck)"
     if action_type == "draw_cp_resource_failed":
         return f"⚓ {fac} tried to draw a CP resource but none found"
+    if action_type == "draw_naval_to_loot":
+        return f"⚓ {fac} drew a random naval resource into their loot"
 
     # ── Colonies / Caravans ──────────────────────────────────────────────────
     if action_type == "colony_owner_changed":

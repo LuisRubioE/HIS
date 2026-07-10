@@ -88,6 +88,29 @@ def create_game(
     _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
+    # Reject duplicate names within the same game type. Two people who both
+    # picked the same table name should hit an error instead of ending up
+    # with two separate games; more importantly, a user double-clicking
+    # "Create Game" no longer produces 2–3 identical rows.
+    trimmed_name = (data.name or "").strip()
+    if not trimmed_name:
+        raise HTTPException(400, "Game name is required")
+    dup = (
+        db.query(castle_models.CastleGame)
+        .filter(
+            castle_models.CastleGame.game_type_code == data.game_type_code,
+            func.lower(castle_models.CastleGame.name) == trimmed_name.lower(),
+            castle_models.CastleGame.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if dup is not None:
+        raise HTTPException(
+            409,
+            f"There is already a {data.game_type_code.upper()} game called "
+            f"'{dup.name}'. Pick a different name.",
+        )
+
     # Moderator integrity: the moderator can't also be one of the regular
     # players (they could cheat). Exception: a true solo game where the same
     # user is every regular player is allowed.
@@ -128,8 +151,8 @@ def create_game(
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
     # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
-    # 1 at start). Byzantium = 12 from its 6 keys.
-    _PIP_START_VP = {"byzantium": 12, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
+    # 1 at start). Byzantium = 14 from its 7 keys (incl. Ani).
+    _PIP_START_VP = {"byzantium": 14, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
 
     # Add all player assignments; creator always included
     creator_faction = None
