@@ -590,14 +590,16 @@ def tm_draw_cp_resource(
     discarded_names = []
     for _ in range(max_attempts):
         inst = (
-            db.query(castle_models.CastleGameCardInstance)
-            .options(joinedload(castle_models.CastleGameCardInstance.card))
-            .filter(
-                castle_models.CastleGameCardInstance.game_id == game.id,
-                castle_models.CastleGameCardInstance.deck_type == "naval",
-                castle_models.CastleGameCardInstance.state == "in_deck",
+            deck_engine._lock_deck_rows(
+                db.query(castle_models.CastleGameCardInstance)
+                .options(joinedload(castle_models.CastleGameCardInstance.card))
+                .filter(
+                    castle_models.CastleGameCardInstance.game_id == game.id,
+                    castle_models.CastleGameCardInstance.deck_type == "naval",
+                    castle_models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
             .first()
         )
         if not inst:
@@ -659,8 +661,7 @@ def tm_draw_naval_to_loot(
 ):
     """TM only. Draw a random naval resource from the deck and put it in
     the player's stored loot (one of their naos). Card identity stays
-    hidden from other players (standard loot visibility). Reshuffles the
-    naval deck afterwards so 'random' stays random."""
+    hidden from other players (standard loot visibility)."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "This action is only available in TM games")
@@ -703,11 +704,10 @@ def tm_draw_naval_to_loot(
             "container": container_val,
         }, card_instance_id=inst.id,
     )
-    # Reshuffle so subsequent operations that read from draw_order aren't
-    # biased by whatever we happened to pull.
-    deck_engine.reshuffle_deck(
-        db, game, current_user.id, current_user.display_name, deck_type="naval",
-    )
+    # Intentionally no reshuffle here: unlike Draw-a-CP-resource, this action
+    # only removes a single random card from the deck without revealing any of
+    # the others, so the remaining deck order is still just as random as it
+    # was before the pull.
     db.commit()
     return {"ok": True, "card_name": inst.card.name, "container": container_val}
 

@@ -863,6 +863,35 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Set after_event_action=active_discard for VQ-072 and VQ-073.")
 
+    # v-castle-perf-1: indexes on the two hottest, fastest-growing CASTLE
+    # tables. Without them, loading My Games / All Games did a full sequential
+    # scan of castle_action_log on every request (the last-activity MAX query),
+    # which got progressively slower as the log grew. All are idempotent
+    # (CREATE INDEX IF NOT EXISTS) so they cost nothing after the first run.
+    _castle_perf_indexes = [
+        # last-activity lookup: MAX(created_at) GROUP BY game_id (games lists)
+        ("idx_castle_action_log_game_created",
+         "castle_action_log", "(game_id, created_at)"),
+        # next-sequence lookup on every action write: game_id + ORDER BY seq DESC
+        ("idx_castle_action_log_game_seq",
+         "castle_action_log", "(game_id, sequence_number)"),
+        # per-game card instance scans (game detail, gameplay, hand counts)
+        ("idx_castle_card_instances_game",
+         "castle_game_card_instances", "(game_id)"),
+        # My Games: players joined/filtered by user_id
+        ("idx_castle_game_players_user",
+         "castle_game_players", "(user_id)"),
+    ]
+    for idx_name, tbl, cols in _castle_perf_indexes:
+        if inspector.has_table(tbl):
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text(f"CREATE INDEX IF NOT EXISTS {idx_name} ON {tbl} {cols}"))
+                    conn.commit()
+            except Exception as e:
+                logger.warning("Could not create index %s on %s: %s", idx_name, tbl, e)
+    logger.info("Ensured CASTLE performance indexes.")
+
 
 def _bootstrap_admin():
     """Create the first admin user from env vars if no users exist yet."""
