@@ -4446,8 +4446,9 @@ function formatLogEntry(e) {
     }
     case 'colony_refill': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      const owner = d.owner_faction || d.faction;
       return d.auto
-        ? `<strong>${cn}</strong> refilled automatically for ${f(d.faction)}`
+        ? `[AUTO] refilled <strong>${cn}</strong> for ${f(owner)}`
         : `${f(d.faction)} refilled a resource in <strong>${cn}</strong>`;
     }
     case 'colony_take_to_hand': {
@@ -4522,7 +4523,9 @@ function formatLogEntry(e) {
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
       return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${note(d.notes)}`;
     }
-    case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
+    case 'player_passed':    return d.auto
+      ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
+      : `${f(d.faction)} passed their turn`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;

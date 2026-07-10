@@ -142,7 +142,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "colony_refill":
         c = d.get("colony", "?").replace("_", " ").title()
         if d.get("auto"):
-            return f"🏝 {c} refilled automatically for {_fac(d.get('faction'))}"
+            owner = _fac(d.get("owner_faction") or d.get("faction"))
+            return f"🏝 [AUTO] refilled {c} for {owner}"
         return f"🏝 {_fac(d.get('faction'))} refilled a resource in {c}"
     if action_type == "colony_take_to_hand":
         c = d.get("colony", "?").replace("_", " ").title()
@@ -220,8 +221,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
 
     # ── Turn flow / events ───────────────────────────────────────────────────
     if action_type == "player_passed":
-        auto = " (auto — empty hand)" if d.get("auto") else ""
-        return f"{fac} passed their turn{auto}"
+        if d.get("auto"):
+            return f"[AUTO] passed {fac}'s turn (empty hand)"
+        return f"{fac} passed their turn"
     if action_type == "player_unpass":
         return f"{fac} resumed their turn"
     if action_type == "resolve_active_event":
