@@ -635,7 +635,10 @@ def tm_set_colony_owner(
     })
     # If new owner set and colony is empty, auto-refill
     if new_owner != "none" and col.get("resource_id") is None:
-        _tm_refill_single_colony(db, game, colony_name, col, turn, user_id, user_name)
+        _tm_refill_single_colony(
+            db, game, colony_name, col, turn, user_id, user_name,
+            acting_faction=acting_faction,
+        )
     return col
 
 
@@ -643,8 +646,13 @@ def _tm_refill_single_colony(
     db: Session, game: models.CastleGame,
     colony_name: str, col: dict, turn: int,
     user_id: Optional[int], user_name: str,
+    acting_faction: Optional[str] = None,
 ) -> Optional[models.CastleGameCardInstance]:
-    """Refill a single colony. Updates game_variables in-place and flushes."""
+    """Refill a single colony. Updates game_variables in-place and flushes.
+
+    `acting_faction` overrides the log's 'faction' attribution — used when
+    the mod triggers the refill so the journal reads '[MOD] refilled …'
+    instead of misattributing to the colony owner."""
     deck_type = col.get("type", "naval")
     drawn = (
         _lock_deck_rows(
@@ -677,9 +685,11 @@ def _tm_refill_single_colony(
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
+    actor = _resolve_actor_faction(db, game, user_id, prefer_faction=acting_faction)
     _log(db, game.id, turn, user_id, user_name, "colony_refill", {
         "colony": colony_name,
-        "faction": col["owner"],
+        "faction": actor or col["owner"],
+        "owner_faction": col["owner"],
         "card_name": drawn.card.name,
         "auto": False,
     }, card_instance_id=drawn.id)

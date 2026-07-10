@@ -258,6 +258,7 @@ def refill_colony(
     inst = deck_engine._tm_refill_single_colony(
         db, game, colony, col, turn,
         current_user.id, current_user.display_name,
+        acting_faction=faction,
     )
     if not inst:
         raise HTTPException(400, "No resources available in the deck")
