@@ -211,6 +211,13 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/draw-cp-resource${q}`);
   },
+  async tmDrawNavalToLoot(gameId, faction = null, container = null) {
+    const params = new URLSearchParams();
+    if (faction) params.set('faction', faction);
+    if (container != null) params.set('container', String(container));
+    const q = params.toString() ? `?${params.toString()}` : '';
+    return _request('POST', `/games/${gameId}/tm/draw-naval-to-loot${q}`);
+  },
   async tmGetColonies(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/colonies${q}`);

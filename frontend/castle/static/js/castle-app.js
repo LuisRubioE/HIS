@@ -3033,6 +3033,7 @@ function renderInfoPanel(game, deckState) {
         ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
+        ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
       </div>
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
@@ -3064,6 +3065,25 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
         if (res.ok) alert(`Drew: ${res.card_name}${res.skipped?.length ? `\nSkipped ${res.skipped.length} card(s) with 0 CP` : ''}`);
         else alert('No CP resource found in the naval deck.');
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#draw-naval-to-loot-btn', actDiv)?.addEventListener('click', async () => {
+      // If the faction has more than one nao, ask which one to stash into.
+      // Otherwise skip straight to a plain confirm.
+      const nContainers = _maxLootContainers(game, activeFaction);
+      let container = null;
+      if (nContainers > 1) {
+        container = await promptLootContainer(game, activeFaction, { title: 'Draw naval to which nao?' });
+        if (container == null) return; // user cancelled
+      } else {
+        if (!confirm('Draw a random naval resource and stash it in your loot? The card identity stays hidden from other players.')) return;
+      }
+      try {
+        const res = await CastleAPI.tmDrawNavalToLoot(currentGameId, activeFaction, container);
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+        if (res.ok) alert(`Drew (into your nao): ${res.card_name}`);
+        else alert('No naval resources left in the deck.');
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     const _giveRandomFactions = game.players
@@ -4256,6 +4276,7 @@ const ACTION_EMOJI = {
   toggle_card_removed: '🔔',
   toggle_compensation_draw: '🔔',
   draw_cp_resource: '⚓',
+  draw_naval_to_loot: '⚓',
   draw_cp_resource_skip: '⚓',
   draw_cp_resource_failed: '⚓',
   colony_owner_changed: '🏝',
@@ -4400,6 +4421,7 @@ function formatLogEntry(e) {
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
     case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew a CP resource to hand${(d.skipped||[]).length ? ` (skipped ${d.skipped.length} × 0CP)` : ''}`;
+    case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
     case 'colony_owner_changed': {
@@ -5495,6 +5517,18 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErr('new-game-error');
 
+  // Guard against double-clicks on the Create button — the request is not
+  // instant (network + backend deck seeding), and users were spamming the
+  // button and ending up with 2–3 identical games.
+  const submitBtn = qs('#new-game-form button[type="submit"]');
+  if (submitBtn?.dataset.busy === '1') return;
+  if (submitBtn) {
+    submitBtn.dataset.busy = '1';
+    submitBtn.disabled = true;
+    submitBtn.dataset.originalText = submitBtn.textContent;
+    submitBtn.textContent = 'Creating…';
+  }
+
   const gameType = qs('#game-type').value;
   const factionList = _factionsFor(gameType);
   const players = [];
@@ -5503,6 +5537,7 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
     if (!userId) {
       if (f.id !== 'moderator') {
         showErr('new-game-error', `Select a player for ${f.label}`);
+        _resetCreateBtn(submitBtn);
         return;
       }
       continue; // moderator is optional
@@ -5516,6 +5551,7 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
 
   if (players.length < 2) {
     showErr('new-game-error', 'At least 2 players required');
+    _resetCreateBtn(submitBtn);
     return;
   }
 
@@ -5529,9 +5565,22 @@ qs('#new-game-form').addEventListener('submit', async (e) => {
     currentGameId = game.id;
     activeFaction = null;
     qs('#new-game-form').reset();
+    // Leave the button disabled — we're navigating away and the form is
+    // reset. If navigation fails for some reason the reset above still
+    // ran, so this branch never risks a re-submit of the same players.
     navigateTo('game');
-  } catch (err) { showErr('new-game-error', err.message); }
+  } catch (err) {
+    showErr('new-game-error', err.message);
+    _resetCreateBtn(submitBtn);
+  }
 });
+
+function _resetCreateBtn(btn) {
+  if (!btn) return;
+  btn.dataset.busy = '';
+  btn.disabled = false;
+  if (btn.dataset.originalText) btn.textContent = btn.dataset.originalText;
+}
 
 qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 
