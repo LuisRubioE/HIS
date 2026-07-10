@@ -11,6 +11,26 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from . import models
+from ..database import engine as _engine
+
+
+def _lock_deck_rows(q):
+    """Add ``FOR UPDATE SKIP LOCKED`` to a Query that reclaims card
+    instances from the deck.
+
+    Without this lock, two concurrent Draw-a-Card requests can both run
+    the ``SELECT ... WHERE state='in_deck'`` before either commits, see
+    the same row, and both mark that same card as ``in_hand`` — the
+    player only sees one card in hand but the log records two draws.
+
+    SKIP LOCKED lets a second concurrent draw hop past the row the first
+    request is claiming and take the next card down the deck, so N
+    parallel draws yield N distinct cards. SQLite is skipped: it
+    serialises writes at the DB level, so the race can't happen there,
+    and SKIP LOCKED isn't supported anyway."""
+    if _engine.dialect.name == "postgresql":
+        return q.with_for_update(skip_locked=True)
+    return q
 
 # Maps after_event_action values → CastleGameCardInstance.state values
 _ACTION_TO_STATE = {
@@ -283,13 +303,15 @@ def _auto_draw_for_players(
         if n <= 0:
             continue
         available = (
-            db.query(models.CastleGameCardInstance)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == "main",
-                models.CastleGameCardInstance.state == "in_deck",
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == "main",
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             .all()
         )
         drawn = 0
@@ -504,13 +526,15 @@ def _tm_refill_colonies(
             col["resource_id"] = None
         deck_type = col.get("type", "naval")
         drawn = (
-            db.query(models.CastleGameCardInstance)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == deck_type,
-                models.CastleGameCardInstance.state == "in_deck",
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == deck_type,
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             .first()
         )
         if not drawn:
@@ -623,13 +647,15 @@ def _tm_refill_single_colony(
     """Refill a single colony. Updates game_variables in-place and flushes."""
     deck_type = col.get("type", "naval")
     drawn = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == deck_type,
-            models.CastleGameCardInstance.state == "in_deck",
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         )
-        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         .first()
     )
     if not drawn:
@@ -839,13 +865,15 @@ def _vq_initial_setup(
         _deal_board_treasures(db, game, spain, turn, user_id, user_name, count=4)
         # Deal 1 treasure directly to Spain's hand
         hand_treasure = (
-            db.query(models.CastleGameCardInstance)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == "treasures",
-                models.CastleGameCardInstance.state == "in_deck",
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == "treasures",
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             .first()
         )
         if hand_treasure:
@@ -1135,14 +1163,16 @@ def ie_ng_draw(
         raise ValueError("You already have National Goals drawn — choose one first")
 
     available = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "ng",
-            models.CastleGameCardInstance.state == "in_deck",
-            models.CastleGameCardInstance.held_by_player_id == player.id,
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "ng",
+                models.CastleGameCardInstance.state == "in_deck",
+                models.CastleGameCardInstance.held_by_player_id == player.id,
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         )
-        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         .all()
     )
     if len(available) < 3:
@@ -1288,14 +1318,16 @@ def ie_ng_take_unification(
         raise ValueError("You already have National Goals drawn — choose one first")
 
     inst = (
-        db.query(models.CastleGameCardInstance)
-        .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "ng",
-            models.CastleGameCardInstance.state == "in_deck",
-            models.CastleGameCardInstance.held_by_player_id == player.id,
-            models.CastleCard.card_natural_id == IE_UNIFICATION_CARD,
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "ng",
+                models.CastleGameCardInstance.state == "in_deck",
+                models.CastleGameCardInstance.held_by_player_id == player.id,
+                models.CastleCard.card_natural_id == IE_UNIFICATION_CARD,
+            )
         ).first()
     )
     if not inst:
@@ -1553,12 +1585,14 @@ def _tm_place_starts_active_cards(
     """Move any TM cards flagged as starting-active from the deck to in_play."""
     for natural_id in TM_STARTS_ACTIVE_CARDS:
         inst = (
-            db.query(models.CastleGameCardInstance)
-            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleCard.card_natural_id == natural_id,
-                models.CastleGameCardInstance.state == "in_deck",
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleCard.card_natural_id == natural_id,
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
             ).first()
         )
         if not inst:
@@ -1588,13 +1622,15 @@ def _tm_deal_initial_resources(
     for player in players:
         deck_type = "caravan" if player.faction == "muslim" else "naval"
         candidates = (
-            db.query(models.CastleGameCardInstance)
-            .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == deck_type,
-                models.CastleGameCardInstance.state == "in_deck",
-                models.CastleCard.ops_value == 2,
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .join(models.CastleCard, models.CastleCard.id == models.CastleGameCardInstance.card_id)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == deck_type,
+                    models.CastleGameCardInstance.state == "in_deck",
+                    models.CastleCard.ops_value == 2,
+                )
             ).all()
         )
         if not candidates:
@@ -1650,13 +1686,15 @@ def _deal_board_treasures(
 ) -> None:
     """Place `count` random treasures on Spain's board from the treasure deck."""
     available = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "treasures",
-            models.CastleGameCardInstance.state == "in_deck",
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "treasures",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         )
-        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         .all()
     )
     dealt = 0
@@ -1681,13 +1719,15 @@ def _deal_portuguese_board_treasures(
 ) -> None:
     """Place `count` random treasures on the Portuguese board from the treasure deck."""
     available = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "treasures",
-            models.CastleGameCardInstance.state == "in_deck",
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "treasures",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         )
-        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         .all()
     )
     dealt = 0
@@ -1789,13 +1829,15 @@ def fill_portuguese_board(
     if current_count >= 3:
         raise ValueError("Portuguese board already has 3 treasures (maximum)")
     available = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "treasures",
-            models.CastleGameCardInstance.state == "in_deck",
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "treasures",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         )
-        .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
         .first()
     )
     if not available:
@@ -2154,14 +2196,16 @@ def draw_card(
     turn = _current_turn(db, game.id)
 
     inst = (
-        db.query(models.CastleGameCardInstance)
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == deck_type,
-            models.CastleGameCardInstance.state == "in_deck",
-        )
-        .order_by(
-            models.CastleGameCardInstance.draw_order.asc().nullslast()
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+            )
+            .order_by(
+                models.CastleGameCardInstance.draw_order.asc().nullslast()
+            )
         )
         .first()
     )
@@ -3570,12 +3614,14 @@ def add_treasure_to_board(
         raise ValueError("Spain's board already has 6 treasures (maximum)")
     from sqlalchemy.orm import joinedload
     available = (
-        db.query(models.CastleGameCardInstance)
-        .options(joinedload(models.CastleGameCardInstance.card))
-        .filter(
-            models.CastleGameCardInstance.game_id == game.id,
-            models.CastleGameCardInstance.deck_type == "treasures",
-            models.CastleGameCardInstance.state == "in_deck",
+        _lock_deck_rows(
+            db.query(models.CastleGameCardInstance)
+            .options(joinedload(models.CastleGameCardInstance.card))
+            .filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == "treasures",
+                models.CastleGameCardInstance.state == "in_deck",
+            )
         ).all()
     )
     if not available:
@@ -3676,11 +3722,11 @@ def _refill_pt_board(
     needed = max(0, target - current)
     if needed == 0:
         return []
-    available = db.query(models.CastleGameCardInstance).filter(
+    available = _lock_deck_rows(db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.deck_type == "treasures",
         models.CastleGameCardInstance.state == "in_deck",
-    ).all()
+    )).all()
     added = []
     for _ in range(needed):
         if not available:
@@ -3723,11 +3769,11 @@ def _refill_spain_board(
     needed = max(0, target - current)
     if needed == 0:
         return []
-    available = db.query(models.CastleGameCardInstance).filter(
+    available = _lock_deck_rows(db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.deck_type == "treasures",
         models.CastleGameCardInstance.state == "in_deck",
-    ).all()
+    )).all()
     added = []
     for _ in range(needed):
         if not available:
@@ -4234,13 +4280,15 @@ def tm_activate_toggle(
 
         if compensate_player:
             replacement = (
-                db.query(models.CastleGameCardInstance)
-                .filter(
-                    models.CastleGameCardInstance.game_id == game.id,
-                    models.CastleGameCardInstance.deck_type == "main",
-                    models.CastleGameCardInstance.state == "in_deck",
+                _lock_deck_rows(
+                    db.query(models.CastleGameCardInstance)
+                    .filter(
+                        models.CastleGameCardInstance.game_id == game.id,
+                        models.CastleGameCardInstance.deck_type == "main",
+                        models.CastleGameCardInstance.state == "in_deck",
+                    )
+                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
                 )
-                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
                 .first()
             )
             if replacement:
@@ -4334,13 +4382,15 @@ def tm_force_card_to_removed(
     }, card_instance_id=inst.id)
     if compensate_player and compensate:
         replacement = (
-            db.query(models.CastleGameCardInstance)
-            .filter(
-                models.CastleGameCardInstance.game_id == game.id,
-                models.CastleGameCardInstance.deck_type == "main",
-                models.CastleGameCardInstance.state == "in_deck",
+            _lock_deck_rows(
+                db.query(models.CastleGameCardInstance)
+                .filter(
+                    models.CastleGameCardInstance.game_id == game.id,
+                    models.CastleGameCardInstance.deck_type == "main",
+                    models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
             .first()
         )
         if replacement:

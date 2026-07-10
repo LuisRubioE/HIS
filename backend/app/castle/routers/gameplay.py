@@ -590,14 +590,16 @@ def tm_draw_cp_resource(
     discarded_names = []
     for _ in range(max_attempts):
         inst = (
-            db.query(castle_models.CastleGameCardInstance)
-            .options(joinedload(castle_models.CastleGameCardInstance.card))
-            .filter(
-                castle_models.CastleGameCardInstance.game_id == game.id,
-                castle_models.CastleGameCardInstance.deck_type == "naval",
-                castle_models.CastleGameCardInstance.state == "in_deck",
+            deck_engine._lock_deck_rows(
+                db.query(castle_models.CastleGameCardInstance)
+                .options(joinedload(castle_models.CastleGameCardInstance.card))
+                .filter(
+                    castle_models.CastleGameCardInstance.game_id == game.id,
+                    castle_models.CastleGameCardInstance.deck_type == "naval",
+                    castle_models.CastleGameCardInstance.state == "in_deck",
+                )
+                .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
             )
-            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
             .first()
         )
         if not inst:
