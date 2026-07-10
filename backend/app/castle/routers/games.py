@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ...database import get_db
 from ... import models as his_models
@@ -218,6 +218,12 @@ def list_games(
             castle_models.CastleGamePlayer.user_id == current_user.id,
             castle_models.CastleGame.deleted_at.is_(None),
         )
+        # Eager-load players and their users so serialization doesn't fire a
+        # separate query per game (and per player) — avoids N+1 on the list.
+        .options(
+            selectinload(castle_models.CastleGame.players)
+            .joinedload(castle_models.CastleGamePlayer.user)
+        )
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )
@@ -233,6 +239,11 @@ def list_all_games(
     games = (
         db.query(castle_models.CastleGame)
         .filter(castle_models.CastleGame.deleted_at.is_(None))
+        # Eager-load players + users to avoid an N+1 across every game.
+        .options(
+            selectinload(castle_models.CastleGame.players)
+            .joinedload(castle_models.CastleGamePlayer.user)
+        )
         .order_by(castle_models.CastleGame.created_at.desc())
         .all()
     )

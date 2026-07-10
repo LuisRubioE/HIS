@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, JSON
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, JSON, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -29,7 +29,10 @@ class CastleGame(Base):
 
 class CastleGamePlayer(Base):
     __tablename__ = "castle_game_players"
-    __table_args__ = (UniqueConstraint("game_id", "faction", name="uq_castle_game_players_game_faction"),)
+    __table_args__ = (
+        UniqueConstraint("game_id", "faction", name="uq_castle_game_players_game_faction"),
+        Index("idx_castle_game_players_user", "user_id"),
+    )
 
     id              = Column(Integer, primary_key=True)
     game_id         = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
@@ -101,6 +104,10 @@ class CastleGameCardInstance(Base):
     """Tracks the state of each card within a specific game."""
     __tablename__ = "castle_game_card_instances"
 
+    __table_args__ = (
+        Index("idx_castle_card_instances_game", "game_id"),
+    )
+
     id                = Column(Integer, primary_key=True)
     game_id           = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
     card_id           = Column(Integer, ForeignKey("castle_cards.id"), nullable=False)
@@ -128,6 +135,13 @@ class CastleGameCardInstance(Base):
 class CastleActionLog(Base):
     """Immutable audit trail — never UPDATE or DELETE rows."""
     __tablename__ = "castle_action_log"
+    # This is the largest, fastest-growing CASTLE table. Two composite indexes
+    # cover its hot paths: MAX(created_at) GROUP BY game_id (games-list
+    # last-activity) and the per-write next-sequence lookup (game_id + seq).
+    __table_args__ = (
+        Index("idx_castle_action_log_game_created", "game_id", "created_at"),
+        Index("idx_castle_action_log_game_seq", "game_id", "sequence_number"),
+    )
 
     id               = Column(Integer, primary_key=True)
     game_id          = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
