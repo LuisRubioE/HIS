@@ -125,39 +125,49 @@ function _gamesGroupTitle(html) {
   return t;
 }
 
+// Cache-first: render the previous result instantly on revisit, then refresh
+// in the background so switching to this tab feels immediate.
+let _myGamesCache = null;
+
 async function loadGamesList() {
   const list = qs('#games-list');
-  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  if (_myGamesCache) _renderMyGames(_myGamesCache);
+  else list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
-    const games = await CastleAPI.listGames();
-    if (!games.length) {
-      list.innerHTML = '<p class="text-muted">No games yet. Create one!</p>';
-      return;
-    }
-
-    // One section per game type; games inside each section sorted by most
-    // recent move, and the sections themselves ordered by their liveliest
-    // table so whatever moved last is always at the top of the page.
-    const groups = new Map();
-    for (const g of games) {
-      const key = g.game_type_code || '?';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(g);
-    }
-    const ordered = [...groups.entries()]
-      .map(([code, gs]) => [code, gs.sort(_byLastActivity)])
-      .sort((a, b) => _byLastActivity(a[1][0], b[1][0]));
-
-    list.innerHTML = '';
-    for (const [code, gs] of ordered) {
-      list.appendChild(_gamesGroupTitle(
-        `${_gtypeBadge(code)} <span>${esc(_gtypeLabel(code))}</span>` +
-        `<span class="games-group-count text-muted">· ${gs.length} table${gs.length === 1 ? '' : 's'}</span>`
-      ));
-      for (const g of gs) list.appendChild(_buildMyGameRow(g));
-    }
+    _myGamesCache = await CastleAPI.listGames();
+    _renderMyGames(_myGamesCache);
   } catch (err) {
-    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+    if (!_myGamesCache) list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+  }
+}
+
+function _renderMyGames(games) {
+  const list = qs('#games-list');
+  if (!games.length) {
+    list.innerHTML = '<p class="text-muted">No games yet. Create one!</p>';
+    return;
+  }
+
+  // One section per game type; games inside each section sorted by most
+  // recent move, and the sections themselves ordered by their liveliest
+  // table so whatever moved last is always at the top of the page.
+  const groups = new Map();
+  for (const g of games) {
+    const key = g.game_type_code || '?';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(g);
+  }
+  const ordered = [...groups.entries()]
+    .map(([code, gs]) => [code, gs.sort(_byLastActivity)])
+    .sort((a, b) => _byLastActivity(a[1][0], b[1][0]));
+
+  list.innerHTML = '';
+  for (const [code, gs] of ordered) {
+    list.appendChild(_gamesGroupTitle(
+      `${_gtypeBadge(code)} <span>${esc(_gtypeLabel(code))}</span>` +
+      `<span class="games-group-count text-muted">· ${gs.length} table${gs.length === 1 ? '' : 's'}</span>`
+    ));
+    for (const g of gs) list.appendChild(_buildMyGameRow(g));
   }
 }
 
@@ -192,25 +202,31 @@ function _buildMyGameRow(g) {
 
 // ── All Games list ─────────────────────────────────────────────────────────────
 let _allGamesCache = [];
+let _allGamesLoaded = false;
 async function loadAllGamesList() {
   const list = qs('#all-games-list');
-  list.innerHTML = '<p class="text-muted">Loading…</p>';
+  // Wire filter controls once.
+  const typeEl = qs('#filter-game-type');
+  if (typeEl && !typeEl.dataset.wired) {
+    typeEl.addEventListener('change', _renderFilteredAllGames);
+    typeEl.dataset.wired = '1';
+  }
+  const nameEl = qs('#filter-player-name');
+  if (nameEl && !nameEl.dataset.wired) {
+    nameEl.addEventListener('input', _renderFilteredAllGames);
+    nameEl.dataset.wired = '1';
+  }
+
+  // Cache-first: paint the previous result instantly, then refresh in the
+  // background so revisiting the tab feels immediate.
+  if (_allGamesLoaded) _renderFilteredAllGames();
+  else list.innerHTML = '<p class="text-muted">Loading…</p>';
   try {
     _allGamesCache = await CastleAPI.listAllGames();
+    _allGamesLoaded = true;
     _renderFilteredAllGames();
-    // Wire filter controls (once)
-    const typeEl = qs('#filter-game-type');
-    if (typeEl && !typeEl.dataset.wired) {
-      typeEl.addEventListener('change', _renderFilteredAllGames);
-      typeEl.dataset.wired = '1';
-    }
-    const nameEl = qs('#filter-player-name');
-    if (nameEl && !nameEl.dataset.wired) {
-      nameEl.addEventListener('input', _renderFilteredAllGames);
-      nameEl.dataset.wired = '1';
-    }
   } catch (err) {
-    list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
+    if (!_allGamesLoaded) list.innerHTML = `<p style="color:var(--accent)">${esc(err.message)}</p>`;
   }
 }
 
