@@ -4889,7 +4889,7 @@ function _winterInstructionsTM(turn) {
   steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in a Home Key (possible exceptions for Nasrids, Tunis, Algiers, and powers who surrendered).');
   steps.push('Morisco Uprising (if applicable).');
   steps.push('Roll for Naos returning. Move loots to home if applicable. Naval units return.');
-  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly.');
+  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly (Naval and Caravan, don\'t forget the Caravans!).');
   steps.push('Roll for Trade (Mesta, French and Ragusa). Draw resources from deck.');
   steps.push('Reveal (play) all resources except those with CP.');
   if (turn >= 3) {
