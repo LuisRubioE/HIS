@@ -290,9 +290,11 @@ def _add_new_turn_cards(
 def _auto_draw_for_players(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
-) -> None:
+) -> dict:
     """Draw exactly cards_next_turn NEW cards from main deck for each non-moderator player.
-    Cards already held from the previous turn are kept; new cards are added on top."""
+    Cards already held from the previous turn are kept; new cards are added on top.
+
+    Returns {faction: n_drawn} for players who drew at least one card."""
     players = [
         p for p in game.players
         if p.status == "confirmed" and p.faction != "moderator"
@@ -341,6 +343,7 @@ def _auto_draw_for_players(
         _log(db, game.id, turn, user_id, user_name, "cards_dealt", {
             "drawn": drawn_counts,
         })
+    return drawn_counts
 
 
 # ── TM-specific constants ────────────────────────────────────────────────────
@@ -3425,6 +3428,35 @@ def _log_vp_recap(
     })
 
 
+def _log_cards_recap(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    drawn_counts: dict,
+) -> None:
+    """Record how many regular (main-deck) cards each player was dealt as the
+    new turn opened. Home cards are dealt separately and are NOT counted here.
+    Players who drew nothing are still listed (0) so the recap is complete.
+    """
+    standings = [
+        {
+            "faction": p.faction,
+            "player": p.user_display_name,
+            "cards": drawn_counts.get(p.faction or str(p.id), 0),
+        }
+        for p in game.players
+        if p.faction != "moderator" and p.status == "confirmed"
+    ]
+    # Most cards first, faction name as a stable tiebreaker.
+    standings.sort(key=lambda s: (-(s["cards"] or 0), s["faction"] or ""))
+    _log(db, game.id, turn, user_id, user_name, "turn_cards_recap", {
+        "turn": turn,
+        "standings": standings,
+    })
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
@@ -3537,7 +3569,10 @@ def _advance_turn(
         _handle_selim_ii(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "ie":
         _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
-    _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+    drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+    # End-of-turn recap: how many regular cards each player was just dealt
+    # (mirrors the VP recap; home cards excluded).
+    _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)
 
     _shuffle_deck(db, game.id)
 
