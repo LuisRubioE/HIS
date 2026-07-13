@@ -4435,7 +4435,7 @@ function formatLogEntry(e) {
     case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
     case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
-    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card`;
+    case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew a CP resource to hand${(d.skipped||[]).length ? ` (skipped ${d.skipped.length} × 0CP)` : ''}`;
     case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
@@ -4619,7 +4619,7 @@ function formatLogEntry(e) {
       return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}${d.cards_discarded ? `, ${d.cards_discarded} normal card(s) discarded` : ''}`;
     case 'great_war_discard': {
       const _names = (d.cards || []).map(c => `${esc(c.card_name)}${c.is_home ? ' [HC]' : ''}`).join(', ');
-      return `${f(d.faction)} publicly discarded ${d.count} normal card(s): ${_names || '—'}`;
+      return `[AUTO] discarded ${d.count} normal card(s) from ${f(d.faction)}: ${_names || '—'}`;
     }
     case 'war_turn_started':
       return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
@@ -4630,7 +4630,9 @@ function formatLogEntry(e) {
     case 'ng_selected':
       return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
     case 'ng_revealed':
-      return `${f(d.faction)} ${d.reason === 'great_war' ? 'National Goal revealed (Great War)' : 'revealed National Goal'}: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+      return d.reason === 'great_war'
+        ? `[AUTO] revealed ${f(d.faction)}'s National Goal (Great War): ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`
+        : `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ng_unification_taken':
       return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ie_new_admin_unlocked':

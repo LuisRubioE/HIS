@@ -421,7 +421,7 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "toggle_card_removed":
         return f"🔔 {d.get('card_natural_id', '')} {d.get('card_name', '?')} removed from the game"
     if action_type == "toggle_compensation_draw":
-        return f"🔔 {fac} drew a replacement card"
+        return f"🔔 [AUTO] {fac} drew a replacement card"
 
     # ── Ruler / Pope succession ──────────────────────────────────────────────
     if action_type == "ruler_succession":
@@ -447,6 +447,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         n = d.get("count", "?")
         return f"📜 {fac} drew {n} National Goal(s)"
     if action_type == "ng_revealed":
+        if d.get("reason") == "great_war":
+            return f"📜 [AUTO] revealed {fac}'s National Goal (Great War): {d.get('card_name', '?')}"
         return f"📜 {fac} revealed a National Goal: {d.get('card_name', '?')}"
     if action_type == "ng_selected":
         return f"📜 {fac} kept a National Goal"
