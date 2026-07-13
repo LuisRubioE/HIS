@@ -282,15 +282,20 @@ def get_game(
     game = _get_game_or_404(db, game_id)
 
     # Populate hand counts per player. During a Headlines submission phase
-    # we also count cards in the "headlines_committed" state so that other
-    # players can't deduce how many (or what type of) cards a player has
-    # committed by watching their hand totals drop.
+    # we also count cards in the "headlines_committed" and
+    # "election_committed" states so that other players can't deduce how
+    # many (or what type of) cards a player has committed by watching
+    # their hand totals drop. Removing an election-committed card from
+    # the visible count leaks whether the first submitter played a HC,
+    # a treasure, a regular card, or passed.
     instances = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state.in_(("in_hand", "headlines_committed")),
+            castle_models.CastleGameCardInstance.state.in_(
+                ("in_hand", "headlines_committed", "election_committed")
+            ),
         ).all()
     )
     # [hc, regular, treasures, naval, caravan]
