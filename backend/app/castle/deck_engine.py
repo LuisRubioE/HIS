@@ -471,6 +471,84 @@ TM_CARAVAN_VALID_OWNERS = {"muslim", "none"}
 # Caravans whose ownership is permanently locked (never editable).
 TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
 
+
+# ── TM HC play limit ────────────────────────────────────────────────────────
+# Each faction may only play 2 Home Cards per turn; the moment they play the
+# 2nd, any remaining regular HC in their hand is auto-discarded. Bula Papal
+# (papacy HC) is exempt — it neither counts toward the limit nor gets
+# auto-discarded. Exceptions to the 2-HC cap:
+#   - Spain: always plays all 3 HCs.
+#   - France: after Catalans surrender, France only holds 2 HCs anyway.
+#   - Portugal: after Beltranejos surrender, Portugal only holds 2 HCs.
+#   - Portugal: while Peace of Alcaçovas is active, may play all 3.
+def _tm_hc_limit_applies(gv: dict, faction: str) -> bool:
+    """Return True if this TM faction is capped at 2 HCs per turn."""
+    if faction == "spain":
+        return False
+    if faction == "france" and gv.get("catalans_surrender"):
+        return False
+    if faction == "portugal":
+        if gv.get("beltranejos_surrender") or gv.get("peace_alcacovas"):
+            return False
+    return True
+
+
+def _tm_note_hc_play(
+    db: Session, game: models.CastleGame, faction: Optional[str],
+    turn: int, user_id: Optional[int], user_name: str,
+    card: models.CastleCard,
+) -> None:
+    """Called every time a TM HC is 'played' (ops, event, headline, support).
+    Bumps the per-turn counter and, when it reaches 2, auto-discards any
+    remaining non-Bula HC in the faction's hand — subject to the exceptions
+    in _tm_hc_limit_applies. Bula Papal plays do not count and never trigger
+    an auto-discard."""
+    if game.game_type_code != "tm" or not faction:
+        return
+    if card.home_card_faction == "papacy":
+        return  # Bula Papal is exempt from the counter
+    gv = dict(game.game_variables or {})
+    played = dict(gv.get("tm_hc_played_this_turn") or {})
+    count = int(played.get(faction, 0)) + 1
+    played[faction] = count
+    gv["tm_hc_played_this_turn"] = played
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+    if count < 2 or not _tm_hc_limit_applies(gv, faction):
+        return
+
+    player = db.query(models.CastleGamePlayer).filter(
+        models.CastleGamePlayer.game_id == game.id,
+        models.CastleGamePlayer.faction == faction,
+        models.CastleGamePlayer.status == "confirmed",
+    ).first()
+    if not player:
+        return
+    remaining = (
+        db.query(models.CastleGameCardInstance)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        )
+        .all()
+    )
+    for inst in remaining:
+        c = inst.card
+        if not _is_home(c) or c.home_card_faction == "papacy":
+            continue
+        inst.state = "discarded"
+        inst.played_at = datetime.now(timezone.utc)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "tm_hc_auto_discarded", {
+            "faction": faction,
+            "card_name": c.name,
+            "card_natural_id": c.card_natural_id,
+        }, card_instance_id=inst.id)
+
 TM_OCEAN_NAMES = {
     "ocean_1": "Ocean 1 — W. Africa",
     "ocean_2": "Ocean 2 — C. Africa",
@@ -2336,6 +2414,11 @@ def play_card(
         "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 
+    # TM: bump the per-turn HC-play counter and auto-discard the 3rd HC
+    # when the 2-HC cap is reached.
+    if game.game_type_code == "tm" and _is_home(card):
+        _tm_note_hc_play(db, game, player.faction, turn, user_id, user_name, card)
+
     # Imperial Elegy event hooks.
     if play_type == "event" and game.game_type_code == "ie":
         if card.card_natural_id == IE_NEW_ADMIN_CARD:
@@ -3397,11 +3480,14 @@ def _advance_turn(
             p.passed_current_turn = False
 
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
-    # Ill, etc.). Persistent ruler changes (succession via card, death, etc.)
-    # live under game_variables.rulers and are NOT touched here.
-    if (game.game_variables or {}).get("ruler_modifiers"):
-        gv = dict(game.game_variables or {})
+    # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
+    # changes (succession via card, death, etc.) live under
+    # game_variables.rulers and are NOT touched here.
+    gv_current = game.game_variables or {}
+    if gv_current.get("ruler_modifiers") or gv_current.get("tm_hc_played_this_turn"):
+        gv = dict(gv_current)
         gv.pop("ruler_modifiers", None)
+        gv.pop("tm_hc_played_this_turn", None)
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")

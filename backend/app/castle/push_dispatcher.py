@@ -192,6 +192,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"{fac} {label}: {card}{ops_str}{_note(d)}"
     if action_type == "discard_from_hand":
         return f"{fac} discarded: {d.get('card_name', '?')}{_note(d)}"
+    if action_type == "tm_hc_auto_discarded":
+        card = d.get("card_name", "?")
+        return f"🃏 [AUTO] discarded {fac}'s 3rd HC ({card}) — 2 HC/turn limit"
     if action_type == "random_discard":
         return f"{fac} randomly discarded: {d.get('card_name', '?')}"
     if action_type == "retrieve_from_discard":
