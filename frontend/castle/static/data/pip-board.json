@@ -57,7 +57,7 @@
   ],
   "seaDivisions": [
     { "between": ["gulf_of_lyon", "tyrrhenian_sea"], "points": "-909,-45 -890,44 -882,110 -902,187 -894,264 -886,297 -918,374 -935,462 -927,550 -886,627 -828,737" },
-    { "between": ["tyrrhenian_sea", "cretan_sea"], "points": "-623,660 -720,700 -820,738" },
+    { "between": ["tyrrhenian_sea", "cretan_sea"], "points": "-623,660 -700,712 -745,762" },
     { "between": ["tyrrhenian_sea", "ionian_sea"], "points": "-365,630 -353,676" },
     { "between": ["ionian_sea", "cretan_sea"], "points": "-410,785 -450,892 -123,836 115,825 213,836" },
     { "between": ["adriatic_sea", "ionian_sea"], "points": "-123,385 -65,438 -7,482 55,540" },
