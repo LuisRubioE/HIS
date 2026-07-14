@@ -3023,22 +3023,37 @@ def kill_ruler(
     faction: str,
     user_id: int,
     user_name: str,
+    successor: Optional[str] = None,
 ) -> None:
     """Mark the current ruler of `faction` as dead. Looks up the death
     succession + any required card removals (e.g. Virgin Queen for
     Elizabeth I), snapshots prior state so a moderator can undo, then
-    applies the change."""
-    from sqlalchemy.orm import joinedload
-    if game.game_type_code != "vq":
-        raise ValueError("Death-based succession is only defined for VQ for now")
+    applies the change.
+
+    VQ uses a fixed succession table. PIP succession is not deterministic
+    (Conclave / Clash / Regency), so the caller passes the chosen `successor`
+    ruler key (or 'regency' when none is available)."""
+    if game.game_type_code not in ("vq", "pip"):
+        raise ValueError("Death-based succession is only defined for VQ and PIP")
     gv = dict(game.game_variables or {})
     rulers = dict(gv.get("rulers") or {})
-    current = rulers.get(faction) or VQ_INITIAL_RULERS.get(faction)
+    initials = PIP_INITIAL_RULERS if game.game_type_code == "pip" else VQ_INITIAL_RULERS
+    current = rulers.get(faction) or initials.get(faction)
     if current is None:
         raise ValueError(f"No ruler known for {faction}")
-    new_ruler = VQ_DEATH_SUCCESSION.get(current)
-    if new_ruler is None:
-        raise ValueError(f"{current} cannot die")
+
+    if game.game_type_code == "pip":
+        if not successor:
+            raise ValueError("A successor must be chosen for PIP")
+        if successor not in PIP_RULERS:
+            raise ValueError(f"Unknown successor '{successor}'")
+        if successor == current:
+            raise ValueError("The successor must differ from the dead ruler")
+        new_ruler = successor
+    else:
+        new_ruler = VQ_DEATH_SUCCESSION.get(current)
+        if new_ruler is None:
+            raise ValueError(f"{current} cannot die")
 
     # Snapshot any cards that the death will remove, so the mod can undo.
     snapshots = []
@@ -3169,6 +3184,8 @@ PIP_RULERS = {
     "alp_arslan":    {"name": "Alp Arslan",              "bonus_cards": 3, "admin": 2},
     "malik_shah":    {"name": "Malik Shah",              "bonus_cards": 2, "admin": 1},
     "kilij_arslan_i":{"name": "Kilij Arslan I",          "bonus_cards": 1, "admin": 0},
+    # Temporary Regency (0/0) when a ruler dies with no successor available.
+    "regency":       {"name": "Regency",                 "bonus_cards": 0, "admin": 0},
 }
 PIP_INITIAL_RULERS = {
     "hre": "empress_agnes", "byzantium": "theodora", "normandy": "william_ii",

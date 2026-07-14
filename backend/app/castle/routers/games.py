@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -472,11 +472,13 @@ def replace_player(
 def kill_ruler(
     game_id: int,
     faction: str,
+    successor: Optional[str] = Body(None, embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Mark the current ruler of `faction` as dead. Any confirmed player or
-    moderator can press it — the UI shows a non-reversible confirmation."""
+    moderator can press it — the UI shows a non-reversible confirmation. PIP
+    passes the chosen `successor` (or 'regency' when none is available)."""
     game = _get_game_or_404(db, game_id)
     is_player_or_mod = any(
         p.user_id == current_user.id and p.status == "confirmed"
@@ -486,7 +488,7 @@ def kill_ruler(
     if not (is_player_or_mod or is_admin):
         raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
     try:
-        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name)
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

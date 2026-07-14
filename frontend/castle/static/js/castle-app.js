@@ -995,10 +995,16 @@ function renderPlayers(game) {
         const key = rulers[faction];
         const r = _rulerLookup(key);
         const name = r?.name || faction;
-        if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        let successor = null;
+        if (currentGame?.game_type_code === 'pip') {
+          successor = await _pipOpenSuccessorPicker(faction, key, name, currentGame.current_turn);
+          if (!successor) return;  // cancelled
+        } else {
+          if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        }
         btn.disabled = true;
         try {
-          await CastleAPI.killRuler(currentGameId, faction);
+          await CastleAPI.killRuler(currentGameId, faction, successor);
           await loadGameDetail(currentGameId);
         } catch (err) { alert(err.message); btn.disabled = false; }
       });
@@ -1101,9 +1107,9 @@ const PIP_RULERS = {
   robert_ii:     { name: 'Robert II',           bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'normandy', avail: [2, 6] },
   // ── Byzantium (ERE): Theodora → Clash of Emperors → linear ──
   theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null, power: 'byzantium', avail: 'start', succ: 'clash' },
-  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (Normandy). DoW Seljuks; Court Intrigues' },
-  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (HRE). DoW Hungary; commit the Patriarch' },
-  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (Seljuks). +1 CP to build units' },
+  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Normandy). DoW Seljuks; Court Intrigues' },
+  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (HRE). DoW Hungary; commit the Patriarch' },
+  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Seljuks). +1 CP to build units' },
   romanos_iv:    { name: 'Romanos IV Diogenes', bonus_cards: 0, admin: 1, br: 1, cr: 8, power: 'byzantium', avail: [1, 6], succ: 'michael_vii', extra: 'Unrest in 3 keys' },
   michael_vii:   { name: 'Michael VII Doukas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [2, 6], succ: 'alexios_i' },
   alexios_i:     { name: 'Alexios I Komnenos',  bonus_cards: 2, admin: 2, br: 1, cr: 8, power: 'byzantium', avail: [3, 6] },
@@ -1112,7 +1118,45 @@ const PIP_RULERS = {
   alp_arslan:    { name: 'Alp Arslan',          bonus_cards: 3, admin: 2, br: 2, cr: 12, power: 'seljuk', avail: [1, 6], succ: 'malik_shah' },
   malik_shah:    { name: 'Malik Shah',          bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'seljuk', avail: [3, 6], succ: 'kilij_arslan_i' },
   kilij_arslan_i:{ name: 'Kilij Arslan I',      bonus_cards: 1, admin: 0, br: 0, cr: 6, power: 'seljuk', avail: [5, 6] },
+  // Temporary Regency (0/0), used when a ruler dies with no successor available.
+  regency:       { name: 'Regency',             bonus_cards: 0, admin: 0, power: null },
 };
+// Successors of `power` that are available to take over given the turn the new
+// ruler would enter (deaths in Winter enter next turn). Excludes the dead ruler.
+function _pipAvailableSuccessors(power, deadKey, currentTurn) {
+  // A successor can enter the same turn (a mid-turn event, e.g. the Clash) or
+  // the next turn (Winter mortality), so accept windows overlapping [t, t+1].
+  const t = Number(currentTurn) || 0;
+  return Object.entries(PIP_RULERS).filter(([key, r]) =>
+    r.power === power && key !== deadKey && Array.isArray(r.avail) &&
+    r.avail[0] <= t + 1 && r.avail[1] >= t
+  ).map(([key, r]) => ({ key, ...r }));
+}
+// Modal: pick the successor when a PIP ruler dies. Resolves to a ruler key
+// ('regency' when none is available), or null if cancelled.
+function _pipOpenSuccessorPicker(power, deadKey, deadName, currentTurn) {
+  const avail = _pipAvailableSuccessors(power, deadKey, currentTurn);
+  const rate = r => `<span class="text-muted text-xs">+${r.bonus_cards}🂠 / ${r.admin == null ? '—' : r.admin} adm${r.br != null ? ` · ${r.br}/${r.cr}` : ''}</span>`;
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+    const btns = avail.map(r =>
+      `<button class="btn-primary pip-succ" data-k="${esc(r.key)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${esc(r.name)} ${rate(r)}${r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : ''}</button>`).join('');
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(deadName)} has died — choose the successor</div>
+      ${avail.length ? '' : `<p class="text-muted text-sm" style="margin:.2rem 0 .5rem">No successor is available yet — a Regency (0/0) takes over until one enters.</p>`}
+      <div>${btns}</div>
+      <button class="btn-secondary pip-succ" data-k="regency" style="display:block;width:100%;text-align:left;margin:.25rem 0">Regency ${rate(PIP_RULERS.regency)}</button>
+      <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-succ-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-succ').forEach(b => b.addEventListener('click', () => close(b.dataset.k)));
+    box.querySelector('.pip-succ-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
+}
 const PIP_INITIAL_RULERS = {
   hre:       'empress_agnes',
   byzantium: 'theodora',
@@ -1218,11 +1262,14 @@ function _renderRulerCell(rulers, faction, game) {
   if (!eff) return '<span class="text-muted">—</span>';
   const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
   const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
-  // RIP / Undo are VQ-only for now — TM death table will land later.
+  // VQ: fixed death table. PIP: any current ruler can die (player picks the
+  // successor). TM death table will land later.
   const isVq = game?.game_type_code === 'vq';
-  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(eff.key);
+  const isPip = game?.game_type_code === 'pip';
+  const canDie = !isObserver && ((isVq && VQ_DEATH_SUCCESSION.has(eff.key)) || isPip);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
-  const canRevive = isVq && !isObserver && activeFaction === 'moderator' && historyEntry;
+  const canRevive = !isObserver && historyEntry &&
+    (activeFaction === 'moderator' || currentUser?.role === 'admin' || game?.created_by_id === currentUser?.id);
   const ripBtn = canDie
     ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
     : '';
