@@ -605,18 +605,23 @@ async function loadGameDetail(gameId) {
     // Witchcraft (TM-062) intercept: non-triggering players decide whether
     // to cancel the event. Triggering player and already-responded players
     // see a waiting banner; the rest get a Use/Confirm modal.
+    // Individual responses are not exposed by the API (would leak who holds
+    // TM-062), so 'already declined' is tracked client-side in localStorage
+    // keyed by the pending card instance. If that state is lost the backend
+    // treats a repeat decline as a no-op.
     const wcPending = game.game_variables?.pending_witchcraft;
     if (wcPending) {
       renderWitchcraftBanner(wcPending);
+      const wcKey = `wc:${currentGameId}:${currentUser?.id ?? ''}:${wcPending.card_instance_id ?? wcPending.card_natural_id ?? ''}`;
       const isTriggering = activeFaction === wcPending.player_faction;
-      const alreadySaidNo = (wcPending.no_responses || []).includes(activeFaction);
+      const alreadySaidNo = localStorage.getItem(wcKey) === '1';
       const isPlayingFaction = !isObserver
         && activeFaction
         && activeFaction !== 'moderator'
         && !isTriggering
         && !alreadySaidNo;
       if (isPlayingFaction && !document.querySelector('#wc-modal')) {
-        openWitchcraftModal(wcPending, hand);
+        openWitchcraftModal(wcPending, hand, wcKey);
       }
     }
 
@@ -3941,15 +3946,14 @@ function renderWitchcraftBanner(pending) {
   banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
   const triggering = (pending.player_faction || '').toUpperCase();
   const card = esc(pending.card_natural_id || '');
-  const decliners = (pending.no_responses || []).map(f => f.toUpperCase()).join(', ');
   banner.innerHTML = `
     <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">🪄 Witchcraft response</div>
     <p class="text-sm">${esc(triggering)} played <strong>${card}</strong>. Waiting for the other players to decide whether to cancel it with TM-062 Witchcraft.</p>
-    ${decliners ? `<p class="text-xs text-muted">Declined so far: ${esc(decliners)}.</p>` : ''}`;
+    <p class="text-xs text-muted">Individual responses are hidden to avoid leaking who holds Witchcraft.</p>`;
   qs('#info-section')?.prepend(banner);
 }
 
-async function openWitchcraftModal(pending, hand) {
+async function openWitchcraftModal(pending, hand, wcKey) {
   document.getElementById('wc-modal')?.remove();
   // Same as the Grand Vizier modal — re-fetch the responder's hand so the
   // Use/Confirm variant doesn't get decided from a stale snapshot.
@@ -3990,6 +3994,9 @@ async function openWitchcraftModal(pending, hand) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
     try {
       await CastleAPI.witchcraftResponse(currentGameId, use, activeFaction);
+      // Remember that this browser has responded so we don't re-open the
+      // modal for this pending on subsequent reloads.
+      if (wcKey) try { localStorage.setItem(wcKey, '1'); } catch {}
       overlay.remove();
       await loadGameDetail(currentGameId);
     } catch (err) {
