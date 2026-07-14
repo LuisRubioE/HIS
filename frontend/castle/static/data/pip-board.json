@@ -620,6 +620,7 @@
     { "from": "trier"               , "to": "mainz"                },
     { "from": "hamburg"             , "to": "halberstadt"          },
     { "from": "metz"                , "to": "france"               },
+    { "from": "oradea"              , "to": "belgrade"             },
     { "from": "ephesus"             , "to": "smyrna"               }
   ]
 }

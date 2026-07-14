@@ -152,7 +152,7 @@ def create_game(
 
     # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
     # 1 at start). Byzantium = 14 from its 7 keys (incl. Ani).
-    _PIP_START_VP = {"byzantium": 14, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
+    _PIP_START_VP = {"byzantium": 14, "hre": 8, "papacy": 3, "normandy": 3, "seljuk": 0}
 
     # Add all player assignments; creator always included
     creator_faction = None
