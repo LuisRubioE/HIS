@@ -1070,12 +1070,48 @@ const TM_INITIAL_RULERS = {
 // PIP rulers. `bonus_cards` = extra cards the ruler grants each turn; `admin` is
 // the admin rating (null = not applicable, e.g. rulers that get replaced at the
 // start of turn 1). Substitution rules will be wired in later.
+// PIP rulers. bonus_cards = card bonus (CB), admin rating (null = n/a). br/cr =
+// battle/command ratings (shown where the source gives them). `avail` is the
+// turn window a candidate may enter ('start', or [min,max]); `succ` is the
+// linear successor, or 'conclave'/'clash' for a player-chosen entry. Used by
+// the succession picker on a ruler's death.
 const PIP_RULERS = {
-  empress_agnes: { name: 'Empress Agnes',           bonus_cards: 0, admin: 0 },
-  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null },
-  william_ii:    { name: 'William II',              bonus_cards: 3, admin: 1 },
-  tughril:       { name: 'Tughril',                 bonus_cards: 4, admin: 1 },
-  leo_ix:        { name: 'Leo IX',                  bonus_cards: 0, admin: null },
+  // ── Papacy (after Leo IX, every Pope is elected by Conclave) ──
+  leo_ix:        { name: 'Leo IX',              bonus_cards: 0, admin: null, power: 'papacy', avail: 'start', succ: 'nicholas_ii' },
+  nicholas_ii:   { name: 'Nicholas II',         bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 1], extra: '+2 in Papal Conclave; may name a Duke of Apulia' },
+  benedict_x:    { name: 'Benedict X',          bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 2], extra: 'If still Pope in Winter: Papacy −1 VP' },
+  stephan_x:     { name: 'Stephan X',           bonus_cards: 1, admin: 1, power: 'papacy', avail: [1, 3], extra: '+2 Monastic Reform, +1 Clerical Celibacy' },
+  honorius_ii:   { name: 'Honorius II',         bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 3], extra: 'HRE +1 VP; Papacy cannot shift stem loyalty' },
+  alexander_ii:  { name: 'Alexander II',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [1, 3], extra: '+2 loyalty Saxony; Normandy +3 dice in England' },
+  gregory_vii:   { name: 'Gregory VII',         bonus_cards: 3, admin: 1, power: 'papacy', avail: [1, 4], extra: 'Starts the German Civil War' },
+  matthew_i:     { name: 'Matthew I',           bonus_cards: 1, admin: 1, power: 'papacy', avail: [3, 5], extra: 'End Monastic Reform, activate Le Bec' },
+  victor_iii:    { name: 'Victor III',          bonus_cards: 1, admin: 1, power: 'papacy', avail: [4, 5] },
+  clement_iii:   { name: 'Clement III',         bonus_cards: 2, admin: 0, power: 'papacy', avail: [4, 6], extra: 'Give 1 random Papal card to the HRE' },
+  urban_ii:      { name: 'Urban II',            bonus_cards: 2, admin: 2, power: 'papacy', avail: [5, 6], extra: 'Advance the Crusade up to 10 spaces' },
+  theophilus_i:  { name: 'Theophilus I',        bonus_cards: 2, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Only if no Schism; prohibits the Schism' },
+  john_xx:       { name: 'John XX',             bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Advance any reform 3 steps' },
+  gregory_viii:  { name: 'Gregory VIII',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Add up to 5 goods to a Trade Route' },
+  sylvester_iv:  { name: 'Sylvester IV',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [6, 6] },
+  paschal_ii:    { name: 'Paschal II',          bonus_cards: 1, admin: 2, power: 'papacy', avail: [6, 6] },
+  // ── HRE ──
+  empress_agnes: { name: 'Empress Agnes',       bonus_cards: 0, admin: 0, power: 'hre', avail: 'start', succ: 'henry_iv', extra: 'Regency' },
+  henry_iv:      { name: 'Henry IV',            bonus_cards: 0, admin: 2, br: 1, cr: 10, power: 'hre', avail: [2, 6] },
+  // ── Normandy ──
+  william_ii:    { name: 'William II',          bonus_cards: 3, admin: 1, br: 2, cr: 12, power: 'normandy', avail: 'start', succ: 'robert_ii' },
+  robert_ii:     { name: 'Robert II',           bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'normandy', avail: [2, 6] },
+  // ── Byzantium (ERE): Theodora → Clash of Emperors → linear ──
+  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null, power: 'byzantium', avail: 'start', succ: 'clash' },
+  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (Normandy). DoW Seljuks; Court Intrigues' },
+  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (HRE). DoW Hungary; commit the Patriarch' },
+  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', succ: 'romanos_iv', extra: 'Clash (Seljuks). +1 CP to build units' },
+  romanos_iv:    { name: 'Romanos IV Diogenes', bonus_cards: 0, admin: 1, br: 1, cr: 8, power: 'byzantium', avail: [1, 6], succ: 'michael_vii', extra: 'Unrest in 3 keys' },
+  michael_vii:   { name: 'Michael VII Doukas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [2, 6], succ: 'alexios_i' },
+  alexios_i:     { name: 'Alexios I Komnenos',  bonus_cards: 2, admin: 2, br: 1, cr: 8, power: 'byzantium', avail: [3, 6] },
+  // ── Seljuks ──
+  tughril:       { name: 'Tughril',             bonus_cards: 4, admin: 1, br: 2, cr: 10, power: 'seljuk', avail: 'start', succ: 'alp_arslan' },
+  alp_arslan:    { name: 'Alp Arslan',          bonus_cards: 3, admin: 2, br: 2, cr: 12, power: 'seljuk', avail: [1, 6], succ: 'malik_shah' },
+  malik_shah:    { name: 'Malik Shah',          bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'seljuk', avail: [3, 6], succ: 'kilij_arslan_i' },
+  kilij_arslan_i:{ name: 'Kilij Arslan I',      bonus_cards: 1, admin: 0, br: 0, cr: 6, power: 'seljuk', avail: [5, 6] },
 };
 const PIP_INITIAL_RULERS = {
   hre:       'empress_agnes',

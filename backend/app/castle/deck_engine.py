@@ -3134,9 +3134,50 @@ def revive_ruler(
     })
 
 
+# PIP rulers — bonus_cards (card bonus), admin rating (None = n/a). The frontend
+# holds the richer table (br/cr, availability, successors) for the succession
+# picker; the engine only needs cards + admin here.
+PIP_RULERS = {
+    "leo_ix":        {"name": "Leo IX",                  "bonus_cards": 0, "admin": None},
+    "nicholas_ii":   {"name": "Nicholas II",             "bonus_cards": 0, "admin": 0},
+    "benedict_x":    {"name": "Benedict X",              "bonus_cards": 0, "admin": 0},
+    "stephan_x":     {"name": "Stephan X",               "bonus_cards": 1, "admin": 1},
+    "honorius_ii":   {"name": "Honorius II",             "bonus_cards": 0, "admin": 0},
+    "alexander_ii":  {"name": "Alexander II",            "bonus_cards": 1, "admin": 1},
+    "gregory_vii":   {"name": "Gregory VII",             "bonus_cards": 3, "admin": 1},
+    "matthew_i":     {"name": "Matthew I",               "bonus_cards": 1, "admin": 1},
+    "victor_iii":    {"name": "Victor III",              "bonus_cards": 1, "admin": 1},
+    "clement_iii":   {"name": "Clement III",             "bonus_cards": 2, "admin": 0},
+    "urban_ii":      {"name": "Urban II",                "bonus_cards": 2, "admin": 2},
+    "theophilus_i":  {"name": "Theophilus I",            "bonus_cards": 2, "admin": 1},
+    "john_xx":       {"name": "John XX",                 "bonus_cards": 1, "admin": 1},
+    "gregory_viii":  {"name": "Gregory VIII",            "bonus_cards": 1, "admin": 1},
+    "sylvester_iv":  {"name": "Sylvester IV",            "bonus_cards": 1, "admin": 1},
+    "paschal_ii":    {"name": "Paschal II",              "bonus_cards": 1, "admin": 2},
+    "empress_agnes": {"name": "Empress Agnes",           "bonus_cards": 0, "admin": 0},
+    "henry_iv":      {"name": "Henry IV",                "bonus_cards": 0, "admin": 2},
+    "william_ii":    {"name": "William II",              "bonus_cards": 3, "admin": 1},
+    "robert_ii":     {"name": "Robert II",               "bonus_cards": 2, "admin": 1},
+    "theodora":      {"name": "Theodora Porphyrogenita", "bonus_cards": 0, "admin": None},
+    "michael_vi":    {"name": "Michael VI Bringas",      "bonus_cards": 0, "admin": 0},
+    "isaac_i":       {"name": "Isaac I Komnenos",        "bonus_cards": 1, "admin": 1},
+    "constantine_x": {"name": "Constantine X Doukas",    "bonus_cards": 0, "admin": 0},
+    "romanos_iv":    {"name": "Romanos IV Diogenes",     "bonus_cards": 0, "admin": 1},
+    "michael_vii":   {"name": "Michael VII Doukas",      "bonus_cards": 0, "admin": 0},
+    "alexios_i":     {"name": "Alexios I Komnenos",      "bonus_cards": 2, "admin": 2},
+    "tughril":       {"name": "Tughril",                 "bonus_cards": 4, "admin": 1},
+    "alp_arslan":    {"name": "Alp Arslan",              "bonus_cards": 3, "admin": 2},
+    "malik_shah":    {"name": "Malik Shah",              "bonus_cards": 2, "admin": 1},
+    "kilij_arslan_i":{"name": "Kilij Arslan I",          "bonus_cards": 1, "admin": 0},
+}
+PIP_INITIAL_RULERS = {
+    "hre": "empress_agnes", "byzantium": "theodora", "normandy": "william_ii",
+    "seljuk": "tughril", "papacy": "leo_ix",
+}
 _RULER_TABLES_BY_GAME = {
     "vq": (VQ_RULERS, VQ_INITIAL_RULERS),
     "tm": (TM_RULERS, TM_INITIAL_RULERS),
+    "pip": (PIP_RULERS, PIP_INITIAL_RULERS),
 }
 
 
