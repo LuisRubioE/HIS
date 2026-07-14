@@ -15,8 +15,8 @@ from ..database import engine as _engine
 
 
 def _lock_deck_rows(q):
-    """Add ``FOR UPDATE SKIP LOCKED`` to a Query that reclaims card
-    instances from the deck.
+    """Add ``FOR UPDATE OF card_instance SKIP LOCKED`` to a Query that
+    reclaims card instances from the deck.
 
     Without this lock, two concurrent Draw-a-Card requests can both run
     the ``SELECT ... WHERE state='in_deck'`` before either commits, see
@@ -27,9 +27,15 @@ def _lock_deck_rows(q):
     request is claiming and take the next card down the deck, so N
     parallel draws yield N distinct cards. SQLite is skipped: it
     serialises writes at the DB level, so the race can't happen there,
-    and SKIP LOCKED isn't supported anyway."""
+    and SKIP LOCKED isn't supported anyway.
+
+    The ``of=`` clause pins the lock to CastleGameCardInstance so callers
+    can freely add ``joinedload(...card)`` or an INNER JOIN on
+    CastleCard without Postgres erroring with 'FOR UPDATE cannot be
+    applied to the nullable side of an outer join' (joinedload emits a
+    LEFT OUTER JOIN)."""
     if _engine.dialect.name == "postgresql":
-        return q.with_for_update(skip_locked=True)
+        return q.with_for_update(skip_locked=True, of=models.CastleGameCardInstance)
     return q
 
 # Maps after_event_action values → CastleGameCardInstance.state values
