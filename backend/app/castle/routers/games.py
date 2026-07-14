@@ -146,7 +146,7 @@ def create_game(
         #   hre      11 keys (6) + Agnes      (+0) = 6
         #   normandy  1 key  (2) + William II (+3) = 5
         #   papacy    2 keys (2) + Leo IX     (+0) = 2
-        "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
+        "pip": {"seljuk": 5, "byzantium": 5, "hre": 6, "normandy": 5, "papacy": 2},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
