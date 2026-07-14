@@ -281,6 +281,14 @@
       }
       return [0, -36];
     }
+    // Status markers (not units): fixed presentation, no power except plunder.
+    const _STATUS_SPEC = {
+      unrest:    { col: '#8a8a8a', txt: 'UNR', label: 'Unrest' },
+      plunder:   { col: null,      txt: 'PLD', label: 'Plunder' },  // col = power colour
+      madrasa:   { col: '#0a9d54', txt: 'MAD', label: 'Madrasa' },
+      cathedral: { col: '#e54640', txt: '✝',   label: 'Cathedral' },
+      plague:    { col: '#8a8a8a', txt: '☠',   label: 'Plague' },
+    };
     function _markerLabel(m) {
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
       if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}`;
@@ -290,6 +298,7 @@
         if (m.naval != null) s.push(`${m.naval} Nav`);
         return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}`;
       }
+      if (_STATUS_SPEC[m.kind]) return _STATUS_SPEC[m.kind].label + (m.power ? ` · ${m.power}` : '');
       return `${m.power} control`;
     }
     function _drawOneMarker(g, m, col) {
@@ -320,6 +329,12 @@
         } else {                          // religious leader (Pope) — name only
           txt(4, 10, name);
         }
+      } else if (_STATUS_SPEC[m.kind]) {
+        const spec = _STATUS_SPEC[m.kind];
+        const fill = spec.col || col;   // plunder uses the power colour
+        const w = 30, h = 18;
+        svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill, stroke: '#15151a', 'stroke-width': 2 }, g);
+        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: _contrast(fill) }, g).textContent = spec.txt;
       } else { // control
         const sh = _markerShape(m.shape, 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
@@ -329,6 +344,7 @@
     }
     const _LAND_ORDER = { control: 0, troops: 1, leader: 2 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
+    const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
     function _placeMarker(city, m, ax, ay) {
       const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
       const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
@@ -348,14 +364,18 @@
           ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
           return;
         }
-        // land markers stack up/right at the city; ships/naval leaders at the port.
+        // land markers stack up/right at the city; ships/naval leaders at the
+        // port; status badges sit in a row below the city.
         const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
+        const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
         land.forEach((m, i) => _placeMarker(city, m, city.x + i * 4, city.y - i * 4));
         if (naval.length) {
           const [opx, opy] = _firstPortOffset(city);
           naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 4, city.y + opy - i * 4));
         }
+        const sx = city.x - (status.length - 1) * 17;
+        status.forEach((m, i) => _placeMarker(city, m, sx + i * 34, city.y + 48));
       });
     }
     drawMarkers(opts.markers || []);

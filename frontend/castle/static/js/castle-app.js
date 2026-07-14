@@ -1857,11 +1857,15 @@ const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 
-// Which powers may raise each unit type when adding a marker.
+// Status markers with a fixed colour and no power to choose.
+const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague'];
+// Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_ALL_POWERS.filter(p => p !== 'seljuk' && !_PIP_MINORS.includes(p)); // mercenaries: majors except Seljuk (+ independents)
   if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
+  if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
+  if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
 }
 
@@ -2086,9 +2090,11 @@ function _pipCommitMarkers() {
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
 }
+const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`;
+  if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
   const s = [];
   if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
   if (m.naval != null) s.push(`${m.naval}Nav`);
@@ -2118,7 +2124,7 @@ function _pipRenderCityPanel(cityId) {
   html += '</div>';
   // add-unit form
   html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option></select>
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
@@ -2145,6 +2151,7 @@ function _pipRenderCityPanel(cityId) {
     const powers = _pipPowersForKind(kindEl.value), prev = powerEl.value;
     powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
     if (powers.includes(prev)) powerEl.value = prev;
+    powerEl.style.display = powers.length ? '' : 'none';   // hidden for no-power markers
   };
   const fillLeaders = () => {
     const opts = _pipLeaderOptions(powerEl.value, curTurn, currentGame);
@@ -2164,7 +2171,8 @@ function _pipRenderCityPanel(cityId) {
   sync();
   qs('#pip-au-add', panel).addEventListener('click', () => {
     const k = kindEl.value, power = powerEl.value;
-    if (!power) return;
+    const needsPower = _pipPowersForKind(k).length > 0;
+    if (needsPower && !power) return;
     let m;
     if (k === 'leader') {
       const opt = leaderEl.selectedOptions[0];
@@ -2175,6 +2183,10 @@ function _pipRenderCityPanel(cityId) {
       if (opt.dataset.naval !== '') m.naval = +opt.dataset.naval;
     } else if (k === 'ship') {
       m = { city: cityId, kind: 'ship', power, count: 2, unit: 'SQ' };
+    } else if (k === 'plunder') {
+      m = { city: cityId, kind: 'plunder', power };
+    } else if (_PIP_STATUS_KINDS.includes(k)) {
+      m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
     } else {
       m = { city: cityId, kind: 'troops', power, ttype: k, count: +denomEl.value };
     }
