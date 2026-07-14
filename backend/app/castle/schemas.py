@@ -1,6 +1,22 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 from typing import Optional, List, Any, Dict
 from datetime import datetime
+
+
+def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip fields whose presence would leak private info to any player who
+    inspects the API response. Currently just `pending_witchcraft.no_responses`
+    (which would reveal who has declined and, by implication, who might still
+    hold TM-062). We replace it with a count so the UI can still show progress."""
+    if not isinstance(gv, dict):
+        return gv
+    pending = gv.get("pending_witchcraft")
+    if isinstance(pending, dict) and "no_responses" in pending:
+        gv = {**gv}
+        p = {**pending}
+        p["no_responses_count"] = len(p.pop("no_responses") or [])
+        gv["pending_witchcraft"] = p
+    return gv
 
 
 class CastleGamePlayerOut(BaseModel):
@@ -38,6 +54,10 @@ class CastleGameOut(BaseModel):
     players: List[CastleGamePlayerOut] = []
 
     model_config = {"from_attributes": True}
+
+    @field_serializer("game_variables")
+    def _serialize_game_variables(self, v):
+        return _scrub_game_variables(v)
 
 
 class CastlePlayerAssignment(BaseModel):

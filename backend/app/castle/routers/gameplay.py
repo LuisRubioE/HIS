@@ -35,9 +35,15 @@ def _game_or_404(db: Session, game_id: int) -> castle_models.CastleGame:
 
 
 def _get_player(
-    db: Session, game_id: int, user_id: int, faction: Optional[str] = None
+    db: Session, game_id: int, user_id: int, faction: Optional[str] = None,
+    *, allow_during_pause: bool = False,
 ) -> castle_models.CastleGamePlayer:
-    """Return a confirmed player for this user. Moderators are excluded from gameplay."""
+    """Return a confirmed player for this user. Moderators are excluded from gameplay.
+
+    Pass ``allow_during_pause=True`` from read-only endpoints (e.g. /hand) so
+    they still work while the engine is waiting on a Grand-Vizier or
+    Witchcraft response — those pauses only block gameplay actions, not
+    reading state that the responder needs to make their decision."""
     qs = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
         castle_models.CastleGamePlayer.user_id == user_id,
@@ -52,6 +58,8 @@ def _get_player(
     if len(players) > 1 and not faction:
         raise HTTPException(400, "You play multiple factions — specify ?faction=<name>")
     p = players[0]
+    if allow_during_pause:
+        return p
     game = db.query(castle_models.CastleGame).filter(
         castle_models.CastleGame.id == game_id
     ).first()
@@ -99,7 +107,7 @@ def start_game(
 def get_hand(
     game_id: int,
     faction: Optional[str] = Query(None),
-    include_committed: bool = Query(False, description="Include cards locked in a Headlines submission (only visible to the owner)"),
+    include_committed: bool = Query(False, description="Include cards locked in a Headlines or Polish Election submission (only visible to the owner)"),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -120,9 +128,15 @@ def get_hand(
         if not player:
             raise HTTPException(404, f"Faction '{faction}' not found")
     else:
-        player = _get_player(db, game_id, current_user.id, faction)
+        player = _get_player(
+            db, game_id, current_user.id, faction, allow_during_pause=True,
+        )
 
-    states = ("in_hand", "headlines_committed") if include_committed else ("in_hand",)
+    states = (
+        ("in_hand", "headlines_committed", "election_committed")
+        if include_committed
+        else ("in_hand",)
+    )
     return (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))

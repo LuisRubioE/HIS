@@ -142,7 +142,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "colony_refill":
         c = d.get("colony", "?").replace("_", " ").title()
         if d.get("auto"):
-            return f"🏝 {c} refilled automatically for {_fac(d.get('faction'))}"
+            owner = _fac(d.get("owner_faction") or d.get("faction"))
+            return f"🏝 [AUTO] refilled {c} for {owner}"
         return f"🏝 {_fac(d.get('faction'))} refilled a resource in {c}"
     if action_type == "colony_take_to_hand":
         c = d.get("colony", "?").replace("_", " ").title()
@@ -191,6 +192,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"{fac} {label}: {card}{ops_str}{_note(d)}"
     if action_type == "discard_from_hand":
         return f"{fac} discarded: {d.get('card_name', '?')}{_note(d)}"
+    if action_type == "tm_hc_auto_discarded":
+        card = d.get("card_name", "?")
+        return f"🃏 [AUTO] discarded {fac}'s 3rd HC ({card}) — 2 HC/turn limit"
     if action_type == "random_discard":
         return f"{fac} randomly discarded: {d.get('card_name', '?')}"
     if action_type == "retrieve_from_discard":
@@ -220,8 +224,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
 
     # ── Turn flow / events ───────────────────────────────────────────────────
     if action_type == "player_passed":
-        auto = " (auto — empty hand)" if d.get("auto") else ""
-        return f"{fac} passed their turn{auto}"
+        if d.get("auto"):
+            return f"[AUTO] passed {fac}'s turn (empty hand)"
+        return f"{fac} passed their turn"
     if action_type == "player_unpass":
         return f"{fac} resumed their turn"
     if action_type == "resolve_active_event":
@@ -419,7 +424,7 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "toggle_card_removed":
         return f"🔔 {d.get('card_natural_id', '')} {d.get('card_name', '?')} removed from the game"
     if action_type == "toggle_compensation_draw":
-        return f"🔔 {fac} drew a replacement card"
+        return f"🔔 [AUTO] {fac} drew a replacement card"
 
     # ── Ruler / Pope succession ──────────────────────────────────────────────
     if action_type == "ruler_succession":
@@ -445,6 +450,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         n = d.get("count", "?")
         return f"📜 {fac} drew {n} National Goal(s)"
     if action_type == "ng_revealed":
+        if d.get("reason") == "great_war":
+            return f"📜 [AUTO] revealed {fac}'s National Goal (Great War): {d.get('card_name', '?')}"
         return f"📜 {fac} revealed a National Goal: {d.get('card_name', '?')}"
     if action_type == "ng_selected":
         return f"📜 {fac} kept a National Goal"

@@ -328,6 +328,15 @@ def _do_reveal(
         support_inst.played_at = datetime.now(timezone.utc)
     db.flush()
 
+    # TM: support HCs count toward the 2-HC-per-turn limit.
+    if game.game_type_code == "tm":
+        for s in submissions:
+            if deck_engine._is_home(s.support_card.card):
+                deck_engine._tm_note_hc_play(
+                    db, game, s.player.faction, phase.turn_number,
+                    None, "system", s.support_card.card,
+                )
+
     # Rank-4 headline → discarded immediately (no event resolution).
     rank4 = next((s for s in submissions if s.rank == 4), None)
     if rank4:
@@ -340,6 +349,13 @@ def _do_reveal(
         # consumed by the phase) so we don't need to wait on it.
         rank4.headline_played = True
         db.flush()
+        # TM: rank-4 HC headline also counts toward the 2-HC-per-turn limit.
+        # (Ranks 1–3 go through play_card, which handles the counter itself.)
+        if game.game_type_code == "tm" and deck_engine._is_home(h.card):
+            deck_engine._tm_note_hc_play(
+                db, game, rank4.player.faction, phase.turn_number,
+                None, "system", h.card,
+            )
 
     phase.status = "revealed"
     phase.current_rank = 1

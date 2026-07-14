@@ -605,18 +605,23 @@ async function loadGameDetail(gameId) {
     // Witchcraft (TM-062) intercept: non-triggering players decide whether
     // to cancel the event. Triggering player and already-responded players
     // see a waiting banner; the rest get a Use/Confirm modal.
+    // Individual responses are not exposed by the API (would leak who holds
+    // TM-062), so 'already declined' is tracked client-side in localStorage
+    // keyed by the pending card instance. If that state is lost the backend
+    // treats a repeat decline as a no-op.
     const wcPending = game.game_variables?.pending_witchcraft;
     if (wcPending) {
       renderWitchcraftBanner(wcPending);
+      const wcKey = `wc:${currentGameId}:${currentUser?.id ?? ''}:${wcPending.card_instance_id ?? wcPending.card_natural_id ?? ''}`;
       const isTriggering = activeFaction === wcPending.player_faction;
-      const alreadySaidNo = (wcPending.no_responses || []).includes(activeFaction);
+      const alreadySaidNo = localStorage.getItem(wcKey) === '1';
       const isPlayingFaction = !isObserver
         && activeFaction
         && activeFaction !== 'moderator'
         && !isTriggering
         && !alreadySaidNo;
       if (isPlayingFaction && !document.querySelector('#wc-modal')) {
-        openWitchcraftModal(wcPending, hand);
+        openWitchcraftModal(wcPending, hand, wcKey);
       }
     }
 
@@ -3941,15 +3946,14 @@ function renderWitchcraftBanner(pending) {
   banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
   const triggering = (pending.player_faction || '').toUpperCase();
   const card = esc(pending.card_natural_id || '');
-  const decliners = (pending.no_responses || []).map(f => f.toUpperCase()).join(', ');
   banner.innerHTML = `
     <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">🪄 Witchcraft response</div>
     <p class="text-sm">${esc(triggering)} played <strong>${card}</strong>. Waiting for the other players to decide whether to cancel it with TM-062 Witchcraft.</p>
-    ${decliners ? `<p class="text-xs text-muted">Declined so far: ${esc(decliners)}.</p>` : ''}`;
+    <p class="text-xs text-muted">Individual responses are hidden to avoid leaking who holds Witchcraft.</p>`;
   qs('#info-section')?.prepend(banner);
 }
 
-async function openWitchcraftModal(pending, hand) {
+async function openWitchcraftModal(pending, hand, wcKey) {
   document.getElementById('wc-modal')?.remove();
   // Same as the Grand Vizier modal — re-fetch the responder's hand so the
   // Use/Confirm variant doesn't get decided from a stale snapshot.
@@ -3990,6 +3994,9 @@ async function openWitchcraftModal(pending, hand) {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
     try {
       await CastleAPI.witchcraftResponse(currentGameId, use, activeFaction);
+      // Remember that this browser has responded so we don't re-open the
+      // modal for this pending on subsequent reloads.
+      if (wcKey) try { localStorage.setItem(wcKey, '1'); } catch {}
       overlay.remove();
       await loadGameDetail(currentGameId);
     } catch (err) {
@@ -4165,7 +4172,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -4291,6 +4298,7 @@ const ACTION_EMOJI = {
   toggle_auto_activated: '🔔',
   toggle_card_removed: '🔔',
   toggle_compensation_draw: '🔔',
+  tm_hc_auto_discarded: '🃏',
   draw_cp_resource: '⚓',
   draw_naval_to_loot: '⚓',
   draw_cp_resource_skip: '⚓',
@@ -4335,6 +4343,7 @@ const ACTION_EMOJI = {
   polish_election_result: '👑',
   polish_election_resolved: '👑',
   turn_vp_recap: '🏅',
+  turn_cards_recap: '🃏',
   turn_started: '🎬',
   game_started: '🎬',
   game_created: '🎬',
@@ -4370,6 +4379,15 @@ function formatLogEntry(e) {
         `<span style="color:var(--accent2);font-weight:600">${s.vp} VP</span></span>`
       ).join('');
       return `<strong>VP recap — end of Turn ${d.turn}</strong>` +
+        (rows ? `<div style="margin-top:.25rem">${rows}</div>` : '');
+    }
+    case 'turn_cards_recap': {
+      const rows = (d.standings || []).map(s =>
+        `<span style="display:inline-block;margin-right:.7rem;white-space:nowrap">` +
+        `<span class="faction-${esc(s.faction || '')}" style="font-weight:700">${esc((s.faction || '?').toUpperCase())}</span> ` +
+        `<span style="color:var(--accent3);font-weight:600">${s.cards} card${s.cards === 1 ? '' : 's'}</span></span>`
+      ).join('');
+      return `<strong>Cards dealt — Turn ${d.turn}</strong> <span class="text-muted text-xs">(excl. home cards)</span>` +
         (rows ? `<div style="margin-top:.25rem">${rows}</div>` : '');
     }
     case 'home_card_dealt':  return `${f(d.faction)} received HC: ${esc(d.card_name)}${d.transferred ? ' <span class="text-muted text-xs">(transferred)</span>' : ''}`;
@@ -4435,7 +4453,7 @@ function formatLogEntry(e) {
     case 'toggle_deactivated':       return `${f(d.faction || '')} deactivated <strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong>`;
     case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
-    case 'toggle_compensation_draw': return `${f(d.faction)} drew a replacement card`;
+    case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
     case 'draw_cp_resource':         return `${f(d.faction)} drew a CP resource to hand${(d.skipped||[]).length ? ` (skipped ${d.skipped.length} × 0CP)` : ''}`;
     case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
     case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
@@ -4446,8 +4464,9 @@ function formatLogEntry(e) {
     }
     case 'colony_refill': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      const owner = d.owner_faction || d.faction;
       return d.auto
-        ? `<strong>${cn}</strong> refilled automatically for ${f(d.faction)}`
+        ? `[AUTO] refilled <strong>${cn}</strong> for ${f(owner)}`
         : `${f(d.faction)} refilled a resource in <strong>${cn}</strong>`;
     }
     case 'colony_take_to_hand': {
@@ -4500,6 +4519,8 @@ function formatLogEntry(e) {
       return `${f(d.faction)} ${label}: ${esc(d.card_name)}${opsTag}${desc}${notes}`;
     }
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${esc(d.card_name)}${note(d.notes)}`;
+    case 'tm_hc_auto_discarded':
+      return `[AUTO] discarded ${f(d.faction)}'s 3rd HC (<strong>${esc(d.card_name || '?')}</strong>) — 2 HC/turn limit`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
       const action = d.random
@@ -4522,7 +4543,9 @@ function formatLogEntry(e) {
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
       return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${note(d.notes)}`;
     }
-    case 'player_passed':    return `${f(d.faction)} passed their turn${d.auto ? ' (auto — empty hand)' : ''}`;
+    case 'player_passed':    return d.auto
+      ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`
+      : `${f(d.faction)} passed their turn`;
     case 'player_unpass':    return `${f(d.faction)} resumed their turn`;
     case 'resolve_active_event': return `Active event resolved: ${esc(d.card_name)} → ${d.final_state}${note(d.notes)}`;
     case 'player_replaced':  return `[MOD] replaced ${f(d.faction)} player: ${esc(d.old_user_name)} → ${esc(d.new_user_name)}`;
@@ -4616,7 +4639,7 @@ function formatLogEntry(e) {
       return `⚔️ THE GREAT WAR HAS BEGUN (triggered on turn ${d.by_turn}) — main deck closed, Great War deck (${d.gw_deck_size} cards) opened${d.ng_revealed ? `, ${d.ng_revealed} National Goal(s) revealed` : ''}${d.cards_discarded ? `, ${d.cards_discarded} normal card(s) discarded` : ''}`;
     case 'great_war_discard': {
       const _names = (d.cards || []).map(c => `${esc(c.card_name)}${c.is_home ? ' [HC]' : ''}`).join(', ');
-      return `${f(d.faction)} publicly discarded ${d.count} normal card(s): ${_names || '—'}`;
+      return `[AUTO] discarded ${d.count} normal card(s) from ${f(d.faction)}: ${_names || '—'}`;
     }
     case 'war_turn_started':
       return `── ⚔️ Great War — Turn ${d.war_turn}/5 started ──`;
@@ -4627,7 +4650,9 @@ function formatLogEntry(e) {
     case 'ng_selected':
       return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
     case 'ng_revealed':
-      return `${f(d.faction)} ${d.reason === 'great_war' ? 'National Goal revealed (Great War)' : 'revealed National Goal'}: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+      return d.reason === 'great_war'
+        ? `[AUTO] revealed ${f(d.faction)}'s National Goal (Great War): ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`
+        : `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ng_unification_taken':
       return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ie_new_admin_unlocked':
@@ -4889,7 +4914,7 @@ function _winterInstructionsTM(turn) {
   steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in a Home Key (possible exceptions for Nasrids, Tunis, Algiers, and powers who surrendered).');
   steps.push('Morisco Uprising (if applicable).');
   steps.push('Roll for Naos returning. Move loots to home if applicable. Naval units return.');
-  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly.');
+  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly (Naval and Caravan, don\'t forget the Caravans!).');
   steps.push('Roll for Trade (Mesta, French and Ragusa). Draw resources from deck.');
   steps.push('Reveal (play) all resources except those with CP.');
   if (turn >= 3) {

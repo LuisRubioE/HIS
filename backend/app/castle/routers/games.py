@@ -282,15 +282,20 @@ def get_game(
     game = _get_game_or_404(db, game_id)
 
     # Populate hand counts per player. During a Headlines submission phase
-    # we also count cards in the "headlines_committed" state so that other
-    # players can't deduce how many (or what type of) cards a player has
-    # committed by watching their hand totals drop.
+    # we also count cards in the "headlines_committed" and
+    # "election_committed" states so that other players can't deduce how
+    # many (or what type of) cards a player has committed by watching
+    # their hand totals drop. Removing an election-committed card from
+    # the visible count leaks whether the first submitter played a HC,
+    # a treasure, a regular card, or passed.
     instances = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state.in_(("in_hand", "headlines_committed")),
+            castle_models.CastleGameCardInstance.state.in_(
+                ("in_hand", "headlines_committed", "election_committed")
+            ),
         ).all()
     )
     # [hc, regular, treasures, naval, caravan]
@@ -3006,7 +3011,10 @@ def witchcraft_response(
 
     no_responses = list(pending.get("no_responses") or [])
     if fnorm in no_responses:
-        raise HTTPException(400, "You have already declined")
+        # Idempotent — declining twice is a no-op. This lets clients close
+        # a stale modal without a hard 400 error if the browser lost track
+        # of who has already responded.
+        return {"ok": True, "used": False, "already_declined": True}
 
     turn = deck_engine._current_turn(db, game.id)
 
@@ -3051,7 +3059,10 @@ def witchcraft_response(
         db.commit()
         return {"ok": True, "used": True}
 
-    # Decline branch
+    # Decline branch. Deliberately no per-faction log or push — publicly
+    # naming who declined would leak whether that player holds Witchcraft
+    # (or that they held it and chose not to use it). Only the final
+    # 'witchcraft_declined_all' resolution is announced.
     no_responses.append(fnorm)
     pending["no_responses"] = no_responses
     gv = dict(game.game_variables or {})
@@ -3059,10 +3070,6 @@ def witchcraft_response(
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
-    _append_log(db, game_id, current_user, "witchcraft_decline", {
-        "faction": fnorm,
-        "cancelled_card": pending.get("card_natural_id"),
-    })
 
     # Did everyone respond? Fire deferred effect when the no-set covers every
     # non-triggering, non-moderator TM faction.
