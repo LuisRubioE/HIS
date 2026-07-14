@@ -15,8 +15,8 @@ from ..database import engine as _engine
 
 
 def _lock_deck_rows(q):
-    """Add ``FOR UPDATE SKIP LOCKED`` to a Query that reclaims card
-    instances from the deck.
+    """Add ``FOR UPDATE OF card_instance SKIP LOCKED`` to a Query that
+    reclaims card instances from the deck.
 
     Without this lock, two concurrent Draw-a-Card requests can both run
     the ``SELECT ... WHERE state='in_deck'`` before either commits, see
@@ -27,9 +27,15 @@ def _lock_deck_rows(q):
     request is claiming and take the next card down the deck, so N
     parallel draws yield N distinct cards. SQLite is skipped: it
     serialises writes at the DB level, so the race can't happen there,
-    and SKIP LOCKED isn't supported anyway."""
+    and SKIP LOCKED isn't supported anyway.
+
+    The ``of=`` clause pins the lock to CastleGameCardInstance so callers
+    can freely add ``joinedload(...card)`` or an INNER JOIN on
+    CastleCard without Postgres erroring with 'FOR UPDATE cannot be
+    applied to the nullable side of an outer join' (joinedload emits a
+    LEFT OUTER JOIN)."""
     if _engine.dialect.name == "postgresql":
-        return q.with_for_update(skip_locked=True)
+        return q.with_for_update(skip_locked=True, of=models.CastleGameCardInstance)
     return q
 
 # Maps after_event_action values → CastleGameCardInstance.state values
@@ -898,7 +904,7 @@ _INITIAL_VP_BY_GAME = {
     # Primus Inter Pares (1053-1099) — alpha. Scenario-start VP from keys
     # (Normandy +1 for its starting fortress); Byzantium 14 from its 7 keys.
     "pip": {
-        "seljuk": 0, "byzantium": 14, "hre": 9, "normandy": 3, "papacy": 3,
+        "seljuk": 0, "byzantium": 14, "hre": 8, "normandy": 3, "papacy": 3,
     },
 }
 
@@ -907,10 +913,10 @@ _HAND_SIZES_BY_GAME = {
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
     # PIP turn-1 hand = cards from keys + ruler bonus cards:
-    #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 6 keys(4)+Theodora(0)=4
+    #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 7 keys(5)+Theodora(0)=5
     #   hre 11 keys(6)+Agnes(0)=6 · normandy 1 key(2)+William II(+3)=5
     #   papacy 2 keys(2)+Leo IX(0)=2. Dealt when turn 0 ends (not at turn 0).
-    "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
+    "pip": {"seljuk": 5, "byzantium": 5, "hre": 6, "normandy": 5, "papacy": 2},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -3023,22 +3029,37 @@ def kill_ruler(
     faction: str,
     user_id: int,
     user_name: str,
+    successor: Optional[str] = None,
 ) -> None:
     """Mark the current ruler of `faction` as dead. Looks up the death
     succession + any required card removals (e.g. Virgin Queen for
     Elizabeth I), snapshots prior state so a moderator can undo, then
-    applies the change."""
-    from sqlalchemy.orm import joinedload
-    if game.game_type_code != "vq":
-        raise ValueError("Death-based succession is only defined for VQ for now")
+    applies the change.
+
+    VQ uses a fixed succession table. PIP succession is not deterministic
+    (Conclave / Clash / Regency), so the caller passes the chosen `successor`
+    ruler key (or 'regency' when none is available)."""
+    if game.game_type_code not in ("vq", "pip"):
+        raise ValueError("Death-based succession is only defined for VQ and PIP")
     gv = dict(game.game_variables or {})
     rulers = dict(gv.get("rulers") or {})
-    current = rulers.get(faction) or VQ_INITIAL_RULERS.get(faction)
+    initials = PIP_INITIAL_RULERS if game.game_type_code == "pip" else VQ_INITIAL_RULERS
+    current = rulers.get(faction) or initials.get(faction)
     if current is None:
         raise ValueError(f"No ruler known for {faction}")
-    new_ruler = VQ_DEATH_SUCCESSION.get(current)
-    if new_ruler is None:
-        raise ValueError(f"{current} cannot die")
+
+    if game.game_type_code == "pip":
+        if not successor:
+            raise ValueError("A successor must be chosen for PIP")
+        if successor not in PIP_RULERS:
+            raise ValueError(f"Unknown successor '{successor}'")
+        if successor == current:
+            raise ValueError("The successor must differ from the dead ruler")
+        new_ruler = successor
+    else:
+        new_ruler = VQ_DEATH_SUCCESSION.get(current)
+        if new_ruler is None:
+            raise ValueError(f"{current} cannot die")
 
     # Snapshot any cards that the death will remove, so the mod can undo.
     snapshots = []
@@ -3134,9 +3155,52 @@ def revive_ruler(
     })
 
 
+# PIP rulers — bonus_cards (card bonus), admin rating (None = n/a). The frontend
+# holds the richer table (br/cr, availability, successors) for the succession
+# picker; the engine only needs cards + admin here.
+PIP_RULERS = {
+    "leo_ix":        {"name": "Leo IX",                  "bonus_cards": 0, "admin": None},
+    "nicholas_ii":   {"name": "Nicholas II",             "bonus_cards": 0, "admin": 0},
+    "benedict_x":    {"name": "Benedict X",              "bonus_cards": 0, "admin": 0},
+    "stephan_x":     {"name": "Stephan X",               "bonus_cards": 1, "admin": 1},
+    "honorius_ii":   {"name": "Honorius II",             "bonus_cards": 0, "admin": 0},
+    "alexander_ii":  {"name": "Alexander II",            "bonus_cards": 1, "admin": 1},
+    "gregory_vii":   {"name": "Gregory VII",             "bonus_cards": 3, "admin": 1},
+    "matthew_i":     {"name": "Matthew I",               "bonus_cards": 1, "admin": 1},
+    "victor_iii":    {"name": "Victor III",              "bonus_cards": 1, "admin": 1},
+    "clement_iii":   {"name": "Clement III",             "bonus_cards": 2, "admin": 0},
+    "urban_ii":      {"name": "Urban II",                "bonus_cards": 2, "admin": 2},
+    "theophilus_i":  {"name": "Theophilus I",            "bonus_cards": 2, "admin": 1},
+    "john_xx":       {"name": "John XX",                 "bonus_cards": 1, "admin": 1},
+    "gregory_viii":  {"name": "Gregory VIII",            "bonus_cards": 1, "admin": 1},
+    "sylvester_iv":  {"name": "Sylvester IV",            "bonus_cards": 1, "admin": 1},
+    "paschal_ii":    {"name": "Paschal II",              "bonus_cards": 1, "admin": 2},
+    "empress_agnes": {"name": "Empress Agnes",           "bonus_cards": 0, "admin": 0},
+    "henry_iv":      {"name": "Henry IV",                "bonus_cards": 0, "admin": 2},
+    "william_ii":    {"name": "William II",              "bonus_cards": 3, "admin": 1},
+    "robert_ii":     {"name": "Robert II",               "bonus_cards": 2, "admin": 1},
+    "theodora":      {"name": "Theodora Porphyrogenita", "bonus_cards": 0, "admin": None},
+    "michael_vi":    {"name": "Michael VI Bringas",      "bonus_cards": 0, "admin": 0},
+    "isaac_i":       {"name": "Isaac I Komnenos",        "bonus_cards": 1, "admin": 1},
+    "constantine_x": {"name": "Constantine X Doukas",    "bonus_cards": 0, "admin": 0},
+    "romanos_iv":    {"name": "Romanos IV Diogenes",     "bonus_cards": 0, "admin": 1},
+    "michael_vii":   {"name": "Michael VII Doukas",      "bonus_cards": 0, "admin": 0},
+    "alexios_i":     {"name": "Alexios I Komnenos",      "bonus_cards": 2, "admin": 2},
+    "tughril":       {"name": "Tughril",                 "bonus_cards": 4, "admin": 1},
+    "alp_arslan":    {"name": "Alp Arslan",              "bonus_cards": 3, "admin": 2},
+    "malik_shah":    {"name": "Malik Shah",              "bonus_cards": 2, "admin": 1},
+    "kilij_arslan_i":{"name": "Kilij Arslan I",          "bonus_cards": 1, "admin": 0},
+    # Temporary Regency (0/0) when a ruler dies with no successor available.
+    "regency":       {"name": "Regency",                 "bonus_cards": 0, "admin": 0},
+}
+PIP_INITIAL_RULERS = {
+    "hre": "empress_agnes", "byzantium": "theodora", "normandy": "william_ii",
+    "seljuk": "tughril", "papacy": "leo_ix",
+}
 _RULER_TABLES_BY_GAME = {
     "vq": (VQ_RULERS, VQ_INITIAL_RULERS),
     "tm": (TM_RULERS, TM_INITIAL_RULERS),
+    "pip": (PIP_RULERS, PIP_INITIAL_RULERS),
 }
 
 

@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -146,13 +146,13 @@ def create_game(
         #   hre      11 keys (6) + Agnes      (+0) = 6
         #   normandy  1 key  (2) + William II (+3) = 5
         #   papacy    2 keys (2) + Leo IX     (+0) = 2
-        "pip": {"seljuk": 5, "byzantium": 4, "hre": 6, "normandy": 5, "papacy": 2},
+        "pip": {"seljuk": 5, "byzantium": 5, "hre": 6, "normandy": 5, "papacy": 2},
     }
     game_hand_sizes = _DEFAULT_HAND_SIZES.get(data.game_type_code, {})
 
     # PIP scenario-start victory points (from keys; Normandy also +1 per fortress,
     # 1 at start). Byzantium = 14 from its 7 keys (incl. Ani).
-    _PIP_START_VP = {"byzantium": 14, "hre": 9, "papacy": 3, "normandy": 3, "seljuk": 0}
+    _PIP_START_VP = {"byzantium": 14, "hre": 8, "papacy": 3, "normandy": 3, "seljuk": 0}
 
     # Add all player assignments; creator always included
     creator_faction = None
@@ -472,11 +472,13 @@ def replace_player(
 def kill_ruler(
     game_id: int,
     faction: str,
+    successor: Optional[str] = Body(None, embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Mark the current ruler of `faction` as dead. Any confirmed player or
-    moderator can press it — the UI shows a non-reversible confirmation."""
+    moderator can press it — the UI shows a non-reversible confirmation. PIP
+    passes the chosen `successor` (or 'regency' when none is available)."""
     game = _get_game_or_404(db, game_id)
     is_player_or_mod = any(
         p.user_id == current_user.id and p.status == "confirmed"
@@ -486,7 +488,7 @@ def kill_ruler(
     if not (is_player_or_mod or is_admin):
         raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
     try:
-        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name)
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

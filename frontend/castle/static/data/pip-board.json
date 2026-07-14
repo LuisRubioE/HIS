@@ -20,7 +20,7 @@
     { "id": "black_sea",
       "points": "750,302 943,291 1246,220 1624,330 1681,66 1468,-99 1353,-110 1230,-44 1148,-39 1091,-44 1074,-110 1066,-154 951,-236 861,-253 795,-132 705,66 652,220 685,297" },
     { "id": "atlantic",
-      "points": "-1788,66 -1738,-165 -1796,-286 -1902,-396 -2025,-490 -1845,-528 -1722,-589 -1648,-605 -1521,-665 -1484,-775 -1378,-820 -1263,-924 -1066,-1045 -943,-1095 -959,-1210 -959,-1320 -1353,-1386 -1763,-1408 -2198,-1320 -2230,-1100 -2239,-770 -2132,-495 -1935,-110" }
+      "points": "-1788,66 -1738,-165 -1796,-286 -1902,-396 -2025,-490 -1845,-528 -1722,-589 -1648,-605 -1521,-665 -1484,-775 -1378,-820 -1258,-858 -1035,-1000 -868,-1072 -959,-1210 -959,-1320 -1353,-1386 -1763,-1408 -2198,-1320 -2230,-1100 -2239,-770 -2132,-495 -1935,-110" }
   ],
   "islands": [
     { "id": "sicily",
@@ -40,7 +40,7 @@
     { "id": "corfu",
       "points": "-12,460 -12,506 10,482" },
     { "id": "britain",
-      "points": "-2075,-665 -1804,-715 -1517,-814 -1607,-979 -1673,-1100 -1771,-1210 -1837,-1320 -1935,-1430 -2066,-1375 -2124,-1210 -2009,-1122 -2017,-1023 -2034,-880 -2050,-792" }
+      "points": "-2075,-665 -1804,-715 -1636,-706 -1547,-735 -1517,-814 -1607,-979 -1673,-1100 -1771,-1210 -1837,-1320 -1935,-1430 -2066,-1375 -2124,-1210 -2009,-1122 -2017,-1023 -2034,-880 -2050,-792" }
   ],
   "seas": [
     { "id": "eastern_sea"       , "name": "Eastern Sea"       , "water": "mediterranean" , "label": [984, 1122] },
@@ -57,7 +57,7 @@
   ],
   "seaDivisions": [
     { "between": ["gulf_of_lyon", "tyrrhenian_sea"], "points": "-909,-45 -890,44 -882,110 -902,187 -894,264 -886,297 -918,374 -935,462 -927,550 -886,627 -828,737" },
-    { "between": ["tyrrhenian_sea", "cretan_sea"], "points": "-623,660 -720,700 -820,738" },
+    { "between": ["tyrrhenian_sea", "cretan_sea"], "points": "-623,660 -700,712 -745,762" },
     { "between": ["tyrrhenian_sea", "ionian_sea"], "points": "-365,630 -353,676" },
     { "between": ["ionian_sea", "cretan_sea"], "points": "-410,785 -450,892 -123,836 115,825 213,836" },
     { "between": ["adriatic_sea", "ionian_sea"], "points": "-123,385 -65,438 -7,482 55,540" },
@@ -134,7 +134,6 @@
     {"city": "cologne", "kind": "control", "power": "hre", "shape": "square"},
     {"city": "aachen", "kind": "control", "power": "hre", "shape": "square"},
     {"city": "lyon", "kind": "control", "power": "hre", "shape": "square"},
-    {"city": "arles", "kind": "control", "power": "hre", "shape": "square"},
     {"city": "rouen", "kind": "control", "power": "normandy", "shape": "square"},
     {"city": "homs", "kind": "control", "power": "grey", "shape": "hexagon"},
     {"city": "levantine_tripoli", "kind": "control", "power": "grey", "shape": "hexagon"},
@@ -383,7 +382,7 @@
     { "id": "besancon", "name": "Besan\u00e7on", "x":  -1146, "y":   -356, "shape": "space"    , "colors": ["hre"] },
     { "id": "lyon", "name": "Lyon", "x":  -1244, "y":   -210, "shape": "key"      , "colors": ["hre"] },
     { "id": "vienne", "name": "Vienne", "x":  -1240, "y":   -151, "shape": "space"    , "colors": ["hre"] },
-    { "id": "arles", "name": "Arles", "x":  -1260, "y":     35, "shape": "key"      , "colors": ["hre"] },
+    { "id": "arles", "name": "Arles", "x":  -1260, "y":     35, "shape": "space"    , "colors": ["hre"] },
     { "id": "marseille", "name": "Marseille", "x":  -1200, "y":     77, "shape": "space"    , "colors": ["hre"], "ports": [{ "sea": "gulf_of_lyon" }] },
     { "id": "france", "name": "France", "x":  -1492, "y":   -352, "shape": "region"   , "colors": ["grey"] },
     { "id": "rouen", "name": "Rouen", "x":  -1550, "y":   -598, "shape": "key"      , "colors": ["normandy"] },
@@ -617,6 +616,11 @@
     { "from": "belgorod"            , "to": "dristra"             , "type": "pass" },
     { "from": "dristra"             , "to": "preslav"              },
     { "from": "alba_iulia"          , "to": "dristra"             , "type": "pass" },
+    { "from": "speyer"              , "to": "nuremberg"            },
+    { "from": "trier"               , "to": "mainz"                },
+    { "from": "hamburg"             , "to": "halberstadt"          },
+    { "from": "metz"                , "to": "france"               },
+    { "from": "oradea"              , "to": "belgrade"             },
     { "from": "ephesus"             , "to": "smyrna"               }
   ]
 }

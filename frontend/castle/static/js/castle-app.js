@@ -995,10 +995,16 @@ function renderPlayers(game) {
         const key = rulers[faction];
         const r = _rulerLookup(key);
         const name = r?.name || faction;
-        if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        let successor = null;
+        if (currentGame?.game_type_code === 'pip') {
+          successor = await _pipOpenSuccessorPicker(faction, key, name, currentGame.current_turn);
+          if (!successor) return;  // cancelled
+        } else {
+          if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
+        }
         btn.disabled = true;
         try {
-          await CastleAPI.killRuler(currentGameId, faction);
+          await CastleAPI.killRuler(currentGameId, faction, successor);
           await loadGameDetail(currentGameId);
         } catch (err) { alert(err.message); btn.disabled = false; }
       });
@@ -1070,13 +1076,87 @@ const TM_INITIAL_RULERS = {
 // PIP rulers. `bonus_cards` = extra cards the ruler grants each turn; `admin` is
 // the admin rating (null = not applicable, e.g. rulers that get replaced at the
 // start of turn 1). Substitution rules will be wired in later.
+// PIP rulers. bonus_cards = card bonus (CB), admin rating (null = n/a). br/cr =
+// battle/command ratings (shown where the source gives them). `avail` is the
+// turn window a candidate may enter ('start', or [min,max]); `succ` is the
+// linear successor, or 'conclave'/'clash' for a player-chosen entry. Used by
+// the succession picker on a ruler's death.
 const PIP_RULERS = {
-  empress_agnes: { name: 'Empress Agnes',           bonus_cards: 0, admin: 0 },
-  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null },
-  william_ii:    { name: 'William II',              bonus_cards: 3, admin: 1 },
-  tughril:       { name: 'Tughril',                 bonus_cards: 4, admin: 1 },
-  leo_ix:        { name: 'Leo IX',                  bonus_cards: 0, admin: null },
+  // ── Papacy (after Leo IX, every Pope is elected by Conclave) ──
+  leo_ix:        { name: 'Leo IX',              bonus_cards: 0, admin: null, power: 'papacy', avail: 'start', succ: 'nicholas_ii' },
+  nicholas_ii:   { name: 'Nicholas II',         bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 1], extra: '+2 in Papal Conclave; may name a Duke of Apulia' },
+  benedict_x:    { name: 'Benedict X',          bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 2], extra: 'If still Pope in Winter: Papacy −1 VP' },
+  stephan_x:     { name: 'Stephan X',           bonus_cards: 1, admin: 1, power: 'papacy', avail: [1, 3], extra: '+2 Monastic Reform, +1 Clerical Celibacy' },
+  honorius_ii:   { name: 'Honorius II',         bonus_cards: 0, admin: 0, power: 'papacy', avail: [1, 3], extra: 'HRE +1 VP; Papacy cannot shift stem loyalty' },
+  alexander_ii:  { name: 'Alexander II',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [1, 3], extra: '+2 loyalty Saxony; Normandy +3 dice in England' },
+  gregory_vii:   { name: 'Gregory VII',         bonus_cards: 3, admin: 1, power: 'papacy', avail: [1, 4], extra: 'Starts the German Civil War' },
+  matthew_i:     { name: 'Matthew I',           bonus_cards: 1, admin: 1, power: 'papacy', avail: [3, 5], extra: 'End Monastic Reform, activate Le Bec' },
+  victor_iii:    { name: 'Victor III',          bonus_cards: 1, admin: 1, power: 'papacy', avail: [4, 5] },
+  clement_iii:   { name: 'Clement III',         bonus_cards: 2, admin: 0, power: 'papacy', avail: [4, 6], extra: 'Give 1 random Papal card to the HRE' },
+  urban_ii:      { name: 'Urban II',            bonus_cards: 2, admin: 2, power: 'papacy', avail: [5, 6], extra: 'Advance the Crusade up to 10 spaces' },
+  theophilus_i:  { name: 'Theophilus I',        bonus_cards: 2, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Only if no Schism; prohibits the Schism' },
+  john_xx:       { name: 'John XX',             bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Advance any reform 3 steps' },
+  gregory_viii:  { name: 'Gregory VIII',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Add up to 5 goods to a Trade Route' },
+  sylvester_iv:  { name: 'Sylvester IV',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [6, 6] },
+  paschal_ii:    { name: 'Paschal II',          bonus_cards: 1, admin: 2, power: 'papacy', avail: [6, 6] },
+  // ── HRE ──
+  empress_agnes: { name: 'Empress Agnes',       bonus_cards: 0, admin: 0, power: 'hre', avail: 'start', succ: 'henry_iv', extra: 'Regency' },
+  henry_iv:      { name: 'Henry IV',            bonus_cards: 0, admin: 2, br: 1, cr: 10, power: 'hre', avail: [2, 6] },
+  // ── Normandy ──
+  william_ii:    { name: 'William II',          bonus_cards: 3, admin: 1, br: 2, cr: 12, power: 'normandy', avail: 'start', succ: 'robert_ii' },
+  robert_ii:     { name: 'Robert II',           bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'normandy', avail: [2, 6] },
+  // ── Byzantium (ERE): Theodora → Clash of Emperors → linear ──
+  theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null, power: 'byzantium', avail: 'start', succ: 'clash' },
+  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Normandy). DoW Seljuks; Court Intrigues' },
+  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (HRE). DoW Hungary; commit the Patriarch' },
+  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Seljuks). +1 CP to build units' },
+  romanos_iv:    { name: 'Romanos IV Diogenes', bonus_cards: 0, admin: 1, br: 1, cr: 8, power: 'byzantium', avail: [1, 6], succ: 'michael_vii', extra: 'Unrest in 3 keys' },
+  michael_vii:   { name: 'Michael VII Doukas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [2, 6], succ: 'alexios_i' },
+  alexios_i:     { name: 'Alexios I Komnenos',  bonus_cards: 2, admin: 2, br: 1, cr: 8, power: 'byzantium', avail: [3, 6] },
+  // ── Seljuks ──
+  tughril:       { name: 'Tughril',             bonus_cards: 4, admin: 1, br: 2, cr: 10, power: 'seljuk', avail: 'start', succ: 'alp_arslan' },
+  alp_arslan:    { name: 'Alp Arslan',          bonus_cards: 3, admin: 2, br: 2, cr: 12, power: 'seljuk', avail: [1, 6], succ: 'malik_shah' },
+  malik_shah:    { name: 'Malik Shah',          bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'seljuk', avail: [3, 6], succ: 'kilij_arslan_i' },
+  kilij_arslan_i:{ name: 'Kilij Arslan I',      bonus_cards: 1, admin: 0, br: 0, cr: 6, power: 'seljuk', avail: [5, 6] },
+  // Temporary Regency (0/0), used when a ruler dies with no successor available.
+  regency:       { name: 'Regency',             bonus_cards: 0, admin: 0, power: null },
 };
+// Successors of `power` that are available to take over given the turn the new
+// ruler would enter (deaths in Winter enter next turn). Excludes the dead ruler.
+function _pipAvailableSuccessors(power, deadKey, currentTurn) {
+  // A successor can enter the same turn (a mid-turn event, e.g. the Clash) or
+  // the next turn (Winter mortality), so accept windows overlapping [t, t+1].
+  const t = Number(currentTurn) || 0;
+  return Object.entries(PIP_RULERS).filter(([key, r]) =>
+    r.power === power && key !== deadKey && Array.isArray(r.avail) &&
+    r.avail[0] <= t + 1 && r.avail[1] >= t
+  ).map(([key, r]) => ({ key, ...r }));
+}
+// Modal: pick the successor when a PIP ruler dies. Resolves to a ruler key
+// ('regency' when none is available), or null if cancelled.
+function _pipOpenSuccessorPicker(power, deadKey, deadName, currentTurn) {
+  const avail = _pipAvailableSuccessors(power, deadKey, currentTurn);
+  const rate = r => `<span class="text-muted text-xs">+${r.bonus_cards}🂠 / ${r.admin == null ? '—' : r.admin} adm${r.br != null ? ` · ${r.br}/${r.cr}` : ''}</span>`;
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+    const btns = avail.map(r =>
+      `<button class="btn-primary pip-succ" data-k="${esc(r.key)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${esc(r.name)} ${rate(r)}${r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : ''}</button>`).join('');
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(deadName)} has died — choose the successor</div>
+      ${avail.length ? '' : `<p class="text-muted text-sm" style="margin:.2rem 0 .5rem">No successor is available yet — a Regency (0/0) takes over until one enters.</p>`}
+      <div>${btns}</div>
+      <button class="btn-secondary pip-succ" data-k="regency" style="display:block;width:100%;text-align:left;margin:.25rem 0">Regency ${rate(PIP_RULERS.regency)}</button>
+      <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-succ-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-succ').forEach(b => b.addEventListener('click', () => close(b.dataset.k)));
+    box.querySelector('.pip-succ-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
+}
 const PIP_INITIAL_RULERS = {
   hre:       'empress_agnes',
   byzantium: 'theodora',
@@ -1182,11 +1262,14 @@ function _renderRulerCell(rulers, faction, game) {
   if (!eff) return '<span class="text-muted">—</span>';
   const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
   const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
-  // RIP / Undo are VQ-only for now — TM death table will land later.
+  // VQ: fixed death table. PIP: any current ruler can die (player picks the
+  // successor). TM death table will land later.
   const isVq = game?.game_type_code === 'vq';
-  const canDie = isVq && !isObserver && VQ_DEATH_SUCCESSION.has(eff.key);
+  const isPip = game?.game_type_code === 'pip';
+  const canDie = !isObserver && ((isVq && VQ_DEATH_SUCCESSION.has(eff.key)) || isPip);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
-  const canRevive = isVq && !isObserver && activeFaction === 'moderator' && historyEntry;
+  const canRevive = !isObserver && historyEntry &&
+    (activeFaction === 'moderator' || currentUser?.role === 'admin' || game?.created_by_id === currentUser?.id);
   const ripBtn = canDie
     ? `<button class="btn-ghost btn-sm rip-btn" data-faction="${esc(faction)}" title="Mark ruler as dead" style="padding:0 .35rem;margin-left:.25rem">RIP</button>`
     : '';
@@ -1773,6 +1856,62 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+
+// Which powers may raise each unit type when adding a marker.
+function _pipPowersForKind(kind) {
+  if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
+  if (kind === 'M') return _PIP_ALL_POWERS.filter(p => p !== 'seljuk' && !_PIP_MINORS.includes(p)); // mercenaries: majors except Seljuk (+ independents)
+  if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
+  return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
+}
+
+// Military leaders. `from` is the earliest turn a leader can enter (1 = start /
+// event / crusade); `tag` flags conditional entry. Ratings: br=battle, cr=command,
+// naval for naval leaders. The current ruler is offered too (added at build time).
+const PIP_LEADERS = [
+  { name: 'Nikephoros',           power: 'byzantium', from: 1, br: 1, cr: 8 },
+  { name: 'Gregory P.',           power: 'byzantium', from: 1, br: 0, cr: 6 },
+  { name: 'Manuel Boutoumites',   power: 'byzantium', from: 5, br: 0, cr: 6 },
+  { name: 'Michael Maurex',       power: 'byzantium', from: 1, naval: 2 },
+  { name: 'Matilda of Canossa',   power: 'hre',       from: 1, br: 1, cr: 6 },
+  { name: 'Rudolf',               power: 'hre',       from: 1, br: 1, cr: 6 },
+  { name: 'Otto of Nordheim',     power: 'hre',       from: 1, br: 1, cr: 6 },
+  { name: 'Vratislaus II',        power: 'hre',       from: 2, br: 0, cr: 6 },
+  { name: 'Theodoric II',         power: 'hre',       from: 3, br: 0, cr: 6 },
+  { name: 'Robert of Flanders',   power: 'hre',       from: 1, br: 0, cr: 6, tag: 'Crusade' },
+  { name: 'Robert Guiscard',      power: 'normandy',  from: 1, br: 1, cr: 10, naval: 2 },
+  { name: 'Roger of Sicily',      power: 'normandy',  from: 2, br: 0, cr: 6 },
+  { name: 'Bohemond of Taranto',  power: 'normandy',  from: 5, br: 1, cr: 8 },
+  { name: 'Tancred of Hauteville',power: 'normandy',  from: 1, br: 1, cr: 8, tag: 'Crusade' },
+  { name: 'Hermann',              power: 'papacy',    from: 1, br: 0, cr: 6, tag: 'anti-king' },
+  { name: 'Chaghri',              power: 'seljuk',    from: 1, br: 0, cr: 6 },
+  { name: 'Suleiman',             power: 'seljuk',    from: 2, br: 1, cr: 8 },
+  { name: 'Berkyaruq',            power: 'seljuk',    from: 6, br: 0, cr: 6 },
+  { name: 'Ghazi Gumushtigin',    power: 'seljuk',    from: 6, br: 0, cr: 6 },
+  { name: 'Chaka Bey',            power: 'seljuk',    from: 1, naval: 1, tag: 'Event' },
+  { name: 'Boleslaw II',          power: 'poland',    from: 1, br: 1, cr: 8, tag: 'Event' },
+  { name: 'Philip I',             power: 'france',    from: 1, br: 0, cr: 10 },
+  { name: 'Harold II',            power: 'england',   from: 1, br: 0, cr: 10 },
+  { name: 'Harald Hardrada',      power: 'grey',      from: 1, br: 1, cr: 8, tag: 'Event' },
+  { name: 'Baldwin',              power: 'france',    from: 1, br: 0, cr: 6, tag: 'Crusade' },
+  { name: 'Eustace',              power: 'france',    from: 1, br: 1, cr: 8, tag: 'Crusade' },
+  { name: 'Godfrey',              power: 'france',    from: 1, br: 1, cr: 8, tag: 'Crusade' },
+  { name: 'Raymond',              power: 'france',    from: 1, br: 0, cr: 6, tag: 'Crusade' },
+];
+// Leaders selectable for a power in the current turn (current ruler first).
+function _pipLeaderOptions(power, turn, game) {
+  const t = Math.max(Number(turn) || 1, 1);
+  const out = [];
+  const rulers = game ? _rulersForGame(game) : null;
+  const rk = rulers && rulers[power];
+  if (rk && PIP_RULERS[rk]) {
+    const r = PIP_RULERS[rk];
+    out.push({ name: r.name, label: `${r.name} (ruler)`, br: r.br, cr: r.cr, naval: null });
+  }
+  PIP_LEADERS.filter(L => L.power === power && (L.from || 1) <= t).forEach(L =>
+    out.push({ name: L.name, label: L.tag ? `${L.name} · ${L.tag}` : L.name, br: L.br, cr: L.cr, naval: L.naval }));
+  return out;
+}
 function _pipPowerOptions(city) {
   const opts = [..._PIP_MAJORS, 'grey'];
   ((city && city.colors) || []).forEach(c => { if (_PIP_MINORS.includes(c) && !opts.includes(c)) opts.push(c); });
@@ -1981,11 +2120,8 @@ function _pipRenderCityPanel(cityId) {
   html += `<div class="pip-add-unit">
     <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option></select>
     <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
-    <input id="pip-au-name" placeholder="Name" style="display:none;width:78px" />
-    <input id="pip-au-mil" type="number" placeholder="Mil" style="display:none;width:44px" />
-    <input id="pip-au-lead" type="number" placeholder="Ld" style="display:none;width:44px" />
-    <input id="pip-au-nav" type="number" placeholder="Nav" style="display:none;width:44px" />
-    <select id="pip-au-power">${_PIP_ALL_POWERS.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('')}</select>
+    <select id="pip-au-power"></select>
+    <select id="pip-au-leader" style="display:none;min-width:150px"></select>
     <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
   if (_pipMovingIdx != null) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving a unit — click a city (or the Crusade box) to drop it. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
@@ -2001,25 +2137,46 @@ function _pipRenderCityPanel(cityId) {
   }));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
+  const powerEl = qs('#pip-au-power', panel);
+  const leaderEl = qs('#pip-au-leader', panel);
+  const denomEl = qs('#pip-au-denom', panel);
+  const curTurn = currentGame ? currentGame.current_turn : 1;
+  const fillPowers = () => {
+    const powers = _pipPowersForKind(kindEl.value), prev = powerEl.value;
+    powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
+    if (powers.includes(prev)) powerEl.value = prev;
+  };
+  const fillLeaders = () => {
+    const opts = _pipLeaderOptions(powerEl.value, curTurn, currentGame);
+    leaderEl.innerHTML = opts.length
+      ? opts.map((L, i) => `<option value="${i}" data-name="${esc(L.name)}" data-br="${L.br ?? ''}" data-cr="${L.cr ?? ''}" data-naval="${L.naval ?? ''}">${esc(L.label || L.name)}</option>`).join('')
+      : `<option value="">— no leaders available —</option>`;
+  };
   const sync = () => {
     const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
-    qs('#pip-au-denom', panel).style.display = isTroop ? '' : 'none';
-    ['name', 'mil', 'lead', 'nav'].forEach(f => qs('#pip-au-' + f, panel).style.display = isLeader ? '' : 'none');
+    denomEl.style.display = isTroop ? '' : 'none';
+    leaderEl.style.display = isLeader ? '' : 'none';
+    fillPowers();
+    if (isLeader) fillLeaders();
   };
-  kindEl.addEventListener('change', sync); sync();
+  kindEl.addEventListener('change', sync);
+  powerEl.addEventListener('change', () => { if (kindEl.value === 'leader') fillLeaders(); });
+  sync();
   qs('#pip-au-add', panel).addEventListener('click', () => {
-    const k = kindEl.value, power = qs('#pip-au-power', panel).value;
+    const k = kindEl.value, power = powerEl.value;
+    if (!power) return;
     let m;
     if (k === 'leader') {
-      m = { city: cityId, kind: 'leader', power, name: (qs('#pip-au-name', panel).value || 'Leader').trim() };
-      const mil = qs('#pip-au-mil', panel).value, lead = qs('#pip-au-lead', panel).value, nav = qs('#pip-au-nav', panel).value;
-      if (mil !== '') m.mil = +mil;
-      if (lead !== '') m.lead = +lead;
-      if (nav !== '') m.naval = +nav;
+      const opt = leaderEl.selectedOptions[0];
+      if (!opt || !opt.dataset.name) return;
+      m = { city: cityId, kind: 'leader', power, name: opt.dataset.name };
+      if (opt.dataset.br !== '') m.mil = +opt.dataset.br;
+      if (opt.dataset.cr !== '') m.lead = +opt.dataset.cr;
+      if (opt.dataset.naval !== '') m.naval = +opt.dataset.naval;
     } else if (k === 'ship') {
       m = { city: cityId, kind: 'ship', power, count: 2, unit: 'SQ' };
     } else {
-      m = { city: cityId, kind: 'troops', power, ttype: k, count: +qs('#pip-au-denom', panel).value };
+      m = { city: cityId, kind: 'troops', power, ttype: k, count: +denomEl.value };
     }
     _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
     _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
