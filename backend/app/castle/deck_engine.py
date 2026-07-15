@@ -3167,6 +3167,7 @@ def kill_ruler(
     user_id: int,
     user_name: str,
     successor: Optional[str] = None,
+    renounce: bool = False,
 ) -> None:
     """Mark the current ruler of `faction` as dead. Looks up the death
     succession + any required card removals (e.g. Virgin Queen for
@@ -3228,6 +3229,14 @@ def kill_ruler(
         "removed_cards": snapshots,
     }
     gv["rulers_history"] = history
+    # PIP: a ruler that RIPs is retired — never available for a future
+    # Conclave/Clash again. A renounce (only Benedict X) leaves the throne but
+    # stays in the pool, so it is NOT retired.
+    if game.game_type_code == "pip" and not renounce:
+        retired = list(gv.get("pip_retired_rulers") or [])
+        if current and current not in retired:
+            retired.append(current)
+        gv["pip_retired_rulers"] = retired
     game.game_variables = gv
     db.flush()
 

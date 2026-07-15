@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=20';
+import { CastleAPI } from './castle-api.js?v=21';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1008,8 +1008,14 @@ function renderPlayers(game) {
         const key = rulers[faction];
         const r = _rulerLookup(key);
         const name = r?.name || faction;
-        let successor = null;
+        let successor = null, renounce = false;
         if (currentGame?.game_type_code === 'pip') {
+          // Benedict X may renounce (stays available) instead of dying.
+          if (key === 'benedict_x') {
+            const rr = await _pipAskRipOrRenounce(name);
+            if (!rr) return;  // cancelled
+            renounce = rr === 'renounce';
+          }
           const auto = _pipAutoSuccessor(key, faction, currentGame.current_turn);
           if (auto) {
             if (!confirm(`${name} has died. ${_rulerLookup(auto)?.name || auto} automatically succeeds.\n\nContinue?`)) return;
@@ -1023,7 +1029,7 @@ function renderPlayers(game) {
         }
         btn.disabled = true;
         try {
-          await CastleAPI.killRuler(currentGameId, faction, successor);
+          await CastleAPI.killRuler(currentGameId, faction, successor, renounce);
           await loadGameDetail(currentGameId);
         } catch (err) { alert(err.message); btn.disabled = false; }
       });
@@ -1142,14 +1148,38 @@ const PIP_RULERS = {
 };
 // Successors of `power` that are available to take over given the turn the new
 // ruler would enter (deaths in Winter enter next turn). Excludes the dead ruler.
+function _pipRetiredRulers() {
+  return new Set(((currentGame && currentGame.game_variables && currentGame.game_variables.pip_retired_rulers) || []));
+}
 function _pipAvailableSuccessors(power, deadKey, currentTurn) {
   // A successor can enter the same turn (a mid-turn event, e.g. the Clash) or
   // the next turn (Winter mortality), so accept windows overlapping [t, t+1].
+  // Rulers that have already RIP'd are retired and never offered again.
   const t = Number(currentTurn) || 0;
+  const retired = _pipRetiredRulers();
   return Object.entries(PIP_RULERS).filter(([key, r]) =>
-    r.power === power && key !== deadKey && Array.isArray(r.avail) &&
+    r.power === power && key !== deadKey && !retired.has(key) && Array.isArray(r.avail) &&
     r.avail[0] <= t + 1 && r.avail[1] >= t
   ).map(([key, r]) => ({ key, ...r }));
+}
+// Benedict X leaves the throne: choose RIP (gone for good) or Renounce (stays
+// available for a future Conclave). Resolves to 'rip' | 'renounce' | null.
+function _pipAskRipOrRenounce(name) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card'); box.style.cssText = 'min-width:290px;max-width:92vw;padding:1rem';
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(name)} leaves the throne</div>
+      <p class="text-muted text-sm" style="margin:.2rem 0 .5rem">A renounced Pope stays available for a future Conclave; a dead Pope is gone for good.</p>
+      <button class="btn-primary pip-rr" data-v="rip" style="display:block;width:100%;text-align:left;margin:.2rem 0">☠ RIP — dies, removed for good</button>
+      <button class="btn-secondary pip-rr" data-v="renounce" style="display:block;width:100%;text-align:left;margin:.2rem 0">🕊 Renounce — steps down, stays available</button>
+      <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-rr-cancel">Cancel</button></div>`;
+    overlay.appendChild(box); document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-rr').forEach(b => b.addEventListener('click', () => close(b.dataset.v)));
+    box.querySelector('.pip-rr-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
 }
 // If the dead ruler has a fixed linear successor (`succ` → a concrete ruler,
 // not 'conclave'/'clash') and that successor is currently available, return its
@@ -1175,9 +1205,10 @@ function _pipOpenSuccessorPicker(power, deadKey, deadName, currentTurn) {
     const btns = avail.map(r =>
       `<button class="btn-primary pip-succ" data-k="${esc(r.key)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${esc(r.name)} ${rate(r)}${r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : ''}</button>`).join('');
     box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(deadName)} has died — choose the successor</div>
-      ${avail.length ? '' : `<p class="text-muted text-sm" style="margin:.2rem 0 .5rem">No successor is available yet — a Regency (0/0) takes over until one enters.</p>`}
-      <div>${btns}</div>
-      <button class="btn-secondary pip-succ" data-k="regency" style="display:block;width:100%;text-align:left;margin:.25rem 0">Regency ${rate(PIP_RULERS.regency)}</button>
+      ${avail.length
+        ? `<div>${btns}</div>`
+        : `<p class="text-muted text-sm" style="margin:.2rem 0 .5rem">No successor is available — a Regency (0/0) takes over until one enters.</p>
+           <button class="btn-secondary pip-succ" data-k="regency" style="display:block;width:100%;text-align:left;margin:.25rem 0">Regency ${rate(PIP_RULERS.regency)}</button>`}
       <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-succ-cancel">Cancel</button></div>`;
     overlay.appendChild(box);
     document.body.appendChild(overlay);
@@ -2093,12 +2124,13 @@ const _pipActivated = (power, good) => !!(_pipTrade.activated && _pipTrade.activ
 function _pipIsGoodNow(power, good, when, game) {
   return (typeof when === 'number') ? when <= (game.current_turn || 0) : _pipActivated(power, good);
 }
-const _pipPorcelainUnlocked = () => !!(_pipTrade && _pipTrade.silk && _pipTrade.silk.porcelain);
+const _pipPorcelainOwner = () => (_pipTrade && _pipTrade.silk && _pipTrade.silk.porcelain) || null;
+const _pipPorcelainUnlocked = () => !!_pipPorcelainOwner();
 function _pipPowerNowGoods(power, game) {
   const seen = new Set(), out = [];
   (PIP_TRADE_SCHEDULE[power] || []).forEach(([g, when]) => { if (_pipIsGoodNow(power, g, when, game) && !seen.has(g)) { seen.add(g); out.push(g); } });
-  // Porcelain bonus: once taken, anyone may trade Porcelain.
-  if (_pipPorcelainUnlocked() && !seen.has('porcelain')) out.push('porcelain');
+  // Porcelain bonus: the power that claimed it gains Porcelain as a new good.
+  if (_pipPorcelainOwner() === power && !seen.has('porcelain')) out.push('porcelain');
   return out;
 }
 // Player-Aid trade rules: one marker of a good per power; a route holds ≤6 goods
@@ -2205,14 +2237,18 @@ function _pipRenderTradeSupply(game) {
   let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— click a good you have now to route it · have now · <span style="opacity:.6">upcoming</span> · goods already on a route are marked</span></div>';
   _PIP_TRADE_POWERS.forEach(p => {
     const col = _pipPowerColor(p), ink = _pipInk(col);
-    const chips = (PIP_TRADE_SCHEDULE[p] || []).map(([good, when]) => {
-      const now = _pipIsGoodNow(p, good, when, game);
+    // The Porcelain Silk Road bonus adds Porcelain as a new good for its owner.
+    const entries = (PIP_TRADE_SCHEDULE[p] || []).slice();
+    if (_pipPorcelainOwner() === p) entries.push(['porcelain', 'bonus']);
+    const chips = entries.map(([good, when]) => {
+      const isBonus = when === 'bonus';
+      const now = isBonus ? true : _pipIsGoodNow(p, good, when, game);
       const placedAt = _pipGoodRouteOf(p, good);   // route index this good sits on, or -1
       const onRoute = placedAt >= 0;
       const clickable = now && !onRoute;
       const numeric = typeof when === 'number';
-      const badge = onRoute ? `on ${_pipRouteName(placedAt)}` : (numeric ? (now ? '' : `T${when}`) : String(when));
-      const actBtn = !numeric ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
+      const badge = onRoute ? `on ${_pipRouteName(placedAt)}` : (isBonus ? 'Silk Road bonus' : (numeric ? (now ? '' : `T${when}`) : String(when)));
+      const actBtn = (!numeric && !isBonus) ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
       const cls = onRoute ? ' onroute' : (clickable ? ' clickable' : ' future');
       return `<span class="pip-good-chip${cls}" data-p="${esc(p)}" data-g="${esc(good)}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${clickable ? ' — click to add to a route' : (onRoute ? ' — already placed (click the box on the route to remove)' : '')}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}</span>`;
     }).join('');

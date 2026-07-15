@@ -552,12 +552,15 @@ def kill_ruler(
     game_id: int,
     faction: str,
     successor: Optional[str] = Body(None, embed=True),
+    renounce: bool = Body(False, embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Mark the current ruler of `faction` as dead. Any confirmed player or
     moderator can press it — the UI shows a non-reversible confirmation. PIP
-    passes the chosen `successor` (or 'regency' when none is available)."""
+    passes the chosen `successor` (or 'regency' when none is available).
+    `renounce=True` (Benedict X only) steps the Pope down without retiring him,
+    so he stays available for a future Conclave."""
     game = _get_game_or_404(db, game_id)
     is_player_or_mod = any(
         p.user_id == current_user.id and p.status == "confirmed"
@@ -567,7 +570,7 @@ def kill_ruler(
     if not (is_player_or_mod or is_admin):
         raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
     try:
-        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor)
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor, renounce=renounce)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

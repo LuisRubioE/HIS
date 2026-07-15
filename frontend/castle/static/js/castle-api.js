@@ -63,9 +63,12 @@ const CastleAPI = {
   async addModerator(gameId, newUserId) {
     return _request('POST', `/games/${gameId}/moderator`, { new_user_id: newUserId });
   },
-  async killRuler(gameId, faction, successor = null) {
+  async killRuler(gameId, faction, successor = null, renounce = false) {
+    const body = {};
+    if (successor) body.successor = successor;
+    if (renounce) body.renounce = true;
     return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/rip`,
-      successor ? { successor } : null);
+      Object.keys(body).length ? body : null);
   },
   async reviveRuler(gameId, faction) {
     return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/revive`);
