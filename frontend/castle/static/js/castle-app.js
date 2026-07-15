@@ -1856,6 +1856,34 @@ function _pipMoveCat(m) {
   if (m.kind === 'leader') return (m.naval != null && m.mil == null) ? 'naval' : 'land';
   return null;
 }
+// Major powers a squadron of `ownerPower` may be loaned to. Any owner (majors
+// or minors) may loan, but only to a MAJOR, never to itself, and Seljuk and
+// Papacy may never loan to each other.
+function _pipLoanTargets(ownerPower) {
+  let majors = _PIP_MAJORS.filter(p => p !== ownerPower);
+  if (ownerPower === 'seljuk') majors = majors.filter(p => p !== 'papacy');
+  if (ownerPower === 'papacy') majors = majors.filter(p => p !== 'seljuk');
+  return majors;
+}
+function _pipOpenLoanPicker(ownerPower) {
+  const targets = _pipLoanTargets(ownerPower);
+  const sw = p => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:260px;max-width:92vw;padding:1rem';
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Loan this squadron to…</div>
+      <div>${targets.map(p => `<button class="btn-primary pip-loan" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}</div>
+      <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-loan-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-loan').forEach(b => b.addEventListener('click', () => close(b.dataset.p)));
+    box.querySelector('.pip-loan-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
+}
 const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
@@ -2115,7 +2143,7 @@ function _pipCommitMarkers() {
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
-  if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`;
+  if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`;
   if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
   const s = [];
   if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
@@ -2144,7 +2172,10 @@ function _pipRenderCityPanel(cityId) {
   idxd.filter(o => o.m.kind !== 'control').forEach(o => {
     const cat = _pipMoveCat(o.m);
     const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move together" style="margin-right:.3rem;vertical-align:middle" />` : '';
-    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    const loan = o.m.kind === 'ship'
+      ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${o.m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${o.m.loanedTo ? '↩' : '🤝'}</button>`
+      : '';
+    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}${loan}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
@@ -2186,6 +2217,21 @@ function _pipRenderCityPanel(cityId) {
   }));
   panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
     _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
+  }));
+  panel.querySelectorAll('.pip-unit-loan').forEach(b => b.addEventListener('click', async () => {
+    const mk = _pipMarkers[+b.dataset.idx];
+    if (!mk || mk.kind !== 'ship') return;
+    if (mk.loanedTo) {
+      const prev = mk.loanedTo; delete mk.loanedTo;
+      _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+      _pipLogMarker(`↩ ${_pipCityName(cityId)}: ${_pipUnitLabel(mk)} loan returned (was ${_pipPowerLabel(prev)})`);
+    } else {
+      const to = await _pipOpenLoanPicker(mk.power);
+      if (!to) return;
+      mk.loanedTo = to;
+      _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+      _pipLogMarker(`🤝 ${_pipCityName(cityId)}: ${_pipUnitLabel(mk)} loaned to ${_pipPowerLabel(to)}`);
+    }
   }));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipMovingIdxs = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);

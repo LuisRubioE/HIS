@@ -291,7 +291,7 @@
     };
     function _markerLabel(m) {
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
-      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}`;
+      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
         const s = [];
         if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
@@ -308,6 +308,10 @@
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.ttype}`;
       } else if (m.kind === 'ship') {
         const w = 40, h = 22;
+        if (m.loanedTo) {   // on loan: borrower-coloured frame behind the owner's rect
+          const borrow = def.powers[m.loanedTo] || DEFAULT_POWER_COLOR;
+          svg('rect', { x: -w / 2 - 4, y: -h / 2 - 4, width: w + 8, height: h + 8, rx: 6, fill: borrow, stroke: '#15151a', 'stroke-width': 1.5 }, g);
+        }
         svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
         const boat = svg('g', { transform: 'translate(-11,1)', stroke: ink, 'stroke-width': 1.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
         svg('path', { d: 'M -5 0 L 5 0 L 3 4 L -3 4 Z', fill: ink, stroke: 'none' }, boat);   // hull
