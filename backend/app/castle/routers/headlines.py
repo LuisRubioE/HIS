@@ -433,34 +433,37 @@ def _advance_rank(
     db: Session,
     game: castle_models.CastleGame,
     phase: castle_models.CastleHeadlinesPhase,
+    from_player: castle_models.CastleGamePlayer,
 ) -> None:
-    """Move to the next rank after the current one's headline has been
-    handled. When ranks 1-3 are done we arrive at rank 4 (minor-power
-    pick). After rank 4 is resolved the phase is completed.
+    """Advance past `from_player`'s rank — but only if their rank is
+    still the phase's current rank. This makes the advance an idempotent
+    operation keyed to who just acted, instead of a blind '+1' that a
+    double-click could fire twice.
 
-    Fail-safe: refuse to advance past ranks 1-3 if the current rank's
-    headline hasn't actually been played. Reproduced in production once
-    on a Turn-2 Sea Dog headline where the rank-2 player declined the
-    admin tradeoff and the phase moved on without them playing — leaving
-    the card stranded in 'headlines_committed'. If it ever happens again
-    the log will show a headlines_advance_blocked entry pointing at the
-    culprit."""
-    if 1 <= phase.current_rank <= 3:
-        cur = next(
-            (s for s in phase.submissions if s.rank == phase.current_rank),
-            None,
+    Concrete failure this closes: two overlapping /play-current requests
+    from the rank-1 player each ran phase.current_rank += 1 (once from
+    rank 1 and once from rank 2), leaving the rank-2 submission
+    stranded. With this guard, the second call sees that from_player's
+    rank is 1 but the current rank is already 2 → no-op, and a
+    headlines_advance_stale entry lands in the journal."""
+    player_sub = next(
+        (s for s in phase.submissions if s.player_id == from_player.id),
+        None,
+    )
+    if player_sub is None or player_sub.rank is None:
+        return
+    if player_sub.rank != phase.current_rank:
+        deck_engine._log(
+            db, game.id, phase.turn_number, None, "system",
+            "headlines_advance_stale", {
+                "faction": from_player.faction,
+                "player_rank": player_sub.rank,
+                "current_rank": phase.current_rank,
+                "message": "advance attempted from a stale rank — refused",
+            },
         )
-        if cur is not None and not cur.headline_played:
-            deck_engine._log(
-                db, game.id, phase.turn_number, None, "system",
-                "headlines_advance_blocked", {
-                    "faction": cur.player.faction,
-                    "rank": phase.current_rank,
-                    "message": "advance attempted before headline was played — refused",
-                },
-            )
-            db.flush()
-            return
+        db.flush()
+        return
     phase.current_rank += 1
     db.flush()
     if phase.current_rank == 2:
@@ -689,7 +692,7 @@ def play_current_headline(
     sub.headline_played = True
     db.flush()
 
-    _advance_rank(db, game, phase)
+    _advance_rank(db, game, phase, from_player=sub.player)
 
     db.commit()
     db.refresh(phase)
@@ -745,7 +748,7 @@ def pick_minor_power(
         },
     )
 
-    _advance_rank(db, game, phase)
+    _advance_rank(db, game, phase, from_player=sub.player)
 
     db.commit()
     db.refresh(phase)
