@@ -796,3 +796,10 @@ tr:hover td { background: rgba(255,255,255,.02); }
 @media (max-width: 640px) {
   .pip-route-label, .pip-supply-power { flex-basis: 92px; }
 }
+.pip-good-chip.clickable { cursor: pointer; }
+.pip-good-chip.clickable:hover { outline: 2px solid rgba(255,255,255,.55); }
+.pip-good-act {
+  margin-left: .25rem; border: none; background: rgba(0,0,0,.3); color: inherit; cursor: pointer;
+  border-radius: 6px; font-size: .62rem; line-height: 1; padding: .1rem .3rem;
+}
+.pip-good-act:hover { background: rgba(0,0,0,.5); }

@@ -757,7 +757,7 @@ def update_variables(
     db.flush()
     # The PIP map state (pip_markers) changes constantly and is not log-worthy;
     # skip the action-log entry when that's the only thing being updated.
-    _SILENT_VARS = {"pip_markers"}
+    _SILENT_VARS = {"pip_markers", "pip_trade"}
     gv_keys = set((data.game_variables or {}).keys())
     only_silent = (
         data.game_variables is not None and gv_keys and gv_keys.issubset(_SILENT_VARS)

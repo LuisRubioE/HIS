@@ -2022,9 +2022,65 @@ function _pipInk(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#161616' : '#ffffff';
 }
 function _pipTradeFromServer(game) {
-  const t = (game.game_variables && game.game_variables.pip_trade) || null;
-  if (t && Array.isArray(t.routes) && t.routes.length === 8) return t;
-  return { routes: Array.from({ length: 8 }, () => Array(6).fill(null)) };
+  const t = (game.game_variables && game.game_variables.pip_trade) || {};
+  let routes = (Array.isArray(t.routes) && t.routes.length === 8) ? t.routes : Array.from({ length: 8 }, () => []);
+  routes = routes.map(r => (Array.isArray(r) ? r.filter(Boolean) : []));   // left-pack; migrate old 6-cell arrays
+  const activated = (t.activated && typeof t.activated === 'object') ? t.activated : {};
+  return { routes, activated };
+}
+// ── trade helpers / rules ─────────────────────────────────────────────────
+const _pipTradeCap = (r) => (r < 3 ? 5 : 6);                    // Silk Road box 0 is the printed good
+const _pipRoutePlaced = (r) => _pipTrade.routes[r] || [];
+const _pipRoutePowersSet = (r) => new Set(_pipRoutePlaced(r).map(x => x.power));
+const _pipRoutePlacedGoods = (r) => new Set(_pipRoutePlaced(r).map(x => x.good));
+const _pipRouteAllGoods = (r) => { const s = _pipRoutePlacedGoods(r); if (r < 3) s.add(PIP_SILK_ROAD[r]); return s; };
+const _pipPowerEverHas = (power, good) => (PIP_TRADE_SCHEDULE[power] || []).some(([g]) => g === good);
+const _pipActivated = (power, good) => !!(_pipTrade.activated && _pipTrade.activated[`${power}:${good}`]);
+function _pipIsGoodNow(power, good, when, game) {
+  return (typeof when === 'number') ? when <= (game.current_turn || 0) : _pipActivated(power, good);
+}
+function _pipPowerNowGoods(power, game) {
+  const seen = new Set(), out = [];
+  (PIP_TRADE_SCHEDULE[power] || []).forEach(([g, when]) => { if (_pipIsGoodNow(power, g, when, game) && !seen.has(g)) { seen.add(g); out.push(g); } });
+  return out;
+}
+// Player-Aid trade rules: one marker of a good per power; a route holds ≤6 goods
+// from ≤2 powers (1 for the Silk Road); no duplicate good in a route; no partner
+// may carry a good another participant holds-or-will-hold; and no power may sit
+// in two routes that share a good.
+function _pipTradeCanPlace(r, B, X) {
+  for (let rr = 0; rr < 8; rr++) for (const c of _pipRoutePlaced(rr)) if (c.power === B && c.good === X)
+    return { ok: false, reason: `${_pipPowerLabel(B)} already has ${_pipGoodName(X)} in ${_pipRouteName(rr)}` };
+  if (_pipRoutePlaced(r).length >= _pipTradeCap(r)) return { ok: false, reason: `${_pipRouteName(r)} is full` };
+  if (_pipRouteAllGoods(r).has(X)) return { ok: false, reason: `${_pipGoodName(X)} is already in ${_pipRouteName(r)}` };
+  const after = new Set(_pipRoutePowersSet(r)); after.add(B);
+  if (after.size > (r < 3 ? 1 : 2)) return { ok: false, reason: r < 3 ? 'A Silk Road route takes goods from only one power' : 'A route takes goods from at most two powers' };
+  for (const c of _pipRoutePlaced(r)) {
+    if (c.power === B) continue;
+    if (_pipPowerEverHas(B, c.good)) return { ok: false, reason: `${_pipPowerLabel(B)} also trades ${_pipGoodName(c.good)} (placed here by ${_pipPowerLabel(c.power)})` };
+    if (_pipPowerEverHas(c.power, X)) return { ok: false, reason: `${_pipPowerLabel(c.power)} also trades ${_pipGoodName(X)}` };
+  }
+  const goodsAfter = new Set(_pipRoutePlacedGoods(r)); goodsAfter.add(X);
+  for (const P of after) for (const g of goodsAfter) for (let r2 = 0; r2 < 8; r2++) {
+    if (r2 === r) continue;
+    if (_pipRoutePowersSet(r2).has(P) && _pipRoutePlacedGoods(r2).has(g))
+      return { ok: false, reason: `${_pipPowerLabel(P)} would be in two routes trading ${_pipGoodName(g)}` };
+  }
+  return { ok: true };
+}
+function _pipTradePlace(r, power, good) {
+  const v = _pipTradeCanPlace(r, power, good);
+  if (!v.ok) { alert(v.reason); return false; }
+  _pipTrade.routes[r].push({ power, good });
+  _pipSaveTrade(); _pipRenderTradeRoutes();
+  _pipLogTrade(`➕ ${_pipGoodName(good)} (${_pipPowerLabel(power)}) → ${_pipRouteName(r)}`);
+  return true;
+}
+function _pipRemoveFromRoute(r, idx) {
+  const c = _pipRoutePlaced(r)[idx]; if (!c) return;
+  _pipTrade.routes[r].splice(idx, 1);   // keeps the rest left-packed
+  _pipSaveTrade(); _pipRenderTradeRoutes();
+  _pipLogTrade(`➖ ${_pipGoodName(c.good)} (${_pipPowerLabel(c.power)}) removed from ${_pipRouteName(r)}`);
 }
 function _pipSaveTrade() {
   _pipTradeDirty = true;
@@ -2062,62 +2118,65 @@ function _pipRenderTradeRoutes() {
   const wrap = qs('#pip-trade-routes'); if (!wrap) return;
   let html = '';
   for (let r = 0; r < 8; r++) {
-    const isSilk = r < 3;
+    const isSilk = r < 3, placed = _pipRoutePlaced(r);
     html += `<div class="pip-route"><div class="pip-route-label">${esc(_pipRouteName(r))}${isSilk ? ` <span class="text-muted text-xs">${esc(_pipGoodName(PIP_SILK_ROAD[r]))}</span>` : ''}</div><div class="pip-route-boxes">`;
-    for (let c = 0; c < 6; c++) {
-      if (isSilk && c === 0) {
-        html += `<div class="pip-trade-box printed" title="Printed: ${esc(_pipGoodName(PIP_SILK_ROAD[r]))}"><span class="pip-good-ico">${_pipGoodIcon(PIP_SILK_ROAD[r])}</span></div>`;
-        continue;
-      }
-      const cell = _pipTrade.routes[r][c];
-      if (cell) {
-        const col = _pipPowerColor(cell.power);
-        html += `<div class="pip-trade-box filled" style="background:${esc(col)};color:${_pipInk(col)}" data-r="${r}" data-c="${c}" title="${esc(_pipGoodName(cell.good))} · ${esc(_pipPowerLabel(cell.power))} — click to remove"><span class="pip-good-ico">${_pipGoodIcon(cell.good)}</span></div>`;
-      } else {
-        html += `<div class="pip-trade-box empty" data-r="${r}" data-c="${c}" title="Add a good">＋</div>`;
-      }
-    }
-    html += '</div></div>';
+    const boxes = [];
+    if (isSilk) boxes.push(`<div class="pip-trade-box printed" title="Printed: ${esc(_pipGoodName(PIP_SILK_ROAD[r]))}"><span class="pip-good-ico">${_pipGoodIcon(PIP_SILK_ROAD[r])}</span></div>`);
+    placed.forEach((c, idx) => {
+      const col = _pipPowerColor(c.power);
+      boxes.push(`<div class="pip-trade-box filled" style="background:${esc(col)};color:${_pipInk(col)}" data-r="${r}" data-i="${idx}" title="${esc(_pipGoodName(c.good))} · ${esc(_pipPowerLabel(c.power))} — click to remove"><span class="pip-good-ico">${_pipGoodIcon(c.good)}</span></div>`);
+    });
+    while (boxes.length < 6) boxes.push(`<div class="pip-trade-box empty" data-r="${r}" title="Add a good">＋</div>`);
+    html += boxes.join('') + '</div></div>';
   }
   wrap.innerHTML = html;
-  wrap.querySelectorAll('.pip-trade-box.filled').forEach(b => b.addEventListener('click', () => {
-    const r = +b.dataset.r, c = +b.dataset.c, cell = _pipTrade.routes[r][c];
-    _pipTrade.routes[r][c] = null; _pipSaveTrade(); _pipRenderTradeRoutes();
-    if (cell) _pipLogTrade(`➖ ${_pipGoodName(cell.good)} (${_pipPowerLabel(cell.power)}) removed from ${_pipRouteName(r)}`);
-  }));
+  wrap.querySelectorAll('.pip-trade-box.filled').forEach(b => b.addEventListener('click', () => _pipRemoveFromRoute(+b.dataset.r, +b.dataset.i)));
   wrap.querySelectorAll('.pip-trade-box.empty').forEach(b => b.addEventListener('click', async () => {
-    const r = +b.dataset.r, c = +b.dataset.c;
-    const pick = await _pipTradePickGood(r < 3);
-    if (!pick) return;
-    _pipTrade.routes[r][c] = { power: pick.power, good: pick.good }; _pipSaveTrade(); _pipRenderTradeRoutes();
-    _pipLogTrade(`➕ ${_pipGoodName(pick.good)} (${_pipPowerLabel(pick.power)}) → ${_pipRouteName(r)}`);
+    const r = +b.dataset.r;
+    const pick = await _pipTradePickGood(r);
+    if (pick) _pipTradePlace(r, pick.power, pick.good);
   }));
 }
 function _pipRenderTradeSupply(game) {
   const wrap = qs('#pip-trade-supply'); if (!wrap) return;
-  const turn = game.current_turn || 0;
-  let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— have now · <span style="opacity:.6">upcoming</span></span></div>';
+  let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— click a good you have now to route it · have now · <span style="opacity:.6">upcoming</span></span></div>';
   _PIP_TRADE_POWERS.forEach(p => {
     const col = _pipPowerColor(p), ink = _pipInk(col);
     const chips = (PIP_TRADE_SCHEDULE[p] || []).map(([good, when]) => {
-      const future = (typeof when === 'number') ? when > turn : true;
-      const badge = (typeof when === 'number') ? (future ? `T${when}` : '') : String(when);
-      return `<span class="pip-good-chip${future ? ' future' : ''}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}</span>`;
+      const now = _pipIsGoodNow(p, good, when, game);
+      const numeric = typeof when === 'number';
+      const badge = numeric ? (now ? '' : `T${when}`) : String(when);
+      const actBtn = !numeric ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
+      return `<span class="pip-good-chip${now ? ' clickable' : ' future'}" data-p="${esc(p)}" data-g="${esc(good)}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${now ? ' — click to add to a route' : ''}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}</span>`;
     }).join('');
     html += `<div class="pip-supply-row"><span class="pip-supply-power"><span class="pip-swatch" style="background:${esc(col)}"></span>${esc(_pipPowerLabel(p))}</span><div class="pip-supply-goods">${chips}</div></div>`;
   });
   wrap.innerHTML = html;
+  wrap.querySelectorAll('.pip-good-chip.clickable').forEach(ch => ch.addEventListener('click', async (e) => {
+    if (e.target.closest('.pip-good-act')) return;
+    const r = await _pipOpenRoutePicker(ch.dataset.p, ch.dataset.g);
+    if (r != null) _pipTradePlace(r, ch.dataset.p, ch.dataset.g);
+  }));
+  wrap.querySelectorAll('.pip-good-act').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const p = b.dataset.p, g = b.dataset.g, key = `${p}:${g}`;
+    _pipTrade.activated = _pipTrade.activated || {};
+    const on = !_pipTrade.activated[key];
+    if (on) _pipTrade.activated[key] = true; else delete _pipTrade.activated[key];
+    _pipSaveTrade(); _pipRenderTradeSupply(game);
+    _pipLogTrade(`${on ? '▶ activated' : '⏸ deactivated'} ${_pipGoodName(g)} for ${_pipPowerLabel(p)}`);
+  }));
 }
-// Modal: pick a power, then one of its goods, to place in a route box.
-function _pipTradePickGood(silkRoad) {
+// Modal: pick a power, then one of the goods it HAS NOW, to place in route r.
+function _pipTradePickGood(r) {
   return new Promise(resolve => {
     const overlay = el('div', 'modal-overlay');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     const box = el('div', 'card');
     box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
     const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
-    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Add a good${silkRoad ? ' · Silk Road' : ''}</div>
-      <p class="text-muted text-xs" style="margin-bottom:.4rem">Pick the power, then its good.</p>
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Add a good → ${esc(_pipRouteName(r))}</div>
+      <p class="text-muted text-xs" style="margin-bottom:.4rem">Pick the power, then one of its goods in play.</p>
       <div style="display:flex;flex-wrap:wrap">${_PIP_TRADE_POWERS.map(p => `<button class="btn-secondary pip-tp-power" data-p="${esc(p)}" style="margin:.15rem">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}</div>
       <div id="pip-tp-goods" style="margin-top:.5rem"></div>
       <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-tp-cancel">Cancel</button></div>`;
@@ -2125,13 +2184,38 @@ function _pipTradePickGood(silkRoad) {
     document.body.appendChild(overlay);
     const close = v => { overlay.remove(); resolve(v); };
     box.querySelectorAll('.pip-tp-power').forEach(b => b.addEventListener('click', () => {
-      const p = b.dataset.p, seen = new Set(), goods = [];
-      (PIP_TRADE_SCHEDULE[p] || []).forEach(([g]) => { if (!seen.has(g)) { seen.add(g); goods.push(g); } });
+      const p = b.dataset.p, goods = _pipPowerNowGoods(p, currentGame);
       const gw = qs('#pip-tp-goods', box);
-      gw.innerHTML = goods.length ? goods.map(g => `<button class="btn-primary pip-tp-good" data-g="${esc(g)}" style="margin:.15rem"><span class="pip-good-ico">${_pipGoodIcon(g)}</span> ${esc(_pipGoodName(g))}</button>`).join('') : '<span class="text-muted text-sm">No goods.</span>';
+      gw.innerHTML = goods.length
+        ? goods.map(g => `<button class="btn-primary pip-tp-good" data-g="${esc(g)}" style="margin:.15rem"><span class="pip-good-ico">${_pipGoodIcon(g)}</span> ${esc(_pipGoodName(g))}</button>`).join('')
+        : '<span class="text-muted text-sm">No goods in play yet for this power.</span>';
       gw.querySelectorAll('.pip-tp-good').forEach(gb => gb.addEventListener('click', () => close({ power: p, good: gb.dataset.g })));
     }));
     box.querySelector('.pip-tp-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
+}
+// Modal: choose which route to add (power, good) to. Invalid routes are disabled
+// with the reason shown on hover.
+function _pipOpenRoutePicker(power, good) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
+    let btns = '';
+    for (let r = 0; r < 8; r++) {
+      const v = _pipTradeCanPlace(r, power, good);
+      btns += `<button class="btn-primary pip-rp" data-r="${r}" ${v.ok ? '' : 'disabled'} title="${esc(v.ok ? 'Add here' : v.reason)}" style="display:block;width:100%;text-align:left;margin:.2rem 0${v.ok ? '' : ';opacity:.45'}">${esc(_pipRouteName(r))}${r < 3 ? ` <span class="text-muted text-xs">${esc(_pipGoodName(PIP_SILK_ROAD[r]))}</span>` : ''}${v.ok ? '' : ` <span class="text-muted text-xs">— ${esc(v.reason)}</span>`}</button>`;
+    }
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Add ${_pipGoodIcon(good)} ${esc(_pipGoodName(good))} (${esc(_pipPowerLabel(power))}) to…</div>
+      <div>${btns}</div>
+      <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-rp-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-rp').forEach(b => b.addEventListener('click', () => { if (!b.disabled) close(+b.dataset.r); }));
+    box.querySelector('.pip-rp-cancel').addEventListener('click', () => close(null));
     overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
   });
 }
