@@ -2966,6 +2966,13 @@ function _pipSaveDiplo() {
 }
 function _pipLogDiplo(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⚔ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 function _pipDiploStateLabel(v) { return v === 'na' ? 'N/A' : v === 'war' ? 'At War' : v === 'allied' ? 'Allied' : v; }
+// Human-readable state for the journal: numbers are the CP cost to declare war.
+function _pipDiploStateDesc(v) {
+  if (v === 'na') return 'N/A';
+  if (v === 'war') return 'At War';
+  if (v === 'allied') return 'Allied';
+  return `${v} CP to declare war`;
+}
 function _pipDiploStep(key, dir) {
   if (!_pipDiplo || !(key in _pipDiplo)) return;
   const cur = _pipDiplo[key], i = PIP_DIPLO_STATES.indexOf(cur);
@@ -2974,7 +2981,7 @@ function _pipDiploStep(key, dir) {
   _pipDiplo[key] = next;
   _pipSaveDiplo(); _pipRenderDiplo();
   const [r, c] = key.split(':');
-  _pipLogDiplo(`${_pipDiploLabel(r)} ↔ ${_pipDiploLabel(c)}: ${_pipDiploStateLabel(next)}`);
+  _pipLogDiplo(`${_pipDiploLabel(r)} ↔ ${_pipDiploLabel(c)}: ${_pipDiploStateDesc(next)}`);
 }
 function renderPipDiplomacy(game) {
   const section = qs('#pip-diplomacy-section'); if (!section) return;
@@ -3002,7 +3009,7 @@ function _pipRenderDiplo() {
       if (!isMinor && !_pipDiploMajCellExists(r, c)) return '<td class="pip-dip-blank"></td>';
       const key = `${r}:${c}`, v = _pipDiplo[key] || 'na';
       const cls = v === 'war' ? 'war' : v === 'allied' ? 'allied' : v === 'na' ? 'na' : 'num';
-      return `<td><button class="pip-dip-cell ${cls}" data-k="${esc(key)}" title="${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))} — click to change, right-click to step back">${esc(_pipDiploStateLabel(v))}</button></td>`;
+      return `<td><button class="pip-dip-cell ${cls}" data-k="${esc(key)}" title="${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))}: ${esc(_pipDiploStateDesc(v))} — click to change, right-click to step back">${esc(_pipDiploStateLabel(v))}</button></td>`;
     }).join('');
     return `<tr><th class="pip-dip-rowh" style="background:${esc(_pipDiploColor(r))};color:${_pipInk(_pipDiploColor(r))}">${esc(_pipDiploLabel(r))}</th>${cells}</tr>`;
   }).join('');
