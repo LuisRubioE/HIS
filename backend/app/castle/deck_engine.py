@@ -3752,6 +3752,27 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
 
+        # End of turn: alliances between two MAJORS are cancelled. Alliances
+        # involving the Crusade or a minor, and all wars, persist. The stored
+        # value is just the relationship overlay ('war' | 'allied'); the fixed
+        # CP-cost base lives client-side.
+        diplo = gv_st.get("pip_diplomacy")
+        if isinstance(diplo, dict):
+            majors = {"seljuk", "byzantium", "hre", "normandy", "papacy"}
+            dtouched = False
+            for key, rel in list(diplo.items()):
+                if rel != "allied":
+                    continue
+                parts = str(key).split(":")
+                if len(parts) == 2 and parts[0] in majors and parts[1] in majors:
+                    diplo[key] = "none"
+                    dtouched = True
+            if dtouched:
+                gv_st["pip_diplomacy"] = diplo
+                game.game_variables = gv_st
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
     # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
     # changes (succession via card, death, etc.) live under

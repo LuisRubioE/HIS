@@ -1010,8 +1010,14 @@ function renderPlayers(game) {
         const name = r?.name || faction;
         let successor = null;
         if (currentGame?.game_type_code === 'pip') {
-          successor = await _pipOpenSuccessorPicker(faction, key, name, currentGame.current_turn);
-          if (!successor) return;  // cancelled
+          const auto = _pipAutoSuccessor(key, faction, currentGame.current_turn);
+          if (auto) {
+            if (!confirm(`${name} has died. ${_rulerLookup(auto)?.name || auto} automatically succeeds.\n\nContinue?`)) return;
+            successor = auto;
+          } else {
+            successor = await _pipOpenSuccessorPicker(faction, key, name, currentGame.current_turn);
+            if (!successor) return;  // cancelled
+          }
         } else {
           if (!confirm(`Are you sure ${name} has died?\n\nThis cannot be undone (only the moderator can revert an accidental press).`)) return;
         }
@@ -1144,6 +1150,17 @@ function _pipAvailableSuccessors(power, deadKey, currentTurn) {
     r.power === power && key !== deadKey && Array.isArray(r.avail) &&
     r.avail[0] <= t + 1 && r.avail[1] >= t
   ).map(([key, r]) => ({ key, ...r }));
+}
+// If the dead ruler has a fixed linear successor (`succ` → a concrete ruler,
+// not 'conclave'/'clash') and that successor is currently available, return its
+// key so the death resolves automatically without a picker (e.g. Leo IX always
+// hands the tiara straight to Nicholas II). Otherwise null → show the picker.
+function _pipAutoSuccessor(deadKey, power, currentTurn) {
+  const dead = PIP_RULERS[deadKey];
+  if (!dead || !dead.succ || dead.succ === 'conclave' || dead.succ === 'clash') return null;
+  if (!PIP_RULERS[dead.succ]) return null;
+  const avail = _pipAvailableSuccessors(power, deadKey, currentTurn);
+  return avail.some(r => r.key === dead.succ) ? dead.succ : null;
 }
 // Modal: pick the successor when a PIP ruler dies. Resolves to a ruler key
 // ('regency' when none is available), or null if cancelled.
@@ -2905,15 +2922,18 @@ function _pipRenderReligion() {
 }
 
 // ── PIP Diplomacy (wars & alliances) ────────────────────────────────────────
-// Pairwise relations among the majors + the Crusade (as a pseudo-power), plus a
-// column per minor. Each cell is a state: N/A · At War · a number 1-5 · Allied.
-// Manually editable — click a cell to step forward through the states, right-
-// click to step back. Initial values transcribed from the player-aid board.
+// Pairwise board among the majors + the Crusade (pseudo-power) + a column per
+// minor. Each cell has a FIXED base — a CP cost to declare war, or N/A — that
+// never changes, plus a toggleable relationship overlay: none · At War · Allied.
+// Click a cell to set At War / Alliance; click an At War / Allied cell to clear
+// it (back to the cost). Alliances between two majors clear at end of turn
+// (handled server-side); minor alliances persist.
 const PIP_DIPLO_ROWS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
 const PIP_DIPLO_ORDER = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
 const PIP_DIPLO_MAJ_COLS = ['byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
 const PIP_DIPLO_MINOR_COLS = ['fatimids', 'hungary', 'poland', 'venice', 'kievan_rus'];
-const PIP_DIPLO_STATES = ['na', 'war', '1', '2', '3', '4', '5', 'allied'];   // click cycles in this order
+const PIP_DIPLO_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+const PIP_DIPLO_RELS = ['none', 'war', 'allied'];
 const PIP_DIPLO_LABELS = {
   seljuk: 'Seljuk', byzantium: 'Byzantium', hre: 'HRE', normandy: 'Normandy', papacy: 'Papacy',
   crusade: 'Crusade', fatimids: 'Fatimids', hungary: 'Hungary', poland: 'Poland', venice: 'Venice', kievan_rus: 'Kievan R.',
@@ -2924,8 +2944,10 @@ const PIP_DIPLO_COLORS = {
 };
 const _pipDiploColor = (k) => PIP_DIPLO_COLORS[k] || _pipPowerColor(k);
 const _pipDiploLabel = (k) => PIP_DIPLO_LABELS[k] || _pipPowerLabel(k);
-const PIP_DIPLO_INIT = {
-  'seljuk:byzantium': '2', 'seljuk:hre': '2', 'seljuk:normandy': '2', 'seljuk:papacy': '2', 'seljuk:crusade': 'war',
+// FIXED CP cost to declare war per pair (or 'na' where war can't be declared).
+// Never edited by players — only the relationship overlay below changes.
+const PIP_DIPLO_COST = {
+  'seljuk:byzantium': '2', 'seljuk:hre': '2', 'seljuk:normandy': '2', 'seljuk:papacy': '2', 'seljuk:crusade': 'na',
   'seljuk:fatimids': '3', 'seljuk:hungary': 'na', 'seljuk:poland': 'na', 'seljuk:venice': '3', 'seljuk:kievan_rus': 'na',
   'byzantium:hre': '4', 'byzantium:normandy': '2', 'byzantium:papacy': 'na', 'byzantium:crusade': 'na',
   'byzantium:fatimids': '1', 'byzantium:hungary': '1', 'byzantium:poland': 'na', 'byzantium:venice': '3', 'byzantium:kievan_rus': '3',
@@ -2933,10 +2955,12 @@ const PIP_DIPLO_INIT = {
   'hre:fatimids': 'na', 'hre:hungary': '1', 'hre:poland': '1', 'hre:venice': 'na', 'hre:kievan_rus': 'na',
   'normandy:papacy': '4', 'normandy:crusade': 'na',
   'normandy:fatimids': '1', 'normandy:hungary': 'na', 'normandy:poland': 'na', 'normandy:venice': '3', 'normandy:kievan_rus': 'na',
-  'papacy:crusade': 'allied',
+  'papacy:crusade': 'na',
   'papacy:fatimids': '1', 'papacy:hungary': 'na', 'papacy:poland': 'na', 'papacy:venice': '3', 'papacy:kievan_rus': 'na',
   'crusade:fatimids': 'na', 'crusade:hungary': 'na', 'crusade:poland': 'na', 'crusade:venice': 'na', 'crusade:kievan_rus': 'na',
 };
+// Initial relationship overlays (all others default 'none').
+const PIP_DIPLO_REL_INIT = { 'seljuk:crusade': 'war', 'papacy:crusade': 'allied' };
 // Which (row, major-col) pairs exist — upper triangle only (col strictly after row).
 function _pipDiploMajCellExists(row, col) {
   return PIP_DIPLO_ORDER.indexOf(col) > PIP_DIPLO_ORDER.indexOf(row);
@@ -2955,7 +2979,7 @@ function _pipDiploFromServer(game) {
   const out = {};
   _pipDiploCells().forEach(k => {
     const v = s[k];
-    out[k] = (PIP_DIPLO_STATES.includes(v)) ? v : (PIP_DIPLO_INIT[k] || 'na');
+    out[k] = PIP_DIPLO_RELS.includes(v) ? v : (PIP_DIPLO_REL_INIT[k] || 'none');
   });
   return out;
 }
@@ -2965,23 +2989,45 @@ function _pipSaveDiplo() {
     CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_diplomacy: _pipDiplo } }, activeFaction || null).catch(() => {});
 }
 function _pipLogDiplo(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⚔ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
-function _pipDiploStateLabel(v) { return v === 'na' ? 'N/A' : v === 'war' ? 'At War' : v === 'allied' ? 'Allied' : v; }
-// Human-readable state for the journal: numbers are the CP cost to declare war.
-function _pipDiploStateDesc(v) {
-  if (v === 'na') return 'N/A';
-  if (v === 'war') return 'At War';
-  if (v === 'allied') return 'Allied';
-  return `${v} CP to declare war`;
+// Cell face: the overlay wins; otherwise the fixed cost (or N/A).
+function _pipDiploCellText(key) {
+  const rel = (_pipDiplo && _pipDiplo[key]) || 'none';
+  if (rel === 'war') return 'At War';
+  if (rel === 'allied') return 'Allied';
+  return (PIP_DIPLO_COST[key] || 'na') === 'na' ? 'N/A' : PIP_DIPLO_COST[key];
 }
-function _pipDiploStep(key, dir) {
-  if (!_pipDiplo || !(key in _pipDiplo)) return;
-  const cur = _pipDiplo[key], i = PIP_DIPLO_STATES.indexOf(cur);
-  const n = PIP_DIPLO_STATES.length;
-  const next = PIP_DIPLO_STATES[((i < 0 ? 0 : i) + dir + n) % n];
-  _pipDiplo[key] = next;
+function _pipDiploCellCls(key) {
+  const rel = (_pipDiplo && _pipDiplo[key]) || 'none';
+  if (rel === 'war') return 'war';
+  if (rel === 'allied') return 'allied';
+  return (PIP_DIPLO_COST[key] || 'na') === 'na' ? 'na' : 'num';
+}
+function _pipDiploSetRel(key, rel) {
+  if (!_pipDiplo) return;
+  _pipDiplo[key] = rel;
   _pipSaveDiplo(); _pipRenderDiplo();
   const [r, c] = key.split(':');
-  _pipLogDiplo(`${_pipDiploLabel(r)} ↔ ${_pipDiploLabel(c)}: ${_pipDiploStateDesc(next)}`);
+  const desc = rel === 'war' ? '⚔ At War' : rel === 'allied' ? '🤝 Alliance' : 'relationship cleared';
+  _pipLogDiplo(`${_pipDiploLabel(r)} ↔ ${_pipDiploLabel(c)}: ${desc}`);
+}
+// Click: an At War / Allied cell clears; otherwise ask War or Alliance.
+function _pipDiploCellClick(key) {
+  const rel = (_pipDiplo && _pipDiplo[key]) || 'none';
+  if (rel !== 'none') { _pipDiploSetRel(key, 'none'); return; }
+  const [r, c] = key.split(':'), cost = PIP_DIPLO_COST[key] || 'na';
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:240px;max-width:92vw;padding:1rem';
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))}</div>
+    ${cost !== 'na' ? `<div class="text-muted text-xs" style="margin-bottom:.5rem">Declaring war costs <strong>${esc(cost)} CP</strong>.</div>` : ''}
+    <button class="btn-primary pip-dip-rel" data-rel="war" style="display:block;width:100%;margin:.2rem 0">⚔ At War</button>
+    <button class="btn-secondary pip-dip-rel" data-rel="allied" style="display:block;width:100%;margin:.2rem 0">🤝 Alliance</button>
+    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-dip-cancel">Cancel</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelectorAll('.pip-dip-rel').forEach(b => b.addEventListener('click', () => { close(); _pipDiploSetRel(key, b.dataset.rel); }));
+  box.querySelector('.pip-dip-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 function renderPipDiplomacy(game) {
   const section = qs('#pip-diplomacy-section'); if (!section) return;
@@ -3007,17 +3053,15 @@ function _pipRenderDiplo() {
     const cells = cols.map(c => {
       const isMinor = PIP_DIPLO_MINOR_COLS.includes(c);
       if (!isMinor && !_pipDiploMajCellExists(r, c)) return '<td class="pip-dip-blank"></td>';
-      const key = `${r}:${c}`, v = _pipDiplo[key] || 'na';
-      const cls = v === 'war' ? 'war' : v === 'allied' ? 'allied' : v === 'na' ? 'na' : 'num';
-      return `<td><button class="pip-dip-cell ${cls}" data-k="${esc(key)}" title="${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))}: ${esc(_pipDiploStateDesc(v))} — click to change, right-click to step back">${esc(_pipDiploStateLabel(v))}</button></td>`;
+      const key = `${r}:${c}`;
+      const cost = PIP_DIPLO_COST[key] || 'na';
+      const hint = cost === 'na' ? 'war can\'t be declared here' : `war costs ${cost} CP to declare`;
+      return `<td><button class="pip-dip-cell ${_pipDiploCellCls(key)}" data-k="${esc(key)}" title="${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))} — ${esc(hint)} · click to set War/Alliance, click again to clear">${esc(_pipDiploCellText(key))}</button></td>`;
     }).join('');
     return `<tr><th class="pip-dip-rowh" style="background:${esc(_pipDiploColor(r))};color:${_pipInk(_pipDiploColor(r))}">${esc(_pipDiploLabel(r))}</th>${cells}</tr>`;
   }).join('');
   wrap.innerHTML = `<div class="pip-dip-scroll"><table class="pip-dip-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
-  wrap.querySelectorAll('.pip-dip-cell').forEach(b => {
-    b.addEventListener('click', () => _pipDiploStep(b.dataset.k, +1));
-    b.addEventListener('contextmenu', (e) => { e.preventDefault(); _pipDiploStep(b.dataset.k, -1); });
-  });
+  wrap.querySelectorAll('.pip-dip-cell').forEach(b => b.addEventListener('click', () => _pipDiploCellClick(b.dataset.k)));
 }
 
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
