@@ -273,6 +273,81 @@ def list_all_games(
     return _attach_last_activity(db, games)
 
 
+def _heal_orphan_committed_cards(
+    db: Session, game: castle_models.CastleGame
+) -> int:
+    """Return cards stuck in the 'headlines_committed' or 'election_committed'
+    states back to 'in_hand' when no active Headlines/Election phase claims
+    them.
+
+    Symptom this repairs: after a Headlines or Election phase resolves,
+    a card can end up left in a *_committed state (e.g. a partial rollback,
+    an interrupted resolve, an old bug). That card would still count in
+    per-player hand totals (which include the committed states so the
+    submission can't be inferred) but would NOT appear in the owner's
+    own hand view — so the summary reads N and the player only sees N-1
+    cards.
+
+    Only runs when the game is unambiguously outside those phases:
+      - No CastleHeadlinesPhase for the current turn, or the phase's
+        status is 'completed' or 'skipped'.
+      - game_variables has no 'polish_election' key.
+
+    Returns the number of cards healed. Logged as 'auto_heal_orphan_card'
+    so the moderator can audit what moved."""
+    headlines_active = False
+    turn = game.current_turn or 1
+    hp = (
+        db.query(castle_models.CastleHeadlinesPhase)
+        .filter(
+            castle_models.CastleHeadlinesPhase.game_id == game.id,
+            castle_models.CastleHeadlinesPhase.turn_number == turn,
+        )
+        .first()
+    )
+    if hp is not None and hp.status in ("pending", "revealed"):
+        headlines_active = True
+    election_active = "polish_election" in (game.game_variables or {})
+
+    orphan_states = []
+    if not headlines_active:
+        orphan_states.append("headlines_committed")
+    if not election_active:
+        orphan_states.append("election_committed")
+    if not orphan_states:
+        return 0
+
+    orphans = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game.id,
+            castle_models.CastleGameCardInstance.state.in_(orphan_states),
+        )
+        .all()
+    )
+    if not orphans:
+        return 0
+
+    from .. import deck_engine
+    faction_by_pid = {p.id: p.faction for p in game.players}
+    for inst in orphans:
+        inst.state = "in_hand"
+    db.flush()
+    for inst in orphans:
+        deck_engine._log(
+            db, game.id, turn, None, "system",
+            "auto_heal_orphan_card", {
+                "faction": faction_by_pid.get(inst.held_by_player_id),
+                "card_natural_id": inst.card.card_natural_id if inst.card else None,
+                "card_name": inst.card.name if inst.card else None,
+            },
+            card_instance_id=inst.id,
+        )
+    db.commit()
+    return len(orphans)
+
+
 @router.get("/games/{game_id}", response_model=CastleGameOut)
 def get_game(
     game_id: int,
@@ -280,6 +355,10 @@ def get_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     game = _get_game_or_404(db, game_id)
+
+    # Self-heal orphan committed cards before counting — see helper for
+    # the full failure mode this repairs.
+    _heal_orphan_committed_cards(db, game)
 
     # Populate hand counts per player. During a Headlines submission phase
     # we also count cards in the "headlines_committed" and
@@ -2444,14 +2523,17 @@ def grand_vizier_response(
             "cancelled_faction": pending.get("player_faction"),
         }, card_instance_id=vq001.id)
         # The event side-effect does NOT fire — and the cancelled card goes to
-        # the discard pile (not removed), per the rule for Grand Vizier.
+        # the discard pile (not removed / not in_play), per the rule for
+        # Grand Vizier. We already patch the "removed" case; extend to
+        # "in_play" too so a "sometimes" after_event_action doesn't leave
+        # the cancelled card as an unresolved active event.
         cancelled_inst_id = pending.get("card_instance_id")
         if cancelled_inst_id:
             cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
                 castle_models.CastleGameCardInstance.id == cancelled_inst_id,
                 castle_models.CastleGameCardInstance.game_id == game_id,
             ).first()
-            if cancelled_inst and cancelled_inst.state == "removed":
+            if cancelled_inst and cancelled_inst.state in ("removed", "in_play"):
                 cancelled_inst.state = "discarded"
                 cancelled_inst.held_by_player_id = None
                 db.flush()
@@ -3045,6 +3127,24 @@ def witchcraft_response(
         tm062.held_by_player_id = None
         tm062.played_at = datetime.now(timezone.utc)
         db.flush()
+        # Per the rules ("both cards are discarded and the event does not
+        # resolve"), the cancelled card must end in the discard pile. The
+        # /events/tm-090 (and equivalents) call play_card BEFORE setting
+        # pending_witchcraft, and if that card's after_event_action routes
+        # it to "in_play" (active event) it would otherwise linger there
+        # as a zombie. Force it to "discarded" here so cancellation always
+        # matches the rules regardless of the card's default routing.
+        cancelled_id = pending.get("card_instance_id")
+        if cancelled_id:
+            cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
+                castle_models.CastleGameCardInstance.id == cancelled_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+            if cancelled_inst and cancelled_inst.state in ("in_play", "in_hand"):
+                cancelled_inst.state = "discarded"
+                cancelled_inst.held_by_player_id = None
+                cancelled_inst.played_at = datetime.now(timezone.utc)
+                db.flush()
         _append_log(db, game_id, current_user, "witchcraft_used", {
             "faction": fnorm,
             "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,

@@ -1846,7 +1846,16 @@ let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
-let _pipMovingIdx = null;      // index of a marker being moved to another city
+let _pipMovingIdx = null;      // index of a single marker being moved
+let _pipMovingIdxs = null;     // indices of a multi-selected group being moved
+// Move category: land units (troops + land leaders) group together; naval units
+// (ships + naval leaders) group together. Other markers aren't group-movable.
+function _pipMoveCat(m) {
+  if (m.kind === 'troops') return 'land';
+  if (m.kind === 'ship' || m.kind === 'naval_leader') return 'naval';
+  if (m.kind === 'leader') return (m.naval != null && m.mil == null) ? 'naval' : 'land';
+  return null;
+}
 const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
@@ -1857,11 +1866,15 @@ const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 
-// Which powers may raise each unit type when adding a marker.
+// Status markers with a fixed colour and no power to choose.
+const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague'];
+// Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_ALL_POWERS.filter(p => p !== 'seljuk' && !_PIP_MINORS.includes(p)); // mercenaries: majors except Seljuk (+ independents)
   if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
+  if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
+  if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
 }
 
@@ -2047,7 +2060,20 @@ function _pipLogMarker(text) {
 const _pipCityName = (id) => _pipCityById(id)?.name || id;
 
 function _pipOnCityClick(cityId, focus) {
-  // move mode: a unit was picked up — drop it on the clicked city
+  // multi-move mode: a group of units was picked up — drop them on the clicked city
+  if (_pipMovingIdxs && _pipMovingIdxs.length) {
+    const moved = _pipMovingIdxs.map(i => _pipMarkers[i]).filter(Boolean);
+    const fromCity = moved.length ? moved[0].city : null;
+    moved.forEach(mk => { mk.city = cityId; });
+    _pipCommitMarkers();
+    if (moved.length && cityId !== fromCity)
+      _pipLogMarker(`⤳ ${moved.length} unit(s): ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+    _pipMovingIdxs = null;
+    _pipSelectedCity = cityId;
+    _pipRenderCityPanel(cityId);
+    return;
+  }
+  // move mode: a single unit was picked up — drop it on the clicked city
   if (_pipMovingIdx != null) {
     const mk = _pipMarkers[_pipMovingIdx];
     if (mk) {
@@ -2086,9 +2112,11 @@ function _pipCommitMarkers() {
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
 }
+const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}`;
+  if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
   const s = [];
   if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
   if (m.naval != null) s.push(`${m.naval}Nav`);
@@ -2113,20 +2141,44 @@ function _pipRenderCityPanel(cityId) {
       ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
       : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
   }
-  idxd.filter(o => o.m.kind !== 'control').forEach(o =>
-    html += `<span class="pip-unit-chip">${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`);
+  idxd.filter(o => o.m.kind !== 'control').forEach(o => {
+    const cat = _pipMoveCat(o.m);
+    const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move together" style="margin-right:.3rem;vertical-align:middle" />` : '';
+    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+  });
   html += '</div>';
+  html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
   // add-unit form
   html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option></select>
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
     <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
-  if (_pipMovingIdx != null) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving a unit — click a city (or the Crusade box) to drop it. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  const movingCount = _pipMovingIdxs && _pipMovingIdxs.length ? _pipMovingIdxs.length : (_pipMovingIdx != null ? 1 : 0);
+  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or the Crusade box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
+  // Multi-select move: same-category selection + a "Move selected" button.
+  const selBoxes = () => Array.from(panel.querySelectorAll('.pip-unit-sel'));
+  const refreshSel = () => {
+    const checked = selBoxes().filter(b => b.checked);
+    const cats = new Set(checked.map(b => b.dataset.cat));
+    selBoxes().forEach(b => { b.disabled = cats.size > 0 && !cats.has(b.dataset.cat); });
+    const bar = qs('#pip-move-sel-bar', panel);
+    if (bar) bar.style.display = checked.length ? '' : 'none';
+    const btn = qs('#pip-move-selected', panel);
+    if (btn) btn.textContent = `Move ${checked.length} selected →`;
+  };
+  selBoxes().forEach(b => b.addEventListener('change', refreshSel));
+  qs('#pip-move-selected', panel)?.addEventListener('click', () => {
+    const idxs = selBoxes().filter(b => b.checked).map(b => +b.dataset.idx);
+    if (!idxs.length) return;
+    _pipMovingIdxs = idxs; _pipMovingIdx = null;
+    _pipRenderCityPanel(cityId);
+  });
+  refreshSel();
   panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
     const removed = _pipMarkers[+b.dataset.idx];
     _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
@@ -2135,7 +2187,7 @@ function _pipRenderCityPanel(cityId) {
   panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
     _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
   }));
-  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipRenderCityPanel(cityId); });
+  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipMovingIdxs = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   const powerEl = qs('#pip-au-power', panel);
   const leaderEl = qs('#pip-au-leader', panel);
@@ -2145,6 +2197,7 @@ function _pipRenderCityPanel(cityId) {
     const powers = _pipPowersForKind(kindEl.value), prev = powerEl.value;
     powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
     if (powers.includes(prev)) powerEl.value = prev;
+    powerEl.style.display = powers.length ? '' : 'none';   // hidden for no-power markers
   };
   const fillLeaders = () => {
     const opts = _pipLeaderOptions(powerEl.value, curTurn, currentGame);
@@ -2164,7 +2217,8 @@ function _pipRenderCityPanel(cityId) {
   sync();
   qs('#pip-au-add', panel).addEventListener('click', () => {
     const k = kindEl.value, power = powerEl.value;
-    if (!power) return;
+    const needsPower = _pipPowersForKind(k).length > 0;
+    if (needsPower && !power) return;
     let m;
     if (k === 'leader') {
       const opt = leaderEl.selectedOptions[0];
@@ -2175,6 +2229,10 @@ function _pipRenderCityPanel(cityId) {
       if (opt.dataset.naval !== '') m.naval = +opt.dataset.naval;
     } else if (k === 'ship') {
       m = { city: cityId, kind: 'ship', power, count: 2, unit: 'SQ' };
+    } else if (k === 'plunder') {
+      m = { city: cityId, kind: 'plunder', power };
+    } else if (_PIP_STATUS_KINDS.includes(k)) {
+      m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
     } else {
       m = { city: cityId, kind: 'troops', power, ttype: k, count: +denomEl.value };
     }
@@ -4329,7 +4387,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -4456,6 +4514,7 @@ const ACTION_EMOJI = {
   toggle_card_removed: '🔔',
   toggle_compensation_draw: '🔔',
   tm_hc_auto_discarded: '🃏',
+  auto_heal_orphan_card: '🩹',
   draw_cp_resource: '⚓',
   draw_naval_to_loot: '⚓',
   draw_cp_resource_skip: '⚓',
@@ -4678,6 +4737,8 @@ function formatLogEntry(e) {
     case 'discard_from_hand':return `${f(d.faction)} discarded: ${esc(d.card_name)}${note(d.notes)}`;
     case 'tm_hc_auto_discarded':
       return `[AUTO] discarded ${f(d.faction)}'s 3rd HC (<strong>${esc(d.card_name || '?')}</strong>) — 2 HC/turn limit`;
+    case 'auto_heal_orphan_card':
+      return `[AUTO] returned <strong>${esc(d.card_name || '?')}</strong> to ${f(d.faction)}'s hand (orphaned from a completed Headlines/Election phase)`;
     case 'give_card': {
       const giveItem = d.is_treasure ? 'treasure' : 'card';
       const action = d.random
