@@ -5600,13 +5600,19 @@ async function openHeadlinesSubmitModal(game, phase) {
 }
 
 async function doPlayHeadline(section) {
+  const btn     = qs('#headlines-play-btn', section);
   const notesEl = qs('#headlines-play-notes', section);
   const errEl   = qs('#headlines-play-error', section);
   errEl.textContent = '';
+  if (btn?.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Playing…'; }
   try {
     await CastleAPI.tmPlayCurrentHeadline(currentGameId, notesEl?.value || '');
     await loadGameDetail(currentGameId);
-  } catch (e) { errEl.textContent = e.message; }
+  } catch (e) {
+    errEl.textContent = e.message;
+    if (btn) { btn.disabled = false; btn.textContent = `Play your Headline`; }
+  }
 }
 
 function openMinorPowerModal(game) {

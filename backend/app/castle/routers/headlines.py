@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
-from ...database import get_db
+from ...database import get_db, engine as _engine
 from ... import models as his_models
 from ..auth import get_castle_user
 from .. import models as castle_models, deck_engine
@@ -644,6 +644,23 @@ def play_current_headline(
     if phase.current_rank not in (1, 2, 3):
         raise HTTPException(400, "Current rank does not play a headline")
 
+    # Serialize concurrent /play-current requests for the same phase — without
+    # this, a double-click can produce two overlapping runs that BOTH pass the
+    # `not headline_played` guard, log play_event twice, and each bump
+    # current_rank once, skipping the next rank entirely (reproduced in
+    # production on Turn-2 Sea Dog: rank 1 → 3, Muslim's headline stranded).
+    # FOR UPDATE on the phase row makes the second request block until the
+    # first commits; when it unblocks, the reloaded state fails the checks
+    # below. SQLite is skipped (writes are already serialised).
+    if _engine.dialect.name == "postgresql":
+        db.query(castle_models.CastleHeadlinesPhase).filter(
+            castle_models.CastleHeadlinesPhase.id == phase.id,
+        ).with_for_update().one()
+        db.refresh(phase)
+
+    if phase.status != "revealed" or phase.current_rank not in (1, 2, 3):
+        raise HTTPException(400, "Headlines phase moved on — refresh and try again")
+
     sub = next((s for s in phase.submissions if s.rank == phase.current_rank), None)
     if sub is None:
         raise HTTPException(400, "No submission for the current rank")
@@ -694,6 +711,16 @@ def pick_minor_power(
         raise HTTPException(400, "Headlines phase is not in the resolve stage")
     if phase.current_rank != 4:
         raise HTTPException(400, "Minor power can only be picked at rank 4")
+
+    # Same serialization guard as /play-current — a double-click on the
+    # minor-power pick would otherwise fire _advance_rank twice.
+    if _engine.dialect.name == "postgresql":
+        db.query(castle_models.CastleHeadlinesPhase).filter(
+            castle_models.CastleHeadlinesPhase.id == phase.id,
+        ).with_for_update().one()
+        db.refresh(phase)
+    if phase.status != "revealed" or phase.current_rank != 4:
+        raise HTTPException(400, "Headlines phase moved on — refresh and try again")
 
     sub = next((s for s in phase.submissions if s.rank == 4), None)
     if sub is None:
