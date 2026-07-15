@@ -918,3 +918,17 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-minor-resolve:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
 .pip-good-chip.onroute { opacity: .45; text-decoration: line-through; }
 .pip-good-chip.onroute .pip-good-badge { text-decoration: none; }
+.pip-trade-box.empty.locked { border-style: solid; border-color: rgba(255,255,255,.08); color: rgba(255,255,255,.2); cursor: default; }
+
+/* ── PIP Silk Road bonuses + trade awards ────────────────────────────────── */
+.pip-silk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .4rem; }
+.pip-silk { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .4rem .5rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .25rem; }
+.pip-silk.taken { border-color: #ffd45e; background: rgba(255,212,94,.08); }
+.pip-silk-head { display: flex; align-items: center; gap: .3rem; }
+.pip-silk-eff { flex: 1; line-height: 1.25; }
+.pip-silk-btn { align-self: flex-start; padding: .18rem .45rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-size: .72rem; }
+.pip-silk-btn:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-award-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .82rem; }
+.pip-award-btn { padding: .18rem .5rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-size: .74rem; font-weight: 600; }
+.pip-award-btn:disabled { opacity: .35; cursor: default; }
+.pip-award-btn:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
