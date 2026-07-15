@@ -555,6 +555,7 @@ async function loadGameDetail(gameId) {
     renderPipStems(game);
     renderPipReforms(game);
     renderPipAbbeys(game);
+    renderPipNorman(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2286,6 +2287,59 @@ function _pipRenderReforms() {
     </div>`;
   }).join('');
   wrap.querySelectorAll('.pip-reform-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipReformMove(b.dataset.k, +b.dataset.d); }));
+}
+
+// ── PIP Norman Conquest track ───────────────────────────────────────────────
+const PIP_NORMAN_STEPS = [
+  { n: 1, name: 'Consolidation',            effect: "Philip I + ≥5 regulars to Rouen. If Rouen is still besieged by France at turn's end: Normandy −1 card, France +2 regulars." },
+  { n: 2, name: 'Invasion of England',      effect: 'Declare war on Harold. Harald Hardrada + 5 independent regulars land in York; resolve the battles. Normandy gains 5 CP for naval transport to Hastings.' },
+  { n: 3, name: 'Submission of the Earls',  effect: 'Roll phase begins (Normandy controls every England space and William is in England).' },
+  { n: 4, name: 'Coronation',               effect: 'First time reached or passed: Normandy draws 1 card.' },
+  { n: 5, name: 'Harrying of the North',    effect: 'No effect — closer to Domesday Book.' },
+  { n: 6, name: 'Building the Castles',     effect: 'No effect — closer to Domesday Book.' },
+  { n: 7, name: 'The Great Survey',         effect: 'No effect — closer to Domesday Book.' },
+  { n: 8, name: 'Domesday Book',            effect: '3 permanent VP; London becomes a 2nd capital; all England spaces count as Norman home.' },
+];
+let _pipNorman = null, _pipNormanDirty = false, _pipNormanWired = false;
+function _pipNormanFromServer(game) { const v = ((game.game_variables || {}).pip_norman || {}).step; return { step: (typeof v === 'number') ? Math.max(0, Math.min(8, v)) : 0 }; }
+function _pipSaveNorman() { _pipNormanDirty = true; if (typeof CastleAPI !== 'undefined' && _pipGameId) CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_norman: _pipNorman } }, activeFaction || null).catch(() => {}); }
+function _pipLogNorman(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `🏰 ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function renderPipNorman(game) {
+  const section = qs('#pip-norman-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipNormanWired) {
+    _pipNormanWired = true;
+    qs('#pip-norman-toggle')?.addEventListener('click', () => { const b = qs('#pip-norman-body'), bt = qs('#pip-norman-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipNormanFromServer(game);
+  if (_pipNorman === null || !_pipNormanDirty) _pipNorman = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipNorman)) _pipNormanDirty = false;
+  _pipRenderNorman();
+}
+function _pipNormanMove(dir) {
+  const to = Math.max(0, Math.min(8, _pipNorman.step + dir));
+  if (to === _pipNorman.step) return;
+  _pipNorman.step = to; _pipSaveNorman(); _pipRenderNorman();
+  _pipLogNorman(to === 0 ? 'Conquest reset' : `Conquest → ${to}. ${PIP_NORMAN_STEPS[to - 1].name}`);
+}
+function _pipRenderNorman() {
+  const wrap = qs('#pip-norman-body-inner'); if (!wrap) return;
+  const step = _pipNorman.step;
+  const cur = step === 0 ? 'Not started' : `${step}. ${PIP_NORMAN_STEPS[step - 1].name}`;
+  let html = `<div class="pip-norman-head-row">
+    <button class="pip-norman-btn" data-d="-1" ${step <= 0 ? 'disabled' : ''}>− Retreat</button>
+    <div class="pip-norman-cur">Current: <strong>${esc(cur)}</strong></div>
+    <button class="pip-norman-btn" data-d="1" ${step >= 8 ? 'disabled' : ''}>Advance ＋</button></div>`;
+  html += '<div class="pip-norman-steps">' + PIP_NORMAN_STEPS.map(s => {
+    const state = s.n < step ? 'past' : (s.n === step ? 'cur' : 'future');
+    return `<div class="pip-norman-step ${state}">
+      <div class="pip-norman-n">${s.n === step ? '●' : (s.n < step ? '✓' : s.n)}</div>
+      <div class="pip-norman-txt"><strong>${esc(s.name)}</strong><div class="text-xs pip-norman-eff">${esc(s.effect)}</div></div>
+    </div>`;
+  }).join('') + '</div>';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.pip-norman-btn[data-d]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipNormanMove(+b.dataset.d); }));
 }
 
 // ── PIP Benedictine Abbeys ──────────────────────────────────────────────────

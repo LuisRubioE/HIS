@@ -852,3 +852,19 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-abbey-btn:disabled { opacity: .35; cursor: default; }
 .pip-abbey-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
 .pip-abbey.on .pip-abbey-btn { border-color: #ffd45e; }
+
+/* ── PIP Norman Conquest track ───────────────────────────────────────────── */
+.pip-norman-head-row { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.pip-norman-cur { flex: 1; }
+.pip-norman-btn { padding: .25rem .6rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 700; }
+.pip-norman-btn:disabled { opacity: .35; cursor: default; }
+.pip-norman-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-norman-steps { display: flex; flex-direction: column; gap: 2px; }
+.pip-norman-step { display: flex; align-items: flex-start; gap: .55rem; padding: .35rem .5rem; border-radius: 6px; border: 1px solid transparent; }
+.pip-norman-step.future { opacity: .55; }
+.pip-norman-step.past { opacity: .8; }
+.pip-norman-step.cur { background: rgba(0,144,207,.14); border-color: #0090cf; }
+.pip-norman-n { flex: 0 0 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; background: rgba(255,255,255,.08); }
+.pip-norman-step.cur .pip-norman-n { background: #0090cf; color: #fff; }
+.pip-norman-step.past .pip-norman-n { background: #2e7d32; color: #fff; }
+.pip-norman-eff { color: #b9c0cc; line-height: 1.3; }
