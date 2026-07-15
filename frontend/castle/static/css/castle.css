@@ -916,3 +916,5 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-minor-resolve { margin: 0 .4rem .4rem; padding: .25rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-weight: 700; font-size: .78rem; }
 .pip-minor-resolve:disabled { opacity: .35; cursor: default; }
 .pip-minor-resolve:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
+.pip-good-chip.onroute { opacity: .45; text-decoration: line-through; }
+.pip-good-chip.onroute .pip-good-badge { text-decoration: none; }

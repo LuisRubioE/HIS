@@ -2041,6 +2041,7 @@ const _pipRoutePowersSet = (r) => new Set(_pipRoutePlaced(r).map(x => x.power));
 const _pipRoutePlacedGoods = (r) => new Set(_pipRoutePlaced(r).map(x => x.good));
 const _pipRouteAllGoods = (r) => { const s = _pipRoutePlacedGoods(r); if (r < 3) s.add(PIP_SILK_ROAD[r]); return s; };
 const _pipPowerEverHas = (power, good) => (PIP_TRADE_SCHEDULE[power] || []).some(([g]) => g === good);
+function _pipGoodRouteOf(power, good) { for (let r = 0; r < 8; r++) if (_pipRoutePlaced(r).some(c => c.power === power && c.good === good)) return r; return -1; }
 const _pipActivated = (power, good) => !!(_pipTrade.activated && _pipTrade.activated[`${power}:${good}`]);
 function _pipIsGoodNow(power, good, when, game) {
   return (typeof when === 'number') ? when <= (game.current_turn || 0) : _pipActivated(power, good);
@@ -2145,15 +2146,19 @@ function _pipRenderTradeRoutes() {
 }
 function _pipRenderTradeSupply(game) {
   const wrap = qs('#pip-trade-supply'); if (!wrap) return;
-  let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— click a good you have now to route it · have now · <span style="opacity:.6">upcoming</span></span></div>';
+  let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— click a good you have now to route it · have now · <span style="opacity:.6">upcoming</span> · goods already on a route are marked</span></div>';
   _PIP_TRADE_POWERS.forEach(p => {
     const col = _pipPowerColor(p), ink = _pipInk(col);
     const chips = (PIP_TRADE_SCHEDULE[p] || []).map(([good, when]) => {
       const now = _pipIsGoodNow(p, good, when, game);
+      const placedAt = _pipGoodRouteOf(p, good);   // route index this good sits on, or -1
+      const onRoute = placedAt >= 0;
+      const clickable = now && !onRoute;
       const numeric = typeof when === 'number';
-      const badge = numeric ? (now ? '' : `T${when}`) : String(when);
+      const badge = onRoute ? `on ${_pipRouteName(placedAt)}` : (numeric ? (now ? '' : `T${when}`) : String(when));
       const actBtn = !numeric ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
-      return `<span class="pip-good-chip${now ? ' clickable' : ' future'}" data-p="${esc(p)}" data-g="${esc(good)}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${now ? ' — click to add to a route' : ''}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}</span>`;
+      const cls = onRoute ? ' onroute' : (clickable ? ' clickable' : ' future');
+      return `<span class="pip-good-chip${cls}" data-p="${esc(p)}" data-g="${esc(good)}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${clickable ? ' — click to add to a route' : (onRoute ? ' — already placed (click the box on the route to remove)' : '')}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}</span>`;
     }).join('');
     html += `<div class="pip-supply-row"><span class="pip-supply-power"><span class="pip-swatch" style="background:${esc(col)}"></span>${esc(_pipPowerLabel(p))}</span><div class="pip-supply-goods">${chips}</div></div>`;
   });
