@@ -2523,14 +2523,17 @@ def grand_vizier_response(
             "cancelled_faction": pending.get("player_faction"),
         }, card_instance_id=vq001.id)
         # The event side-effect does NOT fire — and the cancelled card goes to
-        # the discard pile (not removed), per the rule for Grand Vizier.
+        # the discard pile (not removed / not in_play), per the rule for
+        # Grand Vizier. We already patch the "removed" case; extend to
+        # "in_play" too so a "sometimes" after_event_action doesn't leave
+        # the cancelled card as an unresolved active event.
         cancelled_inst_id = pending.get("card_instance_id")
         if cancelled_inst_id:
             cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
                 castle_models.CastleGameCardInstance.id == cancelled_inst_id,
                 castle_models.CastleGameCardInstance.game_id == game_id,
             ).first()
-            if cancelled_inst and cancelled_inst.state == "removed":
+            if cancelled_inst and cancelled_inst.state in ("removed", "in_play"):
                 cancelled_inst.state = "discarded"
                 cancelled_inst.held_by_player_id = None
                 db.flush()
@@ -3124,6 +3127,24 @@ def witchcraft_response(
         tm062.held_by_player_id = None
         tm062.played_at = datetime.now(timezone.utc)
         db.flush()
+        # Per the rules ("both cards are discarded and the event does not
+        # resolve"), the cancelled card must end in the discard pile. The
+        # /events/tm-090 (and equivalents) call play_card BEFORE setting
+        # pending_witchcraft, and if that card's after_event_action routes
+        # it to "in_play" (active event) it would otherwise linger there
+        # as a zombie. Force it to "discarded" here so cancellation always
+        # matches the rules regardless of the card's default routing.
+        cancelled_id = pending.get("card_instance_id")
+        if cancelled_id:
+            cancelled_inst = db.query(castle_models.CastleGameCardInstance).filter(
+                castle_models.CastleGameCardInstance.id == cancelled_id,
+                castle_models.CastleGameCardInstance.game_id == game_id,
+            ).first()
+            if cancelled_inst and cancelled_inst.state in ("in_play", "in_hand"):
+                cancelled_inst.state = "discarded"
+                cancelled_inst.held_by_player_id = None
+                cancelled_inst.played_at = datetime.now(timezone.utc)
+                db.flush()
         _append_log(db, game_id, current_user, "witchcraft_used", {
             "faction": fnorm,
             "card_natural_id": deck_engine.TM_WITCHCRAFT_CARD,
