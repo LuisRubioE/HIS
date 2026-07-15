@@ -87,6 +87,25 @@ const CastleAPI = {
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },
+  // ── PIP Edict phase ──
+  async getEdicts(gameId) { return _request('GET', `/games/${gameId}/pip/edicts`); },
+  async edictStart(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/pip/edicts/start${q}`);
+  },
+  async edictSubmit(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/pip/edicts/submit${q}`, { card_instance_id: cardInstanceId });
+  },
+  async edictCancel(gameId, targetSubmissionId = null, restore = false) {
+    return _request('POST', `/games/${gameId}/pip/edicts/cancel`, { target_submission_id: targetSubmissionId, restore });
+  },
+  async edictPlayCurrent(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/pip/edicts/play-current`, { notes });
+  },
+  async edictDiscardCurrent(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });
+  },
   async postMessage(gameId, message, faction = null) {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },

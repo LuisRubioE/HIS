@@ -268,3 +268,54 @@ class CastleHeadlinesSubmission(Base):
     player          = relationship("CastleGamePlayer", foreign_keys=[player_id])
     headline_card   = relationship("CastleGameCardInstance", foreign_keys=[headline_card_instance_id])
     support_card    = relationship("CastleGameCardInstance", foreign_keys=[support_card_instance_id])
+
+
+class CastleEdictPhase(Base):
+    """PIP Edict phase, one per (game, turn). Each major secretly commits ONE
+    card as an edict; on reveal they resolve in a fixed order — the two cancel
+    cards (Holy Prayer then Witchcraft) first, then the remaining edicts by CP
+    (Papacy wins ties)."""
+    __tablename__ = "castle_edict_phases"
+    __table_args__ = (UniqueConstraint("game_id", "turn_number",
+                                       name="uq_castle_edict_phase_game_turn"),)
+
+    id            = Column(Integer, primary_key=True)
+    game_id       = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    turn_number   = Column(Integer, nullable=False)
+    status        = Column(String(20), nullable=False, default="pending")  # pending | revealed | completed
+    # Index into the ordered resolution plan once status='revealed'.
+    current_index = Column(Integer, nullable=False, default=0)
+    extra_state   = Column(JSON, nullable=False, default=dict)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    revealed_at   = Column(DateTime(timezone=True), nullable=True)
+    completed_at  = Column(DateTime(timezone=True), nullable=True)
+
+    game        = relationship("CastleGame")
+    submissions = relationship(
+        "CastleEdictSubmission",
+        back_populates="phase",
+        cascade="all, delete-orphan",
+        order_by="CastleEdictSubmission.id",
+    )
+
+
+class CastleEdictSubmission(Base):
+    """A single major's secret edict (one card) during an Edict phase."""
+    __tablename__ = "castle_edict_submissions"
+    __table_args__ = (UniqueConstraint("phase_id", "player_id",
+                                       name="uq_castle_edict_submission_phase_player"),)
+
+    id                = Column(Integer, primary_key=True)
+    phase_id          = Column(Integer, ForeignKey("castle_edict_phases.id", ondelete="CASCADE"), nullable=False, index=True)
+    player_id         = Column(Integer, ForeignKey("castle_game_players.id", ondelete="CASCADE"), nullable=False)
+    card_instance_id  = Column(Integer, ForeignKey("castle_game_card_instances.id"), nullable=False)
+    cp                = Column(Integer, nullable=True)   # edict CP at reveal (cancel cards: ignored)
+    order_index       = Column(Integer, nullable=True)   # resolution order at reveal (0-based)
+    is_cancel         = Column(Boolean, nullable=False, default=False)  # Holy Prayer / Witchcraft
+    cancelled         = Column(Boolean, nullable=False, default=False)  # this edict was cancelled
+    played            = Column(Boolean, nullable=False, default=False)  # resolved (played or discarded)
+    submitted_at      = Column(DateTime(timezone=True), server_default=func.now())
+
+    phase   = relationship("CastleEdictPhase", back_populates="submissions")
+    player  = relationship("CastleGamePlayer", foreign_keys=[player_id])
+    card    = relationship("CastleGameCardInstance", foreign_keys=[card_instance_id])

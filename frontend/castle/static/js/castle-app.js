@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=21';
+import { CastleAPI } from './castle-api.js?v=22';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -595,6 +595,10 @@ async function loadGameDetail(gameId) {
     // Headlines phase panel (TM-only)
     if (game.game_type_code === 'tm') {
       renderHeadlinesPanel(game).catch(() => {});
+    }
+    // Edict phase panel (PIP-only)
+    if (game.game_type_code === 'pip') {
+      renderPipEdicts(game).catch(() => {});
     }
 
     // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
@@ -5985,6 +5989,13 @@ const ACTION_EMOJI = {
   headlines_phase_started: '📰',
   headlines_submission: '📰',
   headlines_revealed: '📰',
+  edict_phase_started: '⚖️',
+  edict_submission: '⚖️',
+  edict_revealed: '⚖️',
+  edict_cancel: '🚫',
+  edict_cancelled_skipped: '🚫',
+  edict_discarded: '🗑️',
+  edict_phase_completed: '⚖️',
   headlines_rank1_bonus: '🎉',
   headlines_rank2_dice: '🎲',
   headlines_rank_played: '📰',
@@ -6126,6 +6137,18 @@ function formatLogEntry(e) {
     case 'headlines_rank4_prompt':    return `Rank #4 ${f(d.faction)} ${esc(d.message || '')}`;
     case 'headlines_minor_power_picked': return `${f(d.faction)} placed 1 influence on <strong>${esc((d.minor_power || '').toUpperCase())}</strong>`;
     case 'headlines_phase_completed': return `<strong>Headlines phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'edict_phase_started':       return `<strong>Edict phase started</strong> — turn ${d.turn ?? '?'}`;
+    case 'edict_submission':          return `${f(d.faction)} ${d.updated ? 'changed' : 'committed'} their edict <span class="text-muted text-xs">(secret)</span>`;
+    case 'edict_revealed': {
+      const rows = (d.order || []).map(r =>
+        `<div style="margin-left:1rem">${(r.order ?? 0) + 1}. ${f(r.faction)} · <strong>${esc(r.card_name || '?')}</strong> <span class="text-muted text-xs">(${r.is_cancel ? 'cancel' : (r.cp ?? '?') + ' CP'})</span></div>`
+      ).join('');
+      return `<strong>Edicts revealed</strong>${rows}`;
+    }
+    case 'edict_cancel':              return `${f(d.faction)} played <strong>${esc(d.card_name || 'a cancel card')}</strong> — ${d.restore ? 'undid a cancellation on' : 'cancelled'} ${f(d.target_faction)}'s edict`;
+    case 'edict_cancelled_skipped':   return `${f(d.faction)}'s edict <strong>${esc(d.card_name || '')}</strong> was cancelled — discarded with no effect`;
+    case 'edict_discarded':           return `${f(d.faction)} discarded their edict <strong>${esc(d.card_name || '')}</strong> (not playable)`;
+    case 'edict_phase_completed':     return `<strong>Edict phase completed</strong> — turn ${d.turn ?? '?'}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -6801,6 +6824,163 @@ const _SUPPORT_ALLOWED_TYPES  = new Set(['home', 'event', 'response', 'combat', 
 
 function _cardTypeOf(c) {
   return c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+}
+
+// ── PIP Edict phase (frontend) ──────────────────────────────────────────────
+const _PIP_EDICT_CANCEL_NAMES = { 'PIP-010': 'Holy Prayer', 'PIP-024': 'Witchcraft' };
+function _pipMyPlayerIds() {
+  return new Set(((currentGame && currentGame.players) || []).filter(p => p.user_id === (currentUser && currentUser.id)).map(p => p.id));
+}
+function _pipMyNonModFactions() {
+  return ((currentGame && currentGame.players) || [])
+    .filter(p => p.user_id === (currentUser && currentUser.id) && p.faction && p.faction !== 'moderator')
+    .map(p => p.faction);
+}
+function _pipEdictShell(inner) {
+  return `<div class="pip-board-head"><strong>⚖ Edict phase</strong><span class="text-muted text-xs">— one secret card each · cancels first, then highest CP (Papacy wins ties)</span></div>
+    <div class="pip-edict-body">${inner}</div>`;
+}
+function _pipEdictCardTag(s) {
+  if (!s.card_name) return '<span class="text-muted">— hidden —</span>';
+  const cp = s.is_cancel ? 'cancel' : `${s.cp != null ? s.cp : (s.card_ops_value ?? '?')} CP`;
+  return `${esc(s.card_name)} <span class="text-muted text-xs">(${esc(s.card_natural_id || '')} · ${cp})</span>`;
+}
+async function renderPipEdicts(game) {
+  const section = qs('#pip-edicts-section');
+  if (!section) return;
+  if (!game || game.game_type_code !== 'pip' || !['setup', 'active'].includes(game.status)) {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+  let phase;
+  try { phase = await CastleAPI.getEdicts(game.id); }
+  catch (e) { section.hidden = true; section.innerHTML = ''; return; }
+  section.hidden = false;
+  const meFac = activeFaction || null;
+
+  if (!phase || phase.status === 'skipped') {
+    section.innerHTML = _pipEdictShell(
+      `<div class="pip-edict-row"><span class="text-muted text-sm">Opens after the diplomacy phase.</span>
+       <button class="btn-secondary btn-sm" id="pip-edict-start">Start now</button></div>`);
+    qs('#pip-edict-start', section)?.addEventListener('click', async () => {
+      try { await CastleAPI.edictStart(game.id, meFac); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); }
+    });
+    return;
+  }
+
+  if (phase.status === 'pending') {
+    const rows = phase.submissions.map(s =>
+      `<span class="pip-edict-chip ${s.has_submitted ? 'done' : 'wait'}">${s.has_submitted ? '✓' : '⏳'} ${esc(_facLabel(s.faction))}</span>`).join('');
+    const remaining = phase.submissions.filter(s => !s.has_submitted).length;
+    const mineToDo = _pipMyNonModFactions().filter(f => {
+      const s = phase.submissions.find(x => x.faction === f);
+      return s && !s.has_submitted;
+    });
+    const canChange = _pipMyNonModFactions().filter(f => {
+      const s = phase.submissions.find(x => x.faction === f);
+      return s && s.has_submitted;
+    });
+    let action = '';
+    if (mineToDo.length) action = mineToDo.map(f => `<button class="btn-primary btn-sm pip-edict-submit" data-f="${esc(f)}">Submit ${esc(_facLabel(f))}'s edict</button>`).join(' ');
+    else if (canChange.length) action = canChange.map(f => `<button class="btn-secondary btn-sm pip-edict-submit" data-f="${esc(f)}">Change ${esc(_facLabel(f))}'s edict</button>`).join(' ');
+    section.innerHTML = _pipEdictShell(
+      `<div class="pip-edict-status">${rows}</div>
+       <div class="text-muted text-xs" style="margin:.35rem 0">${remaining} still to commit (secret until all are in).</div>
+       <div class="pip-edict-actions">${action}</div>`);
+    section.querySelectorAll('.pip-edict-submit').forEach(b =>
+      b.addEventListener('click', () => _pipOpenEdictSubmit(game, phase, b.dataset.f)));
+    return;
+  }
+
+  if (phase.status === 'revealed') {
+    const ordered = [...phase.submissions].filter(s => s.order_index != null).sort((a, b) => a.order_index - b.order_index);
+    const rows = ordered.map(s => {
+      const isCur = s.order_index === phase.current_index;
+      const st = s.played ? (s.cancelled ? 'cancelled' : 'done') : (s.cancelled ? 'cancelled' : (isCur ? 'current' : 'wait'));
+      const badge = s.cancelled ? '<span class="pip-edict-b cancelled">cancelled</span>'
+        : s.is_cancel ? '<span class="pip-edict-b cancel">cancel</span>'
+        : (s.played ? '<span class="pip-edict-b done">resolved</span>' : '');
+      return `<div class="pip-edict-line ${st}">${isCur ? '▶ ' : ''}<span class="pip-swatch" style="background:${_pipPowerColor(s.faction)}"></span><strong>${esc(_facLabel(s.faction))}</strong> — ${_pipEdictCardTag(s)} ${badge}</div>`;
+    }).join('');
+    const mineIds = _pipMyPlayerIds();
+    let action = '';
+    if (phase.current_player_id && mineIds.has(phase.current_player_id)) {
+      action = phase.current_kind === 'cancel'
+        ? _pipEdictCancelUI(phase)
+        : `<div class="pip-edict-actions">
+             <input type="text" id="pip-edict-notes" placeholder="notes (optional)…" style="margin-bottom:.35rem" />
+             <button class="btn-primary btn-sm" id="pip-edict-play">Play as event</button>
+             <button class="btn-secondary btn-sm" id="pip-edict-discard">Discard (not playable)</button>
+           </div>`;
+    } else if (phase.current_faction) {
+      action = `<div class="text-muted text-sm">Waiting for ${esc(_facLabel(phase.current_faction))} to resolve their edict…</div>`;
+    }
+    section.innerHTML = _pipEdictShell(`<div class="pip-edict-order">${rows}</div>${action}`);
+    qs('#pip-edict-play', section)?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || ''); await loadGameDetail(game.id); }
+      catch (err) { alert(err.message); e.target.disabled = false; }
+    });
+    qs('#pip-edict-discard', section)?.addEventListener('click', async (e) => {
+      if (!confirm('Discard this edict without playing it?')) return;
+      e.target.disabled = true;
+      try { await CastleAPI.edictDiscardCurrent(game.id, qs('#pip-edict-notes', section)?.value || ''); await loadGameDetail(game.id); }
+      catch (err) { alert(err.message); e.target.disabled = false; }
+    });
+    section.querySelectorAll('.pip-edict-canceltgt').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await CastleAPI.edictCancel(game.id, +b.dataset.t || null, b.dataset.restore === '1'); await loadGameDetail(game.id); }
+      catch (err) { alert(err.message); b.disabled = false; }
+    }));
+    return;
+  }
+
+  if (phase.status === 'completed') {
+    section.innerHTML = _pipEdictShell(`<div class="text-muted text-sm">✓ Edict phase resolved for this turn.</div>`);
+    return;
+  }
+}
+function _pipEdictCancelUI(phase) {
+  const cur = phase.submissions.find(s => s.order_index === phase.current_index);
+  const targets = phase.submissions.filter(s => s.order_index != null && s.order_index > phase.current_index && !s.cancelled && !s.played && !s.is_cancel);
+  const isWitch = cur && cur.card_natural_id === 'PIP-024';
+  const hpTargetId = (phase.extra_state || {}).holy_prayer_target;
+  const hpTarget = hpTargetId ? phase.submissions.find(s => s.id === hpTargetId) : null;
+  let btns = targets.map(t => `<button class="btn-primary btn-sm pip-edict-canceltgt" data-t="${t.id}">Cancel ${esc(_facLabel(t.faction))}'s ${esc(t.card_name || 'edict')}</button>`).join(' ');
+  if (isWitch && hpTarget && hpTarget.cancelled) {
+    btns += ` <button class="btn-secondary btn-sm pip-edict-canceltgt" data-restore="1">Undo Holy Prayer's cancellation of ${esc(_facLabel(hpTarget.faction))}</button>`;
+  }
+  return `<div class="pip-edict-actions"><div class="text-sm" style="margin-bottom:.3rem">Your ${esc(_PIP_EDICT_CANCEL_NAMES[cur?.card_natural_id] || 'cancel card')} must cancel an edict:</div>${btns || '<span class="text-muted text-sm">No edict left to cancel.</span>'}</div>`;
+}
+async function _pipOpenEdictSubmit(game, phase, faction) {
+  let hand;
+  try { hand = await CastleAPI.getHand(game.id, faction, { includeCommitted: true }); }
+  catch (e) { alert('Could not load hand: ' + e.message); return; }
+  const cards = (hand || []).filter(i => i.deck_type === 'main' && (i.state === 'in_hand' || i.state === 'edict_committed'));
+  if (!cards.length) { alert('You have no main-deck cards to play as an edict.'); return; }
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:320px;max-width:92vw;padding:1rem';
+  const opts = cards.map(i => {
+    const c = i.card;
+    return `<option value="${i.id}">${esc(c.name)} — ${esc(c.card_natural_id || '')} (${c.ops_value ?? '?'} CP)</option>`;
+  }).join('');
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Edict for ${esc(_facLabel(faction))}</div>
+    <p class="text-muted text-xs" style="margin-bottom:.5rem">Any card may be played as an edict. It stays secret until everyone has committed. A card that isn't playable is simply discarded when resolved.</p>
+    <select id="pip-edict-card" style="width:100%">${opts}</select>
+    <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
+      <button class="btn-ghost btn-sm" id="pip-edict-cancelbtn">Cancel</button>
+      <button class="btn-primary btn-sm" id="pip-edict-commit">Commit</button>
+    </div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#pip-edict-cancelbtn', box).addEventListener('click', close);
+  qs('#pip-edict-commit', box).addEventListener('click', async () => {
+    const cid = parseInt(qs('#pip-edict-card', box).value);
+    try { await CastleAPI.edictSubmit(game.id, cid, faction); close(); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 
 async function renderHeadlinesPanel(game) {

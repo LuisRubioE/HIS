@@ -20,6 +20,7 @@ from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
 from .castle.routers import diplomacy as castle_diplomacy_router
 from .castle.routers import headlines as castle_headlines_router
+from .castle.routers import edicts as castle_edicts_router
 from .castle.routers import colonies as castle_colonies_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
 
@@ -793,6 +794,42 @@ def _migrate_schema():
             conn.commit()
         logger.info("Created user_achievements table.")
 
+    # v21: PIP Edict phase tables
+    if engine.dialect.name == "postgresql" and not inspector.has_table("castle_edict_phases"):
+        with engine.connect() as conn:
+            conn.execute(text("""
+                CREATE TABLE castle_edict_phases (
+                    id SERIAL PRIMARY KEY,
+                    game_id INTEGER NOT NULL REFERENCES castle_games(id) ON DELETE CASCADE,
+                    turn_number INTEGER NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                    current_index INTEGER NOT NULL DEFAULT 0,
+                    extra_state JSON NOT NULL DEFAULT '{}',
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    revealed_at TIMESTAMPTZ,
+                    completed_at TIMESTAMPTZ,
+                    CONSTRAINT uq_castle_edict_phase_game_turn UNIQUE (game_id, turn_number)
+                )
+            """))
+            conn.execute(text("""
+                CREATE TABLE castle_edict_submissions (
+                    id SERIAL PRIMARY KEY,
+                    phase_id INTEGER NOT NULL REFERENCES castle_edict_phases(id) ON DELETE CASCADE,
+                    player_id INTEGER NOT NULL REFERENCES castle_game_players(id) ON DELETE CASCADE,
+                    card_instance_id INTEGER NOT NULL REFERENCES castle_game_card_instances(id),
+                    cp INTEGER,
+                    order_index INTEGER,
+                    is_cancel BOOLEAN NOT NULL DEFAULT FALSE,
+                    cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+                    played BOOLEAN NOT NULL DEFAULT FALSE,
+                    submitted_at TIMESTAMPTZ DEFAULT NOW(),
+                    CONSTRAINT uq_castle_edict_submission_phase_player UNIQUE (phase_id, player_id)
+                )
+            """))
+            conn.execute(text("CREATE INDEX ix_castle_edict_submissions_phase_id ON castle_edict_submissions(phase_id)"))
+            conn.commit()
+        logger.info("Created castle_edict_phases + castle_edict_submissions tables.")
+
     Base.metadata.create_all(bind=engine)
 
     # Seed HIS achievements catalogue on first run
@@ -1007,6 +1044,7 @@ app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router)
 app.include_router(castle_diplomacy_router.router)
 app.include_router(castle_headlines_router.router)
+app.include_router(castle_edicts_router.router)
 app.include_router(castle_colonies_router.router)
 
 

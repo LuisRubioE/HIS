@@ -922,6 +922,24 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-rel-name { flex: 1; min-width: 0; font-size: .84rem; }
 .pip-rel-badge { flex: 0 0 auto; font-size: .72rem; font-weight: 800; border-radius: 5px; padding: .12rem .4rem; white-space: nowrap; }
 
+/* ── PIP Edict phase ─────────────────────────────────────────────────────── */
+.pip-edict-body { padding: .5rem .6rem; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: rgba(255,255,255,.02); }
+.pip-edict-status { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pip-edict-chip { font-size: .74rem; padding: .1rem .4rem; border-radius: 5px; background: rgba(255,255,255,.06); }
+.pip-edict-chip.done { color: #a5e6ad; }
+.pip-edict-chip.wait { color: #f0c987; }
+.pip-edict-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; align-items: center; }
+.pip-edict-order { display: flex; flex-direction: column; gap: 3px; margin-bottom: .4rem; }
+.pip-edict-line { display: flex; align-items: center; gap: .35rem; font-size: .82rem; padding: .2rem .3rem; border-radius: 5px; }
+.pip-edict-line.current { background: rgba(123,94,167,.22); font-weight: 600; }
+.pip-edict-line.cancelled { opacity: .5; text-decoration: line-through; }
+.pip-edict-line.done { opacity: .72; }
+.pip-edict-b { font-size: .62rem; font-weight: 800; border-radius: 4px; padding: .05rem .3rem; }
+.pip-edict-b.cancel { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-edict-b.cancelled { background: #5a2a2a; color: #f0b3b3; }
+.pip-edict-b.done { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-edict-row { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+
 /* ── PIP Diplomacy matrix ────────────────────────────────────────────────── */
 .pip-dip-scroll { overflow-x: auto; }
 .pip-dip-table { border-collapse: separate; border-spacing: 3px; }
