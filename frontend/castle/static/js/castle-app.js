@@ -1846,7 +1846,16 @@ let _pipRenderedGameId = null; // game whose board is currently drawn
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
-let _pipMovingIdx = null;      // index of a marker being moved to another city
+let _pipMovingIdx = null;      // index of a single marker being moved
+let _pipMovingIdxs = null;     // indices of a multi-selected group being moved
+// Move category: land units (troops + land leaders) group together; naval units
+// (ships + naval leaders) group together. Other markers aren't group-movable.
+function _pipMoveCat(m) {
+  if (m.kind === 'troops') return 'land';
+  if (m.kind === 'ship' || m.kind === 'naval_leader') return 'naval';
+  if (m.kind === 'leader') return (m.naval != null && m.mil == null) ? 'naval' : 'land';
+  return null;
+}
 const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
@@ -2051,7 +2060,20 @@ function _pipLogMarker(text) {
 const _pipCityName = (id) => _pipCityById(id)?.name || id;
 
 function _pipOnCityClick(cityId, focus) {
-  // move mode: a unit was picked up — drop it on the clicked city
+  // multi-move mode: a group of units was picked up — drop them on the clicked city
+  if (_pipMovingIdxs && _pipMovingIdxs.length) {
+    const moved = _pipMovingIdxs.map(i => _pipMarkers[i]).filter(Boolean);
+    const fromCity = moved.length ? moved[0].city : null;
+    moved.forEach(mk => { mk.city = cityId; });
+    _pipCommitMarkers();
+    if (moved.length && cityId !== fromCity)
+      _pipLogMarker(`⤳ ${moved.length} unit(s): ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+    _pipMovingIdxs = null;
+    _pipSelectedCity = cityId;
+    _pipRenderCityPanel(cityId);
+    return;
+  }
+  // move mode: a single unit was picked up — drop it on the clicked city
   if (_pipMovingIdx != null) {
     const mk = _pipMarkers[_pipMovingIdx];
     if (mk) {
@@ -2119,9 +2141,13 @@ function _pipRenderCityPanel(cityId) {
       ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
       : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
   }
-  idxd.filter(o => o.m.kind !== 'control').forEach(o =>
-    html += `<span class="pip-unit-chip">${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`);
+  idxd.filter(o => o.m.kind !== 'control').forEach(o => {
+    const cat = _pipMoveCat(o.m);
+    const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move together" style="margin-right:.3rem;vertical-align:middle" />` : '';
+    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+  });
   html += '</div>';
+  html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
   // add-unit form
   html += `<div class="pip-add-unit">
     <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
@@ -2129,10 +2155,30 @@ function _pipRenderCityPanel(cityId) {
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
     <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
-  if (_pipMovingIdx != null) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving a unit — click a city (or the Crusade box) to drop it. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  const movingCount = _pipMovingIdxs && _pipMovingIdxs.length ? _pipMovingIdxs.length : (_pipMovingIdx != null ? 1 : 0);
+  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or the Crusade box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
+  // Multi-select move: same-category selection + a "Move selected" button.
+  const selBoxes = () => Array.from(panel.querySelectorAll('.pip-unit-sel'));
+  const refreshSel = () => {
+    const checked = selBoxes().filter(b => b.checked);
+    const cats = new Set(checked.map(b => b.dataset.cat));
+    selBoxes().forEach(b => { b.disabled = cats.size > 0 && !cats.has(b.dataset.cat); });
+    const bar = qs('#pip-move-sel-bar', panel);
+    if (bar) bar.style.display = checked.length ? '' : 'none';
+    const btn = qs('#pip-move-selected', panel);
+    if (btn) btn.textContent = `Move ${checked.length} selected →`;
+  };
+  selBoxes().forEach(b => b.addEventListener('change', refreshSel));
+  qs('#pip-move-selected', panel)?.addEventListener('click', () => {
+    const idxs = selBoxes().filter(b => b.checked).map(b => +b.dataset.idx);
+    if (!idxs.length) return;
+    _pipMovingIdxs = idxs; _pipMovingIdx = null;
+    _pipRenderCityPanel(cityId);
+  });
+  refreshSel();
   panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
     const removed = _pipMarkers[+b.dataset.idx];
     _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
@@ -2141,7 +2187,7 @@ function _pipRenderCityPanel(cityId) {
   panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
     _pipMovingIdx = +b.dataset.idx; _pipRenderCityPanel(cityId);
   }));
-  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipRenderCityPanel(cityId); });
+  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipMovingIdxs = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   const powerEl = qs('#pip-au-power', panel);
   const leaderEl = qs('#pip-au-leader', panel);
