@@ -436,7 +436,31 @@ def _advance_rank(
 ) -> None:
     """Move to the next rank after the current one's headline has been
     handled. When ranks 1-3 are done we arrive at rank 4 (minor-power
-    pick). After rank 4 is resolved the phase is completed."""
+    pick). After rank 4 is resolved the phase is completed.
+
+    Fail-safe: refuse to advance past ranks 1-3 if the current rank's
+    headline hasn't actually been played. Reproduced in production once
+    on a Turn-2 Sea Dog headline where the rank-2 player declined the
+    admin tradeoff and the phase moved on without them playing — leaving
+    the card stranded in 'headlines_committed'. If it ever happens again
+    the log will show a headlines_advance_blocked entry pointing at the
+    culprit."""
+    if 1 <= phase.current_rank <= 3:
+        cur = next(
+            (s for s in phase.submissions if s.rank == phase.current_rank),
+            None,
+        )
+        if cur is not None and not cur.headline_played:
+            deck_engine._log(
+                db, game.id, phase.turn_number, None, "system",
+                "headlines_advance_blocked", {
+                    "faction": cur.player.faction,
+                    "rank": phase.current_rank,
+                    "message": "advance attempted before headline was played — refused",
+                },
+            )
+            db.flush()
+            return
     phase.current_rank += 1
     db.flush()
     if phase.current_rank == 2:
