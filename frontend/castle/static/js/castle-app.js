@@ -551,6 +551,7 @@ async function loadGameDetail(gameId) {
       _screenGame.classList.add(`gtype-${game.game_type_code}`);
     }
     renderPipBoard(game);
+    renderPipTrade(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -1964,6 +1965,175 @@ function _pipCurrentControl(cityId) {
   const city = _pipCityById(cityId);
   // no CM -> controlled by the base map colour (first colour)
   return (city && city.colors && city.colors[0]) || 'grey';
+}
+
+// ── PIP Trade board ────────────────────────────────────────────────────────
+// Same good → same icon; the background carries the power's colour.
+const PIP_GOODS = {
+  silk:       { name: 'Silk',       icon: '🧵' },
+  spices:     { name: 'Spices',     icon: '🌶️' },
+  horses:     { name: 'Horses',     icon: '🐎' },
+  weapons:    { name: 'Weapons',    icon: '⚔️' },
+  fabrics:    { name: 'Fabrics',    icon: '🧶' },
+  glass:      { name: 'Glass',      icon: '🫗' },
+  olive_oil:  { name: 'Olive Oil',  icon: '🫒' },
+  wine:       { name: 'Wine',       icon: '🍷' },
+  ceramics:   { name: 'Ceramics',   icon: '🏺' },
+  silver:     { name: 'Silver',     icon: '🥈' },
+  iron:       { name: 'Iron',       icon: '🔩' },
+  wood:       { name: 'Wood',       icon: '🪵' },
+  furs:       { name: 'Furs',       icon: '🦫' },
+  wool:       { name: 'Wool',       icon: '🐑' },
+  dried_fish: { name: 'Dried Fish', icon: '🐟' },
+  perfumes:   { name: 'Perfumes',   icon: '🌸' },
+  cotton:     { name: 'Cotton',     icon: '☁️' },
+  gold:       { name: 'Gold',       icon: '🪙' },
+  ebony:      { name: 'Ebony',      icon: '⬛' },
+  salt:       { name: 'Salt',       icon: '🧂' },
+  amber:      { name: 'Amber',      icon: '🔶' },
+  honey:      { name: 'Honey',      icon: '🍯' },
+  wax:        { name: 'Wax',        icon: '🕯️' },
+  porcelain:  { name: 'Porcelain',  icon: '🫖' },
+};
+// [good, turn received]; turn as a number, or 'event' / 'Cluny' when conditional.
+const PIP_TRADE_SCHEDULE = {
+  seljuk:     [['silk', 1], ['spices', 1], ['horses', 2], ['weapons', 3], ['fabrics', 4]],
+  byzantium:  [['fabrics', 1], ['glass', 2], ['olive_oil', 3], ['wine', 4], ['ceramics', 4]],
+  hre:        [['silver', 1], ['iron', 1], ['horses', 2], ['wood', 3], ['furs', 4]],
+  normandy:   [['wool', 1], ['horses', 2], ['dried_fish', 3], ['furs', 4]],
+  papacy:     [['olive_oil', 2], ['wine', 'Cluny']],
+  fatimids:   [['spices', 1], ['perfumes', 2], ['cotton', 3], ['gold', 3], ['ebony', 4]],
+  hungary:    [['gold', 1], ['silver', 2], ['horses', 3], ['furs', 4], ['salt', 'event']],
+  poland:     [['amber', 1], ['furs', 2], ['honey', 3]],
+  kievan_rus: [['furs', 1], ['wax', 2], ['honey', 2], ['amber', 4]],
+  venice:     [['glass', 1], ['salt', 'event']],
+};
+const PIP_SILK_ROAD = ['silk', 'porcelain', 'gold'];  // printed good in box 0 of routes 1-3
+const _PIP_TRADE_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
+let _pipTrade = null;
+let _pipTradeDirty = false;
+let _pipTradeWired = false;
+const _pipGoodIcon = (k) => PIP_GOODS[k] ? PIP_GOODS[k].icon : '?';
+const _pipGoodName = (k) => PIP_GOODS[k] ? PIP_GOODS[k].name : k;
+const _pipPowerColor = (p) => (_pipBoardDef && _pipBoardDef.powers && _pipBoardDef.powers[p]) || '#888';
+function _pipInk(hex) {
+  const c = (hex || '#888').replace('#', '');
+  const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#161616' : '#ffffff';
+}
+function _pipTradeFromServer(game) {
+  const t = (game.game_variables && game.game_variables.pip_trade) || null;
+  if (t && Array.isArray(t.routes) && t.routes.length === 8) return t;
+  return { routes: Array.from({ length: 8 }, () => Array(6).fill(null)) };
+}
+function _pipSaveTrade() {
+  _pipTradeDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_trade: _pipTrade } }, activeFaction || null).catch(() => {});
+}
+function _pipLogTrade(text) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, `🧭 ${text}`, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
+}
+function renderPipTrade(game) {
+  const section = qs('#pip-trade-section');
+  if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false;
+  _pipGameId = game.id;
+  if (!_pipTradeWired) {
+    _pipTradeWired = true;
+    qs('#pip-trade-toggle')?.addEventListener('click', () => {
+      const body = qs('#pip-trade-body'), btn = qs('#pip-trade-toggle');
+      const hidden = body.style.display === 'none';
+      body.style.display = hidden ? '' : 'none';
+      btn.textContent = hidden ? 'Hide' : 'Show';
+    });
+  }
+  const server = _pipTradeFromServer(game);
+  if (_pipTrade === null || !_pipTradeDirty) _pipTrade = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipTrade)) _pipTradeDirty = false;
+  _pipRenderTradeRoutes();
+  _pipRenderTradeSupply(game);
+}
+function _pipRouteName(r) { return r < 3 ? 'Silk Road' : `Route ${r + 1}`; }
+function _pipRenderTradeRoutes() {
+  const wrap = qs('#pip-trade-routes'); if (!wrap) return;
+  let html = '';
+  for (let r = 0; r < 8; r++) {
+    const isSilk = r < 3;
+    html += `<div class="pip-route"><div class="pip-route-label">${esc(_pipRouteName(r))}${isSilk ? ` <span class="text-muted text-xs">${esc(_pipGoodName(PIP_SILK_ROAD[r]))}</span>` : ''}</div><div class="pip-route-boxes">`;
+    for (let c = 0; c < 6; c++) {
+      if (isSilk && c === 0) {
+        html += `<div class="pip-trade-box printed" title="Printed: ${esc(_pipGoodName(PIP_SILK_ROAD[r]))}"><span class="pip-good-ico">${_pipGoodIcon(PIP_SILK_ROAD[r])}</span></div>`;
+        continue;
+      }
+      const cell = _pipTrade.routes[r][c];
+      if (cell) {
+        const col = _pipPowerColor(cell.power);
+        html += `<div class="pip-trade-box filled" style="background:${esc(col)};color:${_pipInk(col)}" data-r="${r}" data-c="${c}" title="${esc(_pipGoodName(cell.good))} · ${esc(_pipPowerLabel(cell.power))} — click to remove"><span class="pip-good-ico">${_pipGoodIcon(cell.good)}</span></div>`;
+      } else {
+        html += `<div class="pip-trade-box empty" data-r="${r}" data-c="${c}" title="Add a good">＋</div>`;
+      }
+    }
+    html += '</div></div>';
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.pip-trade-box.filled').forEach(b => b.addEventListener('click', () => {
+    const r = +b.dataset.r, c = +b.dataset.c, cell = _pipTrade.routes[r][c];
+    _pipTrade.routes[r][c] = null; _pipSaveTrade(); _pipRenderTradeRoutes();
+    if (cell) _pipLogTrade(`➖ ${_pipGoodName(cell.good)} (${_pipPowerLabel(cell.power)}) removed from ${_pipRouteName(r)}`);
+  }));
+  wrap.querySelectorAll('.pip-trade-box.empty').forEach(b => b.addEventListener('click', async () => {
+    const r = +b.dataset.r, c = +b.dataset.c;
+    const pick = await _pipTradePickGood(r < 3);
+    if (!pick) return;
+    _pipTrade.routes[r][c] = { power: pick.power, good: pick.good }; _pipSaveTrade(); _pipRenderTradeRoutes();
+    _pipLogTrade(`➕ ${_pipGoodName(pick.good)} (${_pipPowerLabel(pick.power)}) → ${_pipRouteName(r)}`);
+  }));
+}
+function _pipRenderTradeSupply(game) {
+  const wrap = qs('#pip-trade-supply'); if (!wrap) return;
+  const turn = game.current_turn || 0;
+  let html = '<div class="pip-supply-title">Goods by power <span class="text-muted text-xs">— have now · <span style="opacity:.6">upcoming</span></span></div>';
+  _PIP_TRADE_POWERS.forEach(p => {
+    const col = _pipPowerColor(p), ink = _pipInk(col);
+    const chips = (PIP_TRADE_SCHEDULE[p] || []).map(([good, when]) => {
+      const future = (typeof when === 'number') ? when > turn : true;
+      const badge = (typeof when === 'number') ? (future ? `T${when}` : '') : String(when);
+      return `<span class="pip-good-chip${future ? ' future' : ''}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}</span>`;
+    }).join('');
+    html += `<div class="pip-supply-row"><span class="pip-supply-power"><span class="pip-swatch" style="background:${esc(col)}"></span>${esc(_pipPowerLabel(p))}</span><div class="pip-supply-goods">${chips}</div></div>`;
+  });
+  wrap.innerHTML = html;
+}
+// Modal: pick a power, then one of its goods, to place in a route box.
+function _pipTradePickGood(silkRoad) {
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
+    const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Add a good${silkRoad ? ' · Silk Road' : ''}</div>
+      <p class="text-muted text-xs" style="margin-bottom:.4rem">Pick the power, then its good.</p>
+      <div style="display:flex;flex-wrap:wrap">${_PIP_TRADE_POWERS.map(p => `<button class="btn-secondary pip-tp-power" data-p="${esc(p)}" style="margin:.15rem">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}</div>
+      <div id="pip-tp-goods" style="margin-top:.5rem"></div>
+      <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-tp-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-tp-power').forEach(b => b.addEventListener('click', () => {
+      const p = b.dataset.p, seen = new Set(), goods = [];
+      (PIP_TRADE_SCHEDULE[p] || []).forEach(([g]) => { if (!seen.has(g)) { seen.add(g); goods.push(g); } });
+      const gw = qs('#pip-tp-goods', box);
+      gw.innerHTML = goods.length ? goods.map(g => `<button class="btn-primary pip-tp-good" data-g="${esc(g)}" style="margin:.15rem"><span class="pip-good-ico">${_pipGoodIcon(g)}</span> ${esc(_pipGoodName(g))}</button>`).join('') : '<span class="text-muted text-sm">No goods.</span>';
+      gw.querySelectorAll('.pip-tp-good').forEach(gb => gb.addEventListener('click', () => close({ power: p, good: gb.dataset.g })));
+    }));
+    box.querySelector('.pip-tp-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
 }
 
 async function renderPipBoard(game) {

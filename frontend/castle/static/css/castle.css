@@ -764,3 +764,35 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .diplo-summary-list    { display: flex; flex-direction: column; gap: .15rem; }
 .diplo-summary-line    { font-size: .85rem; line-height: 1.35; }
 
+
+/* ── PIP Trade board ─────────────────────────────────────────────────────── */
+#pip-trade-section { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .6rem .75rem; background: rgba(255,255,255,.02); }
+.pip-trade-routes { display: flex; flex-direction: column; gap: .35rem; }
+.pip-route { display: flex; align-items: center; gap: .6rem; }
+.pip-route-label { flex: 0 0 130px; font-weight: 700; font-size: .82rem; }
+.pip-route-boxes { display: flex; gap: .3rem; flex-wrap: wrap; }
+.pip-trade-box {
+  width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font-size: 1.05rem; line-height: 1; user-select: none;
+}
+.pip-trade-box.empty { border: 1.5px dashed rgba(255,255,255,.28); color: rgba(255,255,255,.4); cursor: pointer; font-size: 1rem; }
+.pip-trade-box.empty:hover { border-color: var(--accent3, #8ac); color: var(--accent3, #8ac); }
+.pip-trade-box.printed { background: #5a5f6a; border: 1.5px solid #3a3f48; }
+.pip-trade-box.filled { border: 1.5px solid rgba(0,0,0,.45); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.pip-trade-box.filled:hover { outline: 2px solid var(--accent, #c96); }
+.pip-good-ico { filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+
+.pip-trade-supply { margin-top: .8rem; border-top: 1px solid var(--border, #2a2f3a); padding-top: .6rem; }
+.pip-supply-title { font-weight: 700; font-size: .82rem; margin-bottom: .4rem; }
+.pip-supply-row { display: flex; align-items: flex-start; gap: .5rem; padding: .2rem 0; }
+.pip-supply-power { flex: 0 0 120px; display: flex; align-items: center; gap: .35rem; font-weight: 600; font-size: .8rem; }
+.pip-supply-goods { display: flex; flex-wrap: wrap; gap: .3rem; }
+.pip-good-chip {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .5rem; border-radius: 999px;
+  font-size: .74rem; font-weight: 600; border: 1px solid rgba(0,0,0,.4); box-shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+.pip-good-chip.future { opacity: .5; border-style: dashed; }
+.pip-good-badge { font-size: .62rem; font-weight: 800; background: rgba(0,0,0,.35); border-radius: 6px; padding: 0 .3rem; }
+@media (max-width: 640px) {
+  .pip-route-label, .pip-supply-power { flex-basis: 92px; }
+}
