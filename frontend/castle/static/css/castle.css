@@ -824,3 +824,19 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-arch.committed { outline: 2px dashed #ffd45e; outline-offset: 1px; opacity: .8; }
 .pip-arch button { border: none; background: rgba(0,0,0,.28); color: #fff; cursor: pointer; border-radius: 4px; font-size: .62rem; line-height: 1; padding: .1rem .22rem; }
 .pip-arch button:hover { background: rgba(0,0,0,.55); }
+
+/* ── PIP Papal reforms board ─────────────────────────────────────────────── */
+.pip-reforms { font-size: .82rem; }
+.pip-reform-row { display: flex; align-items: center; gap: .4rem; padding: .18rem 0; }
+.pip-reform-row.done .pip-reform-name strong { color: #ffd45e; }
+.pip-reform-name { flex: 0 0 150px; }
+.pip-reform-btn { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 800; font-size: 1rem; line-height: 1; }
+.pip-reform-btn:disabled { opacity: .3; cursor: default; }
+.pip-reform-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-reform-track { display: flex; gap: 3px; }
+.pip-reform-box { width: 34px; height: 30px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-weight: 800; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: var(--text-muted, #9aa3b2); }
+.pip-reform-box.prize { background: rgba(255,212,94,.14); border-color: rgba(255,212,94,.5); }
+.pip-reform-box.active { background: #6b3fa0; border-color: #fff; color: #fff; outline: 2px solid rgba(0,0,0,.5); }
+.pip-reform-box.prize.active { background: #b8902e; }
+.pip-reform-prize { flex: 1; font-size: .76rem; color: #cdd3dc; }
+.pip-reform-prize.won { color: #ffd45e; font-weight: 600; }

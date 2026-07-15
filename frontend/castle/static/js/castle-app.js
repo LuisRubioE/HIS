@@ -553,6 +553,7 @@ async function loadGameDetail(gameId) {
     renderPipBoard(game);
     renderPipTrade(game);
     renderPipStems(game);
+    renderPipReforms(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2219,6 +2220,71 @@ function _pipOpenRoutePicker(power, good) {
     box.querySelector('.pip-rp-cancel').addEventListener('click', () => close(null));
     overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
   });
+}
+
+// ── PIP Papal reforms (Gregorian Reform) ────────────────────────────────────
+// Six lines; each completes after 4 steps (5 boxes, 0→4) at 1 CP per step.
+const PIP_REFORMS = [
+  { key: 'simony',         name: 'Fighting Simony',  prize: 'Convert 2 archbishops (HRE may add unrest in one)' },
+  { key: 'celibacy',       name: 'Clerical Celibacy', prize: '1 VP · convert 1 archbishop' },
+  { key: 'authority',      name: 'Papal Authority',  prize: 'Convert 5 archbishops' },
+  { key: 'monastic',       name: 'Monastic Reform',  prize: 'May activate Benedictine Abbeys (3 CP each)' },
+  { key: 'centralization', name: 'Centralization',   prize: '1 VP · convert 2 archbishops' },
+  { key: 'conclaves',      name: 'Papal Conclaves',  prize: '1 VP · the new Conclave procedure' },
+];
+let _pipReforms = null, _pipReformsDirty = false, _pipReformsWired = false;
+function _pipReformsFromServer(game) {
+  const s = (game.game_variables && game.game_variables.pip_reforms) || {};
+  const out = {}; PIP_REFORMS.forEach(r => { const v = s[r.key]; out[r.key] = (typeof v === 'number') ? Math.max(0, Math.min(4, v)) : 0; });
+  return out;
+}
+function _pipSaveReforms() {
+  _pipReformsDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_reforms: _pipReforms } }, activeFaction || null).catch(() => {});
+}
+function _pipLogReforms(text) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, `📜 ${text}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
+}
+function renderPipReforms(game) {
+  const section = qs('#pip-reforms-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipReformsWired) {
+    _pipReformsWired = true;
+    qs('#pip-reforms-toggle')?.addEventListener('click', () => {
+      const body = qs('#pip-reforms-body'), btn = qs('#pip-reforms-toggle');
+      const h = body.style.display === 'none'; body.style.display = h ? '' : 'none'; btn.textContent = h ? 'Hide' : 'Show';
+    });
+  }
+  const server = _pipReformsFromServer(game);
+  if (_pipReforms === null || !_pipReformsDirty) _pipReforms = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipReforms)) _pipReformsDirty = false;
+  _pipRenderReforms();
+}
+function _pipReformMove(key, dir) {
+  const from = _pipReforms[key], to = from + dir;
+  if (to < 0 || to > 4) return;
+  _pipReforms[key] = to; _pipSaveReforms(); _pipRenderReforms();
+  const r = PIP_REFORMS.find(x => x.key === key);
+  _pipLogReforms(to === 4 ? `${r.name} completed — ${r.prize}` : `${r.name}: step ${to}/4`);
+}
+function _pipRenderReforms() {
+  const wrap = qs('#pip-reforms-body-inner'); if (!wrap) return;
+  wrap.innerHTML = PIP_REFORMS.map(r => {
+    const pos = _pipReforms[r.key], done = pos >= 4;
+    const boxes = [0, 1, 2, 3, 4].map(i =>
+      `<div class="pip-reform-box${i === pos ? ' active' : ''}${i === 4 ? ' prize' : ''}" title="${i === 4 ? 'Complete (4 CP)' : (i === 0 ? 'Start' : i + ' CP')}">${i === pos ? '●' : (i === 4 ? '🏆' : i)}</div>`).join('');
+    return `<div class="pip-reform-row${done ? ' done' : ''}">
+      <div class="pip-reform-name"><strong>${esc(r.name)}</strong></div>
+      <button class="pip-reform-btn" data-k="${esc(r.key)}" data-d="-1" ${pos <= 0 ? 'disabled' : ''} title="Retreat">−</button>
+      <div class="pip-reform-track">${boxes}</div>
+      <button class="pip-reform-btn" data-k="${esc(r.key)}" data-d="1" ${pos >= 4 ? 'disabled' : ''} title="Advance (1 CP)">＋</button>
+      <div class="pip-reform-prize${done ? ' won' : ''}"><span class="text-muted text-xs">Prize:</span> ${esc(r.prize)}</div>
+    </div>`;
+  }).join('');
+  wrap.querySelectorAll('.pip-reform-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipReformMove(b.dataset.k, +b.dataset.d); }));
 }
 
 // ── PIP Stem loyalty & archbishops ──────────────────────────────────────────
