@@ -888,3 +888,12 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-vp-cm { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; padding: 0 .3rem; }
 .pip-vp-cm:hover { background: var(--accent3, #8ac); color: #111; }
 .pip-vp-hand { line-height: 1.2; }
+
+/* ── PIP Patriarchs (Pentarchy) ──────────────────────────────────────────── */
+.pip-patr-row { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; flex-wrap: wrap; }
+.pip-patr-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); flex: 0 0 auto; }
+.pip-patr-name { flex: 0 0 220px; }
+.pip-patr-row.committed .pip-patr-dot { outline: 2px dashed #ffd45e; outline-offset: 1px; }
+.pip-patr-btn, .pip-caliph-act, .pip-caliph-cmt { padding: .12rem .5rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-size: .72rem; font-weight: 600; }
+.pip-patr-btn:hover, .pip-caliph-act:hover, .pip-caliph-cmt:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-patr-eff { flex: 1 1 260px; line-height: 1.25; min-width: 200px; }

@@ -3580,11 +3580,18 @@ def _advance_turn(
     if game.game_type_code == "pip":
         gv_st = dict(game.game_variables or {})
         stems = gv_st.get("pip_stems")
-        if isinstance(stems, dict) and isinstance(stems.get("arch"), dict):
+        if isinstance(stems, dict):
             touched = False
-            for a in stems["arch"].values():
-                if isinstance(a, dict) and a.get("committed"):
-                    a["committed"] = False
+            # archbishops + patriarchs (dict-of-dicts) and Rome / Caliph
+            for group in ("arch", "patr"):
+                for a in (stems.get(group) or {}).values() if isinstance(stems.get(group), dict) else []:
+                    if isinstance(a, dict) and a.get("committed"):
+                        a["committed"] = False
+                        touched = True
+            for single in ("rome", "caliph"):
+                s = stems.get(single)
+                if isinstance(s, dict) and s.get("committed"):
+                    s["committed"] = False
                     touched = True
             if touched:
                 gv_st["pip_stems"] = stems

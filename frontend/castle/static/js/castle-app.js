@@ -2440,7 +2440,7 @@ function _pipRenderVp() {
     const keys = _pipKeysVp(p), total = _pipTotalVp(p);
     let lines = `<div class="pip-vp-line"><span>Keys</span><span>${keys}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
-    if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div>`;
+    if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
     (_pipVp.store[p] || []).forEach((it, i) => {
       lines += `<div class="pip-vp-line item"><span>${esc(it.label)} <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span><input class="pip-vp-amt" data-p="${esc(p)}" data-i="${i}" type="number" value="${it.vp}" /></span></div>`;
     });
@@ -2603,6 +2603,16 @@ const PIP_FIXED_TERR = [
 ];
 const PIP_ARCH = { cologne: 'Cologne', trier: 'Trier', mainz: 'Mainz', salzburg: 'Salzburg', magdeburg: 'Magdeburg', hamburg: 'Hamburg', besancon: 'Besançon', milan: 'Milan', aquileia: 'Aquileia', ravenna: 'Ravenna' };
 const PIP_ARCH_STEM = new Set(['cologne', 'trier', 'mainz', 'salzburg', 'magdeburg', 'hamburg']);
+// Pentarchy patriarchs tied to control of their see (Rome is always the Pope).
+// A patriarch is active only for a Christian major; Seljuk / independent /
+// Fatimid control leaves it inactive (grey, no commit).
+const _PIP_CHRISTIAN = ['byzantium', 'hre', 'normandy', 'papacy'];
+const PIP_PATRIARCHS = [
+  { key: 'constantinople', name: 'Constantinople', city: 'constantinople', commit: 'If the Schism has not happened: excommunicate the Papacy, starting the Schism and turning Orthodox. Passive: double Byzantine dice defending Constantinople.' },
+  { key: 'antioch',        name: 'Antioch',        city: 'antioch',        commit: 'Draw 1 card, then discard 1.' },
+  { key: 'alexandria',     name: 'Alexandria',     city: 'alexandria',     commit: 'Look at the top 10 cards of the deck and reorder them.' },
+  { key: 'jerusalem',      name: 'Jerusalem',      city: 'jerusalem',      commit: 'Discard 1 of your choice, then retrieve 1 from the discard pile.' },
+];
 let _pipStems = null, _pipStemsDirty = false, _pipStemsWired = false;
 
 function _stemCost(from, to) {
@@ -2619,7 +2629,51 @@ function _pipStemsFromServer(game) {
   [].concat(...PIP_STEMS.map(x => x.arch), ...PIP_FIXED_TERR.map(x => x.arch), ['ravenna']).forEach(a => {
     const src = (s.arch && s.arch[a]) || {}; arch[a] = { papal: !!src.papal, committed: !!src.committed };
   });
-  return { pos, arch };
+  const patr = {};
+  PIP_PATRIARCHS.forEach(p => { patr[p.key] = { committed: !!((s.patr && s.patr[p.key]) || {}).committed }; });
+  const rome = { committed: !!((s.rome || {}).committed) };
+  const caliph = { active: !!((s.caliph || {}).active), committed: !!((s.caliph || {}).committed) };
+  return { pos, arch, patr, rome, caliph };
+}
+function _pipPatrCtrl(city) {
+  const c = _pipCurrentControl(city);
+  return _PIP_CHRISTIAN.includes(c) ? c : null;   // controlling major, or null (inactive)
+}
+function _pipPatrToggle(key) {
+  const p = PIP_PATRIARCHS.find(x => x.key === key);
+  if (!p || !_pipPatrCtrl(p.city)) return;
+  _pipStems.patr[key].committed = !_pipStems.patr[key].committed;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`Patriarch of ${p.name} ${_pipStems.patr[key].committed ? 'committed' : 'uncommitted'}`);
+}
+function _pipRomeToggle() {
+  _pipStems.rome.committed = !_pipStems.rome.committed;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`The Pope (Rome) ${_pipStems.rome.committed ? 'committed' : 'uncommitted'}`);
+}
+function _pipCaliphActivate() {
+  _pipStems.caliph.active = !_pipStems.caliph.active;
+  if (!_pipStems.caliph.active) _pipStems.caliph.committed = false;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`The Caliph ${_pipStems.caliph.active ? 'activated' : 'deactivated'}`);
+}
+function _pipCaliphToggle() {
+  if (!_pipStems.caliph.active) return;
+  _pipStems.caliph.committed = !_pipStems.caliph.committed;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`The Caliph ${_pipStems.caliph.committed ? 'committed' : 'uncommitted'}`);
+}
+function _pipPatrRowHtml(key, name, power, active, committed, effect, sub) {
+  const col = active && power ? _pipPowerColor(power) : '#8a8a8a';
+  const ctrl = active ? _pipPowerLabel(power) : (sub || 'inactive');
+  const btn = active
+    ? `<button class="pip-patr-btn" data-k="${esc(key)}">${committed ? '⚑ committed' : 'commit'}</button>`
+    : '<span class="text-muted text-xs">(inactive)</span>';
+  return `<div class="pip-patr-row${committed && active ? ' committed' : ''}">
+    <span class="pip-patr-dot" style="background:${col}"></span>
+    <div class="pip-patr-name"><strong>${esc(name)}</strong> <span class="text-muted text-xs">${esc(ctrl)}</span></div>
+    ${btn}
+    <div class="pip-patr-eff text-xs text-muted">${esc(effect)}</div></div>`;
 }
 function _pipSaveStems() {
   _pipStemsDirty = true;
@@ -2696,10 +2750,28 @@ function _pipRenderStems() {
     </div>`;
   });
   html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Ravenna</strong> <span class="text-muted text-xs">imperial see</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
+  html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
+  // ── Patriarchs (Pentarchy) ──
+  html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
+  html += _pipPatrRowHtml('rome', 'Rome — the Pope', 'papacy', true, _pipStems.rome.committed, 'On the map (the Pope moves and fights). Always the Papacy.', null);
+  PIP_PATRIARCHS.forEach(p => {
+    const power = _pipPatrCtrl(p.city), active = !!power;
+    html += _pipPatrRowHtml(p.key, p.name, power || 'byzantium', active, _pipStems.patr[p.key].committed, p.commit, `held by ${_pipPowerLabel(_pipCurrentControl(p.city))}`);
+  });
+  const cal = _pipStems.caliph, calCol = cal.active ? _pipPowerColor('seljuk') : '#8a8a8a';
+  html += `<div class="pip-patr-row${cal.committed && cal.active ? ' committed' : ''}">
+    <span class="pip-patr-dot" style="background:${calCol}"></span>
+    <div class="pip-patr-name"><strong>Caliph</strong> <span class="text-muted text-xs">Mesopotamia${cal.active ? '' : ' · inactive'}</span></div>
+    <button class="pip-caliph-act">${cal.active ? 'active ✓ — deactivate' : 'activate (event)'}</button>
+    ${cal.active ? `<button class="pip-patr-btn pip-caliph-cmt">${cal.committed ? '⚑ committed' : 'commit'}</button>` : ''}
+    <div class="pip-patr-eff text-xs text-muted">Muslim religious leader; activated by event.</div></div>`;
   wrap.innerHTML = html;
   wrap.querySelectorAll('.pip-stem-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipStemMove(b.dataset.k, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-arch-commit').forEach(b => b.addEventListener('click', () => _pipArchToggleCommit(b.dataset.a)));
   wrap.querySelectorAll('.pip-arch-conv').forEach(b => b.addEventListener('click', () => _pipArchConvert(b.dataset.a)));
+  wrap.querySelectorAll('.pip-patr-btn[data-k]').forEach(b => b.addEventListener('click', () => { b.dataset.k === 'rome' ? _pipRomeToggle() : _pipPatrToggle(b.dataset.k); }));
+  wrap.querySelector('.pip-caliph-act')?.addEventListener('click', _pipCaliphActivate);
+  wrap.querySelector('.pip-caliph-cmt')?.addEventListener('click', _pipCaliphToggle);
 }
 
 async function renderPipBoard(game) {
@@ -2877,6 +2949,8 @@ function _pipCommitMarkers() {
   _pipRenderKeysPanel();
   // keys feed VP and hand sizes — recompute and re-render the VP centre
   if (typeof _pipVp !== 'undefined' && _pipVp) { _pipRenderVp(); _pipPushVp(); _pipPushHand(); }
+  // patriarch control is read from the map — refresh the stem/patriarch board
+  if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
