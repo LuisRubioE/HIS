@@ -3599,6 +3599,22 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
 
+        # Minor powers resolved this turn return to their starting positions.
+        minors = gv_st.get("pip_minors")
+        if isinstance(minors, dict):
+            mtouched = False
+            for mv in minors.values():
+                if isinstance(mv, dict) and mv.get("resolved"):
+                    if isinstance(mv.get("init"), dict):
+                        mv["infl"] = dict(mv["init"])
+                    mv["resolved"] = False
+                    mtouched = True
+            if mtouched:
+                gv_st["pip_minors"] = minors
+                game.game_variables = gv_st
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
     # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
     # changes (succession via card, death, etc.) live under

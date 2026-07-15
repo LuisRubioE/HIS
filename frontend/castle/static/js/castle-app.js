@@ -556,6 +556,7 @@ async function loadGameDetail(gameId) {
     renderPipReforms(game);
     renderPipAbbeys(game);
     renderPipNorman(game);
+    renderPipMinors(game);
     renderPipVp(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
@@ -2478,6 +2479,113 @@ function _pipOpenVpPicker(power) {
   box.querySelectorAll('.pip-vpp').forEach(b => b.addEventListener('click', () => { const t = types[+b.dataset.i]; close(); _pipVpAddItem(power, t.label, t.vp); }));
   box.querySelector('.pip-vpp-cancel').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+
+// ── PIP Minor powers (diplomacy) ────────────────────────────────────────────
+// NOTE: init influence positions and the ACT/DE split are a BEST GUESS from the
+// board image — confirm/adjust per minor. Tie-break order = act[] then deact[].
+const PIP_MINOR_MAJ = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+const PIP_MINORS = [
+  { key: 'fatimids',   name: 'Fatimids',    color: '#f25fb5', act: ['byzantium', 'normandy', 'seljuk'], deact: ['hre', 'papacy'],   init: { seljuk: 0, byzantium: 0, normandy: 0, hre: 1, papacy: 2 } },
+  { key: 'hungary',    name: 'Hungary',     color: '#9ad36a', act: ['normandy', 'hre', 'byzantium'],    deact: ['papacy', 'seljuk'], init: { normandy: 0, hre: 0, byzantium: 0, papacy: 1, seljuk: 2 } },
+  { key: 'poland',     name: 'Poland',      color: '#e9e9e9', act: ['papacy', 'normandy', 'byzantium'], deact: ['seljuk', 'hre'],    init: { papacy: 0, normandy: 0, byzantium: 0, seljuk: 1, hre: 2 }, note: '+1 to the power that controls Hungary' },
+  { key: 'venice',     name: 'Venice',      color: '#f5871f', act: ['seljuk', 'byzantium', 'normandy'], deact: ['papacy', 'hre'],    init: { byzantium: 3, seljuk: 0, normandy: 0, papacy: 1, hre: 2 } },
+  { key: 'kievan_rus', name: 'Kievan Rus',  color: '#2ec4d6', act: ['papacy', 'hre', 'normandy'],       deact: ['byzantium', 'seljuk'], init: { byzantium: 3, papacy: 0, hre: 0, normandy: 1, seljuk: 2 } },
+];
+let _pipMinors = null, _pipMinorsDirty = false, _pipMinorsWired = false;
+function _pipMinorsFromServer(game) {
+  const s = (game.game_variables && game.game_variables.pip_minors) || {};
+  const out = {};
+  PIP_MINORS.forEach(m => {
+    const src = s[m.key] || {};
+    const infl = {}; PIP_MINOR_MAJ.forEach(p => infl[p] = (src.infl && typeof src.infl[p] === 'number') ? src.infl[p] : m.init[p]);
+    out[m.key] = { infl, resolved: !!src.resolved, init: m.init };
+  });
+  return out;
+}
+function _pipSaveMinors() {
+  _pipMinorsDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_minors: _pipMinors } }, activeFaction || null).catch(() => {});
+}
+function _pipLogMinors(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `🤝 ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function renderPipMinors(game) {
+  const section = qs('#pip-minors-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipMinorsWired) {
+    _pipMinorsWired = true;
+    qs('#pip-minors-toggle')?.addEventListener('click', () => { const b = qs('#pip-minors-body'), bt = qs('#pip-minors-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipMinorsFromServer(game);
+  if (_pipMinors === null || !_pipMinorsDirty) _pipMinors = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipMinors)) _pipMinorsDirty = false;
+  _pipRenderMinors();
+}
+function _pipMinorInfl(minorKey, p, d) {
+  const st = _pipMinors[minorKey]; if (st.resolved) return;
+  st.infl[p] = Math.max(0, Math.min(6, st.infl[p] + d));
+  _pipSaveMinors(); _pipRenderMinors();
+}
+function _pipMinorDoResolve(minorKey, resolver) {
+  const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
+  const tie = [...m.act, ...m.deact];
+  let rollers = resolver ? PIP_MINOR_MAJ.filter(p => infl[p] >= infl[resolver]) : PIP_MINOR_MAJ.slice();
+  let winner, detail;
+  if (resolver && rollers.length === 1) {
+    winner = resolver; detail = `${_pipPowerLabel(resolver)} has the highest influence (${infl[resolver]}) — auto-resolves`;
+  } else {
+    const rolls = {}, totals = {}; rollers.forEach(p => { rolls[p] = 1 + Math.floor(Math.random() * 6); totals[p] = rolls[p] + infl[p]; });
+    const max = Math.max(...rollers.map(p => totals[p]));
+    const topped = rollers.filter(p => totals[p] === max);
+    winner = tie.find(p => topped.includes(p)) || topped[0];
+    detail = rollers.map(p => `${_pipPowerLabel(p)} ${rolls[p]}+${infl[p]}=${totals[p]}`).join(' · ') + (topped.length > 1 ? ` (tie → ${_pipPowerLabel(winner)})` : '');
+  }
+  const action = m.act.includes(winner) ? 'ACTIVATES' : 'DEACTIVATES';
+  st.resolved = true; _pipSaveMinors(); _pipRenderMinors();
+  _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}.`);
+  alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\n\n${detail}`);
+}
+function _pipOpenMinorResolve(minorKey) {
+  const m = PIP_MINORS.find(x => x.key === minorKey);
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Resolve ${esc(m.name)} — who resolves?</div>
+    <button class="btn-secondary pip-mr" data-p="" style="display:block;width:100%;text-align:left;margin:.2rem 0">Nobody <span class="text-muted text-xs">(war / event-forced)</span></button>
+    ${PIP_MINOR_MAJ.map(p => `<button class="btn-primary pip-mr" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${sw(p)} ${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></button>`).join('')}
+    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipMinorDoResolve(minorKey, b.dataset.p || null); }));
+  box.querySelector('.pip-mr-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+function _pipRenderMinors() {
+  const wrap = qs('#pip-minors-body-inner'); if (!wrap) return;
+  wrap.innerHTML = '<div class="pip-minors-grid">' + PIP_MINORS.map(m => {
+    const st = _pipMinors[m.key], ink = _pipInk(m.color);
+    const rows = PIP_MINOR_MAJ.map(p => {
+      const canAct = m.act.includes(p), inf = st.infl[p];
+      return `<div class="pip-minor-maj">
+        <span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>
+        <span class="pip-minor-tag ${canAct ? 'act' : 'deact'}" title="${canAct ? 'Can activate' : 'Can only deactivate'}">${canAct ? 'ACT' : 'DE'}</span>
+        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="-1" ${st.resolved || inf <= 0 ? 'disabled' : ''}>−</button>
+        <span class="pip-minor-val">${inf}</span>
+        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="1" ${st.resolved || inf >= 6 ? 'disabled' : ''}>＋</button>
+      </div>`;
+    }).join('');
+    return `<div class="pip-minor-col">
+      <div class="pip-minor-head" style="background:${m.color};color:${ink}"><strong>${esc(m.name)}</strong></div>
+      ${m.note ? `<div class="pip-minor-note text-xs text-muted">${esc(m.note)}</div>` : ''}
+      ${st.resolved ? '<div class="pip-minor-resolved">Resolved this turn</div>' : ''}
+      <div class="pip-minor-majs">${rows}</div>
+      <button class="pip-minor-resolve" data-m="${m.key}" ${st.resolved ? 'disabled' : ''}>Resolve</button>
+    </div>`;
+  }).join('') + '</div>';
+  wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipMinorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
+  wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipOpenMinorResolve(b.dataset.m); }));
 }
 
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
