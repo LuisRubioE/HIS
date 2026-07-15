@@ -965,7 +965,10 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-minor-resolved { background: #3a3f48; color: #cdd3dc; text-align: center; font-size: .72rem; font-weight: 700; padding: .2rem; }
 .pip-minor-control { display: flex; align-items: center; gap: .3rem; padding: .35rem .4rem; border-bottom: 1px solid var(--border, #2a2f3a); background: rgba(255,255,255,.03); }
 .pip-minor-control-lbl { font-size: .6rem; font-weight: 800; letter-spacing: .04em; color: #9aa3af; text-transform: uppercase; }
-.pip-minor-control-sel { flex: 1; min-width: 0; background: rgba(255,255,255,.06); color: inherit; border: 1px solid var(--border, #333); border-radius: 5px; font-size: .74rem; font-weight: 700; padding: .12rem .2rem; cursor: pointer; }
+/* Solid (non-translucent) background + explicit option colours so the native
+   dropdown popup isn't white-on-pale-grey and unreadable. */
+.pip-minor-control-sel { flex: 1; min-width: 0; background: var(--bg-card, #1c1e2e); color: var(--text, #dde3f0); border: 1px solid var(--border, #333); border-radius: 5px; font-size: .74rem; font-weight: 700; padding: .12rem .2rem; cursor: pointer; }
+.pip-minor-control-sel option { background: var(--bg-card, #1c1e2e); color: var(--text, #dde3f0); }
 .pip-swatch.pip-swatch-none { background: repeating-linear-gradient(45deg, #555 0 3px, #333 3px 6px); }
 .pip-minor-majs { display: flex; flex-direction: column; gap: 2px; padding: .4rem; }
 .pip-minor-maj { display: flex; align-items: center; gap: .3rem; font-size: .8rem; }
