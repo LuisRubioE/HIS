@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=13" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=14" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -195,6 +195,16 @@
           <div id="pip-reforms-body"><div id="pip-reforms-body-inner" class="pip-reforms"></div></div>
         </div>
 
+        <!-- PIP Benedictine abbeys (PIP games only) -->
+        <div id="pip-abbeys-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Benedictine abbeys</strong>
+            <span class="text-muted text-xs">— unlocked when Monastic Reform completes · 3 CP each</span>
+            <button id="pip-abbeys-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-abbeys-body"><div id="pip-abbeys-body-inner"></div></div>
+        </div>
+
         <!-- 3-column layout -->
         <div class="game-layout">
           <!-- Left: hand + diplomacy panel during active phase -->
@@ -331,7 +341,7 @@
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=6"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=155"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=156"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).

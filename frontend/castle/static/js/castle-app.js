@@ -554,6 +554,7 @@ async function loadGameDetail(gameId) {
     renderPipTrade(game);
     renderPipStems(game);
     renderPipReforms(game);
+    renderPipAbbeys(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2285,6 +2286,54 @@ function _pipRenderReforms() {
     </div>`;
   }).join('');
   wrap.querySelectorAll('.pip-reform-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipReformMove(b.dataset.k, +b.dataset.d); }));
+}
+
+// ── PIP Benedictine Abbeys ──────────────────────────────────────────────────
+// Unlocked only once the Monastic Reform line is complete; each then costs 3 CP.
+const PIP_ABBEYS = [
+  { key: 'cluny',       name: 'Cluny',       region: 'France',    effect: 'Papacy receives Wine to trade and thereafter decides who may move into France.' },
+  { key: 'le_bec',      name: 'Le Bec',      region: 'Normandy',  effect: 'Papacy gains 1 VP; Philip and Harold can be excommunicated.' },
+  { key: 'westminster', name: 'Westminster', region: 'England',   effect: 'Papacy gains 1 VP; Normandy +2 on its England table roll (needs London held by Normandy).' },
+  { key: 'canterbury',  name: 'Canterbury',  region: 'England',   effect: 'Papacy may force a Norman tribute of 1 card or 1 VP (needs Canterbury held by Normandy).' },
+  { key: 'hirsau',      name: 'Hirsau',      region: 'Germany',   effect: 'Papacy gains home-space effects in Germany during the civil war.' },
+  { key: 'vallombrosa', name: 'Vallombrosa', region: 'Italy',     effect: 'Kingdom of Italy counts as Papal home during the civil war.' },
+  { key: 'amalfion',    name: 'Amalfion',    region: 'Byzantium', effect: 'Only without a Schism; if Byzantium is Catholic, Papacy may force a Byzantine tribute of 1 card or 1 VP. Once active, the Schism becomes impossible.' },
+];
+let _pipAbbeys = null, _pipAbbeysDirty = false, _pipAbbeysWired = false;
+function _pipAbbeysFromServer(game) { const s = (game.game_variables && game.game_variables.pip_abbeys) || {}; const o = {}; PIP_ABBEYS.forEach(a => o[a.key] = !!s[a.key]); return o; }
+function _pipSaveAbbeys() { _pipAbbeysDirty = true; if (typeof CastleAPI !== 'undefined' && _pipGameId) CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_abbeys: _pipAbbeys } }, activeFaction || null).catch(() => {}); }
+function _pipLogAbbeys(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⛪ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function _pipMonasticDone(game) { return (((game.game_variables || {}).pip_reforms || {}).monastic || 0) >= 4; }
+function renderPipAbbeys(game) {
+  const section = qs('#pip-abbeys-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipAbbeysWired) {
+    _pipAbbeysWired = true;
+    qs('#pip-abbeys-toggle')?.addEventListener('click', () => { const b = qs('#pip-abbeys-body'), bt = qs('#pip-abbeys-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipAbbeysFromServer(game);
+  if (_pipAbbeys === null || !_pipAbbeysDirty) _pipAbbeys = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipAbbeys)) _pipAbbeysDirty = false;
+  _pipRenderAbbeys(_pipMonasticDone(game));
+}
+function _pipToggleAbbey(key) {
+  _pipAbbeys[key] = !_pipAbbeys[key]; _pipSaveAbbeys(); _pipRenderAbbeys(_pipMonasticDone(currentGame));
+  _pipLogAbbeys(`${PIP_ABBEYS.find(a => a.key === key).name} ${_pipAbbeys[key] ? 'activated (3 CP)' : 'deactivated'}`);
+}
+function _pipRenderAbbeys(available) {
+  const wrap = qs('#pip-abbeys-body-inner'); if (!wrap) return;
+  let html = available ? '' : `<div class="text-muted text-sm" style="margin-bottom:.5rem">🔒 Locked until the <strong>Monastic Reform</strong> line is complete.</div>`;
+  html += '<div class="pip-abbeys-grid">' + PIP_ABBEYS.map(a => {
+    const on = _pipAbbeys[a.key];
+    return `<div class="pip-abbey${on ? ' on' : ''}">
+      <div class="pip-abbey-head"><strong>${esc(a.name)}</strong> <span class="pip-abbey-region">${esc(a.region)}</span></div>
+      <div class="pip-abbey-eff text-xs">${esc(a.effect)}</div>
+      <button class="pip-abbey-btn" data-k="${esc(a.key)}" ${available ? '' : 'disabled'}>${on ? '✓ Active — deactivate' : 'Activate (3 CP)'}</button>
+    </div>`;
+  }).join('') + '</div>';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.pip-abbey-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipToggleAbbey(b.dataset.k); }));
 }
 
 // ── PIP Stem loyalty & archbishops ──────────────────────────────────────────

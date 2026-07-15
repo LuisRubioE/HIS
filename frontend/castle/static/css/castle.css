@@ -840,3 +840,15 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-reform-box.prize.active { background: #b8902e; }
 .pip-reform-prize { flex: 1; font-size: .76rem; color: #cdd3dc; }
 .pip-reform-prize.won { color: #ffd45e; font-weight: 600; }
+
+/* ── PIP Benedictine abbeys ──────────────────────────────────────────────── */
+.pip-abbeys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .5rem; }
+.pip-abbey { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .5rem .6rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .3rem; }
+.pip-abbey.on { border-color: #ffd45e; background: rgba(255,212,94,.08); }
+.pip-abbey-head { display: flex; align-items: center; gap: .4rem; }
+.pip-abbey-region { font-size: .66rem; font-weight: 700; color: #cdd3dc; background: rgba(255,255,255,.08); border-radius: 999px; padding: .05rem .4rem; }
+.pip-abbey-eff { color: #b9c0cc; flex: 1; line-height: 1.3; }
+.pip-abbey-btn { align-self: flex-start; padding: .22rem .5rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 600; font-size: .74rem; }
+.pip-abbey-btn:disabled { opacity: .35; cursor: default; }
+.pip-abbey-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-abbey.on .pip-abbey-btn { border-color: #ffd45e; }
