@@ -755,15 +755,19 @@ def update_variables(
             changes["old_hand_sizes"] = old_hand_sizes
 
     db.flush()
-    # The PIP map state (pip_markers) changes constantly and is not log-worthy;
-    # skip the action-log entry when that's the only thing being updated.
-    _SILENT_VARS = {"pip_markers", "pip_trade"}
+    # PIP board state (map, trade, stems, reforms, abbeys, conquest, VP store)
+    # changes constantly and posts its own journal messages, so it is not
+    # log-worthy here. PIP victory points are auto-derived, so those pushes are
+    # silent too; the manual VP editor (other games) still logs.
+    _SILENT_VARS = {
+        "pip_markers", "pip_trade", "pip_stems", "pip_reforms",
+        "pip_abbeys", "pip_norman", "pip_vp_store", "pip_excom",
+    }
     gv_keys = set((data.game_variables or {}).keys())
-    only_silent = (
-        data.game_variables is not None and gv_keys and gv_keys.issubset(_SILENT_VARS)
-        and data.vp is None and data.hand_sizes is None
-    )
-    if not only_silent:
+    gv_loggable = bool(gv_keys - _SILENT_VARS)
+    vp_loggable = data.vp is not None and game.game_type_code != "pip"
+    hand_loggable = data.hand_sizes is not None
+    if gv_loggable or vp_loggable or hand_loggable:
         _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
     db.refresh(game)

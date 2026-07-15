@@ -556,6 +556,7 @@ async function loadGameDetail(gameId) {
     renderPipReforms(game);
     renderPipAbbeys(game);
     renderPipNorman(game);
+    renderPipVp(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2289,6 +2290,157 @@ function _pipRenderReforms() {
   wrap.querySelectorAll('.pip-reform-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipReformMove(b.dataset.k, +b.dataset.d); }));
 }
 
+// ── PIP VP center ───────────────────────────────────────────────────────────
+const _PIP_VP_MAJ = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+// Ways to gain VP (Player Aid, pp.15-16). `powers` limits who may claim it.
+const PIP_VP_TYPES = [
+  { label: 'Trade route award',        vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Cathedral controlled',     vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Pentarchy: 3 sees',        vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Pentarchy: 4 sees',        vp: 2,  powers: _PIP_VP_MAJ },
+  { label: 'Plunder hit',              vp: 1,  powers: ['seljuk', 'byzantium', 'hre', 'normandy'] },
+  { label: 'Killing a leader',         vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Master of the Ionian',     vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Master of Anatolia',       vp: 1,  powers: ['seljuk', 'byzantium', 'normandy'] },
+  { label: 'Chivalry Tournament',      vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'The Court Astrologer',     vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Defeating a minor at war', vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Hungarian Home Card',      vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Venetian Home Card',       vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Domesday Book',            vp: 3,  powers: ['normandy'] },
+  { label: 'Bayeux Tapestry',          vp: 1,  powers: ['normandy'] },
+  { label: 'The Pretender Michael',    vp: 1,  powers: ['normandy'] },
+  { label: 'Reform: Clerical Celibacy', vp: 1, powers: ['papacy'] },
+  { label: 'Reform: Centralization',   vp: 1,  powers: ['papacy'] },
+  { label: 'Reform: Papal Conclaves',  vp: 1,  powers: ['papacy'] },
+  { label: 'Abbey: Le Bec',            vp: 1,  powers: ['papacy'] },
+  { label: 'Abbey: Westminster',       vp: 1,  powers: ['papacy'] },
+  { label: 'Holy Prayer',              vp: 1,  powers: ['papacy'] },
+  { label: 'Camino de Santiago',       vp: 1,  powers: ['papacy'] },
+  { label: 'Crusade',                  vp: 1,  powers: ['papacy'] },
+  { label: 'Council of Constantinople', vp: 2, powers: ['papacy'] },
+  { label: 'Council of Constantinople', vp: 1, powers: ['byzantium'] },
+  { label: 'Benedict X in charge (−1)', vp: -1, powers: ['papacy'] },
+  { label: 'All stems HRE-loyal',      vp: 1,  powers: ['hre'] },
+  { label: 'Honorius II committed',    vp: 1,  powers: ['hre'] },
+  { label: 'Coronation of Henry',      vp: 3,  powers: ['hre'] },
+  { label: 'Consolidation of Power',   vp: 1,  powers: ['hre'] },
+  { label: 'Anna Komnene',             vp: 1,  powers: ['byzantium'] },
+  { label: 'Michael Psellos',          vp: 1,  powers: ['byzantium'] },
+  { label: 'Taking Rome (Home Card)',  vp: 1,  powers: ['byzantium'] },
+  { label: 'Anatolian Collapse',       vp: 3,  powers: ['seljuk'] },
+  { label: 'Caliph (control Jerusalem)', vp: 1, powers: ['seljuk'] },
+  { label: 'German Civil War winner',  vp: 3,  powers: ['hre', 'papacy'] },
+  { label: 'Foreign War winner',       vp: 1,  powers: ['seljuk', 'byzantium'] },
+  { label: 'Ruler excommunicated (−1)', vp: -1, powers: _PIP_VP_MAJ },
+];
+let _pipVp = null, _pipVpDirty = false, _pipVpWired = false;
+function _pipVpFromServer(game) {
+  const gv = game.game_variables || {};
+  const store = (gv.pip_vp_store && typeof gv.pip_vp_store === 'object') ? gv.pip_vp_store : {};
+  const out = { store: {}, excom: Math.max(0, Math.min(12, gv.pip_excom || 0)) };
+  _PIP_VP_MAJ.forEach(p => out.store[p] = Array.isArray(store[p]) ? store[p].map(x => ({ label: String(x.label || ''), vp: Number(x.vp) || 0 })) : []);
+  return out;
+}
+function _pipSaveVp() {
+  _pipVpDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom } }, activeFaction || null).catch(() => {});
+}
+function _pipFortressCount() {
+  if (!_pipBoardDef) return 0;
+  let n = 0; (_pipBoardDef.cities || []).forEach(c => { if (c.shape === 'fortress' && _pipCurrentControl(c.id) === 'normandy') n++; });
+  return Math.min(9, n);
+}
+function _pipKeysVp(power) {
+  const info = _pipVpFor(power, (_pipKeyCounts()[power] || 0));
+  if (!info) return 0;
+  if (info.autowin) { const t = _PIP_VP_TABLE[power]; return t[t.length - 1][1]; }
+  return info.vp;
+}
+function _pipStoreSum(power) { return (_pipVp.store[power] || []).reduce((s, x) => s + (Number(x.vp) || 0), 0); }
+function _pipTotalVp(power) {
+  return _pipKeysVp(power) + (power === 'normandy' ? _pipFortressCount() : 0) + (power === 'papacy' ? _pipVp.excom : 0) + _pipStoreSum(power);
+}
+function _pipPushVp() {
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
+  const vp = {}; let diff = false;
+  _PIP_VP_MAJ.forEach(p => { const t = _pipTotalVp(p); vp[p] = t; const pl = currentGame.players.find(x => x.faction === p); if (pl && pl.current_vp !== t) diff = true; });
+  if (diff && typeof CastleAPI !== 'undefined' && currentGameId)
+    CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction || null)
+      .then(() => { _PIP_VP_MAJ.forEach(p => { const pl = currentGame.players.find(x => x.faction === p); if (pl) pl.current_vp = vp[p]; }); })
+      .catch(() => {});
+}
+function renderPipVp(game) {
+  const section = qs('#pip-vp-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipVpWired) {
+    _pipVpWired = true;
+    qs('#pip-vp-toggle')?.addEventListener('click', () => { const b = qs('#pip-vp-body'), bt = qs('#pip-vp-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipVpFromServer(game);
+  if (_pipVp === null || !_pipVpDirty) _pipVp = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipVp)) _pipVpDirty = false;
+  _pipRenderVp();
+  _pipPushVp();
+}
+function _pipExcomAdj(d) {
+  _pipVp.excom = Math.max(0, Math.min(12, _pipVp.excom + d));
+  _pipSaveVp(); _pipRenderVp(); _pipPushVp();
+}
+function _pipVpAddItem(power, label, vp) {
+  (_pipVp.store[power] = _pipVp.store[power] || []).push({ label, vp });
+  _pipSaveVp(); _pipRenderVp(); _pipPushVp();
+  _pipLogVp(`${_pipPowerLabel(power)} +${vp} VP — ${label}`);
+}
+function _pipVpRemoveItem(power, idx) {
+  const it = (_pipVp.store[power] || [])[idx]; if (!it) return;
+  _pipVp.store[power].splice(idx, 1);
+  _pipSaveVp(); _pipRenderVp(); _pipPushVp();
+  _pipLogVp(`${_pipPowerLabel(power)} −(${it.vp}) VP removed — ${it.label}`);
+}
+function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⭐ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function _pipRenderVp() {
+  const wrap = qs('#pip-vp-body-inner'); if (!wrap) return;
+  const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
+  wrap.innerHTML = '<div class="pip-vp-grid">' + _PIP_VP_MAJ.map(p => {
+    const keys = _pipKeysVp(p), total = _pipTotalVp(p);
+    let lines = `<div class="pip-vp-line"><span>Keys</span><span>${keys}</span></div>`;
+    if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
+    if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div>`;
+    (_pipVp.store[p] || []).forEach((it, i) => {
+      lines += `<div class="pip-vp-line item"><span>${esc(it.label)} <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span><input class="pip-vp-amt" data-p="${esc(p)}" data-i="${i}" type="number" value="${it.vp}" /></span></div>`;
+    });
+    return `<div class="pip-vp-card">
+      <div class="pip-vp-head">${sw(p)}<strong>${esc(_pipPowerLabel(p))}</strong><span class="pip-vp-total">${total} VP</span></div>
+      <div class="pip-vp-lines">${lines}</div>
+      <button class="pip-vp-add" data-p="${esc(p)}">＋ Add VP</button>
+    </div>`;
+  }).join('') + '</div>';
+  wrap.querySelectorAll('.pip-vp-ex').forEach(b => b.addEventListener('click', () => _pipExcomAdj(+b.dataset.d)));
+  wrap.querySelectorAll('.pip-vp-del').forEach(b => b.addEventListener('click', () => _pipVpRemoveItem(b.dataset.p, +b.dataset.i)));
+  wrap.querySelectorAll('.pip-vp-add').forEach(b => b.addEventListener('click', () => _pipOpenVpPicker(b.dataset.p)));
+  wrap.querySelectorAll('.pip-vp-amt').forEach(inp => inp.addEventListener('change', () => {
+    const p = inp.dataset.p, i = +inp.dataset.i, v = parseInt(inp.value) || 0;
+    if (_pipVp.store[p] && _pipVp.store[p][i]) { _pipVp.store[p][i].vp = v; _pipSaveVp(); _pipRenderVp(); _pipPushVp(); }
+  }));
+}
+function _pipOpenVpPicker(power) {
+  const types = PIP_VP_TYPES.filter(t => t.powers.includes(power));
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Add VP → ${esc(_pipPowerLabel(power))}</div>
+    <div>${types.map((t, i) => `<button class="btn-primary pip-vpp" data-i="${i}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(t.label)} <span class="text-muted text-xs">(${t.vp > 0 ? '+' : ''}${t.vp} VP)</span></button>`).join('')}</div>
+    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-vpp-cancel">Cancel</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelectorAll('.pip-vpp').forEach(b => b.addEventListener('click', () => { const t = types[+b.dataset.i]; close(); _pipVpAddItem(power, t.label, t.vp); }));
+  box.querySelector('.pip-vpp-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
 const PIP_NORMAN_STEPS = [
   { n: 1, name: 'Consolidation',            effect: "Philip I + ≥5 regulars to Rouen. If Rouen is still besieged by France at turn's end: Normandy −1 card, France +2 regulars." },
@@ -2684,6 +2836,8 @@ function _pipCommitMarkers() {
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
+  // keys / Norman fortresses feed VP — recompute and re-render the VP centre
+  if (typeof _pipVp !== 'undefined' && _pipVp) { _pipRenderVp(); _pipPushVp(); }
 }
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
@@ -3521,9 +3675,12 @@ function renderInfoPanel(game, deckState) {
 
   // VP display / editor
   const vpDiv = el('div', 'panel mb');
-  const canEditVP = game.created_by_id === currentUser.id
+  // PIP computes VP automatically (keys + fortresses + excommunications + the
+  // VP store), so manual editing is disabled — see the VP centre below the map.
+  const canEditVP = game.game_type_code !== 'pip' && (
+    game.created_by_id === currentUser.id
     || currentUser.role === 'admin'
-    || game.players.some(p => p.user_id === currentUser.id);
+    || game.players.some(p => p.user_id === currentUser.id));
 
   if (canEditVP) {
     // Editable VP editor (existing code)

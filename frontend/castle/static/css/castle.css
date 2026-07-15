@@ -868,3 +868,19 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-norman-step.cur .pip-norman-n { background: #0090cf; color: #fff; }
 .pip-norman-step.past .pip-norman-n { background: #2e7d32; color: #fff; }
 .pip-norman-eff { color: #b9c0cc; line-height: 1.3; }
+
+/* ── PIP VP centre ───────────────────────────────────────────────────────── */
+.pip-vp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .5rem; }
+.pip-vp-card { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .5rem .6rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .35rem; }
+.pip-vp-head { display: flex; align-items: center; gap: .4rem; }
+.pip-vp-total { margin-left: auto; font-weight: 800; font-size: 1.1rem; color: var(--accent2, #ffd45e); }
+.pip-vp-lines { display: flex; flex-direction: column; gap: .12rem; font-size: .78rem; }
+.pip-vp-line { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+.pip-vp-line.item { color: #cdd3dc; }
+.pip-vp-amt { width: 46px; text-align: center; font-size: .74rem; padding: .05rem .2rem; }
+.pip-vp-del { border: none; background: none; color: var(--text-muted, #9aa); cursor: pointer; font-size: .7rem; }
+.pip-vp-del:hover { color: var(--accent, #c96); }
+.pip-vp-ex { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; padding: 0 .3rem; }
+.pip-vp-ex:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-vp-add { align-self: flex-start; padding: .2rem .5rem; border-radius: 6px; border: 1px dashed rgba(255,255,255,.3); background: none; color: inherit; cursor: pointer; font-size: .74rem; }
+.pip-vp-add:hover { border-color: var(--accent3, #8ac); color: var(--accent3, #8ac); }
