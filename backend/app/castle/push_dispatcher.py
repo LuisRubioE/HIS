@@ -195,6 +195,9 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "tm_hc_auto_discarded":
         card = d.get("card_name", "?")
         return f"🃏 [AUTO] discarded {fac}'s 3rd HC ({card}) — 2 HC/turn limit"
+    if action_type == "auto_heal_orphan_card":
+        card = d.get("card_name", "?")
+        return f"🩹 [AUTO] returned {card} to {fac}'s hand (orphaned committed card)"
     if action_type == "random_discard":
         return f"{fac} randomly discarded: {d.get('card_name', '?')}"
     if action_type == "retrieve_from_discard":
