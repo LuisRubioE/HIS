@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=23" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=24" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -162,17 +162,60 @@
           <div id="pip-keys-panel" class="pip-keys-panel"></div>
         </div>
 
-        <!-- PIP trade board (PIP games only) -->
-        <div id="pip-trade-section" hidden style="margin-bottom:1rem">
+        <!-- PIP VP centre (PIP games only) -->
+        <div id="pip-vp-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
-            <strong>Trade board</strong>
-            <span class="text-muted text-xs">— click a box to place a good · click a placed good to remove</span>
-            <button id="pip-trade-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+            <strong>Victory Points</strong>
+            <span class="text-muted text-xs">— auto: keys + fortresses + excommunications + VP store (manual editing off)</span>
+            <button id="pip-vp-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
           </div>
-          <div id="pip-trade-body">
-            <div id="pip-trade-routes" class="pip-trade-routes"></div>
-            <div id="pip-trade-supply" class="pip-trade-supply"></div>
-            <div id="pip-trade-extras"></div>
+          <div id="pip-vp-body"><div id="pip-vp-body-inner"></div></div>
+        </div>
+
+        <!-- 3-column layout -->
+        <div class="game-layout">
+          <!-- Left: hand + diplomacy panel during active phase -->
+          <div>
+            <div id="diplomacy-section" hidden style="margin-bottom:1rem"></div>
+            <div id="headlines-section" hidden style="margin-bottom:1rem"></div>
+            <div id="hand-section"></div>
+          </div>
+
+          <!-- Center: journal -->
+          <div>
+            <div id="log-section"></div>
+          </div>
+
+          <!-- Right: info panel + PIP diplomacy / minors / religions -->
+          <div>
+            <div id="info-section"></div>
+            <!-- PIP diplomacy: wars & alliances (PIP games only) -->
+            <div id="pip-diplomacy-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Diplomacy</strong>
+                <span class="text-muted text-xs">— wars &amp; alliances between the major powers</span>
+                <button id="pip-diplomacy-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-diplomacy-body"><div id="pip-diplomacy-body-inner"></div></div>
+            </div>
+            <!-- PIP minor powers / diplomacy (PIP games only) -->
+            <div id="pip-minors-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Minor powers</strong>
+                <span class="text-muted text-xs">— ACT can activate · DE can only deactivate · Resolve to settle a minor</span>
+                <button id="pip-minors-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-minors-body"><div id="pip-minors-body-inner"></div></div>
+            </div>
+            <!-- PIP Religions (PIP games only) -->
+            <div id="pip-religion-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Religions</strong>
+                <span class="text-muted text-xs">— Catholic · Orthodox · Muslim · minors follow their controller (sticky when uncontrolled)</span>
+                <button id="pip-religion-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-religion-body"><div id="pip-religion-body-inner"></div></div>
+            </div>
           </div>
         </div>
 
@@ -206,6 +249,20 @@
           <div id="pip-abbeys-body"><div id="pip-abbeys-body-inner"></div></div>
         </div>
 
+        <!-- PIP trade board (PIP games only) -->
+        <div id="pip-trade-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Trade board</strong>
+            <span class="text-muted text-xs">— click a box to place a good · click a placed good to remove</span>
+            <button id="pip-trade-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-trade-body">
+            <div id="pip-trade-routes" class="pip-trade-routes"></div>
+            <div id="pip-trade-supply" class="pip-trade-supply"></div>
+            <div id="pip-trade-extras"></div>
+          </div>
+        </div>
+
         <!-- PIP Norman Conquest track (PIP games only) -->
         <div id="pip-norman-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
@@ -214,56 +271,6 @@
             <button id="pip-norman-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
           </div>
           <div id="pip-norman-body"><div id="pip-norman-body-inner"></div></div>
-        </div>
-
-        <!-- PIP VP centre (PIP games only) -->
-        <div id="pip-vp-section" hidden style="margin-bottom:1rem">
-          <div class="pip-board-head">
-            <strong>Victory Points</strong>
-            <span class="text-muted text-xs">— auto: keys + fortresses + excommunications + VP store (manual editing off)</span>
-            <button id="pip-vp-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
-          </div>
-          <div id="pip-vp-body"><div id="pip-vp-body-inner"></div></div>
-        </div>
-
-        <!-- PIP minor powers / diplomacy (PIP games only) -->
-        <div id="pip-minors-section" hidden style="margin-bottom:1rem">
-          <div class="pip-board-head">
-            <strong>Minor powers</strong>
-            <span class="text-muted text-xs">— ACT can activate · DE can only deactivate · Resolve to settle a minor</span>
-            <button id="pip-minors-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
-          </div>
-          <div id="pip-minors-body"><div id="pip-minors-body-inner"></div></div>
-        </div>
-
-        <!-- PIP Religions (PIP games only) -->
-        <div id="pip-religion-section" hidden style="margin-bottom:1rem">
-          <div class="pip-board-head">
-            <strong>Religions</strong>
-            <span class="text-muted text-xs">— Catholic · Orthodox · Muslim · minors follow their controller (sticky when uncontrolled)</span>
-            <button id="pip-religion-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
-          </div>
-          <div id="pip-religion-body"><div id="pip-religion-body-inner"></div></div>
-        </div>
-
-        <!-- 3-column layout -->
-        <div class="game-layout">
-          <!-- Left: hand + diplomacy panel during active phase -->
-          <div>
-            <div id="diplomacy-section" hidden style="margin-bottom:1rem"></div>
-            <div id="headlines-section" hidden style="margin-bottom:1rem"></div>
-            <div id="hand-section"></div>
-          </div>
-
-          <!-- Center: journal -->
-          <div>
-            <div id="log-section"></div>
-          </div>
-
-          <!-- Right: info panel -->
-          <div>
-            <div id="info-section"></div>
-          </div>
         </div>
       </div>
 
@@ -382,7 +389,7 @@
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=6"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=165"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=166"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).

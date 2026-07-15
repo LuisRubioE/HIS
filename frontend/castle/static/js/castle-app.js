@@ -2736,8 +2736,9 @@ function _pipOpenMinorResolve(minorKey) {
   const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
   const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
   box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Resolve ${esc(m.name)} — who resolves?</div>
-    <button class="btn-secondary pip-mr" data-p="" style="display:block;width:100%;text-align:left;margin:.2rem 0">Nobody <span class="text-muted text-xs">(war / event-forced)</span></button>
-    ${PIP_MINOR_MAJ.map(p => `<button class="btn-primary pip-mr" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${sw(p)} ${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></button>`).join('')}
+    <button class="btn-primary pip-mr" data-p="" style="display:block;width:100%;text-align:left;margin:.2rem 0 .5rem">Nobody <span style="opacity:.85">(war / event-forced)</span> <span class="text-xs" style="opacity:.75">— default</span></button>
+    <div class="text-muted text-xs" style="margin:.1rem 0 .3rem">…or a specific power resolves it:</div>
+    ${PIP_MINOR_MAJ.map(p => `<button class="btn-secondary pip-mr" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${sw(p)} ${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></button>`).join('')}
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
   const close = () => overlay.remove();
@@ -2751,12 +2752,21 @@ function _pipRenderMinors() {
     const st = _pipMinors[m.key], ink = _pipInk(m.color);
     const rows = PIP_MINOR_MAJ.map(p => {
       const canAct = m.act.includes(p), inf = st.infl[p];
+      // Once resolved, the influence values are cleared until the next turn
+      // resets them — showing the pre-resolution numbers would be misleading.
+      if (st.resolved) {
+        return `<div class="pip-minor-maj resolved">
+          <span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>
+          <span class="pip-minor-tag ${canAct ? 'act' : 'deact'}">${canAct ? 'ACT' : 'DE'}</span>
+          <span class="pip-minor-val cleared">—</span>
+        </div>`;
+      }
       return `<div class="pip-minor-maj">
         <span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>
         <span class="pip-minor-tag ${canAct ? 'act' : 'deact'}" title="${canAct ? 'Can activate' : 'Can only deactivate'}">${canAct ? 'ACT' : 'DE'}</span>
-        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="-1" ${st.resolved || inf <= 0 ? 'disabled' : ''}>−</button>
+        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="-1" ${inf <= 0 ? 'disabled' : ''}>−</button>
         <span class="pip-minor-val">${inf}</span>
-        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="1" ${st.resolved || inf >= 6 ? 'disabled' : ''}>＋</button>
+        <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="1" ${inf >= 6 ? 'disabled' : ''}>＋</button>
       </div>`;
     }).join('');
     const ctrlOpts = '<option value="">NONE</option>' + PIP_MINOR_MAJ.map(p => `<option value="${p}" ${st.control === p ? 'selected' : ''}>${esc(_pipPowerLabel(p))}</option>`).join('');

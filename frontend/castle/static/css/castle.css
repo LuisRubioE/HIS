@@ -267,6 +267,9 @@ textarea { resize: vertical; min-height: 4rem; }
    contents are wider than the column. Force them to be shrinkable so long
    text inside the log doesn't blow the column out on narrow screens. */
 .game-layout > * { min-width: 0; }
+/* PIP puts the diplomacy / minors / religions boards in the right column, so it
+   needs more room than the default 310px info sidebar. */
+.gtype-pip .game-layout { grid-template-columns: 1fr 1fr 380px; }
 @media (max-width: 900px) {
   .game-layout { grid-template-columns: 1fr; }
   /* On narrow screens reorder so the Journal (middle column) is the first
@@ -938,6 +941,8 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-minor-inf:disabled { opacity: .3; cursor: default; }
 .pip-minor-inf:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
 .pip-minor-val { min-width: 16px; text-align: center; font-weight: 800; margin-left: auto; }
+.pip-minor-val.cleared { color: #6b7280; }
+.pip-minor-maj.resolved { opacity: .75; }
 .pip-minor-resolve { margin: 0 .4rem .4rem; padding: .25rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-weight: 700; font-size: .78rem; }
 .pip-minor-resolve:disabled { opacity: .35; cursor: default; }
 .pip-minor-resolve:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
