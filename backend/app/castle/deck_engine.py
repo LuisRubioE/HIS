@@ -1189,10 +1189,95 @@ def _pip_initial_setup(
             players[faction].cards_next_turn = size
     db.flush()
 
-    # Norman pre-game: Normandy opens Turn 0 holding two specific cards. Every
-    # other faction starts empty. The rest of each hand (cards_next_turn) is
-    # dealt by the regular end-of-turn flow when Turn 0 ends → Turn 1.
+    # Norman pre-game: Normandy opens the Turn 1 Battle of Civitate holding two
+    # specific cards. Every other faction starts empty; the rest of each hand
+    # (and all home cards) is dealt once the Civitate outcome is chosen.
     _pip_deal_norman_pregame(db, game, turn, user_id, user_name)
+
+    # Arm the Turn 1 opening state machine (Battle of Civitate first).
+    gv = dict(game.game_variables or {})
+    gv["pip_turn1"] = {"step": "civitate", "outcome": None}
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+
+def _pip_opening_active(game: models.CastleGame) -> bool:
+    """True while the PIP Turn 1 opening (Battle of Civitate → deal → …) is still
+    running. During it the admin/pass caps are relaxed and the deck deal is
+    deferred."""
+    if game.game_type_code != "pip":
+        return False
+    st = (game.game_variables or {}).get("pip_turn1") or {}
+    return bool(st) and st.get("step") not in (None, "done")
+
+
+def _pip_resolve_civitate(
+    db: Session, game: models.CastleGame, outcome: str,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Resolve the Battle of Civitate outcome, then perform the Turn 1 deal.
+    outcome: 'A' (Pope captured), 'B' (Pope killed), 'C' (Pope safe)."""
+    if game.game_type_code != "pip":
+        raise ValueError("Not a PIP game")
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("pip_turn1") or {})
+    if st.get("step") != "civitate":
+        raise ValueError("The Battle of Civitate is not the current step")
+    if outcome not in ("A", "B", "C"):
+        raise ValueError("outcome must be A, B or C")
+
+    turn = _current_turn(db, game.id)
+
+    # Outcome B — the Pope is killed: Normandy scores the kill and the Papacy
+    # advances to Nicholas II (Leo IX dies → auto-succession).
+    if outcome == "B":
+        rulers = dict(gv.get("rulers") or {})
+        current_pope = rulers.get("papacy") or PIP_INITIAL_RULERS.get("papacy")
+        if current_pope == "leo_ix":
+            kill_ruler(db, game, "papacy", user_id, user_name, successor="nicholas_ii")
+            gv = dict(game.game_variables or {})  # kill_ruler mutated game_variables
+            st = dict(gv.get("pip_turn1") or {})
+        store = dict(gv.get("pip_vp_store") or {})
+        norm = list(store.get("normandy") or [])
+        norm.append({"label": "Killing a leader (Civitate)", "vp": 1})
+        store["normandy"] = norm
+        gv["pip_vp_store"] = store
+
+    # Outcomes A and B — legates trigger the Schism: Byzantium turns Orthodox.
+    if outcome in ("A", "B"):
+        rel = dict(gv.get("pip_religion") or {})
+        rel["schism"] = True
+        minors = dict(rel.get("minors") or {})
+        pip_minors = (gv.get("pip_minors") or {})
+        for mkey, mstate in pip_minors.items():
+            if mkey == "fatimids":
+                continue
+            if (mstate or {}).get("control") == "byzantium":
+                minors[mkey] = "orthodox"
+        rel["minors"] = minors
+        gv["pip_religion"] = rel
+
+    st["outcome"] = outcome
+    st["step"] = "done"          # Stage 1: opening ends after Civitate + deal
+    gv["pip_turn1"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "pip_civitate_resolved", {
+        "outcome": outcome,
+        "schism": outcome in ("A", "B"),
+        "pope_killed": outcome == "B",
+    })
+
+    # The deal: hands + home cards for Turn 1 (Normandy keeps its two pre-game
+    # cards on top). Reuses the same helpers as the normal turn advance.
+    _deal_home_cards(db, game, turn, user_id, user_name)
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    db.flush()
 
 
 # Normandy's two opening cards, dealt straight into its hand on Turn 0.
@@ -2339,9 +2424,10 @@ def start_game(
     if game.status != "setup":
         raise ValueError("Game is not in setup status")
 
-    # PIP opens on Turn 0 (Norman pre-game): hands are dealt only when Turn 0
-    # ends and play advances to Turn 1. Every other game starts on Turn 1.
-    turn = 0 if game.game_type_code == "pip" else 1
+    # Every game starts on Turn 1. PIP's Turn 1 has a pre-deal opening (Battle of
+    # Civitate): only Normandy's two pre-game cards are in play until the outcome
+    # is chosen, at which point the rest of the deal (hands + home cards) happens.
+    turn = 1
     game_variables = game.game_variables or {}
 
     # All non-home cards available from turn 1 with no condition
@@ -2379,7 +2465,10 @@ def start_game(
         game.game_variables = gv
         db.flush()
 
-    _deal_home_cards(db, game, turn, user_id, user_name)
+    # PIP defers its whole opening deal (hands + home cards) until the Battle of
+    # Civitate is resolved; every other game deals its home cards now.
+    if game.game_type_code != "pip":
+        _deal_home_cards(db, game, turn, user_id, user_name)
     _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
     # Game-specific setup: initial VP, game variables, and hand deal
@@ -3465,6 +3554,8 @@ def end_turn(
     """Mark a player as having passed their turn (provisional — reversible)."""
     if game.status != "active":
         raise ValueError("Game is not active")
+    if _pip_opening_active(game):
+        raise ValueError("The Turn 1 opening is still in progress — resolve the Battle of Civitate first")
     if player.passed_current_turn:
         raise ValueError("You have already passed this round")
 
@@ -3476,10 +3567,9 @@ def end_turn(
     # regular cards the player may keep in hand when passing. Treasures and
     # resources don't count; HC and mandatory are excluded too (they're
     # already blocked by validate_end_turn anyway).
-    # PIP Turn 0 is exempt: factions (e.g. Normandy with its two pre-game cards)
-    # may carry their full opening hand into Turn 1 regardless of admin rating.
-    pip_turn_zero = game.game_type_code == "pip" and _current_turn(db, game.id) == 0
-    admin = None if pip_turn_zero else _admin_limit(game, player.faction)
+    # PIP is exempt during the Turn 1 opening: factions (e.g. Normandy with its
+    # two pre-game cards) may carry their full opening hand regardless of admin.
+    admin = None if _pip_opening_active(game) else _admin_limit(game, player.faction)
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:

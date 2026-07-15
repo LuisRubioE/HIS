@@ -922,6 +922,11 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-rel-name { flex: 1; min-width: 0; font-size: .84rem; }
 .pip-rel-badge { flex: 0 0 auto; font-size: .72rem; font-weight: 800; border-radius: 5px; padding: .12rem .4rem; white-space: nowrap; }
 
+/* ── PIP Turn 1 opening (Battle of Civitate) ─────────────────────────────── */
+.pip-turn1-body { padding: .6rem .7rem; border: 1px solid var(--accent, #c96); border-radius: 8px; background: rgba(201,150,90,.08); }
+.pip-turn1-opts { display: flex; flex-direction: column; gap: .4rem; }
+.pip-turn1-opts .pip-civ { text-align: left; padding: .5rem .7rem; }
+
 /* ── PIP Edict phase ─────────────────────────────────────────────────────── */
 .pip-edict-body { padding: .5rem .6rem; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: rgba(255,255,255,.02); }
 .pip-edict-status { display: flex; flex-wrap: wrap; gap: .35rem; }

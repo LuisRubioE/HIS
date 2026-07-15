@@ -185,9 +185,9 @@ def create_game(
             joined_at=datetime.now(timezone.utc),
         ))
 
-    # PIP opens on Turn 0 (Norman pre-game); every other game starts on Turn 1.
-    start_turn = 0 if data.game_type_code == "pip" else 1
-    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=start_turn))
+    # Every game starts on Turn 1. PIP's Turn 1 has a pre-deal opening (Battle of
+    # Civitate) handled by the game_variables.pip_turn1 state machine.
+    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=1))
     db.flush()
 
     try:
@@ -797,6 +797,31 @@ def pip_deal_minor_home(
     deck_engine.pip_sync_minor_home_card(
         db, game, minor_key, current_user.id, current_user.display_name
     )
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@router.post("/games/{game_id}/pip/turn1/civitate", response_model=CastleGameOut)
+def pip_resolve_civitate(
+    game_id: int,
+    outcome: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Resolve the Turn 1 Battle of Civitate. Any confirmed player (or the
+    moderator) may set the outcome — A (Pope captured), B (Pope killed) or
+    C (Pope safe). Applies the effects and performs the Turn 1 deal."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    try:
+        deck_engine._pip_resolve_civitate(
+            db, game, outcome, current_user.id, current_user.display_name
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     db.commit()
     db.refresh(game)
     return game

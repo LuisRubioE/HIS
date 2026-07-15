@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=22';
+import { CastleAPI } from './castle-api.js?v=23';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -555,6 +555,7 @@ async function loadGameDetail(gameId) {
     // until the JSON arrives if we didn't wait. Cached across games, so only
     // the first PIP game open actually waits on the fetch.
     await renderPipBoard(game);
+    renderPipTurn1(game);
     renderPipTrade(game);
     renderPipStems(game);
     renderPipReforms(game);
@@ -6005,6 +6006,7 @@ const ACTION_EMOJI = {
   edict_cancelled_skipped: '🚫',
   edict_discarded: '🗑️',
   edict_phase_completed: '⚖️',
+  pip_civitate_resolved: '⚔️',
   headlines_rank1_bonus: '🎉',
   headlines_rank2_dice: '🎲',
   headlines_rank_played: '📰',
@@ -6158,6 +6160,11 @@ function formatLogEntry(e) {
     case 'edict_cancelled_skipped':   return `${f(d.faction)}'s edict <strong>${esc(d.card_name || '')}</strong> was cancelled — discarded with no effect`;
     case 'edict_discarded':           return `${f(d.faction)} discarded their edict <strong>${esc(d.card_name || '')}</strong> (not playable)`;
     case 'edict_phase_completed':     return `<strong>Edict phase completed</strong> — turn ${d.turn ?? '?'}`;
+    case 'pip_civitate_resolved': {
+      const lbl = d.outcome === 'A' ? 'Pope captured' : d.outcome === 'B' ? 'Pope killed' : 'Pope safe';
+      const extra = [d.pope_killed ? 'Normandy +1 VP, Pope → Nicholas II' : '', d.schism ? 'Schism begins' : ''].filter(Boolean).join(' · ');
+      return `<strong>Battle of Civitate</strong> — ${lbl}${extra ? ` <span class="text-muted text-xs">(${esc(extra)})</span>` : ''}. Hands + Home Cards dealt.`;
+    }
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -6833,6 +6840,59 @@ const _SUPPORT_ALLOWED_TYPES  = new Set(['home', 'event', 'response', 'combat', 
 
 function _cardTypeOf(c) {
   return c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+}
+
+// ── PIP Turn 1 opening (Battle of Civitate …) ───────────────────────────────
+function _pipLogTurn1(t) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, `⚔️ ${t}`, activeFaction || null)
+    .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
+}
+// Auto-move at the start of Civitate: Robert Guiscard + the 2 Norman mercenaries
+// march from Melfi to Civitate. Idempotent — once Guiscard has left Melfi it's a
+// no-op, so repeated renders / other players don't re-trigger it.
+function _pipCivitateMoveIfNeeded() {
+  if (!Array.isArray(_pipMarkers)) return;
+  const guis = _pipMarkers.find(m => m.kind === 'leader' && m.power === 'normandy' && /guiscard/i.test(m.name || '') && m.city === 'melfi');
+  if (!guis) return;
+  guis.city = 'civitate';
+  const merc = _pipMarkers.find(m => m.kind === 'troops' && m.power === 'normandy' && m.ttype === 'M' && m.city === 'melfi');
+  if (merc) merc.city = 'civitate';
+  _pipSaveMarkers();
+  if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
+  _pipLogTurn1('Robert Guiscard and 2 mercenaries march from Melfi to Civitate.');
+}
+function renderPipTurn1(game) {
+  const section = qs('#pip-turn1-section');
+  if (!section) return;
+  const st = (game && game.game_variables && game.game_variables.pip_turn1) || null;
+  if (!game || game.game_type_code !== 'pip' || !st || !st.step || st.step === 'done') {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+  section.hidden = false;
+  if (st.step === 'civitate') {
+    _pipCivitateMoveIfNeeded();
+    section.innerHTML = `
+      <div class="pip-board-head"><strong>⚔️ Turn 1 — Battle of Civitate</strong><span class="text-muted text-xs">— the scripted opening, before cards are dealt</span></div>
+      <div class="pip-turn1-body">
+        <p class="text-sm" style="margin-bottom:.5rem">Normandy holds <strong>Leadership</strong> and <strong>Favorable Terrain</strong> — the only cards in play so far. Play them from hand if desired, hold conversations and roll dice as needed (all manual), then record how the battle ended. <em>All hands and Home Cards are dealt the moment you choose.</em></p>
+        <div class="pip-turn1-opts">
+          <button class="btn-secondary pip-civ" data-o="A"><strong>A) Pope captured</strong> <span class="text-muted text-xs">— Schism starts (Byzantium → Orthodox)</span></button>
+          <button class="btn-secondary pip-civ" data-o="B"><strong>B) Pope killed</strong> <span class="text-muted text-xs">— Normandy +1 VP, Pope → Nicholas II, Schism starts</span></button>
+          <button class="btn-secondary pip-civ" data-o="C"><strong>C) Pope safe</strong> <span class="text-muted text-xs">— no Schism</span></button>
+        </div>
+      </div>`;
+    section.querySelectorAll('.pip-civ').forEach(b => b.addEventListener('click', async () => {
+      const o = b.dataset.o, labels = { A: 'Pope captured', B: 'Pope killed', C: 'Pope safe' };
+      if (!confirm(`Record the Battle of Civitate as: ${labels[o]}?\n\nThis deals every hand + the Home Cards and cannot be undone here.`)) return;
+      section.querySelectorAll('.pip-civ').forEach(x => x.disabled = true);
+      try { await CastleAPI.pipResolveCivitate(game.id, o); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); section.querySelectorAll('.pip-civ').forEach(x => x.disabled = false); }
+    }));
+    return;
+  }
+  // Later opening steps (limited diplomacy, Macedonian Dynasty) render here.
+  section.innerHTML = `<div class="pip-board-head"><strong>⚔️ Turn 1 opening</strong></div><div class="pip-turn1-body text-muted text-sm">Step: ${esc(st.step)} — coming in the next stage.</div>`;
 }
 
 // ── PIP Edict phase (frontend) ──────────────────────────────────────────────

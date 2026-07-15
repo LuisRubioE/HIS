@@ -84,6 +84,9 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/pip/deal-minor-home${q}`, { minor_key: minorKey });
   },
+  async pipResolveCivitate(gameId, outcome) {
+    return _request('POST', `/games/${gameId}/pip/turn1/civitate`, { outcome });
+  },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },
