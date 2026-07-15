@@ -2338,14 +2338,45 @@ let _pipVp = null, _pipVpDirty = false, _pipVpWired = false;
 function _pipVpFromServer(game) {
   const gv = game.game_variables || {};
   const store = (gv.pip_vp_store && typeof gv.pip_vp_store === 'object') ? gv.pip_vp_store : {};
-  const out = { store: {}, excom: Math.max(0, Math.min(12, gv.pip_excom || 0)) };
-  _PIP_VP_MAJ.forEach(p => out.store[p] = Array.isArray(store[p]) ? store[p].map(x => ({ label: String(x.label || ''), vp: Number(x.vp) || 0 })) : []);
+  const cm = (gv.pip_card_markers && typeof gv.pip_card_markers === 'object') ? gv.pip_card_markers : {};
+  const out = { store: {}, excom: Math.max(0, Math.min(12, gv.pip_excom || 0)), cards: {} };
+  _PIP_VP_MAJ.forEach(p => {
+    out.store[p] = Array.isArray(store[p]) ? store[p].map(x => ({ label: String(x.label || ''), vp: Number(x.vp) || 0 })) : [];
+    out.cards[p] = Number(cm[p]) || 0;
+  });
   return out;
 }
 function _pipSaveVp() {
   _pipVpDirty = true;
   if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom } }, activeFaction || null).catch(() => {});
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom, pip_card_markers: _pipVp.cards } }, activeFaction || null).catch(() => {});
+}
+function _pipKeysCards(power) {
+  const info = _pipVpFor(power, (_pipKeyCounts()[power] || 0));
+  if (!info) return 0;
+  if (info.autowin) { const t = _PIP_VP_TABLE[power]; return t[t.length - 1][0]; }
+  return info.cards;
+}
+function _pipRulerBonus(power) {
+  const eff = (typeof _effectiveRuler === 'function') ? _effectiveRuler(currentGame, power) : null;
+  return (eff && typeof eff.bonus_cards === 'number') ? eff.bonus_cards : 0;
+}
+function _pipHandSize(power) {
+  return Math.max(0, _pipKeysCards(power) + _pipRulerBonus(power) + (_pipVp.cards[power] || 0));
+}
+function _pipPushHand() {
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
+  const hs = {}; let diff = false;
+  _PIP_VP_MAJ.forEach(p => { const h = _pipHandSize(p); hs[p] = h; const pl = currentGame.players.find(x => x.faction === p); if (pl && pl.cards_next_turn !== h) diff = true; });
+  if (diff && typeof CastleAPI !== 'undefined' && currentGameId)
+    CastleAPI.updateVariables(currentGameId, { hand_sizes: hs }, activeFaction || null)
+      .then(() => { _PIP_VP_MAJ.forEach(p => { const pl = currentGame.players.find(x => x.faction === p); if (pl) pl.cards_next_turn = hs[p]; }); })
+      .catch(() => {});
+}
+function _pipCardMarkerAdj(power, d) {
+  _pipVp.cards[power] = (_pipVp.cards[power] || 0) + d;
+  _pipSaveVp(); _pipRenderVp(); _pipPushHand();
+  _pipLogVp(`${_pipPowerLabel(power)} card marker ${d > 0 ? '+1' : '−1'} (now ${_pipVp.cards[power] >= 0 ? '+' : ''}${_pipVp.cards[power]})`);
 }
 function _pipFortressCount() {
   if (!_pipBoardDef) return 0;
@@ -2384,6 +2415,7 @@ function renderPipVp(game) {
   else if (JSON.stringify(server) === JSON.stringify(_pipVp)) _pipVpDirty = false;
   _pipRenderVp();
   _pipPushVp();
+  _pipPushHand();
 }
 function _pipExcomAdj(d) {
   _pipVp.excom = Math.max(0, Math.min(12, _pipVp.excom + d));
@@ -2412,13 +2444,20 @@ function _pipRenderVp() {
     (_pipVp.store[p] || []).forEach((it, i) => {
       lines += `<div class="pip-vp-line item"><span>${esc(it.label)} <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span><input class="pip-vp-amt" data-p="${esc(p)}" data-i="${i}" type="number" value="${it.vp}" /></span></div>`;
     });
+    const cm = _pipVp.cards[p] || 0, kc = _pipKeysCards(p), rb = _pipRulerBonus(p), hand = _pipHandSize(p);
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${sw(p)}<strong>${esc(_pipPowerLabel(p))}</strong><span class="pip-vp-total">${total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
       <button class="pip-vp-add" data-p="${esc(p)}">＋ Add VP</button>
+      <div class="pip-vp-cardsrow">
+        <span>Card markers <button class="pip-vp-cm" data-p="${esc(p)}" data-d="-1">−1</button> <button class="pip-vp-cm" data-p="${esc(p)}" data-d="1">＋1</button></span>
+        <span>${cm >= 0 ? '+' : ''}${cm}</span>
+      </div>
+      <div class="pip-vp-hand text-xs text-muted">Cards next turn: ${kc} keys ${rb >= 0 ? '+' : ''}${rb} ruler ${cm >= 0 ? '+' : ''}${cm} = <strong>${hand}</strong></div>
     </div>`;
   }).join('') + '</div>';
   wrap.querySelectorAll('.pip-vp-ex').forEach(b => b.addEventListener('click', () => _pipExcomAdj(+b.dataset.d)));
+  wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => _pipCardMarkerAdj(b.dataset.p, +b.dataset.d)));
   wrap.querySelectorAll('.pip-vp-del').forEach(b => b.addEventListener('click', () => _pipVpRemoveItem(b.dataset.p, +b.dataset.i)));
   wrap.querySelectorAll('.pip-vp-add').forEach(b => b.addEventListener('click', () => _pipOpenVpPicker(b.dataset.p)));
   wrap.querySelectorAll('.pip-vp-amt').forEach(inp => inp.addEventListener('change', () => {
@@ -2836,8 +2875,8 @@ function _pipCommitMarkers() {
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
-  // keys / Norman fortresses feed VP — recompute and re-render the VP centre
-  if (typeof _pipVp !== 'undefined' && _pipVp) { _pipRenderVp(); _pipPushVp(); }
+  // keys feed VP and hand sizes — recompute and re-render the VP centre
+  if (typeof _pipVp !== 'undefined' && _pipVp) { _pipRenderVp(); _pipPushVp(); _pipPushHand(); }
 }
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
 function _pipUnitLabel(m) {
@@ -3731,14 +3770,15 @@ function renderInfoPanel(game, deckState) {
     }
   }
 
-  // Cards to Deal
+  // Cards to Deal — PIP computes this automatically (keys + ruler + card markers)
+  const handAuto = game.game_type_code === 'pip';
   const handDiv = el('div', 'panel mb');
-  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)</span></div>
+  handDiv.innerHTML = `<div class="section-title">Cards to Deal <span class="text-muted text-xs">(regular main cards per turn, excl. HC)${handAuto ? ' · auto for PIP — see the VP centre' : ''}</span></div>
     <table>
       <thead><tr><th>Faction</th><th title="New cards to deal next turn">New</th><th title="Held + new = total regular cards">→ Total</th></tr></thead>
       <tbody id="hs-tbody"></tbody>
     </table>
-    <button class="btn-secondary btn-sm" id="save-hs-btn" style="margin-top:.6rem">Save</button>`;
+    ${handAuto ? '' : '<button class="btn-secondary btn-sm" id="save-hs-btn" style="margin-top:.6rem">Save</button>'}`;
   sec.appendChild(handDiv);
 
   const hsTbody = qs('#hs-tbody', handDiv);
@@ -3750,11 +3790,11 @@ function renderInfoPanel(game, deckState) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
-      <td><input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" /></td>
+      <td>${handAuto ? `<strong>${newCards}</strong>` : `<input class="editable-num hs-input" data-faction="${esc(p.faction)}" type="number" value="${newCards}" min="0" max="20" style="width:3.5rem" />`}</td>
       <td class="text-muted text-xs" style="white-space:nowrap">${held}h + <strong>${newCards}</strong>new = ${total}</td>`;
     hsTbody.appendChild(tr);
   }
-  qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
+  if (!handAuto) qs('#save-hs-btn', handDiv).addEventListener('click', async () => {
     const hand_sizes = {};
     handDiv.querySelectorAll('.hs-input').forEach(inp => {
       hand_sizes[inp.dataset.faction] = parseInt(inp.value) || 0;

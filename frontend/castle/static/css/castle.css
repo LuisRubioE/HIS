@@ -884,3 +884,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-vp-ex:hover { background: var(--accent3, #8ac); color: #111; }
 .pip-vp-add { align-self: flex-start; padding: .2rem .5rem; border-radius: 6px; border: 1px dashed rgba(255,255,255,.3); background: none; color: inherit; cursor: pointer; font-size: .74rem; }
 .pip-vp-add:hover { border-color: var(--accent3, #8ac); color: var(--accent3, #8ac); }
+.pip-vp-cardsrow { display: flex; justify-content: space-between; align-items: center; font-size: .78rem; margin-top: .1rem; border-top: 1px dashed rgba(255,255,255,.12); padding-top: .25rem; }
+.pip-vp-cm { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; padding: 0 .3rem; }
+.pip-vp-cm:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-vp-hand { line-height: 1.2; }
