@@ -552,6 +552,7 @@ async function loadGameDetail(gameId) {
     }
     renderPipBoard(game);
     renderPipTrade(game);
+    renderPipStems(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
       ? `⚔️ Great War — Turn ${_gw.war_turn ?? 0}/5`
@@ -2218,6 +2219,127 @@ function _pipOpenRoutePicker(power, good) {
     box.querySelector('.pip-rp-cancel').addEventListener('click', () => close(null));
     overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
   });
+}
+
+// ── PIP Stem loyalty & archbishops ──────────────────────────────────────────
+const PIP_STEM_COLS = [
+  { key: 'imperial',   label: 'Imperial',          bg: '#d0524e', ink: '#fff' },
+  { key: 's_imperial', label: 'Slightly Imperial', bg: '#eaa8a3', ink: '#161616' },
+  { key: 'neutral',    label: 'Neutral',           bg: '#d7d7d7', ink: '#161616' },
+  { key: 's_papal',    label: 'Slightly Papal',    bg: '#b79fd0', ink: '#161616' },
+  { key: 'papal',      label: 'Papal',             bg: '#7b4d96', ink: '#fff' },
+];
+const PIP_STEMS = [
+  { key: 'lotharingia', name: 'Lotharingia', seat: 'Aachen',     init: 0, arch: ['cologne', 'trier'] },
+  { key: 'franconia',   name: 'Franconia',   seat: 'Mainz',      init: 2, arch: ['mainz'] },
+  { key: 'bavaria',     name: 'Bavaria',     seat: 'Regensburg', init: 0, arch: ['salzburg'] },
+  { key: 'saxony',      name: 'Saxony',      seat: 'Magdeburg',  init: 4, arch: ['magdeburg', 'hamburg'] },
+  { key: 'swabia',      name: 'Swabia',      seat: 'Strasbourg', init: 4, arch: [] },
+];
+const PIP_FIXED_TERR = [
+  { key: 'bohemia',  name: 'Kingdom of Bohemia',  seat: 'Prague', pos: 0, arch: [] },
+  { key: 'burgundy', name: 'Kingdom of Burgundy', seat: 'Lyon',   pos: 0, arch: ['besancon'] },
+  { key: 'italy',    name: 'Kingdom of Italy',    seat: 'Milan',  pos: 4, arch: ['milan', 'aquileia'] },
+];
+const PIP_ARCH = { cologne: 'Cologne', trier: 'Trier', mainz: 'Mainz', salzburg: 'Salzburg', magdeburg: 'Magdeburg', hamburg: 'Hamburg', besancon: 'Besançon', milan: 'Milan', aquileia: 'Aquileia', ravenna: 'Ravenna' };
+const PIP_ARCH_STEM = new Set(['cologne', 'trier', 'mainz', 'salzburg', 'magdeburg', 'hamburg']);
+let _pipStems = null, _pipStemsDirty = false, _pipStemsWired = false;
+
+function _stemCost(from, to) {
+  if (from === 0 && to === 1) return 3;      // out of full Imperial
+  if (from === 1 && to === 0) return 1;      // into full Imperial
+  if (from === 4 && to === 3) return 3;      // out of full Papal
+  if (from === 3 && to === 4) return 1;      // into full Papal
+  return 2;
+}
+function _pipStemsFromServer(game) {
+  const s = (game.game_variables && game.game_variables.pip_stems) || {};
+  const pos = {}; PIP_STEMS.forEach(st => { pos[st.key] = (s.pos && typeof s.pos[st.key] === 'number') ? s.pos[st.key] : st.init; });
+  const arch = {};
+  [].concat(...PIP_STEMS.map(x => x.arch), ...PIP_FIXED_TERR.map(x => x.arch), ['ravenna']).forEach(a => {
+    const src = (s.arch && s.arch[a]) || {}; arch[a] = { papal: !!src.papal, committed: !!src.committed };
+  });
+  return { pos, arch };
+}
+function _pipSaveStems() {
+  _pipStemsDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_stems: _pipStems } }, activeFaction || null).catch(() => {});
+}
+function _pipLogStems(text) {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.postMessage(currentGameId, `⛪ ${text}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
+}
+function renderPipStems(game) {
+  const section = qs('#pip-stems-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipStemsWired) {
+    _pipStemsWired = true;
+    qs('#pip-stems-toggle')?.addEventListener('click', () => {
+      const body = qs('#pip-stems-body'), btn = qs('#pip-stems-toggle');
+      const h = body.style.display === 'none'; body.style.display = h ? '' : 'none'; btn.textContent = h ? 'Hide' : 'Show';
+    });
+  }
+  const server = _pipStemsFromServer(game);
+  if (_pipStems === null || !_pipStemsDirty) _pipStems = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipStems)) _pipStemsDirty = false;
+  _pipRenderStems();
+}
+function _pipStemMove(key, dir) {   // -1 toward Imperial, +1 toward Papal
+  const from = _pipStems.pos[key], to = from + dir;
+  if (to < 0 || to > 4) return;
+  const cost = _stemCost(from, to);
+  _pipStems.pos[key] = to; _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`${PIP_STEMS.find(s => s.key === key).name} → ${PIP_STEM_COLS[to].label} (cost ${cost})`);
+}
+function _pipArchToggleCommit(a) {
+  _pipStems.arch[a].committed = !_pipStems.arch[a].committed;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`${PIP_ARCH[a]} ${_pipStems.arch[a].committed ? 'committed' : 'uncommitted'}`);
+}
+function _pipArchConvert(a) {
+  _pipStems.arch[a].papal = !_pipStems.arch[a].papal;
+  _pipSaveStems(); _pipRenderStems();
+  _pipLogStems(`${PIP_ARCH[a]} archbishop → ${_pipStems.arch[a].papal ? 'Papal' : 'Imperial'}`);
+}
+function _pipArchChip(a) {
+  const st = _pipStems.arch[a] || { papal: false, committed: false };
+  const bg = st.papal ? '#7b4d96' : '#c0392b';
+  const eff = PIP_ARCH_STEM.has(a) ? 'Commit → +1 influence' : 'Commit → spend 2 CP';
+  return `<span class="pip-arch${st.committed ? ' committed' : ''}" style="background:${bg}" title="${esc(PIP_ARCH[a])} — ${st.papal ? 'Papal' : 'Imperial'}${st.committed ? ' · committed' : ''} · ${eff}">${esc(PIP_ARCH[a])}<button class="pip-arch-commit" data-a="${esc(a)}" title="Commit / uncommit">⚑</button><button class="pip-arch-conv" data-a="${esc(a)}" title="Convert loyalty (Imperial ↔ Papal)">⇄</button></span>`;
+}
+function _pipTrackHtml(pos) {
+  return PIP_STEM_COLS.map((c, i) => `<div class="pip-stem-cell${i === pos ? ' active' : ''}" style="background:${c.bg};color:${c.ink}" title="${esc(c.label)}">${i === pos ? '●' : ''}</div>`).join('');
+}
+function _pipRenderStems() {
+  const wrap = qs('#pip-stems-body-inner'); if (!wrap) return;
+  let html = `<div class="pip-stem-row head"><div class="pip-stem-lbl"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track">${PIP_STEM_COLS.map(c => `<div class="pip-stem-colh">${esc(c.label)}</div>`).join('')}</div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch"></div></div>`;
+  PIP_STEMS.forEach(st => {
+    const pos = _pipStems.pos[st.key];
+    html += `<div class="pip-stem-row">
+      <div class="pip-stem-lbl"><strong>${esc(st.name)}</strong> <span class="text-muted text-xs">${esc(st.seat)}</span></div>
+      <button class="pip-stem-btn" data-k="${esc(st.key)}" data-d="-1" ${pos <= 0 ? 'disabled' : ''} title="Toward Imperial">◀${pos > 0 ? ' ' + _stemCost(pos, pos - 1) : ''}</button>
+      <div class="pip-stem-track">${_pipTrackHtml(pos)}</div>
+      <button class="pip-stem-btn" data-k="${esc(st.key)}" data-d="1" ${pos >= 4 ? 'disabled' : ''} title="Toward Papal">${pos < 4 ? _stemCost(pos, pos + 1) + ' ' : ''}▶</button>
+      <div class="pip-stem-arch">${st.arch.map(_pipArchChip).join('')}</div>
+    </div>`;
+  });
+  html += `<div class="text-muted text-xs" style="margin:.4rem 0 .2rem">Fixed loyalty (cannot change)</div>`;
+  PIP_FIXED_TERR.forEach(t => {
+    html += `<div class="pip-stem-row locked">
+      <div class="pip-stem-lbl"><strong>${esc(t.name)}</strong> <span class="text-muted text-xs">${esc(t.seat)}</span></div>
+      <div class="pip-stem-btn-sp"></div>
+      <div class="pip-stem-track">${_pipTrackHtml(t.pos)}</div>
+      <div class="pip-stem-btn-sp"></div>
+      <div class="pip-stem-arch">${t.arch.map(_pipArchChip).join('')}</div>
+    </div>`;
+  });
+  html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Ravenna</strong> <span class="text-muted text-xs">imperial see</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.pip-stem-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipStemMove(b.dataset.k, +b.dataset.d); }));
+  wrap.querySelectorAll('.pip-arch-commit').forEach(b => b.addEventListener('click', () => _pipArchToggleCommit(b.dataset.a)));
+  wrap.querySelectorAll('.pip-arch-conv').forEach(b => b.addEventListener('click', () => _pipArchConvert(b.dataset.a)));
 }
 
 async function renderPipBoard(game) {

@@ -3575,6 +3575,23 @@ def _advance_turn(
         if p.status == "confirmed":
             p.passed_current_turn = False
 
+    # PIP: all committed religious leaders / archbishops reset to uncommitted
+    # at the turn's end.
+    if game.game_type_code == "pip":
+        gv_st = dict(game.game_variables or {})
+        stems = gv_st.get("pip_stems")
+        if isinstance(stems, dict) and isinstance(stems.get("arch"), dict):
+            touched = False
+            for a in stems["arch"].values():
+                if isinstance(a, dict) and a.get("committed"):
+                    a["committed"] = False
+                    touched = True
+            if touched:
+                gv_st["pip_stems"] = stems
+                game.game_variables = gv_st
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
     # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
     # changes (succession via card, death, etc.) live under

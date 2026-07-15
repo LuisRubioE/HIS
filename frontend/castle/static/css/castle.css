@@ -803,3 +803,24 @@ tr:hover td { background: rgba(255,255,255,.02); }
   border-radius: 6px; font-size: .62rem; line-height: 1; padding: .1rem .3rem;
 }
 .pip-good-act:hover { background: rgba(0,0,0,.5); }
+
+/* ── PIP Stem loyalty board ──────────────────────────────────────────────── */
+.pip-stems { font-size: .82rem; }
+.pip-stem-row { display: flex; align-items: center; gap: .4rem; padding: .15rem 0; }
+.pip-stem-lbl { flex: 0 0 150px; }
+.pip-stem-btn { flex: 0 0 auto; min-width: 40px; padding: .2rem .35rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 700; }
+.pip-stem-btn:disabled { opacity: .3; cursor: default; }
+.pip-stem-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-stem-btn-sp { flex: 0 0 auto; min-width: 40px; }
+.pip-stem-track { display: flex; gap: 2px; }
+.pip-stem-cell, .pip-stem-colh { width: 86px; text-align: center; }
+.pip-stem-cell { height: 26px; display: flex; align-items: center; justify-content: center; font-size: 1rem; font-weight: 800; border-radius: 4px; opacity: .5; }
+.pip-stem-cell.active { opacity: 1; outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+.pip-stem-colh { font-size: .66rem; font-weight: 700; color: var(--text-muted, #9aa3b2); line-height: 1.1; }
+.pip-stem-row.locked .pip-stem-cell { opacity: .35; }
+.pip-stem-row.locked .pip-stem-cell.active { opacity: .9; outline-color: #bbb; }
+.pip-stem-arch { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: .4rem; }
+.pip-arch { display: inline-flex; align-items: center; gap: .15rem; color: #fff; border-radius: 6px; padding: .1rem .35rem; font-size: .68rem; font-weight: 700; border: 1px solid rgba(0,0,0,.4); }
+.pip-arch.committed { outline: 2px dashed #ffd45e; outline-offset: 1px; opacity: .8; }
+.pip-arch button { border: none; background: rgba(0,0,0,.28); color: #fff; cursor: pointer; border-radius: 4px; font-size: .62rem; line-height: 1; padding: .1rem .22rem; }
+.pip-arch button:hover { background: rgba(0,0,0,.55); }
