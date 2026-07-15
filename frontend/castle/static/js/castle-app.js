@@ -2999,8 +2999,17 @@ const PIP_DIPLO_COST = {
   'papacy:fatimids': '1', 'papacy:hungary': 'na', 'papacy:poland': 'na', 'papacy:venice': '3', 'papacy:kievan_rus': 'na',
   'crusade:fatimids': 'na', 'crusade:hungary': 'na', 'crusade:poland': 'na', 'crusade:venice': 'na', 'crusade:kievan_rus': 'na',
 };
-// Initial relationship overlays (all others default 'none').
-const PIP_DIPLO_REL_INIT = { 'seljuk:crusade': 'war', 'papacy:crusade': 'allied' };
+// Initial relationship overlays at game start (all others default 'none').
+const PIP_DIPLO_REL_INIT = {
+  'seljuk:crusade': 'war', 'papacy:crusade': 'allied',
+  'seljuk:fatimids': 'war',      // Fatimids ↔ Seljuks at war
+  'byzantium:normandy': 'war',   // Normandy ↔ Byzantium at war
+  'hre:normandy': 'war',         // Normandy ↔ HRE at war
+  'normandy:papacy': 'war',      // Normandy ↔ Papacy at war
+  'byzantium:papacy': 'allied',  // Papacy ↔ Byzantium allied
+  'hre:papacy': 'allied',        // Papacy ↔ HRE allied
+  'byzantium:hre': 'allied',     // Byzantium ↔ HRE allied
+};
 // Which (row, major-col) pairs exist — upper triangle only (col strictly after row).
 function _pipDiploMajCellExists(row, col) {
   return PIP_DIPLO_ORDER.indexOf(col) > PIP_DIPLO_ORDER.indexOf(row);
