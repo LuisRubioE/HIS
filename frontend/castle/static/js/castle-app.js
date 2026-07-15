@@ -562,6 +562,7 @@ async function loadGameDetail(gameId) {
     renderPipNorman(game);
     renderPipMinors(game);
     renderPipReligion(game);
+    renderPipDiplomacy(game);
     renderPipVp(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
@@ -2901,6 +2902,115 @@ function _pipRenderReligion() {
       <div class="pip-rel-col"><div class="pip-rel-grouphead">Minor powers</div>${minRows}</div>
     </div>`;
   wrap.querySelector('#pip-rel-schism-btn')?.addEventListener('click', _pipToggleSchism);
+}
+
+// ── PIP Diplomacy (wars & alliances) ────────────────────────────────────────
+// Pairwise relations among the majors + the Crusade (as a pseudo-power), plus a
+// column per minor. Each cell is a state: N/A · At War · a number 1-5 · Allied.
+// Manually editable — click a cell to step forward through the states, right-
+// click to step back. Initial values transcribed from the player-aid board.
+const PIP_DIPLO_ROWS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
+const PIP_DIPLO_ORDER = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
+const PIP_DIPLO_MAJ_COLS = ['byzantium', 'hre', 'normandy', 'papacy', 'crusade'];
+const PIP_DIPLO_MINOR_COLS = ['fatimids', 'hungary', 'poland', 'venice', 'kievan_rus'];
+const PIP_DIPLO_STATES = ['na', 'war', '1', '2', '3', '4', '5', 'allied'];   // click cycles in this order
+const PIP_DIPLO_LABELS = {
+  seljuk: 'Seljuk', byzantium: 'Byzantium', hre: 'HRE', normandy: 'Normandy', papacy: 'Papacy',
+  crusade: 'Crusade', fatimids: 'Fatimids', hungary: 'Hungary', poland: 'Poland', venice: 'Venice', kievan_rus: 'Kievan R.',
+};
+const PIP_DIPLO_COLORS = {
+  crusade: '#8e5aa8',
+  fatimids: '#f25fb5', hungary: '#9ad36a', poland: '#e9e9e9', venice: '#f5871f', kievan_rus: '#2ec4d6',
+};
+const _pipDiploColor = (k) => PIP_DIPLO_COLORS[k] || _pipPowerColor(k);
+const _pipDiploLabel = (k) => PIP_DIPLO_LABELS[k] || _pipPowerLabel(k);
+const PIP_DIPLO_INIT = {
+  'seljuk:byzantium': '2', 'seljuk:hre': '2', 'seljuk:normandy': '2', 'seljuk:papacy': '2', 'seljuk:crusade': 'war',
+  'seljuk:fatimids': '3', 'seljuk:hungary': 'na', 'seljuk:poland': 'na', 'seljuk:venice': '3', 'seljuk:kievan_rus': 'na',
+  'byzantium:hre': '4', 'byzantium:normandy': '2', 'byzantium:papacy': 'na', 'byzantium:crusade': 'na',
+  'byzantium:fatimids': '1', 'byzantium:hungary': '1', 'byzantium:poland': 'na', 'byzantium:venice': '3', 'byzantium:kievan_rus': '3',
+  'hre:normandy': '2', 'hre:papacy': '2', 'hre:crusade': 'na',
+  'hre:fatimids': 'na', 'hre:hungary': '1', 'hre:poland': '1', 'hre:venice': 'na', 'hre:kievan_rus': 'na',
+  'normandy:papacy': '4', 'normandy:crusade': 'na',
+  'normandy:fatimids': '1', 'normandy:hungary': 'na', 'normandy:poland': 'na', 'normandy:venice': '3', 'normandy:kievan_rus': 'na',
+  'papacy:crusade': 'allied',
+  'papacy:fatimids': '1', 'papacy:hungary': 'na', 'papacy:poland': 'na', 'papacy:venice': '3', 'papacy:kievan_rus': 'na',
+  'crusade:fatimids': 'na', 'crusade:hungary': 'na', 'crusade:poland': 'na', 'crusade:venice': 'na', 'crusade:kievan_rus': 'na',
+};
+// Which (row, major-col) pairs exist — upper triangle only (col strictly after row).
+function _pipDiploMajCellExists(row, col) {
+  return PIP_DIPLO_ORDER.indexOf(col) > PIP_DIPLO_ORDER.indexOf(row);
+}
+function _pipDiploCells() {
+  const keys = [];
+  PIP_DIPLO_ROWS.forEach(r => {
+    PIP_DIPLO_MAJ_COLS.forEach(c => { if (_pipDiploMajCellExists(r, c)) keys.push(`${r}:${c}`); });
+    PIP_DIPLO_MINOR_COLS.forEach(c => keys.push(`${r}:${c}`));
+  });
+  return keys;
+}
+let _pipDiplo = null, _pipDiploDirty = false, _pipDiploWired = false;
+function _pipDiploFromServer(game) {
+  const s = (game.game_variables && game.game_variables.pip_diplomacy) || {};
+  const out = {};
+  _pipDiploCells().forEach(k => {
+    const v = s[k];
+    out[k] = (PIP_DIPLO_STATES.includes(v)) ? v : (PIP_DIPLO_INIT[k] || 'na');
+  });
+  return out;
+}
+function _pipSaveDiplo() {
+  _pipDiploDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_diplomacy: _pipDiplo } }, activeFaction || null).catch(() => {});
+}
+function _pipLogDiplo(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⚔ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function _pipDiploStateLabel(v) { return v === 'na' ? 'N/A' : v === 'war' ? 'At War' : v === 'allied' ? 'Allied' : v; }
+function _pipDiploStep(key, dir) {
+  if (!_pipDiplo || !(key in _pipDiplo)) return;
+  const cur = _pipDiplo[key], i = PIP_DIPLO_STATES.indexOf(cur);
+  const n = PIP_DIPLO_STATES.length;
+  const next = PIP_DIPLO_STATES[((i < 0 ? 0 : i) + dir + n) % n];
+  _pipDiplo[key] = next;
+  _pipSaveDiplo(); _pipRenderDiplo();
+  const [r, c] = key.split(':');
+  _pipLogDiplo(`${_pipDiploLabel(r)} ↔ ${_pipDiploLabel(c)}: ${_pipDiploStateLabel(next)}`);
+}
+function renderPipDiplomacy(game) {
+  const section = qs('#pip-diplomacy-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipDiploWired) {
+    _pipDiploWired = true;
+    qs('#pip-diplomacy-toggle')?.addEventListener('click', () => { const b = qs('#pip-diplomacy-body'), bt = qs('#pip-diplomacy-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipDiploFromServer(game);
+  if (_pipDiplo === null || !_pipDiploDirty) _pipDiplo = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipDiplo)) _pipDiploDirty = false;
+  _pipRenderDiplo();
+}
+function _pipRenderDiplo() {
+  const wrap = qs('#pip-diplomacy-body-inner'); if (!wrap) return;
+  const cols = [...PIP_DIPLO_MAJ_COLS, ...PIP_DIPLO_MINOR_COLS];
+  const head = '<tr><th class="pip-dip-corner"></th>' + cols.map(c => {
+    const isMinor = PIP_DIPLO_MINOR_COLS.includes(c);
+    return `<th class="pip-dip-colh${isMinor ? ' minor' : ''}"><span class="pip-dip-colh-in" style="border-color:${esc(_pipDiploColor(c))}"><span class="pip-swatch" style="background:${esc(_pipDiploColor(c))}"></span>${esc(_pipDiploLabel(c))}</span></th>`;
+  }).join('') + '</tr>';
+  const body = PIP_DIPLO_ROWS.map(r => {
+    const cells = cols.map(c => {
+      const isMinor = PIP_DIPLO_MINOR_COLS.includes(c);
+      if (!isMinor && !_pipDiploMajCellExists(r, c)) return '<td class="pip-dip-blank"></td>';
+      const key = `${r}:${c}`, v = _pipDiplo[key] || 'na';
+      const cls = v === 'war' ? 'war' : v === 'allied' ? 'allied' : v === 'na' ? 'na' : 'num';
+      return `<td><button class="pip-dip-cell ${cls}" data-k="${esc(key)}" title="${esc(_pipDiploLabel(r))} ↔ ${esc(_pipDiploLabel(c))} — click to change, right-click to step back">${esc(_pipDiploStateLabel(v))}</button></td>`;
+    }).join('');
+    return `<tr><th class="pip-dip-rowh" style="background:${esc(_pipDiploColor(r))};color:${_pipInk(_pipDiploColor(r))}">${esc(_pipDiploLabel(r))}</th>${cells}</tr>`;
+  }).join('');
+  wrap.innerHTML = `<div class="pip-dip-scroll"><table class="pip-dip-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  wrap.querySelectorAll('.pip-dip-cell').forEach(b => {
+    b.addEventListener('click', () => _pipDiploStep(b.dataset.k, +1));
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); _pipDiploStep(b.dataset.k, -1); });
+  });
 }
 
 // ── PIP Norman Conquest track ───────────────────────────────────────────────

@@ -922,6 +922,23 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-rel-name { flex: 1; min-width: 0; font-size: .84rem; }
 .pip-rel-badge { flex: 0 0 auto; font-size: .72rem; font-weight: 800; border-radius: 5px; padding: .12rem .4rem; white-space: nowrap; }
 
+/* ── PIP Diplomacy matrix ────────────────────────────────────────────────── */
+.pip-dip-scroll { overflow-x: auto; }
+.pip-dip-table { border-collapse: separate; border-spacing: 3px; }
+.pip-dip-table th, .pip-dip-table td { padding: 0; }
+.pip-dip-corner { width: 88px; }
+.pip-dip-colh { vertical-align: bottom; height: 84px; }
+.pip-dip-colh-in { display: inline-flex; align-items: center; gap: .25rem; writing-mode: vertical-rl; transform: rotate(180deg); font-size: .72rem; font-weight: 700; padding: .3rem .15rem; border-bottom: 3px solid; }
+.pip-dip-colh-in .pip-swatch { width: 10px; height: 10px; }
+.pip-dip-rowh { text-align: right; padding: .25rem .5rem; font-size: .78rem; font-weight: 800; border-radius: 6px 0 0 6px; white-space: nowrap; }
+.pip-dip-blank { background: transparent; }
+.pip-dip-cell { width: 46px; height: 34px; border: 1px solid var(--border, #333); border-radius: 6px; background: #e9e2d3; color: #2a2417; font-weight: 800; font-size: .8rem; cursor: pointer; line-height: 1; }
+.pip-dip-cell.num { background: #e9e2d3; color: #2a2417; }
+.pip-dip-cell.na { background: #cfc9bb; color: #7c766a; font-weight: 600; font-size: .68rem; }
+.pip-dip-cell.war { background: #b23c3c; color: #fff; font-size: .62rem; }
+.pip-dip-cell.allied { background: #2e8b57; color: #fff; font-size: .62rem; }
+.pip-dip-cell:hover { outline: 2px solid var(--accent3, #8ac); outline-offset: -1px; }
+
 /* ── PIP Minor powers ────────────────────────────────────────────────────── */
 .pip-minors-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .5rem; }
 .pip-minor-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.02); display: flex; flex-direction: column; }

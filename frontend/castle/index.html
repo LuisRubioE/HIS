@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=24" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=25" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -189,15 +189,6 @@
           <!-- Right: info panel + PIP diplomacy / minors / religions -->
           <div>
             <div id="info-section"></div>
-            <!-- PIP diplomacy: wars & alliances (PIP games only) -->
-            <div id="pip-diplomacy-section" hidden style="margin-bottom:1rem">
-              <div class="pip-board-head">
-                <strong>Diplomacy</strong>
-                <span class="text-muted text-xs">— wars &amp; alliances between the major powers</span>
-                <button id="pip-diplomacy-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
-              </div>
-              <div id="pip-diplomacy-body"><div id="pip-diplomacy-body-inner"></div></div>
-            </div>
             <!-- PIP minor powers / diplomacy (PIP games only) -->
             <div id="pip-minors-section" hidden style="margin-bottom:1rem">
               <div class="pip-board-head">
@@ -217,6 +208,16 @@
               <div id="pip-religion-body"><div id="pip-religion-body-inner"></div></div>
             </div>
           </div>
+        </div>
+
+        <!-- PIP diplomacy: wars & alliances (PIP games only) -->
+        <div id="pip-diplomacy-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Diplomacy</strong>
+            <span class="text-muted text-xs">— relations between the major powers, the Crusade &amp; the minors · click a cell to change · right-click to step back</span>
+            <button id="pip-diplomacy-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-diplomacy-body"><div id="pip-diplomacy-body-inner"></div></div>
         </div>
 
         <!-- PIP stem loyalty & archbishops (PIP games only) -->
@@ -389,7 +390,7 @@
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=6"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=166"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=167"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).
