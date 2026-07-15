@@ -550,13 +550,18 @@ async function loadGameDetail(gameId) {
       _screenGame.className = _screenGame.className.replace(/\bgtype-\S+/g, '').trim();
       _screenGame.classList.add(`gtype-${game.game_type_code}`);
     }
-    renderPipBoard(game);
+    // Await the map load first: power colours and key/fortress counts read
+    // from _pipBoardDef, so the boards below would render grey / with 0 keys
+    // until the JSON arrives if we didn't wait. Cached across games, so only
+    // the first PIP game open actually waits on the fetch.
+    await renderPipBoard(game);
     renderPipTrade(game);
     renderPipStems(game);
     renderPipReforms(game);
     renderPipAbbeys(game);
     renderPipNorman(game);
     renderPipMinors(game);
+    renderPipReligion(game);
     renderPipVp(game);
     const _gw = game.game_variables || {};
     const _turnLabel = (game.game_type_code === 'ie' && _gw.great_war)
@@ -2106,14 +2111,16 @@ function _pipTradePlace(r, power, good) {
   const v = _pipTradeCanPlace(r, power, good);
   if (!v.ok) { alert(v.reason); return false; }
   _pipTrade.routes[r].push({ power, good });
-  _pipSaveTrade(); _pipRenderTradeRoutes();
+  // Re-render the whole board (routes + supply) so the good is immediately
+  // marked "on Route N" in the goods-by-power panel, not just after a refresh.
+  _pipSaveTrade(); renderPipTrade(currentGame);
   _pipLogTrade(`➕ ${_pipGoodName(good)} (${_pipPowerLabel(power)}) → ${_pipRouteName(r)}`);
   return true;
 }
 function _pipRemoveFromRoute(r, idx) {
   const c = _pipRoutePlaced(r)[idx]; if (!c) return;
   _pipTrade.routes[r].splice(idx, 1);   // keeps the rest left-packed
-  _pipSaveTrade(); _pipRenderTradeRoutes();
+  _pipSaveTrade(); renderPipTrade(currentGame);
   _pipLogTrade(`➖ ${_pipGoodName(c.good)} (${_pipPowerLabel(c.power)}) removed from ${_pipRouteName(r)}`);
 }
 function _pipSaveTrade() {
@@ -2218,11 +2225,11 @@ function _pipRenderTradeExtras() {
     return `<div class="pip-silk${owner ? ' taken' : ''}">
       <div class="pip-silk-head"><strong>${esc(b.name)}</strong>${owner ? ` ${swatch(owner)}<span class="text-xs">${esc(_pipPowerLabel(owner))}</span>` : ''}</div>
       <div class="pip-silk-eff text-xs text-muted">${esc(b.effect)}</div>
-      <button class="pip-silk-btn" data-k="${esc(b.key)}">${owner ? 'release' : 'claim (−1 VP)'}</button>
+      <button class="pip-silk-btn" data-k="${esc(b.key)}">${owner ? 'release' : 'claim'}</button>
     </div>`;
   }).join('');
   const aw = _pipTrade.awards;
-  wrap.innerHTML = `<div class="pip-supply-title" style="margin-top:.6rem">Silk Road bonuses <span class="text-muted text-xs">— each costs 1 forgone VP · permanent</span></div>
+  wrap.innerHTML = `<div class="pip-supply-title" style="margin-top:.6rem">Silk Road bonuses <span class="text-muted text-xs">— take one in place of a VP award when you win a trade award · permanent</span></div>
     <div class="pip-silk-grid">${bonuses}</div>
     <div class="pip-supply-title" style="margin-top:.6rem">Trade awards <span class="text-muted text-xs">— caps for the game</span></div>
     <div class="pip-award-row">
@@ -2244,7 +2251,7 @@ function _pipSilkClaim(key) {
   }
   _pipPickMajor(`Who claims the ${b.name} bonus?`, p => {
     _pipTrade.silk[key] = p; _pipSaveTrade(); renderPipTrade(currentGame);
-    _pipLogTrade(`${_pipPowerLabel(p)} claims the Silk Road bonus ${b.name} (−1 VP)${b.unlocksGood ? ' — Porcelain is now tradeable by all' : ''}`);
+    _pipLogTrade(`${_pipPowerLabel(p)} claims the Silk Road bonus ${b.name}${b.unlocksGood ? ' — Porcelain is now tradeable by all' : ''}`);
   });
 }
 function _pipGrantAward(vp) {
@@ -2375,6 +2382,9 @@ function _pipReformMove(key, dir) {
   const from = _pipReforms[key], to = from + dir;
   if (to < 0 || to > 4) return;
   _pipReforms[key] = to; _pipSaveReforms(); _pipRenderReforms();
+  // The abbeys board unlocks the moment the Monastic Reform line completes, so
+  // re-render it here — otherwise its Activate buttons stay locked until a refresh.
+  if (key === 'monastic' && typeof _pipRenderAbbeys === 'function') _pipRenderAbbeys(_pipMonasticDone(currentGame));
   const r = PIP_REFORMS.find(x => x.key === key);
   _pipLogReforms(to === 4 ? `${r.name} completed — ${r.prize}` : `${r.name}: step ${to}/4`);
 }
@@ -2437,7 +2447,8 @@ const PIP_VP_TYPES = [
   { label: 'Caliph (control Jerusalem)', vp: 1, powers: ['seljuk'] },
   { label: 'German Civil War winner',  vp: 3,  powers: ['hre', 'papacy'] },
   { label: 'Foreign War winner',       vp: 1,  powers: ['seljuk', 'byzantium'] },
-  { label: 'Ruler excommunicated (−1)', vp: -1, powers: _PIP_VP_MAJ },
+  // The Seljuk ruler is Muslim and can never be excommunicated.
+  { label: 'Ruler excommunicated (−1)', vp: -1, powers: ['byzantium', 'hre', 'normandy', 'papacy'] },
 ];
 let _pipVp = null, _pipVpDirty = false, _pipVpWired = false;
 function _pipVpFromServer(game) {
@@ -2447,10 +2458,24 @@ function _pipVpFromServer(game) {
   const out = { store: {}, excom: Math.max(0, Math.min(12, gv.pip_excom || 0)), cards: {} };
   _PIP_VP_MAJ.forEach(p => {
     out.store[p] = Array.isArray(store[p]) ? store[p].map(x => ({ label: String(x.label || ''), vp: Number(x.vp) || 0 })) : [];
-    out.cards[p] = Number(cm[p]) || 0;
+    out.cards[p] = _pipParseCardMarkers(cm[p]);
   });
   return out;
 }
+// Card markers are a LIST of individual markers, each with a sign (+1/−1) and an
+// optional free-text note — so a +1 and a −1 held at once are visible separately
+// (net 0, but each can be removed on its own). Migrates the old numeric format.
+function _pipParseCardMarkers(v) {
+  if (Array.isArray(v)) {
+    return v.map(m => ({ sign: (Number(m.sign) < 0 ? -1 : 1), note: String(m.note || '') }));
+  }
+  const n = Number(v) || 0, sign = n < 0 ? -1 : 1;
+  return Array.from({ length: Math.abs(n) }, () => ({ sign, note: '' }));
+}
+function _pipCardMarkerNet(power) {
+  return (_pipVp.cards[power] || []).reduce((s, m) => s + (m.sign < 0 ? -1 : 1), 0);
+}
+const _pipFmtNet = (n) => `${n >= 0 ? '+' : ''}${n}`;
 function _pipSaveVp() {
   _pipVpDirty = true;
   if (typeof CastleAPI !== 'undefined' && _pipGameId)
@@ -2467,7 +2492,7 @@ function _pipRulerBonus(power) {
   return (eff && typeof eff.bonus_cards === 'number') ? eff.bonus_cards : 0;
 }
 function _pipHandSize(power) {
-  return Math.max(0, _pipKeysCards(power) + _pipRulerBonus(power) + (_pipVp.cards[power] || 0));
+  return Math.max(0, _pipKeysCards(power) + _pipRulerBonus(power) + _pipCardMarkerNet(power));
 }
 function _pipPushHand() {
   if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
@@ -2478,10 +2503,21 @@ function _pipPushHand() {
       .then(() => { _PIP_VP_MAJ.forEach(p => { const pl = currentGame.players.find(x => x.faction === p); if (pl) pl.cards_next_turn = hs[p]; }); })
       .catch(() => {});
 }
-function _pipCardMarkerAdj(power, d) {
-  _pipVp.cards[power] = (_pipVp.cards[power] || 0) + d;
+function _pipCardMarkerAdd(power, sign) {
+  (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: sign < 0 ? -1 : 1, note: '' });
   _pipSaveVp(); _pipRenderVp(); _pipPushHand();
-  _pipLogVp(`${_pipPowerLabel(power)} card marker ${d > 0 ? '+1' : '−1'} (now ${_pipVp.cards[power] >= 0 ? '+' : ''}${_pipVp.cards[power]})`);
+  _pipLogVp(`${_pipPowerLabel(power)} added a ${sign < 0 ? '−1' : '+1'} card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+}
+function _pipCardMarkerRemove(power, idx) {
+  const arr = _pipVp.cards[power] || [], m = arr[idx]; if (!m) return;
+  arr.splice(idx, 1);
+  _pipSaveVp(); _pipRenderVp(); _pipPushHand();
+  _pipLogVp(`${_pipPowerLabel(power)} removed a ${m.sign < 0 ? '−1' : '+1'} card marker${m.note ? ` (${m.note})` : ''} (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+}
+function _pipCardMarkerNote(power, idx, note) {
+  const arr = _pipVp.cards[power] || []; if (!arr[idx]) return;
+  arr[idx].note = note;
+  _pipSaveVp();   // persist only — no re-render, so the text field keeps focus
 }
 function _pipFortressCount() {
   if (!_pipBoardDef) return 0;
@@ -2549,20 +2585,26 @@ function _pipRenderVp() {
     (_pipVp.store[p] || []).forEach((it, i) => {
       lines += `<div class="pip-vp-line item"><span>${esc(it.label)} <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span><input class="pip-vp-amt" data-p="${esc(p)}" data-i="${i}" type="number" value="${it.vp}" /></span></div>`;
     });
-    const cm = _pipVp.cards[p] || 0, kc = _pipKeysCards(p), rb = _pipRulerBonus(p), hand = _pipHandSize(p);
+    const cmArr = _pipVp.cards[p] || [], net = _pipCardMarkerNet(p), kc = _pipKeysCards(p), rb = _pipRulerBonus(p), hand = _pipHandSize(p);
+    const plusN = cmArr.filter(m => m.sign > 0).length, minusN = cmArr.filter(m => m.sign < 0).length;
+    const cmRows = cmArr.map((m, i) =>
+      `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${esc(p)}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${esc(m.note || '')}" /><button class="pip-cm-del" data-p="${esc(p)}" data-i="${i}" title="Remove this marker">✕</button></div>`).join('');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${sw(p)}<strong>${esc(_pipPowerLabel(p))}</strong><span class="pip-vp-total">${total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
       <button class="pip-vp-add" data-p="${esc(p)}">＋ Add VP</button>
       <div class="pip-vp-cardsrow">
-        <span>Card markers <button class="pip-vp-cm" data-p="${esc(p)}" data-d="-1">−1</button> <button class="pip-vp-cm" data-p="${esc(p)}" data-d="1">＋1</button></span>
-        <span>${cm >= 0 ? '+' : ''}${cm}</span>
+        <span>Card markers <span class="text-muted text-xs">(net ${_pipFmtNet(net)} · ${plusN}×+1, ${minusN}×−1)</span></span>
+        <span><button class="pip-vp-cm" data-p="${esc(p)}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${esc(p)}" data-d="-1">−1</button></span>
       </div>
-      <div class="pip-vp-hand text-xs text-muted">Cards next turn: ${kc} keys ${rb >= 0 ? '+' : ''}${rb} ruler ${cm >= 0 ? '+' : ''}${cm} = <strong>${hand}</strong></div>
+      <div class="pip-cm-list">${cmRows || '<span class="text-muted text-xs">no card markers</span>'}</div>
+      <div class="pip-vp-hand text-xs text-muted">Cards next turn: ${kc} keys ${rb >= 0 ? '+' : ''}${rb} ruler ${_pipFmtNet(net)} markers = <strong>${hand}</strong></div>
     </div>`;
   }).join('') + '</div>';
   wrap.querySelectorAll('.pip-vp-ex').forEach(b => b.addEventListener('click', () => _pipExcomAdj(+b.dataset.d)));
-  wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => _pipCardMarkerAdj(b.dataset.p, +b.dataset.d)));
+  wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => _pipCardMarkerAdd(b.dataset.p, +b.dataset.d)));
+  wrap.querySelectorAll('.pip-cm-del').forEach(b => b.addEventListener('click', () => _pipCardMarkerRemove(b.dataset.p, +b.dataset.i)));
+  wrap.querySelectorAll('.pip-cm-note').forEach(inp => inp.addEventListener('change', () => _pipCardMarkerNote(inp.dataset.p, +inp.dataset.i, inp.value)));
   wrap.querySelectorAll('.pip-vp-del').forEach(b => b.addEventListener('click', () => _pipVpRemoveItem(b.dataset.p, +b.dataset.i)));
   wrap.querySelectorAll('.pip-vp-add').forEach(b => b.addEventListener('click', () => _pipOpenVpPicker(b.dataset.p)));
   wrap.querySelectorAll('.pip-vp-amt').forEach(inp => inp.addEventListener('change', () => {
@@ -2640,6 +2682,7 @@ function _pipMinorSetControl(minorKey, val) {
   _pipRenderMinors();
   _pipLogMinors(`${m.name} control set to ${ctrl ? _pipPowerLabel(ctrl) : 'NONE'} (manual).`);
   _pipDealHomeCard(minorKey);
+  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, ctrl);
 }
 // Persist minor state, then sync the minor's home (natal) card to whoever
 // controls it now — deals/transfers to the controller, or pulls it out of hand
@@ -2683,6 +2726,7 @@ function _pipMinorDoResolve(minorKey, resolver) {
   _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}. Control → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.`);
   // Persist state + sync the natal card to the new controller (or pull it if NONE).
   _pipDealHomeCard(minorKey);
+  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, st.control);
   alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\nControl → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.\n\n${detail}`);
 }
 function _pipOpenMinorResolve(minorKey) {
@@ -2733,6 +2777,120 @@ function _pipRenderMinors() {
   wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipMinorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipOpenMinorResolve(b.dataset.m); }));
   wrap.querySelectorAll('.pip-minor-control-sel').forEach(s => s.addEventListener('change', () => _pipMinorSetControl(s.dataset.m, s.value)));
+}
+
+// ── PIP Religions ───────────────────────────────────────────────────────────
+// Three religions: Catholic / Orthodox / Muslim. Everything derives from the
+// Schism toggle + who controls each minor; only the Schism is a manual button.
+//  • Majors: Seljuk = Muslim always; Byzantium = Catholic → Orthodox once the
+//    Schism happens; HRE / Normandy / Papacy = Catholic.
+//  • Minors: Fatimids = Muslim always. Others start Catholic and adopt their
+//    controller's religion the moment a major takes control; when they go
+//    uncontrolled (NONE) they KEEP their last religion (sticky). The Schism
+//    also flips every minor currently controlled by Byzantium to Orthodox.
+const PIP_RELIGION_META = {
+  catholic: { label: 'Catholic', color: '#c9a227', ink: '#111', icon: '✝' },
+  orthodox: { label: 'Orthodox', color: '#6c4bb6', ink: '#fff', icon: '☦' },
+  muslim:   { label: 'Muslim',   color: '#2e8b57', ink: '#fff', icon: '☪' },
+};
+let _pipReligion = null, _pipReligionDirty = false, _pipReligionWired = false;
+function _pipReligionFromServer(game) {
+  const s = (game.game_variables && game.game_variables.pip_religion) || {};
+  const minors = {};
+  PIP_MINORS.forEach(m => {
+    if (m.key === 'fatimids') { minors[m.key] = 'muslim'; return; }
+    const r = s.minors && s.minors[m.key];
+    minors[m.key] = (r === 'orthodox' || r === 'muslim' || r === 'catholic') ? r : 'catholic';
+  });
+  return { schism: !!s.schism, minors };
+}
+function _pipSaveReligion() {
+  _pipReligionDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_religion: _pipReligion } }, activeFaction || null).catch(() => {});
+}
+function _pipLogReligion(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `☩ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+function _pipMajorReligion(power) {
+  if (power === 'seljuk') return 'muslim';
+  if (power === 'byzantium') return (_pipReligion && _pipReligion.schism) ? 'orthodox' : 'catholic';
+  return 'catholic';   // hre, normandy, papacy
+}
+function _pipMinorReligion(key) {
+  if (key === 'fatimids') return 'muslim';
+  return (_pipReligion && _pipReligion.minors && _pipReligion.minors[key]) || 'catholic';
+}
+// A minor adopts its new controller's religion; deactivation keeps the old one.
+function _pipReligionOnControlChange(minorKey, newControl) {
+  if (!_pipReligion || minorKey === 'fatimids') return;   // Fatimids always Muslim
+  if (!newControl) return;                                 // NONE → sticky, no change
+  const rel = _pipMajorReligion(newControl);
+  if (_pipReligion.minors[minorKey] !== rel) {
+    _pipReligion.minors[minorKey] = rel;
+    _pipSaveReligion();
+    const m = PIP_MINORS.find(x => x.key === minorKey);
+    _pipLogReligion(`${m.name} is now ${PIP_RELIGION_META[rel].label} (adopts ${_pipPowerLabel(newControl)}'s religion).`);
+  }
+  _pipRenderReligion();
+}
+function _pipToggleSchism() {
+  if (!_pipReligion) return;
+  const on = !_pipReligion.schism;
+  _pipReligion.schism = on;
+  if (on) {
+    // Byzantium turns Orthodox; every minor it currently controls follows.
+    PIP_MINORS.forEach(m => {
+      if (m.key === 'fatimids') return;
+      const ctrl = _pipMinors && _pipMinors[m.key] && _pipMinors[m.key].control;
+      if (ctrl === 'byzantium') _pipReligion.minors[m.key] = 'orthodox';
+    });
+  }
+  _pipSaveReligion(); _pipRenderReligion();
+  _pipLogReligion(on
+    ? 'The Schism begins — Byzantium turns Orthodox; its controlled minors follow.'
+    : 'Schism reverted — Byzantium returns to Catholic (minor religions kept as-is).');
+}
+function renderPipReligion(game) {
+  const section = qs('#pip-religion-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipReligionWired) {
+    _pipReligionWired = true;
+    qs('#pip-religion-toggle')?.addEventListener('click', () => { const b = qs('#pip-religion-body'), bt = qs('#pip-religion-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const server = _pipReligionFromServer(game);
+  if (_pipReligion === null || !_pipReligionDirty) _pipReligion = JSON.parse(JSON.stringify(server));
+  else if (JSON.stringify(server) === JSON.stringify(_pipReligion)) _pipReligionDirty = false;
+  _pipRenderReligion();
+}
+function _pipRelBadge(rel) {
+  const r = PIP_RELIGION_META[rel] || PIP_RELIGION_META.catholic;
+  return `<span class="pip-rel-badge" style="background:${r.color};color:${r.ink}">${r.icon} ${esc(r.label)}</span>`;
+}
+function _pipRenderReligion() {
+  const wrap = qs('#pip-religion-body-inner'); if (!wrap) return;
+  const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
+  const majRows = PIP_MINOR_MAJ.map(p => {
+    const rel = _pipMajorReligion(p);
+    const fixed = p === 'seljuk' ? ' <span class="text-muted text-xs">(always)</span>' : (p === 'byzantium' ? ' <span class="text-muted text-xs">(Schism → Orthodox)</span>' : '');
+    return `<div class="pip-rel-row">${sw(p)}<span class="pip-rel-name">${esc(_pipPowerLabel(p))}${fixed}</span>${_pipRelBadge(rel)}</div>`;
+  }).join('');
+  const minRows = PIP_MINORS.map(m => {
+    const rel = _pipMinorReligion(m.key);
+    const ctrl = _pipMinors && _pipMinors[m.key] && _pipMinors[m.key].control;
+    const ctrlLbl = m.key === 'fatimids' ? '<span class="text-muted text-xs">(always Muslim)</span>'
+      : (ctrl ? `<span class="text-muted text-xs">by ${esc(_pipPowerLabel(ctrl))}</span>` : '<span class="text-muted text-xs">uncontrolled</span>');
+    return `<div class="pip-rel-row"><span class="pip-swatch" style="background:${esc(m.color)}"></span><span class="pip-rel-name">${esc(m.name)} ${ctrlLbl}</span>${_pipRelBadge(rel)}</div>`;
+  }).join('');
+  const schism = _pipReligion && _pipReligion.schism;
+  wrap.innerHTML = `
+    <div class="pip-rel-schism">
+      <button class="pip-rel-schism-btn${schism ? ' on' : ''}" id="pip-rel-schism-btn">${schism ? '☦ Schism in effect — click to revert' : '☩ Trigger the Schism'}</button>
+    </div>
+    <div class="pip-rel-cols">
+      <div class="pip-rel-col"><div class="pip-rel-grouphead">Major powers</div>${majRows}</div>
+      <div class="pip-rel-col"><div class="pip-rel-grouphead">Minor powers</div>${minRows}</div>
+    </div>`;
+  wrap.querySelector('#pip-rel-schism-btn')?.addEventListener('click', _pipToggleSchism);
 }
 
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
@@ -2803,7 +2961,13 @@ let _pipAbbeys = null, _pipAbbeysDirty = false, _pipAbbeysWired = false;
 function _pipAbbeysFromServer(game) { const s = (game.game_variables && game.game_variables.pip_abbeys) || {}; const o = {}; PIP_ABBEYS.forEach(a => o[a.key] = !!s[a.key]); return o; }
 function _pipSaveAbbeys() { _pipAbbeysDirty = true; if (typeof CastleAPI !== 'undefined' && _pipGameId) CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_abbeys: _pipAbbeys } }, activeFaction || null).catch(() => {}); }
 function _pipLogAbbeys(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⛪ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
-function _pipMonasticDone(game) { return (((game.game_variables || {}).pip_reforms || {}).monastic || 0) >= 4; }
+function _pipMonasticDone(game) {
+  // Prefer the live, locally-edited reforms state — the server copy on `game`
+  // lags a just-made reform move until the next reload, which would otherwise
+  // keep the abbeys locked right after completing the Monastic Reform line.
+  if (_pipReforms && typeof _pipReforms.monastic === 'number') return _pipReforms.monastic >= 4;
+  return (((game && game.game_variables || {}).pip_reforms || {}).monastic || 0) >= 4;
+}
 function renderPipAbbeys(game) {
   const section = qs('#pip-abbeys-section'); if (!section) return;
   if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
@@ -3004,7 +3168,7 @@ function _pipRenderStems() {
       <div class="pip-stem-arch">${t.arch.map(_pipArchChip).join('')}</div>
     </div>`;
   });
-  html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Ravenna</strong> <span class="text-muted text-xs">imperial see</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
+  html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Papal States</strong> <span class="text-muted text-xs">Ravenna</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
   html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
@@ -4041,10 +4205,11 @@ function renderInfoPanel(game, deckState) {
     return (ai === -1 ? 90 : ai) - (bi === -1 ? 90 : bi);
   });
 
-  // VP display / editor
+  // VP display / editor — PIP tracks VP and cards-to-deal in the dedicated VP
+  // centre below the map, so these right-column panels are redundant there and
+  // are skipped entirely for PIP games.
+  if (game.game_type_code !== 'pip') {
   const vpDiv = el('div', 'panel mb');
-  // PIP computes VP automatically (keys + fortresses + excommunications + the
-  // VP store), so manual editing is disabled — see the VP centre below the map.
   const canEditVP = game.game_type_code !== 'pip' && (
     game.created_by_id === currentUser.id
     || currentUser.role === 'admin'
@@ -4136,6 +4301,7 @@ function renderInfoPanel(game, deckState) {
       renderLog(log);
     } catch (err) { alert(err.message); }
   });
+  } // end non-PIP VP + Cards-to-Deal panels (PIP uses the VP centre instead)
 
   // VQ-specific variables
   if (game.game_type_code === 'vq') {
