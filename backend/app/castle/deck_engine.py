@@ -126,10 +126,132 @@ def _pip_forced_dual(
     )
 
 
+# PIP minor-power home cards: the card's home_card_faction is the minor's
+# label; the recipient is whichever major currently CONTROLS that minor
+# (game_variables.pip_minors[<minor_key>].control), or nobody if NONE.
+# Maps the card's home_card_faction value → pip_minors state key.
+PIP_MINOR_HOME_CARD_FACTIONS = {
+    "fatimid": "fatimids",
+    "hungary": "hungary",
+    "poland": "poland",
+    "kievan": "kievan_rus",
+    "venice": "venice",
+}
+
+
+def _pip_minor_controller_faction(
+    game: models.CastleGame, home_card_faction: str
+) -> Optional[str]:
+    """Faction controlling the PIP minor tied to this home card, or None."""
+    minor_key = PIP_MINOR_HOME_CARD_FACTIONS.get(home_card_faction)
+    if not minor_key:
+        return None
+    minors = (game.game_variables or {}).get("pip_minors") or {}
+    st = minors.get(minor_key) or {}
+    ctrl = st.get("control")
+    return ctrl if ctrl else None
+
+
+PIP_MINOR_KEY_TO_HOME_CARD = {v: k for k, v in PIP_MINOR_HOME_CARD_FACTIONS.items()}
+
+
+def pip_sync_minor_home_card(
+    db: Session, game: models.CastleGame, minor_key: str,
+    user_id: Optional[int], user_name: str,
+) -> Optional[str]:
+    """Sync one PIP minor's home card to its CURRENT controller (read live from
+    game_variables.pip_minors[minor_key].control). Called mid-turn after a
+    control change (resolve or manual). Rules:
+      • control = major F, card unheld/new     → deal to F (in_hand)
+      • control = major F, card in someone else → transfer to F
+      • control = major F, card played this turn (discarded/hc_discarded) → SKIP
+        (the played card stays in the discard until the end-turn re-deal)
+      • control = NONE, card held               → pull out of hand (hc_discarded)
+    Returns a short outcome string for logging, or None if nothing changed."""
+    if game.game_type_code != "pip":
+        return None
+    hcf = PIP_MINOR_KEY_TO_HOME_CARD.get(minor_key)
+    if not hcf:
+        return None
+    turn = _current_turn(db, game.id)
+    card = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == "pip",
+        models.CastleCard.home_card_faction == hcf,
+    ).first()
+    if card is None or not _is_home(card):
+        return None
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.card_id == card.id,
+    ).first()
+
+    minors = (game.game_variables or {}).get("pip_minors") or {}
+    ctrl = (minors.get(minor_key) or {}).get("control") or None
+
+    if not ctrl:
+        # No controller → the home card must not stay in anyone's hand.
+        if inst is not None and inst.state in ("in_hand", "in_play"):
+            inst.state = "hc_discarded"
+            inst.held_by_player_id = None
+            db.flush()
+            _log(db, game.id, turn, user_id, user_name, "home_card_returned", {
+                "card_name": card.name, "card_natural_id": card.card_natural_id,
+            }, card_instance_id=inst.id)
+            return f"{card.name} returned (no controller)"
+        return None
+
+    player = db.query(models.CastleGamePlayer).filter(
+        models.CastleGamePlayer.game_id == game.id,
+        models.CastleGamePlayer.faction == ctrl,
+        models.CastleGamePlayer.status == "confirmed",
+    ).first()
+    if player is None:
+        return None
+
+    if inst is None:
+        inst = models.CastleGameCardInstance(
+            game_id=game.id, card_id=card.id, deck_type=card.deck_type,
+            state="in_hand", held_by_player_id=player.id, turn_entered=turn,
+        )
+        db.add(inst)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+            "card_name": card.name, "card_natural_id": card.card_natural_id,
+            "faction": player.faction,
+        }, card_instance_id=inst.id)
+        return f"{card.name} dealt to {ctrl}"
+
+    # Already played this turn → leave it in the discard; the end-turn re-deal
+    # returns it to whoever controls the minor then.
+    if inst.state in ("discarded", "hc_discarded"):
+        return None
+
+    if inst.state in ("in_hand", "in_play") and inst.held_by_player_id != player.id:
+        inst.held_by_player_id = player.id
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "home_card_dealt", {
+            "card_name": card.name, "card_natural_id": card.card_natural_id,
+            "faction": player.faction, "transferred": True,
+        }, card_instance_id=inst.id)
+        return f"{card.name} transferred to {ctrl}"
+    return None
+
+
 def _resolve_home_card_player(
     db: Session, game: models.CastleGame, card: models.CastleCard
 ) -> Optional[models.CastleGamePlayer]:
     """Return which confirmed player receives this home card this turn."""
+    if game.game_type_code == "pip" and card.home_card_faction in PIP_MINOR_HOME_CARD_FACTIONS:
+        # Minor-power home card → whoever controls the minor (or nobody).
+        ctrl = _pip_minor_controller_faction(game, card.home_card_faction)
+        if not ctrl:
+            return None
+        return db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.game_id == game.id,
+            models.CastleGamePlayer.faction == ctrl,
+            models.CastleGamePlayer.status == "confirmed",
+        ).first()
+
     if card.home_card_faction == "papacy" and game.game_type_code == "tm":
         # TM: Papal Bull goes to whichever major power is currently allied
         # with the Papacy. If no ally, the card is not dealt this turn.
@@ -186,6 +308,21 @@ def _deal_home_cards(
     for card in home_cards:
         player = _resolve_home_card_player(db, game, card)
         if player is None:
+            # PIP minor with no controller: the home card must not linger in a
+            # former controller's hand. Pull any held instance out to discard.
+            if (
+                game.game_type_code == "pip"
+                and card.home_card_faction in PIP_MINOR_HOME_CARD_FACTIONS
+            ):
+                inst = existing_map.get(card.id)
+                if inst is not None and inst.state in ("in_hand", "in_play"):
+                    inst.state = "hc_discarded"
+                    inst.held_by_player_id = None
+                    db.flush()
+                    _log(db, game.id, turn, user_id, user_name, "home_card_returned", {
+                        "card_name": card.name,
+                        "card_natural_id": card.card_natural_id,
+                    }, card_instance_id=inst.id)
             continue
         existing = existing_map.get(card.id)
 

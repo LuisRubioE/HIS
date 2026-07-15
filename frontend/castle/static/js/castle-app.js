@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=19';
+import { CastleAPI } from './castle-api.js?v=20';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -2590,11 +2590,11 @@ function _pipOpenVpPicker(power) {
 // board image — confirm/adjust per minor. Tie-break order = act[] then deact[].
 const PIP_MINOR_MAJ = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const PIP_MINORS = [
-  { key: 'fatimids',   name: 'Fatimids',    color: '#f25fb5', act: ['byzantium', 'normandy', 'seljuk'], deact: ['hre', 'papacy'],   init: { seljuk: 0, byzantium: 0, normandy: 0, hre: 1, papacy: 2 } },
-  { key: 'hungary',    name: 'Hungary',     color: '#9ad36a', act: ['normandy', 'hre', 'byzantium'],    deact: ['papacy', 'seljuk'], init: { normandy: 0, hre: 0, byzantium: 0, papacy: 1, seljuk: 2 } },
-  { key: 'poland',     name: 'Poland',      color: '#e9e9e9', act: ['papacy', 'normandy', 'byzantium'], deact: ['seljuk', 'hre'],    init: { papacy: 0, normandy: 0, byzantium: 0, seljuk: 1, hre: 2 }, note: '+1 to the power that controls Hungary' },
-  { key: 'venice',     name: 'Venice',      color: '#f5871f', act: ['seljuk', 'byzantium', 'normandy'], deact: ['papacy', 'hre'],    init: { byzantium: 3, seljuk: 0, normandy: 0, papacy: 1, hre: 2 } },
-  { key: 'kievan_rus', name: 'Kievan Rus',  color: '#2ec4d6', act: ['papacy', 'hre', 'normandy'],       deact: ['byzantium', 'seljuk'], init: { byzantium: 3, papacy: 0, hre: 0, normandy: 1, seljuk: 2 } },
+  { key: 'fatimids',   name: 'Fatimids',    color: '#f25fb5', act: ['seljuk', 'normandy', 'byzantium'], deact: ['hre', 'papacy'],       init: { seljuk: 0, byzantium: 0, hre: 1, normandy: 0, papacy: 2 } },
+  { key: 'hungary',    name: 'Hungary',     color: '#9ad36a', act: ['hre', 'papacy', 'byzantium'],      deact: ['seljuk', 'normandy'],  init: { seljuk: 2, byzantium: 0, hre: 0, normandy: 0, papacy: 1 } },
+  { key: 'poland',     name: 'Poland',      color: '#e9e9e9', act: ['hre', 'papacy', 'normandy'],       deact: ['byzantium', 'seljuk'], init: { seljuk: 1, byzantium: 0, hre: 2, normandy: 0, papacy: 0 }, note: '+1 to the power that controls Hungary' },
+  { key: 'venice',     name: 'Venice',      color: '#f5871f', act: ['hre', 'papacy', 'byzantium'],      deact: ['normandy', 'seljuk'],  init: { seljuk: 0, byzantium: 1, hre: 0, normandy: 2, papacy: 0 } },
+  { key: 'kievan_rus', name: 'Kievan Rus',  color: '#2ec4d6', act: ['byzantium', 'normandy', 'seljuk'], deact: ['hre', 'papacy'],       init: { seljuk: 0, byzantium: 3, hre: 1, normandy: 2, papacy: 0 } },
 ];
 let _pipMinors = null, _pipMinorsDirty = false, _pipMinorsWired = false;
 function _pipMinorsFromServer(game) {
@@ -2603,7 +2603,8 @@ function _pipMinorsFromServer(game) {
   PIP_MINORS.forEach(m => {
     const src = s[m.key] || {};
     const infl = {}; PIP_MINOR_MAJ.forEach(p => infl[p] = (src.infl && typeof src.infl[p] === 'number') ? src.infl[p] : m.init[p]);
-    out[m.key] = { infl, resolved: !!src.resolved, init: m.init };
+    const control = (typeof src.control === 'string' && PIP_MINOR_MAJ.includes(src.control)) ? src.control : null;
+    out[m.key] = { infl, resolved: !!src.resolved, control, init: m.init };
   });
   return out;
 }
@@ -2631,24 +2632,58 @@ function _pipMinorInfl(minorKey, p, d) {
   st.infl[p] = Math.max(0, Math.min(6, st.infl[p] + d));
   _pipSaveMinors(); _pipRenderMinors();
 }
+function _pipMinorSetControl(minorKey, val) {
+  const st = _pipMinors[minorKey], m = PIP_MINORS.find(x => x.key === minorKey);
+  const ctrl = (val && PIP_MINOR_MAJ.includes(val)) ? val : null;
+  if (ctrl === st.control) return;
+  st.control = ctrl;
+  _pipRenderMinors();
+  _pipLogMinors(`${m.name} control set to ${ctrl ? _pipPowerLabel(ctrl) : 'NONE'} (manual).`);
+  _pipDealHomeCard(minorKey);
+}
+// Persist minor state, then sync the minor's home (natal) card to whoever
+// controls it now — deals/transfers to the controller, or pulls it out of hand
+// if control dropped to NONE. If the card was already played this turn it stays
+// in the discard until the end-turn re-deal (backend rule).
+function _pipDealHomeCard(minorKey) {
+  if (typeof CastleAPI === 'undefined' || !_pipGameId) return;
+  CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_minors: _pipMinors } }, activeFaction || null)
+    .then(() => { _pipMinorsDirty = false; return CastleAPI.pipDealMinorHome(_pipGameId, minorKey, activeFaction || null); })
+    .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
+    .catch(() => {});
+}
 function _pipMinorDoResolve(minorKey, resolver) {
   const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
   const tie = [...m.act, ...m.deact];
-  let rollers = resolver ? PIP_MINOR_MAJ.filter(p => infl[p] >= infl[resolver]) : PIP_MINOR_MAJ.slice();
+  // Poland: +1 to whoever controls Hungary (if anyone) during the roll.
+  const bonus = {}; PIP_MINOR_MAJ.forEach(p => bonus[p] = 0);
+  let bonusNote = '';
+  if (minorKey === 'poland') {
+    const huCtrl = _pipMinors.hungary && _pipMinors.hungary.control;
+    if (huCtrl && PIP_MINOR_MAJ.includes(huCtrl)) { bonus[huCtrl] += 1; bonusNote = ` (+1 to ${_pipPowerLabel(huCtrl)} for controlling Hungary)`; }
+  }
+  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p]);
+  let rollers = resolver ? PIP_MINOR_MAJ.filter(p => eff[p] >= eff[resolver]) : PIP_MINOR_MAJ.slice();
   let winner, detail;
   if (resolver && rollers.length === 1) {
-    winner = resolver; detail = `${_pipPowerLabel(resolver)} has the highest influence (${infl[resolver]}) — auto-resolves`;
+    winner = resolver; detail = `${_pipPowerLabel(resolver)} has the highest influence (${eff[resolver]}) — auto-resolves`;
   } else {
-    const rolls = {}, totals = {}; rollers.forEach(p => { rolls[p] = 1 + Math.floor(Math.random() * 6); totals[p] = rolls[p] + infl[p]; });
+    const rolls = {}, totals = {}; rollers.forEach(p => { rolls[p] = 1 + Math.floor(Math.random() * 6); totals[p] = rolls[p] + eff[p]; });
     const max = Math.max(...rollers.map(p => totals[p]));
     const topped = rollers.filter(p => totals[p] === max);
     winner = tie.find(p => topped.includes(p)) || topped[0];
-    detail = rollers.map(p => `${_pipPowerLabel(p)} ${rolls[p]}+${infl[p]}=${totals[p]}`).join(' · ') + (topped.length > 1 ? ` (tie → ${_pipPowerLabel(winner)})` : '');
+    detail = rollers.map(p => `${_pipPowerLabel(p)} ${rolls[p]}+${eff[p]}=${totals[p]}`).join(' · ') + (topped.length > 1 ? ` (tie → ${_pipPowerLabel(winner)})` : '');
   }
-  const action = m.act.includes(winner) ? 'ACTIVATES' : 'DEACTIVATES';
-  st.resolved = true; _pipSaveMinors(); _pipRenderMinors();
-  _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}.`);
-  alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\n\n${detail}`);
+  detail += bonusNote;
+  const activates = m.act.includes(winner);
+  const action = activates ? 'ACTIVATES' : 'DEACTIVATES';
+  // Update control: activator takes control; a deactivation drops control to NONE.
+  st.control = activates ? winner : null;
+  st.resolved = true; _pipRenderMinors();
+  _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}. Control → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.`);
+  // Persist state + sync the natal card to the new controller (or pull it if NONE).
+  _pipDealHomeCard(minorKey);
+  alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\nControl → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.\n\n${detail}`);
 }
 function _pipOpenMinorResolve(minorKey) {
   const m = PIP_MINORS.find(x => x.key === minorKey);
@@ -2680,16 +2715,24 @@ function _pipRenderMinors() {
         <button class="pip-minor-inf" data-m="${m.key}" data-p="${p}" data-d="1" ${st.resolved || inf >= 6 ? 'disabled' : ''}>＋</button>
       </div>`;
     }).join('');
+    const ctrlOpts = '<option value="">NONE</option>' + PIP_MINOR_MAJ.map(p => `<option value="${p}" ${st.control === p ? 'selected' : ''}>${esc(_pipPowerLabel(p))}</option>`).join('');
+    const ctrlSw = st.control ? `<span class="pip-swatch" style="background:${_pipPowerColor(st.control)}"></span>` : '<span class="pip-swatch pip-swatch-none"></span>';
     return `<div class="pip-minor-col">
       <div class="pip-minor-head" style="background:${m.color};color:${ink}"><strong>${esc(m.name)}</strong></div>
       ${m.note ? `<div class="pip-minor-note text-xs text-muted">${esc(m.note)}</div>` : ''}
       ${st.resolved ? '<div class="pip-minor-resolved">Resolved this turn</div>' : ''}
+      <div class="pip-minor-control">
+        <span class="pip-minor-control-lbl">Control</span>
+        ${ctrlSw}
+        <select class="pip-minor-control-sel" data-m="${m.key}">${ctrlOpts}</select>
+      </div>
       <div class="pip-minor-majs">${rows}</div>
       <button class="pip-minor-resolve" data-m="${m.key}" ${st.resolved ? 'disabled' : ''}>Resolve</button>
     </div>`;
   }).join('') + '</div>';
   wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipMinorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipOpenMinorResolve(b.dataset.m); }));
+  wrap.querySelectorAll('.pip-minor-control-sel').forEach(s => s.addEventListener('change', () => _pipMinorSetControl(s.dataset.m, s.value)));
 }
 
 // ── PIP Norman Conquest track ───────────────────────────────────────────────

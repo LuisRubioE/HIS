@@ -775,6 +775,30 @@ def update_variables(
     return game
 
 
+@router.post("/games/{game_id}/pip/deal-minor-home", response_model=CastleGameOut)
+def pip_deal_minor_home(
+    game_id: int,
+    minor_key: str = Body(..., embed=True),
+    faction: Optional[str] = Query(None, description="Active faction of the caller (for log attribution)"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Sync a PIP minor's home card to its current controller (read live from
+    game_variables.pip_minors). Call after a control change so the new
+    controller receives the natal card mid-turn (unless it was already played
+    this turn, in which case it waits for the end-turn re-deal)."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    deck_engine.pip_sync_minor_home_card(
+        db, game, minor_key, current_user.id, current_user.display_name
+    )
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 # ── Dice roller ───────────────────────────────────────────────────────────────
 
 @router.post("/games/{game_id}/dice", response_model=CastleDiceResult)
