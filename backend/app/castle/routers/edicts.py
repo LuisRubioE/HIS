@@ -152,9 +152,12 @@ def _get_or_create_phase(db, game, force=False) -> Optional[castle_models.Castle
     if game.status not in ("setup", "active"):
         return None
     turn = game.current_turn or 1
-    # Opens once the turn's diplomacy phase has completed, or on an explicit
-    # force (manual "start" — used until the turn-1 sequencing is wired).
-    if not force and not _diplomacy_completed(db, game, turn):
+    # Opens once the turn's diplomacy phase has completed — or, on Turn 1, once
+    # the scripted opening (Civitate → limited diplomacy → Macedonian → limited
+    # diplomacy) has finished — or on an explicit force ("Start now").
+    opening = (game.game_variables or {}).get("pip_turn1") or {}
+    turn1_ready = turn == 1 and opening.get("step") == "done"
+    if not force and not turn1_ready and not _diplomacy_completed(db, game, turn):
         return None
     phase = castle_models.CastleEdictPhase(
         game_id=game.id, turn_number=turn, status="pending", current_index=0, extra_state={},

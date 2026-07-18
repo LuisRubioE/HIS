@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=23';
+import { CastleAPI } from './castle-api.js?v=24';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -6007,6 +6007,18 @@ const ACTION_EMOJI = {
   edict_discarded: '🗑️',
   edict_phase_completed: '⚖️',
   pip_civitate_resolved: '⚔️',
+  pip_t1_announce: '🕊️',
+  pip_t1_respond: '🕊️',
+  pip_t1_diplo_done: '🕊️',
+  pip_macedonian_started: '👑',
+  pip_macedonian_commit: '🃏',
+  pip_macedonian_rolled: '🎲',
+  pip_macedonian_tie: '🎲',
+  pip_macedonian_tiebreak: '👑',
+  pip_macedonian_winner: '👑',
+  pip_court_intrigues: '🎭',
+  pip_macedonian_gift: '🎁',
+  pip_turn1_opening_done: '🎬',
   headlines_rank1_bonus: '🎉',
   headlines_rank2_dice: '🎲',
   headlines_rank_played: '📰',
@@ -6165,6 +6177,21 @@ function formatLogEntry(e) {
       const extra = [d.pope_killed ? 'Normandy +1 VP, Pope → Nicholas II' : '', d.schism ? 'Schism begins' : ''].filter(Boolean).join(' · ');
       return `<strong>Battle of Civitate</strong> — ${lbl}${extra ? ` <span class="text-muted text-xs">(${esc(extra)})</span>` : ''}. Hands + Home Cards dealt.`;
     }
+    case 'pip_t1_announce':          return `${f(d.announcer)} announces to ${f(d.recipient)}: “${esc(d.text || '')}”`;
+    case 'pip_t1_respond':           return `${f(d.recipient)} ${d.accepted ? 'accepted' : 'rejected'}: “${esc(d.text || '')}”`;
+    case 'pip_t1_diplo_done':        return `<strong>Limited diplomacy #${d.round ?? '?'} complete</strong>`;
+    case 'pip_macedonian_started':   return `<strong>Macedonian Dynasty</strong> — the Clash of Emperors begins`;
+    case 'pip_macedonian_commit':    return `${f(d.faction)} secretly discards a card for the Clash`;
+    case 'pip_macedonian_rolled': {
+      const rows = Object.keys(d.totals || {}).map(k => `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong></div>`).join('');
+      return `<strong>Clash of Emperors — dice</strong>${rows}`;
+    }
+    case 'pip_macedonian_tie':       return `Tie between ${(d.tie || []).map(f).join(', ')} — Byzantium chooses the winner`;
+    case 'pip_macedonian_tiebreak':  return `Byzantium breaks the tie for ${f(d.winner)}`;
+    case 'pip_macedonian_winner':    return `<strong>${f(d.winner)} wins the Clash</strong> — crowned ${esc(d.emperor || '')}. Byzantium's alliances dissolve.`;
+    case 'pip_court_intrigues':      return d.winner === 'seljuk' ? `Court Intrigues goes to the Seljuks` : `Court Intrigues is played against Byzantium`;
+    case 'pip_macedonian_gift':      return `Byzantium gives <strong>${esc(d.card_name || '?')}</strong> to ${f(d.winner)}`;
+    case 'pip_turn1_opening_done':   return `<strong>Turn 1 opening complete</strong> — on to the Edict phase`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -6891,8 +6918,124 @@ function renderPipTurn1(game) {
     }));
     return;
   }
-  // Later opening steps (limited diplomacy, Macedonian Dynasty) render here.
-  section.innerHTML = `<div class="pip-board-head"><strong>⚔️ Turn 1 opening</strong></div><div class="pip-turn1-body text-muted text-sm">Step: ${esc(st.step)} — coming in the next stage.</div>`;
+  if (st.step === 'ltd_diplo_1' || st.step === 'ltd_diplo_2') {
+    section.innerHTML = _pipT1DiploPanel(game, st);
+    const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
+    qs('#pip-t1-add', section)?.addEventListener('click', async () => {
+      const t = (qs('#pip-t1-text', section)?.value || '').trim(); if (!t) return;
+      try { await CastleAPI.pipT1Announce(game.id, d.announcer, t); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); }
+    });
+    qs('#pip-t1-close', section)?.addEventListener('click', async () => {
+      if (!confirm('Finish announcing? The other party then answers each announcement.')) return;
+      try { await CastleAPI.pipT1CloseDiplo(game.id, d.announcer); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); }
+    });
+    section.querySelectorAll('.pip-t1-acc, .pip-t1-dec').forEach(b => b.addEventListener('click', async () => {
+      const accept = b.classList.contains('pip-t1-acc');
+      try { await CastleAPI.pipT1Respond(game.id, d.recipient, +b.dataset.i, accept); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); }
+    }));
+    return;
+  }
+
+  if (st.step === 'macedonian') {
+    section.innerHTML = _pipT1MacPanel(game, st);
+    const mac = st.macedonian || {};
+    section.querySelectorAll('.pip-mac-commit').forEach(b => b.addEventListener('click', () => _pipOpenMacCommit(game, b.dataset.f)));
+    section.querySelectorAll('.pip-mac-tie').forEach(b => b.addEventListener('click', async () => {
+      try { await CastleAPI.pipT1MacTiebreak(game.id, b.dataset.f); await loadGameDetail(game.id); }
+      catch (e) { alert(e.message); }
+    }));
+    if (mac.phase === 'gift' && _pipMyNonModFactions().includes('byzantium')) {
+      CastleAPI.pipT1GiftOptions(game.id).then(opts => {
+        const box = qs('#pip-mac-gift', section); if (!box) return;
+        const only = opts.length === 1;
+        box.innerHTML = `<div class="text-sm" style="margin:.3rem 0">Give one of your highest-CP cards to ${esc(_facLabel(mac.winner))}${only ? ' <span class="text-muted text-xs">(only one — click it; a menu still shows so nothing is leaked)</span>' : ''}:</div>`
+          + opts.map(o => `<button class="btn-primary btn-sm pip-mac-give" data-i="${o.instance_id}">${esc(o.name)} <span class="text-muted text-xs">(${o.cp} CP)</span></button>`).join(' ');
+        box.querySelectorAll('.pip-mac-give').forEach(b => b.addEventListener('click', async () => {
+          try { await CastleAPI.pipT1MacGift(game.id, +b.dataset.i); await loadGameDetail(game.id); }
+          catch (e) { alert(e.message); }
+        }));
+      }).catch(() => {});
+    }
+    return;
+  }
+
+  section.innerHTML = `<div class="pip-board-head"><strong>⚔️ Turn 1 opening</strong></div><div class="pip-turn1-body text-muted text-sm">Step: ${esc(st.step)}.</div>`;
+}
+const PIP_CLASH_NAMES = { normandy: 'Michael VI', hre: 'Isaac I', seljuk: 'Constantine X' };
+function _pipT1DiploPanel(game, st) {
+  const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
+  const mine = _pipMyNonModFactions();
+  const iAmAnnouncer = mine.includes(d.announcer), iAmRecipient = mine.includes(d.recipient);
+  const items = d.items || [], pending = items.filter(x => x.status === 'pending');
+  const round = st.step === 'ltd_diplo_1' ? '1st' : '2nd';
+  const itemsHtml = items.length ? items.map(x =>
+    `<div class="pip-t1-item ${x.status}"><span class="pip-t1-txt">${esc(x.text)}</span><span class="pip-t1-st ${x.status}">${x.status}</span>${(iAmRecipient && x.status === 'pending')
+      ? `<span class="pip-t1-resp"><button class="btn-primary btn-sm pip-t1-acc" data-i="${x.id}">Accept</button> <button class="btn-secondary btn-sm pip-t1-dec" data-i="${x.id}">Reject</button></span>` : ''}</div>`).join('')
+    : '<div class="text-muted text-sm">No announcements yet.</div>';
+  let controls = '';
+  if (iAmAnnouncer && !d.closed) {
+    controls = `<div class="pip-t1-announce"><input type="text" id="pip-t1-text" placeholder="Announce an agreement to ${esc(_facLabel(d.recipient))}…" /><button class="btn-primary btn-sm" id="pip-t1-add">Announce</button> <button class="btn-secondary btn-sm" id="pip-t1-close">Done announcing</button></div>`;
+  } else if (!d.closed) {
+    controls = `<div class="text-muted text-sm">Waiting for ${esc(_facLabel(d.announcer))} to announce…</div>`;
+  } else if (pending.length) {
+    controls = `<div class="text-muted text-sm">Announcements closed — waiting for ${esc(_facLabel(d.recipient))} to answer ${pending.length}.</div>`;
+  }
+  return `<div class="pip-board-head"><strong>🕊️ Turn 1 — ${round} limited diplomacy</strong><span class="text-muted text-xs">— ${esc(_facLabel(d.announcer))} announces to ${esc(_facLabel(d.recipient))} (who accepts/rejects)</span></div>
+    <div class="pip-turn1-body"><div class="pip-t1-items">${itemsHtml}</div>${controls}</div>`;
+}
+function _pipT1MacPanel(game, st) {
+  const mac = st.macedonian || {}, phase = mac.phase;
+  const disc = ['seljuk', 'hre', 'normandy'].filter(f => (game.players || []).some(p => p.faction === f && p.status === 'confirmed'));
+  const committed = mac.committed || {};
+  const chips = disc.map(f => `<span class="pip-edict-chip ${committed[f] ? 'done' : 'wait'}">${committed[f] ? '✓' : '⏳'} ${esc(_facLabel(f))}</span>`).join('');
+  let rollsHtml = '';
+  if (mac.totals && Object.keys(mac.totals).length) {
+    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => `<div>${esc(_facLabel(f))}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong></div>`).join('') + '</div>';
+  }
+  let action = '';
+  if (phase === 'discard') {
+    const mine = _pipMyNonModFactions().filter(f => disc.includes(f) && !committed[f]);
+    action = mine.length ? mine.map(f => `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(f)}">Discard ${esc(_facLabel(f))}'s card</button>`).join(' ')
+      : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
+  } else if (phase === 'tiebreak') {
+    action = _pipMyNonModFactions().includes('byzantium')
+      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner:</div>` + (mac.tie || []).map(f => `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${esc(_facLabel(f))} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})</span></button>`).join(' ')
+      : '<div class="text-muted text-sm">Tie — waiting for Byzantium to choose the winner…</div>';
+  } else if (phase === 'gift') {
+    action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${esc(_facLabel(mac.winner))}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${_pipMyNonModFactions().includes('byzantium') ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${esc(_facLabel(mac.winner))}…`}</div>`;
+  }
+  return `<div class="pip-board-head"><strong>👑 Turn 1 — Macedonian Dynasty (Clash of Emperors)</strong><span class="text-muted text-xs">— Seljuk / HRE / Normandy discard 1; highest die + 2×CP wins</span></div>
+    <div class="pip-turn1-body"><div class="pip-edict-status">${chips}</div>${rollsHtml}<div class="pip-turn1-actions" style="margin-top:.4rem">${action}</div></div>`;
+}
+async function _pipOpenMacCommit(game, faction) {
+  let hand;
+  try { hand = await CastleAPI.getHand(game.id, faction, { includeCommitted: true }); }
+  catch (e) { alert('Could not load hand: ' + e.message); return; }
+  const cards = (hand || []).filter(i => i.deck_type === 'main' && (i.state === 'in_hand' || i.state === 'macedonian_committed') && !(i.card && (i.card.is_home_card || i.card.card_type === 'home')));
+  if (!cards.length) { alert('You have no non-Home main-deck card to discard.'); return; }
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:320px;max-width:92vw;padding:1rem';
+  const opts = cards.map(i => `<option value="${i.id}">${esc(i.card.name)} — ${esc(i.card.card_natural_id || '')} (${i.card.ops_value ?? '?'} CP)</option>`).join('');
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Clash of Emperors — ${esc(_facLabel(faction))} discards</div>
+    <p class="text-muted text-xs" style="margin-bottom:.5rem">Secret &amp; simultaneous. Total = die + 2× the card's CP; highest wins. Not a Home Card.</p>
+    <select id="pip-mac-card" style="width:100%">${opts}</select>
+    <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
+      <button class="btn-ghost btn-sm" id="pip-mac-cancel">Cancel</button>
+      <button class="btn-primary btn-sm" id="pip-mac-do">Discard (commit)</button>
+    </div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#pip-mac-cancel', box).addEventListener('click', close);
+  qs('#pip-mac-do', box).addEventListener('click', async () => {
+    const cid = parseInt(qs('#pip-mac-card', box).value);
+    try { await CastleAPI.pipT1MacCommit(game.id, faction, cid); close(); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 
 // ── PIP Edict phase (frontend) ──────────────────────────────────────────────

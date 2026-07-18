@@ -827,6 +827,140 @@ def pip_resolve_civitate(
     return game
 
 
+def _pip_user_controls(game, user, faction: str) -> bool:
+    if any(p.user_id == user.id and p.faction == faction and p.status == "confirmed"
+           for p in game.players):
+        return True
+    if user.role == his_models.UserRole.admin:
+        return True
+    return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
+
+
+@router.post("/games/{game_id}/pip/turn1/announce", response_model=CastleGameOut)
+def pip_t1_announce(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    text: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_announce(db, game, faction, text, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/respond", response_model=CastleGameOut)
+def pip_t1_respond(
+    game_id: int,
+    item_id: int = Body(..., embed=True),
+    accept: bool = Body(..., embed=True),
+    faction: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_respond(db, game, item_id, accept, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/close-diplo", response_model=CastleGameOut)
+def pip_t1_close_diplo(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_close(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/commit", response_model=CastleGameOut)
+def pip_t1_macedonian_commit(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    card_instance_id: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_macedonian_commit(db, game, faction, card_instance_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/tiebreak", response_model=CastleGameOut)
+def pip_t1_macedonian_tiebreak(
+    game_id: int,
+    winner: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, "byzantium"):
+        raise HTTPException(403, "Only Byzantium breaks the tie")
+    try:
+        deck_engine._pip_t1_macedonian_tiebreak(db, game, winner, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.get("/games/{game_id}/pip/turn1/gift-options")
+def pip_t1_gift_options(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    opts = deck_engine._pip_macedonian_gift_options(db, game)
+    return [{"instance_id": o.id, "name": o.card.name,
+             "natural_id": o.card.card_natural_id, "cp": o.card.ops_value} for o in opts]
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/gift", response_model=CastleGameOut)
+def pip_t1_macedonian_gift(
+    game_id: int,
+    card_instance_id: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, "byzantium"):
+        raise HTTPException(403, "Only Byzantium gives the card")
+    try:
+        deck_engine._pip_t1_macedonian_gift(db, game, card_instance_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
 # ── Dice roller ───────────────────────────────────────────────────────────────
 
 @router.post("/games/{game_id}/dice", response_model=CastleDiceResult)

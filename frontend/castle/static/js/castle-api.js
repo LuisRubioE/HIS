@@ -87,6 +87,27 @@ const CastleAPI = {
   async pipResolveCivitate(gameId, outcome) {
     return _request('POST', `/games/${gameId}/pip/turn1/civitate`, { outcome });
   },
+  async pipT1Announce(gameId, faction, text) {
+    return _request('POST', `/games/${gameId}/pip/turn1/announce`, { faction, text });
+  },
+  async pipT1Respond(gameId, faction, itemId, accept) {
+    return _request('POST', `/games/${gameId}/pip/turn1/respond`, { faction, item_id: itemId, accept });
+  },
+  async pipT1CloseDiplo(gameId, faction) {
+    return _request('POST', `/games/${gameId}/pip/turn1/close-diplo`, { faction });
+  },
+  async pipT1MacCommit(gameId, faction, cardInstanceId) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/commit`, { faction, card_instance_id: cardInstanceId });
+  },
+  async pipT1MacTiebreak(gameId, winner) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/tiebreak`, { winner });
+  },
+  async pipT1GiftOptions(gameId) {
+    return _request('GET', `/games/${gameId}/pip/turn1/gift-options`);
+  },
+  async pipT1MacGift(gameId, cardInstanceId) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/gift`, { card_instance_id: cardInstanceId });
+  },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },

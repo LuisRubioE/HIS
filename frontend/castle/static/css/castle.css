@@ -926,6 +926,16 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-turn1-body { padding: .6rem .7rem; border: 1px solid var(--accent, #c96); border-radius: 8px; background: rgba(201,150,90,.08); }
 .pip-turn1-opts { display: flex; flex-direction: column; gap: .4rem; }
 .pip-turn1-opts .pip-civ { text-align: left; padding: .5rem .7rem; }
+.pip-t1-items { display: flex; flex-direction: column; gap: 4px; margin-bottom: .5rem; }
+.pip-t1-item { display: flex; align-items: center; gap: .5rem; font-size: .84rem; padding: .25rem .4rem; border-radius: 6px; background: rgba(255,255,255,.04); }
+.pip-t1-txt { flex: 1; min-width: 0; }
+.pip-t1-st { font-size: .62rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .3rem; }
+.pip-t1-st.pending { background: rgba(240,165,0,.25); color: #f0c987; }
+.pip-t1-st.accepted { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-t1-st.declined { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-t1-announce { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.pip-t1-announce input { flex: 1; min-width: 160px; }
+.pip-t1-rolls { display: flex; flex-wrap: wrap; gap: .75rem; margin: .35rem 0; }
 
 /* ── PIP Edict phase ─────────────────────────────────────────────────────── */
 .pip-edict-body { padding: .5rem .6rem; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: rgba(255,255,255,.02); }

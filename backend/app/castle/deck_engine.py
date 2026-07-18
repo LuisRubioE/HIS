@@ -1260,7 +1260,13 @@ def _pip_resolve_civitate(
         gv["pip_religion"] = rel
 
     st["outcome"] = outcome
-    st["step"] = "done"          # Stage 1: opening ends after Civitate + deal
+    # After Civitate + the deal comes the first limited diplomacy: the Papacy
+    # negotiates with Normandy (outcome A/B) or with Byzantium (outcome C). The
+    # named other party announces; the Papacy only accepts/rejects.
+    announcer = "normandy" if outcome in ("A", "B") else "byzantium"
+    st["step"] = "ltd_diplo_1"
+    st["diplo1"] = {"announcer": announcer, "recipient": "papacy",
+                    "items": [], "next_id": 1}
     gv["pip_turn1"] = st
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -1277,6 +1283,396 @@ def _pip_resolve_civitate(
     # cards on top). Reuses the same helpers as the normal turn advance.
     _deal_home_cards(db, game, turn, user_id, user_name)
     _auto_draw_for_players(db, game, turn, user_id, user_name)
+    db.flush()
+
+
+# ── PIP Turn 1 opening: limited diplomacy + Macedonian Dynasty ───────────────
+
+# Clash of Emperors: the discarding power that wins crowns its candidate.
+PIP_CLASH_EMPERORS = {
+    "normandy": {"ruler": "michael_vi",    "name": "Michael VI Bringas"},
+    "hre":      {"ruler": "isaac_i",       "name": "Isaac I Komnenos"},
+    "seljuk":   {"ruler": "constantine_x", "name": "Constantine X Doukas"},
+}
+PIP_CLASH_DISCARDERS = ["seljuk", "hre", "normandy"]
+PIP_COURT_INTRIGUES = "PIP-103"
+
+
+def _pip_card_cp(card: models.CastleCard) -> int:
+    if card.ops_value_headline is not None:
+        return card.ops_value_headline
+    return card.ops_value or 0
+
+
+def _pip_t1_save(game: models.CastleGame, st: dict) -> None:
+    gv = dict(game.game_variables or {})
+    gv["pip_turn1"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
+def _pip_t1_require(game: models.CastleGame, step: str) -> dict:
+    if game.game_type_code != "pip":
+        raise ValueError("Not a PIP game")
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    if st.get("step") != step:
+        raise ValueError(f"The Turn 1 opening is not at the '{step}' step")
+    return st
+
+
+def _pip_player(game: models.CastleGame, faction: str):
+    return next((p for p in game.players
+                 if p.faction == faction and p.status == "confirmed"), None)
+
+
+# ---- Limited diplomacy (announce → accept/reject) ---------------------------
+
+def _pip_t1_diplo_key(step: str) -> str:
+    return "diplo1" if step == "ltd_diplo_1" else "diplo2"
+
+
+def _pip_t1_diplo_announce(db, game, faction, text, user_id, user_name) -> None:
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    step = st.get("step")
+    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
+        raise ValueError("No limited diplomacy is open")
+    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
+    if faction != d.get("announcer"):
+        raise ValueError(f"Only {d.get('announcer')} may announce in this round")
+    if d.get("closed"):
+        raise ValueError("Announcements are closed for this round")
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Announcement text is required")
+    items = list(d.get("items") or [])
+    nid = int(d.get("next_id") or 1)
+    items.append({"id": nid, "text": text[:1000], "status": "pending"})
+    d["items"] = items
+    d["next_id"] = nid + 1
+    st[_pip_t1_diplo_key(step)] = d
+    _pip_t1_save(game, st)
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
+         "pip_t1_announce", {"announcer": faction, "recipient": d.get("recipient"), "text": text})
+
+
+def _pip_t1_diplo_respond(db, game, item_id, accept, user_id, user_name) -> None:
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    step = st.get("step")
+    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
+        raise ValueError("No limited diplomacy is open")
+    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
+    items = list(d.get("items") or [])
+    it = next((x for x in items if x.get("id") == item_id), None)
+    if it is None:
+        raise ValueError("Announcement not found")
+    if it.get("status") != "pending":
+        raise ValueError("Already answered")
+    it["status"] = "accepted" if accept else "declined"
+    d["items"] = items
+    st[_pip_t1_diplo_key(step)] = d
+    _pip_t1_save(game, st)
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
+         "pip_t1_respond", {"recipient": d.get("recipient"), "accepted": bool(accept), "text": it.get("text")})
+    _pip_t1_diplo_maybe_advance(db, game, user_id, user_name)
+
+
+def _pip_t1_diplo_close(db, game, faction, user_id, user_name) -> None:
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    step = st.get("step")
+    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
+        raise ValueError("No limited diplomacy is open")
+    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
+    if faction != d.get("announcer"):
+        raise ValueError(f"Only {d.get('announcer')} may end this round")
+    d["closed"] = True
+    st[_pip_t1_diplo_key(step)] = d
+    _pip_t1_save(game, st)
+    db.flush()
+    _pip_t1_diplo_maybe_advance(db, game, user_id, user_name)
+
+
+def _pip_t1_diplo_maybe_advance(db, game, user_id, user_name) -> None:
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    step = st.get("step")
+    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
+    if not d.get("closed"):
+        return
+    if any(x.get("status") == "pending" for x in (d.get("items") or [])):
+        return
+    turn = _current_turn(db, game.id)
+    if step == "ltd_diplo_1":
+        st["step"] = "macedonian"
+        st["macedonian"] = {"phase": "discard", "committed": {},
+                            "rolls": {}, "cps": {}, "totals": {},
+                            "winner": None, "tie": None}
+        _pip_t1_save(game, st)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pip_t1_diplo_done", {"round": 1})
+        _log(db, game.id, turn, None, "system", "pip_macedonian_started", {})
+    else:
+        st["step"] = "done"
+        _pip_t1_save(game, st)
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pip_t1_diplo_done", {"round": 2})
+        _log(db, game.id, turn, None, "system", "pip_turn1_opening_done", {})
+
+
+# ---- Macedonian Dynasty (Clash of Emperors) ---------------------------------
+
+def _pip_t1_macedonian_commit(db, game, faction, card_instance_id, user_id, user_name) -> None:
+    st = _pip_t1_require(game, "macedonian")
+    mac = dict(st.get("macedonian") or {})
+    if mac.get("phase") != "discard":
+        raise ValueError("The discard step is over")
+    if faction not in PIP_CLASH_DISCARDERS:
+        raise ValueError("Only the Seljuks, HRE and Normandy discard here")
+    player = _pip_player(game, faction)
+    if player is None:
+        raise ValueError("Faction not in this game")
+    inst = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.id == card_instance_id,
+        models.CastleGameCardInstance.game_id == game.id,
+    ).first()
+    if inst is None:
+        raise ValueError("Card not found")
+    # Release any previous commit for this faction back to hand.
+    prev = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "macedonian_committed",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).all()
+    for pv in prev:
+        pv.state = "in_hand"
+    db.flush()
+    if inst.state != "in_hand" or inst.held_by_player_id != player.id:
+        raise ValueError("The card must be in your hand")
+    if _is_home(inst.card):
+        raise ValueError("You cannot discard a Home Card here")
+    if inst.deck_type != "main":
+        raise ValueError("Must be a main-deck card")
+    inst.state = "macedonian_committed"
+    committed = dict(mac.get("committed") or {})
+    committed[faction] = True
+    mac["committed"] = committed
+    st["macedonian"] = mac
+    _pip_t1_save(game, st)
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
+         "pip_macedonian_commit", {"faction": faction})
+    # Auto-roll once every present discarder has committed.
+    present = [f for f in PIP_CLASH_DISCARDERS if _pip_player(game, f)]
+    if all(committed.get(f) for f in present):
+        _pip_t1_macedonian_roll(db, game, user_id, user_name)
+
+
+def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
+    import random
+    st = dict((game.game_variables or {}).get("pip_turn1") or {})
+    mac = dict(st.get("macedonian") or {})
+    present = [f for f in PIP_CLASH_DISCARDERS if _pip_player(game, f)]
+    rolls, cps, totals = {}, {}, {}
+    for f in present:
+        player = _pip_player(game, f)
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "macedonian_committed",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+        cp = _pip_card_cp(inst.card) if inst else 0
+        die = random.randint(1, 6)
+        rolls[f] = die
+        cps[f] = cp
+        totals[f] = die + 2 * cp
+    mac["rolls"], mac["cps"], mac["totals"] = rolls, cps, totals
+    top = max(totals.values()) if totals else 0
+    leaders = [f for f in present if totals.get(f) == top]
+    _log(db, game.id, _current_turn(db, game.id), None, "system",
+         "pip_macedonian_rolled",
+         {"rolls": rolls, "cps": cps, "totals": totals})
+    if len(leaders) == 1:
+        mac["winner"] = leaders[0]
+        mac["phase"] = "gift"
+        st["macedonian"] = mac
+        _pip_t1_save(game, st)
+        db.flush()
+        _pip_macedonian_apply_winner(db, game, leaders[0], user_id, user_name)
+    else:
+        mac["tie"] = leaders
+        mac["phase"] = "tiebreak"
+        st["macedonian"] = mac
+        _pip_t1_save(game, st)
+        db.flush()
+        _log(db, game.id, _current_turn(db, game.id), None, "system",
+             "pip_macedonian_tie", {"tie": leaders})
+
+
+def _pip_t1_macedonian_tiebreak(db, game, winner, user_id, user_name) -> None:
+    st = _pip_t1_require(game, "macedonian")
+    mac = dict(st.get("macedonian") or {})
+    if mac.get("phase") != "tiebreak":
+        raise ValueError("No tie to break")
+    if winner not in (mac.get("tie") or []):
+        raise ValueError("The winner must be one of the tied powers")
+    mac["winner"] = winner
+    mac["phase"] = "gift"
+    st["macedonian"] = mac
+    _pip_t1_save(game, st)
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
+         "pip_macedonian_tiebreak", {"winner": winner})
+    _pip_macedonian_apply_winner(db, game, winner, user_id, user_name)
+
+
+def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
+    """Crown the winning emperor and apply the automatic effects."""
+    turn = _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    byz = _pip_player(game, "byzantium")
+    win_p = _pip_player(game, winner)
+    emperor = PIP_CLASH_EMPERORS[winner]
+
+    # If Leo IX is somehow still Pope, he dies now → Nicholas II.
+    rulers = dict(gv.get("rulers") or {})
+    if (rulers.get("papacy") or PIP_INITIAL_RULERS.get("papacy")) == "leo_ix":
+        kill_ruler(db, game, "papacy", user_id, user_name, successor="nicholas_ii")
+        gv = dict(game.game_variables or {})
+        rulers = dict(gv.get("rulers") or {})
+
+    # Crown the emperor (replaces Empress Theodora).
+    rulers["byzantium"] = emperor["ruler"]
+    gv["rulers"] = rulers
+
+    # Diplomacy board: clear Byzantium's two alliances; apply the emperor's wars.
+    diplo = dict(gv.get("pip_diplomacy") or {})
+    for k in ("byzantium:papacy", "byzantium:hre"):
+        if diplo.get(k) == "allied":
+            diplo[k] = "none"
+    if winner == "normandy":
+        diplo["seljuk:byzantium"] = "war"          # Byz DoW Seljuks
+    elif winner == "hre":
+        diplo["byzantium:hungary"] = "war"         # Byz DoW Hungary
+        diplo["byzantium:normandy"] = "none"       # ends war with Normandy
+    gv["pip_diplomacy"] = diplo
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+    # Isaac I only: Byzantium draws 1 extra card and commits its Patriarch.
+    if winner == "hre" and byz is not None:
+        try:
+            draw_card(db, game, byz, user_id, user_name, "main")
+        except ValueError:
+            pass
+        gv = dict(game.game_variables or {})
+        stems = dict(gv.get("pip_stems") or {})
+        patr = dict(stems.get("patr") or {})
+        con = dict(patr.get("constantinople") or {})
+        con["committed"] = True
+        patr["constantinople"] = con
+        stems["patr"] = patr
+        gv["pip_stems"] = stems
+        game.game_variables = gv
+        flag_modified(game, "game_variables")
+        db.flush()
+
+    # Court Intrigues (PIP-103) enters play. Normandy / HRE → played against
+    # Byzantium (on the table); Seljuk → into the Seljuk's hand.
+    ci = db.query(models.CastleCard).filter(
+        models.CastleCard.game_type_code == "pip",
+        models.CastleCard.card_natural_id == PIP_COURT_INTRIGUES,
+    ).first()
+    if ci is not None:
+        existing = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.card_id == ci.id,
+        ).first()
+        inst = existing or models.CastleGameCardInstance(
+            game_id=game.id, card_id=ci.id, deck_type=ci.deck_type, turn_entered=turn)
+        if winner == "seljuk":
+            inst.state = "in_hand"
+            inst.held_by_player_id = _pip_player(game, "seljuk").id if _pip_player(game, "seljuk") else None
+        else:
+            inst.state = "in_play"
+            inst.held_by_player_id = byz.id if byz else None
+        if existing is None:
+            db.add(inst)
+        db.flush()
+        _log(db, game.id, turn, None, "system", "pip_court_intrigues", {"winner": winner})
+
+    # The winner's discarded card goes to Byzantium's hand; the other two are
+    # discarded (no discarded event fires).
+    for f in PIP_CLASH_DISCARDERS:
+        p = _pip_player(game, f)
+        if p is None:
+            continue
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "macedonian_committed",
+            models.CastleGameCardInstance.held_by_player_id == p.id,
+        ).first()
+        if inst is None:
+            continue
+        if f == winner and byz is not None:
+            inst.state = "in_hand"
+            inst.held_by_player_id = byz.id
+        else:
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.played_at = datetime.now(timezone.utc)
+    db.flush()
+
+    _log(db, game.id, turn, user_id, user_name, "pip_macedonian_winner",
+         {"winner": winner, "emperor": emperor["name"]})
+    # Byzantium must now gift its highest-CP card to the winner (macedonian.phase
+    # is already 'gift'). The gift endpoint completes the step.
+
+
+def _pip_macedonian_gift_options(db, game):
+    """The tied-highest-CP main-deck non-Home cards in Byzantium's hand."""
+    byz = _pip_player(game, "byzantium")
+    if byz is None:
+        return []
+    hand = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == byz.id,
+        models.CastleGameCardInstance.deck_type == "main",
+    ).all()
+    hand = [h for h in hand if not _is_home(h.card)]
+    if not hand:
+        return []
+    top = max(_pip_card_cp(h.card) for h in hand)
+    return [h for h in hand if _pip_card_cp(h.card) == top]
+
+
+def _pip_t1_macedonian_gift(db, game, card_instance_id, user_id, user_name) -> None:
+    st = _pip_t1_require(game, "macedonian")
+    mac = dict(st.get("macedonian") or {})
+    if mac.get("phase") != "gift":
+        raise ValueError("Not at the gift step")
+    winner = mac.get("winner")
+    win_p = _pip_player(game, winner)
+    options = _pip_macedonian_gift_options(db, game)
+    valid_ids = {o.id for o in options}
+    if card_instance_id not in valid_ids:
+        raise ValueError("You must give one of your highest-CP cards")
+    inst = next(o for o in options if o.id == card_instance_id)
+    if win_p is not None:
+        inst.held_by_player_id = win_p.id
+        inst.state = "in_hand"
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
+         "pip_macedonian_gift", {"winner": winner, "card_name": inst.card.name})
+    # Move on to the second limited diplomacy: Byzantium announces to the winner.
+    st["step"] = "ltd_diplo_2"
+    st["diplo2"] = {"announcer": "byzantium", "recipient": winner,
+                    "items": [], "next_id": 1}
+    st["macedonian"] = mac
+    _pip_t1_save(game, st)
     db.flush()
 
 
