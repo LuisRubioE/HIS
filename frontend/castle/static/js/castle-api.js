@@ -108,6 +108,21 @@ const CastleAPI = {
   async pipT1MacGift(gameId, cardInstanceId) {
     return _request('POST', `/games/${gameId}/pip/turn1/macedonian/gift`, { card_instance_id: cardInstanceId });
   },
+  async pipConclaveChoose(gameId, popeKey) {
+    return _request('POST', `/games/${gameId}/pip/conclave/choose`, { pope_key: popeKey });
+  },
+  async pipConclaveSetDice(gameId, dice) {
+    return _request('POST', `/games/${gameId}/pip/conclave/set-dice`, { dice });
+  },
+  async pipConclaveRoll(gameId) {
+    return _request('POST', `/games/${gameId}/pip/conclave/roll`);
+  },
+  async pipConclaveAssign(gameId, power, assign) {
+    return _request('POST', `/games/${gameId}/pip/conclave/assign`, { power, assign });
+  },
+  async pipConclaveElect(gameId) {
+    return _request('POST', `/games/${gameId}/pip/conclave/elect`);
+  },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },

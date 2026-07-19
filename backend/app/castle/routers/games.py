@@ -961,6 +961,91 @@ def pip_t1_macedonian_gift(
     db.commit(); db.refresh(game); return game
 
 
+@router.post("/games/{game_id}/pip/conclave/choose", response_model=CastleGameOut)
+def pip_conclave_choose(
+    game_id: int,
+    pope_key: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    con = (game.game_variables or {}).get("pip_conclave") or {}
+    chooser = con.get("chooser")
+    if chooser and not _pip_user_controls(game, current_user, chooser):
+        raise HTTPException(403, f"Only {chooser} chooses the next Pope")
+    try:
+        deck_engine._pip_conclave_choose(db, game, pope_key, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/set-dice", response_model=CastleGameOut)
+def pip_conclave_set_dice(
+    game_id: int,
+    dice: dict = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_set_dice(db, game, dice, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/roll", response_model=CastleGameOut)
+def pip_conclave_roll(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_roll(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/assign", response_model=CastleGameOut)
+def pip_conclave_assign(
+    game_id: int,
+    power: str = Body(..., embed=True),
+    assign: dict = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, power):
+        raise HTTPException(403, f"You do not control {power}")
+    try:
+        deck_engine._pip_conclave_assign(db, game, power, assign, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/elect", response_model=CastleGameOut)
+def pip_conclave_elect(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_elect(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
 # ── Dice roller ───────────────────────────────────────────────────────────────
 
 @router.post("/games/{game_id}/dice", response_model=CastleDiceResult)

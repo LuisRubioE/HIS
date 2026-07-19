@@ -1676,6 +1676,319 @@ def _pip_t1_macedonian_gift(db, game, card_instance_id, user_id, user_name) -> N
     db.flush()
 
 
+# ── PIP Winter: ruler mortality, succession & the Papal Conclave ─────────────
+
+# Natural (Winter) mortality. Each entry: list of (winter_turn, max_die); a
+# max_die of 6 means automatic death that Winter. Only the CURRENT ruler of a
+# faction is ever rolled ("a ruler can't die before he even rules"). Battle /
+# event deaths are separate (the RIP button). No rolls in Turn 6's Winter — the
+# game ends there.
+PIP_RULER_MORTALITY = {
+    "nicholas_ii": [(1, 6)],
+    "benedict_x": [(1, 6), (2, 6)],
+    "stephan_x": [(2, 5), (3, 6)],
+    "honorius_ii": [(2, 5), (3, 6)],
+    "alexander_ii": [(2, 4), (3, 6)],
+    "gregory_vii": [(2, 1), (3, 2), (4, 6)],
+    "matthew_i": [(3, 6), (4, 6), (5, 6)],
+    "victor_iii": [(5, 6)],
+    "clement_iii": [(4, 1), (5, 5)],
+    "urban_ii": [(5, 2)],
+    "theophilus_i": [(5, 2)],
+    "john_xx": [(5, 1)],
+    "gregory_viii": [(5, 1)],
+    "empress_agnes": [(1, 6)],
+    "michael_vi": [(1, 5), (2, 6)],
+    "isaac_i": [(1, 4), (2, 6)],
+    "constantine_x": [(1, 3), (2, 6)],
+    "romanos_iv": [(2, 5), (3, 6)],
+    "michael_vii": [(3, 5), (4, 6)],
+    "tughril": [(1, 4), (2, 6)],
+    "alp_arslan": [(2, 2), (3, 6)],
+    "malik_shah": [(4, 1), (5, 5)],
+}
+# Deterministic natural successors (non-Papacy). Papacy deaths open a Conclave.
+PIP_NATURAL_SUCCESSOR = {
+    "empress_agnes": "henry_iv",
+    "michael_vi": "romanos_iv", "isaac_i": "romanos_iv", "constantine_x": "romanos_iv",
+    "romanos_iv": "michael_vii", "michael_vii": "alexios_i",
+    "tughril": "alp_arslan", "alp_arslan": "malik_shah", "malik_shah": "kilij_arslan_i",
+}
+# Popes and the turn window in which each may be elected.
+PIP_POPE_AVAIL = {
+    "nicholas_ii": (1, 1), "benedict_x": (1, 2), "stephan_x": (1, 3),
+    "honorius_ii": (1, 3), "alexander_ii": (1, 3), "gregory_vii": (1, 4),
+    "matthew_i": (3, 5), "victor_iii": (4, 5), "clement_iii": (4, 6),
+    "urban_ii": (5, 6), "theophilus_i": (5, 6), "john_xx": (5, 6),
+    "gregory_viii": (5, 6), "sylvester_iv": (6, 6), "paschal_ii": (6, 6),
+}
+
+
+def _pip_ruler_dies_naturally(ruler_key: str, winter_turn: int) -> bool:
+    import random
+    for (t, mx) in PIP_RULER_MORTALITY.get(ruler_key, []):
+        if t == winter_turn:
+            return True if mx >= 6 else (random.randint(1, 6) <= mx)
+    return False
+
+
+def _pip_conclave_reformed(game) -> bool:
+    """True once the Papal Conclaves reform (a Gregorian line at 4) is done."""
+    reforms = (game.game_variables or {}).get("pip_reforms") or {}
+    return int(reforms.get("conclave", 0) or 0) >= 4
+
+
+def _pip_pope_candidates(game, new_turn: int) -> list:
+    retired = set((game.game_variables or {}).get("pip_retired_rulers") or [])
+    schism = bool(((game.game_variables or {}).get("pip_religion") or {}).get("schism"))
+    out = []
+    for key, (lo, hi) in PIP_POPE_AVAIL.items():
+        if key in retired:
+            continue
+        if not (lo <= new_turn <= hi):
+            continue
+        if key == "theophilus_i" and schism:
+            continue   # Theophilus only if no Schism
+        out.append(key)
+    return out
+
+
+def _pip_seat_pope(db, game, new_pope, dead_pope, new_turn, user_id, user_name, reason):
+    """Retire the dead Pope, seat the new one, close any conclave state."""
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    retired = list(gv.get("pip_retired_rulers") or [])
+    if dead_pope and dead_pope not in retired:
+        retired.append(dead_pope)
+    gv["pip_retired_rulers"] = retired
+    past = list(gv.get("pip_past_popes") or [])
+    if new_pope and new_pope not in past:
+        past.append(new_pope)
+    gv["pip_past_popes"] = past
+    rulers["papacy"] = new_pope
+    gv["rulers"] = rulers
+    gv.pop("pip_conclave", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, new_turn, user_id, user_name, "pip_new_pope",
+         {"pope": new_pope, "dead": dead_pope, "reason": reason})
+
+
+def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> None:
+    """A Pope has died in Winter. Seat the auto-successors directly, otherwise
+    arm the Conclave state for interactive resolution."""
+    new_turn = winter_turn + 1
+    # Leo IX always hands straight to Nicholas II (no Conclave).
+    if dead_pope == "leo_ix":
+        _pip_seat_pope(db, game, "nicholas_ii", dead_pope, new_turn, user_id, user_name, "auto-nicholas")
+        return
+    candidates = _pip_pope_candidates(game, new_turn)
+    # Gregory VII by acclamation in Turn 4 if he has never been Pope.
+    past = set((game.game_variables or {}).get("pip_past_popes") or [])
+    if new_turn == 4 and "gregory_vii" in candidates and "gregory_vii" not in past:
+        _pip_seat_pope(db, game, "gregory_vii", dead_pope, new_turn, user_id, user_name, "acclamation")
+        return
+    if not candidates:
+        # No candidate available — the Papacy runs a Regency until one enters.
+        _pip_seat_pope(db, game, "regency", dead_pope, new_turn, user_id, user_name, "no-candidate")
+        return
+
+    reformed = _pip_conclave_reformed(game)
+    gv = dict(game.game_variables or {})
+    # Retire the dead Pope now; the office is vacant until the Conclave resolves.
+    retired = list(gv.get("pip_retired_rulers") or [])
+    if dead_pope and dead_pope not in retired:
+        retired.append(dead_pope)
+    gv["pip_retired_rulers"] = retired
+    con = {"active": True, "dead_pope": dead_pope, "new_turn": new_turn,
+           "candidates": candidates, "reformed": reformed}
+    if not reformed:
+        import random
+        pope_die = random.randint(1, 6)
+        hre_die = random.randint(1, 6)
+        con["mode"] = "simple"
+        con["pope_die"] = pope_die
+        con["hre_die"] = hre_die
+        con["chooser"] = "papacy" if pope_die >= hre_die else "hre"  # Pope wins ties
+    else:
+        con["mode"] = "complex"
+        con["dice"] = _pip_conclave_suggest_dice(game, candidates)
+        con["round"] = 0
+        con["votes"] = {}
+        con["assign"] = {}
+    gv["pip_conclave"] = con
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened",
+         {"dead": dead_pope, "mode": con["mode"], "candidates": candidates})
+
+
+def _pip_conclave_suggest_dice(game, candidates) -> dict:
+    """Best-effort auto dice counts for the reformed Conclave from trackable
+    state (reforms, archbishops, patriarchs, Rome control). The rest (Salerno,
+    Bari, Canterbury/Lanfranc, Mosaic, Simoniac discards) are left for manual
+    adjustment on the panel."""
+    gv = game.game_variables or {}
+    dice = {"seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0}
+    # Papacy: 1 die per completed reform (min 1).
+    reforms = gv.get("pip_reforms") or {}
+    done = sum(1 for v in reforms.values() if int(v or 0) >= 4)
+    dice["papacy"] = max(1, done)
+    # Papacy / HRE: +1 die per 2 aligned archbishops (round up).
+    stems = gv.get("pip_stems") or {}
+    arch = stems.get("arch") or {}
+    pap_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "papacy")
+    hre_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "hre")
+    import math
+    dice["papacy"] += math.ceil(pap_arch / 2)
+    dice["hre"] += math.ceil(hre_arch / 2)
+    # +3 per Patriarch controlled by a Catholic power (skip Rome — vacant).
+    patr = stems.get("patr") or {}
+    christian = {"byzantium", "hre", "normandy", "papacy"}
+    for pkey, p in patr.items():
+        if pkey == "rome":
+            continue
+        ctrl = (p or {}).get("control") if isinstance(p, dict) else None
+        if ctrl in christian:
+            dice[ctrl] = dice.get(ctrl, 0) + 3
+    return dice
+
+
+def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
+    """Winter step 16: roll natural mortality for each faction's current ruler,
+    resolve deterministic successions, and open a Conclave on a Pope's death.
+    No rolls in Turn 6's Winter (the game is over)."""
+    if game.game_type_code != "pip" or old_turn >= 6:
+        return
+    gv = dict(game.game_variables or {})
+    rulers = dict(gv.get("rulers") or {})
+    for faction in ("seljuk", "byzantium", "hre", "normandy", "papacy"):
+        cur = rulers.get(faction) or PIP_INITIAL_RULERS.get(faction)
+        if not cur or not _pip_ruler_dies_naturally(cur, old_turn):
+            continue
+        if faction == "papacy":
+            _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",
+                 {"faction": faction, "ruler": cur, "successor": "conclave"})
+            _pip_open_conclave(db, game, cur, old_turn, user_id, user_name)
+        else:
+            succ = PIP_NATURAL_SUCCESSOR.get(cur)
+            succ = succ if (succ and succ in PIP_RULERS) else "regency"
+            kill_ruler(db, game, faction, user_id, user_name, successor=succ)
+            _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",
+                 {"faction": faction, "ruler": cur, "successor": succ})
+        gv = dict(game.game_variables or {})
+        rulers = dict(gv.get("rulers") or {})
+
+
+def _pip_conclave_require(game) -> dict:
+    con = dict((game.game_variables or {}).get("pip_conclave") or {})
+    if not con.get("active"):
+        raise ValueError("No Conclave is in progress")
+    return con
+
+
+def _pip_conclave_choose(db, game, pope_key, user_id, user_name) -> None:
+    """Simple Conclave: the die-winner picks the next Pope."""
+    con = _pip_conclave_require(game)
+    if con.get("mode") != "simple":
+        raise ValueError("This Conclave is not in the simple mode")
+    if pope_key not in (con.get("candidates") or []):
+        raise ValueError("Not an available candidate")
+    _pip_seat_pope(db, game, pope_key, con.get("dead_pope"), con.get("new_turn"),
+                   user_id, user_name, "conclave-simple")
+
+
+def _pip_conclave_set_dice(db, game, dice, user_id, user_name) -> None:
+    con = _pip_conclave_require(game)
+    if con.get("mode") != "complex":
+        raise ValueError("Not a reformed Conclave")
+    cur = dict(con.get("dice") or {})
+    for p in ("seljuk", "byzantium", "hre", "normandy", "papacy"):
+        if p in dice:
+            cur[p] = max(0, int(dice[p]))
+    con["dice"] = cur
+    _pip_conclave_save(game, con)
+    db.flush()
+
+
+def _pip_conclave_save(game, con) -> None:
+    gv = dict(game.game_variables or {})
+    gv["pip_conclave"] = con
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
+def _pip_conclave_roll(db, game, user_id, user_name) -> None:
+    """Reformed Conclave: roll every power's dice; each 5-6 is one vote."""
+    import random
+    con = _pip_conclave_require(game)
+    if con.get("mode") != "complex":
+        raise ValueError("Not a reformed Conclave")
+    dice = con.get("dice") or {}
+    votes = {}
+    for p, n in dice.items():
+        v = sum(1 for _ in range(int(n or 0)) if random.randint(1, 6) >= 5)
+        votes[p] = v
+    con["votes"] = votes
+    con["assign"] = {}
+    con["round"] = int(con.get("round", 0)) + 1
+    _pip_conclave_save(game, con)
+    db.flush()
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
+         {"round": con["round"], "votes": votes})
+
+
+def _pip_conclave_assign(db, game, power, assign, user_id, user_name) -> None:
+    con = _pip_conclave_require(game)
+    if con.get("mode") != "complex":
+        raise ValueError("Not a reformed Conclave")
+    total = int((con.get("votes") or {}).get(power, 0))
+    clean = {}
+    used = 0
+    for cand, n in (assign or {}).items():
+        if cand not in (con.get("candidates") or []):
+            continue
+        n = max(0, int(n))
+        clean[cand] = n
+        used += n
+    if used > total:
+        raise ValueError(f"{power} has only {total} vote(s) to assign")
+    a = dict(con.get("assign") or {})
+    a[power] = clean
+    con["assign"] = a
+    _pip_conclave_save(game, con)
+    db.flush()
+
+
+def _pip_conclave_elect(db, game, user_id, user_name) -> None:
+    con = _pip_conclave_require(game)
+    if con.get("mode") != "complex":
+        raise ValueError("Not a reformed Conclave")
+    votes = con.get("votes") or {}
+    assign = con.get("assign") or {}
+    total = sum(int(v or 0) for v in votes.values())
+    if total <= 0:
+        raise ValueError("No votes were cast — roll again")
+    tally = {}
+    for power, dist in assign.items():
+        for cand, n in (dist or {}).items():
+            tally[cand] = tally.get(cand, 0) + int(n or 0)
+    winner = None
+    for cand, n in tally.items():
+        if n * 2 > total:                 # strict majority
+            winner = cand
+            break
+    if winner is None:
+        raise ValueError("No candidate has a majority — roll again (white smoke)")
+    _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
+                   user_id, user_name, "conclave-vote")
+
+
 # Normandy's two opening cards, dealt straight into its hand on Turn 0.
 _PIP_NORMAN_PREGAME_CARDS = ("PIP-013", "PIP-018")
 
@@ -4267,6 +4580,10 @@ def _advance_turn(
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
+
+        # Winter step 16: natural ruler mortality + succession (a Pope's death
+        # opens a Conclave). old_turn is the Winter that is being resolved.
+        _pip_winter_mortality(db, game, old_turn, user_id, user_name)
 
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
     # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
