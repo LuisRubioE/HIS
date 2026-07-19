@@ -556,6 +556,7 @@ async function loadGameDetail(gameId) {
     // the first PIP game open actually waits on the fetch.
     await renderPipBoard(game);
     renderPipTurn1(game);
+    _pipLeaderRotation(game);
     renderPipConclave(game);
     renderPipTrade(game);
     renderPipStems(game);
@@ -6897,6 +6898,54 @@ function _pipCivitateMoveIfNeeded() {
   _pipSaveMarkers();
   if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
   _pipLogTurn1('Robert Guiscard and 2 mercenaries march from Melfi to Civitate.');
+}
+// Non-ruler military leaders that enter or leave play on a fixed schedule
+// (player aid, Leaders tables). `enter`/`city` = timed entry; `death` = the
+// Winter turn after which the leader is removed (rotation). Event / Crusade /
+// conditional leaders are placed manually and are not listed here. `re` matches
+// the marker name on the map (which uses short forms like "Rob. Guiscard").
+const PIP_LEADER_ROTATION = [
+  { name: 'Chaghri',            power: 'seljuk',    re: /chaghri/i,          death: 1 },
+  { name: 'Suleiman',           power: 'seljuk',    re: /suleiman/i,         enter: 2, city: 'tarsus',         mil: 1, lead: 8, death: 5 },
+  { name: 'Berkyaruq',          power: 'seljuk',    re: /berkyaruq/i,        enter: 6, city: 'mesopotamia',    mil: 0, lead: 6 },
+  { name: 'Ghazi Gumushtigin',  power: 'seljuk',    re: /ghazi|gumusht/i,    enter: 6, city: 'caesarea',       mil: 0, lead: 6 },
+  { name: 'Gregory P',          power: 'byzantium', re: /gregory/i,          death: 4 },
+  { name: 'Manuel Boutoumites', power: 'byzantium', re: /boutoumites|manuel/i, enter: 5, city: 'constantinople', mil: 0, lead: 6 },
+  { name: 'Otto of Nordheim',   power: 'hre',       re: /otto/i,             death: 4 },
+  { name: 'Rudolf R.',          power: 'hre',       re: /rudolf/i,           death: 5 },
+  { name: 'Vratislaus II',      power: 'hre',       re: /vratislaus/i,       enter: 2, city: 'olomouc',        mil: 0, lead: 6, death: 5 },
+  { name: 'Theodoric II',       power: 'hre',       re: /theodoric/i,        enter: 3, city: 'metz',           mil: 0, lead: 6 },
+  { name: 'Robert Guiscard',    power: 'normandy',  re: /guiscard/i,         death: 4 },
+  { name: 'Bohemond of Taranto', power: 'normandy', re: /bohemond/i,         enter: 5, city: 'taranto',        mil: 1, lead: 8 },
+];
+// Reconcile the timed leaders against the current turn — add entries once, and
+// remove leaders past their death Winter. Idempotent; safe to run every render.
+function _pipLeaderRotation(game) {
+  if (!Array.isArray(_pipMarkers) || !game) return;
+  const T = game.current_turn || 1;
+  const entered = new Set(((game.game_variables || {}).pip_leaders_entered) || []);
+  let markersChanged = false, enteredChanged = false;
+  const onMap = (power, re) => _pipMarkers.some(m => m.kind === 'leader' && m.power === power && re.test(m.name || ''));
+  // Deaths first (rotation): remove after the leader's death Winter.
+  PIP_LEADER_ROTATION.forEach(L => {
+    if (!L.death || T <= L.death) return;
+    const before = _pipMarkers.length;
+    _pipMarkers = _pipMarkers.filter(m => !(m.kind === 'leader' && m.power === L.power && L.re.test(m.name || '')));
+    if (_pipMarkers.length !== before) { markersChanged = true; _pipLogTurn1(`${L.name} leaves play (Turn ${L.death} Winter).`); }
+  });
+  // Timed entries: add once, on/after the entry turn (unless its window closed).
+  PIP_LEADER_ROTATION.forEach(L => {
+    if (!L.enter || T < L.enter || entered.has(L.name)) return;
+    entered.add(L.name); enteredChanged = true;
+    if (L.death && T > L.death) return;         // window already closed
+    if (onMap(L.power, L.re)) return;           // already present (e.g. placed at start)
+    _pipMarkers.push(Object.assign({ city: L.city, kind: 'leader', power: L.power, name: L.name, mil: L.mil, lead: L.lead }, L.naval ? { naval: L.naval } : {}));
+    markersChanged = true; _pipLogTurn1(`${L.name} enters play at ${_pipCityById(L.city)?.name || L.city} (Turn ${L.enter}).`);
+  });
+  if (markersChanged) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
+  if (enteredChanged && typeof CastleAPI !== 'undefined' && _pipGameId) {
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_leaders_entered: [...entered] } }, activeFaction || null).catch(() => {});
+  }
 }
 function renderPipTurn1(game) {
   const section = qs('#pip-turn1-section');
