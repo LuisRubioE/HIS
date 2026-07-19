@@ -7050,6 +7050,34 @@ async function _pipOpenMacCommit(game, faction) {
 // ── PIP Papal Conclave (frontend) ───────────────────────────────────────────
 const _PIP_CONCLAVE_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 function _pipPopeName(k) { return (typeof _rulerLookup === 'function' && _rulerLookup(k)?.name) || k; }
+// Reformed-Conclave dice, computed from live game state (the map + boards live
+// here, not on the server). Simoniac discards aren't tracked yet, so the inputs
+// stay editable for that one manual case.
+function _pipConclaveDice(game) {
+  const gv = game.game_variables || {};
+  const dice = { seljuk: 0, byzantium: 0, hre: 0, normandy: 0, papacy: 0 };
+  const add = (p, n) => { if (p && dice[p] !== undefined) dice[p] += n; };
+  // Papacy: 1 die per completed reform (min 1).
+  const done = Object.values(gv.pip_reforms || {}).filter(v => (+v || 0) >= 4).length;
+  dice.papacy = Math.max(1, done);
+  // Papacy / HRE: +1 die per 2 aligned archbishops (round up).
+  const arch = ((typeof _pipStemsFromServer === 'function') ? _pipStemsFromServer(game) : (gv.pip_stems || {})).arch || {};
+  let pap = 0, hre = 0;
+  Object.values(arch).forEach(a => { if (a && a.papal) pap++; else hre++; });
+  dice.papacy += Math.ceil(pap / 2);
+  dice.hre += Math.ceil(hre / 2);
+  // +3 per Patriarch (Constantinople/Antioch/Alexandria/Jerusalem) held by a Catholic power.
+  (typeof PIP_PATRIARCHS !== 'undefined' ? PIP_PATRIARCHS : []).forEach(p => add(_pipPatrCtrl(p.city), 3));
+  // Rome +3; Salerno +1; Bari +1.
+  add(_pipCurrentControl('rome'), 3);
+  add(_pipCurrentControl('salerno'), 1);
+  add(_pipCurrentControl('bari'), 1);
+  // Canterbury + Lanfranc → Normandy +1 (Lanfranc flag not yet wired).
+  if (_pipCurrentControl('canterbury') === 'normandy' && gv.pip_lanfranc) add('normandy', 1);
+  // Mosaic holder +1 (even a non-Catholic power).
+  add((gv.pip_trade && gv.pip_trade.silk && gv.pip_trade.silk.mosaic), 1);
+  return dice;
+}
 function renderPipConclave(game) {
   const section = qs('#pip-conclave-section');
   if (!section) return;
@@ -7080,13 +7108,15 @@ function renderPipConclave(game) {
   }
 
   // Complex (reformed) Conclave.
-  const dice = con.dice || {}, votes = con.votes || {}, assign = con.assign || {};
+  const votes = con.votes || {}, assign = con.assign || {};
   const rolled = con.round && Object.keys(votes).length;
+  // Pre-fill dice from live state until the roll locks them in.
+  const dice = rolled ? (con.dice || {}) : _pipConclaveDice(game);
   const totalVotes = Object.values(votes).reduce((s, v) => s + (+v || 0), 0);
   const tally = {}; Object.values(assign).forEach(d => Object.entries(d || {}).forEach(([c, n]) => { tally[c] = (tally[c] || 0) + (+n || 0); }));
   const diceRows = _PIP_CONCLAVE_POWERS.map(p =>
     `<div class="pip-conc-drow"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><span class="pip-conc-pname">${esc(_facLabel(p))}</span><input class="pip-conc-dice" data-p="${p}" type="number" min="0" value="${dice[p] ?? 0}" ${rolled ? 'disabled' : ''} />${rolled ? `<span class="text-muted text-xs">→ ${votes[p] ?? 0} vote(s)</span>` : ''}</div>`).join('');
-  let body = `<p class="text-muted text-xs">Dice are auto-suggested from reforms, archbishops, patriarchs &amp; Rome. Adjust for Salerno / Bari / Canterbury+Lanfranc / Mosaic / Simoniac discards before rolling. Each 5–6 = 1 vote; a candidate needs a strict majority.</p>
+  let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic. <em>Simoniac discards aren't tracked yet</em> — add those by hand before rolling. Each 5–6 = 1 vote; a candidate needs a strict majority.</p>
     <div class="pip-conc-dice-grid">${diceRows}</div>`;
   if (!rolled) {
     body += `<div class="pip-turn1-actions"><button class="btn-secondary btn-sm" id="pip-conc-savedice">Save dice</button> <button class="btn-primary btn-sm" id="pip-conc-roll">Roll the Conclave</button></div>`;
