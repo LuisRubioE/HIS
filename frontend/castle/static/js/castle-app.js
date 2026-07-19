@@ -557,7 +557,9 @@ async function loadGameDetail(gameId) {
     await renderPipBoard(game);
     renderPipTurn1(game);
     _pipLeaderRotation(game);
+    _pipSyncRulerTokens(game);
     renderPipConclave(game);
+    renderPipDungeons(game);
     renderPipTrade(game);
     renderPipStems(game);
     renderPipReforms(game);
@@ -3629,7 +3631,8 @@ function _pipRenderCityPanel(cityId) {
     const loan = o.m.kind === 'ship'
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${o.m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${o.m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
-    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}${loan}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    const cap = o.m.kind === 'leader' ? `<button class="pip-unit-capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>` : '';
+    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}${loan}${cap}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
@@ -3687,6 +3690,7 @@ function _pipRenderCityPanel(cityId) {
       _pipLogMarker(`🤝 ${_pipCityName(cityId)}: ${_pipUnitLabel(mk)} loaned to ${_pipPowerLabel(to)}`);
     }
   }));
+  panel.querySelectorAll('.pip-unit-capture').forEach(b => b.addEventListener('click', () => _pipCaptureLeader(+b.dataset.idx, cityId)));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipMovingIdxs = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   const powerEl = qs('#pip-au-power', panel);
@@ -6946,6 +6950,119 @@ function _pipLeaderRotation(game) {
   if (enteredChanged && typeof CastleAPI !== 'undefined' && _pipGameId) {
     CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_leaders_entered: [...entered] } }, activeFaction || null).catch(() => {});
   }
+}
+// ── PIP captured leaders (dungeons) + ruler-token sync ──────────────────────
+const _PIP_DUNGEON_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
+function _pipDungeons() { return (currentGame && currentGame.game_variables && currentGame.game_variables.pip_dungeons) || {}; }
+function _pipDungeonsClone() {
+  const src = _pipDungeons(), out = {};
+  _PIP_DUNGEON_POWERS.forEach(p => out[p] = (src[p] || []).map(x => ({ ...x })));
+  return out;
+}
+function _pipSaveDungeons(d) {
+  if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_dungeons = d;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_dungeons: d } }, activeFaction || null).catch(() => {});
+}
+// Small modal: pick one of the five majors.
+function _pipPickCaptor(title, cb) {
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:260px;max-width:92vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">${esc(title)}</div>
+    ${_PIP_DUNGEON_POWERS.map(p => `<button class="btn-primary pip-cap-p" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}
+    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-cap-x">Cancel</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = v => { overlay.remove(); cb(v); };
+  box.querySelectorAll('.pip-cap-p').forEach(b => b.addEventListener('click', () => close(b.dataset.p)));
+  box.querySelector('.pip-cap-x').addEventListener('click', () => close(null));
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+}
+// Small modal: pick a city (for releasing a leader).
+function _pipPickCity(title, cb) {
+  const cities = ((_pipBoardDef && _pipBoardDef.cities) || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">${esc(title)}</div>
+    <select id="pip-rel-city" style="width:100%">${cities.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+    <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end"><button class="btn-ghost btn-sm pip-rel-x">Cancel</button><button class="btn-primary btn-sm pip-rel-ok">Release here</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = v => { overlay.remove(); cb(v); };
+  box.querySelector('.pip-rel-ok').addEventListener('click', () => close(qs('#pip-rel-city', box).value));
+  box.querySelector('.pip-rel-x').addEventListener('click', () => close(null));
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+}
+function _pipCaptureLeader(idx, cityId) {
+  const mk = _pipMarkers[idx];
+  if (!mk || mk.kind !== 'leader') return;
+  _pipPickCaptor(`Which power captures ${esc(mk.name || 'this leader')}?`, captor => {
+    if (!captor) return;
+    const d = _pipDungeonsClone();
+    (d[captor] = d[captor] || []).push(Object.assign({ name: mk.name, power: mk.power, mil: mk.mil, lead: mk.lead }, mk.naval != null ? { naval: mk.naval } : {}));
+    _pipMarkers.splice(idx, 1);
+    _pipCommitMarkers(); _pipSaveDungeons(d);
+    _pipLogMarker(`🔒 ${_pipPowerLabel(captor)} captured ${mk.name} (${_pipPowerLabel(mk.power)}) at ${_pipCityName(cityId)}`);
+    _pipRenderCityPanel(cityId); renderPipDungeons(currentGame);
+  });
+}
+function _pipReleaseLeader(captor, idx) {
+  const d = _pipDungeonsClone(), arr = d[captor] || [], cap = arr[idx];
+  if (!cap) return;
+  _pipPickCity(`Return ${esc(cap.name || 'the leader')} to which city?`, cityId => {
+    if (!cityId) return;
+    arr.splice(idx, 1); d[captor] = arr;
+    _pipMarkers.push(Object.assign({ city: cityId, kind: 'leader', power: cap.power, name: cap.name, mil: cap.mil, lead: cap.lead }, cap.naval != null ? { naval: cap.naval } : {}));
+    _pipCommitMarkers(); _pipSaveDungeons(d);
+    _pipLogMarker(`🔓 ${_pipPowerLabel(captor)} released ${cap.name} → ${_pipCityName(cityId)}`);
+    if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
+    renderPipDungeons(currentGame);
+  });
+}
+let _pipDungeonsWired = false;
+function renderPipDungeons(game) {
+  const section = qs('#pip-dungeons-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipDungeonsWired) {
+    _pipDungeonsWired = true;
+    qs('#pip-dungeons-toggle')?.addEventListener('click', () => { const b = qs('#pip-dungeons-body'), bt = qs('#pip-dungeons-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const wrap = qs('#pip-dungeons-body-inner'); if (!wrap) return;
+  const d = _pipDungeons();
+  const withCaptives = _PIP_DUNGEON_POWERS.filter(p => (d[p] || []).length);
+  if (!withCaptives.length) { wrap.innerHTML = '<div class="text-muted text-sm">No captured leaders. Use the 🔒 button on a leader in a city to capture it.</div>'; return; }
+  wrap.innerHTML = withCaptives.map(p => {
+    const caps = d[p] || [];
+    return `<div class="pip-dungeon-col"><div class="pip-dungeon-head"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><strong>${esc(_pipPowerLabel(p))}</strong>'s dungeon</div>`
+      + caps.map((c, i) => `<div class="pip-dungeon-row"><span class="pip-swatch" style="background:${_pipPowerColor(c.power)}"></span><span class="pip-dungeon-name">${esc(c.name)} <span class="text-muted text-xs">(${esc(_pipPowerLabel(c.power))}${c.mil != null ? ` · ${c.mil}/${c.lead}` : ''})</span></span><button class="btn-secondary btn-sm pip-dungeon-free" data-p="${esc(p)}" data-i="${i}">Release</button></div>`).join('')
+      + '</div>';
+  }).join('');
+  wrap.querySelectorAll('.pip-dungeon-free').forEach(b => b.addEventListener('click', () => _pipReleaseLeader(b.dataset.p, +b.dataset.i)));
+}
+// Keep the map ruler token in step with the succession (Seljuk & Normandy are the
+// rulers that sit on the map with a name that changes). Renamed in place.
+const PIP_RULER_MAP_CHAINS = { seljuk: ['tughril', 'alp_arslan', 'malik_shah', 'kilij_arslan_i'], normandy: ['william_ii', 'robert_ii'] };
+function _pipSyncRulerTokens(game) {
+  if (!Array.isArray(_pipMarkers) || typeof PIP_RULERS === 'undefined') return;
+  const rulers = (game.game_variables || {}).rulers || {};
+  let changed = false;
+  Object.entries(PIP_RULER_MAP_CHAINS).forEach(([power, chain]) => {
+    const curKey = rulers[power] || (typeof PIP_INITIAL_RULERS !== 'undefined' ? PIP_INITIAL_RULERS[power] : null);
+    if (!curKey) return;
+    const curName = (PIP_RULERS[curKey] && PIP_RULERS[curKey].name) || curKey;
+    const tok = _pipMarkers.find(m => m.kind === 'leader' && m.power === power
+      && chain.some(k => (((PIP_RULERS[k] && PIP_RULERS[k].name) || k).toLowerCase() === (m.name || '').toLowerCase())));
+    if (!tok || (tok.name || '').toLowerCase() === curName.toLowerCase()) return;
+    tok.name = curName;
+    const r = PIP_RULERS[curKey] || {};
+    if (r.br != null) tok.mil = r.br;
+    if (r.cr != null) tok.lead = r.cr;
+    changed = true;
+    _pipLogMarker(`👑 ${_pipPowerLabel(power)}'s ruler token on the map updated to ${curName}`);
+  });
+  if (changed) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
 }
 function renderPipTurn1(game) {
   const section = qs('#pip-turn1-section');

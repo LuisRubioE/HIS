@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=30" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=31" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -214,6 +214,15 @@
               </div>
               <div id="pip-religion-body"><div id="pip-religion-body-inner"></div></div>
             </div>
+            <!-- PIP captured leaders (dungeons) -->
+            <div id="pip-dungeons-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Dungeons</strong>
+                <span class="text-muted text-xs">— captured leaders, held until released</span>
+                <button id="pip-dungeons-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-dungeons-body"><div id="pip-dungeons-body-inner"></div></div>
+            </div>
           </div>
         </div>
 
@@ -397,7 +406,7 @@
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=6"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=177"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=178"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).

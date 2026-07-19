@@ -766,7 +766,7 @@ def update_variables(
         "pip_markers", "pip_trade", "pip_stems", "pip_reforms",
         "pip_abbeys", "pip_norman", "pip_vp_store", "pip_excom",
         "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
-        "pip_leaders_entered",
+        "pip_leaders_entered", "pip_dungeons",
     }
     gv_keys = set((data.game_variables or {}).keys())
     gv_loggable = bool(gv_keys - _SILENT_VARS)
