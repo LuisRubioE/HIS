@@ -7030,6 +7030,7 @@ const PIP_LEADER_ROTATION = [
   { name: 'Vratislaus II',      power: 'hre',       re: /vratislaus/i,       enter: 2, city: 'olomouc',        mil: 0, lead: 6, death: 5 },
   { name: 'Theodoric II',       power: 'hre',       re: /theodoric/i,        enter: 3, city: 'metz',           mil: 0, lead: 6 },
   { name: 'Robert Guiscard',    power: 'normandy',  re: /guiscard/i,         death: 4 },
+  { name: 'Roger of Sicily',    power: 'normandy',  re: /roger/i,            enter: 2, city: 'melfi',          mil: 0, lead: 6 },
   { name: 'Bohemond of Taranto', power: 'normandy', re: /bohemond/i,         enter: 5, city: 'taranto',        mil: 1, lead: 8 },
 ];
 // Reconcile the timed leaders against the current turn — add entries once, and

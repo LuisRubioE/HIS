@@ -222,7 +222,6 @@
     {"city": "iconium", "kind": "leader", "power": "byzantium", "name": "Nikephoros", "mil": 1, "lead": 8},
     {"city": "krakow", "kind": "leader", "power": "poland", "name": "Boleslaw", "mil": 1, "lead": 8},
     {"city": "melfi", "kind": "leader", "power": "normandy", "name": "Rob. Guiscard", "mil": 1, "lead": 10, "naval": 2},
-    {"city": "melfi", "kind": "leader", "power": "normandy", "name": "Roger of Sicily", "mil": 0, "lead": 6},
     {"city": "civitate", "kind": "leader", "power": "papacy", "name": "Pope"},
     {"city": "regensburg", "kind": "leader", "power": "hre", "name": "Otto Nordh", "mil": 1, "lead": 6},
     {"city": "canossa", "kind": "leader", "power": "hre", "name": "Matilda", "mil": 1, "lead": 6},
