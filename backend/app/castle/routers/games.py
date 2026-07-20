@@ -1013,11 +1013,11 @@ def pip_conclave_roll(
     db.commit(); db.refresh(game); return game
 
 
-@router.post("/games/{game_id}/pip/conclave/assign", response_model=CastleGameOut)
-def pip_conclave_assign(
+@router.post("/games/{game_id}/pip/conclave/pick", response_model=CastleGameOut)
+def pip_conclave_pick(
     game_id: int,
     power: str = Body(..., embed=True),
-    assign: dict = Body(..., embed=True),
+    candidate: Optional[str] = Body(None, embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -1026,14 +1026,33 @@ def pip_conclave_assign(
     if not _pip_user_controls(game, current_user, power):
         raise HTTPException(403, f"You do not control {power}")
     try:
-        deck_engine._pip_conclave_assign(db, game, power, assign, current_user.id, current_user.display_name)
+        deck_engine._pip_conclave_pick(db, game, power, candidate, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/declare", response_model=CastleGameOut)
+def pip_conclave_declare(
+    game_id: int,
+    power: str = Body(..., embed=True),
+    count: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, power):
+        raise HTTPException(403, f"You do not control {power}")
+    try:
+        deck_engine._pip_conclave_declare(db, game, power, count, current_user.id, current_user.display_name)
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game
 
 
-@router.post("/games/{game_id}/pip/conclave/elect", response_model=CastleGameOut)
-def pip_conclave_elect(
+@router.post("/games/{game_id}/pip/conclave/reroll", response_model=CastleGameOut)
+def pip_conclave_reroll(
     game_id: int,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
@@ -1041,7 +1060,7 @@ def pip_conclave_elect(
     game = _get_game_or_404(db, game_id)
     _assert_participant(game, current_user)
     try:
-        deck_engine._pip_conclave_elect(db, game, current_user.id, current_user.display_name)
+        deck_engine._pip_conclave_reroll(db, game, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game

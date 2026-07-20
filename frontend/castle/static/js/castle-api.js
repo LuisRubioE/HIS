@@ -117,11 +117,14 @@ const CastleAPI = {
   async pipConclaveRoll(gameId) {
     return _request('POST', `/games/${gameId}/pip/conclave/roll`);
   },
-  async pipConclaveAssign(gameId, power, assign) {
-    return _request('POST', `/games/${gameId}/pip/conclave/assign`, { power, assign });
+  async pipConclavePick(gameId, power, candidate) {
+    return _request('POST', `/games/${gameId}/pip/conclave/pick`, { power, candidate });
   },
-  async pipConclaveElect(gameId) {
-    return _request('POST', `/games/${gameId}/pip/conclave/elect`);
+  async pipConclaveDeclare(gameId, power, count) {
+    return _request('POST', `/games/${gameId}/pip/conclave/declare`, { power, count });
+  },
+  async pipConclaveReroll(gameId) {
+    return _request('POST', `/games/${gameId}/pip/conclave/reroll`);
   },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });

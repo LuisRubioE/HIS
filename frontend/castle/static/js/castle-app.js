@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=26';
+import { CastleAPI } from './castle-api.js?v=27';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -3902,7 +3902,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-110': { cond: () => _pipUrbanIsPope(), dispo: (g, pt) => (_pipEvt(pt, _pipUrbanIsPope()) || _pipUrbanDead()) ? 'removed' : 'discarded', semi: true },
   'PIP-117': { cond: () => true, dispo: () => _pipByzInItaly() ? 'discarded' : 'removed', semi: true },
   'PIP-118': { cond: () => !_pipAnatolianCollapse(), dispo: () => _pipAnatolianCollapse() ? 'removed' : 'discarded' },
-  'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true },
+  'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true, effect: () => { if (_pipMatildaAlive() && confirm('Papacy: fortify Canossa for free?')) _pipAddFortification('canossa'); } },
   'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true },
   'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
   // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
@@ -3915,6 +3915,13 @@ const PIP_SPECIAL_CARDS = {
   'PIP-076': { dispo: () => 'in_play' }, 'PIP-083': { dispo: () => 'in_play' }, 'PIP-087': { dispo: () => 'in_play' }, 'PIP-089': { dispo: () => 'in_play' }, 'PIP-092': { dispo: () => 'in_play' },
 };
 function _pipSpecialRule(code) { return PIP_SPECIAL_CARDS[code] || null; }
+function _pipAddFortification(cityId) {
+  if (!Array.isArray(_pipMarkers)) return;
+  if (_pipMarkers.some(m => m.city === cityId && m.kind === 'fortification')) return;
+  _pipMarkers.push({ city: cityId, kind: 'fortification' });
+  _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
+  _pipLogMarker(`★ Fortification added at ${(_pipCityById(cityId) || {}).name || cityId}`);
+}
 async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   const rule = _pipSpecialRule(inst.card.card_natural_id);
   let target = null;
@@ -3929,8 +3936,13 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   try {
     await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
     if (rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
-    if (rule && rule.effect037 && target && typeof _pipCardMarkerAdd === 'function' && _pipVp) {
-      _pipCardMarkerAdd(target, -1);
+    if (rule && rule.effect037 && target) {
+      if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
+      // admin → 0 this turn, via a ruler modifier the backend reads.
+      const gv = currentGame.game_variables || {};
+      const rm = Object.assign({}, gv.ruler_modifiers || {});
+      rm[target] = Object.assign({}, rm[target] || {}, { pip_admin_zero: true });
+      CastleAPI.updateVariables(currentGameId, { game_variables: { ruler_modifiers: rm } }, activeFaction || null).catch(() => {});
       _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
     }
     await loadGameDetail(currentGameId);
@@ -6300,7 +6312,9 @@ function formatLogEntry(e) {
     case 'pip_turn1_opening_done':   return `<strong>Turn 1 opening complete</strong> — on to the Edict phase`;
     case 'pip_ruler_died_natural':   return `☠️ ${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> dies of natural causes${d.successor === 'conclave' ? ' — a Conclave is called' : ` → ${esc(_pipPopeName ? _pipPopeName(d.successor) : d.successor)}`}`;
     case 'pip_conclave_opened':      return `<strong>Papal Conclave</strong> — electing a new Pope (${esc(d.mode || '')} mode)`;
-    case 'pip_conclave_roll':        return `Conclave round ${d.round}: votes ${Object.entries(d.votes || {}).map(([k, v]) => `${f(k)} ${v}`).join(', ')}`;
+    case 'pip_conclave_roll':        return `Conclave round ${d.round}: votes ${Object.entries(d.votes || {}).map(([k, v]) => `${f(k)} ${v}`).join(', ')}${d.winner ? ` → <strong>${esc(_pipPopeName ? _pipPopeName(d.winner) : d.winner)}</strong> elected` : ' — no majority'}`;
+    case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
+    case 'pip_conclave_reroll':      return `Conclave: white smoke — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
@@ -7419,52 +7433,51 @@ function renderPipConclave(game) {
     return;
   }
 
-  // Complex (reformed) Conclave.
-  const votes = con.votes || {}, assign = con.assign || {};
-  const rolled = con.round && Object.keys(votes).length;
-  // Pre-fill dice from live state until the roll locks them in.
-  const dice = rolled ? (con.dice || {}) : _pipConclaveDice(game);
-  const totalVotes = Object.values(votes).reduce((s, v) => s + (+v || 0), 0);
-  const tally = {}; Object.values(assign).forEach(d => Object.entries(d || {}).forEach(([c, n]) => { tally[c] = (tally[c] || 0) + (+n || 0); }));
-  const diceRows = _PIP_CONCLAVE_POWERS.map(p =>
-    `<div class="pip-conc-drow"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><span class="pip-conc-pname">${esc(_facLabel(p))}</span><input class="pip-conc-dice" data-p="${p}" type="number" min="0" value="${dice[p] ?? 0}" ${rolled ? 'disabled' : ''} />${rolled ? `<span class="text-muted text-xs">→ ${votes[p] ?? 0} vote(s)</span>` : ''}</div>`).join('');
-  let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic. <em>Simoniac discards aren't tracked yet</em> — add those by hand before rolling. Each 5–6 = 1 vote; a candidate needs a strict majority.</p>
+  // Complex (reformed) Conclave — pre-commit voting (+ Simoniac secret discards).
+  const sub = con.sub || 'setup';
+  const votes = con.votes || {}, tally = con.tally || {}, picks = con.picks || {}, declared = con.declared || {};
+  const simoniac = !!con.simoniac;
+  // Base dice: auto-computed while still in setup; locked once rolled.
+  const baseDice = sub === 'rolled' ? (con.dice || {}) : _pipConclaveDice(game);
+  const diceRows = _PIP_CONCLAVE_POWERS.map(p => {
+    const backed = picks[p] ? `→ ${esc(_pipPopeName(picks[p]))}` : '<span class="text-muted text-xs">no pick</span>';
+    const decl = simoniac ? (declared[p] ? ' · <span class="text-muted text-xs">discard set ✓</span>' : ' · <span class="text-muted text-xs">discard pending</span>') : '';
+    const roll = sub === 'rolled' ? ` <span class="text-muted text-xs">→ ${votes[p] ?? 0} vote(s)</span>` : '';
+    return `<div class="pip-conc-drow"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><span class="pip-conc-pname">${esc(_facLabel(p))}</span><span class="text-xs">${baseDice[p] ?? 0} dice · ${backed}${decl}${roll}</span></div>`;
+  }).join('');
+  let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic. Each power backs one candidate <em>before</em> the roll; each 5–6 is a vote for that candidate; a strict majority elects.${simoniac ? ' <strong>Simoniac Conclave:</strong> each power may also secretly discard cards for +1 die each.' : ''}</p>
     <div class="pip-conc-dice-grid">${diceRows}</div>`;
-  if (!rolled) {
-    body += `<div class="pip-turn1-actions"><button class="btn-secondary btn-sm" id="pip-conc-savedice">Save dice</button> <button class="btn-primary btn-sm" id="pip-conc-roll">Roll the Conclave</button></div>`;
-  } else {
-    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — ${totalVotes} vote(s) cast. Assign your votes to candidates:</div>`;
-    _PIP_CONCLAVE_POWERS.filter(p => (votes[p] || 0) > 0 && mine.includes(p)).forEach(p => {
-      const a = assign[p] || {};
-      const used = Object.values(a).reduce((s, n) => s + (+n || 0), 0);
-      body += `<div class="pip-conc-assign" data-p="${p}"><span class="pip-conc-pname">${esc(_facLabel(p))} <span class="text-muted text-xs">(${votes[p]} vote(s), ${used} used)</span></span>`
-        + cands.map(k => `<label class="pip-conc-vote">${esc(_pipPopeName(k))} <input class="pip-conc-vin" data-c="${esc(k)}" type="number" min="0" value="${a[k] ?? 0}" /></label>`).join('')
-        + `<button class="btn-secondary btn-sm pip-conc-saveassign">Save</button></div>`;
+  if (sub === 'setup') {
+    // My own powers: pick a candidate (+ declare discards if Simoniac).
+    mine.filter(p => _PIP_CONCLAVE_POWERS.includes(p)).forEach(p => {
+      body += `<div class="pip-conc-assign" data-p="${p}"><span class="pip-conc-pname">${esc(_facLabel(p))}</span>
+        <select class="pip-conc-pick" data-p="${p}"><option value="">— back a candidate —</option>${cands.map(k => `<option value="${esc(k)}" ${picks[p] === k ? 'selected' : ''}>${esc(_pipPopeName(k))}</option>`).join('')}</select>`;
+      if (simoniac) body += ` <label class="pip-conc-vote">discard <input class="pip-conc-disc" data-p="${p}" type="number" min="0" value="${(con.discards && con.discards[p]) ?? 0}" /></label><button class="btn-secondary btn-sm pip-conc-decl" data-p="${p}">Lock discard</button>`;
+      body += `</div>`;
     });
+    body += `<div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-roll">Roll the Conclave</button></div>`;
+  } else {
+    const total = Object.values(votes).reduce((s, v) => s + (+v || 0), 0);
     const tallyStr = cands.map(k => `${esc(_pipPopeName(k))}: <strong>${tally[k] || 0}</strong>`).join(' · ');
-    body += `<div class="text-sm" style="margin:.4rem 0">Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(totalVotes / 2)})</span></div>
-      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-elect">Elect</button> <button class="btn-ghost btn-sm" id="pip-conc-reroll">Re-roll (white smoke)</button></div>`;
+    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — no majority. Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(total / 2)})</span></div>
+      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-reroll">⚪ White smoke — re-pick &amp; re-roll</button></div>`;
   }
   section.innerHTML = head + `<div class="pip-turn1-body">${body}</div>`;
-  qs('#pip-conc-savedice', section)?.addEventListener('click', async () => {
-    const d = {}; section.querySelectorAll('.pip-conc-dice').forEach(i => d[i.dataset.p] = +i.value || 0);
-    try { await CastleAPI.pipConclaveSetDice(game.id, d); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
-  });
+  section.querySelectorAll('.pip-conc-pick').forEach(s => s.addEventListener('change', async () => {
+    try { await CastleAPI.pipConclavePick(game.id, s.dataset.p, s.value || null); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
+  }));
+  section.querySelectorAll('.pip-conc-decl').forEach(b => b.addEventListener('click', async () => {
+    const inp = section.querySelector(`.pip-conc-disc[data-p="${b.dataset.p}"]`);
+    try { await CastleAPI.pipConclaveDeclare(game.id, b.dataset.p, +inp.value || 0); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
+  }));
   qs('#pip-conc-roll', section)?.addEventListener('click', async () => {
-    const d = {}; section.querySelectorAll('.pip-conc-dice').forEach(i => d[i.dataset.p] = +i.value || 0);
+    // Persist the auto-computed base dice, then roll.
+    const d = {}; _PIP_CONCLAVE_POWERS.forEach(p => d[p] = baseDice[p] || 0);
     try { await CastleAPI.pipConclaveSetDice(game.id, d); await CastleAPI.pipConclaveRoll(game.id); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
   });
   qs('#pip-conc-reroll', section)?.addEventListener('click', async () => {
-    try { await CastleAPI.pipConclaveRoll(game.id); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
+    try { await CastleAPI.pipConclaveReroll(game.id); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
   });
-  qs('#pip-conc-elect', section)?.addEventListener('click', async () => {
-    try { await CastleAPI.pipConclaveElect(game.id); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
-  });
-  section.querySelectorAll('.pip-conc-saveassign').forEach(b => b.addEventListener('click', async () => {
-    const row = b.closest('.pip-conc-assign'), p = row.dataset.p, a = {};
-    row.querySelectorAll('.pip-conc-vin').forEach(i => a[i.dataset.c] = +i.value || 0);
-    try { await CastleAPI.pipConclaveAssign(game.id, p, a); await loadGameDetail(game.id); } catch (e) { alert(e.message); }
-  }));
 }
 
 // ── PIP Edict phase (frontend) ──────────────────────────────────────────────
