@@ -803,6 +803,28 @@ def pip_deal_minor_home(
     return game
 
 
+@router.post("/games/{game_id}/pip/deal-home", response_model=CastleGameOut)
+def pip_deal_home(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Re-run home-card dealing for the current turn. Idempotent and
+    self-healing: only creates missing home-card instances (leaving cards
+    already in hand / in play untouched), so it repairs a game where a home
+    card was skipped (e.g. Byzantium's 'ere'-tagged HC) without a restart."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    deck_engine._deal_home_cards(
+        db, game, game.current_turn or 1, current_user.id, current_user.display_name
+    )
+    db.commit()
+    db.refresh(game)
+    return game
+
+
 @router.post("/games/{game_id}/pip/turn1/civitate", response_model=CastleGameOut)
 def pip_resolve_civitate(
     game_id: int,
