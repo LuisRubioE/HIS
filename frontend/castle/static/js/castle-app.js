@@ -7321,8 +7321,11 @@ function _pipWireT1Diplo(game, st, root) {
 }
 function _pipT1DiploPanel(game, st) {
   const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
-  const mine = _pipMyNonModFactions();
-  const iAmAnnouncer = mine.includes(d.announcer), iAmRecipient = mine.includes(d.recipient);
+  // Key off the single ACTIVE faction (like the general diplomacy panel), not
+  // every faction the user controls — otherwise a solo tester holding several
+  // powers would see both sides' controls at once.
+  const iAmAnnouncer = activeFaction === d.announcer;
+  const iAmRecipient = activeFaction === d.recipient;
   const items = d.items || [], pending = items.filter(x => x.status === 'pending');
   const round = st.step === 'ltd_diplo_1' ? '1st' : '2nd';
 
@@ -7331,8 +7334,10 @@ function _pipT1DiploPanel(game, st) {
     const icon = x.status === 'accepted' ? '<span style="color:#27ae60" title="accepted">✓</span>'
                : x.status === 'rejected' ? '<span style="color:#e74c3c" title="rejected">✗</span>'
                : '<span style="color:#e67e22" title="pending">⏳</span>';
-    const actions = (iAmRecipient && x.status === 'pending')
-      ? `<span class="diplo-line-actions"><button class="btn-primary btn-xs pip-t1-acc" data-i="${x.id}">Accept</button> <button class="btn-secondary btn-xs pip-t1-dec" data-i="${x.id}">Reject</button></span>`
+    // The recipient may only answer AFTER the announcer has pressed DONE
+    // (d.closed) — never while announcements are still being added.
+    const actions = (iAmRecipient && d.closed && x.status === 'pending')
+      ? `<span class="diplo-line-actions"><button class="btn-primary btn-xs pip-t1-acc" data-i="${x.id}">Accept</button> <button class="btn-secondary btn-xs pip-t1-dec" data-i="${x.id}">Decline</button></span>`
       : '';
     return `<div class="diplo-line">${icon} ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span>${actions}</div>`;
   };
@@ -7355,7 +7360,9 @@ function _pipT1DiploPanel(game, st) {
   } else if (!d.closed) {
     actionArea = `<div class="diplo-banner text-muted">Waiting for ${_facLabel(d.announcer)} to announce…</div>`;
   } else if (pending.length) {
-    actionArea = `<div class="diplo-banner text-muted">Announcements closed — waiting for ${_facLabel(d.recipient)} to answer ${pending.length}.</div>`;
+    actionArea = iAmRecipient
+      ? `<div class="diplo-banner">Accept or decline each announcement above (${pending.length} left).</div>`
+      : `<div class="diplo-banner text-muted">Announcements closed — waiting for ${_facLabel(d.recipient)} to answer ${pending.length}.</div>`;
   } else {
     actionArea = `<div class="diplo-banner text-muted">All announcements answered.</div>`;
   }
