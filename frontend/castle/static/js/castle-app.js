@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=25';
+import { CastleAPI } from './castle-api.js?v=26';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -3866,6 +3866,77 @@ function _pipWireCitySearch() {
   });
 }
 
+// ── PIP special cards: playable-if conditions, disposition & on-table rules ──
+function _pipRulersState() { return (currentGame && currentGame.game_variables && currentGame.game_variables.rulers) || {}; }
+function _pipRetiredSet() { return new Set(((currentGame && currentGame.game_variables && currentGame.game_variables.pip_retired_rulers) || [])); }
+function _pipLeaderExists(re) {
+  if (Array.isArray(_pipMarkers) && _pipMarkers.some(m => m.kind === 'leader' && re.test(m.name || ''))) return true;
+  const d = (typeof _pipDungeons === 'function') ? _pipDungeons() : {};
+  return Object.values(d).some(arr => (arr || []).some(c => re.test(c.name || '')));
+}
+function _pipWilliamAlive() { return (_pipRulersState().normandy || 'william_ii') === 'william_ii'; }
+function _pipUrbanIsPope() { return _pipRulersState().papacy === 'urban_ii'; }
+function _pipUrbanDead() { return _pipRetiredSet().has('urban_ii'); }
+function _pipGuiscardAlive() { return _pipLeaderExists(/guiscard/i); }
+function _pipNikephorosAlive() { return _pipLeaderExists(/nikephoros/i); }
+function _pipMatildaAlive() { return _pipLeaderExists(/matilda/i); }
+function _pipMatildaOnMap() { return Array.isArray(_pipMarkers) && _pipMarkers.some(m => m.kind === 'leader' && /matilda/i.test(m.name || '')); }
+function _pipDomesdayComplete() { return (((currentGame.game_variables || {}).pip_norman || {}).step || 0) >= 8; }
+function _pipSimonyStep() { return ((currentGame.game_variables || {}).pip_reforms || {}).simony || 0; }
+function _pipSimonyComplete() { return _pipSimonyStep() >= 4; }
+function _pipNormandyCanterbury() { return _pipCurrentControl('canterbury') === 'normandy'; }
+const _PIP_ITALY_CITIES = ['rome', 'ravenna', 'bari', 'taranto', 'brindisi', 'salerno', 'naples', 'reggio', 'melfi', 'amalfi', 'benevento', 'capua', 'milan', 'aquileia', 'venice', 'genoa', 'pisa', 'florence', 'ancona', 'spoleto', 'canossa', 'civitate'];
+function _pipByzInItaly() { return _PIP_ITALY_CITIES.some(c => _pipCurrentControl(c) === 'byzantium'); }
+const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
+// cond(): can the event fire (for greying "Play as Event"). dispo(game, playType)
+// → 'discarded' | 'removed' | 'in_play' | null (null = don't override). target:
+// 'other' (not self) | 'any' (incl. self) | null. auto: fully automated.
+const PIP_SPECIAL_CARDS = {
+  'PIP-048': { cond: () => _pipHaraldAlive(), dispo: () => _pipHaraldAlive() ? 'discarded' : 'removed' },
+  'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
+  'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
+  'PIP-077': { cond: () => _pipGuiscardAlive(), dispo: () => _pipGuiscardAlive() ? null : 'removed', semi: true },
+  'PIP-082': { cond: () => _pipWilliamAlive() && _pipNormandyCanterbury(), dispo: () => 'discarded', auto: true, effect: () => _pipSetFlag('lanfranc', true, 'Lanfranc appointed — +1 England-table roll & +1 Conclave die for Normandy (via Canterbury)') },
+  'PIP-086': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded', semi: true },
+  'PIP-109': { cond: () => !_pipDomesdayComplete() && _pipWilliamAlive(), dispo: (g, pt) => (_pipEvt(pt, !_pipDomesdayComplete()) || _pipDomesdayComplete() || !_pipWilliamAlive()) ? 'removed' : 'discarded', semi: true },
+  'PIP-110': { cond: () => _pipUrbanIsPope(), dispo: (g, pt) => (_pipEvt(pt, _pipUrbanIsPope()) || _pipUrbanDead()) ? 'removed' : 'discarded', semi: true },
+  'PIP-117': { cond: () => true, dispo: () => _pipByzInItaly() ? 'discarded' : 'removed', semi: true },
+  'PIP-118': { cond: () => !_pipAnatolianCollapse(), dispo: () => _pipAnatolianCollapse() ? 'removed' : 'discarded' },
+  'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true },
+  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true },
+  'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
+  // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
+  'PIP-037': { dispo: () => 'in_play', target: 'other', effect037: true },
+  'PIP-103': { dispo: () => 'in_play', target: 'any' },
+  'PIP-113': { dispo: () => 'in_play', target: 'any' },
+  'PIP-102': { dispo: () => 'in_play', target: 'other' },
+  'PIP-150': { dispo: () => 'in_play' }, 'PIP-151': { dispo: () => 'in_play', target: 'other' }, 'PIP-152': { dispo: () => 'in_play', target: 'other' },
+  'PIP-124': { dispo: () => 'in_play' }, 'PIP-123': { dispo: () => 'in_play' }, 'PIP-058': { dispo: () => 'in_play' }, 'PIP-059': { dispo: () => 'in_play' },
+  'PIP-076': { dispo: () => 'in_play' }, 'PIP-083': { dispo: () => 'in_play' }, 'PIP-087': { dispo: () => 'in_play' }, 'PIP-089': { dispo: () => 'in_play' }, 'PIP-092': { dispo: () => 'in_play' },
+};
+function _pipSpecialRule(code) { return PIP_SPECIAL_CARDS[code] || null; }
+async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
+  const rule = _pipSpecialRule(inst.card.card_natural_id);
+  let target = null;
+  if (playType === 'event' && rule && rule.target) {
+    const pool = game.players
+      .filter(p => p.faction && p.faction !== 'moderator' && (rule.target === 'any' || p.faction !== activeFaction))
+      .map(p => p.faction);
+    target = await pickFactionModal(`Target for ${inst.card.name}`, pool, game);
+    if (!target) return;
+  }
+  const dispo = (rule && rule.dispo) ? rule.dispo(game, playType) : null;
+  try {
+    await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
+    if (rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
+    if (rule && rule.effect037 && target && typeof _pipCardMarkerAdd === 'function' && _pipVp) {
+      _pipCardMarkerAdd(target, -1);
+      _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
+    }
+    await loadGameDetail(currentGameId);
+  } catch (err) { if (errEl) errEl.textContent = err.message; }
+}
+
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -3896,6 +3967,18 @@ function buildHandCard(inst, game) {
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines || isTm090) && playLabel) playLabel += ' (AUTOMATIC)';
 
+  // PIP special cards: reflect the playable-if condition in the event button.
+  const pipSpecial = game.game_type_code === 'pip' ? _pipSpecialRule(c.card_natural_id) : null;
+  const pipEventOk = !pipSpecial || !pipSpecial.cond || pipSpecial.cond(game);
+  let pipEventDisabled = false;
+  if (pipSpecial && playLabel) {
+    if (pipSpecial.auto) playLabel += ' (auto)';
+    if (pipSpecial.cond && !pipEventOk) {
+      if (isForcedDual) playLabel = 'Play as Event (inactive) & CP';   // event won't fire; CP still applies
+      else pipEventDisabled = true;                                    // your own card: nothing to gain — play as CP
+    }
+  }
+
   let resourceBtnLabel = null;
   if (cardType === 'treasure') resourceBtnLabel = 'Use Treasure';
   else if (cardType === 'naval') resourceBtnLabel = 'Use Naval';
@@ -3916,7 +3999,7 @@ function buildHandCard(inst, game) {
     <div class="hand-card-actions">
       <textarea class="play-notes" placeholder="Notes for log (optional)…" rows="1" style="font-size:.75rem;margin-bottom:.3rem;width:100%;resize:vertical"></textarea>
       ${!isMandatory && !isForcedDual && !isResource ? `<button class="btn-secondary btn-sm ops-btn" data-id="${inst.id}">Play as Ops</button>` : ''}
-      ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}">${esc(playLabel)}</button>` : ''}
+      ${playLabel ? `<button class="btn-primary btn-sm event-btn" data-id="${inst.id}"${pipEventDisabled ? ' disabled title="The event can\'t fire now — play it as Ops (CP)"' : ''}>${esc(playLabel)}</button>` : ''}
       ${resourceBtnLabel ? `<button class="btn-primary btn-sm ops-btn" data-id="${inst.id}">${esc(resourceBtnLabel)}</button>` : ''}
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
@@ -3934,7 +4017,9 @@ function buildHandCard(inst, game) {
   div.querySelector('.ops-btn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
     const notes = div.querySelector('.play-notes')?.value || '';
-    await doPlayCard(inst.id, 'ops', div.querySelector('.card-error'), notes);
+    const errEl = div.querySelector('.card-error');
+    if (pipSpecial && !isResource) return _pipPlaySpecialCard(inst, 'ops', errEl, notes, game);
+    await doPlayCard(inst.id, 'ops', errEl, notes);
   });
 
   // Event / active event button
@@ -3982,6 +4067,12 @@ function buildHandCard(inst, game) {
           await CastleAPI.tm090RulerFallsIll(currentGameId, inst.id, target, activeFaction, notes);
           await loadGameDetail(currentGameId);
         } catch (err) { errEl.textContent = err.message; }
+      });
+    } else if (pipSpecial) {
+      eventBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const notes = div.querySelector('.play-notes')?.value || '';
+        await _pipPlaySpecialCard(inst, 'event', div.querySelector('.card-error'), notes, game);
       });
     } else {
       eventBtn.addEventListener('click', async (e) => {
@@ -4191,8 +4282,12 @@ function renderActiveEvents(events) {
         || (c.after_event_action === 'active_discard' ? ['discard'] : ['discard', 'remove']);
       const showDiscard = allowed.includes('discard');
       const showRemove  = allowed.includes('remove');
+      const meta = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_table_meta) || {};
+      const tmeta = meta[String(inst.id)] || null;
+      const targetBadge = (tmeta && tmeta.target)
+        ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc((tmeta.target || '').toUpperCase())}</span>` : '';
       div.innerHTML = `
-        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span></div>
+        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver ? `<div class="active-event-actions">
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>` : ''}

@@ -766,7 +766,7 @@ def update_variables(
         "pip_markers", "pip_trade", "pip_stems", "pip_reforms",
         "pip_abbeys", "pip_norman", "pip_vp_store", "pip_excom",
         "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
-        "pip_leaders_entered", "pip_dungeons", "pip_flags",
+        "pip_leaders_entered", "pip_dungeons", "pip_flags", "pip_table_meta",
     }
     gv_keys = set((data.game_variables or {}).keys())
     gv_loggable = bool(gv_keys - _SILENT_VARS)
@@ -1245,7 +1245,7 @@ def get_active_events(
     # discard, remove, or both (e.g. TM-016/TM-017 two-phase cards force the
     # button on each resolution).
     for inst in instances:
-        inst.valid_resolve_actions = deck_engine.tm_valid_resolve_actions(db, inst)
+        inst.valid_resolve_actions = deck_engine.valid_resolve_actions(db, inst)
     return instances
 
 

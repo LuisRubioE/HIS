@@ -243,6 +243,8 @@ def play_card(
             data.play_type,
             current_user.id, current_user.display_name,
             data.notes or "",
+            pip_disposition=data.pip_disposition,
+            pip_target=data.pip_target,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))

@@ -182,9 +182,12 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/draw${q}`, { deck_type: deckType });
   },
-  async playCard(gameId, instanceId, playType, notes = '', faction = null) {
+  async playCard(gameId, instanceId, playType, notes = '', faction = null, pipDisposition = null, pipTarget = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, { play_type: playType, notes });
+    const body = { play_type: playType, notes };
+    if (pipDisposition) body.pip_disposition = pipDisposition;
+    if (pipTarget) body.pip_target = pipTarget;
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, body);
   },
   async endTurn(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

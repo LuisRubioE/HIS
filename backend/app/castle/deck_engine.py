@@ -554,15 +554,30 @@ def _tm_resolve_count(db: Session, card_instance: models.CastleGameCardInstance)
     )
 
 
-def tm_valid_resolve_actions(
+# PIP reminder cards that sit in_play until their trigger, then go to a fixed
+# pile: 'remove' from the game, or 'discard' back to the pile.
+PIP_TABLE_RESOLVE = {
+    "PIP-148": "remove", "PIP-150": "remove", "PIP-151": "remove", "PIP-152": "remove",
+    "PIP-076": "remove", "PIP-083": "remove", "PIP-087": "remove", "PIP-089": "remove",
+    "PIP-092": "remove", "PIP-124": "remove",
+    "PIP-037": "discard", "PIP-103": "discard", "PIP-113": "discard", "PIP-102": "discard",
+    "PIP-123": "discard", "PIP-058": "discard", "PIP-059": "discard",
+}
+
+
+def valid_resolve_actions(
     db: Session, card_instance: models.CastleGameCardInstance
 ) -> Optional[list]:
-    """Return the resolve actions allowed for this active card. None if the
-    card has no special rule (caller should use the card's after_event_action
-    default semantics)."""
+    """Return the resolve actions allowed for this active (in_play) card across
+    all games — TM two-phase cards, PIP reminder cards, or the card's
+    after_event_action default. None if it isn't in play."""
     if card_instance.state != "in_play":
         return None
     natural_id = card_instance.card.card_natural_id
+    # PIP reminder/on-table cards each resolve to a fixed pile when their trigger
+    # fires. Cards not listed fall through to the default (both actions).
+    if natural_id in PIP_TABLE_RESOLVE:
+        return [PIP_TABLE_RESOLVE[natural_id]]
     if natural_id in TM_TWO_PHASE_CARDS:
         # First resolution → discard only; second+ → remove only.
         count = _tm_resolve_count(db, card_instance)
@@ -3271,6 +3286,8 @@ def play_card(
     notes: str = "",
     *,
     from_headlines: bool = False,
+    pip_disposition: Optional[str] = None,
+    pip_target: Optional[str] = None,
 ) -> models.CastleGameCardInstance:
     """
     Play a card.
@@ -3336,6 +3353,24 @@ def play_card(
     # held_by_player_id so ownership is still traceable.
     if _is_home(card) and new_state == "discarded" and game.game_type_code in ("vq", "ie"):
         new_state = "hc_discarded"
+
+    # PIP special cards: the client computes the disposition (discard vs remove
+    # vs stay in play as a reminder) from the full board state and passes it. We
+    # trust it for PIP only, validated against the allowed states.
+    if game.game_type_code == "pip" and pip_disposition in ("discarded", "removed", "in_play"):
+        new_state = pip_disposition
+    if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
+        gv = dict(game.game_variables or {})
+        meta = dict(gv.get("pip_table_meta") or {})
+        meta[str(card_instance.id)] = {
+            "target": pip_target,
+            "card_natural_id": card.card_natural_id,
+            "owner": player.faction,
+        }
+        gv["pip_table_meta"] = meta
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
 
     card_instance.state = new_state
     # Preserve held_by_player_id for HCs in any discard-like pile so we
@@ -3587,6 +3622,16 @@ def resolve_active_event(
     card_instance.state = new_state
     if not is_hc and new_state in ("discarded", "removed"):
         card_instance.held_by_player_id = None
+    # PIP: drop this card's on-table target metadata now that it's resolved.
+    if game.game_type_code == "pip":
+        gv = dict(game.game_variables or {})
+        meta = dict(gv.get("pip_table_meta") or {})
+        if str(card_instance.id) in meta:
+            meta.pop(str(card_instance.id), None)
+            gv["pip_table_meta"] = meta
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "resolve_active_event", {
