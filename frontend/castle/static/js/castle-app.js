@@ -8003,11 +8003,11 @@ const IE_FACTIONS = [
 // PIP — Primus Inter Pares (1053-1099, alpha). HRE reuses the 'hre' code but is
 // repainted red in PIP via a .gtype-pip scoped CSS override (see castle.css).
 const PIP_FACTIONS = [
-  { id: 'seljuk',    label: 'Seljuks', short: 'SELJ' },
-  { id: 'byzantium', label: 'Byzantium (ERE)', short: 'BYZ' },
+  { id: 'seljuk',    label: 'Seljuks' },
+  { id: 'byzantium', label: 'Byzantium' },
   { id: 'hre',       label: 'Holy Roman Empire', short: 'HRE' },
-  { id: 'normandy',  label: 'Normandy', short: 'NORM' },
-  { id: 'papacy',    label: 'Papacy', short: 'PAP' },
+  { id: 'normandy',  label: 'Normandy' },
+  { id: 'papacy',    label: 'Papacy' },
   { id: 'moderator', label: 'Moderator' },
 ];
 
