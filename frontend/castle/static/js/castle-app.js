@@ -967,17 +967,9 @@ function renderPlayers(game) {
   const rulers = showRulers ? _rulersForGame(game) : null;
   // Imperial Elegy has no rulers — show each power's admin limit instead.
   const showAdmin = game.game_type_code === 'ie';
-  const canModPip = game.game_type_code === 'pip' && (
-    currentUser.role === 'admin'
-    || game.created_by_id === currentUser.id
-    || game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator')
-  );
   const div = el('div', 'card');
   div.innerHTML = `
-    <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-      <span>Players</span>
-      ${canModPip ? `<button id="pip-deal-home-btn" class="btn-secondary btn-sm" title="Re-deal home cards for the current turn (self-healing: only creates missing HCs, e.g. a card that was skipped). Safe to run anytime.">Re-deal HCs</button>` : ''}
-    </div>
+    <div class="section-title">Players</div>
     <table>
       <thead><tr>
         <th>Faction</th><th>Player</th>
@@ -1062,16 +1054,6 @@ function renderPlayers(game) {
           await loadGameDetail(currentGameId);
         } catch (err) { alert(err.message); btn.disabled = false; }
       });
-    });
-  }
-  const dealHomeBtn = qs('#pip-deal-home-btn');
-  if (dealHomeBtn) {
-    dealHomeBtn.addEventListener('click', async () => {
-      dealHomeBtn.disabled = true;
-      try {
-        await CastleAPI.pipDealHome(currentGameId);
-        await loadGameDetail(currentGameId);
-      } catch (err) { alert(err.message); dealHomeBtn.disabled = false; }
     });
   }
 }
@@ -7111,28 +7093,35 @@ function renderPipFlags(game) {
     qs('#pip-flags-toggle')?.addEventListener('click', () => { const b = qs('#pip-flags-body'), bt = qs('#pip-flags-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const wrap = qs('#pip-flags-body-inner'); if (!wrap) return;
-  const gcw = _pipGcwStatus();
-  const gcwRow = gcw === 'never'
-    ? `<span class="pip-flag-state">not started</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="gcw" data-v="active">Start German Civil War</button>`
-    : gcw === 'active'
-      ? `<span class="pip-flag-state on">ACTIVE</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="gcw" data-v="ended">End German Civil War</button>`
-      : `<span class="pip-flag-state done">ended (locked)</span>`;
-  const harald = _pipHaraldAlive()
-    ? `<span class="pip-flag-state on">alive</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="harald_alive" data-v="dead">Mark Harald dead</button>`
-    : `<span class="pip-flag-state done">dead (locked)</span>`;
-  const anat = _pipAnatolianCollapse()
-    ? `<span class="pip-flag-state done">happened (locked)</span>`
-    : `<span class="pip-flag-state">not happened</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="anatolian_collapse" data-v="yes">Mark Anatolian Collapse</button>`;
-  wrap.innerHTML = `
-    <div class="pip-flag-row"><span class="pip-flag-name">⚔️ German Civil War</span>${gcwRow}</div>
-    <div class="pip-flag-row"><span class="pip-flag-name">🛶 Harald Hardrada</span>${harald}</div>
-    <div class="pip-flag-row"><span class="pip-flag-name">🏔 Anatolian Collapse</span>${anat}</div>`;
-  wrap.querySelectorAll('.pip-flag-btn').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.k, v = b.dataset.v;
-    if (k === 'gcw') _pipSetFlag('gcw', v, `German Civil War ${v === 'active' ? 'started' : 'ended'}`);
-    else if (k === 'harald_alive') { if (confirm('Mark Harald Hardrada dead? This is permanent.')) _pipSetFlag('harald_alive', false, 'Harald Hardrada is dead'); }
-    else if (k === 'anatolian_collapse') { if (confirm('Mark the Anatolian Collapse as happened? This is permanent.')) _pipSetFlag('anatolian_collapse', true, 'The Anatolian Collapse has happened'); }
-  }));
+  const canEdit = !isObserver;
+  const dis = canEdit ? '' : 'disabled';
+  const gcwActive = _pipGcwActive();
+  const gcwEnded  = _pipGcwEnded();
+  const row = (id, checked, label, hint) => `
+    <div class="toggle-wrap" style="margin:.35rem 0">
+      <label class="toggle">
+        <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} ${dis}>
+        <span class="toggle-slider"></span>
+      </label>
+      <span class="text-sm">${label}${hint ? ` <span class="text-muted text-xs">${hint}</span>` : ''}</span>
+    </div>`;
+  wrap.innerHTML =
+      row('pip-flag-gcw',    gcwActive,               '⚔️ German Civil War active', gcwEnded ? '(occurred earlier, now ended)' : '')
+    + row('pip-flag-harald', _pipHaraldAlive(),       '🛶 Harald Hardrada alive')
+    + row('pip-flag-anat',   _pipAnatolianCollapse(), '🏔 Anatolian Collapse happened');
+  if (!canEdit) return;
+  qs('#pip-flag-gcw', wrap)?.addEventListener('change', (e) => {
+    // 2-state toggle over a tri-state flag: ON → active; OFF → ended (so the
+    // "occurred at some point" history is preserved for cards that read it).
+    if (e.target.checked) _pipSetFlag('gcw', 'active', 'German Civil War started');
+    else                  _pipSetFlag('gcw', 'ended', 'German Civil War ended');
+  });
+  qs('#pip-flag-harald', wrap)?.addEventListener('change', (e) => {
+    _pipSetFlag('harald_alive', e.target.checked, e.target.checked ? 'Harald Hardrada is alive' : 'Harald Hardrada is dead');
+  });
+  qs('#pip-flag-anat', wrap)?.addEventListener('change', (e) => {
+    _pipSetFlag('anatolian_collapse', e.target.checked, e.target.checked ? 'The Anatolian Collapse has happened' : 'Anatolian Collapse undone');
+  });
 }
 
 // ── PIP captured leaders (dungeons) + ruler-token sync ──────────────────────
@@ -7336,20 +7325,45 @@ function _pipT1DiploPanel(game, st) {
   const iAmAnnouncer = mine.includes(d.announcer), iAmRecipient = mine.includes(d.recipient);
   const items = d.items || [], pending = items.filter(x => x.status === 'pending');
   const round = st.step === 'ltd_diplo_1' ? '1st' : '2nd';
-  const itemsHtml = items.length ? items.map(x =>
-    `<div class="pip-t1-item ${x.status}"><span class="pip-t1-txt">${esc(x.text)}</span><span class="pip-t1-st ${x.status}">${x.status}</span>${(iAmRecipient && x.status === 'pending')
-      ? `<span class="pip-t1-resp"><button class="btn-primary btn-sm pip-t1-acc" data-i="${x.id}">Accept</button> <button class="btn-secondary btn-sm pip-t1-dec" data-i="${x.id}">Reject</button></span>` : ''}</div>`).join('')
-    : '<div class="text-muted text-sm">No announcements yet.</div>';
-  let controls = '';
+
+  // Announcement lines — same look as the general diplomacy proposal lines.
+  const lineOf = (x) => {
+    const icon = x.status === 'accepted' ? '<span style="color:#27ae60" title="accepted">✓</span>'
+               : x.status === 'rejected' ? '<span style="color:#e74c3c" title="rejected">✗</span>'
+               : '<span style="color:#e67e22" title="pending">⏳</span>';
+    const actions = (iAmRecipient && x.status === 'pending')
+      ? `<span class="diplo-line-actions"><button class="btn-primary btn-xs pip-t1-acc" data-i="${x.id}">Accept</button> <button class="btn-secondary btn-xs pip-t1-dec" data-i="${x.id}">Reject</button></span>`
+      : '';
+    return `<div class="diplo-line">${icon} ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span>${actions}</div>`;
+  };
+  const lines = items.length ? items.map(lineOf).join('') : '<div class="diplo-line text-muted">No announcements yet.</div>';
+
+  // Action area — mirror the general diplomacy compose row + big DONE button.
+  let actionArea = '';
   if (iAmAnnouncer && !d.closed) {
-    controls = `<div class="pip-t1-announce"><input type="text" id="pip-t1-text" placeholder="Announce an agreement to ${_facLabel(d.recipient)}…" /><button class="btn-primary btn-sm" id="pip-t1-add">Announce</button> <button class="btn-secondary btn-sm" id="pip-t1-close">Done announcing</button></div>`;
+    actionArea = `
+      <div class="diplo-compose">
+        <div class="diplo-compose-row">
+          <input id="pip-t1-text" type="text" maxlength="500" placeholder="Announce an agreement to ${esc((d.recipient || '').toUpperCase())}…" style="flex:1;min-width:120px"/>
+          <button class="btn-primary btn-sm" id="pip-t1-add">Send</button>
+        </div>
+        <div class="diplo-compose-row diplo-end-round-row" style="margin-top:.6rem">
+          <button class="btn-primary diplo-end-round-btn" id="pip-t1-close" title="Click when you have no more agreements to announce — the other party then answers each one">🏁 DONE announcing — hand over to answer ▶</button>
+          <span class="diplo-end-round-hint">⚠️ ${_facLabel(d.recipient)} only answers once you press this.</span>
+        </div>
+      </div>`;
   } else if (!d.closed) {
-    controls = `<div class="text-muted text-sm">Waiting for ${_facLabel(d.announcer)} to announce…</div>`;
+    actionArea = `<div class="diplo-banner text-muted">Waiting for ${_facLabel(d.announcer)} to announce…</div>`;
   } else if (pending.length) {
-    controls = `<div class="text-muted text-sm">Announcements closed — waiting for ${_facLabel(d.recipient)} to answer ${pending.length}.</div>`;
+    actionArea = `<div class="diplo-banner text-muted">Announcements closed — waiting for ${_facLabel(d.recipient)} to answer ${pending.length}.</div>`;
+  } else {
+    actionArea = `<div class="diplo-banner text-muted">All announcements answered.</div>`;
   }
-  return `<div class="pip-board-head"><strong>🕊️ Turn 1 — ${round} limited diplomacy</strong><span class="text-muted text-xs">— ${_facLabel(d.announcer)} announces to ${_facLabel(d.recipient)} (who accepts/rejects)</span></div>
-    <div class="pip-turn1-body"><div class="pip-t1-items">${itemsHtml}</div>${controls}</div>`;
+
+  return `
+    <div class="diplo-title">🕊️ <strong>Limited Diplomacy — Turn 1</strong> · ${round} round · ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}</div>
+    <div class="diplo-lines">${lines}</div>
+    ${actionArea}`;
 }
 function _pipT1MacPanel(game, st) {
   const mac = st.macedonian || {}, phase = mac.phase;
