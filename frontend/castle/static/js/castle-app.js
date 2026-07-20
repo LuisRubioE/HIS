@@ -1964,6 +1964,11 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+// PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
+// faction code is "byzantium". Normalise so aligned_faction / home_card_faction
+// on the cards resolve to the right power.
+const _PIP_FACTION_ALIASES = { ere: 'byzantium' };
+const _pipNormFaction = (f) => _PIP_FACTION_ALIASES[f] || f;
 
 // Status markers with a fixed colour and no power to choose.
 const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification'];
@@ -3965,7 +3970,7 @@ function buildHandCard(inst, game) {
 
   // PIP aligned cards: playing ANOTHER faction's aligned card forces event AND
   // CP (no choice), like a mandatory. Your own aligned card is a normal choice.
-  const alignedFaction = c.aligned_faction || null;
+  const alignedFaction = c.aligned_faction ? _pipNormFaction(c.aligned_faction) : null;
   const isForcedDual = game.game_type_code === 'pip' && alignedFaction
                        && alignedFaction !== activeFaction;
 

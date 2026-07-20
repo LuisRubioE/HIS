@@ -122,7 +122,7 @@ def _pip_forced_dual(
     return (
         game.game_type_code == "pip"
         and bool(card.aligned_faction)
-        and player.faction != card.aligned_faction
+        and player.faction != _pip_norm_faction(game, card.aligned_faction)
     )
 
 
@@ -137,6 +137,17 @@ PIP_MINOR_HOME_CARD_FACTIONS = {
     "kievan": "kievan_rus",
     "venice": "venice",
 }
+
+# PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
+# faction code is "byzantium". Normalise so home_card_faction / aligned_faction
+# on the cards resolve to the right player.
+PIP_FACTION_ALIASES = {"ere": "byzantium"}
+
+
+def _pip_norm_faction(game, faction: Optional[str]) -> Optional[str]:
+    if game is not None and getattr(game, "game_type_code", None) == "pip":
+        return PIP_FACTION_ALIASES.get(faction, faction)
+    return faction
 
 
 def _pip_minor_controller_faction(
@@ -267,7 +278,7 @@ def _resolve_home_card_player(
     if card.home_card_faction:
         return db.query(models.CastleGamePlayer).filter(
             models.CastleGamePlayer.game_id == game.id,
-            models.CastleGamePlayer.faction == card.home_card_faction,
+            models.CastleGamePlayer.faction == _pip_norm_faction(game, card.home_card_faction),
             models.CastleGamePlayer.status == "confirmed",
         ).first()
 
