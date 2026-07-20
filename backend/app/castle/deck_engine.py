@@ -119,11 +119,8 @@ def _pip_forced_dual(
     """PIP aligned cards: playing ANOTHER faction's aligned card forces both
     event AND ops (no choice), like a mandatory. A faction playing its own
     aligned card may choose event or ops as normal."""
-    return (
-        game.game_type_code == "pip"
-        and bool(card.aligned_faction)
-        and player.faction != _pip_norm_faction(game, card.aligned_faction)
-    )
+    aligned = _pip_card_aligned_faction(game, card)
+    return bool(aligned) and player.faction != aligned
 
 
 # PIP minor-power home cards: the card's home_card_faction is the minor's
@@ -148,6 +145,26 @@ def _pip_norm_faction(game, faction: Optional[str]) -> Optional[str]:
     if game is not None and getattr(game, "game_type_code", None) == "pip":
         return PIP_FACTION_ALIASES.get(faction, faction)
     return faction
+
+
+_PIP_MAJOR_FACTIONS = frozenset({"seljuk", "byzantium", "hre", "normandy", "papacy"})
+
+
+def _pip_card_aligned_faction(game, card: models.CastleCard) -> Optional[str]:
+    """The major power a PIP card is aligned to, or None.
+
+    The CSV has no dedicated column: home_card_faction is reused as the
+    alignment field for NON-home cards (a home card's home_card_faction is its
+    owner, handled elsewhere). Only the five majors count as an alignment;
+    minor-power codes (used for minor home cards) never make a card aligned.
+    """
+    if game is None or getattr(game, "game_type_code", None) != "pip":
+        return None
+    if _is_home(card):
+        return None
+    raw = card.aligned_faction or card.home_card_faction
+    norm = _pip_norm_faction(game, raw)
+    return norm if norm in _PIP_MAJOR_FACTIONS else None
 
 
 def _pip_minor_controller_faction(
@@ -3381,9 +3398,9 @@ def play_card(
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
     if play_type == "ops" and forced_dual:
         raise ValueError(
-            f"'{card.name}' is aligned to {card.aligned_faction} — when you "
-            f"play another faction's aligned card you must play it as event AND "
-            f"CP, not ops only."
+            f"'{card.name}' is aligned to {_pip_card_aligned_faction(game, card)} — "
+            f"when you play another faction's aligned card you must play it as "
+            f"event AND CP, not ops only."
         )
     # CP cards and resource cards (treasure / naval / caravan) can only be
     # played as ops, never as event.
@@ -3453,7 +3470,7 @@ def play_card(
         "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
         "final_state": new_state,
         "notes": notes,
-        "aligned_faction": card.aligned_faction,
+        "aligned_faction": _pip_card_aligned_faction(game, card),
         "forced_dual": forced_dual,
     }, card_instance_id=card_instance.id)
 

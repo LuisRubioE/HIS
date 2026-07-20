@@ -448,14 +448,16 @@ function _renderFilteredManifest() {
     return;
   }
 
+  const _mgame = { game_type_code: qs('#manifest-game-type')?.value || '' };
   list.innerHTML = '';
   for (const c of cards) {
     const ctype = _manifestType(c);
     const tags = [];
     if (c.is_home_card && c.home_card_faction)
       tags.push(`<span class="text-muted text-xs">HC: ${esc(c.home_card_faction)}</span>`);
-    if (c.aligned_faction)
-      tags.push(`<span class="text-muted text-xs">aligned: ${esc(c.aligned_faction)}</span>`);
+    const _aligned = c.aligned_faction ? _pipNormFaction(c.aligned_faction) : _pipCardAligned(_mgame, c);
+    if (_aligned)
+      tags.push(`<span class="text-muted text-xs">aligned: ${esc(_aligned)}</span>`);
     const hasDetail = !!c.description;
     const turnLabel = c.available_condition
       ? `Turn ${c.available_from_turn} (${esc(c.available_condition)})`
@@ -1969,6 +1971,17 @@ const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).to
 // on the cards resolve to the right power.
 const _PIP_FACTION_ALIASES = { ere: 'byzantium' };
 const _pipNormFaction = (f) => _PIP_FACTION_ALIASES[f] || f;
+// The major a PIP card is aligned to, or null. The CSV has no dedicated
+// column — home_card_faction is reused as the alignment field for NON-home
+// cards (a home card's home_card_faction is its owner). Only the five majors
+// count; minor-power codes never make a card aligned.
+function _pipCardAligned(game, c) {
+  if (!game || game.game_type_code !== 'pip' || !c) return null;
+  const isHome = c.card_type === 'home' || c.is_home_card;
+  if (isHome) return null;
+  const norm = _pipNormFaction(c.aligned_faction || c.home_card_faction);
+  return _PIP_MAJORS.includes(norm) ? norm : null;
+}
 
 // Status markers with a fixed colour and no power to choose.
 const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification'];
@@ -3970,9 +3983,8 @@ function buildHandCard(inst, game) {
 
   // PIP aligned cards: playing ANOTHER faction's aligned card forces event AND
   // CP (no choice), like a mandatory. Your own aligned card is a normal choice.
-  const alignedFaction = c.aligned_faction ? _pipNormFaction(c.aligned_faction) : null;
-  const isForcedDual = game.game_type_code === 'pip' && alignedFaction
-                       && alignedFaction !== activeFaction;
+  const alignedFaction = _pipCardAligned(game, c);
+  const isForcedDual = alignedFaction && alignedFaction !== activeFaction;
 
   let playLabel = 'Play as Event';
   if (isMandatory)             playLabel = 'Play as Event & CP';
