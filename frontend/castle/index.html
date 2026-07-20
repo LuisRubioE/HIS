@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=31" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=32" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -223,6 +223,15 @@
               </div>
               <div id="pip-dungeons-body"><div id="pip-dungeons-body-inner"></div></div>
             </div>
+            <!-- PIP events & flags (drive the special-card conditions) -->
+            <div id="pip-flags-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Events &amp; flags</strong>
+                <span class="text-muted text-xs">— manual switches that special cards read</span>
+                <button id="pip-flags-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-flags-body"><div id="pip-flags-body-inner"></div></div>
+            </div>
           </div>
         </div>
 
@@ -405,8 +414,8 @@
 
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script src="/castle/static/js/pip-board.js?v=6"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=178"></script>
+<script src="/castle/static/js/pip-board.js?v=7"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=179"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).

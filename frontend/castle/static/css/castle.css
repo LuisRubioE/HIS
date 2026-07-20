@@ -963,6 +963,13 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-edict-b.done { background: rgba(46,125,50,.3); color: #a5e6ad; }
 .pip-edict-row { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
 
+/* ── PIP Events & flags ──────────────────────────────────────────────────── */
+.pip-flag-row { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; flex-wrap: wrap; }
+.pip-flag-name { flex: 1 1 140px; font-size: .84rem; }
+.pip-flag-state { font-size: .72rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .35rem; background: rgba(255,255,255,.08); color: #9aa3af; }
+.pip-flag-state.on { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-flag-state.done { background: rgba(150,60,60,.3); color: #f0b3b3; }
+
 /* ── PIP Dungeons (captured leaders) ─────────────────────────────────────── */
 .pip-dungeon-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .4rem .5rem; background: rgba(255,255,255,.02); margin-bottom: .4rem; }
 .pip-dungeon-head { font-size: .82rem; margin-bottom: .3rem; display: flex; align-items: center; gap: .35rem; }

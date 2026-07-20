@@ -298,6 +298,7 @@
         if (m.naval != null) s.push(`${m.naval} Nav`);
         return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}`;
       }
+      if (m.kind === 'fortification') return 'Fortification';
       if (_STATUS_SPEC[m.kind]) return _STATUS_SPEC[m.kind].label + (m.power ? ` · ${m.power}` : '');
       return `${m.power} control`;
     }
@@ -333,6 +334,12 @@
         } else {                          // religious leader (Pope) — name only
           txt(4, 10, name);
         }
+      } else if (m.kind === 'fortification') {
+        // 8-point gold star marking the space as fortified (turns a circular
+        // space into a "fortress").
+        const R = 19, r = 8.5, pts = [];
+        for (let i = 0; i < 16; i++) { const a = Math.PI * i / 8 - Math.PI / 2; const rr = (i % 2) ? r : R; pts.push(`${(rr * Math.cos(a)).toFixed(1)},${(rr * Math.sin(a)).toFixed(1)}`); }
+        svg('polygon', { points: pts.join(' '), fill: '#d9a520', stroke: '#15151a', 'stroke-width': 2 }, g);
       } else if (_STATUS_SPEC[m.kind]) {
         const spec = _STATUS_SPEC[m.kind];
         const fill = spec.col || col;   // plunder uses the power colour
@@ -346,7 +353,7 @@
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
       }
     }
-    const _LAND_ORDER = { control: 0, troops: 1, leader: 2 };
+    const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
     const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
     function _placeMarker(city, m, ax, ay) {

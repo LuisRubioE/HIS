@@ -560,6 +560,7 @@ async function loadGameDetail(gameId) {
     _pipSyncRulerTokens(game);
     renderPipConclave(game);
     renderPipDungeons(game);
+    renderPipFlags(game);
     renderPipTrade(game);
     renderPipStems(game);
     renderPipReforms(game);
@@ -1965,7 +1966,7 @@ const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 
 // Status markers with a fixed colour and no power to choose.
-const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague'];
+const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification'];
 // Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
@@ -3596,7 +3597,7 @@ function _pipCommitMarkers() {
   // patriarch control is read from the map — refresh the stem/patriarch board
   if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
-const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
+const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', fortification: 'Fortification' };
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`;
@@ -3638,7 +3639,7 @@ function _pipRenderCityPanel(cityId) {
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
   // add-unit form
   html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
@@ -6951,6 +6952,56 @@ function _pipLeaderRotation(game) {
     CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_leaders_entered: [...entered] } }, activeFaction || null).catch(() => {});
   }
 }
+// ── PIP events & flags (manual switches read by the special cards) ──────────
+function _pipFlags() { return (currentGame && currentGame.game_variables && currentGame.game_variables.pip_flags) || {}; }
+function _pipGcwStatus() { return _pipFlags().gcw || 'never'; }        // never | active | ended
+function _pipGcwActive() { return _pipGcwStatus() === 'active'; }
+function _pipGcwEnded() { return _pipGcwStatus() === 'ended'; }
+function _pipHaraldAlive() { const f = _pipFlags(); return f.harald_alive !== false; }   // default alive
+function _pipAnatolianCollapse() { return !!_pipFlags().anatolian_collapse; }
+function _pipSetFlag(key, value, note) {
+  const f = Object.assign({}, _pipFlags());
+  f[key] = value;
+  if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_flags = f;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_flags: f } }, activeFaction || null).catch(() => {});
+  if (note) _pipLogMarker(`🚩 ${note}`);
+  renderPipFlags(currentGame);
+}
+let _pipFlagsWired = false;
+function renderPipFlags(game) {
+  const section = qs('#pip-flags-section'); if (!section) return;
+  if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
+  section.hidden = false; _pipGameId = game.id;
+  if (!_pipFlagsWired) {
+    _pipFlagsWired = true;
+    qs('#pip-flags-toggle')?.addEventListener('click', () => { const b = qs('#pip-flags-body'), bt = qs('#pip-flags-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
+  }
+  const wrap = qs('#pip-flags-body-inner'); if (!wrap) return;
+  const gcw = _pipGcwStatus();
+  const gcwRow = gcw === 'never'
+    ? `<span class="pip-flag-state">not started</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="gcw" data-v="active">Start German Civil War</button>`
+    : gcw === 'active'
+      ? `<span class="pip-flag-state on">ACTIVE</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="gcw" data-v="ended">End German Civil War</button>`
+      : `<span class="pip-flag-state done">ended (locked)</span>`;
+  const harald = _pipHaraldAlive()
+    ? `<span class="pip-flag-state on">alive</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="harald_alive" data-v="dead">Mark Harald dead</button>`
+    : `<span class="pip-flag-state done">dead (locked)</span>`;
+  const anat = _pipAnatolianCollapse()
+    ? `<span class="pip-flag-state done">happened (locked)</span>`
+    : `<span class="pip-flag-state">not happened</span><button class="btn-secondary btn-sm pip-flag-btn" data-k="anatolian_collapse" data-v="yes">Mark Anatolian Collapse</button>`;
+  wrap.innerHTML = `
+    <div class="pip-flag-row"><span class="pip-flag-name">⚔️ German Civil War</span>${gcwRow}</div>
+    <div class="pip-flag-row"><span class="pip-flag-name">🛶 Harald Hardrada</span>${harald}</div>
+    <div class="pip-flag-row"><span class="pip-flag-name">🏔 Anatolian Collapse</span>${anat}</div>`;
+  wrap.querySelectorAll('.pip-flag-btn').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k, v = b.dataset.v;
+    if (k === 'gcw') _pipSetFlag('gcw', v, `German Civil War ${v === 'active' ? 'started' : 'ended'}`);
+    else if (k === 'harald_alive') { if (confirm('Mark Harald Hardrada dead? This is permanent.')) _pipSetFlag('harald_alive', false, 'Harald Hardrada is dead'); }
+    else if (k === 'anatolian_collapse') { if (confirm('Mark the Anatolian Collapse as happened? This is permanent.')) _pipSetFlag('anatolian_collapse', true, 'The Anatolian Collapse has happened'); }
+  }));
+}
+
 // ── PIP captured leaders (dungeons) + ruler-token sync ──────────────────────
 const _PIP_DUNGEON_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 function _pipDungeons() { return (currentGame && currentGame.game_variables && currentGame.game_variables.pip_dungeons) || {}; }
