@@ -3217,6 +3217,12 @@ def start_game(
             continue
         if card.available_condition and not game_variables.get(card.available_condition, False):
             continue
+        # PIP: Normandy's two Civitate pre-game cards are dealt straight into its
+        # hand (not into the deck) — they only rejoin the deck cycle at the first
+        # Winter. Keep them out of the initial deck so _pip_deal_norman_pregame
+        # can hand them to Normandy.
+        if game.game_type_code == "pip" and card.card_natural_id in _PIP_NORMAN_PREGAME_CARDS:
+            continue
         db.add(models.CastleGameCardInstance(
             game_id=game.id,
             card_id=card.id,
