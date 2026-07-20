@@ -1970,7 +1970,7 @@ const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortific
 // Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
-  if (kind === 'M') return _PIP_ALL_POWERS.filter(p => p !== 'seljuk' && !_PIP_MINORS.includes(p)); // mercenaries: majors except Seljuk (+ independents)
+  if (kind === 'M') return _PIP_MAJORS.filter(p => p !== 'seljuk');       // mercenaries: majors except Seljuk (not independents/England/France/minors)
   if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
   if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
   if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
