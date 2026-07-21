@@ -560,6 +560,7 @@ async function loadGameDetail(gameId) {
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);
+    _pipSyncPopeToken(game);
     renderPipConclave(game);
     renderPipDungeons(game);
     renderPipFlags(game);
@@ -7300,6 +7301,52 @@ function _pipSyncRulerTokens(game) {
     _pipLogMarker(`👑 ${curName} takes the field for ${_pipPowerLabel(power)} at ${_pipCityName(createCity)}`);
   });
   if (changed) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
+}
+// The Pope is a single generic "Pope" leader token (Popes have no battle rating,
+// so they're outside PIP_RULER_MAP_CHAINS). It starts at Civitate for the Turn-1
+// battle; thereafter the Pope's seat is Rome. We track which Pope the token
+// currently represents (pip_pope_seated) so that, when a NEW Pope is elected,
+// we can clear the dead predecessor from any dungeon and seat the new Pope at
+// Rome — instead of leaving a stale token (e.g. lingering at Civitate).
+function _pipSavePopeSeated(key) {
+  if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_pope_seated = key;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId)
+    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_pope_seated: key } }, activeFaction || null).catch(() => {});
+}
+function _pipSyncPopeToken(game) {
+  if (!Array.isArray(_pipMarkers)) return;
+  const gv = game.game_variables || {};
+  const curPope = (gv.rulers || {}).papacy || (typeof PIP_INITIAL_RULERS !== 'undefined' ? PIP_INITIAL_RULERS.papacy : null);
+  if (!curPope) return;
+  const seated = gv.pip_pope_seated;
+  if (seated == null) { _pipSavePopeSeated(curPope); return; }  // first sight — remember, don't move
+  if (seated === curPope) return;                                // same Pope reigns — nothing to do
+
+  // A NEW Pope now reigns — the predecessor has left the throne.
+  const openingActive = !!(gv.pip_turn1 && gv.pip_turn1.step && gv.pip_turn1.step !== 'done');
+  let markersChanged = false, dungeonChanged = false;
+
+  // 1) A captured Pope who has since been replaced died in captivity — remove
+  //    the dead predecessor from every dungeon.
+  const d = _pipDungeonsClone();
+  Object.keys(d).forEach(cap => {
+    const before = d[cap].length;
+    d[cap] = d[cap].filter(c => !(c.power === 'papacy' && /^pope$/i.test(c.name || '')));
+    if (d[cap].length !== before) dungeonChanged = true;
+  });
+
+  // 2) Seat the new Pope at Rome (his seat) — except during the Turn-1 Battle of
+  //    Civitate, where the Pope belongs at Civitate.
+  if (!openingActive) {
+    _pipMarkers = _pipMarkers.filter(m => !(m.kind === 'leader' && m.power === 'papacy' && /^pope$/i.test(m.name || '')));
+    _pipMarkers.push({ city: 'rome', kind: 'leader', power: 'papacy', name: 'Pope' });
+    markersChanged = true;
+    _pipLogMarker(`⛪ ${_pipPopeName(curPope)} is seated as Pope at ${_pipCityName('rome')}`);
+  }
+
+  if (dungeonChanged) { _pipSaveDungeons(d); renderPipDungeons(game); }
+  if (markersChanged) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
+  _pipSavePopeSeated(curPope);
 }
 function renderPipTurn1(game) {
   const section = qs('#pip-turn1-section');
