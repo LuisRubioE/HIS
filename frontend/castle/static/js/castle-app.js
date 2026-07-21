@@ -4316,8 +4316,12 @@ function renderActiveEvents(events) {
       const showRemove  = allowed.includes('remove');
       const meta = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_table_meta) || {};
       const tmeta = meta[String(inst.id)] || null;
-      const targetBadge = (tmeta && tmeta.target)
-        ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc((tmeta.target || '').toUpperCase())}</span>` : '';
+      // On-table Court Intrigues (PIP-103) always targets Byzantium — fall back
+      // to that so games where it entered play before the target was recorded
+      // still show the badge.
+      const tgt = (tmeta && tmeta.target) || (c.card_natural_id === 'PIP-103' ? 'byzantium' : null);
+      const targetBadge = tgt
+        ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc(tgt.toUpperCase())}</span>` : '';
       div.innerHTML = `
         <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
