@@ -738,9 +738,12 @@ async function loadHomeNews() {
   section.style.display = "";
   list.innerHTML = `<div class="home-news-loading" style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">Loading…</div>`;
 
+  // Track errors surfaced so we can show a helpful message (instead of a bare
+  // "nothing here") when the endpoint is actually unreachable.
+  const errors = [];
   const [todays, recent] = await Promise.all([
-    API.birthdays.today().catch(err => { console.warn("birthdays.today failed", err); return []; }),
-    API.activity.recent(3).catch(err => { console.warn("activity.recent failed", err); return []; }),
+    API.birthdays.today().catch(err => { console.warn("birthdays.today failed", err); errors.push(`birthdays: ${err.message || err}`); return []; }),
+    API.activity.recent(3).catch(err => { console.warn("activity.recent failed", err); errors.push(`activity: ${err.message || err}`); return []; }),
   ]);
 
   const bdHtml = (todays || []).map(b => `
@@ -756,7 +759,11 @@ async function loadHomeNews() {
   const actHtml = (recent || []).map(_renderHomeActivityItem).join("");
 
   if (!bdHtml && !actHtml) {
-    list.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">No recent activity yet.</div>`;
+    if (errors.length) {
+      list.innerHTML = `<div style="text-align:center;color:#e67e22;font-size:0.85rem;padding:0.6rem 0">Couldn't load news — ${escHtml(errors.join(" · "))}</div>`;
+    } else {
+      list.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">No recent activity yet.</div>`;
+    }
     return;
   }
   list.innerHTML = bdHtml + actHtml;
