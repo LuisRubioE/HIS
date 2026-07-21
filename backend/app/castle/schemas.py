@@ -168,6 +168,10 @@ class CastleDrawRequest(BaseModel):
 class CastlePlayCardRequest(BaseModel):
     play_type: str          # 'event' | 'ops'
     notes: Optional[str] = None
+    # PIP special cards: the client (which has the full map + board state)
+    # computes the card's disposition and target and passes them here.
+    pip_disposition: Optional[str] = None   # 'discarded' | 'removed' | 'in_play'
+    pip_target: Optional[str] = None         # faction this reminder card targets
 
 
 class CastleImportResult(BaseModel):

@@ -185,9 +185,9 @@ def create_game(
             joined_at=datetime.now(timezone.utc),
         ))
 
-    # PIP opens on Turn 0 (Norman pre-game); every other game starts on Turn 1.
-    start_turn = 0 if data.game_type_code == "pip" else 1
-    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=start_turn))
+    # Every game starts on Turn 1. PIP's Turn 1 has a pre-deal opening (Battle of
+    # Civitate) handled by the game_variables.pip_turn1 state machine.
+    db.add(castle_models.CastleGameState(game_id=game.id, current_turn=1))
     db.flush()
 
     try:
@@ -552,12 +552,15 @@ def kill_ruler(
     game_id: int,
     faction: str,
     successor: Optional[str] = Body(None, embed=True),
+    renounce: bool = Body(False, embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Mark the current ruler of `faction` as dead. Any confirmed player or
     moderator can press it — the UI shows a non-reversible confirmation. PIP
-    passes the chosen `successor` (or 'regency' when none is available)."""
+    passes the chosen `successor` (or 'regency' when none is available).
+    `renounce=True` (Benedict X only) steps the Pope down without retiring him,
+    so he stays available for a future Conclave."""
     game = _get_game_or_404(db, game_id)
     is_player_or_mod = any(
         p.user_id == current_user.id and p.status == "confirmed"
@@ -567,7 +570,7 @@ def kill_ruler(
     if not (is_player_or_mod or is_admin):
         raise HTTPException(403, "Only players, the moderator, or an admin can mark a ruler as dead")
     try:
-        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor)
+        deck_engine.kill_ruler(db, game, faction, current_user.id, current_user.display_name, successor=successor, renounce=renounce)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
@@ -755,19 +758,335 @@ def update_variables(
             changes["old_hand_sizes"] = old_hand_sizes
 
     db.flush()
-    # The PIP map state (pip_markers) changes constantly and is not log-worthy;
-    # skip the action-log entry when that's the only thing being updated.
-    _SILENT_VARS = {"pip_markers"}
+    # PIP board state (map, trade, stems, reforms, abbeys, conquest, VP store)
+    # changes constantly and posts its own journal messages, so it is not
+    # log-worthy here. PIP victory points are auto-derived, so those pushes are
+    # silent too; the manual VP editor (other games) still logs.
+    _SILENT_VARS = {
+        "pip_markers", "pip_trade", "pip_stems", "pip_reforms",
+        "pip_abbeys", "pip_norman", "pip_vp_store", "pip_excom",
+        "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
+        "pip_leaders_entered", "pip_dungeons", "pip_flags", "pip_table_meta",
+        "pip_pope_seated",
+    }
     gv_keys = set((data.game_variables or {}).keys())
-    only_silent = (
-        data.game_variables is not None and gv_keys and gv_keys.issubset(_SILENT_VARS)
-        and data.vp is None and data.hand_sizes is None
-    )
-    if not only_silent:
+    gv_loggable = bool(gv_keys - _SILENT_VARS)
+    vp_loggable = data.vp is not None and game.game_type_code != "pip"
+    hand_loggable = data.hand_sizes is not None
+    if gv_loggable or vp_loggable or hand_loggable:
         _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
     db.refresh(game)
     return game
+
+
+@router.post("/games/{game_id}/pip/deal-minor-home", response_model=CastleGameOut)
+def pip_deal_minor_home(
+    game_id: int,
+    minor_key: str = Body(..., embed=True),
+    faction: Optional[str] = Query(None, description="Active faction of the caller (for log attribution)"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Sync a PIP minor's home card to its current controller (read live from
+    game_variables.pip_minors). Call after a control change so the new
+    controller receives the natal card mid-turn (unless it was already played
+    this turn, in which case it waits for the end-turn re-deal)."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    deck_engine.pip_sync_minor_home_card(
+        db, game, minor_key, current_user.id, current_user.display_name
+    )
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@router.post("/games/{game_id}/pip/deal-home", response_model=CastleGameOut)
+def pip_deal_home(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Re-run home-card dealing for the current turn. Idempotent and
+    self-healing: only creates missing home-card instances (leaving cards
+    already in hand / in play untouched), so it repairs a game where a home
+    card was skipped (e.g. Byzantium's 'ere'-tagged HC) without a restart."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    deck_engine._deal_home_cards(
+        db, game, game.current_turn or 1, current_user.id, current_user.display_name
+    )
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+@router.post("/games/{game_id}/pip/turn1/civitate", response_model=CastleGameOut)
+def pip_resolve_civitate(
+    game_id: int,
+    outcome: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Resolve the Turn 1 Battle of Civitate. Any confirmed player (or the
+    moderator) may set the outcome — A (Pope captured), B (Pope killed) or
+    C (Pope safe). Applies the effects and performs the Turn 1 deal."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Not a PIP game")
+    try:
+        deck_engine._pip_resolve_civitate(
+            db, game, outcome, current_user.id, current_user.display_name
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(game)
+    return game
+
+
+def _pip_user_controls(game, user, faction: str) -> bool:
+    if any(p.user_id == user.id and p.faction == faction and p.status == "confirmed"
+           for p in game.players):
+        return True
+    if user.role == his_models.UserRole.admin:
+        return True
+    return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
+
+
+@router.post("/games/{game_id}/pip/turn1/announce", response_model=CastleGameOut)
+def pip_t1_announce(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    text: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_announce(db, game, faction, text, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/respond", response_model=CastleGameOut)
+def pip_t1_respond(
+    game_id: int,
+    item_id: int = Body(..., embed=True),
+    accept: bool = Body(..., embed=True),
+    faction: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_respond(db, game, item_id, accept, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/close-diplo", response_model=CastleGameOut)
+def pip_t1_close_diplo(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_diplo_close(db, game, faction, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/commit", response_model=CastleGameOut)
+def pip_t1_macedonian_commit(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    card_instance_id: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_t1_macedonian_commit(db, game, faction, card_instance_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/tiebreak", response_model=CastleGameOut)
+def pip_t1_macedonian_tiebreak(
+    game_id: int,
+    winner: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, "byzantium"):
+        raise HTTPException(403, "Only Byzantium breaks the tie")
+    try:
+        deck_engine._pip_t1_macedonian_tiebreak(db, game, winner, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.get("/games/{game_id}/pip/turn1/gift-options")
+def pip_t1_gift_options(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    opts = deck_engine._pip_macedonian_gift_options(db, game)
+    return [{"instance_id": o.id, "name": o.card.name,
+             "natural_id": o.card.card_natural_id, "cp": o.card.ops_value} for o in opts]
+
+
+@router.post("/games/{game_id}/pip/turn1/macedonian/gift", response_model=CastleGameOut)
+def pip_t1_macedonian_gift(
+    game_id: int,
+    card_instance_id: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, "byzantium"):
+        raise HTTPException(403, "Only Byzantium gives the card")
+    try:
+        deck_engine._pip_t1_macedonian_gift(db, game, card_instance_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/choose", response_model=CastleGameOut)
+def pip_conclave_choose(
+    game_id: int,
+    pope_key: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    con = (game.game_variables or {}).get("pip_conclave") or {}
+    chooser = con.get("chooser")
+    if chooser and not _pip_user_controls(game, current_user, chooser):
+        raise HTTPException(403, f"Only {chooser} chooses the next Pope")
+    try:
+        deck_engine._pip_conclave_choose(db, game, pope_key, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/set-dice", response_model=CastleGameOut)
+def pip_conclave_set_dice(
+    game_id: int,
+    dice: dict = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_set_dice(db, game, dice, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/roll", response_model=CastleGameOut)
+def pip_conclave_roll(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_roll(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/pick", response_model=CastleGameOut)
+def pip_conclave_pick(
+    game_id: int,
+    power: str = Body(..., embed=True),
+    candidate: Optional[str] = Body(None, embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, power):
+        raise HTTPException(403, f"You do not control {power}")
+    try:
+        deck_engine._pip_conclave_pick(db, game, power, candidate, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/declare", response_model=CastleGameOut)
+def pip_conclave_declare(
+    game_id: int,
+    power: str = Body(..., embed=True),
+    count: int = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    if not _pip_user_controls(game, current_user, power):
+        raise HTTPException(403, f"You do not control {power}")
+    try:
+        deck_engine._pip_conclave_declare(db, game, power, count, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/conclave/reroll", response_model=CastleGameOut)
+def pip_conclave_reroll(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_conclave_reroll(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
 
 
 # ── Dice roller ───────────────────────────────────────────────────────────────
@@ -968,7 +1287,7 @@ def get_active_events(
     # discard, remove, or both (e.g. TM-016/TM-017 two-phase cards force the
     # button on each resolution).
     for inst in instances:
-        inst.valid_resolve_actions = deck_engine.tm_valid_resolve_actions(db, inst)
+        inst.valid_resolve_actions = deck_engine.valid_resolve_actions(db, inst)
     return instances
 
 

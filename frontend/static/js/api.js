@@ -146,6 +146,9 @@ const API = {
   adminLog: {
     list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
   },
+  activity: {
+    recent: (limit = 3) => apiFetch(`/api/activity/recent?limit=${limit}`),
+  },
   birthdays: {
     upcoming: (limit = 5) => apiFetch(`/api/users/birthdays?limit=${limit}`),
     today:    ()          => apiFetch(`/api/users/birthdays/today`),

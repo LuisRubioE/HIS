@@ -170,6 +170,12 @@
     }, container);
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
+    // Marker locations also include sea zones (positioned at their label) so
+    // naval units (ships / naval leaders) can sit at sea, not only in ports.
+    const locById = { ...byId };
+    (def.seas || []).forEach(s => {
+      if (s.label) locById[s.id] = { id: s.id, name: s.name, x: s.label[0], y: s.label[1], isSea: true };
+    });
 
     // 1) Water bodies — one continuous coastline each (water fill + coast line).
     const seaG = svg('g', { class: 'pip-seas' }, root);
@@ -255,6 +261,16 @@
       node.addEventListener('click', () => fireClick(c.id));
     });
 
+    // 3c) Sea zones: a transparent clickable hit area at each label (kept under
+    // the cities layer so it never blocks a city click) so naval units can be
+    // moved onto the open sea.
+    (def.seas || []).forEach(s => {
+      if (!s.label) return;
+      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent' }, seaG);
+      hit.style.cursor = 'pointer';
+      hit.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(s.id); });
+    });
+
     // 3b) Control / status markers stacked on their cities (toggleable layer).
     const markersG = svg('g', { class: 'pip-markers' }, root);
     const _contrast = (hex) => {
@@ -291,13 +307,14 @@
     };
     function _markerLabel(m) {
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
-      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}`;
+      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
         const s = [];
         if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
         if (m.naval != null) s.push(`${m.naval} Nav`);
         return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}`;
       }
+      if (m.kind === 'fortification') return 'Fortification';
       if (_STATUS_SPEC[m.kind]) return _STATUS_SPEC[m.kind].label + (m.power ? ` · ${m.power}` : '');
       return `${m.power} control`;
     }
@@ -308,6 +325,10 @@
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.ttype}`;
       } else if (m.kind === 'ship') {
         const w = 40, h = 22;
+        if (m.loanedTo) {   // on loan: borrower-coloured frame behind the owner's rect
+          const borrow = def.powers[m.loanedTo] || DEFAULT_POWER_COLOR;
+          svg('rect', { x: -w / 2 - 4, y: -h / 2 - 4, width: w + 8, height: h + 8, rx: 6, fill: borrow, stroke: '#15151a', 'stroke-width': 1.5 }, g);
+        }
         svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
         const boat = svg('g', { transform: 'translate(-11,1)', stroke: ink, 'stroke-width': 1.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
         svg('path', { d: 'M -5 0 L 5 0 L 3 4 L -3 4 Z', fill: ink, stroke: 'none' }, boat);   // hull
@@ -329,6 +350,12 @@
         } else {                          // religious leader (Pope) — name only
           txt(4, 10, name);
         }
+      } else if (m.kind === 'fortification') {
+        // 8-point gold star marking the space as fortified (turns a circular
+        // space into a "fortress").
+        const R = 19, r = 8.5, pts = [];
+        for (let i = 0; i < 16; i++) { const a = Math.PI * i / 8 - Math.PI / 2; const rr = (i % 2) ? r : R; pts.push(`${(rr * Math.cos(a)).toFixed(1)},${(rr * Math.sin(a)).toFixed(1)}`); }
+        svg('polygon', { points: pts.join(' '), fill: '#d9a520', stroke: '#15151a', 'stroke-width': 2 }, g);
       } else if (_STATUS_SPEC[m.kind]) {
         const spec = _STATUS_SPEC[m.kind];
         const fill = spec.col || col;   // plunder uses the power colour
@@ -342,7 +369,7 @@
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
       }
     }
-    const _LAND_ORDER = { control: 0, troops: 1, leader: 2 };
+    const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
     const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
     function _placeMarker(city, m, ax, ay) {
@@ -358,7 +385,7 @@
       const byCity = {};
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
-        const city = byId[cid]; if (!city) return;
+        const city = locById[cid]; if (!city) return;
         if (cid === 'crusade') {                 // lay out in a grid inside the box
           const cols = 5, dx = 46, dy = 42, x0 = city.x - 92, y0 = city.y - 30;
           ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));

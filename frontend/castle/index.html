@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=9" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=33" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#8a6820" />
 </head>
@@ -140,6 +140,12 @@
         <!-- Active events bar -->
         <div id="active-events-bar" hidden style="margin-bottom:1rem"></div>
 
+        <!-- PIP Turn 1 opening (Battle of Civitate …) -->
+        <div id="pip-turn1-section" hidden style="margin-bottom:1rem"></div>
+
+        <!-- PIP Papal Conclave (on a Pope's death) -->
+        <div id="pip-conclave-section" hidden style="margin-bottom:1rem"></div>
+
         <!-- PIP interactive board / map (PIP games only) -->
         <div id="pip-board-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
@@ -162,12 +168,23 @@
           <div id="pip-keys-panel" class="pip-keys-panel"></div>
         </div>
 
+        <!-- PIP VP centre (PIP games only) -->
+        <div id="pip-vp-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Victory Points</strong>
+            <span class="text-muted text-xs">— auto: keys + fortresses + excommunications + VP store (manual editing off)</span>
+            <button id="pip-vp-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-vp-body"><div id="pip-vp-body-inner"></div></div>
+        </div>
+
         <!-- 3-column layout -->
         <div class="game-layout">
           <!-- Left: hand + diplomacy panel during active phase -->
           <div>
             <div id="diplomacy-section" hidden style="margin-bottom:1rem"></div>
             <div id="headlines-section" hidden style="margin-bottom:1rem"></div>
+            <div id="pip-edicts-section" hidden style="margin-bottom:1rem"></div>
             <div id="hand-section"></div>
           </div>
 
@@ -176,10 +193,110 @@
             <div id="log-section"></div>
           </div>
 
-          <!-- Right: info panel -->
+          <!-- Right: info panel + PIP diplomacy / minors / religions -->
           <div>
             <div id="info-section"></div>
+            <!-- PIP minor powers / diplomacy (PIP games only) -->
+            <div id="pip-minors-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Minor powers</strong>
+                <span class="text-muted text-xs">— ACT can activate · DE can only deactivate · Resolve to settle a minor</span>
+                <button id="pip-minors-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-minors-body"><div id="pip-minors-body-inner"></div></div>
+            </div>
+            <!-- PIP Religions (PIP games only) -->
+            <div id="pip-religion-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Religions</strong>
+                <span class="text-muted text-xs">— Catholic · Orthodox · Muslim · minors follow their controller (sticky when uncontrolled)</span>
+                <button id="pip-religion-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-religion-body"><div id="pip-religion-body-inner"></div></div>
+            </div>
+            <!-- PIP captured leaders (dungeons) -->
+            <div id="pip-dungeons-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Dungeons</strong>
+                <span class="text-muted text-xs">— captured leaders, held until released</span>
+                <button id="pip-dungeons-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-dungeons-body"><div id="pip-dungeons-body-inner"></div></div>
+            </div>
+            <!-- PIP events & flags (drive the special-card conditions) -->
+            <div id="pip-flags-section" hidden style="margin-bottom:1rem">
+              <div class="pip-board-head">
+                <strong>Events &amp; flags</strong>
+                <span class="text-muted text-xs">— manual switches that special cards read</span>
+                <button id="pip-flags-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+              </div>
+              <div id="pip-flags-body"><div id="pip-flags-body-inner"></div></div>
+            </div>
           </div>
+        </div>
+
+        <!-- PIP diplomacy: wars & alliances (PIP games only) -->
+        <div id="pip-diplomacy-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Diplomacy</strong>
+            <span class="text-muted text-xs">— the number is the fixed CP cost to declare war · click a cell to set War/Alliance, click again to clear · major-major alliances clear at end of turn</span>
+            <button id="pip-diplomacy-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-diplomacy-body"><div id="pip-diplomacy-body-inner"></div></div>
+        </div>
+
+        <!-- PIP stem loyalty & archbishops (PIP games only) -->
+        <div id="pip-stems-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Stem loyalty &amp; archbishops</strong>
+            <span class="text-muted text-xs">— ◀/▶ move a stem (cost shown) · ⚑ commit/uncommit · ⇄ convert loyalty</span>
+            <button id="pip-stems-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-stems-body"><div id="pip-stems-body-inner" class="pip-stems"></div></div>
+        </div>
+
+        <!-- PIP papal reforms (PIP games only) -->
+        <div id="pip-reforms-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Papal reforms</strong>
+            <span class="text-muted text-xs">— Gregorian Reform · 1 CP per step · ＋/− to advance or retreat each line</span>
+            <button id="pip-reforms-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-reforms-body"><div id="pip-reforms-body-inner" class="pip-reforms"></div></div>
+        </div>
+
+        <!-- PIP Benedictine abbeys (PIP games only) -->
+        <div id="pip-abbeys-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Benedictine abbeys</strong>
+            <span class="text-muted text-xs">— unlocked when Monastic Reform completes · 3 CP each</span>
+            <button id="pip-abbeys-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-abbeys-body"><div id="pip-abbeys-body-inner"></div></div>
+        </div>
+
+        <!-- PIP trade board (PIP games only) -->
+        <div id="pip-trade-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Trade board</strong>
+            <span class="text-muted text-xs">— click a box to place a good · click a placed good to remove</span>
+            <button id="pip-trade-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-trade-body">
+            <div id="pip-trade-routes" class="pip-trade-routes"></div>
+            <div id="pip-trade-supply" class="pip-trade-supply"></div>
+            <div id="pip-trade-extras"></div>
+          </div>
+        </div>
+
+        <!-- PIP Norman Conquest track (PIP games only) -->
+        <div id="pip-norman-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Norman Conquests</strong>
+            <span class="text-muted text-xs">— advance/retreat the conquest marker</span>
+            <button id="pip-norman-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Hide</button>
+          </div>
+          <div id="pip-norman-body"><div id="pip-norman-body-inner"></div></div>
         </div>
       </div>
 
@@ -297,8 +414,8 @@
 
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script src="/castle/static/js/pip-board.js?v=5"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=150"></script>
+<script src="/castle/static/js/pip-board.js?v=8"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=203"></script>
 <script>
   // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
   // obvious this is the testing environment (mirrors the main app).

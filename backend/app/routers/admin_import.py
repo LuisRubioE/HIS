@@ -701,7 +701,13 @@ BACKUP_TABLES = [
     "castle_diplomacy_proposals",
     "castle_headlines_phases",
     "castle_headlines_submissions",
+    "castle_edict_phases",
+    "castle_edict_submissions",
 ]
+# NOTE on compatibility: build_backup_dict skips tables missing from the DB, and
+# restore uses tables.get(table, []) + a has_table() guard, so a NEW server can
+# restore an OLD backup that predates the edict tables (they simply come back
+# empty) and an OLD server ignores edict rows it doesn't understand.
 
 # ---------------------------------------------------------------------------
 # Backup encryption (symmetric AES via Fernet)

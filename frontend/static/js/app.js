@@ -400,7 +400,11 @@ function karmaDisplay(score) {
 
 function formatDate(isoString) {
   if (!isoString) return "—";
-  const d = new Date(isoString + (isoString.endsWith("Z") ? "" : "Z"));
+  // Only assume UTC when the ISO string carries NO timezone info at all.
+  // Strings emitted by our own backend now include an offset like "+00:00",
+  // and appending "Z" on top of that would break Date parsing.
+  const hasTz = /[Zz]|[+-]\d\d:?\d\d$/.test(isoString);
+  const d = new Date(hasTz ? isoString : isoString + "Z");
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const now = new Date();
   const day = d.getDate();
@@ -686,6 +690,9 @@ async function loadHome() {
   const signinBtn = el("home-signin-btn");
   if (signinBtn) signinBtn.style.display = currentUser ? "none" : "";
 
+  // Fire the news block right away so it isn't blocked by any early returns below.
+  loadHomeNews();
+
   const grid = el("home-flags");
   if (!grid) return;
 
@@ -721,30 +728,112 @@ async function loadHome() {
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }
+}
 
-  // Today's birthdays banner — only shown if at least one person celebrates today
-  const bdSection = el("home-birthdays-section");
-  const bdList    = el("home-birthdays-list");
-  if (bdSection && bdList) {
-    try {
-      const todays = await API.birthdays.today();
-      if (todays && todays.length) {
-        bdList.innerHTML = todays.map(b => `
-          <div class="home-birthday-card clickable" onclick="showPlayerProfile(${b.id})">
-            <div class="home-birthday-cake">🎂</div>
-            <div class="home-birthday-flag">${flagLgImg(b.country)}</div>
-            <div class="home-birthday-name">${escHtml(b.name)}</div>
-            <div class="home-birthday-age">Turns <strong>${b.age_turning}</strong> today!</div>
-          </div>
-        `).join("");
-        bdSection.style.display = "";
-      } else {
-        bdSection.style.display = "none";
-      }
-    } catch {
-      bdSection.style.display = "none";
+// Fills the "Latest news" section under Our Global Community with today's
+// birthdays (if any) and the most recent activities across games and
+// tournaments. The section is always shown — there's basically always
+// SOMETHING to surface, and the placeholder covers cold-start / API failure.
+async function loadHomeNews() {
+  const section = el("home-news-section");
+  const list    = el("home-news-list");
+  if (!section || !list) return;
+
+  section.style.display = "";
+  list.innerHTML = `<div class="home-news-loading" style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">Loading…</div>`;
+
+  // Track errors surfaced so we can show a helpful message (instead of a bare
+  // "nothing here") when the endpoint is actually unreachable.
+  const errors = [];
+  const [todays, recent] = await Promise.all([
+    API.birthdays.today().catch(err => { console.warn("birthdays.today failed", err); errors.push(`birthdays: ${err.message || err}`); return []; }),
+    API.activity.recent(3).catch(err => { console.warn("activity.recent failed", err); errors.push(`activity: ${err.message || err}`); return []; }),
+  ]);
+
+  const bdHtml = (todays || []).map(b => `
+    <div class="home-news-item home-news-birthday clickable" onclick="showPlayerProfile(${b.id})">
+      <div class="home-news-cake">🎂</div>
+      <div class="home-news-flag">${flagLgImg(b.country)}</div>
+      <div class="home-news-body">
+        <div class="home-news-title">${escHtml(b.name)}</div>
+        <div class="home-news-sub">Turns <strong>${b.age_turning}</strong> today!</div>
+      </div>
+    </div>`).join("");
+
+  const actHtml = (recent || []).map(_renderHomeActivityItem).join("");
+
+  if (!bdHtml && !actHtml) {
+    if (errors.length) {
+      list.innerHTML = `<div style="text-align:center;color:#e67e22;font-size:0.85rem;padding:0.6rem 0">Couldn't load news — ${escHtml(errors.join(" · "))}</div>`;
+    } else {
+      list.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">No recent activity yet.</div>`;
     }
+    return;
   }
+  list.innerHTML = bdHtml + actHtml;
+}
+
+function _renderHomeActivityItem(a) {
+  const cfg = GAME_CONFIG[a.game_type] || {};
+  const shortName = (cfg.shortName || a.game_type || "").toUpperCase();
+  const badge = shortName ? `<span class="game-type-badge">${shortName}</span>` : "";
+  const when = _relativeTime(a.at);
+  let icon = "•", title = "", sub = "", onclick = "";
+
+  if (a.type === "game_started") {
+    icon = "🎲";
+    title = `New game started — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `showGameDetail(${a.entity_id})`;
+  } else if (a.type === "game_completed") {
+    icon = "🏆";
+    const winner = a.winner_name ? escHtml(a.winner_name) : "—";
+    const flag   = a.winner_country
+      ? `<span class="home-news-winner-flag">${flagLgImg(a.winner_country)}</span>`
+      : " ";
+    const faction = a.winning_faction
+      ? factionBadge(a.winning_faction, a.game_type)
+      : "";
+    const ratingBit = (a.winner_rating != null && a.winner_rank != null)
+      ? ` <span style="color:var(--gold-light);font-size:0.82rem">· rating ${a.winner_rating} (#${a.winner_rank})</span>`
+      : "";
+    title = `Game <strong>${escHtml(a.label)}</strong> reported — Winner: ${faction}${flag}${winner}${ratingBit}`;
+    sub = `${shortName} · ${when}`;
+    onclick = `showGameDetail(${a.entity_id})`;
+  } else if (a.type === "tournament_started") {
+    icon = "🚩";
+    title = `Tournament started — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `viewTournamentDetail(${a.entity_id})`;
+  } else if (a.type === "tournament_ended") {
+    icon = "🏁";
+    title = `Tournament ended — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `viewTournamentDetail(${a.entity_id})`;
+  }
+
+  return `<div class="home-news-item clickable" onclick="${onclick}">
+    <div class="home-news-icon">${icon}</div>
+    <div class="home-news-body">
+      <div class="home-news-title">${title}</div>
+      <div class="home-news-sub">${badge} <span style="color:var(--text-muted);font-size:0.82rem">${when}</span></div>
+    </div>
+  </div>`;
+}
+
+function _relativeTime(iso) {
+  if (!iso) return "";
+  const then = new Date(iso).getTime();
+  if (isNaN(then)) return "";
+  const diff = Math.max(0, Date.now() - then);
+  const min = Math.round(diff / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} h ago`;
+  const day = Math.round(hr / 24);
+  if (day < 7) return `${day} d ago`;
+  return formatDate(iso);
 }
 
 // ---- Dashboard (My stats) ----

@@ -44,7 +44,7 @@
   }
   </script>
 
-  <link rel="stylesheet" href="/static/css/style.css?v=20260702c">
+  <link rel="stylesheet" href="/static/css/style.css?v=20260721d">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
 <body>
@@ -221,6 +221,14 @@
         </div>
       </section>
 
+      <!-- Latest news: today's birthdays + last 3 activities -->
+      <section id="home-news-section" class="home-news">
+        <h2>Latest news</h2>
+        <div id="home-news-list" class="home-news-list">
+          <div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">Loading…</div>
+        </div>
+      </section>
+
       <!-- The Three Games -->
       <section class="home-games">
         <h2>The Games</h2>
@@ -313,12 +321,6 @@
           </div>
 
         </div>
-      </section>
-
-      <!-- Today's Birthdays (auto-hidden when empty) -->
-      <section id="home-birthdays-section" class="home-birthdays" style="display:none;margin-top:2rem">
-        <h2>🎂 Birthdays</h2>
-        <div id="home-birthdays-list" class="home-birthdays-list"></div>
       </section>
 
       <!-- Council -->
@@ -687,8 +689,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20260702d"></script>
+<script src="/static/js/api.js?v=20260721d"></script>
 <script src="/static/js/push.js?v=20260702a"></script>
-<script src="/static/js/app.js?v=20260702d"></script>
+<script src="/static/js/app.js?v=20260721d"></script>
 </body>
 </html>

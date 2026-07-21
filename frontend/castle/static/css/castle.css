@@ -267,8 +267,15 @@ textarea { resize: vertical; min-height: 4rem; }
    contents are wider than the column. Force them to be shrinkable so long
    text inside the log doesn't blow the column out on narrow screens. */
 .game-layout > * { min-width: 0; }
+/* PIP puts the diplomacy / minors / religions boards in the right column, so it
+   needs more room than the default 310px info sidebar. */
+.gtype-pip .game-layout { grid-template-columns: 1fr 1fr 380px; }
 @media (max-width: 900px) {
-  .game-layout { grid-template-columns: 1fr; }
+  /* Include the PIP selector so its higher specificity (0,2,0) doesn't keep the
+     3-column desktop grid on mobile — otherwise the two 1fr columns collapse to
+     ~0px and their contents (e.g. the diplomacy card) render as vertical text. */
+  .game-layout,
+  .gtype-pip .game-layout { grid-template-columns: 1fr; }
   /* On narrow screens reorder so the Journal (middle column) is the first
      panel inside the grid — players + active events still sit above it,
      but hand and info drop below. Desktop layout is unchanged. */
@@ -764,3 +771,272 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .diplo-summary-list    { display: flex; flex-direction: column; gap: .15rem; }
 .diplo-summary-line    { font-size: .85rem; line-height: 1.35; }
 
+
+/* ── PIP Trade board ─────────────────────────────────────────────────────── */
+#pip-trade-section { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .6rem .75rem; background: rgba(255,255,255,.02); }
+.pip-trade-routes { display: flex; flex-direction: column; gap: .35rem; }
+.pip-route { display: flex; align-items: center; gap: .6rem; }
+.pip-route-label { flex: 0 0 130px; font-weight: 700; font-size: .82rem; }
+.pip-route-boxes { display: flex; gap: .3rem; flex-wrap: wrap; }
+.pip-trade-box {
+  width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font-size: 1.05rem; line-height: 1; user-select: none;
+}
+.pip-trade-box.empty { border: 1.5px dashed rgba(255,255,255,.28); color: rgba(255,255,255,.4); cursor: pointer; font-size: 1rem; }
+.pip-trade-box.empty:hover { border-color: var(--accent3, #8ac); color: var(--accent3, #8ac); }
+.pip-trade-box.printed { background: #5a5f6a; border: 1.5px solid #3a3f48; }
+.pip-trade-box.filled { border: 1.5px solid rgba(0,0,0,.45); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.pip-trade-box.filled:hover { outline: 2px solid var(--accent, #c96); }
+.pip-good-ico { filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+
+.pip-trade-supply { margin-top: .8rem; border-top: 1px solid var(--border, #2a2f3a); padding-top: .6rem; }
+.pip-supply-title { font-weight: 700; font-size: .82rem; margin-bottom: .4rem; }
+.pip-supply-row { display: flex; align-items: flex-start; gap: .5rem; padding: .2rem 0; }
+.pip-supply-power { flex: 0 0 120px; display: flex; align-items: center; gap: .35rem; font-weight: 600; font-size: .8rem; }
+.pip-supply-goods { display: flex; flex-wrap: wrap; gap: .3rem; }
+.pip-good-chip {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .5rem; border-radius: 999px;
+  font-size: .74rem; font-weight: 600; border: 1px solid rgba(0,0,0,.4); box-shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+.pip-good-chip.future { opacity: .5; border-style: dashed; }
+.pip-good-badge { font-size: .62rem; font-weight: 800; background: rgba(0,0,0,.35); border-radius: 6px; padding: 0 .3rem; }
+@media (max-width: 640px) {
+  .pip-route-label, .pip-supply-power { flex-basis: 92px; }
+}
+.pip-good-chip.clickable { cursor: pointer; }
+.pip-good-chip.clickable:hover { outline: 2px solid rgba(255,255,255,.55); }
+.pip-good-act {
+  margin-left: .25rem; border: none; background: rgba(0,0,0,.3); color: inherit; cursor: pointer;
+  border-radius: 6px; font-size: .62rem; line-height: 1; padding: .1rem .3rem;
+}
+.pip-good-act:hover { background: rgba(0,0,0,.5); }
+
+/* ── PIP Stem loyalty board ──────────────────────────────────────────────── */
+.pip-stems { font-size: .82rem; }
+.pip-stem-row { display: flex; align-items: center; gap: .4rem; padding: .15rem 0; }
+.pip-stem-lbl { flex: 0 0 150px; }
+.pip-stem-btn { flex: 0 0 auto; min-width: 40px; padding: .2rem .35rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 700; }
+.pip-stem-btn:disabled { opacity: .3; cursor: default; }
+.pip-stem-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-stem-btn-sp { flex: 0 0 auto; min-width: 40px; }
+.pip-stem-track { display: flex; gap: 2px; }
+.pip-stem-cell, .pip-stem-colh { width: 86px; text-align: center; }
+.pip-stem-cell { height: 26px; display: flex; align-items: center; justify-content: center; font-size: 1rem; font-weight: 800; border-radius: 4px; opacity: .5; }
+.pip-stem-cell.active { opacity: 1; outline: 2px solid #fff; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+.pip-stem-colh { font-size: .66rem; font-weight: 700; color: var(--text-muted, #9aa3b2); line-height: 1.1; }
+.pip-stem-row.locked .pip-stem-cell { opacity: .35; }
+.pip-stem-row.locked .pip-stem-cell.active { opacity: .9; outline-color: #bbb; }
+.pip-stem-arch { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: .4rem; }
+.pip-arch { display: inline-flex; align-items: center; gap: .15rem; color: #fff; border-radius: 6px; padding: .1rem .35rem; font-size: .68rem; font-weight: 700; border: 1px solid rgba(0,0,0,.4); }
+.pip-arch.committed { outline: 2px dashed #ffd45e; outline-offset: 1px; opacity: .8; }
+.pip-arch button { border: none; background: rgba(0,0,0,.28); color: #fff; cursor: pointer; border-radius: 4px; font-size: .62rem; line-height: 1; padding: .1rem .22rem; }
+.pip-arch button:hover { background: rgba(0,0,0,.55); }
+
+/* ── PIP Papal reforms board ─────────────────────────────────────────────── */
+.pip-reforms { font-size: .82rem; }
+.pip-reform-row { display: flex; align-items: center; gap: .4rem; padding: .18rem 0; }
+.pip-reform-row.done .pip-reform-name strong { color: #ffd45e; }
+.pip-reform-name { flex: 0 0 150px; }
+.pip-reform-btn { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 800; font-size: 1rem; line-height: 1; }
+.pip-reform-btn:disabled { opacity: .3; cursor: default; }
+.pip-reform-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-reform-track { display: flex; gap: 3px; }
+.pip-reform-box { width: 34px; height: 30px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-weight: 800; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: var(--text-muted, #9aa3b2); }
+.pip-reform-box.prize { background: rgba(255,212,94,.14); border-color: rgba(255,212,94,.5); }
+.pip-reform-box.active { background: #6b3fa0; border-color: #fff; color: #fff; outline: 2px solid rgba(0,0,0,.5); }
+.pip-reform-box.prize.active { background: #b8902e; }
+.pip-reform-prize { flex: 1; font-size: .76rem; color: #cdd3dc; }
+.pip-reform-prize.won { color: #ffd45e; font-weight: 600; }
+
+/* ── PIP Benedictine abbeys ──────────────────────────────────────────────── */
+.pip-abbeys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .5rem; }
+.pip-abbey { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .5rem .6rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .3rem; }
+.pip-abbey.on { border-color: #ffd45e; background: rgba(255,212,94,.08); }
+.pip-abbey-head { display: flex; align-items: center; gap: .4rem; }
+.pip-abbey-region { font-size: .66rem; font-weight: 700; color: #cdd3dc; background: rgba(255,255,255,.08); border-radius: 999px; padding: .05rem .4rem; }
+.pip-abbey-eff { color: #b9c0cc; flex: 1; line-height: 1.3; }
+.pip-abbey-btn { align-self: flex-start; padding: .22rem .5rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 600; font-size: .74rem; }
+.pip-abbey-btn:disabled { opacity: .35; cursor: default; }
+.pip-abbey-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-abbey.on .pip-abbey-btn { border-color: #ffd45e; }
+
+/* ── PIP Norman Conquest track ───────────────────────────────────────────── */
+.pip-norman-head-row { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.pip-norman-cur { flex: 1; }
+.pip-norman-btn { padding: .25rem .6rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-weight: 700; }
+.pip-norman-btn:disabled { opacity: .35; cursor: default; }
+.pip-norman-btn:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-norman-steps { display: flex; flex-direction: column; gap: 2px; }
+.pip-norman-step { display: flex; align-items: flex-start; gap: .55rem; padding: .35rem .5rem; border-radius: 6px; border: 1px solid transparent; }
+.pip-norman-step.future { opacity: .55; }
+.pip-norman-step.past { opacity: .8; }
+.pip-norman-step.cur { background: rgba(0,144,207,.14); border-color: #0090cf; }
+.pip-norman-n { flex: 0 0 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; background: rgba(255,255,255,.08); }
+.pip-norman-step.cur .pip-norman-n { background: #0090cf; color: #fff; }
+.pip-norman-step.past .pip-norman-n { background: #2e7d32; color: #fff; }
+.pip-norman-eff { color: #b9c0cc; line-height: 1.3; }
+
+/* ── PIP VP centre ───────────────────────────────────────────────────────── */
+.pip-vp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .5rem; }
+.pip-vp-card { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .5rem .6rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .35rem; }
+.pip-vp-head { display: flex; align-items: center; gap: .4rem; }
+.pip-vp-total { margin-left: auto; font-weight: 800; font-size: 1.1rem; color: var(--accent2, #ffd45e); }
+.pip-vp-lines { display: flex; flex-direction: column; gap: .12rem; font-size: .78rem; }
+.pip-vp-line { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+.pip-vp-line.item { color: #cdd3dc; }
+.pip-vp-amt { width: 46px; text-align: center; font-size: .74rem; padding: .05rem .2rem; }
+.pip-vp-del { border: none; background: none; color: var(--text-muted, #9aa); cursor: pointer; font-size: .7rem; }
+.pip-vp-del:hover { color: var(--accent, #c96); }
+.pip-vp-ex { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; padding: 0 .3rem; }
+.pip-vp-ex:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-vp-add { align-self: flex-start; padding: .2rem .5rem; border-radius: 6px; border: 1px dashed rgba(255,255,255,.3); background: none; color: inherit; cursor: pointer; font-size: .74rem; }
+.pip-vp-add:hover { border-color: var(--accent3, #8ac); color: var(--accent3, #8ac); }
+.pip-vp-cardsrow { display: flex; justify-content: space-between; align-items: center; font-size: .78rem; margin-top: .1rem; border-top: 1px dashed rgba(255,255,255,.12); padding-top: .25rem; }
+.pip-vp-cm { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; padding: 0 .3rem; }
+.pip-vp-cm:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-cm-list { display: flex; flex-direction: column; gap: 3px; }
+.pip-cm-row { display: flex; align-items: center; gap: .3rem; }
+.pip-cm-sign { flex: 0 0 auto; font-weight: 800; font-size: .72rem; border-radius: 4px; padding: .05rem .3rem; min-width: 26px; text-align: center; }
+.pip-cm-row.plus  .pip-cm-sign { background: rgba(46,125,50,.35); color: #a5e6ad; }
+.pip-cm-row.minus .pip-cm-sign { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-cm-note { flex: 1; min-width: 0; background: rgba(255,255,255,.05); border: 1px solid var(--border, #333); border-radius: 5px; color: inherit; font-size: .72rem; padding: .1rem .35rem; width: auto; }
+.pip-cm-del { flex: 0 0 auto; border: none; background: none; color: #b98; cursor: pointer; font-size: .8rem; padding: 0 .2rem; }
+.pip-cm-del:hover { color: #f66; }
+.pip-vp-hand { line-height: 1.2; }
+
+/* ── PIP Patriarchs (Pentarchy) ──────────────────────────────────────────── */
+.pip-patr-row { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; flex-wrap: wrap; }
+.pip-patr-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.5); flex: 0 0 auto; }
+.pip-patr-name { flex: 0 0 220px; }
+.pip-patr-row.committed .pip-patr-dot { outline: 2px dashed #ffd45e; outline-offset: 1px; }
+.pip-patr-btn, .pip-caliph-act, .pip-caliph-cmt { padding: .12rem .5rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-size: .72rem; font-weight: 600; }
+.pip-patr-btn:hover, .pip-caliph-act:hover, .pip-caliph-cmt:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-patr-eff { flex: 1 1 260px; line-height: 1.25; min-width: 200px; }
+
+/* ── PIP Religions ───────────────────────────────────────────────────────── */
+.pip-rel-schism { margin: .3rem 0 .6rem; }
+.pip-rel-schism-btn { padding: .4rem .8rem; border-radius: 8px; border: 1px solid var(--accent2, #7b5ea7); background: rgba(123,94,167,.15); color: inherit; cursor: pointer; font-weight: 700; font-size: .82rem; }
+.pip-rel-schism-btn:hover { background: rgba(123,94,167,.3); }
+.pip-rel-schism-btn.on { background: #6c4bb6; color: #fff; border-color: #6c4bb6; }
+.pip-rel-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+@media (max-width: 640px) { .pip-rel-cols { grid-template-columns: 1fr; } }
+.pip-rel-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .4rem .5rem; background: rgba(255,255,255,.02); }
+.pip-rel-grouphead { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #9aa3af; margin-bottom: .35rem; }
+.pip-rel-row { display: flex; align-items: center; gap: .4rem; padding: .2rem 0; }
+.pip-rel-name { flex: 1; min-width: 0; font-size: .84rem; }
+.pip-rel-badge { flex: 0 0 auto; font-size: .72rem; font-weight: 800; border-radius: 5px; padding: .12rem .4rem; white-space: nowrap; }
+
+/* ── PIP Turn 1 opening (Battle of Civitate) ─────────────────────────────── */
+.pip-turn1-body { padding: .6rem .7rem; border: 1px solid var(--accent, #c96); border-radius: 8px; background: rgba(201,150,90,.08); }
+.pip-turn1-opts { display: flex; flex-direction: column; gap: .4rem; }
+.pip-turn1-opts .pip-civ { text-align: left; padding: .5rem .7rem; }
+.pip-t1-items { display: flex; flex-direction: column; gap: 4px; margin-bottom: .5rem; }
+.pip-t1-item { display: flex; align-items: center; gap: .5rem; font-size: .84rem; padding: .25rem .4rem; border-radius: 6px; background: rgba(255,255,255,.04); }
+.pip-t1-txt { flex: 1; min-width: 0; }
+.pip-t1-st { font-size: .62rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .3rem; }
+.pip-t1-st.pending { background: rgba(240,165,0,.25); color: #f0c987; }
+.pip-t1-st.accepted { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-t1-st.declined { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-t1-announce { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.pip-t1-announce input { flex: 1; min-width: 160px; }
+.pip-t1-rolls { display: flex; flex-wrap: wrap; gap: .75rem; margin: .35rem 0; }
+.pip-conc-cand { display: inline-block; background: rgba(255,255,255,.06); border-radius: 5px; padding: .05rem .35rem; font-size: .78rem; margin: 0 .15rem; }
+.pip-conc-dice-grid { display: flex; flex-direction: column; gap: 3px; margin: .4rem 0; }
+.pip-conc-drow { display: flex; align-items: center; gap: .4rem; font-size: .82rem; }
+.pip-conc-pname { min-width: 92px; }
+.pip-conc-dice { width: 4rem; }
+.pip-conc-assign { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .3rem 0; border-top: 1px dashed rgba(255,255,255,.1); }
+.pip-conc-vote { font-size: .76rem; display: inline-flex; align-items: center; gap: .2rem; }
+.pip-conc-vin { width: 3rem; }
+
+/* ── PIP Edict phase ─────────────────────────────────────────────────────── */
+.pip-edict-body { padding: .5rem .6rem; border: 1px solid var(--border, #2a2f3a); border-radius: 8px; background: rgba(255,255,255,.02); }
+.pip-edict-status { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pip-edict-chip { font-size: .74rem; padding: .1rem .4rem; border-radius: 5px; background: rgba(255,255,255,.06); }
+.pip-edict-chip.done { color: #a5e6ad; }
+.pip-edict-chip.wait { color: #f0c987; }
+.pip-edict-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; align-items: center; }
+.pip-edict-order { display: flex; flex-direction: column; gap: 3px; margin-bottom: .4rem; }
+.pip-edict-line { display: flex; align-items: center; gap: .35rem; font-size: .82rem; padding: .2rem .3rem; border-radius: 5px; }
+.pip-edict-line.current { background: rgba(123,94,167,.22); font-weight: 600; }
+.pip-edict-line.cancelled { opacity: .5; text-decoration: line-through; }
+.pip-edict-line.done { opacity: .72; }
+.pip-edict-b { font-size: .62rem; font-weight: 800; border-radius: 4px; padding: .05rem .3rem; }
+.pip-edict-b.cancel { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-edict-b.cancelled { background: #5a2a2a; color: #f0b3b3; }
+.pip-edict-b.done { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-edict-row { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+
+/* ── PIP Events & flags ──────────────────────────────────────────────────── */
+.pip-flag-row { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; flex-wrap: wrap; }
+.pip-flag-name { flex: 1 1 140px; font-size: .84rem; }
+.pip-flag-state { font-size: .72rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .35rem; background: rgba(255,255,255,.08); color: #9aa3af; }
+.pip-flag-state.on { background: rgba(46,125,50,.3); color: #a5e6ad; }
+.pip-flag-state.done { background: rgba(150,60,60,.3); color: #f0b3b3; }
+
+/* ── PIP Dungeons (captured leaders) ─────────────────────────────────────── */
+.pip-dungeon-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .4rem .5rem; background: rgba(255,255,255,.02); margin-bottom: .4rem; }
+.pip-dungeon-head { font-size: .82rem; margin-bottom: .3rem; display: flex; align-items: center; gap: .35rem; }
+.pip-dungeon-row { display: flex; align-items: center; gap: .4rem; padding: .2rem 0; }
+.pip-dungeon-name { flex: 1; min-width: 0; font-size: .82rem; }
+
+/* ── PIP Diplomacy matrix ────────────────────────────────────────────────── */
+.pip-dip-scroll { overflow-x: auto; }
+.pip-dip-table { border-collapse: separate; border-spacing: 3px; }
+.pip-dip-table th, .pip-dip-table td { padding: 0; }
+.pip-dip-corner { width: 88px; }
+.pip-dip-colh { vertical-align: bottom; height: 84px; }
+.pip-dip-colh-in { display: inline-flex; align-items: center; gap: .25rem; writing-mode: vertical-rl; transform: rotate(180deg); font-size: .72rem; font-weight: 700; padding: .3rem .15rem; border-bottom: 3px solid; }
+.pip-dip-colh-in .pip-swatch { width: 10px; height: 10px; }
+.pip-dip-rowh { text-align: right; padding: .25rem .5rem; font-size: .78rem; font-weight: 800; border-radius: 6px 0 0 6px; white-space: nowrap; }
+.pip-dip-blank { background: transparent; }
+.pip-dip-cell { width: 46px; height: 34px; border: 1px solid var(--border, #333); border-radius: 6px; background: #e9e2d3; color: #2a2417; font-weight: 800; font-size: .8rem; cursor: pointer; line-height: 1; }
+.pip-dip-cell.num { background: #e9e2d3; color: #2a2417; }
+.pip-dip-cell.na { background: #cfc9bb; color: #7c766a; font-weight: 600; font-size: .68rem; }
+.pip-dip-cell.war { background: #b23c3c; color: #fff; font-size: .62rem; }
+.pip-dip-cell.allied { background: #2e8b57; color: #fff; font-size: .62rem; }
+.pip-dip-cell:hover { outline: 2px solid var(--accent3, #8ac); outline-offset: -1px; }
+
+/* ── PIP Minor powers ────────────────────────────────────────────────────── */
+.pip-minors-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .5rem; }
+.pip-minor-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.02); display: flex; flex-direction: column; }
+.pip-minor-head { padding: .35rem .5rem; text-align: center; font-size: .95rem; }
+.pip-minor-note { padding: .2rem .5rem; text-align: center; }
+.pip-minor-resolved { background: #3a3f48; color: #cdd3dc; text-align: center; font-size: .72rem; font-weight: 700; padding: .2rem; }
+.pip-minor-control { display: flex; align-items: center; gap: .3rem; padding: .35rem .4rem; border-bottom: 1px solid var(--border, #2a2f3a); background: rgba(255,255,255,.03); }
+.pip-minor-control-lbl { font-size: .6rem; font-weight: 800; letter-spacing: .04em; color: #9aa3af; text-transform: uppercase; }
+/* Solid (non-translucent) background + explicit option colours so the native
+   dropdown popup isn't white-on-pale-grey and unreadable. */
+.pip-minor-control-sel { flex: 1; min-width: 0; background: var(--bg-card, #1c1e2e); color: var(--text, #dde3f0); border: 1px solid var(--border, #333); border-radius: 5px; font-size: .74rem; font-weight: 700; padding: .12rem .2rem; cursor: pointer; }
+.pip-minor-control-sel option { background: var(--bg-card, #1c1e2e); color: var(--text, #dde3f0); }
+.pip-swatch.pip-swatch-none { background: repeating-linear-gradient(45deg, #555 0 3px, #333 3px 6px); }
+.pip-minor-majs { display: flex; flex-direction: column; gap: 2px; padding: .4rem; }
+.pip-minor-maj { display: flex; align-items: center; gap: .3rem; font-size: .8rem; }
+.pip-minor-tag { font-size: .58rem; font-weight: 800; border-radius: 4px; padding: .05rem .25rem; }
+.pip-minor-tag.act { background: rgba(46,125,50,.35); color: #a5e6ad; }
+.pip-minor-tag.deact { background: rgba(150,60,60,.35); color: #f0b3b3; }
+.pip-minor-inf { border: none; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; width: 20px; }
+.pip-minor-inf:disabled { opacity: .3; cursor: default; }
+.pip-minor-inf:not(:disabled):hover { background: var(--accent3, #8ac); color: #111; }
+.pip-minor-val { min-width: 16px; text-align: center; font-weight: 800; margin-left: auto; }
+.pip-minor-val.cleared { color: #6b7280; }
+.pip-minor-maj.resolved { opacity: .75; }
+.pip-minor-resolve { margin: 0 .4rem .4rem; padding: .25rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-weight: 700; font-size: .78rem; }
+.pip-minor-resolve:disabled { opacity: .35; cursor: default; }
+.pip-minor-resolve:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
+.pip-good-chip.onroute { opacity: .45; text-decoration: line-through; }
+.pip-good-chip.onroute .pip-good-badge { text-decoration: none; }
+.pip-trade-box.empty.locked { border-style: solid; border-color: rgba(255,255,255,.08); color: rgba(255,255,255,.2); cursor: default; }
+
+/* ── PIP Silk Road bonuses + trade awards ────────────────────────────────── */
+.pip-silk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .4rem; }
+.pip-silk { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; padding: .4rem .5rem; background: rgba(255,255,255,.02); display: flex; flex-direction: column; gap: .25rem; }
+.pip-silk.taken { border-color: #ffd45e; background: rgba(255,212,94,.08); }
+.pip-silk-head { display: flex; align-items: center; gap: .3rem; }
+.pip-silk-eff { flex: 1; line-height: 1.25; }
+.pip-silk-btn { align-self: flex-start; padding: .18rem .45rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(255,255,255,.06); color: inherit; cursor: pointer; font-size: .72rem; }
+.pip-silk-btn:hover { background: var(--accent3, #8ac); color: #111; }
+.pip-award-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .82rem; }
+.pip-award-btn { padding: .18rem .5rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-size: .74rem; font-weight: 600; }
+.pip-award-btn:disabled { opacity: .35; cursor: default; }
+.pip-award-btn:not(:disabled):hover { background: var(--accent, #c96); color: #111; }

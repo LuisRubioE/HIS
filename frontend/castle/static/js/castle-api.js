@@ -63,9 +63,12 @@ const CastleAPI = {
   async addModerator(gameId, newUserId) {
     return _request('POST', `/games/${gameId}/moderator`, { new_user_id: newUserId });
   },
-  async killRuler(gameId, faction, successor = null) {
+  async killRuler(gameId, faction, successor = null, renounce = false) {
+    const body = {};
+    if (successor) body.successor = successor;
+    if (renounce) body.renounce = true;
     return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/rip`,
-      successor ? { successor } : null);
+      Object.keys(body).length ? body : null);
   },
   async reviveRuler(gameId, faction) {
     return _request('POST', `/games/${gameId}/rulers/${encodeURIComponent(faction)}/revive`);
@@ -77,8 +80,76 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
   },
+  async pipDealMinorHome(gameId, minorKey, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/pip/deal-minor-home${q}`, { minor_key: minorKey });
+  },
+  async pipDealHome(gameId) {
+    return _request('POST', `/games/${gameId}/pip/deal-home`, {});
+  },
+  async pipResolveCivitate(gameId, outcome) {
+    return _request('POST', `/games/${gameId}/pip/turn1/civitate`, { outcome });
+  },
+  async pipT1Announce(gameId, faction, text) {
+    return _request('POST', `/games/${gameId}/pip/turn1/announce`, { faction, text });
+  },
+  async pipT1Respond(gameId, faction, itemId, accept) {
+    return _request('POST', `/games/${gameId}/pip/turn1/respond`, { faction, item_id: itemId, accept });
+  },
+  async pipT1CloseDiplo(gameId, faction) {
+    return _request('POST', `/games/${gameId}/pip/turn1/close-diplo`, { faction });
+  },
+  async pipT1MacCommit(gameId, faction, cardInstanceId) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/commit`, { faction, card_instance_id: cardInstanceId });
+  },
+  async pipT1MacTiebreak(gameId, winner) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/tiebreak`, { winner });
+  },
+  async pipT1GiftOptions(gameId) {
+    return _request('GET', `/games/${gameId}/pip/turn1/gift-options`);
+  },
+  async pipT1MacGift(gameId, cardInstanceId) {
+    return _request('POST', `/games/${gameId}/pip/turn1/macedonian/gift`, { card_instance_id: cardInstanceId });
+  },
+  async pipConclaveChoose(gameId, popeKey) {
+    return _request('POST', `/games/${gameId}/pip/conclave/choose`, { pope_key: popeKey });
+  },
+  async pipConclaveSetDice(gameId, dice) {
+    return _request('POST', `/games/${gameId}/pip/conclave/set-dice`, { dice });
+  },
+  async pipConclaveRoll(gameId) {
+    return _request('POST', `/games/${gameId}/pip/conclave/roll`);
+  },
+  async pipConclavePick(gameId, power, candidate) {
+    return _request('POST', `/games/${gameId}/pip/conclave/pick`, { power, candidate });
+  },
+  async pipConclaveDeclare(gameId, power, count) {
+    return _request('POST', `/games/${gameId}/pip/conclave/declare`, { power, count });
+  },
+  async pipConclaveReroll(gameId) {
+    return _request('POST', `/games/${gameId}/pip/conclave/reroll`);
+  },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
+  },
+  // ── PIP Edict phase ──
+  async getEdicts(gameId) { return _request('GET', `/games/${gameId}/pip/edicts`); },
+  async edictStart(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/pip/edicts/start${q}`);
+  },
+  async edictSubmit(gameId, cardInstanceId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/pip/edicts/submit${q}`, { card_instance_id: cardInstanceId });
+  },
+  async edictCancel(gameId, targetSubmissionId = null, restore = false) {
+    return _request('POST', `/games/${gameId}/pip/edicts/cancel`, { target_submission_id: targetSubmissionId, restore });
+  },
+  async edictPlayCurrent(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/pip/edicts/play-current`, { notes });
+  },
+  async edictDiscardCurrent(gameId, notes = '') {
+    return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });
   },
   async postMessage(gameId, message, faction = null) {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
@@ -117,9 +188,12 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/draw${q}`, { deck_type: deckType });
   },
-  async playCard(gameId, instanceId, playType, notes = '', faction = null) {
+  async playCard(gameId, instanceId, playType, notes = '', faction = null, pipDisposition = null, pipTarget = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, { play_type: playType, notes });
+    const body = { play_type: playType, notes };
+    if (pipDisposition) body.pip_disposition = pipDisposition;
+    if (pipTarget) body.pip_target = pipTarget;
+    return _request('POST', `/games/${gameId}/cards/${instanceId}/play${q}`, body);
   },
   async endTurn(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
