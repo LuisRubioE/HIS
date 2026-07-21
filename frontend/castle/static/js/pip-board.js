@@ -170,6 +170,12 @@
     }, container);
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
+    // Marker locations also include sea zones (positioned at their label) so
+    // naval units (ships / naval leaders) can sit at sea, not only in ports.
+    const locById = { ...byId };
+    (def.seas || []).forEach(s => {
+      if (s.label) locById[s.id] = { id: s.id, name: s.name, x: s.label[0], y: s.label[1], isSea: true };
+    });
 
     // 1) Water bodies — one continuous coastline each (water fill + coast line).
     const seaG = svg('g', { class: 'pip-seas' }, root);
@@ -253,6 +259,16 @@
       const node = renderCity(cityG, c, def);
       node.style.cursor = 'pointer';
       node.addEventListener('click', () => fireClick(c.id));
+    });
+
+    // 3c) Sea zones: a transparent clickable hit area at each label (kept under
+    // the cities layer so it never blocks a city click) so naval units can be
+    // moved onto the open sea.
+    (def.seas || []).forEach(s => {
+      if (!s.label) return;
+      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent' }, seaG);
+      hit.style.cursor = 'pointer';
+      hit.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(s.id); });
     });
 
     // 3b) Control / status markers stacked on their cities (toggleable layer).
@@ -369,7 +385,7 @@
       const byCity = {};
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
-        const city = byId[cid]; if (!city) return;
+        const city = locById[cid]; if (!city) return;
         if (cid === 'crusade') {                 // lay out in a grid inside the box
           const cols = 5, dx = 46, dy = 42, x0 = city.x - 92, y0 = city.y - 30;
           ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));

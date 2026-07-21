@@ -1377,12 +1377,15 @@ function renderHand(cards, game) {
   // Deck options per game type
   const isVQ = game.game_type_code === 'vq';
   const isIE = game.game_type_code === 'ie';
+  const isPIP = game.game_type_code === 'pip';
   const atWar = isIE && !!(game.game_variables || {}).great_war;
   let deckOptions;
   if (isIE) {
     deckOptions = atWar
       ? `<option value="gw">Great War</option>`
       : `<option value="main">Main</option>`;
+  } else if (isPIP) {
+    deckOptions = `<option value="main">Main</option>`;   // PIP has a single deck
   } else if (isVQ) {
     deckOptions = `<option value="main">Main</option><option value="treasures">Treasures</option>`;
   } else {
@@ -3509,6 +3512,11 @@ function _pipSaveMarkers() {
   }
 }
 const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
+const _pipSeaById = (id) => (_pipBoardDef?.seas || []).find(s => s.id === id);
+const _pipLocById = (id) => _pipCityById(id) || _pipSeaById(id);
+// Ships and naval leaders may sit at sea; land units and non-naval leaders can't.
+const _pipCanBeAtSea = (m) => m.kind === 'ship' || m.kind === 'naval_leader'
+  || (m.kind === 'leader' && m.naval != null);
 
 // Apply the control-marker rules. Returns a human-readable status string.
 function _pipAssignControl(cityId, power) {
@@ -3570,12 +3578,19 @@ function _pipLogMarker(text) {
     .then(renderLog)
     .catch(() => { /* ignore — marker state already saved */ });
 }
-const _pipCityName = (id) => _pipCityById(id)?.name || id;
+const _pipCityName = (id) => _pipLocById(id)?.name || id;
 
 function _pipOnCityClick(cityId, focus) {
+  const isSea = !!_pipSeaById(cityId);
   // multi-move mode: a group of units was picked up — drop them on the clicked city
   if (_pipMovingIdxs && _pipMovingIdxs.length) {
-    const moved = _pipMovingIdxs.map(i => _pipMarkers[i]).filter(Boolean);
+    let moved = _pipMovingIdxs.map(i => _pipMarkers[i]).filter(Boolean);
+    if (isSea) {
+      const eligible = moved.filter(_pipCanBeAtSea);
+      if (!eligible.length) { _pipMovingIdxs = null; _pipRenderCityPanel(_pipSelectedCity); alert('Only ships and naval leaders can move to a sea zone.'); return; }
+      if (eligible.length < moved.length) alert('Only the naval units were moved to the sea — land units can\'t sit at sea.');
+      moved = eligible;
+    }
     const fromCity = moved.length ? moved[0].city : null;
     moved.forEach(mk => { mk.city = cityId; });
     _pipCommitMarkers();
@@ -3589,6 +3604,11 @@ function _pipOnCityClick(cityId, focus) {
   // move mode: a single unit was picked up — drop it on the clicked city
   if (_pipMovingIdx != null) {
     const mk = _pipMarkers[_pipMovingIdx];
+    if (mk && isSea && !_pipCanBeAtSea(mk)) {
+      _pipMovingIdx = null; _pipRenderCityPanel(_pipSelectedCity);
+      alert('Only ships and naval leaders can move to a sea zone.');
+      return;
+    }
     if (mk) {
       const fromCity = mk.city;
       mk.city = cityId; _pipCommitMarkers();
@@ -3600,6 +3620,14 @@ function _pipOnCityClick(cityId, focus) {
     return;
   }
   _pipSelectedCity = cityId;
+  // Sea zones have no control — show the naval-units panel, skip the control bar.
+  if (isSea) {
+    const sel = qs('#pip-power-select'); if (sel) sel.disabled = true;
+    const setBtn = qs('#pip-set-control'); if (setBtn) setBtn.disabled = true;
+    if (focus) _pipCtrl?.focusCity(cityId);
+    _pipRenderCityPanel(cityId);
+    return;
+  }
   const city = _pipCityById(cityId);
   const inp = qs('#pip-city-search');
   if (inp && city) inp.value = city.name;
@@ -3642,18 +3670,19 @@ function _pipUnitLabel(m) {
 function _pipRenderCityPanel(cityId) {
   const panel = qs('#pip-city-panel');
   if (!panel) return;
-  const city = _pipCityById(cityId);
+  const city = _pipLocById(cityId);
   if (!city) { panel.classList.add('hidden'); return; }
-  const baseCols = (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
+  const isSea = !!city.isSea;
+  const baseCols = isSea ? 'sea zone' : (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
   const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
   const controlM = idxd.find(o => o.m.kind === 'control');
   const controller = _pipCurrentControl(cityId);
   let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
-    <span class="text-muted text-xs">${esc(city.shape)} · ${esc(baseCols)}</span>
+    <span class="text-muted text-xs">${isSea ? '🌊 sea zone' : `${esc(city.shape)} · ${esc(baseCols)}`}</span>
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
   html += '<div class="pip-panel-markers">';
-  if (city.id !== 'crusade') {
+  if (!isSea && city.id !== 'crusade') {
     html += `<span class="pip-panel-chip">${swatch(controller)}${controlM
       ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
       : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
@@ -3669,13 +3698,14 @@ function _pipRenderCityPanel(cityId) {
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
-  // add-unit form
-  html += `<div class="pip-add-unit">
+  // add-unit form — a sea zone only holds naval units (added by moving them there).
+  if (!isSea) html += `<div class="pip-add-unit">
     <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <select id="pip-au-denom">${[1, 2, 4, 6].map(n => `<option>${n}</option>`).join('')}</select>
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
     <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button></div>`;
+  else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
   const movingCount = _pipMovingIdxs && _pipMovingIdxs.length ? _pipMovingIdxs.length : (_pipMovingIdx != null ? 1 : 0);
   if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or the Crusade box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
@@ -3726,6 +3756,7 @@ function _pipRenderCityPanel(cityId) {
   panel.querySelectorAll('.pip-unit-capture').forEach(b => b.addEventListener('click', () => _pipCaptureLeader(+b.dataset.idx, cityId)));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMovingIdx = null; _pipMovingIdxs = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
+  if (kindEl) {   // the add-unit form is absent on sea-zone panels
   const powerEl = qs('#pip-au-power', panel);
   const leaderEl = qs('#pip-au-leader', panel);
   const denomEl = qs('#pip-au-denom', panel);
@@ -3776,6 +3807,7 @@ function _pipRenderCityPanel(cityId) {
     _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
     _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
   });
+  }
 }
 
 // Autowin key threshold and cards/VP table (indexed by key count) per power.
@@ -4330,8 +4362,7 @@ function renderActiveEvents(events) {
       const meta = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_table_meta) || {};
       const tmeta = meta[String(inst.id)] || null;
       // On-table Court Intrigues (PIP-103) always targets Byzantium — fall back
-      // to that so games where it entered play before the target was recorded
-      // still show the badge.
+      // to that for games where it entered play before the target was recorded.
       const tgt = (tmeta && tmeta.target) || (c.card_natural_id === 'PIP-103' ? 'byzantium' : null);
       const targetBadge = tgt
         ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc(tgt.toUpperCase())}</span>` : '';
@@ -7778,7 +7809,7 @@ async function renderPipEdicts(game) {
       const badge = s.cancelled ? '<span class="pip-edict-b cancelled">cancelled</span>'
         : s.is_cancel ? '<span class="pip-edict-b cancel">cancel</span>'
         : (s.played ? '<span class="pip-edict-b done">resolved</span>' : '');
-      // Click a line to reveal the edict's card text — impossible to remember
+      // Click a line to reveal the edict's card text — impossible to recall
       // otherwise (same behaviour as TM's headline lines).
       const hasDesc = !!s.card_description;
       const desc = hasDesc ? `<div class="pip-edict-desc" style="display:none;margin:.25rem 0 .15rem 1.4rem;font-size:.8rem;color:var(--text-muted)">${esc(s.card_description)}</div>` : '';
