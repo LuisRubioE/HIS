@@ -2658,8 +2658,11 @@ function renderPipVp(game) {
   _pipPushHand();
 }
 function _pipExcomAdj(d) {
+  const before = _pipVp.excom;
   _pipVp.excom = Math.max(0, Math.min(12, _pipVp.excom + d));
+  if (_pipVp.excom === before) return;   // clamped at 0/12 — no change to log
   _pipSaveVp(); _pipRenderVp(); _pipPushVp();
+  _pipLogVp(`Papacy excommunications: ${d > 0 ? '+1' : '−1'} → ${_pipVp.excom} / 12`);
 }
 function _pipVpAddItem(power, label, vp) {
   (_pipVp.store[power] = _pipVp.store[power] || []).push({ label, vp });
@@ -2770,8 +2773,12 @@ function renderPipMinors(game) {
 }
 function _pipMinorInfl(minorKey, p, d) {
   const st = _pipMinors[minorKey]; if (st.resolved) return;
+  const before = st.infl[p];
   st.infl[p] = Math.max(0, Math.min(6, st.infl[p] + d));
+  if (st.infl[p] === before) return;   // clamped at 0/6 — no change to log
   _pipSaveMinors(); _pipRenderMinors();
+  const m = PIP_MINORS.find(x => x.key === minorKey);
+  _pipLogMinors(`${_pipPowerLabel(p)} influence on ${m ? m.name : minorKey}: ${d > 0 ? '+1' : '−1'} → ${st.infl[p]}`);
 }
 function _pipMinorSetControl(minorKey, val) {
   const st = _pipMinors[minorKey], m = PIP_MINORS.find(x => x.key === minorKey);
