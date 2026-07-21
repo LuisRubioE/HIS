@@ -7295,7 +7295,7 @@ function renderPipTurn1(game) {
       try { await CastleAPI.pipT1MacTiebreak(game.id, b.dataset.f); await loadGameDetail(game.id); }
       catch (e) { alert(e.message); }
     }));
-    if (mac.phase === 'gift' && _pipMyNonModFactions().includes('byzantium')) {
+    if (mac.phase === 'gift' && activeFaction === 'byzantium') {
       CastleAPI.pipT1GiftOptions(game.id).then(opts => {
         const box = qs('#pip-mac-gift', section); if (!box) return;
         const only = opts.length === 1;
@@ -7397,15 +7397,18 @@ function _pipT1MacPanel(game, st) {
   }
   let action = '';
   if (phase === 'discard') {
-    const mine = _pipMyNonModFactions().filter(f => disc.includes(f) && !committed[f]);
-    action = mine.length ? mine.map(f => `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(f)}">Discard ${_facLabel(f)}'s card</button>`).join(' ')
+    // Only the ACTIVE faction may commit its own secret discard — never pick
+    // for the other powers (matches how a real player only sees their own hand).
+    const canDiscard = disc.includes(activeFaction) && !committed[activeFaction];
+    action = canDiscard
+      ? `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Discard ${_facLabel(activeFaction)}'s card</button>`
       : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
   } else if (phase === 'tiebreak') {
-    action = _pipMyNonModFactions().includes('byzantium')
+    action = activeFaction === 'byzantium'
       ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner:</div>` + (mac.tie || []).map(f => `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})</span></button>`).join(' ')
       : '<div class="text-muted text-sm">Tie — waiting for Byzantium to choose the winner…</div>';
   } else if (phase === 'gift') {
-    action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${_facLabel(mac.winner)}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${_pipMyNonModFactions().includes('byzantium') ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${_facLabel(mac.winner)}…`}</div>`;
+    action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${_facLabel(mac.winner)}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${activeFaction === 'byzantium' ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${_facLabel(mac.winner)}…`}</div>`;
   }
   return `<div class="pip-board-head"><strong>👑 Turn 1 — Macedonian Dynasty (Clash of Emperors)</strong><span class="text-muted text-xs">— Seljuk / HRE / Normandy discard 1; highest die + 2×CP wins</span></div>
     <div class="pip-turn1-body"><div class="pip-edict-status">${chips}</div>${rollsHtml}<div class="pip-turn1-actions" style="margin-top:.4rem">${action}</div></div>`;
@@ -7568,6 +7571,13 @@ async function renderPipEdicts(game) {
   const section = qs('#pip-edicts-section');
   if (!section) return;
   if (!game || game.game_type_code !== 'pip' || !['setup', 'active'].includes(game.status)) {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+  // The edict phase can't open (nor show its "Start now" button) until the
+  // scripted Turn-1 opening — Civitate, both limited diplomacies and the
+  // Macedonian Dynasty — has finished.
+  const _t1 = game.game_variables && game.game_variables.pip_turn1;
+  if (_t1 && _t1.step && _t1.step !== 'done') {
     section.hidden = true; section.innerHTML = ''; return;
   }
   let phase;
@@ -8404,14 +8414,19 @@ async function renderDiplomacyPanel(game) {
     return;
   }
 
-  // PIP Turn 1: the scripted "limited diplomacy" opening replaces the normal
-  // proposer flow — render it right here in the Diplomacy card so it appears
-  // where players expect diplomacy, not in a separate banner up top.
+  // PIP Turn 1: the scripted opening owns all diplomacy. During the two limited
+  // diplomacy rounds, render that panel here (where players expect diplomacy).
+  // During the other opening steps (Civitate, Macedonian Dynasty) show NOTHING
+  // — the general proposer flow must not appear until the opening is done.
   const _t1 = (game.game_type_code === 'pip' && game.game_variables && game.game_variables.pip_turn1) || null;
-  if (_t1 && (_t1.step === 'ltd_diplo_1' || _t1.step === 'ltd_diplo_2')) {
-    section.hidden = false;
-    section.innerHTML = `<div class="card diplo-card">${_pipT1DiploPanel(game, _t1)}</div>`;
-    _pipWireT1Diplo(game, _t1, section);
+  if (_t1 && _t1.step && _t1.step !== 'done') {
+    if (_t1.step === 'ltd_diplo_1' || _t1.step === 'ltd_diplo_2') {
+      section.hidden = false;
+      section.innerHTML = `<div class="card diplo-card">${_pipT1DiploPanel(game, _t1)}</div>`;
+      _pipWireT1Diplo(game, _t1, section);
+    } else {
+      section.hidden = true; section.innerHTML = '';
+    }
     return;
   }
 
