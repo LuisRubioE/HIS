@@ -3870,11 +3870,14 @@ def retrieve_from_discard(
     if card_instance.state not in ("discarded", "hc_discarded", "removed"):
         raise ValueError("Card is not in the discard or removed pile")
     # Universal rule: a major power can never hold another power's home card.
-    # If the discarded card is an HC and it didn't belong to this player,
-    # refuse the retrieval.
+    # Resolve the HC's rightful owner (majors by home_card_faction incl. the
+    # 'ere'→byzantium alias, minor HCs by their current controller) — the
+    # recorded holder is only a fallback. Refuse if it isn't this player.
     if _is_home(card_instance.card):
-        if card_instance.held_by_player_id and card_instance.held_by_player_id != player.id:
-            raise ValueError("Home cards can only be retrieved by their original owner")
+        owner = _resolve_home_card_player(db, game, card_instance.card)
+        owner_id = owner.id if owner is not None else card_instance.held_by_player_id
+        if owner_id != player.id:
+            raise ValueError("Home cards can only be retrieved by their owner")
     turn = _current_turn(db, game.id)
     from_pile = card_instance.state  # capture before changing
     card_instance.state = "in_hand"

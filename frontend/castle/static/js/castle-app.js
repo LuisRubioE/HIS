@@ -5566,7 +5566,15 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
     const c = inst.card;
     const div = el('div', 'pile-card');
     div.dataset.searchText = `${c.name || ''} ${c.card_natural_id || ''} ${c.description || ''}`.toLowerCase();
-    const hasActions = adminActions.length || playerActions.length;
+    // A Home Card may only be taken to hand by its OWNER — hide the retrieve
+    // action on another faction's HC (home_card_faction is the owner; 'ere'
+    // normalises to byzantium). Non-HC cards keep every player action.
+    const _isHC = c.is_home_card || c.card_type === 'home';
+    const _hcOwner = _isHC ? _pipNormFaction(c.home_card_faction) : null;
+    const cardPlayerActions = (_isHC && _hcOwner && _hcOwner !== activeFaction)
+      ? playerActions.filter(a => a.type !== 'retrieve')
+      : playerActions;
+    const hasActions = adminActions.length || cardPlayerActions.length;
     const hasDetail = !!c.description || hasActions;
     const eventTag = highlightIds && highlightIds.has(inst.id)
       ? ' <span title="Played as event this turn" style="font-size:.85em">⚡</span>'
@@ -5577,7 +5585,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
         ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
         ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
           ${adminActions.map(a => `<button class="btn-ghost btn-sm pile-admin-btn" data-state="${esc(a.state)}" ${a.faction ? `data-faction="${esc(a.faction)}"` : ''} data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
-          ${playerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
+          ${cardPlayerActions.map(a => `<button class="btn-ghost btn-sm pile-player-btn" data-type="${esc(a.type)}" data-id="${inst.id}">${esc(a.label)}</button>`).join('')}
         </div><p class="error-msg pile-card-err" style="margin:.2rem 0 0"></p>` : ''}
       </div>` : ''}`;
     if (hasDetail) {
