@@ -7338,6 +7338,30 @@ function _pipWireT1Diplo(game, st, root) {
     catch (e) { alert(e.message); }
   }));
 }
+// Read-only recap of the limited-diplomacy rounds that are NOT currently the
+// live interactive one (so the agreements from both rounds stay visible — Turn 1
+// has no other diplomacy record). `currentStep` is the live ltd_diplo step, if
+// any, whose round is excluded because it renders interactively.
+function _pipT1DiploRecap(st, currentStep) {
+  const rounds = [
+    { key: 'diplo1', step: 'ltd_diplo_1', label: '1st' },
+    { key: 'diplo2', step: 'ltd_diplo_2', label: '2nd' },
+  ];
+  let out = '';
+  for (const r of rounds) {
+    if (r.step === currentStep) continue;
+    const d = st && st[r.key];
+    if (!d || !(d.items || []).length) continue;
+    const lines = d.items.map(x => {
+      const col = x.status === 'accepted' ? '#27ae60' : x.status === 'rejected' ? '#e74c3c' : '#e67e22';
+      const icon = x.status === 'accepted' ? '✓' : x.status === 'rejected' ? '✗' : '⏳';
+      return `<div class="diplo-line"><span style="color:${col}" title="${esc(x.status)}">${icon}</span> ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span></div>`;
+    }).join('');
+    out += `<div class="diplo-title" style="opacity:.9">🕊️ <strong>Limited Diplomacy — Turn 1</strong> · ${r.label} round · ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}</div>
+      <div class="diplo-lines" style="margin-bottom:.6rem">${lines}</div>`;
+  }
+  return out;
+}
 function _pipT1DiploPanel(game, st) {
   const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
   // Key off the single ACTIVE faction (like the general diplomacy panel), not
@@ -7485,13 +7509,13 @@ function renderPipConclave(game) {
     section.hidden = true; section.innerHTML = ''; return;
   }
   section.hidden = false;
-  const mine = _pipMyNonModFactions();
   const cands = con.candidates || [];
   const candList = cands.map(k => `<span class="pip-conc-cand">${esc(_pipPopeName(k))}</span>`).join(' ');
   const head = `<div class="pip-board-head"><strong>⛪ Papal Conclave</strong><span class="text-muted text-xs">— ${esc(_pipPopeName(con.dead_pope))} has died · electing the Pope for Turn ${con.new_turn}</span></div>`;
 
   if (con.mode === 'simple') {
-    const iChoose = mine.includes(con.chooser);
+    // Only the ACTIVE faction may make the choice — never act for the others.
+    const iChoose = activeFaction === con.chooser;
     let body = `<p class="text-sm">Papacy rolled <strong>${con.pope_die}</strong>, HRE rolled <strong>${con.hre_die}</strong> → <strong>${_facLabel(con.chooser)}</strong> chooses (Papacy wins ties).</p>`;
     if (iChoose) {
       body += `<div class="pip-turn1-opts">${cands.map(k => `<button class="btn-primary btn-sm pip-conc-pick" data-k="${esc(k)}">${esc(_pipPopeName(k))}</button>`).join('')}</div>`;
@@ -7521,8 +7545,9 @@ function renderPipConclave(game) {
   let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic. Each power backs one candidate <em>before</em> the roll; each 5–6 is a vote for that candidate; a strict majority elects.${simoniac ? ' <strong>Simoniac Conclave:</strong> each power may also secretly discard cards for +1 die each.' : ''}</p>
     <div class="pip-conc-dice-grid">${diceRows}</div>`;
   if (sub === 'setup') {
-    // My own powers: pick a candidate (+ declare discards if Simoniac).
-    mine.filter(p => _PIP_CONCLAVE_POWERS.includes(p)).forEach(p => {
+    // Only the ACTIVE faction backs a candidate (+ declares discards if
+    // Simoniac) — never pick for the other powers (secret pre-commit vote).
+    [activeFaction].filter(p => _PIP_CONCLAVE_POWERS.includes(p)).forEach(p => {
       body += `<div class="pip-conc-assign" data-p="${p}"><span class="pip-conc-pname">${_facLabel(p)}</span>
         <select class="pip-conc-pick" data-p="${p}"><option value="">— back a candidate —</option>${cands.map(k => `<option value="${esc(k)}" ${picks[p] === k ? 'selected' : ''}>${esc(_pipPopeName(k))}</option>`).join('')}</select>`;
       if (simoniac) body += ` <label class="pip-conc-vote">discard <input class="pip-conc-disc" data-p="${p}" type="number" min="0" value="${(con.discards && con.discards[p]) ?? 0}" /></label><button class="btn-secondary btn-sm pip-conc-decl" data-p="${p}">Lock discard</button>`;
@@ -8421,16 +8446,22 @@ async function renderDiplomacyPanel(game) {
     return;
   }
 
-  // PIP Turn 1: the scripted opening owns all diplomacy. During the two limited
-  // diplomacy rounds, render that panel here (where players expect diplomacy).
-  // During the other opening steps (Civitate, Macedonian Dynasty) show NOTHING
-  // — the general proposer flow must not appear until the opening is done.
-  const _t1 = (game.game_type_code === 'pip' && game.game_variables && game.game_variables.pip_turn1) || null;
-  if (_t1 && _t1.step && _t1.step !== 'done') {
-    if (_t1.step === 'ltd_diplo_1' || _t1.step === 'ltd_diplo_2') {
+  // PIP Turn 1 has ONLY the scripted limited diplomacy — never the general
+  // proposer flow, not even after the opening finishes. While a limited round is
+  // live we render its interactive panel; the completed round(s) show above it
+  // (and after the opening, on their own) as a read-only recap so the agreements
+  // stay visible. Turn 2+ falls through to the normal general diplomacy below.
+  if (game.game_type_code === 'pip' && game.current_turn === 1) {
+    const _t1 = (game.game_variables && game.game_variables.pip_turn1) || null;
+    const step = _t1 && _t1.step;
+    const recap = _t1 ? _pipT1DiploRecap(_t1, step) : '';
+    if (step === 'ltd_diplo_1' || step === 'ltd_diplo_2') {
       section.hidden = false;
-      section.innerHTML = `<div class="card diplo-card">${_pipT1DiploPanel(game, _t1)}</div>`;
+      section.innerHTML = `<div class="card diplo-card">${recap}${_pipT1DiploPanel(game, _t1)}</div>`;
       _pipWireT1Diplo(game, _t1, section);
+    } else if (recap) {
+      section.hidden = false;
+      section.innerHTML = `<div class="card diplo-card">${recap}</div>`;
     } else {
       section.hidden = true; section.innerHTML = '';
     }
