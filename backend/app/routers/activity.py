@@ -34,7 +34,7 @@ def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[
         .filter(models.User.is_active.is_(True), played_col > 0, elo_col > rating)
         .count()
     )
-    return round(rating, 1), ahead + 1
+    return int(round(rating)), ahead + 1
 
 router = APIRouter(prefix="/api/activity", tags=["activity"])
 
