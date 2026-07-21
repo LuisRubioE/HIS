@@ -6,6 +6,35 @@ from typing import Any, List
 
 from ..database import get_db
 from .. import models
+from ..models import GAME_ELO_ATTR
+
+
+def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[float | None, int | None]:
+    """Return the user's current rating for game_type and their live rank.
+    Rank counts active users with >0 games played in that game type who
+    outrate the target — same convention as the ranking endpoint."""
+    if user is None:
+        return None, None
+    attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
+    rating = getattr(user, attr, None)
+    if rating is None:
+        return None, None
+    played_col = {
+        "his": models.User.games_played,
+        "vq":  models.User.games_played_vq,
+        "tm":  models.User.games_played_tm,
+    }.get(game_type, models.User.games_played)
+    elo_col = {
+        "his": models.User.elo_rating,
+        "vq":  models.User.elo_rating_vq,
+        "tm":  models.User.elo_rating_tm,
+    }.get(game_type, models.User.elo_rating)
+    ahead = (
+        db.query(models.User)
+        .filter(models.User.is_active.is_(True), played_col > 0, elo_col > rating)
+        .count()
+    )
+    return round(rating, 1), ahead + 1
 
 router = APIRouter(prefix="/api/activity", tags=["activity"])
 
@@ -84,11 +113,14 @@ def recent_activity(
             seen_game_reported.add(gid)
             winner_name = None
             winner_country = None
+            winner_rating = None
+            winner_rank = None
             for p in game.players:
                 if p.final_position == 1:
                     if p.user:
                         winner_name = p.user.display_name
                         winner_country = p.user.country
+                        winner_rating, winner_rank = _rating_and_rank(db, p.user, game.game_type)
                     break
             items.append({
                 **base,
@@ -96,6 +128,8 @@ def recent_activity(
                 "winning_faction": game.winning_faction,
                 "winner_name": winner_name,
                 "winner_country": winner_country,
+                "winner_rating": winner_rating,
+                "winner_rank": winner_rank,
             })
 
     # ─── Tournament events from the tournaments table ──────────────────
@@ -155,11 +189,14 @@ def recent_activity(
             if g.status == models.GameStatus.completed and g.completed_at:
                 winner_name = None
                 winner_country = None
+                winner_rating = None
+                winner_rank = None
                 for p in g.players:
                     if p.final_position == 1:
                         if p.user:
                             winner_name = p.user.display_name
                             winner_country = p.user.country
+                            winner_rating, winner_rank = _rating_and_rank(db, p.user, g.game_type)
                         break
                 items.append({
                     "type": "game_completed",
@@ -171,6 +208,8 @@ def recent_activity(
                     "winning_faction": g.winning_faction,
                     "winner_name": winner_name,
                     "winner_country": winner_country,
+                    "winner_rating": winner_rating,
+                    "winner_rank": winner_rank,
                 })
             else:
                 items.append({

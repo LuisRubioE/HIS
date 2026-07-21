@@ -788,11 +788,16 @@ function _renderHomeActivityItem(a) {
   } else if (a.type === "game_completed") {
     icon = "🏆";
     const winner = a.winner_name ? escHtml(a.winner_name) : "—";
-    const flag   = a.winner_country ? `${flagImg(a.winner_country)} ` : "";
+    const flag   = a.winner_country
+      ? `<span style="margin:0 0.35em">${flagImg(a.winner_country)}</span>`
+      : " ";
     const faction = a.winning_faction
       ? factionBadge(a.winning_faction, a.game_type)
       : "";
-    title = `Game <strong>${escHtml(a.label)}</strong> reported — ${faction} ${flag}${winner}`;
+    const ratingBit = (a.winner_rating != null && a.winner_rank != null)
+      ? ` <span style="color:var(--gold-light);font-size:0.82rem">· rating ${a.winner_rating} (#${a.winner_rank})</span>`
+      : "";
+    title = `Game <strong>${escHtml(a.label)}</strong> reported — ${faction}${flag}${winner}${ratingBit}`;
     sub = `${shortName} · ${when}`;
     onclick = `showGameDetail(${a.entity_id})`;
   } else if (a.type === "tournament_started") {
