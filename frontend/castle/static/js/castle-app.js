@@ -7755,9 +7755,9 @@ async function renderPipEdicts(game) {
         : (s.played ? '<span class="pip-edict-b done">resolved</span>' : '');
       return `<div class="pip-edict-line ${st}">${isCur ? '▶ ' : ''}<span class="pip-swatch" style="background:${_pipPowerColor(s.faction)}"></span><strong>${_facLabel(s.faction)}</strong> — ${_pipEdictCardTag(s)} ${badge}</div>`;
     }).join('');
-    const mineIds = _pipMyPlayerIds();
     let action = '';
-    if (phase.current_player_id && mineIds.has(phase.current_player_id)) {
+    // Only the ACTIVE faction may resolve its own edict — never act for another.
+    if (phase.current_faction && phase.current_faction === activeFaction) {
       action = phase.current_kind === 'cancel'
         ? _pipEdictCancelUI(phase)
         : `<div class="pip-edict-actions">
@@ -7795,7 +7795,9 @@ async function renderPipEdicts(game) {
 }
 function _pipEdictCancelUI(phase) {
   const cur = phase.submissions.find(s => s.order_index === phase.current_index);
-  const targets = phase.submissions.filter(s => s.order_index != null && s.order_index > phase.current_index && !s.cancelled && !s.played && !s.is_cancel);
+  // A cancel card may target ANY later still-unresolved edict, including the
+  // other cancel card (Holy Prayer ↔ Witchcraft cancel each other).
+  const targets = phase.submissions.filter(s => s.order_index != null && s.order_index > phase.current_index && !s.cancelled && !s.played);
   const isWitch = cur && cur.card_natural_id === 'PIP-024';
   const hpTargetId = (phase.extra_state || {}).holy_prayer_target;
   const hpTarget = hpTargetId ? phase.submissions.find(s => s.id === hpTargetId) : null;

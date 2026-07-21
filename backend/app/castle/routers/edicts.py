@@ -424,9 +424,8 @@ def cancel_edict(game_id: int,
         tgt = next((s for s in phase.submissions if s.id == target_submission_id), None)
         if tgt is None or tgt.id == cur.id:
             raise HTTPException(400, "Choose another edict to cancel")
-        if tgt.is_cancel:
-            # The two cancel cards only interact via Witchcraft's restore.
-            raise HTTPException(400, "A cancel card can only cancel a normal edict")
+        # A cancel card may cancel ANY other still-unresolved edict — including
+        # the other cancel card (Holy Prayer ↔ Witchcraft cancel each other).
         if tgt.cancelled or tgt.played:
             raise HTTPException(400, "That edict is no longer available to cancel")
         tgt.cancelled = True
