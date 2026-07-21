@@ -167,6 +167,23 @@ def _pip_card_aligned_faction(game, card: models.CastleCard) -> Optional[str]:
     return norm if norm in _PIP_MAJOR_FACTIONS else None
 
 
+# Starting diplomacy overlays, seeded into pip_diplomacy at game creation so the
+# backend is authoritative. Keys use the board's upper-triangle order (see the
+# frontend PIP_DIPLO_REL_INIT / _pipDiploMajCellExists); everything else is
+# implicitly "none". KEEP IN SYNC with the frontend map.
+PIP_INITIAL_DIPLOMACY = {
+    "seljuk:crusade": "war",
+    "papacy:crusade": "allied",
+    "seljuk:fatimids": "war",       # Fatimids ↔ Seljuks at war
+    "byzantium:normandy": "war",    # Normandy ↔ Byzantium at war
+    "hre:normandy": "war",          # Normandy ↔ HRE at war
+    "normandy:papacy": "war",       # Normandy ↔ Papacy at war
+    "byzantium:papacy": "allied",   # Papacy ↔ Byzantium allied
+    "hre:papacy": "allied",         # Papacy ↔ HRE allied
+    "byzantium:hre": "allied",      # Byzantium ↔ HRE allied
+}
+
+
 def _pip_minor_controller_faction(
     game: models.CastleGame, home_card_faction: str
 ) -> Optional[str]:
@@ -1240,6 +1257,11 @@ def _pip_initial_setup(
     # Arm the Turn 1 opening state machine (Battle of Civitate first).
     gv = dict(game.game_variables or {})
     gv["pip_turn1"] = {"step": "civitate", "outcome": None}
+    # Seed the starting diplomacy relationships into the backend so pip_diplomacy
+    # is authoritative from the first render. The frontend keeps the same map as a
+    # fallback for older games, but game logic (e.g. dissolving Byzantium's
+    # alliances) must read/write persisted state — not a frontend-only default.
+    gv["pip_diplomacy"] = dict(PIP_INITIAL_DIPLOMACY)
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -1589,15 +1611,27 @@ def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
     gv["rulers"] = rulers
 
     # Diplomacy board: clear Byzantium's two alliances; apply the emperor's wars.
+    # NOTE: byzantium:papacy and byzantium:hre START allied as a *frontend*
+    # default (PIP_DIPLO_REL_INIT) that isn't persisted, so a missing key still
+    # renders "allied". We must overwrite to "none" explicitly (treating missing
+    # as allied) or the board keeps showing the alliance after it dissolves.
     diplo = dict(gv.get("pip_diplomacy") or {})
-    for k in ("byzantium:papacy", "byzantium:hre"):
-        if diplo.get(k) == "allied":
+    effects = []
+    dissolved = []
+    for k, other in (("byzantium:papacy", "Papacy"), ("byzantium:hre", "HRE")):
+        if diplo.get(k, "allied") == "allied":
             diplo[k] = "none"
+            dissolved.append(other)
+    if dissolved:
+        effects.append("Byzantium's alliance with " + " and ".join(dissolved) + " dissolves")
     if winner == "normandy":
         diplo["seljuk:byzantium"] = "war"          # Byz DoW Seljuks
+        effects.append("Byzantium declares war on the Seljuks")
     elif winner == "hre":
         diplo["byzantium:hungary"] = "war"         # Byz DoW Hungary
         diplo["byzantium:normandy"] = "none"       # ends war with Normandy
+        effects.append("Byzantium declares war on Hungary")
+        effects.append("Byzantium's war with Normandy ends")
     gv["pip_diplomacy"] = diplo
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -1644,6 +1678,20 @@ def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
         if existing is None:
             db.add(inst)
         db.flush()
+        # On-table Court Intrigues targets Byzantium — record it in pip_table_meta
+        # so the Active Events bar shows the "▶ BYZANTIUM" target badge.
+        if winner != "seljuk":
+            gv2 = dict(game.game_variables or {})
+            meta = dict(gv2.get("pip_table_meta") or {})
+            meta[str(inst.id)] = {
+                "target": "byzantium",
+                "card_natural_id": PIP_COURT_INTRIGUES,
+                "owner": winner,
+            }
+            gv2["pip_table_meta"] = meta
+            game.game_variables = gv2
+            flag_modified(game, "game_variables")
+            db.flush()
         _log(db, game.id, turn, None, "system", "pip_court_intrigues", {"winner": winner})
 
     # The winner's discarded card goes to Byzantium's hand; the other two are
@@ -1669,7 +1717,7 @@ def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "pip_macedonian_winner",
-         {"winner": winner, "emperor": emperor["name"]})
+         {"winner": winner, "emperor": emperor["name"], "effects": effects})
     # Byzantium must now gift its highest-CP card to the winner (macedonian.phase
     # is already 'gift'). The gift endpoint completes the step.
 
@@ -1708,8 +1756,9 @@ def _pip_t1_macedonian_gift(db, game, card_instance_id, user_id, user_name) -> N
         inst.held_by_player_id = win_p.id
         inst.state = "in_hand"
     db.flush()
+    # The gifted card is SECRET — log that a gift happened, never which card.
     _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
-         "pip_macedonian_gift", {"winner": winner, "card_name": inst.card.name})
+         "pip_macedonian_gift", {"winner": winner})
     # Move on to the second limited diplomacy: Byzantium announces to the winner.
     st["step"] = "ltd_diplo_2"
     st["diplo2"] = {"announcer": "byzantium", "recipient": winner,

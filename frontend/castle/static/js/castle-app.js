@@ -1144,9 +1144,9 @@ const PIP_RULERS = {
   robert_ii:     { name: 'Robert II',           bonus_cards: 2, admin: 1, br: 1, cr: 8, power: 'normandy', avail: [2, 6] },
   // ── Byzantium (ERE): Theodora → Clash of Emperors → linear ──
   theodora:      { name: 'Theodora Porphyrogenita', bonus_cards: 0, admin: null, power: 'byzantium', avail: 'start', succ: 'clash' },
-  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Normandy). DoW Seljuks; Court Intrigues' },
-  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (HRE). DoW Hungary; commit the Patriarch' },
-  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Clash (Seljuks). +1 CP to build units' },
+  michael_vi:    { name: 'Michael VI Bringas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Court Intrigues' },
+  isaac_i:       { name: 'Isaac I Komnenos',    bonus_cards: 1, admin: 1, br: 0, cr: 8, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: 'Court Intrigues' },
+  constantine_x: { name: 'Constantine X Doukas', bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [1, 1], succ: 'romanos_iv', extra: '+1 CP to build units' },
   romanos_iv:    { name: 'Romanos IV Diogenes', bonus_cards: 0, admin: 1, br: 1, cr: 8, power: 'byzantium', avail: [1, 6], succ: 'michael_vii', extra: 'Unrest in 3 keys' },
   michael_vii:   { name: 'Michael VII Doukas',  bonus_cards: 0, admin: 0, br: 0, cr: 6, power: 'byzantium', avail: [2, 6], succ: 'alexios_i' },
   alexios_i:     { name: 'Alexios I Komnenos',  bonus_cards: 2, admin: 2, br: 1, cr: 8, power: 'byzantium', avail: [3, 6] },
@@ -6325,9 +6325,14 @@ function formatLogEntry(e) {
     }
     case 'pip_macedonian_tie':       return `Tie between ${(d.tie || []).map(f).join(', ')} — Byzantium chooses the winner`;
     case 'pip_macedonian_tiebreak':  return `Byzantium breaks the tie for ${f(d.winner)}`;
-    case 'pip_macedonian_winner':    return `<strong>${f(d.winner)} wins the Clash</strong> — crowned ${esc(d.emperor || '')}. Byzantium's alliances dissolve.`;
+    case 'pip_macedonian_winner': {
+      const eff = (d.effects && d.effects.length)
+        ? ` — ${d.effects.map(esc).join('; ')}`
+        : `. Byzantium's alliances dissolve.`;
+      return `<strong>${f(d.winner)} wins the Clash</strong> — crowned ${esc(d.emperor || '')}${eff}`;
+    }
     case 'pip_court_intrigues':      return d.winner === 'seljuk' ? `Court Intrigues goes to the Seljuks` : `Court Intrigues is played against Byzantium`;
-    case 'pip_macedonian_gift':      return `Byzantium gives <strong>${esc(d.card_name || '?')}</strong> to ${f(d.winner)}`;
+    case 'pip_macedonian_gift':      return `Byzantium secretly gives a card to ${f(d.winner)}`;
     case 'pip_turn1_opening_done':   return `<strong>Turn 1 opening complete</strong> — on to the Edict phase`;
     case 'pip_ruler_died_natural':   return `☠️ ${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> dies of natural causes${d.successor === 'conclave' ? ' — a Conclave is called' : ` → ${esc(_pipPopeName ? _pipPopeName(d.successor) : d.successor)}`}`;
     case 'pip_conclave_opened':      return `<strong>Papal Conclave</strong> — electing a new Pope (${esc(d.mode || '')} mode)`;
@@ -7601,11 +7606,13 @@ async function renderPipEdicts(game) {
     const rows = phase.submissions.map(s =>
       `<span class="pip-edict-chip ${s.has_submitted ? 'done' : 'wait'}">${s.has_submitted ? '✓' : '⏳'} ${_facLabel(s.faction)}</span>`).join('');
     const remaining = phase.submissions.filter(s => !s.has_submitted).length;
-    const mineToDo = _pipMyNonModFactions().filter(f => {
+    // Only the ACTIVE faction may submit/change ITS OWN edict — never pick the
+    // edict for the other powers (the submission is secret until all are in).
+    const mineToDo = [activeFaction].filter(f => {
       const s = phase.submissions.find(x => x.faction === f);
       return s && !s.has_submitted;
     });
-    const canChange = _pipMyNonModFactions().filter(f => {
+    const canChange = [activeFaction].filter(f => {
       const s = phase.submissions.find(x => x.faction === f);
       return s && s.has_submitted;
     });
