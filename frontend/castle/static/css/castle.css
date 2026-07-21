@@ -271,7 +271,11 @@ textarea { resize: vertical; min-height: 4rem; }
    needs more room than the default 310px info sidebar. */
 .gtype-pip .game-layout { grid-template-columns: 1fr 1fr 380px; }
 @media (max-width: 900px) {
-  .game-layout { grid-template-columns: 1fr; }
+  /* Include the PIP selector so its higher specificity (0,2,0) doesn't keep the
+     3-column desktop grid on mobile — otherwise the two 1fr columns collapse to
+     ~0px and their contents (e.g. the diplomacy card) render as vertical text. */
+  .game-layout,
+  .gtype-pip .game-layout { grid-template-columns: 1fr; }
   /* On narrow screens reorder so the Journal (middle column) is the first
      panel inside the grid — players + active events still sit above it,
      but hand and info drop below. Desktop layout is unchanged. */
@@ -994,7 +998,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-dip-cell:hover { outline: 2px solid var(--accent3, #8ac); outline-offset: -1px; }
 
 /* ── PIP Minor powers ────────────────────────────────────────────────────── */
-.pip-minors-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .5rem; }
+.pip-minors-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .5rem; }
 .pip-minor-col { border: 1px solid var(--border, #2a2f3a); border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.02); display: flex; flex-direction: column; }
 .pip-minor-head { padding: .35rem .5rem; text-align: center; font-size: .95rem; }
 .pip-minor-note { padding: .2rem .5rem; text-align: center; }
