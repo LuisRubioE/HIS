@@ -1056,6 +1056,22 @@ body.env-testing .nav-brand {
 }
 .home-news-birthday { border-color: var(--gold-dark); }
 .home-news-birthday .home-news-title { color: var(--gold-light); font-weight: 700; }
+/* Wrapper for the winner flag inside a "game reported" news title.
+   The default .flag-img-direct carries a margin-right that would push
+   the name away from the flag; kill it and manage spacing on the wrapper. */
+.home-news-winner-flag {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0.55em;
+  line-height: 0;
+}
+.home-news-winner-flag > img,
+.home-news-winner-flag > span {
+  margin: 0 !important;
+  vertical-align: middle;
+}
+.home-news-winner-flag .flag-img-direct.flag-lg { width: 34px; height: 24px; }
+.home-news-winner-flag .flag-lg { font-size: 26px; }
 
 /* ---- Community flags ---- */
 .home-community {
