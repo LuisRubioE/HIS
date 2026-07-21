@@ -999,54 +999,63 @@ body.env-testing .nav-brand {
   text-decoration: none;
 }
 
-/* ---- Today's birthdays banner ---- */
-.home-birthdays {
-  padding: 2rem 2rem 1.5rem;
-  text-align: center;
+/* ---- Latest news (home) ---- */
+.home-news {
+  padding: 1.8rem 2rem 1.4rem;
   background: var(--bg-dark);
+  max-width: 960px;
+  margin: 0 auto;
 }
-.home-birthdays > h2 {
+.home-news > h2 {
   margin-bottom: 1rem;
   border: none;
-  font-size: 1.7rem;
+  font-size: 1.4rem;
   color: var(--gold-light);
+  text-align: center;
 }
-.home-birthdays-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1.2rem;
-}
-.home-birthday-card {
-  background: var(--bg-card);
-  border: 1px solid var(--gold-dark);
-  border-radius: var(--radius);
-  padding: 1rem 1.5rem 1.2rem;
+.home-news-list {
   display: flex;
   flex-direction: column;
+  gap: 0.6rem;
+}
+.home-news-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 1rem;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 180px;
+  gap: 0.9rem;
   cursor: pointer;
-  transition: transform .15s, box-shadow .15s, border-color .15s;
+  transition: transform .12s, border-color .12s, box-shadow .12s;
+}
+.home-news-item:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold-dark);
   box-shadow: 0 3px 14px rgba(0,0,0,0.4);
 }
-.home-birthday-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--gold-light);
-  box-shadow: 0 6px 22px rgba(0,0,0,0.6);
+.home-news-icon { font-size: 1.7rem; line-height: 1; flex-shrink: 0; }
+.home-news-cake { font-size: 2.4rem; line-height: 1; flex-shrink: 0; }
+.home-news-flag { flex-shrink: 0; }
+.home-news-flag .flag-lg,
+.home-news-flag img.flag-lg { width: 54px; height: 38px; border-radius: 3px; }
+.home-news-body { flex: 1; min-width: 0; }
+.home-news-title {
+  font-size: 0.98rem;
+  color: var(--text);
+  line-height: 1.35;
 }
-.home-birthday-cake { font-size: 3.5rem; line-height: 1; }
-.home-birthday-flag .flag-lg,
-.home-birthday-flag img.flag-lg { width: 72px; height: 50px; }
-.home-birthday-name {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--gold-light);
-  letter-spacing: 0.02em;
+.home-news-title strong { color: var(--gold-light); }
+.home-news-sub {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
-.home-birthday-age { font-size: 0.95rem; color: var(--text); }
-.home-birthday-age strong { color: var(--gold-light); font-size: 1.1rem; }
+.home-news-birthday { border-color: var(--gold-dark); }
+.home-news-birthday .home-news-title { color: var(--gold-light); font-weight: 700; }
 
 /* ---- Community flags ---- */
 .home-community {

@@ -722,29 +722,97 @@ async function loadHome() {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }
 
-  // Today's birthdays banner — only shown if at least one person celebrates today
-  const bdSection = el("home-birthdays-section");
-  const bdList    = el("home-birthdays-list");
-  if (bdSection && bdList) {
-    try {
-      const todays = await API.birthdays.today();
-      if (todays && todays.length) {
-        bdList.innerHTML = todays.map(b => `
-          <div class="home-birthday-card clickable" onclick="showPlayerProfile(${b.id})">
-            <div class="home-birthday-cake">🎂</div>
-            <div class="home-birthday-flag">${flagLgImg(b.country)}</div>
-            <div class="home-birthday-name">${escHtml(b.name)}</div>
-            <div class="home-birthday-age">Turns <strong>${b.age_turning}</strong> today!</div>
-          </div>
-        `).join("");
-        bdSection.style.display = "";
-      } else {
-        bdSection.style.display = "none";
-      }
-    } catch {
-      bdSection.style.display = "none";
-    }
+  loadHomeNews();
+}
+
+// Fills the "Latest news" section under Our Global Community with today's
+// birthdays (if any) and the 3 most recent activities across games and
+// tournaments. Hidden entirely when there's nothing to show.
+async function loadHomeNews() {
+  const section = el("home-news-section");
+  const list    = el("home-news-list");
+  if (!section || !list) return;
+
+  const [todays, recent] = await Promise.all([
+    API.birthdays.today().catch(() => []),
+    API.activity.recent(3).catch(() => []),
+  ]);
+
+  const bdHtml = (todays || []).map(b => `
+    <div class="home-news-item home-news-birthday clickable" onclick="showPlayerProfile(${b.id})">
+      <div class="home-news-cake">🎂</div>
+      <div class="home-news-flag">${flagLgImg(b.country)}</div>
+      <div class="home-news-body">
+        <div class="home-news-title">${escHtml(b.name)}</div>
+        <div class="home-news-sub">Turns <strong>${b.age_turning}</strong> today!</div>
+      </div>
+    </div>`).join("");
+
+  const actHtml = (recent || []).map(_renderHomeActivityItem).join("");
+
+  if (!bdHtml && !actHtml) {
+    section.style.display = "none";
+    return;
   }
+  list.innerHTML = bdHtml + actHtml;
+  section.style.display = "";
+}
+
+function _renderHomeActivityItem(a) {
+  const cfg = GAME_CONFIG[a.game_type] || {};
+  const shortName = (cfg.shortName || a.game_type || "").toUpperCase();
+  const badge = shortName ? `<span class="game-type-badge">${shortName}</span>` : "";
+  const when = _relativeTime(a.at);
+  let icon = "•", title = "", sub = "", onclick = "";
+
+  if (a.type === "game_started") {
+    icon = "🎲";
+    title = `New game started — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `showGameDetail(${a.entity_id})`;
+  } else if (a.type === "game_completed") {
+    icon = "🏆";
+    const winner = a.winner_name ? escHtml(a.winner_name) : "—";
+    const faction = a.winning_faction
+      ? factionBadge(a.winning_faction, a.game_type)
+      : "";
+    title = `Game <strong>${escHtml(a.label)}</strong> reported — ${faction} ${winner}`;
+    sub = `${shortName} · ${when}`;
+    onclick = `showGameDetail(${a.entity_id})`;
+  } else if (a.type === "tournament_started") {
+    icon = "🚩";
+    title = `Tournament started — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `viewTournamentDetail(${a.entity_id})`;
+  } else if (a.type === "tournament_ended") {
+    icon = "🏁";
+    title = `Tournament ended — <strong>${escHtml(a.label)}</strong>`;
+    sub = `${shortName} · ${when}`;
+    onclick = `viewTournamentDetail(${a.entity_id})`;
+  }
+
+  return `<div class="home-news-item clickable" onclick="${onclick}">
+    <div class="home-news-icon">${icon}</div>
+    <div class="home-news-body">
+      <div class="home-news-title">${title}</div>
+      <div class="home-news-sub">${badge} <span style="color:var(--text-muted);font-size:0.82rem">${when}</span></div>
+    </div>
+  </div>`;
+}
+
+function _relativeTime(iso) {
+  if (!iso) return "";
+  const then = new Date(iso).getTime();
+  if (isNaN(then)) return "";
+  const diff = Math.max(0, Date.now() - then);
+  const min = Math.round(diff / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} h ago`;
+  const day = Math.round(hr / 24);
+  if (day < 7) return `${day} d ago`;
+  return formatDate(iso);
 }
 
 // ---- Dashboard (My stats) ----
