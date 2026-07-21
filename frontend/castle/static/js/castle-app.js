@@ -2633,14 +2633,23 @@ function _pipStoreSum(power) { return (_pipVp.store[power] || []).reduce((s, x) 
 function _pipTotalVp(power) {
   return _pipKeysVp(power) + (power === 'normandy' ? _pipFortressCount() : 0) + (power === 'papacy' ? _pipVp.excom : 0) + _pipStoreSum(power);
 }
+// Recompute + persist each major's total VP. Returns the list of "Power a→b"
+// changes so the caller can journal them (the map path logs the auto VP shift
+// from keys changing hands; explicit VP-panel actions log their own specifics).
 function _pipPushVp() {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
-  const vp = {}; let diff = false;
-  _PIP_VP_MAJ.forEach(p => { const t = _pipTotalVp(p); vp[p] = t; const pl = currentGame.players.find(x => x.faction === p); if (pl && pl.current_vp !== t) diff = true; });
-  if (diff && typeof CastleAPI !== 'undefined' && currentGameId)
-    CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction || null)
-      .then(() => { _PIP_VP_MAJ.forEach(p => { const pl = currentGame.players.find(x => x.faction === p); if (pl) pl.current_vp = vp[p]; }); })
-      .catch(() => {});
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return [];
+  const vp = {}; const deltas = [];
+  _PIP_VP_MAJ.forEach(p => {
+    const t = _pipTotalVp(p); vp[p] = t;
+    const pl = currentGame.players.find(x => x.faction === p);
+    if (pl && pl.current_vp !== t) {
+      deltas.push(`${_pipPowerLabel(p)} ${pl.current_vp ?? 0}→${t}`);
+      pl.current_vp = t;   // optimistic — keeps repeated _pipPushVp calls consistent
+    }
+  });
+  if (deltas.length && typeof CastleAPI !== 'undefined' && currentGameId)
+    CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction || null).catch(() => {});
+  return deltas;
 }
 function renderPipVp(game) {
   const section = qs('#pip-vp-section'); if (!section) return;
@@ -3659,8 +3668,14 @@ function _pipCommitMarkers() {
   _pipSaveMarkers();
   _pipCtrl?.setMarkers(_pipMarkers);
   _pipRenderKeysPanel();
-  // keys feed VP and hand sizes — recompute and re-render the VP centre
-  if (typeof _pipVp !== 'undefined' && _pipVp) { _pipRenderVp(); _pipPushVp(); _pipPushHand(); }
+  // keys feed VP and hand sizes — recompute and re-render the VP centre. A key
+  // changing hands shifts VP automatically, so journal the resulting change.
+  if (typeof _pipVp !== 'undefined' && _pipVp) {
+    _pipRenderVp();
+    const vpDeltas = _pipPushVp();
+    if (vpDeltas.length) _pipLogVp(`VP (keys/fortresses): ${vpDeltas.join(', ')}`);
+    _pipPushHand();
+  }
   // patriarch control is read from the map — refresh the stem/patriarch board
   if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
