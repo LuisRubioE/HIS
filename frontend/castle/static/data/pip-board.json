@@ -106,6 +106,7 @@
     {"city": "smyrna", "kind": "control", "power": "byzantium", "shape": "hexagon"},
     {"city": "ephesus", "kind": "control", "power": "byzantium", "shape": "hexagon"},
     {"city": "dorylaeum", "kind": "control", "power": "byzantium", "shape": "hexagon"},
+    {"city": "edessa", "kind": "control", "power": "byzantium", "shape": "hexagon"},
     {"city": "hastings", "kind": "control", "power": "grey", "shape": "hexagon"},
     {"city": "canterbury", "kind": "control", "power": "grey", "shape": "hexagon"},
     {"city": "london", "kind": "control", "power": "grey", "shape": "square"},
