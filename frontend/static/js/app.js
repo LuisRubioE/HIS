@@ -686,6 +686,9 @@ async function loadHome() {
   const signinBtn = el("home-signin-btn");
   if (signinBtn) signinBtn.style.display = currentUser ? "none" : "";
 
+  // Fire the news block right away so it isn't blocked by any early returns below.
+  loadHomeNews();
+
   const grid = el("home-flags");
   if (!grid) return;
 
@@ -721,21 +724,23 @@ async function loadHome() {
   } catch (_) {
     grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Could not load community data.</p>`;
   }
-
-  loadHomeNews();
 }
 
 // Fills the "Latest news" section under Our Global Community with today's
-// birthdays (if any) and the 3 most recent activities across games and
-// tournaments. Hidden entirely when there's nothing to show.
+// birthdays (if any) and the most recent activities across games and
+// tournaments. The section is always shown — there's basically always
+// SOMETHING to surface, and the placeholder covers cold-start / API failure.
 async function loadHomeNews() {
   const section = el("home-news-section");
   const list    = el("home-news-list");
   if (!section || !list) return;
 
+  section.style.display = "";
+  list.innerHTML = `<div class="home-news-loading" style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">Loading…</div>`;
+
   const [todays, recent] = await Promise.all([
-    API.birthdays.today().catch(() => []),
-    API.activity.recent(3).catch(() => []),
+    API.birthdays.today().catch(err => { console.warn("birthdays.today failed", err); return []; }),
+    API.activity.recent(3).catch(err => { console.warn("activity.recent failed", err); return []; }),
   ]);
 
   const bdHtml = (todays || []).map(b => `
@@ -751,11 +756,10 @@ async function loadHomeNews() {
   const actHtml = (recent || []).map(_renderHomeActivityItem).join("");
 
   if (!bdHtml && !actHtml) {
-    section.style.display = "none";
+    list.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">No recent activity yet.</div>`;
     return;
   }
   list.innerHTML = bdHtml + actHtml;
-  section.style.display = "";
 }
 
 function _renderHomeActivityItem(a) {
