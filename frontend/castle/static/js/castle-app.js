@@ -7235,7 +7235,16 @@ function renderPipDungeons(game) {
 }
 // Keep the map ruler token in step with the succession (Seljuk & Normandy are the
 // rulers that sit on the map with a name that changes). Renamed in place.
-const PIP_RULER_MAP_CHAINS = { seljuk: ['tughril', 'alp_arslan', 'malik_shah', 'kilij_arslan_i'], normandy: ['william_ii', 'robert_ii'] };
+const PIP_RULER_MAP_CHAINS = {
+  seljuk: ['tughril', 'alp_arslan', 'malik_shah', 'kilij_arslan_i'],
+  normandy: ['william_ii', 'robert_ii'],
+  // Byzantium's on-map ruler chain (Empress Theodora is off-map — omitted). The
+  // token is created when the Macedonian Dynasty crowns the first emperor.
+  byzantium: ['michael_vi', 'isaac_i', 'constantine_x', 'romanos_iv', 'michael_vii', 'alexios_i'],
+};
+// Powers whose ruler token must be CREATED when first crowned (they have no
+// starting token on the map) — mapped to the city where it enters.
+const PIP_RULER_TOKEN_CREATE = { byzantium: 'constantinople' };
 function _pipSyncRulerTokens(game) {
   if (!Array.isArray(_pipMarkers) || typeof PIP_RULERS === 'undefined') return;
   const rulers = (game.game_variables || {}).rulers || {};
@@ -7244,15 +7253,32 @@ function _pipSyncRulerTokens(game) {
     const curKey = rulers[power] || (typeof PIP_INITIAL_RULERS !== 'undefined' ? PIP_INITIAL_RULERS[power] : null);
     if (!curKey) return;
     const curName = (PIP_RULERS[curKey] && PIP_RULERS[curKey].name) || curKey;
+    const r = PIP_RULERS[curKey] || {};
     const tok = _pipMarkers.find(m => m.kind === 'leader' && m.power === power
       && chain.some(k => (((PIP_RULERS[k] && PIP_RULERS[k].name) || k).toLowerCase() === (m.name || '').toLowerCase())));
-    if (!tok || (tok.name || '').toLowerCase() === curName.toLowerCase()) return;
-    tok.name = curName;
-    const r = PIP_RULERS[curKey] || {};
-    if (r.br != null) tok.mil = r.br;
-    if (r.cr != null) tok.lead = r.cr;
+    if (tok) {
+      // Existing token → keep it named as the current ruler.
+      if ((tok.name || '').toLowerCase() === curName.toLowerCase()) return;
+      tok.name = curName;
+      if (r.br != null) tok.mil = r.br;
+      if (r.cr != null) tok.lead = r.cr;
+      changed = true;
+      _pipLogMarker(`👑 ${_pipPowerLabel(power)}'s ruler token on the map updated to ${curName}`);
+      return;
+    }
+    // No token yet. Byzantium's ruler only takes the field once crowned by the
+    // Macedonian Dynasty — create it in its home city. Skip if the current ruler
+    // isn't a map ruler (e.g. Empress Theodora, absent from the chain) or is
+    // currently captured (sitting in a dungeon).
+    const createCity = PIP_RULER_TOKEN_CREATE[power];
+    if (!createCity || !chain.includes(curKey)) return;
+    const captured = Object.values(_pipDungeons()).some(arr =>
+      (arr || []).some(c => (c.name || '').toLowerCase() === curName.toLowerCase()));
+    if (captured) return;
+    _pipMarkers.push({ city: createCity, kind: 'leader', power, name: curName,
+      mil: r.br != null ? r.br : 0, lead: r.cr != null ? r.cr : 0 });
     changed = true;
-    _pipLogMarker(`👑 ${_pipPowerLabel(power)}'s ruler token on the map updated to ${curName}`);
+    _pipLogMarker(`👑 ${curName} takes the field for ${_pipPowerLabel(power)} at ${_pipCityName(createCity)}`);
   });
   if (changed) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
 }
