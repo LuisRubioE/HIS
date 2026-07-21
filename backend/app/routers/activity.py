@@ -85,7 +85,7 @@ def recent_activity(
             winner_name = None
             for p in game.players:
                 if p.final_position == 1:
-                    winner_name = p.name
+                    winner_name = p.user.display_name if p.user else None
                     break
             items.append({
                 **base,
@@ -152,7 +152,7 @@ def recent_activity(
                 winner_name = None
                 for p in g.players:
                     if p.final_position == 1:
-                        winner_name = p.name
+                        winner_name = p.user.display_name if p.user else None
                         break
                 items.append({
                     "type": "game_completed",
