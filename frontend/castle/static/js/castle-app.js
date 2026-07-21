@@ -7761,7 +7761,11 @@ async function renderPipEdicts(game) {
       const badge = s.cancelled ? '<span class="pip-edict-b cancelled">cancelled</span>'
         : s.is_cancel ? '<span class="pip-edict-b cancel">cancel</span>'
         : (s.played ? '<span class="pip-edict-b done">resolved</span>' : '');
-      return `<div class="pip-edict-line ${st}">${isCur ? '▶ ' : ''}<span class="pip-swatch" style="background:${_pipPowerColor(s.faction)}"></span><strong>${_facLabel(s.faction)}</strong> — ${_pipEdictCardTag(s)} ${badge}</div>`;
+      // Click a line to reveal the edict's card text — impossible to remember
+      // otherwise (same behaviour as TM's headline lines).
+      const hasDesc = !!s.card_description;
+      const desc = hasDesc ? `<div class="pip-edict-desc" style="display:none;margin:.25rem 0 .15rem 1.4rem;font-size:.8rem;color:var(--text-muted)">${esc(s.card_description)}</div>` : '';
+      return `<div class="pip-edict-line ${st}"${hasDesc ? ' style="cursor:pointer"' : ''}>${isCur ? '▶ ' : ''}<span class="pip-swatch" style="background:${_pipPowerColor(s.faction)}"></span><strong>${_facLabel(s.faction)}</strong> — ${_pipEdictCardTag(s)} ${badge}${hasDesc ? ' <span class="text-muted text-xs pip-edict-caret">▸</span>' : ''}${desc}</div>`;
     }).join('');
     let action = '';
     // Only the ACTIVE faction may resolve its own edict — never act for another.
@@ -7777,6 +7781,16 @@ async function renderPipEdicts(game) {
       action = `<div class="text-muted text-sm">Waiting for ${_facLabel(phase.current_faction)} to resolve their edict…</div>`;
     }
     section.innerHTML = _pipEdictShell(`<div class="pip-edict-order">${rows}</div>${action}`);
+    section.querySelectorAll('.pip-edict-line').forEach(line => {
+      const desc = line.querySelector('.pip-edict-desc');
+      if (!desc) return;
+      line.addEventListener('click', () => {
+        const open = desc.style.display !== 'none';
+        desc.style.display = open ? 'none' : 'block';
+        const caret = line.querySelector('.pip-edict-caret');
+        if (caret) caret.textContent = open ? '▸' : '▾';
+      });
+    });
     qs('#pip-edict-play', section)?.addEventListener('click', async (e) => {
       e.target.disabled = true;
       try { await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || ''); await loadGameDetail(game.id); }
