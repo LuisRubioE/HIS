@@ -83,15 +83,19 @@ def recent_activity(
         else:
             seen_game_reported.add(gid)
             winner_name = None
+            winner_country = None
             for p in game.players:
                 if p.final_position == 1:
-                    winner_name = p.user.display_name if p.user else None
+                    if p.user:
+                        winner_name = p.user.display_name
+                        winner_country = p.user.country
                     break
             items.append({
                 **base,
                 "type": "game_completed",
                 "winning_faction": game.winning_faction,
                 "winner_name": winner_name,
+                "winner_country": winner_country,
             })
 
     # ─── Tournament events from the tournaments table ──────────────────
@@ -150,9 +154,12 @@ def recent_activity(
             # Prefer the completed_at moment when there is one
             if g.status == models.GameStatus.completed and g.completed_at:
                 winner_name = None
+                winner_country = None
                 for p in g.players:
                     if p.final_position == 1:
-                        winner_name = p.user.display_name if p.user else None
+                        if p.user:
+                            winner_name = p.user.display_name
+                            winner_country = p.user.country
                         break
                 items.append({
                     "type": "game_completed",
@@ -163,6 +170,7 @@ def recent_activity(
                     "label": g.external_id or f"#{g.id}",
                     "winning_faction": g.winning_faction,
                     "winner_name": winner_name,
+                    "winner_country": winner_country,
                 })
             else:
                 items.append({

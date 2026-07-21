@@ -400,7 +400,11 @@ function karmaDisplay(score) {
 
 function formatDate(isoString) {
   if (!isoString) return "—";
-  const d = new Date(isoString + (isoString.endsWith("Z") ? "" : "Z"));
+  // Only assume UTC when the ISO string carries NO timezone info at all.
+  // Strings emitted by our own backend now include an offset like "+00:00",
+  // and appending "Z" on top of that would break Date parsing.
+  const hasTz = /[Zz]|[+-]\d\d:?\d\d$/.test(isoString);
+  const d = new Date(hasTz ? isoString : isoString + "Z");
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const now = new Date();
   const day = d.getDate();
@@ -784,10 +788,11 @@ function _renderHomeActivityItem(a) {
   } else if (a.type === "game_completed") {
     icon = "🏆";
     const winner = a.winner_name ? escHtml(a.winner_name) : "—";
+    const flag   = a.winner_country ? `${flagImg(a.winner_country)} ` : "";
     const faction = a.winning_faction
       ? factionBadge(a.winning_faction, a.game_type)
       : "";
-    title = `Game <strong>${escHtml(a.label)}</strong> reported — ${faction} ${winner}`;
+    title = `Game <strong>${escHtml(a.label)}</strong> reported — ${faction} ${flag}${winner}`;
     sub = `${shortName} · ${when}`;
     onclick = `showGameDetail(${a.entity_id})`;
   } else if (a.type === "tournament_started") {
