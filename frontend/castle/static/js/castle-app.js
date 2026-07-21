@@ -524,6 +524,10 @@ async function loadGameDetail(gameId) {
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
     currentGame = game;
+    // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
+    // Derived from the server's active events (in_play), so it clears the moment
+    // the card is discarded/removed.
+    _pipCourtIntriguesActive = (activeEvents || []).some(e => e.card && e.card.card_natural_id === 'PIP-103');
 
     // Auto-detect observer: user is not a player in this game
     const myPlayers = game.players.filter(p => p.user_id === currentUser.id);
@@ -1295,6 +1299,12 @@ function _effectiveRuler(game, faction) {
   let extra = base.extra;
   const modifiers = [];
 
+  // The Byzantine emperors carry a "Court Intrigues" note only while that card
+  // is actually on the table — drop it once Court Intrigues is discarded.
+  if (game.game_type_code === 'pip' && extra === 'Court Intrigues' && !_pipCourtIntriguesActive) {
+    extra = null;
+  }
+
   if (game.game_type_code === 'tm' && key === 'boabdil') {
     if (game.game_variables?.gibraltar_controlled_by_nasrids) {
       admin = 1;
@@ -1972,6 +1982,9 @@ const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).to
 // on the cards resolve to the right power.
 const _PIP_FACTION_ALIASES = { ere: 'byzantium' };
 const _pipNormFaction = (f) => _PIP_FACTION_ALIASES[f] || f;
+// Whether Court Intrigues (PIP-103) is currently on the table — derived from the
+// server's active-events list on each load (never persisted in the browser).
+let _pipCourtIntriguesActive = false;
 // The major a PIP card is aligned to, or null. The CSV has no dedicated
 // column — home_card_faction is reused as the alignment field for NON-home
 // cards (a home card's home_card_faction is its owner). Only the five majors
