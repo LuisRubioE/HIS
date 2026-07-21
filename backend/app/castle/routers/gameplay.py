@@ -274,7 +274,11 @@ def end_turn(
         )
         .first()
     )
-    if active_diplo:
+    # PIP Turn 1 has no general diplomacy phase — only the scripted limited
+    # diplomacy (tracked in pip_turn1) — so a lingering active phase there must
+    # not block the pass.
+    _pip_t1 = game.game_type_code == "pip" and (game.current_turn or 1) == 1
+    if active_diplo and not _pip_t1:
         raise HTTPException(
             400,
             "The diplomacy phase is still in progress — you cannot pass until it has finished.",
@@ -359,7 +363,7 @@ def advance_turn(
         )
         .first()
     )
-    if active_diplo:
+    if active_diplo and not (game.game_type_code == "pip" and (game.current_turn or 1) == 1):
         raise HTTPException(
             400,
             "The diplomacy phase is still in progress — finish it before advancing the turn.",

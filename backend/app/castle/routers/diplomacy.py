@@ -179,8 +179,9 @@ def _get_or_create_phase(
     if phase:
         return phase
 
-    # TM skips diplomacy entirely on Turn 1.
-    if game.game_type_code == "tm" and turn == 1:
+    # TM skips diplomacy entirely on Turn 1. PIP Turn 1 has only the scripted
+    # limited diplomacy (tracked in pip_turn1) — no general proposer phase.
+    if turn == 1 and game.game_type_code in ("tm", "pip"):
         return None
 
     phase = castle_models.CastleDiplomacyPhase(
