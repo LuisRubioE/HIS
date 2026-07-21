@@ -3987,11 +3987,13 @@ function buildHandCard(inst, game) {
   const isForcedDual = alignedFaction && alignedFaction !== activeFaction;
 
   let playLabel = 'Play as Event';
-  if (isMandatory)             playLabel = 'Play as Event & CP';
-  if (isForcedDual)            playLabel = 'Play as Event & CP';
   if (cardType === 'response') playLabel = 'Play as Response';
   if (cardType === 'combat')   playLabel = 'Play as Combat';
   if (isSometimes)             playLabel = 'Play as Active Event';
+  // Mandatory and forced-dual (another power's aligned card) always mean Event
+  // AND CP together — this must win over the Active-Event label above, so an
+  // active-event card played by another power shows only "Play as Event & CP".
+  if (isMandatory || isForcedDual) playLabel = 'Play as Event & CP';
   if (isResource)              playLabel = null; // resources: ops only
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines || isTm090) && playLabel) playLabel += ' (AUTOMATIC)';
