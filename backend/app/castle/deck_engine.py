@@ -3713,6 +3713,7 @@ def give_card(
         "to_faction": to_player.faction,
         "random": random,
         "is_treasure": is_treasure,
+        "deck_type": card_instance.card.deck_type,
         "notes": notes,
     }, card_instance_id=card_instance.id)
 

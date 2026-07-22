@@ -4995,12 +4995,22 @@ function renderInfoPanel(game, deckState) {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
     const isIEgame = game.game_type_code === 'ie';
+    // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
+    // IE has neither.
+    const _resourceBtns = isTM
+      ? `<button class="btn-ghost btn-sm" id="rand-discard-naval">Discard random naval</button>
+         <button class="btn-ghost btn-sm" id="rand-discard-caravan">Discard random caravan</button>
+         <button class="btn-ghost btn-sm" id="give-random-naval-btn">Give random naval to…</button>
+         <button class="btn-ghost btn-sm" id="give-random-caravan-btn">Give random caravan to…</button>`
+      : isIEgame
+        ? ''
+        : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
+           <button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`;
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
-        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>`}
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
-        ${isIEgame ? '' : `<button class="btn-ghost btn-sm" id="give-random-treasure-btn">Give random treasure to…</button>`}
+        ${_resourceBtns}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
@@ -5021,6 +5031,24 @@ function renderInfoPanel(game, deckState) {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
         await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#rand-discard-naval', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Discard a random naval resource from your hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'naval', activeFaction);
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#rand-discard-caravan', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Discard a random caravan resource from your hand?')) return;
+      try {
+        await CastleAPI.randomDiscard(currentGameId, 'caravan', activeFaction);
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5074,6 +5102,26 @@ function renderInfoPanel(game, deckState) {
       if (!target) return;
       try {
         await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures');
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#give-random-naval-btn', actDiv)?.addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random naval to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'naval');
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#give-random-caravan-btn', actDiv)?.addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random caravan to…', _giveRandomFactions, game);
+      if (!target) return;
+      try {
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'caravan');
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -6551,7 +6599,10 @@ function formatLogEntry(e) {
     case 'headlines_advance_stale':
       return `⚠️ Headlines advance ignored — ${f(d.faction)} was rank #${d.player_rank ?? '?'} but current rank is already #${d.current_rank ?? '?'}`;
     case 'give_card': {
-      const giveItem = d.is_treasure ? 'treasure' : 'card';
+      const giveItem = d.deck_type === 'treasures' || d.is_treasure ? 'treasure'
+        : d.deck_type === 'naval' ? 'naval resource'
+        : d.deck_type === 'caravan' ? 'caravan resource'
+        : 'card';
       const action = d.random
         ? `${f(d.from_faction)} gave a random ${giveItem} to ${f(d.to_faction)}`
         : `${f(d.from_faction)} gave a specific ${giveItem} to ${f(d.to_faction)}`;
