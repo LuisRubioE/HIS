@@ -494,7 +494,30 @@ function _renderFilteredManifest() {
 }
 
 // ── Game detail ───────────────────────────────────────────────────────────────
+// Clear all per-game PIP board state (data caches + their dirty flags) so
+// nothing carries across a game switch. Does NOT touch the shared board
+// definition, the wired-listener flags, or the map controller.
+function _pipResetSessionState() {
+  _pipMarkers = null;        _pipMarkersDirty = false;
+  _pipTrade = null;          _pipTradeDirty = false;
+  _pipReforms = null;        _pipReformsDirty = false;
+  _pipVp = null;             _pipVpDirty = false;
+  _pipMinors = null;         _pipMinorsDirty = false;
+  _pipReligion = null;       _pipReligionDirty = false;
+  _pipDiplo = null;          _pipDiploDirty = false;
+  _pipNorman = null;         _pipNormanDirty = false;
+  _pipAbbeys = null;         _pipAbbeysDirty = false;
+  _pipStems = null;          _pipStemsDirty = false;
+  _pipCourtIntriguesActive = false;
+  _pipSelectedCity = null;   _pipMovingIdx = null;   _pipMovingIdxs = null;
+  _pipRenderedGameId = null;
+}
 async function loadGameDetail(gameId) {
+  // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
+  // flag. These live at module scope and, except _pipMarkers (which always
+  // reloads), are only refreshed from the server when NOT dirty — so an unsaved
+  // edit in one game could otherwise bleed into (and be saved onto) another.
+  if (currentGame && String(currentGame.id) !== String(gameId)) _pipResetSessionState();
   qs('#game-detail-title').textContent = 'Loading…';
   qs('#game-detail-meta').textContent = '';
   qs('#game-players-section').innerHTML = '';
