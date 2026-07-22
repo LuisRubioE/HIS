@@ -3475,6 +3475,9 @@ async function renderPipBoard(game) {
   if (!section) return;
   if (!game || game.game_type_code !== 'pip' || typeof PipBoard === 'undefined') {
     section.hidden = true;
+    // Drop any PIP marker state from a previously-viewed PIP game so the PIP
+    // sync helpers can never run against a non-PIP game in the same session.
+    _pipMarkers = null;
     return;
   }
   section.hidden = false;
@@ -7139,7 +7142,7 @@ const PIP_LEADER_ROTATION = [
 // Reconcile the timed leaders against the current turn — add entries once, and
 // remove leaders past their death Winter. Idempotent; safe to run every render.
 function _pipLeaderRotation(game) {
-  if (!Array.isArray(_pipMarkers) || !game) return;
+  if (!game || game.game_type_code !== 'pip' || !Array.isArray(_pipMarkers)) return;
   const T = game.current_turn || 1;
   const entered = new Set(((game.game_variables || {}).pip_leaders_entered) || []);
   let markersChanged = false, enteredChanged = false;
@@ -7330,7 +7333,7 @@ const PIP_RULER_TOKEN_CREATE = {
   seljuk: 'mesopotamia', byzantium: 'constantinople', hre: 'aachen', normandy: 'rouen',
 };
 function _pipSyncRulerTokens(game) {
-  if (!Array.isArray(_pipMarkers) || typeof PIP_RULERS === 'undefined') return;
+  if (!game || game.game_type_code !== 'pip' || !Array.isArray(_pipMarkers) || typeof PIP_RULERS === 'undefined') return;
   const rulers = (game.game_variables || {}).rulers || {};
   let changed = false;
   Object.entries(PIP_RULER_MAP_CHAINS).forEach(([power, chain]) => {
@@ -7392,7 +7395,7 @@ function _pipSavePopeSeated(key) {
     CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_pope_seated: key } }, activeFaction || null).catch(() => {});
 }
 function _pipSyncPopeToken(game) {
-  if (!Array.isArray(_pipMarkers)) return;
+  if (!game || game.game_type_code !== 'pip' || !Array.isArray(_pipMarkers)) return;
   const gv = game.game_variables || {};
   const curPope = (gv.rulers || {}).papacy || (typeof PIP_INITIAL_RULERS !== 'undefined' ? PIP_INITIAL_RULERS.papacy : null);
   if (!curPope) return;
