@@ -3713,6 +3713,7 @@ def give_card(
         "to_faction": to_player.faction,
         "random": random,
         "is_treasure": is_treasure,
+        "deck_type": card_instance.card.deck_type,
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
@@ -3782,8 +3783,18 @@ def random_discard_from_hand(
     user_id: int,
     user_name: str,
 ) -> models.CastleGameCardInstance:
-    """Discard a random non-HC card of the given deck_type from the player's hand."""
+    """Discard a random non-HC card of the given deck_type from the player's hand.
+
+    Accepts the pseudo-deck-type ``"resources"`` (TM only) as a shorthand for
+    the union of naval + caravan — used when a player owes 'a random resource'
+    from a diplomacy deal without caring which flavour comes out."""
     from sqlalchemy.orm import joinedload
+    if deck_type == "resources":
+        deck_type_filter = models.CastleGameCardInstance.deck_type.in_(
+            ("naval", "caravan")
+        )
+    else:
+        deck_type_filter = models.CastleGameCardInstance.deck_type == deck_type
     hand = (
         db.query(models.CastleGameCardInstance)
         .options(joinedload(models.CastleGameCardInstance.card))
@@ -3791,7 +3802,7 @@ def random_discard_from_hand(
             models.CastleGameCardInstance.game_id == game.id,
             models.CastleGameCardInstance.state == "in_hand",
             models.CastleGameCardInstance.held_by_player_id == player.id,
-            models.CastleGameCardInstance.deck_type == deck_type,
+            deck_type_filter,
         ).all()
     )
     eligible = [

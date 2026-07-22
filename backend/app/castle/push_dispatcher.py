@@ -212,7 +212,15 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "secret_discard_hc":
         return f"{fac} secretly discarded an HC"
     if action_type == "give_card":
-        item = "treasure" if d.get("is_treasure") else "card"
+        dt = d.get("deck_type")
+        if dt == "treasures" or d.get("is_treasure"):
+            item = "treasure"
+        elif dt == "naval":
+            item = "naval resource"
+        elif dt == "caravan":
+            item = "caravan resource"
+        else:
+            item = "card"
         from_f = _fac(d.get("from_faction"))
         to_f = _fac(d.get("to_faction"))
         verb = f"gave a random {item}" if d.get("random") else f"gave a specific {item}"
