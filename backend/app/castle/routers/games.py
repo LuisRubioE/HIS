@@ -1490,7 +1490,12 @@ def give_card(
                 castle_models.CastleGameCardInstance.held_by_player_id == from_player.id,
             )
         )
-        if data.deck_type:
+        if data.deck_type == "resources":
+            # TM pseudo-deck: union of naval + caravan. Used by 'Give random
+            # resource to…' so a player can pay a diplomacy debt without
+            # exposing which flavour they had to give up.
+            q = q.filter(castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
+        elif data.deck_type:
             q = q.filter(castle_models.CastleGameCardInstance.deck_type == data.deck_type)
         hand = q.all()
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]

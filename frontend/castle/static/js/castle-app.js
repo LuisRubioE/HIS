@@ -4998,10 +4998,8 @@ function renderInfoPanel(game, deckState) {
     // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
     // IE has neither.
     const _resourceBtns = isTM
-      ? `<button class="btn-ghost btn-sm" id="rand-discard-naval">Discard random naval</button>
-         <button class="btn-ghost btn-sm" id="rand-discard-caravan">Discard random caravan</button>
-         <button class="btn-ghost btn-sm" id="give-random-naval-btn">Give random naval to…</button>
-         <button class="btn-ghost btn-sm" id="give-random-caravan-btn">Give random caravan to…</button>`
+      ? `<button class="btn-ghost btn-sm" id="rand-discard-resource" title="Discard a random naval or caravan resource from your hand">Discard random resource</button>
+         <button class="btn-ghost btn-sm" id="give-random-resource-btn" title="Give a random naval or caravan resource to another faction — mixed pool">Give random resource to…</button>`
       : isIEgame
         ? ''
         : `<button class="btn-ghost btn-sm" id="rand-discard-treasure">Discard random treasure</button>
@@ -5036,19 +5034,10 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#rand-discard-naval', actDiv)?.addEventListener('click', async () => {
-      if (!confirm('Discard a random naval resource from your hand?')) return;
+    qs('#rand-discard-resource', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Discard a random resource (naval or caravan) from your hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'naval', activeFaction);
-        await refreshHand();
-        const log = await CastleAPI.getLog(currentGameId);
-        renderLog(log);
-      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
-    });
-    qs('#rand-discard-caravan', actDiv)?.addEventListener('click', async () => {
-      if (!confirm('Discard a random caravan resource from your hand?')) return;
-      try {
-        await CastleAPI.randomDiscard(currentGameId, 'caravan', activeFaction);
+        await CastleAPI.randomDiscard(currentGameId, 'resources', activeFaction);
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5107,21 +5096,11 @@ function renderInfoPanel(game, deckState) {
         renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
-    qs('#give-random-naval-btn', actDiv)?.addEventListener('click', async () => {
-      const target = await pickFactionModal('Give random naval to…', _giveRandomFactions, game);
+    qs('#give-random-resource-btn', actDiv)?.addEventListener('click', async () => {
+      const target = await pickFactionModal('Give random resource to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'naval');
-        await refreshHand();
-        const log = await CastleAPI.getLog(currentGameId);
-        renderLog(log);
-      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
-    });
-    qs('#give-random-caravan-btn', actDiv)?.addEventListener('click', async () => {
-      const target = await pickFactionModal('Give random caravan to…', _giveRandomFactions, game);
-      if (!target) return;
-      try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'caravan');
+        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'resources');
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
