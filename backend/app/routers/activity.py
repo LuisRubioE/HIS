@@ -1,6 +1,7 @@
 import re
+import time
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, joinedload
 from sqlalchemy import desc
 from typing import Any, List
 
@@ -8,33 +9,6 @@ from ..database import get_db
 from .. import models
 from ..models import GAME_ELO_ATTR
 
-
-def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[float | None, int | None]:
-    """Return the user's current rating for game_type and their live rank.
-    Rank counts active users with >0 games played in that game type who
-    outrate the target — same convention as the ranking endpoint."""
-    if user is None:
-        return None, None
-    attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
-    rating = getattr(user, attr, None)
-    if rating is None:
-        return None, None
-    played_col = {
-        "his": models.User.games_played,
-        "vq":  models.User.games_played_vq,
-        "tm":  models.User.games_played_tm,
-    }.get(game_type, models.User.games_played)
-    elo_col = {
-        "his": models.User.elo_rating,
-        "vq":  models.User.elo_rating_vq,
-        "tm":  models.User.elo_rating_tm,
-    }.get(game_type, models.User.elo_rating)
-    ahead = (
-        db.query(models.User)
-        .filter(models.User.is_active.is_(True), played_col > 0, elo_col > rating)
-        .count()
-    )
-    return int(round(rating)), ahead + 1
 
 router = APIRouter(prefix="/api/activity", tags=["activity"])
 
@@ -46,40 +20,63 @@ _LOBBY_STARTED_RE  = re.compile(r"^Lobby table .* started —")
 _REPORTED_RE       = re.compile(r"^Reported result for game\s")
 
 
-@router.get("/recent")
-def recent_activity(
-    limit: int = Query(3, ge=1, le=20),
-    db: Session = Depends(get_db),
-) -> List[dict[str, Any]]:
-    """Public: latest N activities across games and tournaments, newest first.
+_ELO_COL = {
+    "his": models.User.elo_rating,
+    "vq":  models.User.elo_rating_vq,
+    "tm":  models.User.elo_rating_tm,
+}
+_PLAYED_COL = {
+    "his": models.User.games_played,
+    "vq":  models.User.games_played_vq,
+    "tm":  models.User.games_played_tm,
+}
 
-    Sources:
-      - AuditLog (entity_type="game") for game_started / game_completed
-        events. The log has friendly action strings and always survives even
-        if the game itself is later edited or deleted.
-      - Tournament table for tournament_started / tournament_ended events
-        (tournaments aren't audit-logged).
 
-    The endpoint is intentionally retroactive — it takes the newest N no matter
-    how old they are, so the home page always has something to show.
-    """
+# In-memory response cache. Single-worker Uvicorn deployment, so a plain dict
+# is fine — no cross-process invalidation needed. TTL keeps it fresh enough
+# for the home page without hammering the DB on every anonymous hit.
+_CACHE: dict[int, tuple[float, list[dict[str, Any]]]] = {}
+_CACHE_TTL_SEC = 60.0
+
+
+def _rating_and_rank(db: Session, user: "models.User", game_type: str) -> tuple[int | None, int | None]:
+    """Current rating for game_type + live rank (active + games_played>0 pool)."""
+    if user is None:
+        return None, None
+    attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
+    rating = getattr(user, attr, None)
+    if rating is None:
+        return None, None
+    played_col = _PLAYED_COL.get(game_type, models.User.games_played)
+    elo_col    = _ELO_COL.get(game_type, models.User.elo_rating)
+    ahead = (
+        db.query(models.User)
+        .filter(models.User.is_active.is_(True), played_col > 0, elo_col > rating)
+        .count()
+    )
+    return int(round(rating)), ahead + 1
+
+
+def _build_recent(db: Session, limit: int) -> list[dict[str, Any]]:
     per_source = max(limit * 4, 20)
-
     items: list[dict[str, Any]] = []
 
-    # ─── Game events from the audit log ────────────────────────────────
+    # ─── Game events from the audit log ──────────────────────────────────
+    # We only need the newest `limit` unique games per event type, so scan
+    # audit rows lazily and stop early once we hit that budget.
+    seen_game_started: dict[int, dict[str, Any]] = {}
+    seen_game_reported: dict[int, dict[str, Any]] = {}
+
     game_events = (
         db.query(models.AuditLog)
         .filter(models.AuditLog.entity_type == "game")
         .order_by(desc(models.AuditLog.created_at))
-        .limit(per_source * 3)   # some are edits/reopens/deletes we filter out
+        .limit(per_source * 3)
         .all()
     )
-
-    seen_game_started: set[int] = set()
-    seen_game_reported: set[int] = set()
-
     for ev in game_events:
+        if len(seen_game_started) >= limit and len(seen_game_reported) >= limit:
+            break
         gid = ev.entity_id
         if gid is None:
             continue
@@ -87,57 +84,69 @@ def recent_activity(
         reported = _REPORTED_RE.match(ev.action or "")
         if not started and not reported:
             continue
+        at_iso = ev.created_at.isoformat() if ev.created_at else None
+        if started and gid not in seen_game_started and len(seen_game_started) < limit:
+            seen_game_started[gid] = {"at": at_iso, "type": "game_started"}
+        elif reported and gid not in seen_game_reported and len(seen_game_reported) < limit:
+            seen_game_reported[gid] = {"at": at_iso, "type": "game_completed"}
 
-        # Dedupe by game — an "edited result" would also match _REPORTED_RE
-        # if we were less strict; keep the newest matching row per game.
-        if started and gid in seen_game_started:
+    # Batch-fetch every game we referenced above (plus the winner's user)
+    # in a single query — avoids the N+1 that used to happen per event.
+    needed_ids = list(seen_game_started.keys() | seen_game_reported.keys())
+    games_by_id: dict[int, models.Game] = {}
+    if needed_ids:
+        rows = (
+            db.query(models.Game)
+            .options(selectinload(models.Game.players).joinedload(models.GamePlayer.user))
+            .filter(models.Game.id.in_(needed_ids))
+            .all()
+        )
+        games_by_id = {g.id: g for g in rows}
+
+    for gid, meta in seen_game_started.items():
+        g = games_by_id.get(gid)
+        if not g:
             continue
-        if reported and gid in seen_game_reported:
-            continue
-
-        game = db.query(models.Game).filter(models.Game.id == gid).first()
-        if not game:
-            continue   # game was deleted after the log entry
-
-        base = {
-            "at": ev.created_at.isoformat() if ev.created_at else None,
+        items.append({
+            **meta,
             "entity_type": "game",
             "entity_id": gid,
-            "game_type": game.game_type,
-            "label": game.external_id or f"#{gid}",
-        }
-        if started:
-            seen_game_started.add(gid)
-            items.append({**base, "type": "game_started"})
-        else:
-            seen_game_reported.add(gid)
-            winner_name = None
-            winner_country = None
-            winner_rating = None
-            winner_rank = None
-            for p in game.players:
-                if p.final_position == 1:
-                    if p.user:
-                        winner_name = p.user.display_name
-                        winner_country = p.user.country
-                        winner_rating, winner_rank = _rating_and_rank(db, p.user, game.game_type)
-                    break
-            items.append({
-                **base,
-                "type": "game_completed",
-                "winning_faction": game.winning_faction,
-                "winner_name": winner_name,
-                "winner_country": winner_country,
-                "winner_rating": winner_rating,
-                "winner_rank": winner_rank,
-            })
+            "game_type": g.game_type,
+            "label": g.external_id or f"#{gid}",
+        })
 
-    # ─── Tournament events from the tournaments table ──────────────────
+    for gid, meta in seen_game_reported.items():
+        g = games_by_id.get(gid)
+        if not g:
+            continue
+        winner_name = winner_country = None
+        winner_rating = winner_rank = None
+        for p in g.players:
+            if p.final_position == 1:
+                if p.user:
+                    winner_name = p.user.display_name
+                    winner_country = p.user.country
+                    winner_rating, winner_rank = _rating_and_rank(db, p.user, g.game_type)
+                break
+        items.append({
+            **meta,
+            "entity_type": "game",
+            "entity_id": gid,
+            "game_type": g.game_type,
+            "label": g.external_id or f"#{gid}",
+            "winning_faction": g.winning_faction,
+            "winner_name": winner_name,
+            "winner_country": winner_country,
+            "winner_rating": winner_rating,
+            "winner_rank": winner_rank,
+        })
+
+    # ─── Tournament events from the tournaments table ────────────────────
     started_tourns = (
         db.query(models.Tournament)
         .filter(models.Tournament.started_at.isnot(None))
         .order_by(desc(models.Tournament.started_at))
-        .limit(per_source)
+        .limit(limit)
         .all()
     )
     ended_tourns = (
@@ -147,10 +156,9 @@ def recent_activity(
             models.Tournament.ended_at.isnot(None),
         )
         .order_by(desc(models.Tournament.ended_at))
-        .limit(per_source)
+        .limit(limit)
         .all()
     )
-
     for t in started_tourns:
         items.append({
             "type": "tournament_started",
@@ -161,7 +169,6 @@ def recent_activity(
             "label": t.name,
             "code": t.code,
         })
-
     for t in ended_tourns:
         items.append({
             "type": "tournament_ended",
@@ -173,24 +180,21 @@ def recent_activity(
             "code": t.code,
         })
 
-    # ─── Fallback: if the audit log turned up nothing, fall back to the
-    # games table directly — old games imported before audit logging still
-    # deserve a spot on the home page.
+    # ─── Fallback: no audit-log game entries at all (fresh DB). Pull the
+    # newest games directly, eager-loading winners so we stay a single query.
     if not any(i["entity_type"] == "game" for i in items):
         recent_games = (
             db.query(models.Game)
+            .options(selectinload(models.Game.players).joinedload(models.GamePlayer.user))
             .filter(models.Game.created_at.isnot(None))
             .order_by(desc(models.Game.created_at))
-            .limit(per_source)
+            .limit(limit * 2)
             .all()
         )
         for g in recent_games:
-            # Prefer the completed_at moment when there is one
             if g.status == models.GameStatus.completed and g.completed_at:
-                winner_name = None
-                winner_country = None
-                winner_rating = None
-                winner_rank = None
+                winner_name = winner_country = None
+                winner_rating = winner_rank = None
                 for p in g.players:
                     if p.final_position == 1:
                         if p.user:
@@ -224,3 +228,22 @@ def recent_activity(
     items = [i for i in items if i.get("at")]
     items.sort(key=lambda x: x["at"], reverse=True)
     return items[:limit]
+
+
+@router.get("/recent")
+def recent_activity(
+    limit: int = Query(3, ge=1, le=20),
+    db: Session = Depends(get_db),
+) -> List[dict[str, Any]]:
+    """Public: latest N activities across games and tournaments, newest first.
+
+    Cached in-process for 60s so anonymous home-page hits don't repeatedly
+    scan the audit log / rank-count for the same output.
+    """
+    now = time.monotonic()
+    cached = _CACHE.get(limit)
+    if cached and now - cached[0] < _CACHE_TTL_SEC:
+        return cached[1]
+    out = _build_recent(db, limit)
+    _CACHE[limit] = (now, out)
+    return out
