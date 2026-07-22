@@ -706,6 +706,13 @@ def update_variables(
 
         new_vars = {**old_vars, **data.game_variables}
 
+        # Same leak defense as post_message: a stale pre-fix client can push
+        # pip_* board state onto a non-PIP game. Never let pip_* keys land in a
+        # TM/VQ/IE game's variables, no matter what the client sends.
+        if game.game_type_code != "pip":
+            new_vars = {k: v for k, v in new_vars.items()
+                        if not (isinstance(k, str) and k.startswith("pip_"))}
+
         # If catholic_league just turned True, schedule cards for next turn
         if (data.game_variables.get("catholic_league") is True
                 and not old_vars.get("catholic_league")):
@@ -1150,6 +1157,12 @@ def post_message(
 ):
     game = _get_game_or_404(db, game_id)
     _assert_participant(game, current_user)
+    # Authoritative guard against the PIP-sync leak: a stale client still running
+    # the pre-fix JS can fire the PIP leader/ruler helpers against a non-PIP game
+    # and post their messages here. Drop those at the source so no client version
+    # can pollute a TM/VQ/IE journal. (Real PIP games are unaffected.)
+    if game.game_type_code != "pip" and _is_pip_leak_text(data.message or ""):
+        raise HTTPException(400, "Rejected: PIP-only message in a non-PIP game")
     entry = _append_log(db, game_id, current_user, "message", {
         "text": data.message,
         "faction": data.faction,
