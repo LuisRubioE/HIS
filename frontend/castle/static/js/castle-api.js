@@ -154,6 +154,9 @@ const CastleAPI = {
   async postMessage(gameId, message, faction = null) {
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
+  async pipLeakCleanup(apply = false) {
+    return _request('POST', `/admin/pip-leak-cleanup?apply=${apply ? 'true' : 'false'}`);
+  },
 
   async getDiscard(gameId, deckType = null, faction = null) {
     const params = new URLSearchParams();

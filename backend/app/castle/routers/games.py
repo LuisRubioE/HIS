@@ -1159,6 +1159,98 @@ def post_message(
     return entry
 
 
+# ── Admin: clean up the PIP-sync-leak junk in non-PIP games ──────────────────
+# A prior bug ran the PIP leader/ruler/pope sync helpers against non-PIP games
+# (they only checked _pipMarkers, not game_type), posting PIP messages and
+# writing pip_* game_variables into TM/VQ/IE games. These phrases are emitted
+# only by those helpers and a human would never type them, so they're safe to
+# match — but only ever inside a NON-PIP game.
+_PIP_LEAK_MARKERS = (
+    "takes the field for",
+    "ruler token on the map updated to",
+    "is under a Regency",
+    "is seated as Pope at",
+    "leaves play (Turn",
+)
+
+
+def _is_pip_leak_text(text: str) -> bool:
+    t = text or ""
+    if any(m in t for m in _PIP_LEAK_MARKERS):
+        return True
+    # Leader rotation entries: "<name> enters play at <city> (Turn N)."
+    return "enters play at" in t and "(Turn" in t
+
+
+@router.post("/admin/pip-leak-cleanup")
+def admin_pip_leak_cleanup(
+    apply: bool = Query(False, description="False = dry run (report only); True = actually delete/clean"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Remove the PIP-sync-leak junk (spurious journal messages + pip_* vars)
+    from non-PIP games. Admin only. Dry run by default — pass ?apply=true to
+    perform the deletion."""
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Admin only")
+
+    non_pip = (
+        db.query(castle_models.CastleGame)
+        .filter(castle_models.CastleGame.game_type_code != "pip")
+        .all()
+    )
+    from sqlalchemy.orm.attributes import flag_modified
+
+    games_touched = 0
+    msgs_matched = 0
+    vars_cleaned = 0
+    sample = []
+    for game in non_pip:
+        # 1) Spurious 'message' journal entries.
+        msgs = (
+            db.query(castle_models.CastleActionLog)
+            .filter(
+                castle_models.CastleActionLog.game_id == game.id,
+                castle_models.CastleActionLog.action_type == "message",
+            )
+            .all()
+        )
+        hit = [m for m in msgs if _is_pip_leak_text((m.action_data or {}).get("text", ""))]
+        # 2) Junk pip_* game_variables.
+        gv = dict(game.game_variables or {})
+        junk_keys = [k for k in gv if isinstance(k, str) and k.startswith("pip_")]
+
+        if not hit and not junk_keys:
+            continue
+        games_touched += 1
+        msgs_matched += len(hit)
+        vars_cleaned += len(junk_keys)
+        if len(sample) < 15:
+            for m in hit[:3]:
+                sample.append({"game_id": game.id, "game": game.game_type_code,
+                               "text": (m.action_data or {}).get("text", "")})
+
+        if apply:
+            for m in hit:
+                db.delete(m)
+            if junk_keys:
+                for k in junk_keys:
+                    gv.pop(k, None)
+                game.game_variables = gv
+                flag_modified(game, "game_variables")
+
+    if apply:
+        db.commit()
+
+    return {
+        "applied": apply,
+        "games_touched": games_touched,
+        "messages_matched": msgs_matched,
+        "junk_vars_removed": vars_cleaned,
+        "sample": sample,
+    }
+
+
 # ── Card pile views ───────────────────────────────────────────────────────────
 
 @router.get("/games/{game_id}/discard", response_model=List[CastleCardInstanceOut])

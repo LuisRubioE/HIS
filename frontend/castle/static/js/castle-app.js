@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=28';
+import { CastleAPI } from './castle-api.js?v=29';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8549,6 +8549,25 @@ qs('#del-card-btn')?.addEventListener('click', async () => {
     qs('#del-card-result').innerHTML = `✓ Deleted <strong>${esc(res.deleted)}</strong>${res.name ? ' — ' + esc(res.name) : ''}`;
     qs('#del-card-id').value = '';
   } catch (err) { showErr('del-card-error', err.message); }
+});
+
+// PIP-leak cleanup (admin): dry run reports counts + a sample, then Apply.
+async function _pipLeakRun(apply) {
+  const out = qs('#pip-leak-result'); if (!out) return;
+  out.textContent = apply ? 'Cleaning…' : 'Scanning…';
+  try {
+    const r = await CastleAPI.pipLeakCleanup(apply);
+    const sample = (r.sample || []).map(s => `<li>#${s.game_id} (${esc(s.game)}): ${esc(s.text)}</li>`).join('');
+    out.innerHTML = `${r.applied ? '✓ <strong>Cleaned</strong>' : 'Preview (nothing deleted yet)'} — `
+      + `${r.games_touched} game(s), <strong>${r.messages_matched}</strong> junk message(s), `
+      + `<strong>${r.junk_vars_removed}</strong> junk var(s).`
+      + (sample ? `<ul style="margin:.4rem 0 0 1.1rem">${sample}</ul>` : '');
+    qs('#pip-leak-apply').hidden = !(!apply && (r.messages_matched || r.junk_vars_removed));
+  } catch (err) { out.textContent = err.message; }
+}
+qs('#pip-leak-dry')?.addEventListener('click', () => _pipLeakRun(false));
+qs('#pip-leak-apply')?.addEventListener('click', () => {
+  if (confirm('Delete the previewed junk messages/vars from non-PIP games? This cannot be undone.')) _pipLeakRun(true);
 });
 
 // ── App helpers ───────────────────────────────────────────────────────────────
