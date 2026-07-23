@@ -3572,10 +3572,12 @@ async function renderPipBoard(game) {
   // pan/zoom); otherwise just sync the marker layer if another player edited it.
   const _clone = (x) => JSON.parse(JSON.stringify(x || []));
   const serverMarkers = (game.game_variables && game.game_variables.pip_markers) || null;
+  // Always consolidate: existing games / the initial board may hold multiple
+  // same-type stacks per place, and the server copy stays un-consolidated until
+  // a change persists it.
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
-    // Consolidate on load so existing games / the initial board collapse their
-    // multiple same-type stacks into one flexible-count stack each.
-    _pipMarkers = _pipConsolidateMarkers(serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers));
+    const raw = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
+    _pipMarkers = _pipConsolidateMarkers(raw);
     _pipMarkersDirty = false;
     _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
       markers: _pipMarkers,
@@ -3583,11 +3585,14 @@ async function renderPipBoard(game) {
       onCityClick: _pipOnCityClick,
     });
     _pipRenderedGameId = game.id;
+    // Persist the collapse so the server copy is clean too (only when it changed).
+    if (serverMarkers && JSON.stringify(_pipMarkers) !== JSON.stringify(serverMarkers)) _pipSaveMarkers();
   } else if (serverMarkers) {
-    const same = JSON.stringify(serverMarkers) === JSON.stringify(_pipMarkers);
+    const srv = _pipConsolidateMarkers(_clone(serverMarkers));   // compare/sync against the CONSOLIDATED server state
+    const same = JSON.stringify(srv) === JSON.stringify(_pipMarkers);
     if (same) _pipMarkersDirty = false;            // our save landed
     else if (!_pipMarkersDirty) {                  // another player changed it
-      _pipMarkers = _clone(serverMarkers);
+      _pipMarkers = srv;
       _pipCtrl.setMarkers(_pipMarkers);
     }
   }
