@@ -1984,12 +1984,15 @@ const PIP_FORCE_POOL = {
 };
 const _pipLandCap  = (p) => (p in PIP_FORCE_POOL.land)  ? PIP_FORCE_POOL.land[p]  : Infinity;
 const _pipShipCap  = (p) => (p in PIP_FORCE_POOL.ships) ? PIP_FORCE_POOL.ships[p] : 0;
+// Ships are counted in squadrons (SQ): 1 ship = 2 SQ, so counts stay even and a
+// ship-pool of N means 2N SQ on the map.
+const _pipShipCapSQ = (p) => _pipShipCap(p) * 2;
 const _pipLandOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'troops' && m.power === p).reduce((s, m) => s + (m.count || 0), 0);
 const _pipShipsOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'ship' && m.power === p).reduce((s, m) => s + (m.count || 0), 0);
-// Build room left (never negative in normal play). Moving units never consumes
-// pool — only building/incrementing does.
+// Build room left, in the unit's own denomination (troops: units; ships: SQ).
+// Moving units never consumes pool — only building/incrementing does.
 const _pipLandRoom  = (p) => _pipLandCap(p) - _pipLandOnMap(p);
-const _pipShipRoom  = (p) => _pipShipCap(p) - _pipShipsOnMap(p);
+const _pipShipRoom  = (p) => _pipShipCapSQ(p) - _pipShipsOnMap(p);
 
 // Merge troop/ship stacks of the same kind at the same place into one flexible
 // count; drop empties. Leaders, status and control markers pass through.
@@ -3759,16 +3762,16 @@ function _pipUnitAdjust(idx, delta) {
   const m = _pipMarkers[idx];
   if (!m || (m.kind !== 'troops' && m.kind !== 'ship')) return;
   const city = m.city, isShip = m.kind === 'ship';
+  const step = isShip ? 2 : 1;   // a ship is built/disbanded whole (2 SQ)
   if (delta > 0) {
     const room = isShip ? _pipShipRoom(m.power) : _pipLandRoom(m.power);
-    if (room <= 0) { alert(`${_pipPowerLabel(m.power)} is at its ${isShip ? 'ship' : 'land'} force limit (${isShip ? _pipShipCap(m.power) : _pipLandCap(m.power)}).`); return; }
+    if (room < step) { alert(`${_pipPowerLabel(m.power)} is at its ${isShip ? `ship force limit (${_pipShipCap(m.power)} ships = ${_pipShipCapSQ(m.power)} SQ)` : `land force limit (${_pipLandCap(m.power)})`}.`); return; }
   }
-  const kindTxt = isShip ? 'ship' : m.ttype;
-  m.count = Math.max(0, (m.count || 0) + delta);
+  m.count = Math.max(0, (m.count || 0) + delta * step);
   const now = m.count;
   if (m.count === 0) _pipMarkers.splice(idx, 1);
   _pipCommitMarkers(); _pipRenderCityPanel(city);
-  _pipLogMarker(`${delta > 0 ? '➕ built' : '➖ disbanded'} 1 ${kindTxt} ${_pipPowerLabel(m.power)} at ${_pipCityName(city)} (now ${now})`);
+  _pipLogMarker(`${delta > 0 ? '➕ built' : '➖ disbanded'} ${isShip ? '1 ship (2 SQ)' : `1 ${m.ttype}`} ${_pipPowerLabel(m.power)} at ${_pipCityName(city)} (now ${now}${isShip ? ' SQ' : ''})`);
 }
 function _pipRenderCityPanel(cityId) {
   const panel = qs('#pip-city-panel');
@@ -3796,7 +3799,7 @@ function _pipRenderCityPanel(cityId) {
     const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move (set how many below)" style="margin-right:.3rem;vertical-align:middle" />` : '';
     // Flexible-count stacks: −/＋ build/disband (＋ obeys the force pool).
     const adj = isCount ? `<button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="-1" title="Disband one">−</button><button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="1" title="Build one (from the force pool)">＋</button>` : '';
-    const qty = isCount ? `<input type="number" class="pip-unit-qty" data-idx="${o.i}" min="1" max="${m.count || 1}" value="${m.count || 1}" title="How many to move" style="display:none;width:3.2rem;margin:0 .2rem" />` : '';
+    const qty = isCount ? `<input type="number" class="pip-unit-qty" data-idx="${o.i}" min="${m.kind === 'ship' ? 2 : 1}" step="${m.kind === 'ship' ? 2 : 1}" max="${m.count || 1}" value="${m.count || 1}" title="How many to move${m.kind === 'ship' ? ' (SQ, in 2s)' : ''}" style="display:none;width:3.2rem;margin:0 .2rem" />` : '';
     const loan = m.kind === 'ship'
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
@@ -3847,7 +3850,9 @@ function _pipRenderCityPanel(cityId) {
       let count = null;
       if (m && (m.kind === 'troops' || m.kind === 'ship')) {
         const qtyEl = panel.querySelector(`.pip-unit-qty[data-idx="${idx}"]`);
-        count = Math.max(1, Math.min(m.count || 1, parseInt(qtyEl?.value, 10) || (m.count || 1)));
+        let v = parseInt(qtyEl?.value, 10) || (m.count || 1);
+        if (m.kind === 'ship' && v % 2) v -= 1;   // move whole ships (even SQ)
+        count = Math.max(m.kind === 'ship' ? 2 : 1, Math.min(m.count || 1, v));
       }
       return { idx, count };
     });
@@ -3904,12 +3909,14 @@ function _pipRenderCityPanel(cityId) {
     const p = powerEl.value, el = qs('#pip-au-pool', panel);
     if (!el) return;
     el.textContent = (p in PIP_FORCE_POOL.land || p in PIP_FORCE_POOL.ships)
-      ? `${_pipPowerLabel(p)} force pool — land ${_pipLandOnMap(p)}/${_pipLandCap(p)} · ships ${_pipShipsOnMap(p)}/${_pipShipCap(p)}`
+      ? `${_pipPowerLabel(p)} force pool — land ${_pipLandOnMap(p)}/${_pipLandCap(p)} · ships ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)`
       : '';
   };
   const sync = () => {
     const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
     countEl.style.display = (isTroop || k === 'ship') ? '' : 'none';   // number of troops/ships
+    if (k === 'ship') { countEl.step = 2; countEl.min = 2; if (+countEl.value % 2 || +countEl.value < 2) countEl.value = 2; }
+    else { countEl.step = 1; countEl.min = 1; }
     leaderEl.style.display = isLeader ? '' : 'none';
     fillPowers();
     if (isLeader) fillLeaders();
@@ -3931,8 +3938,10 @@ function _pipRenderCityPanel(cityId) {
       if (opt.dataset.cr !== '') m.lead = +opt.dataset.cr;
       if (opt.dataset.naval !== '') m.naval = +opt.dataset.naval;
     } else if (k === 'ship') {
-      const n = Math.max(1, parseInt(countEl.value, 10) || 1), room = _pipShipRoom(power);
-      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more ship(s) — force pool is ${_pipShipCap(power)}.`); return; }
+      let n = Math.max(2, parseInt(countEl.value, 10) || 2);
+      if (n % 2) n++;   // ships come in even SQ (2 per ship)
+      const room = _pipShipRoom(power);
+      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more SQ — pool is ${_pipShipCap(power)} ships (${_pipShipCapSQ(power)} SQ).`); return; }
       m = { city: cityId, kind: 'ship', power, count: n, unit: 'SQ' };
     } else if (k === 'plunder') {
       m = { city: cityId, kind: 'plunder', power };
