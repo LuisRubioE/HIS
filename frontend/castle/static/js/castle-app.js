@@ -4137,6 +4137,21 @@ function _pipMatildaOnMap() { return Array.isArray(_pipMarkers) && _pipMarkers.s
 function _pipDomesdayComplete() { return (((currentGame.game_variables || {}).pip_norman || {}).step || 0) >= 8; }
 function _pipSimonyStep() { return ((currentGame.game_variables || {}).pip_reforms || {}).simony || 0; }
 function _pipSimonyComplete() { return _pipSimonyStep() >= 4; }
+// PIP-144 "Simony" event: HRE draws 2 cards, then the Papacy advances the Fight
+// against Simony reform by 1. Only the HRE player can pull into the HRE hand, so
+// if someone else played the card we log an instruction for them to draw.
+async function _pipSimonyEvent() {
+  if (activeFaction === 'hre') {
+    try {
+      await CastleAPI.drawCard(currentGameId, 'main', 'hre');
+      await CastleAPI.drawCard(currentGameId, 'main', 'hre');
+      _pipLogMarker('🃏 Simony: HRE drew 2 cards');
+    } catch (_) { _pipLogMarker('🃏 Simony: HRE must draw 2 cards (from the hand panel)'); }
+  } else {
+    _pipLogMarker('🃏 Simony: HRE must draw 2 cards (from the hand panel)');
+  }
+  if (typeof _pipReformMove === 'function' && !_pipSimonyComplete()) _pipReformMove('simony', +1);
+}
 function _pipNormandyCanterbury() { return _pipCurrentControl('canterbury') === 'normandy'; }
 const _PIP_ITALY_CITIES = ['rome', 'ravenna', 'bari', 'taranto', 'brindisi', 'salerno', 'naples', 'reggio', 'melfi', 'amalfi', 'benevento', 'capua', 'milan', 'aquileia', 'venice', 'genoa', 'pisa', 'florence', 'ancona', 'spoleto', 'canossa', 'civitate'];
 function _pipByzInItaly() { return _PIP_ITALY_CITIES.some(c => _pipCurrentControl(c) === 'byzantium'); }
@@ -4156,8 +4171,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-117': { cond: () => true, dispo: () => _pipByzInItaly() ? 'discarded' : 'removed', semi: true },
   'PIP-118': { cond: () => !_pipAnatolianCollapse(), dispo: () => _pipAnatolianCollapse() ? 'removed' : 'discarded' },
   'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true, effect: () => { if (_pipMatildaAlive() && confirm('Papacy: fortify Canossa for free?')) _pipAddFortification('canossa'); } },
-  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true,
-    effect: () => { if (typeof _pipReformMove === 'function' && !_pipSimonyComplete()) _pipReformMove('simony', +1); } },
+  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true, effect: () => _pipSimonyEvent() },
   'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
   // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
   'PIP-037': { dispo: () => 'in_play', target: 'other', effect037: true },
