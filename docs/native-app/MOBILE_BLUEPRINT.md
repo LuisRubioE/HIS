@@ -45,8 +45,11 @@ sin switch visible para el usuario:
 
 | Perfil EAS | Bundle id | Backend | Uso |
 |---|---|---|---|
-| `preview` (testing) | `app.hereistand.castle.dev` | **staging** (Railway) | APK que instalas para validar cada fase |
-| `production` | `app.hereistand.castle` | producción (Railway) | APK/AAB definitivo |
+| `preview` (testing) | `app.hereistand.castle.dev` | **staging**: `https://his-staging.up.railway.app` | APK que instalas para validar cada fase |
+| `production` | `app.hereistand.castle` | producción: `https://hereistand.app` | APK/AAB definitivo |
+
+> Nota: en este proyecto frontend y API son **el mismo servicio** (un solo `uvicorn` sirve
+> estáticos y `/api/*`), así que la "URL del backend" es simplemente la URL del sitio.
 
 - Ya existen ambos entornos en Railway (staging y producción) — el perfil de build elige URL.
 - El sufijo `.dev` permite tener **ambas apps instaladas a la vez** en el mismo móvil.
@@ -244,7 +247,7 @@ Cada fase termina con un **APK Android instalable** (build EAS, perfil `preview`
 - **Cuenta Expo gratuita** (expo.dev). Es lo único necesario para que EAS compile APKs en la nube. Dos opciones: me pasas un token `EXPO_TOKEN` como secreto y lanzo yo los builds, o los lanzas tú con `npx eas build -p android --profile preview` desde el repo.
 - Instalar el APK resultante en tu Android (permitir "orígenes desconocidos").
 - *(Opcional, solo si quieres hot-reload en vivo)*: Expo Go + Node LTS en tu máquina. No es necesario en el flujo normal por APK.
-- Pasarme la **URL del backend de staging** (Railway) para fijarla en el perfil `preview`, y tener ahí alguna cuenta/partida de prueba.
+- ~~URL de staging~~ ✅ `https://his-staging.up.railway.app` (frontend y API son el mismo servicio). Solo falta tener ahí alguna cuenta/partida de prueba.
 
 **Pospuesto:**
 - Apple Developer Program (99 $/año) → F6.
