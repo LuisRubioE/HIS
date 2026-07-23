@@ -1885,7 +1885,9 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> 
     if dead_pope == "leo_ix":
         _pip_seat_pope(db, game, "nicholas_ii", dead_pope, new_turn, user_id, user_name, "auto-nicholas")
         return
-    candidates = _pip_pope_candidates(game, new_turn)
+    # The Pope who just died is never his own successor — exclude him from the
+    # ballot (he isn't retired yet at this point, so filter him explicitly).
+    candidates = [c for c in _pip_pope_candidates(game, new_turn) if c != dead_pope]
     # Gregory VII by acclamation in Turn 4 if he has never been Pope.
     past = set((game.game_variables or {}).get("pip_past_popes") or [])
     if new_turn == 4 and "gregory_vii" in candidates and "gregory_vii" not in past:
@@ -2186,7 +2188,7 @@ def _pip_conclave_declare(db, game, power, count, user_id, user_name) -> None:
 def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     """Reveal the Simoniac discards, roll each power's dice (base + discards;
     each 5-6 = one vote), send every power's votes to the candidate it backed,
-    and elect on a strict majority — otherwise white smoke (re-pick + re-roll)."""
+    and elect on a strict majority — otherwise black smoke (re-pick + re-roll)."""
     import random
     con = _pip_conclave_require_complex(game)
     if con.get("sub") != "setup":
@@ -2207,7 +2209,10 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
         cand = picks.get(p)
         if cand:
             tally[cand] = tally.get(cand, 0) + int(v or 0)
-    total = sum(int(v or 0) for v in votes.values())
+    # Majority is of the votes actually CAST for candidates — a power that backed
+    # no one contributes no votes and must not raise the bar (else e.g. 2-0-0
+    # would wrongly read as no majority).
+    total = sum(int(n or 0) for n in tally.values())
     winner = next((c for c, n in tally.items() if n * 2 > total), None)
     con["votes"] = votes
     con["tally"] = tally
@@ -2237,7 +2242,7 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
 
 
 def _pip_conclave_reroll(db, game, user_id, user_name) -> None:
-    """White smoke: clear the picks/discards and go back to the setup step."""
+    """Black smoke (no election): clear the picks/discards and go back to setup."""
     con = _pip_conclave_require_complex(game)
     con["sub"] = "setup"
     con["picks"] = {}

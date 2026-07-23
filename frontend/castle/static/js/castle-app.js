@@ -6662,7 +6662,7 @@ function formatLogEntry(e) {
       return `<strong>Conclave round ${d.round}</strong>${d.winner ? ` → <strong>${esc(_pipPopeName ? _pipPopeName(d.winner) : d.winner)}</strong> elected` : ' — no majority'}${lines}`;
     }
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
-    case 'pip_conclave_reroll':      return `Conclave: white smoke — powers re-pick and re-roll`;
+    case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
     case 'headlines_admin_tradeoff': {
@@ -8002,12 +8002,17 @@ function renderPipConclave(game) {
       if (simoniac) body += ` <label class="pip-conc-vote">discard <input class="pip-conc-disc" data-p="${p}" type="number" min="0" value="${(con.discards && con.discards[p]) ?? 0}" /></label><button class="btn-secondary btn-sm pip-conc-decl" data-p="${p}">Lock discard</button>`;
       body += `</div>`;
     });
-    body += `<div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-roll">Roll the Conclave</button></div>`;
+    // The roll can't happen until every power that HAS dice has backed a
+    // candidate — otherwise one power picking would let anyone roll early.
+    const pendingVoters = _PIP_CONCLAVE_POWERS.filter(p => (baseDice[p] > 0) && !picks[p]);
+    const canRoll = pendingVoters.length === 0;
+    body += `<div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-roll"${canRoll ? '' : ' disabled title="Every power with dice must back a candidate first"'}>Roll the Conclave</button>${canRoll ? '' : `<span class="text-muted text-xs" style="margin-left:.4rem">waiting for ${pendingVoters.length} voter(s) to commit</span>`}</div>`;
   } else {
-    const total = Object.values(votes).reduce((s, v) => s + (+v || 0), 0);
+    // Majority is of votes actually cast for candidates (mirrors the backend).
+    const total = Object.values(tally).reduce((s, v) => s + (+v || 0), 0);
     const tallyStr = cands.map(k => `${esc(_pipPopeName(k))}: <strong>${tally[k] || 0}</strong>`).join(' · ');
-    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — no majority. Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(total / 2)})</span></div>
-      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-reroll">⚪ White smoke — re-pick &amp; re-roll</button></div>`;
+    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — ⚫ black smoke, no majority. Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(total / 2)})</span></div>
+      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-reroll">⚫ Black smoke — re-pick &amp; re-roll</button></div>`;
   }
   section.innerHTML = head + `<div class="pip-turn1-body">${body}</div>`;
   section.querySelectorAll('.pip-conc-pick').forEach(s => s.addEventListener('change', async () => {
