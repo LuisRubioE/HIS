@@ -133,7 +133,8 @@ def get_hand(
         )
 
     states = (
-        ("in_hand", "headlines_committed", "election_committed")
+        ("in_hand", "headlines_committed", "election_committed",
+         "edict_committed", "macedonian_committed")
         if include_committed
         else ("in_hand",)
     )

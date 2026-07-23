@@ -542,7 +542,7 @@ async function loadGameDetail(gameId) {
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
     ];
-    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
 
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
@@ -1418,6 +1418,12 @@ function renderHand(cards, game) {
   // National Goals are managed in their own panel — keep them out of the main hand.
   if (isIE) cards = (cards || []).filter(c => c.deck_type !== 'ng');
 
+  // Committed cards (edict / Macedonian discard / headline / election) come back
+  // from the hand fetch so PIP can show what you've already played, read-only.
+  // Only PIP surfaces them; every other game type keeps the pre-existing
+  // behaviour of hiding committed cards from the hand.
+  if (!isPIP) cards = (cards || []).filter(c => !(c.state && _PIP_COMMITTED_LABEL[c.state]));
+
   const isModerator = activeFaction === 'moderator';
 
   // Find if the active player has already passed
@@ -1495,7 +1501,7 @@ function renderHand(cards, game) {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.f;
         try {
-          const fhand = await CastleAPI.getHand(currentGameId, faction);
+          const fhand = await CastleAPI.getHand(currentGameId, faction, { includeCommitted: true });
           const container = qs('#mod-hand-view', modPicker);
           container.innerHTML = `<div class="text-sm text-muted" style="margin-bottom:.4rem">${esc(faction.toUpperCase())} hand — ${fhand.length} card(s)</div>`;
           for (const inst of fhand) {
@@ -4151,11 +4157,16 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
     target = await pickFactionModal(`Target for ${inst.card.name}`, pool, game);
     if (!target) return;
   }
-  const dispo = (rule && rule.dispo) ? rule.dispo(game, playType) : null;
+  let dispo = (rule && rule.dispo) ? rule.dispo(game, playType) : null;
+  // Playing a special card for OPS uses only its operations value — the event
+  // never happens, so an on-table reminder ('in_play') disposition is wrong.
+  // Fall back to the normal ops disposition (discard) and skip event effects.
+  if (playType === 'ops' && dispo === 'in_play') dispo = null;
+  const eventEffects = playType === 'event';
   try {
     await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
-    if (rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
-    if (rule && rule.effect037 && target) {
+    if (eventEffects && rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
+    if (eventEffects && rule && rule.effect037 && target) {
       if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
       // admin → 0 this turn, via a ruler modifier the backend reads.
       const gv = currentGame.game_variables || {};
@@ -4168,9 +4179,26 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
 
+const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election' };
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+  // A card already committed to a secret submission (edict / Macedonian discard
+  // / headline / election): show it read-only so you can see what you played,
+  // with no action buttons.
+  if (inst.state && _PIP_COMMITTED_LABEL[inst.state]) {
+    const div = el('div', 'hand-card'); div.dataset.instId = inst.id; div.style.opacity = '.7';
+    div.innerHTML = `<div class="hand-card-header">
+        <strong class="hand-card-title">${esc(c.name)}</strong>
+        <span class="badge badge-${esc(cardType)}">${esc(cardType)}</span>
+        <span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.6rem">committed · ${_PIP_COMMITTED_LABEL[inst.state]}</span>
+        <span class="hand-card-ops">${c.ops_value} ops</span>
+        <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
+      </div>${c.description ? `<p class="hand-card-desc" style="display:none">${esc(c.description)}</p>` : ''}`;
+    const h = div.querySelector('.hand-card-header'), d = div.querySelector('.hand-card-desc');
+    if (d) { h.style.cursor = 'pointer'; h.addEventListener('click', () => { d.style.display = d.style.display === 'none' ? '' : 'none'; }); }
+    return div;
+  }
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
   const isCp = cardType === 'cp';
@@ -8787,6 +8815,12 @@ function qs(sel, ctx = document) { return ctx.querySelector(sel); }
 function el(tag, cls) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
+  // Overlays are appended to <body>, outside #screen-game, so per-game-type
+  // faction-colour overrides (e.g. PIP repaints the shared HRE code red) don't
+  // cascade in. Tag every overlay with the current game type so they do.
+  if (cls && /\boverlay\b/.test(cls) && currentGame && currentGame.game_type_code) {
+    e.classList.add(`gtype-${currentGame.game_type_code}`);
+  }
   return e;
 }
 function esc(str) {
