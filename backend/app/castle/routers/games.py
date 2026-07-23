@@ -372,8 +372,12 @@ def get_game(
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
+            # Secret-commit states still count toward the visible hand so an
+            # opponent can't tell what (HC vs regular) was committed — e.g. a
+            # PIP edict submission must not reveal whether a Home Card was used.
             castle_models.CastleGameCardInstance.state.in_(
-                ("in_hand", "headlines_committed", "election_committed")
+                ("in_hand", "headlines_committed", "election_committed",
+                 "edict_committed", "macedonian_committed")
             ),
         ).all()
     )

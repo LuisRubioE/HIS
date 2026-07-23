@@ -7998,7 +7998,8 @@ async function renderPipEdicts(game) {
     if (mineToDo.length) action = mineToDo.map(f => `<button class="btn-primary btn-sm pip-edict-submit" data-f="${esc(f)}">Submit ${_facLabel(f)}'s edict</button>`).join(' ');
     else if (canChange.length) action = canChange.map(f => `<button class="btn-secondary btn-sm pip-edict-submit" data-f="${esc(f)}">Change ${_facLabel(f)}'s edict</button>`).join(' ');
     section.innerHTML = _pipEdictShell(
-      `<div class="pip-edict-status">${rows}</div>
+      `<div class="pip-edict-warn" style="background:rgba(201,150,90,.15);border:1px solid var(--accent,#c96);border-radius:6px;padding:.4rem .55rem;margin-bottom:.5rem;font-size:.82rem">⚠️ <strong>Before choosing your Edict</strong>, don't forget to execute the <strong>Spring Deployment</strong> — it can change what you want to play.</div>
+       <div class="pip-edict-status">${rows}</div>
        <div class="text-muted text-xs" style="margin:.35rem 0">${remaining} still to commit (secret until all are in).</div>
        <div class="pip-edict-actions">${action}</div>`);
     section.querySelectorAll('.pip-edict-submit').forEach(b =>
