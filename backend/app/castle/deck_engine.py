@@ -1816,18 +1816,24 @@ PIP_POPE_AVAIL = {
 }
 
 
-def _pip_ruler_dies_naturally(ruler_key: str, winter_turn: int) -> bool:
+def _pip_ruler_mortality_roll(ruler_key: str, winter_turn: int):
+    """(has_check, died, die, threshold) for this ruler's Winter mortality check.
+    die is None for an automatic death (threshold ≥ 6). has_check is False when
+    the ruler has no mortality entry this Winter."""
     import random
     for (t, mx) in PIP_RULER_MORTALITY.get(ruler_key, []):
         if t == winter_turn:
-            return True if mx >= 6 else (random.randint(1, 6) <= mx)
-    return False
+            if mx >= 6:
+                return (True, True, None, mx)
+            d = random.randint(1, 6)
+            return (True, d <= mx, d, mx)   # dies on 1..mx
+    return (False, False, None, None)
 
 
 def _pip_conclave_reformed(game) -> bool:
     """True once the Papal Conclaves reform (a Gregorian line at 4) is done."""
     reforms = (game.game_variables or {}).get("pip_reforms") or {}
-    return int(reforms.get("conclave", 0) or 0) >= 4
+    return int(reforms.get("conclaves", 0) or 0) >= 4
 
 
 def _pip_pope_candidates(game, new_turn: int) -> list:
@@ -1866,6 +1872,9 @@ def _pip_seat_pope(db, game, new_pope, dead_pope, new_turn, user_id, user_name, 
     db.flush()
     _log(db, game.id, new_turn, user_id, user_name, "pip_new_pope",
          {"pope": new_pope, "dead": dead_pope, "reason": reason})
+    # If the Winter card deal was held back until this election resolved, deal
+    # now — with hand sizes recomputed for the new Pope + successions.
+    _pip_deal_deferred_hands(db, game, user_id, user_name)
 
 
 def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> None:
@@ -1919,8 +1928,12 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> 
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened",
-         {"dead": dead_pope, "mode": con["mode"], "candidates": candidates})
+    _cl = {"dead": dead_pope, "mode": con["mode"], "candidates": candidates}
+    if con["mode"] == "simple":
+        _cl["pope_die"] = con["pope_die"]
+        _cl["hre_die"] = con["hre_die"]
+        _cl["chooser"] = con["chooser"]
+    _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened", _cl)
 
 
 def _pip_conclave_suggest_dice(game, candidates) -> dict:
@@ -1954,6 +1967,101 @@ def _pip_conclave_suggest_dice(game, candidates) -> dict:
     return dice
 
 
+# ── PIP hand size (computed authoritatively server-side) ────────────────────
+# Cards next turn = (cards from key count, per the power's table) + ruler bonus
+# + net card markers. Keys are control markers on a key-shape city. The client
+# only DISPLAYS this; the server owns it so the count can't be inflated.
+_PIP_KEY_CITIES = frozenset({
+    "fustat", "jerusalem", "damascus", "aleppo", "antioch", "ani", "trebizond",
+    "iconium", "nicaea", "constantinople", "kyiv", "krakow", "esztergom",
+    "szekesfehervar", "salonika", "venice", "milan", "bologna", "florence",
+    "rome", "salerno", "palermo", "mahdia", "prague", "straubing", "magdeburg",
+    "mainz", "strasbourg", "cologne", "aachen", "lyon", "rouen", "london",
+    "winchester",
+})
+_PIP_HAND_AUTOWIN = {"seljuk": 12, "byzantium": 11, "hre": 17, "normandy": 10, "papacy": 8}
+_PIP_KEYS_CARDS = {   # cards granted at each key count (index) per power
+    "seljuk":    [1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5],
+    "byzantium": [1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 6],
+    "hre":       [1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8],
+    "normandy":  [1, 2, 2, 3, 3, 4, 4, 5, 5, 6],
+    "papacy":    [1, 1, 2, 2, 3, 3, 4, 4],
+}
+_PIP_RULER_BONUS_CARDS = {
+    "leo_ix": 0, "nicholas_ii": 0, "benedict_x": 0, "stephan_x": 1, "honorius_ii": 0,
+    "alexander_ii": 1, "gregory_vii": 3, "matthew_i": 1, "victor_iii": 1, "clement_iii": 2,
+    "urban_ii": 2, "theophilus_i": 2, "john_xx": 1, "gregory_viii": 1, "sylvester_iv": 1,
+    "paschal_ii": 1, "empress_agnes": 0, "henry_iv": 0, "william_ii": 3, "robert_ii": 2,
+    "theodora": 0, "michael_vi": 0, "isaac_i": 1, "constantine_x": 0, "romanos_iv": 0,
+    "michael_vii": 0, "alexios_i": 2, "tughril": 4, "alp_arslan": 3, "malik_shah": 2,
+    "kilij_arslan_i": 1, "regency": 0,
+}
+
+
+def _pip_key_counts(game) -> dict:
+    markers = (game.game_variables or {}).get("pip_markers") or []
+    # A key in unrest counts for neither VP nor hand size.
+    unrest = {m.get("city") for m in markers
+              if isinstance(m, dict) and m.get("kind") == "unrest"}
+    counts = {p: 0 for p in _PIP_MAJOR_FACTIONS}
+    for m in markers:
+        if (isinstance(m, dict) and m.get("kind") == "control"
+                and m.get("city") in _PIP_KEY_CITIES and m.get("city") not in unrest
+                and m.get("power") in counts):
+            counts[m["power"]] += 1
+    return counts
+
+
+def _pip_keys_cards(power: str, k: int) -> int:
+    tbl = _PIP_KEYS_CARDS.get(power)
+    if not tbl or k < 0:
+        return 0
+    lim = _PIP_HAND_AUTOWIN.get(power, len(tbl))
+    return tbl[-1] if k >= lim else tbl[k]
+
+
+def _pip_hand_size(game, power: str) -> int:
+    rulers = (game.game_variables or {}).get("rulers") or {}
+    rk = rulers.get(power) or PIP_INITIAL_RULERS.get(power)
+    ruler_bonus = _PIP_RULER_BONUS_CARDS.get(rk, 0)
+    cards = ((game.game_variables or {}).get("pip_card_markers") or {}).get(power) or []
+    net = sum(-1 if (isinstance(m, dict) and m.get("sign", 1) < 0) else 1 for m in cards)
+    keys = _pip_key_counts(game).get(power, 0)
+    return max(0, _pip_keys_cards(power, keys) + ruler_bonus + net)
+
+
+def _pip_recompute_hand_sizes(db, game) -> None:
+    """Set cards_next_turn for every major from the authoritative formula."""
+    if game.game_type_code != "pip":
+        return
+    for p in game.players:
+        if p.status == "confirmed" and p.faction in _PIP_MAJOR_FACTIONS:
+            p.cards_next_turn = _pip_hand_size(game, p.faction)
+    db.flush()
+
+
+def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
+    """If a Winter deal was deferred until a Pope election resolved, recompute
+    the (now-correct) hand sizes and deal home cards + hands. Returns True if a
+    deal was performed."""
+    gv = dict(game.game_variables or {})
+    pending = gv.get("pip_deal_pending")
+    if not pending:
+        return False
+    turn = int(pending.get("turn") or game.current_turn or 1)
+    gv.pop("pip_deal_pending", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _pip_recompute_hand_sizes(db, game)
+    _deal_home_cards(db, game, turn, user_id, user_name)
+    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    _log(db, game.id, turn, user_id, user_name, "pip_winter_hands_dealt",
+         {"after": "pope_election"})
+    return True
+
+
 def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
     """Winter step 16: roll natural mortality for each faction's current ruler,
     resolve deterministic successions, and open a Conclave on a Pope's death.
@@ -1964,7 +2072,16 @@ def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
     rulers = dict(gv.get("rulers") or {})
     for faction in ("seljuk", "byzantium", "hre", "normandy", "papacy"):
         cur = rulers.get(faction) or PIP_INITIAL_RULERS.get(faction)
-        if not cur or not _pip_ruler_dies_naturally(cur, old_turn):
+        if not cur:
+            continue
+        has_check, died, die, thr = _pip_ruler_mortality_roll(cur, old_turn)
+        if not has_check:
+            continue
+        # Publish the mortality roll (survived or died) so it's in the journal.
+        _log(db, game.id, old_turn, user_id, user_name, "pip_mortality_roll",
+             {"faction": faction, "ruler": cur, "die": die, "threshold": thr,
+              "died": died, "auto": die is None})
+        if not died:
             continue
         if faction == "papacy":
             _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",
@@ -4718,6 +4835,19 @@ def _advance_turn(
     # at the turn's end.
     if game.game_type_code == "pip":
         gv_st = dict(game.game_variables or {})
+
+        # Winter step 2: remove every plunder marker from the map.
+        markers = gv_st.get("pip_markers")
+        if isinstance(markers, list):
+            kept = [m for m in markers if not (isinstance(m, dict) and m.get("kind") == "plunder")]
+            if len(kept) != len(markers):
+                gv_st["pip_markers"] = kept
+                game.game_variables = gv_st
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "pip_winter_plunder_cleared",
+                     {"removed": len(markers) - len(kept)})
+
         stems = gv_st.get("pip_stems")
         if isinstance(stems, dict):
             touched = False
@@ -4778,6 +4908,15 @@ def _advance_turn(
         # Winter step 16: natural ruler mortality + succession (a Pope's death
         # opens a Conclave). old_turn is the Winter that is being resolved.
         _pip_winter_mortality(db, game, old_turn, user_id, user_name)
+        # If the Pope died and an interactive election/Conclave is now pending,
+        # HOLD the card deal until it resolves — the new Pope changes hand sizes.
+        if ((game.game_variables or {}).get("pip_conclave") or {}).get("active"):
+            gv = dict(game.game_variables or {})
+            gv["pip_deal_pending"] = {"turn": new_turn}
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
 
     # Wipe per-turn ruler modifiers (headline VP-for-admin, TM-090 Ruler Falls
     # Ill, etc.) and the TM per-turn HC-play counter. Persistent ruler
@@ -4832,12 +4971,22 @@ def _advance_turn(
 
     game_variables = game.game_variables or {}
     _add_new_turn_cards(db, game, new_turn, user_id, user_name, game_variables)
-    _deal_home_cards(db, game, new_turn, user_id, user_name)
-    if game.game_type_code == "vq":
-        _handle_selim_ii(db, game, new_turn, user_id, user_name)
-    if game.game_type_code == "ie":
-        _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
-    drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+    # PIP: when the Pope died, the deal is deferred until the election resolves
+    # (handled by _pip_deal_deferred_hands). Otherwise recompute hand sizes here
+    # so a Winter succession (e.g. Tughril → Alp Arslan) deals the new size.
+    _pip_deal_deferred = (game.game_type_code == "pip"
+                          and (game.game_variables or {}).get("pip_deal_pending"))
+    if game.game_type_code == "pip" and not _pip_deal_deferred:
+        _pip_recompute_hand_sizes(db, game)
+    if _pip_deal_deferred:
+        drawn_counts = {}   # HCs + hands are dealt after the Pope is elected
+    else:
+        _deal_home_cards(db, game, new_turn, user_id, user_name)
+        if game.game_type_code == "vq":
+            _handle_selim_ii(db, game, new_turn, user_id, user_name)
+        if game.game_type_code == "ie":
+            _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
+        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded).
     _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)

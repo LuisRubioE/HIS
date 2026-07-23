@@ -180,6 +180,44 @@ def _build_recent(db: Session, limit: int) -> list[dict[str, Any]]:
             "code": t.code,
         })
 
+    # ─── Achievement awards ─────────────────────────────────────────────
+    # Sorted by the date the achievement was ACTUALLY earned, not by when the
+    # award row was added to the DB. Awards with no awarded_date are skipped
+    # — retroactive imports without a real earned date shouldn't spam "recent".
+    recent_awards = (
+        db.query(models.UserAchievement)
+        .options(joinedload(models.UserAchievement.achievement))
+        .filter(models.UserAchievement.awarded_date.isnot(None))
+        .order_by(desc(models.UserAchievement.awarded_date))
+        .limit(limit)
+        .all()
+    )
+    award_users: dict[int, models.User] = {}
+    if recent_awards:
+        uids = {aw.user_id for aw in recent_awards}
+        for u in db.query(models.User).filter(models.User.id.in_(uids)).all():
+            award_users[u.id] = u
+    for aw in recent_awards:
+        u = award_users.get(aw.user_id)
+        a = aw.achievement
+        if not u or not a:
+            continue
+        items.append({
+            "type": "achievement_earned",
+            # Anchor to midnight UTC of the awarded day — mixes cleanly with
+            # the datetime-typed `at` from the other sources.
+            "at": f"{aw.awarded_date.isoformat()}T00:00:00+00:00",
+            "entity_type": "achievement",
+            "entity_id": a.id,
+            "game_type": a.game_type,
+            "label": a.name,
+            "code": a.code,
+            "user_id": u.id,
+            "user_name": u.display_name,
+            "user_country": u.country,
+            "game_id": aw.game_id,
+        })
+
     # ─── Fallback: no audit-log game entries at all (fresh DB). Pull the
     # newest games directly, eager-loading winners so we stay a single query.
     if not any(i["entity_type"] == "game" for i in items):
