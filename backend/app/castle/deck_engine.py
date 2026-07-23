@@ -4718,6 +4718,19 @@ def _advance_turn(
     # at the turn's end.
     if game.game_type_code == "pip":
         gv_st = dict(game.game_variables or {})
+
+        # Winter step 2: remove every plunder marker from the map.
+        markers = gv_st.get("pip_markers")
+        if isinstance(markers, list):
+            kept = [m for m in markers if not (isinstance(m, dict) and m.get("kind") == "plunder")]
+            if len(kept) != len(markers):
+                gv_st["pip_markers"] = kept
+                game.game_variables = gv_st
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "pip_winter_plunder_cleared",
+                     {"removed": len(markers) - len(kept)})
+
         stems = gv_st.get("pip_stems")
         if isinstance(stems, dict):
             touched = False

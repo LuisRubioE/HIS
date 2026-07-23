@@ -3736,13 +3736,16 @@ function _pipRenderCityPanel(cityId) {
       : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
   }
   idxd.filter(o => o.m.kind !== 'control').forEach(o => {
-    const cat = _pipMoveCat(o.m);
+    const cat = _pipMoveCat(o.m);   // land / naval → movable; status markers → null
     const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move together" style="margin-right:.3rem;vertical-align:middle" />` : '';
     const loan = o.m.kind === 'ship'
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${o.m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${o.m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
     const cap = o.m.kind === 'leader' ? `<button class="pip-unit-capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>` : '';
-    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}${loan}${cap}<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button><button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    // Status markers (fortification / unrest / plunder / madrasa / cathedral /
+    // plague) are place-or-remove only — no move button.
+    const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="Move to another city">⤳</button>` : '';
+    html += `<span class="pip-unit-chip">${sel}${swatch(o.m.power)}${esc(_pipUnitLabel(o.m))}${loan}${cap}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
@@ -6283,6 +6286,7 @@ const ACTION_EMOJI = {
   pip_macedonian_winner: '👑',
   pip_court_intrigues: '🎭',
   pip_macedonian_gift: '🎁',
+  pip_winter_plunder_cleared: '💰',
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
   pip_conclave_opened: '⛪',
@@ -6472,6 +6476,7 @@ function formatLogEntry(e) {
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
     case 'pip_conclave_reroll':      return `Conclave: white smoke — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
+    case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -6894,21 +6899,21 @@ function _winterInstructionsPIP(turn) {
   ];
   return [
     'Remove loaned naval squadron markers.',
-    'Remove plunder markers.',
+    'Remove plunder markers. (AUTO)',
     'Remove the Renegade Leader if in play.',
     'Roll to disband mercenaries.',
     'Return naval units to the nearest controlled port.',
     'Return leaders and units to fortified spaces (attrition if there is no clear path).',
     'Add 1 regular to each friendly controlled capital.',
-    'Remove major-power alliance markers.',
-    'Flip all religious leaders to uncommitted.',
+    'Remove major-power alliance markers. (AUTO)',
+    'Flip all religious leaders to uncommitted. (AUTO)',
     'Roll for Plague.',
     'Execute Trade Routes.',
     'Roll for Madrasas and Cathedrals.',
     'Apply Stem VP and Pentarchy VP if earned.',
     'Check for victory.',
-    'Roll ruler mortality, resolve succession, advance the turn (a Conclave may follow a Pope’s death).',
-    'Calculate and deal the next hands.',
+    'Roll ruler mortality, resolve succession, advance the turn (a Conclave may follow a Pope’s death). (AUTO)',
+    'Calculate and deal the next hands. (AUTO)',
   ];
 }
 
