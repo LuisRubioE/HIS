@@ -32,6 +32,29 @@
 
 **Ubicación del código**: carpeta **`mobile/`** en este mismo monorepo (comparte docs, issues y versionado con el backend; evita drift de contrato).
 
+### Plataformas: Android primero
+
+El código es multiplataforma desde el día 1 (RN no distingue), pero **solo se compila y
+prueba Android hasta F6**. iOS no exigirá reescritura: cuando toque, es activar el build de
+esa plataforma y pulir detalles (safe areas, haptics, APNs vía el mismo Expo Push).
+
+### Entornos y builds
+
+Una sola app; la URL del backend queda **fijada por perfil de build** (`EXPO_PUBLIC_API_URL`),
+sin switch visible para el usuario:
+
+| Perfil EAS | Bundle id | Backend | Uso |
+|---|---|---|---|
+| `preview` (testing) | `app.hereistand.castle.dev` | producción, con partida "TEST" y cuentas de prueba | APK que instalas para validar cada fase |
+| `production` | `app.hereistand.castle` | producción | APK/AAB definitivo |
+
+- El sufijo `.dev` permite tener **ambas apps instaladas a la vez** en el mismo móvil.
+- El build de testing incluye un ajuste oculto (long-press en la versión, pantalla Perfil)
+  para cambiar la URL del backend en caliente — si algún día se monta un staging en Railway,
+  el APK de testing se conecta sin recompilar.
+- Hoy no existe staging: para F1 basta producción + partida de prueba (las acciones de
+  CASTLE viven dentro de cada partida y no afectan al resto).
+
 ## 3. Identidad visual
 
 Se hereda la paleta real de `castle.css` (dark-first, misma en ambas plataformas):
@@ -160,7 +183,11 @@ Cada flujo multi-paso del backend se modela como wizard modal a pantalla complet
 ### 5.9 Perfil
 - Datos de `me`; **notificaciones** (toggle push del dispositivo + lista de dispositivos vía `GET /api/push/subscriptions` + prueba); **Cerrar sesión** y **Cerrar sesión en todos los dispositivos** (`logout-all`); versión/soporte.
 
-## 6. Push nativo
+## 6. Push nativo (aplazado a F5)
+
+> Hasta F5 la app vive de polling + refetch al enfocar (§7). Los flujos que el push
+> deep-linkea (Grand Vizier, propuestas…) son accesibles igualmente desde "Ahora" y
+> "Pendientes"; solo falta el aviso proactivo.
 
 **Pipeline**: el `push_dispatcher` actual ya convierte cada entrada del action log en un texto humano (`_describe()`) y lo envía por Web Push. Se añade:
 
@@ -180,36 +207,47 @@ Cada flujo multi-paso del backend se modela como wizard modal a pantalla complet
 
 - **TanStack Query** con: refetch al enfocar la app/pantalla, polling suave (30–60 s) **solo** en la partida abierta, invalidación tras cada mutación (los POST devuelven `CastleGameOut` actualizado → se escribe directo a la caché, ahorrando un GET).
 - **Offline-lite**: última respuesta persistida (AsyncStorage) → la app siempre abre con contenido; las mutaciones fallan explícitas si no hay red (no hay cola offline: el juego exige orden).
-- Recepción de push con la app abierta → invalida la partida afectada (pseudo-tiempo-real sin WebSocket).
+- *(desde F5)* La recepción de un push invalida la partida afectada (pseudo-tiempo-real sin WebSocket); hasta entonces, el polling de la partida abierta es la única fuente de frescura.
 
 ## 8. Fases de entrega
 
 | Fase | Alcance | Resultado |
 |---|---|---|
-| **F1 — MVP jugable** | Gate/Login, listas, shell de partida con **Ahora + Mano + Log**, dados, end-turn/unpass, hojas de carta básicas (jugar/descartar/dar/enseñar), push nativo con deep links (incl. Grand Vizier) | Se puede jugar una partida real desde el móvil |
+| **F1 — MVP jugable** | Gate/Login, listas, shell de partida con **Ahora + Mano + Log**, dados, end-turn/unpass, hojas de carta básicas (jugar/descartar/dar/enseñar), hoja Grand Vizier accesible desde "Ahora" | Se puede jugar una partida real desde el móvil (Android) |
 | **F2 — Mesa completa** | Diplomacia, pilas/visores, tesoros y botín VQ/TM, colonias TM, pendientes (tab), perfil completo | Paridad funcional de jugador con la web |
 | **F3 — Fases y wizards** | PIP T1 + Cónclave + Edictos + tablero PIP, Headlines TM, eventos VQ (Nostradamus, elección polaca), IE NG | Paridad total de jugador |
 | **F4 — Moderación** | Modo act-as, panel mod completo, admin global, crear partida | La web queda como opción, no necesidad |
+| **F5 — Push nativo** | Backend: endpoint de tokens Expo + rama Expo Push en el dispatcher. App: registro de token, deep links, matriz de §6 | Avisos proactivos ("es tu turno", Grand Vizier…) |
+| **F6 — iOS** | Build iOS, ajustes de plataforma, APNs (vía el mismo Expo Push de F5), TestFlight → App Store | Paridad en iPhone |
 
-Cada fase termina con build EAS instalable (Android APK + TestFlight iOS).
+Cada fase termina con un **APK Android instalable** (build EAS, perfil `preview`). iOS entra en F6.
 
-## 9. Decisiones abiertas (no bloquean el boceto)
+## 9. Decisiones
 
-1. **Sesión**: mantener JWT 7 días + re-login (MVP) vs añadir refresh token. Propuesta: MVP con 7 días (ya existe revocación por `token_version`); refresh en F2 si molesta.
-2. **Base URL**: apuntar a producción con cuentas de prueba vs entorno staging en Railway. Propuesta: variable de build (`EXPO_PUBLIC_API_URL`), dev contra staging si existe.
-3. **Modo claro**: fase 2 o nunca.
-4. **Nombre y bundle id**: propuesta `CASTLE` / `app.hereistand.castle`.
+**Tomadas (2026-07-23):**
+- Stack: React Native + Expo, TypeScript. Código en `mobile/` de este monorepo.
+- Nombre `CASTLE`; bundle ids `app.hereistand.castle` (prod) / `.dev` (testing).
+- **Android primero**; Apple pospuesto a F6.
+- **Push pospuesto a F5** (mientras tanto, polling + refetch).
+- Entornos: una sola app, backend por perfil de build + ajuste oculto de URL en el APK de testing; desarrollo contra producción con partida "TEST" (§2).
+
+**Abiertas (no bloquean):**
+1. **Sesión**: mantener JWT 7 días + re-login vs añadir refresh token. Propuesta: MVP con 7 días (ya existe revocación por `token_version`); refresh solo si molesta en la práctica.
+2. **Modo claro**: fase futura o nunca.
 
 ## 10. Prerrequisitos antes de programar
 
-**Del usuario (decisiones):** confirmar stack (RN+Expo), monorepo `mobile/`, nombre + bundle id, base URL de desarrollo.
+**Ya resueltos**: las decisiones de §9.
 
-**Del usuario (cuentas — ninguna bloquea el arranque):**
-- *Para probar en tu móvil desde el día 1*: app **Expo Go** (gratis, App Store/Play) + Node LTS en tu máquina para `npx expo start` (o builds EAS en la nube).
-- *Cuenta Expo* (gratis): builds EAS y Expo Push.
-- *Apple Developer Program* (99 $/año): imprescindible para **push real en iPhone**, TestFlight y App Store. Sin ella: la app corre en Expo Go pero sin push iOS.
-- *Google Play Console* (25 $ una vez): solo para publicar; los APK de prueba no lo necesitan.
+**Del usuario (para poder probar F1 — nada bloquea que el desarrollo empiece):**
+- **Cuenta Expo gratuita** (expo.dev). Es lo único necesario para que EAS compile APKs en la nube. Dos opciones: me pasas un token `EXPO_TOKEN` como secreto y lanzo yo los builds, o los lanzas tú con `npx eas build -p android --profile preview` desde el repo.
+- Instalar el APK resultante en tu Android (permitir "orígenes desconocidos").
+- *(Opcional, solo si quieres hot-reload en vivo)*: Expo Go + Node LTS en tu máquina. No es necesario en el flujo normal por APK.
+- Una **partida "TEST"** con cuentas de prueba en producción para validar sin tocar partidas reales.
 
-**Del backend (lo implemento yo con el arranque de F1):** endpoint de tokens nativos + rama Expo Push en el dispatcher (§6).
+**Pospuesto:**
+- Apple Developer Program (99 $/año) → F6.
+- Google Play Console (25 $ una vez) → solo al publicar; los APK de prueba no lo necesitan.
+- Cambios de backend para push → F5.
 
 **Assets:** icono y splash (puedo derivarlos del `favicon.svg` de CASTLE como propuesta inicial).
