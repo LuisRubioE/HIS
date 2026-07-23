@@ -3981,8 +3981,10 @@ function _pipVpFor(power, k) {
 }
 function _pipKeyCounts() {
   const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
+  // A key in unrest counts for neither VP nor hand size.
+  const unrest = new Set(_pipMarkers.filter(m => m.kind === 'unrest').map(m => m.city));
   _pipMarkers.forEach(m => {
-    if (m.kind !== 'control') return;
+    if (m.kind !== 'control' || unrest.has(m.city)) return;
     const c = _pipCityById(m.city);
     if (c && c.shape === 'key' && counts[m.power] !== undefined) counts[m.power]++;
   });

@@ -2000,10 +2000,14 @@ _PIP_RULER_BONUS_CARDS = {
 
 def _pip_key_counts(game) -> dict:
     markers = (game.game_variables or {}).get("pip_markers") or []
+    # A key in unrest counts for neither VP nor hand size.
+    unrest = {m.get("city") for m in markers
+              if isinstance(m, dict) and m.get("kind") == "unrest"}
     counts = {p: 0 for p in _PIP_MAJOR_FACTIONS}
     for m in markers:
         if (isinstance(m, dict) and m.get("kind") == "control"
-                and m.get("city") in _PIP_KEY_CITIES and m.get("power") in counts):
+                and m.get("city") in _PIP_KEY_CITIES and m.get("city") not in unrest
+                and m.get("power") in counts):
             counts[m["power"]] += 1
     return counts
 
