@@ -1348,6 +1348,12 @@ function _effectiveRuler(game, faction) {
     admin = 0;
     modifiers.push('TM-090 Ruler Falls Ill this turn');
   }
+  // PIP-037 Ruler Falls Ill: admin → 0 this turn. The −1 is applied separately
+  // as a card marker (not a bonus_cards change), so only zero the admin here.
+  if (mods.pip_admin_zero && admin != null) {
+    admin = 0;
+    modifiers.push('PIP-037 Ruler Falls Ill this turn: admin → 0');
+  }
 
   return { key, name: base.name, bonus_cards, admin, extra, modifiers };
 }
@@ -2682,6 +2688,28 @@ function _pipCardMarkerAdd(power, sign) {
   (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: sign < 0 ? -1 : 1, note: '' });
   _pipSaveVp(); _pipRenderVp(); _pipPushHand();
   _pipLogVp(`${_pipPowerLabel(power)} added a ${sign < 0 ? '−1' : '+1'} card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+}
+// PIP-037 Ruler Falls Ill: −1 card marker AND admin→0 this turn. Both live in
+// game_variables, so they MUST go out in ONE updateVariables call — two separate
+// PATCHes each do {**old_vars, **partial} server-side, and the later one clobbers
+// the other's key (that's why the −1 marker used to vanish).
+function _pipRulerFallsIll(power) {
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
+  (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: -1, note: 'Ruler Falls Ill' });
+  const gv = currentGame.game_variables || {};
+  const rm = Object.assign({}, gv.ruler_modifiers || {});
+  rm[power] = Object.assign({}, rm[power] || {}, { pip_admin_zero: true });
+  gv.ruler_modifiers = rm; currentGame.game_variables = gv;   // keep local view in sync
+  _pipVpDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
+    CastleAPI.updateVariables(_pipGameId, { game_variables: {
+      pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom, pip_card_markers: _pipVp.cards,
+      ruler_modifiers: rm,
+    } }, activeFaction || null).catch(() => {});
+  }
+  _pipRenderVp(); _pipPushHand();
+  _pipLogVp(`${_pipPowerLabel(power)} added a −1 card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+  _pipLogMarker(`⚕️ ${_pipPowerLabel(power)}'s ruler: admin → 0 this turn (Ruler Falls Ill)`);
 }
 function _pipCardMarkerRemove(power, idx) {
   const arr = _pipVp.cards[power] || [], m = arr[idx]; if (!m) return;
@@ -4166,15 +4194,7 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   try {
     await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
     if (eventEffects && rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
-    if (eventEffects && rule && rule.effect037 && target) {
-      if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
-      // admin → 0 this turn, via a ruler modifier the backend reads.
-      const gv = currentGame.game_variables || {};
-      const rm = Object.assign({}, gv.ruler_modifiers || {});
-      rm[target] = Object.assign({}, rm[target] || {}, { pip_admin_zero: true });
-      CastleAPI.updateVariables(currentGameId, { game_variables: { ruler_modifiers: rm } }, activeFaction || null).catch(() => {});
-      _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
-    }
+    if (eventEffects && rule && rule.effect037 && target) _pipRulerFallsIll(target);
     await loadGameDetail(currentGameId);
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
@@ -8092,14 +8112,7 @@ async function renderPipEdicts(game) {
       try {
         await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || '', dispo, target);
         if (rule && rule.effect) { try { rule.effect(game, target); } catch (_) { /* best-effort */ } }
-        if (rule && rule.effect037 && target) {
-          if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
-          const gv = currentGame.game_variables || {};
-          const rm = Object.assign({}, gv.ruler_modifiers || {});
-          rm[target] = Object.assign({}, rm[target] || {}, { pip_admin_zero: true });
-          CastleAPI.updateVariables(currentGameId, { game_variables: { ruler_modifiers: rm } }, activeFaction || null).catch(() => {});
-          _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
-        }
+        if (rule && rule.effect037 && target) _pipRulerFallsIll(target);
         await loadGameDetail(game.id);
       }
       catch (err) { alert(err.message); e.target.disabled = false; }
