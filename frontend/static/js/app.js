@@ -816,9 +816,17 @@ function _renderHomeActivityItem(a) {
     const flag = a.user_country
       ? `<span class="home-news-winner-flag">${flagLgImg(a.user_country)}</span>`
       : " ";
-    title = `Achievement <strong>${escHtml(a.label)}</strong> earned by ${flag}${who}`;
+    const gameLink = a.game_id
+      ? ` <span style="color:var(--gold-light);font-size:0.82rem">· <a href="#" onclick="event.stopPropagation();showGameDetail(${a.game_id});return false" style="color:inherit;text-decoration:underline">at game #${a.game_id}</a></span>`
+      : "";
+    title = `🏅 Achievement <strong>${escHtml(a.label)}</strong> earned by ${flag}${who}${gameLink}`;
     sub = `${shortName} · ${when}`;
     onclick = `showAchievementDetail(${a.entity_id})`;
+  } else {
+    // Debug fallback: surface any type we don't know how to render so we can
+    // see it instead of showing an empty row. Should not fire in production.
+    title = `<em style="color:var(--text-muted)">Unknown event type: ${escHtml(a.type || "(null)")}</em>`;
+    console.warn("Unknown activity type:", a);
   }
 
   return `<div class="home-news-item clickable" onclick="${onclick}">
