@@ -1816,18 +1816,24 @@ PIP_POPE_AVAIL = {
 }
 
 
-def _pip_ruler_dies_naturally(ruler_key: str, winter_turn: int) -> bool:
+def _pip_ruler_mortality_roll(ruler_key: str, winter_turn: int):
+    """(has_check, died, die, threshold) for this ruler's Winter mortality check.
+    die is None for an automatic death (threshold ≥ 6). has_check is False when
+    the ruler has no mortality entry this Winter."""
     import random
     for (t, mx) in PIP_RULER_MORTALITY.get(ruler_key, []):
         if t == winter_turn:
-            return True if mx >= 6 else (random.randint(1, 6) <= mx)
-    return False
+            if mx >= 6:
+                return (True, True, None, mx)
+            d = random.randint(1, 6)
+            return (True, d <= mx, d, mx)   # dies on 1..mx
+    return (False, False, None, None)
 
 
 def _pip_conclave_reformed(game) -> bool:
     """True once the Papal Conclaves reform (a Gregorian line at 4) is done."""
     reforms = (game.game_variables or {}).get("pip_reforms") or {}
-    return int(reforms.get("conclave", 0) or 0) >= 4
+    return int(reforms.get("conclaves", 0) or 0) >= 4
 
 
 def _pip_pope_candidates(game, new_turn: int) -> list:
@@ -1919,8 +1925,12 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> 
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
-    _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened",
-         {"dead": dead_pope, "mode": con["mode"], "candidates": candidates})
+    _cl = {"dead": dead_pope, "mode": con["mode"], "candidates": candidates}
+    if con["mode"] == "simple":
+        _cl["pope_die"] = con["pope_die"]
+        _cl["hre_die"] = con["hre_die"]
+        _cl["chooser"] = con["chooser"]
+    _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened", _cl)
 
 
 def _pip_conclave_suggest_dice(game, candidates) -> dict:
@@ -1964,7 +1974,16 @@ def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
     rulers = dict(gv.get("rulers") or {})
     for faction in ("seljuk", "byzantium", "hre", "normandy", "papacy"):
         cur = rulers.get(faction) or PIP_INITIAL_RULERS.get(faction)
-        if not cur or not _pip_ruler_dies_naturally(cur, old_turn):
+        if not cur:
+            continue
+        has_check, died, die, thr = _pip_ruler_mortality_roll(cur, old_turn)
+        if not has_check:
+            continue
+        # Publish the mortality roll (survived or died) so it's in the journal.
+        _log(db, game.id, old_turn, user_id, user_name, "pip_mortality_roll",
+             {"faction": faction, "ruler": cur, "die": die, "threshold": thr,
+              "died": died, "auto": die is None})
+        if not died:
             continue
         if faction == "papacy":
             _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",

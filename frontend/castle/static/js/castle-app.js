@@ -6391,6 +6391,7 @@ const ACTION_EMOJI = {
   pip_winter_plunder_cleared: '💰',
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
+  pip_mortality_roll: '🎲',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
   pip_new_pope: '⛪',
@@ -6572,8 +6573,14 @@ function formatLogEntry(e) {
     case 'pip_court_intrigues':      return d.winner === 'seljuk' ? `Court Intrigues goes to the Seljuks` : `Court Intrigues is played against Byzantium`;
     case 'pip_macedonian_gift':      return `Byzantium secretly gives a card to ${f(d.winner)}`;
     case 'pip_turn1_opening_done':   return `<strong>Turn 1 opening complete</strong> — on to the Edict phase`;
-    case 'pip_ruler_died_natural':   return `☠️ ${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> dies of natural causes${d.successor === 'conclave' ? ' — a Conclave is called' : ` → ${esc(_pipPopeName ? _pipPopeName(d.successor) : d.successor)}`}`;
-    case 'pip_conclave_opened':      return `<strong>Papal Conclave</strong> — electing a new Pope (${esc(d.mode || '')} mode)`;
+    case 'pip_ruler_died_natural':   return `☠️ ${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> dies of natural causes${d.successor === 'conclave' ? ' — a new Pope must be chosen (see below)' : ` → ${esc(_pipPopeName ? _pipPopeName(d.successor) : d.successor)}`}`;
+    case 'pip_conclave_opened':      return d.mode === 'simple'
+      ? `<strong>Direct Papal Election</strong> — Pope rolls <strong>${d.pope_die}</strong> vs HRE <strong>${d.hre_die}</strong> → ${f(d.chooser)} picks the new Pope (Papacy wins ties)`
+      : `<strong>Papal Conclave</strong> — the reformed election procedure begins`;
+    case 'pip_mortality_roll': {
+      if (d.auto) return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: automatic death`;
+      return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: 🎲 <strong>${d.die}</strong> vs ≤${d.threshold} → ${d.died ? 'dies' : 'survives'}`;
+    }
     case 'pip_conclave_roll':        return `Conclave round ${d.round}: votes ${Object.entries(d.votes || {}).map(([k, v]) => `${f(k)} ${v}`).join(', ')}${d.winner ? ` → <strong>${esc(_pipPopeName ? _pipPopeName(d.winner) : d.winner)}</strong> elected` : ' — no majority'}`;
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
     case 'pip_conclave_reroll':      return `Conclave: white smoke — powers re-pick and re-roll`;
@@ -7843,15 +7850,24 @@ function renderPipConclave(game) {
   }
   section.hidden = false;
   const cands = con.candidates || [];
-  const candList = cands.map(k => `<span class="pip-conc-cand">${esc(_pipPopeName(k))}</span>`).join(' ');
-  const head = `<div class="pip-board-head"><strong>⛪ Papal Conclave</strong><span class="text-muted text-xs">— ${esc(_pipPopeName(con.dead_pope))} has died · electing the Pope for Turn ${con.new_turn}</span></div>`;
+  // Show each candidate Pope's stats so the chooser can pick informedly.
+  const _popeStat = (k) => {
+    const r = (typeof _rulerLookup === 'function' && _rulerLookup(k)) || {};
+    const cards = r.bonus_cards != null ? `+${r.bonus_cards}🂠` : '';
+    const adm = r.admin != null ? ` · adm ${r.admin}` : '';
+    const extra = r.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(r.extra)}</div>` : '';
+    return { line: `<span class="text-muted text-xs">${cards}${adm}</span>`, extra };
+  };
+  const candList = cands.map(k => { const s = _popeStat(k); return `<span class="pip-conc-cand">${esc(_pipPopeName(k))} ${s.line}</span>`; }).join(' · ');
+  const isSimple = con.mode === 'simple';
+  const head = `<div class="pip-board-head"><strong>${isSimple ? '🗳 Direct Papal Election' : '⛪ Papal Conclave'}</strong><span class="text-muted text-xs">— ${esc(_pipPopeName(con.dead_pope))} has died · electing the Pope for Turn ${con.new_turn}</span></div>`;
 
   if (con.mode === 'simple') {
     // Only the ACTIVE faction may make the choice — never act for the others.
     const iChoose = activeFaction === con.chooser;
-    let body = `<p class="text-sm">Papacy rolled <strong>${con.pope_die}</strong>, HRE rolled <strong>${con.hre_die}</strong> → <strong>${_facLabel(con.chooser)}</strong> chooses (Papacy wins ties).</p>`;
+    let body = `<p class="text-sm">Papacy rolled <strong>${con.pope_die}</strong>, HRE rolled <strong>${con.hre_die}</strong> → <strong>${_facLabel(con.chooser)}</strong> chooses (Papacy wins ties). <em>Not a Conclave — the reformed procedure needs the Papal Conclaves reform completed.</em></p>`;
     if (iChoose) {
-      body += `<div class="pip-turn1-opts">${cands.map(k => `<button class="btn-primary btn-sm pip-conc-pick" data-k="${esc(k)}">${esc(_pipPopeName(k))}</button>`).join('')}</div>`;
+      body += `<div>${cands.map(k => { const s = _popeStat(k); return `<button class="btn-primary btn-sm pip-conc-pick" data-k="${esc(k)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(_pipPopeName(k))} ${s.line}${s.extra}</button>`; }).join('')}</div>`;
     } else {
       body += `<div class="text-muted text-sm">Candidates: ${candList} — waiting for ${_facLabel(con.chooser)} to choose.</div>`;
     }
