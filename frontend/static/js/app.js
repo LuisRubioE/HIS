@@ -810,6 +810,15 @@ function _renderHomeActivityItem(a) {
     title = `Tournament ended — <strong>${escHtml(a.label)}</strong>`;
     sub = `${shortName} · ${when}`;
     onclick = `viewTournamentDetail(${a.entity_id})`;
+  } else if (a.type === "achievement_earned") {
+    icon = "🏅";
+    const who  = a.user_name ? escHtml(a.user_name) : "—";
+    const flag = a.user_country
+      ? `<span class="home-news-winner-flag">${flagLgImg(a.user_country)}</span>`
+      : " ";
+    title = `Achievement <strong>${escHtml(a.label)}</strong> earned by ${flag}${who}`;
+    sub = `${shortName} · ${when}`;
+    onclick = `showAchievementDetail(${a.entity_id})`;
   }
 
   return `<div class="home-news-item clickable" onclick="${onclick}">
