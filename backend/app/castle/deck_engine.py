@@ -2056,9 +2056,12 @@ def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
     db.flush()
     _pip_recompute_hand_sizes(db, game)
     _deal_home_cards(db, game, turn, user_id, user_name)
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    drawn_counts = _auto_draw_for_players(db, game, turn, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "pip_winter_hands_dealt",
          {"after": "pope_election"})
+    # The end-of-turn recap was skipped during the deferral — log it now with the
+    # real counts, so the journal still shows what each power was dealt.
+    _log_cards_recap(db, game, turn, user_id, user_name, drawn_counts)
     return True
 
 
@@ -2192,9 +2195,12 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     disc = (con.get("discards") or {}) if con.get("simoniac") else {}
     powers = set(list(base.keys()) + list(disc.keys()))
     votes = {}
+    rolls = {}
     for p in powers:
         n = int(base.get(p, 0)) + int(disc.get(p, 0))
-        votes[p] = sum(1 for _ in range(n) if random.randint(1, 6) >= 5)
+        faces = [random.randint(1, 6) for _ in range(n)]
+        rolls[p] = faces
+        votes[p] = sum(1 for d in faces if d >= 5)
     picks = con.get("picks") or {}
     tally = {}
     for p, v in votes.items():
@@ -2209,8 +2215,8 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     _pip_conclave_save(game, con)
     db.flush()
     _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
-         {"round": con["round"], "votes": votes, "tally": tally,
-          "discards": disc, "winner": winner})
+         {"round": con["round"], "votes": votes, "tally": tally, "rolls": rolls,
+          "picks": picks, "discards": disc, "winner": winner})
     if winner:
         # The Simoniac Conclave is a one-shot: its effect ends now.
         gv = dict(game.game_variables or {})
@@ -4988,8 +4994,11 @@ def _advance_turn(
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
         drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
-    # (mirrors the VP recap; home cards excluded).
-    _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)
+    # (mirrors the VP recap; home cards excluded). When the deal is deferred
+    # until the Pope election, skip it here — an all-zero recap is misleading;
+    # the real recap is logged by _pip_deal_deferred_hands once the deal runs.
+    if not _pip_deal_deferred:
+        _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)
 
     _shuffle_deck(db, game.id)
 
