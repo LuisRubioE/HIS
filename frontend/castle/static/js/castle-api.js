@@ -145,8 +145,9 @@ const CastleAPI = {
   async edictCancel(gameId, targetSubmissionId = null, restore = false) {
     return _request('POST', `/games/${gameId}/pip/edicts/cancel`, { target_submission_id: targetSubmissionId, restore });
   },
-  async edictPlayCurrent(gameId, notes = '') {
-    return _request('POST', `/games/${gameId}/pip/edicts/play-current`, { notes });
+  async edictPlayCurrent(gameId, notes = '', pipDisposition = null, pipTarget = null) {
+    return _request('POST', `/games/${gameId}/pip/edicts/play-current`,
+      { notes, pip_disposition: pipDisposition, pip_target: pipTarget });
   },
   async edictDiscardCurrent(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });

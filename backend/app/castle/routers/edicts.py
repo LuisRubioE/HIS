@@ -456,9 +456,13 @@ def cancel_edict(game_id: int,
 
 @router.post("/play-current", response_model=EdictPhaseOut)
 def play_current(game_id: int, notes: str = Body("", embed=True),
+                 pip_disposition: Optional[str] = Body(None, embed=True),
+                 pip_target: Optional[str] = Body(None, embed=True),
                  db: Session = Depends(get_db),
                  current_user: his_models.User = Depends(get_castle_user)):
-    """Play the current edict as its event."""
+    """Play the current edict as its event. Special cards that need a target
+    (e.g. PIP-152) or an on-table disposition pass pip_target / pip_disposition,
+    computed client-side from the full board state — same as a normal hand play."""
     game = _get_game(db, game_id)
     phase = _get_or_create_phase(db, game)
     cur = _require_current(db, game, phase, current_user, "edict")
@@ -466,7 +470,8 @@ def play_current(game_id: int, notes: str = Body("", embed=True),
     db.flush()
     try:
         deck_engine.play_card(db, game, cur.player, cur.card, "event",
-                              current_user.id, current_user.display_name, notes or "")
+                              current_user.id, current_user.display_name, notes or "",
+                              pip_disposition=pip_disposition, pip_target=pip_target)
     except ValueError as exc:
         cur.card.state = "edict_committed"
         db.flush()

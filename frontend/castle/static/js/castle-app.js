@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=29';
+import { CastleAPI } from './castle-api.js?v=30';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8074,8 +8074,34 @@ async function renderPipEdicts(game) {
       });
     });
     qs('#pip-edict-play', section)?.addEventListener('click', async (e) => {
+      // A special card resolved as an edict-event still needs its target and
+      // on-table disposition (e.g. PIP-152 asks against whom). Look up the rule
+      // and prompt just like a normal hand play before committing.
+      const curSub = phase.submissions.find(s => s.order_index === phase.current_index);
+      const rule = curSub ? _pipSpecialRule(curSub.card_natural_id) : null;
+      let target = null;
+      if (rule && rule.target) {
+        const pool = game.players
+          .filter(p => p.faction && p.faction !== 'moderator' && (rule.target === 'any' || p.faction !== activeFaction))
+          .map(p => p.faction);
+        target = await pickFactionModal(`Target for ${curSub.card_name || 'this edict'}`, pool, game);
+        if (!target) return;
+      }
+      const dispo = (rule && rule.dispo) ? rule.dispo(game, 'event') : null;
       e.target.disabled = true;
-      try { await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || ''); await loadGameDetail(game.id); }
+      try {
+        await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || '', dispo, target);
+        if (rule && rule.effect) { try { rule.effect(game, target); } catch (_) { /* best-effort */ } }
+        if (rule && rule.effect037 && target) {
+          if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
+          const gv = currentGame.game_variables || {};
+          const rm = Object.assign({}, gv.ruler_modifiers || {});
+          rm[target] = Object.assign({}, rm[target] || {}, { pip_admin_zero: true });
+          CastleAPI.updateVariables(currentGameId, { game_variables: { ruler_modifiers: rm } }, activeFaction || null).catch(() => {});
+          _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
+        }
+        await loadGameDetail(game.id);
+      }
       catch (err) { alert(err.message); e.target.disabled = false; }
     });
     qs('#pip-edict-discard', section)?.addEventListener('click', async (e) => {
