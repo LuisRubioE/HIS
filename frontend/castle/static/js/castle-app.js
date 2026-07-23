@@ -6392,6 +6392,7 @@ const ACTION_EMOJI = {
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
   pip_mortality_roll: '🎲',
+  pip_winter_hands_dealt: '🃏',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
   pip_new_pope: '⛪',
@@ -6577,6 +6578,7 @@ function formatLogEntry(e) {
     case 'pip_conclave_opened':      return d.mode === 'simple'
       ? `<strong>Direct Papal Election</strong> — Pope rolls <strong>${d.pope_die}</strong> vs HRE <strong>${d.hre_die}</strong> → ${f(d.chooser)} picks the new Pope (Papacy wins ties)`
       : `<strong>Papal Conclave</strong> — the reformed election procedure begins`;
+    case 'pip_winter_hands_dealt': return `Winter hands dealt (after the papal election, with updated hand sizes)`;
     case 'pip_mortality_roll': {
       if (d.auto) return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: automatic death`;
       return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: 🎲 <strong>${d.die}</strong> vs ≤${d.threshold} → ${d.died ? 'dies' : 'survives'}`;
