@@ -45,15 +45,16 @@ sin switch visible para el usuario:
 
 | Perfil EAS | Bundle id | Backend | Uso |
 |---|---|---|---|
-| `preview` (testing) | `app.hereistand.castle.dev` | producción, con partida "TEST" y cuentas de prueba | APK que instalas para validar cada fase |
-| `production` | `app.hereistand.castle` | producción | APK/AAB definitivo |
+| `preview` (testing) | `app.hereistand.castle.dev` | **staging** (Railway) | APK que instalas para validar cada fase |
+| `production` | `app.hereistand.castle` | producción (Railway) | APK/AAB definitivo |
 
+- Ya existen ambos entornos en Railway (staging y producción) — el perfil de build elige URL.
 - El sufijo `.dev` permite tener **ambas apps instaladas a la vez** en el mismo móvil.
-- El build de testing incluye un ajuste oculto (long-press en la versión, pantalla Perfil)
-  para cambiar la URL del backend en caliente — si algún día se monta un staging en Railway,
-  el APK de testing se conecta sin recompilar.
-- Hoy no existe staging: para F1 basta producción + partida de prueba (las acciones de
-  CASTLE viven dentro de cada partida y no afectan al resto).
+- El build de testing incluye además un ajuste oculto (long-press en la versión, pantalla
+  Perfil) para cambiar la URL del backend en caliente — p. ej. apuntar el APK de testing a
+  producción puntualmente para reproducir un bug con datos reales.
+- Ventaja extra: los cambios de backend de F5 (push nativo) se prueban en staging con el
+  APK `.dev` antes de desplegar a producción, siguiendo el flujo habitual del proyecto.
 
 ## 3. Identidad visual
 
@@ -229,7 +230,7 @@ Cada fase termina con un **APK Android instalable** (build EAS, perfil `preview`
 - Nombre `CASTLE`; bundle ids `app.hereistand.castle` (prod) / `.dev` (testing).
 - **Android primero**; Apple pospuesto a F6.
 - **Push pospuesto a F5** (mientras tanto, polling + refetch).
-- Entornos: una sola app, backend por perfil de build + ajuste oculto de URL en el APK de testing; desarrollo contra producción con partida "TEST" (§2).
+- Entornos: una sola app, backend por perfil de build — testing → **staging de Railway**, producción → producción — + ajuste oculto de URL en el APK de testing (§2).
 
 **Abiertas (no bloquean):**
 1. **Sesión**: mantener JWT 7 días + re-login vs añadir refresh token. Propuesta: MVP con 7 días (ya existe revocación por `token_version`); refresh solo si molesta en la práctica.
@@ -243,7 +244,7 @@ Cada fase termina con un **APK Android instalable** (build EAS, perfil `preview`
 - **Cuenta Expo gratuita** (expo.dev). Es lo único necesario para que EAS compile APKs en la nube. Dos opciones: me pasas un token `EXPO_TOKEN` como secreto y lanzo yo los builds, o los lanzas tú con `npx eas build -p android --profile preview` desde el repo.
 - Instalar el APK resultante en tu Android (permitir "orígenes desconocidos").
 - *(Opcional, solo si quieres hot-reload en vivo)*: Expo Go + Node LTS en tu máquina. No es necesario en el flujo normal por APK.
-- Una **partida "TEST"** con cuentas de prueba en producción para validar sin tocar partidas reales.
+- Pasarme la **URL del backend de staging** (Railway) para fijarla en el perfil `preview`, y tener ahí alguna cuenta/partida de prueba.
 
 **Pospuesto:**
 - Apple Developer Program (99 $/año) → F6.
