@@ -4156,7 +4156,8 @@ const PIP_SPECIAL_CARDS = {
   'PIP-117': { cond: () => true, dispo: () => _pipByzInItaly() ? 'discarded' : 'removed', semi: true },
   'PIP-118': { cond: () => !_pipAnatolianCollapse(), dispo: () => _pipAnatolianCollapse() ? 'removed' : 'discarded' },
   'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true, effect: () => { if (_pipMatildaAlive() && confirm('Papacy: fortify Canossa for free?')) _pipAddFortification('canossa'); } },
-  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true },
+  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true,
+    effect: () => { if (typeof _pipReformMove === 'function' && !_pipSimonyComplete()) _pipReformMove('simony', +1); } },
   'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
   // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
   'PIP-037': { dispo: () => 'in_play', target: 'other', effect037: true },
