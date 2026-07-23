@@ -6796,6 +6796,7 @@ function formatLogEntry(e) {
       if (d.game_variables) {
         const old = d.old_game_variables || {};
         for (const [k, v] of Object.entries(d.game_variables)) {
+          if (k === 'ruler_modifiers') continue;   // internal per-turn state; has its own messages
           if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
           else if (k === 'philippines_conquered') parts.push(`Philippines: ${v ? 'conquered' : 'not conquered'}`);
           else if (k === 'protestant_spaces') {

@@ -277,6 +277,8 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         gv = d.get("game_variables") or {}
         old_gv = d.get("old_game_variables") or {}
         for k, v in gv.items():
+            if k == "ruler_modifiers":
+                continue  # internal per-turn state; has its own messages
             if k == "catholic_league":
                 parts.append(f"Catholic League: {'activated' if v else 'deactivated'}")
             elif k == "philippines_conquered":

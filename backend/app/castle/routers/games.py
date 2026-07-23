@@ -781,11 +781,17 @@ def update_variables(
         "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
         "pip_leaders_entered", "pip_dungeons", "pip_flags", "pip_table_meta",
         "pip_pope_seated",
+        # Per-turn ruler modifiers (Ruler Falls Ill, headline admin loss, …) carry
+        # their own descriptive journal messages, so the raw blob push is noise.
+        "ruler_modifiers",
     }
     gv_keys = set((data.game_variables or {}).keys())
     gv_loggable = bool(gv_keys - _SILENT_VARS)
-    vp_loggable = data.vp is not None and game.game_type_code != "pip"
-    hand_loggable = data.hand_sizes is not None
+    # Only log VP / hand-size lines that ACTUALLY changed (and were applied).
+    # PIP hand sizes are computed server-side and ignored on write, so a client's
+    # hand_sizes push must never produce an empty "variables updated" entry.
+    vp_loggable = "vp" in changes
+    hand_loggable = "hand_sizes" in changes
     if gv_loggable or vp_loggable or hand_loggable:
         _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
