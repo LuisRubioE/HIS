@@ -1965,6 +1965,7 @@ let _pipCtrl = null;           // controller returned by PipBoard.render
 let _pipMarkers = [];          // current control/status markers for the game
 let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
+let _pipRenderedTurn = null;   // turn the board was last synced at (detects a turn advance)
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
@@ -3622,6 +3623,10 @@ async function renderPipBoard(game) {
   // Always consolidate: existing games / the initial board may hold multiple
   // same-type stacks per place, and the server copy stays un-consolidated until
   // a change persists it.
+  // A turn advance is an authoritative sync point: the backend applies Winter
+  // cleanup (e.g. removing all plunder markers) to the shared state, so local
+  // pending edits must NOT win over it — adopt the server copy on a turn change.
+  const _turnChanged = _pipRenderedTurn != null && _pipRenderedTurn !== game.current_turn;
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
     const raw = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
     _pipMarkers = _pipConsolidateMarkers(raw);
@@ -3638,11 +3643,13 @@ async function renderPipBoard(game) {
     const srv = _pipConsolidateMarkers(_clone(serverMarkers));   // compare/sync against the CONSOLIDATED server state
     const same = JSON.stringify(srv) === JSON.stringify(_pipMarkers);
     if (same) _pipMarkersDirty = false;            // our save landed
-    else if (!_pipMarkersDirty) {                  // another player changed it
+    else if (!_pipMarkersDirty || _turnChanged) {  // another player changed it, or the turn advanced (Winter cleanup wins)
       _pipMarkers = srv;
+      _pipMarkersDirty = false;
       _pipCtrl.setMarkers(_pipMarkers);
     }
   }
+  _pipRenderedTurn = game.current_turn;
   _pipRenderKeysPanel();
 }
 
