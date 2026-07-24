@@ -1904,12 +1904,16 @@ def show_hand(
     game   = _get_game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
 
+    # Include cards locked into a secret submission (edict / Macedonian discard /
+    # headline / election) so "show hand" reveals everything you actually hold.
     hand = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.state.in_(
+                ("in_hand", "headlines_committed", "election_committed",
+                 "edict_committed", "macedonian_committed")),
             castle_models.CastleGameCardInstance.held_by_player_id == player.id,
         ).all()
     )
