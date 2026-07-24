@@ -3806,14 +3806,28 @@ function _pipCommitMarkers() {
   if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', fortification: 'Fortification' };
+// A leader can be excommunicated only if its power is Catholic (Muslim Seljuk /
+// Fatimids and Orthodox Byzantium-after-the-Schism can't be). England, France
+// and the independents are Latin Christian → treated as Catholic.
+function _pipPowerReligion(power) {
+  if (_PIP_MAJORS.includes(power)) return _pipMajorReligion(power);
+  if (_PIP_MINORS.includes(power)) return _pipMinorReligion(power);
+  return 'catholic';
+}
+function _pipLeaderExcommunicable(m) {
+  return m && m.kind === 'leader' && _pipPowerReligion(m.power) === 'catholic';
+}
+// Effective command rating: an excommunicated leader has its command halved
+// (round down).
+const _pipLeaderCommand = (m) => (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`;
   if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
   const s = [];
-  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${_pipLeaderCommand(m)}`);
   if (m.naval != null) s.push(`${m.naval}Nav`);
-  return `${m.name}${s.length ? ' ' + s.join('·') : ''}`;
+  return `${m.name}${s.length ? ' ' + s.join('·') : ''}${m.excom ? ' ✝excom' : ''}`;
 }
 // Build (+1, obeys the force pool) or disband (−1, removes the stack at 0) a
 // flexible troop/ship stack. Moving never uses the pool — only this does.
@@ -3863,10 +3877,17 @@ function _pipRenderCityPanel(cityId) {
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
     const capt = m.kind === 'leader' ? `<button class="pip-unit-capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>` : '';
+    // Excommunicate toggle for Catholic-power leaders (command halved while excommunicated).
+    const excom = _pipLeaderExcommunicable(m)
+      ? `<button class="pip-unit-excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`
+      : '';
     // Status markers (fortification / unrest / plunder / madrasa / cathedral /
     // plague) are place-or-remove only — no move button.
     const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="Move the whole unit">⤳</button>` : '';
-    html += `<span class="pip-unit-chip">${sel}${swatch(m.power)}${esc(_pipUnitLabel(m))}${adj}${loan}${capt}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    const label = (m.kind === 'leader' && m.excom)
+      ? `<span style="color:#e54640;font-weight:600" title="Excommunicated — command halved">${esc(_pipUnitLabel(m))}</span>`
+      : esc(_pipUnitLabel(m));
+    html += `<span class="pip-unit-chip">${sel}${swatch(m.power)}${label}${adj}${loan}${capt}${excom}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
@@ -3945,6 +3966,15 @@ function _pipRenderCityPanel(cityId) {
     }
   }));
   panel.querySelectorAll('.pip-unit-capture').forEach(b => b.addEventListener('click', () => _pipCaptureLeader(+b.dataset.idx, cityId)));
+  panel.querySelectorAll('.pip-unit-excom').forEach(b => b.addEventListener('click', () => {
+    const m = _pipMarkers[+b.dataset.idx];
+    if (!m || m.kind !== 'leader') return;
+    m.excom = !m.excom;
+    _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(m.excom
+      ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated — command ${m.lead} → ${_pipLeaderCommand(m)}`
+      : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted — command restored to ${m.lead}`);
+  }));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMoving = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   if (kindEl) {   // the add-unit form is absent on sea-zone panels
