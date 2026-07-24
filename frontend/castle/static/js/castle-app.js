@@ -1993,6 +1993,9 @@ const PIP_FORCE_POOL = {
     venice: 4, fatimids: 3, kievan_rus: 2,
     hungary: 0, poland: 0, england: 0, france: 0, grey: 0,
   },
+  // Plunder markers a power may have on the map at once: Seljuk 4, the other
+  // plunder-capable majors 2 (the Papacy never plunders).
+  plunder: { seljuk: 4, byzantium: 2, hre: 2, normandy: 2 },
 };
 const _pipLandCap  = (p) => (p in PIP_FORCE_POOL.land)  ? PIP_FORCE_POOL.land[p]  : Infinity;
 const _pipShipCap  = (p) => (p in PIP_FORCE_POOL.ships) ? PIP_FORCE_POOL.ships[p] : 0;
@@ -2005,6 +2008,9 @@ const _pipShipsOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'ship' 
 // Moving units never consumes pool — only building/incrementing does.
 const _pipLandRoom  = (p) => _pipLandCap(p) - _pipLandOnMap(p);
 const _pipShipRoom  = (p) => _pipShipCapSQ(p) - _pipShipsOnMap(p);
+const _pipPlunderCap   = (p) => (p in PIP_FORCE_POOL.plunder) ? PIP_FORCE_POOL.plunder[p] : 0;
+const _pipPlunderOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'plunder' && m.power === p).length;
+const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 
 // Merge troop/ship stacks of the same kind at the same place into one flexible
 // count; drop empties. Leaders, status and control markers pass through.
@@ -2088,7 +2094,7 @@ const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortific
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_MAJORS.filter(p => p !== 'seljuk');       // mercenaries: majors except Seljuk (not independents/England/France/minors)
-  if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
+  if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => _pipShipCap(p) > 0);   // ships: only powers with a ship pool (no independents / France / England / landlocked minors)
   if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
   if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
@@ -2131,13 +2137,20 @@ const PIP_LEADERS = [
 function _pipLeaderOptions(power, turn, game) {
   const t = Math.max(Number(turn) || 1, 1);
   const out = [];
-  const rulers = game ? _rulersForGame(game) : null;
-  const rk = rulers && rulers[power];
-  if (rk && PIP_RULERS[rk]) {
-    const r = PIP_RULERS[rk];
-    out.push({ name: r.name, label: `${r.name} (ruler)`, br: r.br, cr: r.cr, naval: null });
+  // Only offer leaders NOT already on the map (so you can re-add one deleted by
+  // mistake, or an event-activated leader). Ruler tokens are also kind 'leader'.
+  const onMap = new Set((_pipMarkers || []).filter(m => m.kind === 'leader').map(m => (m.name || '').toLowerCase()));
+  // The current ruler can take the field — EXCEPT the Papacy, whose ruler IS the
+  // Pope, already represented by the Pope token (never a separate field leader).
+  if (power !== 'papacy') {
+    const rulers = game ? _rulersForGame(game) : null;
+    const rk = rulers && rulers[power];
+    if (rk && PIP_RULERS[rk] && !onMap.has((PIP_RULERS[rk].name || '').toLowerCase())) {
+      const r = PIP_RULERS[rk];
+      out.push({ name: r.name, label: `${r.name} (ruler)`, br: r.br, cr: r.cr, naval: null });
+    }
   }
-  PIP_LEADERS.filter(L => L.power === power && (L.from || 1) <= t).forEach(L =>
+  PIP_LEADERS.filter(L => L.power === power && (L.from || 1) <= t && !onMap.has((L.name || '').toLowerCase())).forEach(L =>
     out.push({ name: L.name, label: L.tag ? `${L.name} · ${L.tag}` : L.name, br: L.br, cr: L.cr, naval: L.naval }));
   return out;
 }
@@ -3933,9 +3946,20 @@ function _pipRenderCityPanel(cityId) {
   const countEl = qs('#pip-au-count', panel);
   const curTurn = currentGame ? currentGame.current_turn : 1;
   const fillPowers = () => {
-    const powers = _pipPowersForKind(kindEl.value), prev = powerEl.value;
+    const k = kindEl.value, prev = powerEl.value;
+    let powers = _pipPowersForKind(k);
+    // Leaders: only list powers that actually have a leader available right now
+    // (not already on the map). Powers with none (e.g. Fatimids) drop out.
+    if (k === 'leader') powers = powers.filter(p => _pipLeaderOptions(p, curTurn, currentGame).length > 0);
     powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
-    if (powers.includes(prev)) powerEl.value = prev;
+    // Default to the power that controls this city, when it's a valid choice for
+    // the kind (e.g. Seljuk-controlled + Cavalry → Seljuk; but Seljuk + Mercenary
+    // → not Seljuk, since Seljuks have no mercenaries). Only for actual units —
+    // a plunder marker belongs to the raider, not the controller. Else prev/first.
+    const isUnit = ['R', 'M', 'C', 'ship', 'leader'].includes(k);
+    const ctrl = isUnit ? _pipCurrentControl(cityId) : null;
+    if (ctrl && powers.includes(ctrl)) powerEl.value = ctrl;
+    else if (powers.includes(prev)) powerEl.value = prev;
     powerEl.style.display = powers.length ? '' : 'none';   // hidden for no-power markers
   };
   const fillLeaders = () => {
@@ -3945,11 +3969,15 @@ function _pipRenderCityPanel(cityId) {
       : `<option value="">— no leaders available —</option>`;
   };
   const updatePool = () => {
-    const p = powerEl.value, el = qs('#pip-au-pool', panel);
+    const p = powerEl.value, k = kindEl.value, el = qs('#pip-au-pool', panel);
     if (!el) return;
-    el.textContent = (p in PIP_FORCE_POOL.land || p in PIP_FORCE_POOL.ships)
-      ? `${_pipPowerLabel(p)} force pool — land ${_pipLandOnMap(p)}/${_pipLandCap(p)} · ships ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)`
-      : '';
+    if (k === 'plunder') {
+      el.textContent = (p in PIP_FORCE_POOL.plunder) ? `${_pipPowerLabel(p)} plunder — ${_pipPlunderOnMap(p)}/${_pipPlunderCap(p)}` : '';
+    } else if (k === 'ship') {
+      el.textContent = (p in PIP_FORCE_POOL.ships) ? `${_pipPowerLabel(p)} ships — ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)` : '';
+    } else if (k === 'R' || k === 'M' || k === 'C') {
+      el.textContent = (p in PIP_FORCE_POOL.land) ? `${_pipPowerLabel(p)} land — ${_pipLandOnMap(p)}/${_pipLandCap(p)}` : '';
+    } else el.textContent = '';
   };
   const sync = () => {
     const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
@@ -3983,6 +4011,7 @@ function _pipRenderCityPanel(cityId) {
       if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more SQ — pool is ${_pipShipCap(power)} ships (${_pipShipCapSQ(power)} SQ).`); return; }
       m = { city: cityId, kind: 'ship', power, count: n, unit: 'SQ' };
     } else if (k === 'plunder') {
+      if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
       m = { city: cityId, kind: 'plunder', power };
     } else if (_PIP_STATUS_KINDS.includes(k)) {
       m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
