@@ -91,6 +91,12 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return "⛔ End Turn halted — Muslim must play 6 CP before the turn can advance"
     if action_type == "boabdil_skipped":
         return f"{fac or '[?]'} declined to trigger TM-025 Boabdil this winter"
+    if action_type == "conditional_succession_pending":
+        card = d.get("card_natural_id", "?")
+        return f"👑 {card} played — awaiting {fac}'s condition check"
+    if action_type == "conditional_succession_declined":
+        card = d.get("card_natural_id", "?")
+        return f"👑 {fac} confirmed {card}'s condition is not met — ruler unchanged"
 
     # ── Headlines phase (TM only) ─────────────────────────────────────────────
     if action_type == "headlines_phase_started":

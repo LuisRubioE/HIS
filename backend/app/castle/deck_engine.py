@@ -3809,15 +3809,31 @@ def play_card(
     if play_type == "event" and game.game_type_code == "tm":
         succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
         pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
-        # TM-062 Witchcraft can cancel any of these — but only in the action
-        # phase (not headlines, not winter/forced) and only from turn 3 onward.
+        is_conditional = card.card_natural_id in TM_CONDITIONAL_SUCCESSION
+        # TM-062 Witchcraft can cancel non-mandatory succession events — never
+        # mandatory ones (rulebook: Witchcraft cannot cancel MANDATORY events).
+        # Also only in the action phase (not headlines) and from turn 3 onward.
         can_intercept = (
             (succession is not None or pope_key is not None)
             and not from_headlines
+            and not _is_mandatory(card)
             and turn >= 3
             and _tm062_anywhere_in_hand(db, game)
         )
-        if succession and can_intercept:
+        if succession and is_conditional:
+            # Conditional succession (e.g. TM-025 Boabdil): pause and ask the
+            # affected faction whether the card's conditions are met. Same
+            # yes/no flow the Winter recheck uses.
+            new_faction, new_ruler = succession
+            _set_pending_conditional_succession(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                played_via="headlines" if from_headlines else "action",
+            )
+        elif succession and can_intercept:
             new_faction, new_ruler = succession
             _set_pending_witchcraft(
                 db, game, turn, user_id, user_name,
@@ -4286,6 +4302,12 @@ TM_MANDATORY_SUCCESSION = {
     "TM-037": ("spain",    "cardinal_cisneros"),
     "TM-038": ("spain",    "ferdinand_ii"),
 }
+# Subset of TM_MANDATORY_SUCCESSION cards whose ruler change only applies if
+# the card's stated in-game conditions are met (e.g. TM-025 Boabdil requires
+# El Zagal as Muslim ruler AND Spanish control of Loja+Malaga or Granada).
+# When played as event outside of Winter, the affected player is prompted
+# yes/no — same pattern the Winter check already uses.
+TM_CONDITIONAL_SUCCESSION = {"TM-025"}
 # Cards that crown a new Pope when played as event.
 TM_POPE_SUCCESSION = {
     "TM-015": "sixtus_iv",
@@ -5769,6 +5791,46 @@ def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -
         models.CastleGameCardInstance.held_by_player_id == player.id,
         models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
     ).first() is not None
+
+
+def _set_pending_conditional_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    card_natural_id: str,
+    card_instance_id: int,
+    faction: str,
+    new_ruler: str,
+    played_via: str,
+) -> None:
+    """Pause a play-as-event mandatory-succession card whose ruler change is
+    conditional on board state (currently just TM-025 Boabdil). The affected
+    faction is prompted yes/no on whether the card's conditions are met.
+    Only when they answer 'yes' does the ruler change fire — same shape as
+    the Winter Boabdil check, just triggered by an event play instead of by
+    the winter recheck. `played_via` records whether the card came out of a
+    Headlines resolve or a regular action-phase play (informational only)."""
+    gv = dict(game.game_variables or {})
+    gv["pending_conditional_succession"] = {
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "faction": faction,
+        "new_ruler": new_ruler,
+        "played_via": played_via,
+    }
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "conditional_succession_pending", {
+        "faction": faction,
+        "new_ruler": new_ruler,
+        "card_natural_id": card_natural_id,
+        "played_via": played_via,
+    }, card_instance_id=card_instance_id)
 
 
 def _set_pending_witchcraft(

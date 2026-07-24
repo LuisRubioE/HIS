@@ -678,6 +678,19 @@ async function loadGameDetail(gameId) {
       }
     }
 
+    // TM conditional succession (e.g. TM-025 Boabdil played as event): the
+    // affected faction owes a yes/no on whether the card's conditions are
+    // met before the ruler change fires.
+    const csPending = game.game_variables?.pending_conditional_succession;
+    if (csPending) {
+      renderConditionalSuccessionBanner(csPending);
+      const isAffected = activeFaction === csPending.faction;
+      const isMod = activeFaction === 'moderator';
+      if (!isObserver && (isAffected || isMod) && !document.querySelector('#cs-modal')) {
+        openConditionalSuccessionModal(csPending);
+      }
+    }
+
   } catch (err) {
     qs('#game-detail-title').textContent = 'Error';
     qs('#game-detail-meta').textContent = err.message;
@@ -6248,6 +6261,56 @@ async function openWitchcraftModal(pending, hand, wcKey) {
   qs('#wc-decline', box)?.addEventListener('click', () => respond(false));
 }
 
+// ── TM conditional succession (e.g. TM-025 Boabdil) ─────────────────────────
+
+function renderConditionalSuccessionBanner(pending) {
+  document.getElementById('cs-banner')?.remove();
+  const banner = el('div', 'panel mb');
+  banner.id = 'cs-banner';
+  banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+  const card = esc(pending.card_natural_id || '?');
+  const fac  = (pending.faction || '').toUpperCase();
+  banner.innerHTML = `
+    <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">👑 Conditional succession</div>
+    <p class="text-sm"><strong>${card}</strong> was played — waiting for ${esc(fac)} to confirm whether the card's conditions are met before the ruler changes.</p>`;
+  qs('#info-section')?.prepend(banner);
+}
+
+async function openConditionalSuccessionModal(pending) {
+  document.getElementById('cs-modal')?.remove();
+  const card = esc(pending.card_natural_id || '?');
+  const fac  = (pending.faction || '').toUpperCase();
+  const overlay = el('div', 'overlay');
+  overlay.id = 'cs-modal';
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>👑 Conditional succession — ${esc(fac)}</h3></div>
+    <p class="text-sm"><strong>${card}</strong> was played as event. Are its stated conditions currently met on the board?</p>
+    <p class="text-muted text-xs">If Yes, the new ruler takes over immediately. If No, the ruler doesn't change (the card resolved as event but the succession requires the board condition).</p>
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem">
+      <button class="btn-primary btn-sm" id="cs-yes">Yes — apply succession</button>
+      <button class="btn-secondary btn-sm" id="cs-no">No — condition not met</button>
+    </div>
+    <p class="error-msg" id="cs-error" style="margin-top:.5rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const errEl = qs('#cs-error', box);
+  async function respond(decision) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await CastleAPI.tmConditionalSuccession(currentGameId, decision, activeFaction);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      errEl.textContent = err.message;
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  qs('#cs-yes', box)?.addEventListener('click', () => respond('yes'));
+  qs('#cs-no', box)?.addEventListener('click',  () => respond('no'));
+}
+
 // ── Add moderator modal ──────────────────────────────────────────────────────
 function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
@@ -6412,7 +6475,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -6517,6 +6580,8 @@ const ACTION_EMOJI = {
   forced_card_played: '⚡',
   tm_algiers_interrupt: '⛔',
   boabdil_skipped: '🚫',
+  conditional_succession_pending: '👑',
+  conditional_succession_declined: '👑',
   headlines_phase_started: '📰',
   headlines_submission: '📰',
   headlines_revealed: '📰',
@@ -6677,6 +6742,10 @@ function formatLogEntry(e) {
     }
     case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
+    case 'conditional_succession_pending':
+      return `👑 <strong>${esc(d.card_natural_id || '?')}</strong> played — awaiting ${f(d.faction)}'s answer on whether the succession condition is met`;
+    case 'conditional_succession_declined':
+      return `${f(d.faction)} confirmed <strong>${esc(d.card_natural_id || '?')}</strong>'s condition is NOT met — ruler unchanged`;
     case 'headlines_phase_started':   return `<strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
     case 'headlines_submission':      return `${f(d.faction)} ${d.updated ? 'updated' : 'submitted'} their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {

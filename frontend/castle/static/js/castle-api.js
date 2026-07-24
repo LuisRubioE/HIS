@@ -285,6 +285,10 @@ const CastleAPI = {
   async witchcraftResponse(gameId, use, faction) {
     return _request('POST', `/games/${gameId}/events/witchcraft-response`, { use, faction });
   },
+  async tmConditionalSuccession(gameId, decision, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/conditional-succession${q}`, { decision });
+  },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
