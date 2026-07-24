@@ -2625,6 +2625,8 @@ const PIP_VP_TYPES = [
   { label: 'Reform: Papal Conclaves',  vp: 1,  powers: ['papacy'] },
   { label: 'Abbey: Le Bec',            vp: 1,  powers: ['papacy'] },
   { label: 'Abbey: Westminster',       vp: 1,  powers: ['papacy'] },
+  { label: 'Abbey: Canterbury tribute', vp: 1, powers: ['papacy'] },
+  { label: 'Abbey: Amalfion tribute',  vp: 1,  powers: ['papacy'] },
   { label: 'Holy Prayer',              vp: 1,  powers: ['papacy'] },
   { label: 'Camino de Santiago',       vp: 1,  powers: ['papacy'] },
   { label: 'Crusade',                  vp: 1,  powers: ['papacy'] },
