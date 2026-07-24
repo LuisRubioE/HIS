@@ -2042,15 +2042,14 @@ def _pip_recompute_hand_sizes(db, game) -> None:
     db.flush()
 
 
-def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
-    """PIP-037 Ruler Falls Ill is a this-turn effect. At the turn change, discard
-    the reminder card that was left in play, drop the −1 card marker it placed,
-    and clear its table meta. (The admin→0 modifier is wiped with ruler_modifiers.)
-    """
+def _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name) -> bool:
+    """PIP-037 Ruler Falls Ill leaves play at the turn change and goes BACK into
+    the deck (not discarded), so it can be drawn again. Also clears its on-table
+    meta. Called just BEFORE the Winter deal; the caller reshuffles if this
+    returns True so the card has a chance to come out this deal. Returns True if
+    a card was returned."""
     if game.game_type_code != "pip":
-        return
-    changed = False
-    # Discard the on-table reminder card(s).
+        return False
     stuck = (
         db.query(models.CastleGameCardInstance)
         .join(models.CastleCard)
@@ -2061,13 +2060,34 @@ def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
         )
         .all()
     )
+    if not stuck:
+        return False
     for inst in stuck:
-        inst.state = "discarded"
+        inst.state = "in_deck"
         inst.held_by_player_id = None
-        changed = True
-
+        inst.draw_order = None
     gv = dict(game.game_variables or {})
-    # Remove the −1 "Ruler Falls Ill" card markers.
+    meta = gv.get("pip_table_meta") or {}
+    new_meta = {k: v for k, v in meta.items()
+                if (v or {}).get("card_natural_id") != "PIP-037"}
+    if len(new_meta) != len(meta):
+        gv["pip_table_meta"] = new_meta
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_ruler_falls_ill_recycled", {})
+    return True
+
+
+def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
+    """Drop the −1 "Ruler Falls Ill" card markers. Called AFTER the Winter deal,
+    so the −1 has already reduced that deal. (The card itself is returned to the
+    deck before the deal by _pip_return_falls_ill_to_deck; the admin→0 modifier
+    is wiped with ruler_modifiers at the turn change.)"""
+    if game.game_type_code != "pip":
+        return
+    gv = dict(game.game_variables or {})
     cards = gv.get("pip_card_markers") or {}
     new_cards, cards_changed = {}, False
     for power, arr in cards.items():
@@ -2075,23 +2095,11 @@ def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
         if len(kept) != len(arr or []):
             cards_changed = True
         new_cards[power] = kept
-    # Drop this card's on-table meta.
-    meta = gv.get("pip_table_meta") or {}
-    new_meta = {k: v for k, v in meta.items()
-                if (v or {}).get("card_natural_id") != "PIP-037"}
-    meta_changed = len(new_meta) != len(meta)
-
-    if cards_changed or meta_changed:
-        if cards_changed:
-            gv["pip_card_markers"] = new_cards
-        if meta_changed:
-            gv["pip_table_meta"] = new_meta
+    if cards_changed:
+        gv["pip_card_markers"] = new_cards
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
-        changed = True
-
-    if changed:
         db.flush()
         _log(db, game.id, turn, user_id, user_name, "pip_ruler_falls_ill_cleared", {})
 
@@ -2153,6 +2161,9 @@ def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
     flag_modified(game, "game_variables")
     db.flush()
     _pip_recompute_hand_sizes(db, game)
+    # Ruler Falls Ill returns to the deck + reshuffle before this (deferred) deal.
+    if _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name):
+        _shuffle_deck(db, game.id)
     _deal_home_cards(db, game, turn, user_id, user_name)
     drawn_counts = _auto_draw_for_players(db, game, turn, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "pip_winter_hands_dealt",
@@ -5090,6 +5101,10 @@ def _advance_turn(
     if _pip_deal_deferred:
         drawn_counts = {}   # HCs + hands are dealt after the Pope is elected
     else:
+        # Ruler Falls Ill (PIP-037) goes back into the deck and the deck is
+        # reshuffled BEFORE dealing, so it can be redrawn this Winter.
+        if _pip_return_falls_ill_to_deck(db, game, new_turn, user_id, user_name):
+            _shuffle_deck(db, game.id)
         _deal_home_cards(db, game, new_turn, user_id, user_name)
         if game.game_type_code == "vq":
             _handle_selim_ii(db, game, new_turn, user_id, user_name)

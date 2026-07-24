@@ -6529,6 +6529,7 @@ const ACTION_EMOJI = {
   pip_macedonian_gift: '🎁',
   pip_winter_plunder_cleared: '💰',
   pip_ruler_falls_ill_cleared: '⚕️',
+  pip_ruler_falls_ill_recycled: '🔀',
   pip_active_cards_removed: '🗑️',
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
@@ -6741,7 +6742,8 @@ function formatLogEntry(e) {
     case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
-    case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill (PIP-037) expired — card discarded, −1 card marker removed, admin restored`;
+    case 'pip_ruler_falls_ill_recycled': return `Turn change: Ruler Falls Ill (PIP-037) returned to the deck & reshuffled — it can be drawn again`;
+    case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill −1 card marker removed, admin restored`;
     case 'pip_active_cards_removed':   return `Turn change: on-table event card(s) removed — ${(d.cards || []).join(', ')}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
