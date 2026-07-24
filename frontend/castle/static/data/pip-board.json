@@ -167,7 +167,6 @@
     {"city": "salonika", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
     {"city": "corfu", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
     {"city": "bari", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 2},
-    {"city": "bari", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
     {"city": "spalato", "kind": "troops", "power": "byzantium", "ttype": "R", "count": 1},
     {"city": "kyiv", "kind": "troops", "power": "kievan_rus", "ttype": "R", "count": 2},
     {"city": "kyiv", "kind": "troops", "power": "kievan_rus", "ttype": "R", "count": 1},
