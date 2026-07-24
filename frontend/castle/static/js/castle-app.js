@@ -2283,6 +2283,18 @@ function _pipTradeCanPlace(r, B, X) {
     return { ok: false, reason: `${_pipPowerLabel(B)} already has ${_pipGoodName(X)} in ${_pipRouteName(rr)}` };
   if (_pipRoutePlaced(r).length >= _pipTradeCap(r)) return { ok: false, reason: `${_pipRouteName(r)} is full` };
   if (_pipRouteAllGoods(r).has(X)) return { ok: false, reason: `${_pipGoodName(X)} is already in ${_pipRouteName(r)}` };
+  // Silk Road (routes 0-2) extra rules:
+  if (r < 3) {
+    // Silk is never traded on the Silk Road — the whole road already carries it
+    // (route 0 has it printed), not even on the Porcelain or Gold route.
+    if (X === 'silk') return { ok: false, reason: `Silk can't be traded on the Silk Road — ${_pipRouteName(r)} already carries silk` };
+    // The power that trades this route's PRINTED good can't add to it: it already
+    // has that good here (e.g. the Seljuk owns the printed Silk in route 1, so it
+    // can never place on it).
+    const printed = PIP_SILK_ROAD[r];
+    const printedOwner = (printed === 'porcelain') ? (_pipPorcelainOwner() === B) : _pipPowerEverHas(B, printed);
+    if (printedOwner) return { ok: false, reason: `${_pipPowerLabel(B)} already trades ${_pipGoodName(printed)}, printed in ${_pipRouteName(r)}` };
+  }
   const after = new Set(_pipRoutePowersSet(r)); after.add(B);
   if (after.size > (r < 3 ? 1 : 2)) return { ok: false, reason: r < 3 ? 'A Silk Road route takes goods from only one power' : 'A route takes goods from at most two powers' };
   for (const c of _pipRoutePlaced(r)) {
