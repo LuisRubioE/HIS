@@ -4189,6 +4189,8 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 // → 'discarded' | 'removed' | 'in_play' | null (null = don't override). target:
 // 'other' (not self) | 'any' (incl. self) | null. auto: fully automated.
 const PIP_SPECIAL_CARDS = {
+  // One-shot event (played as Event & CP) that always leaves play afterwards.
+  'PIP-081': { dispo: () => 'removed' },
   'PIP-048': { cond: () => _pipHaraldAlive(), dispo: () => _pipHaraldAlive() ? 'discarded' : 'removed' },
   'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
   'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
@@ -6483,6 +6485,8 @@ const ACTION_EMOJI = {
   pip_court_intrigues: '🎭',
   pip_macedonian_gift: '🎁',
   pip_winter_plunder_cleared: '💰',
+  pip_ruler_falls_ill_cleared: '⚕️',
+  pip_active_cards_removed: '🗑️',
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
   pip_mortality_roll: '🎲',
@@ -6694,6 +6698,8 @@ function formatLogEntry(e) {
     case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
+    case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill (PIP-037) expired — card discarded, −1 card marker removed, admin restored`;
+    case 'pip_active_cards_removed':   return `Turn change: on-table event card(s) removed — ${(d.cards || []).join(', ')}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
