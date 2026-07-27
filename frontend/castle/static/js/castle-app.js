@@ -5851,8 +5851,13 @@ function renderInfoPanel(game, deckState) {
         <p class="error-msg" id="hre-error"></p>`;
       hreDiv.querySelectorAll('.hre-pref-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          const choice = btn.dataset.p;
+          if (!confirm(
+            `Fix HRE religious preference as ${choice.toUpperCase()}?\n\n`
+            + `This choice CANNOT be changed for the rest of the game.`
+          )) return;
           try {
-            await CastleAPI.setHREPreference(currentGameId, btn.dataset.p);
+            await CastleAPI.setHREPreference(currentGameId, choice);
             currentGame = await CastleAPI.getGame(currentGameId);
             renderInfoPanel(currentGame, deckState);
           } catch (err) { qs('#hre-error', hreDiv).textContent = err.message; }
