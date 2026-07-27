@@ -1510,14 +1510,20 @@ def give_card(
         elif data.deck_type:
             q = q.filter(castle_models.CastleGameCardInstance.deck_type == data.deck_type)
         else:
-            # "Give random card" (no deck filter): must NEVER pick a
-            # treasure. A Spain player (or anyone holding captured loot)
-            # can have treasures in their hand alongside play cards, and
-            # they belong to a separate resource pool — treasures have
-            # their own "Give random treasure to…" button. National Goals
-            # are private and never leaked either.
+            # "Give random card" (no deck filter) means play cards only,
+            # so exclude every resource-style deck from the random pool.
+            # Each of these has its own dedicated button:
+            #   - treasures     → 'Give random treasure to…' (VQ)
+            #   - naval/caravan → 'Give random resource to…' (TM)
+            # A Spain player (or anyone holding captured loot) carries
+            # treasures in state='in_hand'; every TM player carries
+            # naval and/or caravan resources in state='in_hand'. Without
+            # this filter the random pool would leak them.
+            # National Goals are private and defensively excluded too.
             q = q.filter(
-                ~castle_models.CastleGameCardInstance.deck_type.in_(("treasures", "ng"))
+                ~castle_models.CastleGameCardInstance.deck_type.in_(
+                    ("treasures", "naval", "caravan", "ng")
+                )
             )
         hand = q.all()
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]
