@@ -1538,7 +1538,7 @@ def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
     st = dict((game.game_variables or {}).get("pip_turn1") or {})
     mac = dict(st.get("macedonian") or {})
     present = [f for f in PIP_CLASH_DISCARDERS if _pip_player(game, f)]
-    rolls, cps, totals = {}, {}, {}
+    rolls, cps, totals, discards = {}, {}, {}, {}
     for f in present:
         player = _pip_player(game, f)
         inst = db.query(models.CastleGameCardInstance).filter(
@@ -1547,16 +1547,22 @@ def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
             models.CastleGameCardInstance.held_by_player_id == player.id,
         ).first()
         cp = _pip_card_cp(inst.card) if inst else 0
+        # Everyone discarded simultaneously; now it's public — reveal each card so
+        # the journal shows it, and (on a tie) Byzantium can see which card it
+        # would receive (the winner's discard goes to Byzantium's hand).
+        if inst is not None and inst.card is not None:
+            discards[f] = {"card_name": inst.card.name,
+                           "card_natural_id": inst.card.card_natural_id, "cp": cp}
         die = random.randint(1, 6)
         rolls[f] = die
         cps[f] = cp
         totals[f] = die + 2 * cp
-    mac["rolls"], mac["cps"], mac["totals"] = rolls, cps, totals
+    mac["rolls"], mac["cps"], mac["totals"], mac["discards"] = rolls, cps, totals, discards
     top = max(totals.values()) if totals else 0
     leaders = [f for f in present if totals.get(f) == top]
     _log(db, game.id, _current_turn(db, game.id), None, "system",
          "pip_macedonian_rolled",
-         {"rolls": rolls, "cps": cps, "totals": totals})
+         {"rolls": rolls, "cps": cps, "totals": totals, "discards": discards})
     if len(leaders) == 1:
         mac["winner"] = leaders[0]
         mac["phase"] = "gift"
@@ -1642,8 +1648,10 @@ def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
     if winner == "hre" and byz is not None:
         try:
             draw_card(db, game, byz, user_id, user_name, "main")
+            effects.append("Isaac I Komnenos: Byzantium draws 1 extra card")
         except ValueError:
             pass
+        effects.append("Isaac I Komnenos: Byzantium commits the Patriarch of Constantinople")
         gv = dict(game.game_variables or {})
         stems = dict(gv.get("pip_stems") or {})
         patr = dict(stems.get("patr") or {})

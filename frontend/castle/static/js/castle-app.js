@@ -6790,8 +6790,13 @@ function formatLogEntry(e) {
     case 'pip_macedonian_started':   return `<strong>Macedonian Dynasty</strong> — the Clash of Emperors begins`;
     case 'pip_macedonian_commit':    return `${f(d.faction)} secretly discards a card for the Clash`;
     case 'pip_macedonian_rolled': {
-      const rows = Object.keys(d.totals || {}).map(k => `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong></div>`).join('');
-      return `<strong>Clash of Emperors — dice</strong>${rows}`;
+      const disc = d.discards || {};
+      const rows = Object.keys(d.totals || {}).map(k => {
+        const dc = disc[k];
+        const card = dc ? ` <span class="text-muted text-xs">(discarded ${esc(dc.card_name)}${dc.card_natural_id ? ` · ${esc(dc.card_natural_id)}` : ''})</span>` : '';
+        return `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong>${card}</div>`;
+      }).join('');
+      return `<strong>Clash of Emperors — dice & discards</strong>${rows}`;
     }
     case 'pip_macedonian_tie':       return `Tie between ${(d.tie || []).map(f).join(', ')} — Byzantium chooses the winner`;
     case 'pip_macedonian_tiebreak':  return `Byzantium breaks the tie for ${f(d.winner)}`;
@@ -8010,7 +8015,12 @@ function _pipT1MacPanel(game, st) {
   const chips = disc.map(f => `<span class="pip-edict-chip ${committed[f] ? 'done' : 'wait'}">${committed[f] ? '✓' : '⏳'} ${_facLabel(f)}</span>`).join('');
   let rollsHtml = '';
   if (mac.totals && Object.keys(mac.totals).length) {
-    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong></div>`).join('') + '</div>';
+    const dsc = mac.discards || {};
+    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => {
+      const d = dsc[f];
+      const card = d ? ` <span class="text-muted text-xs">— discarded ${esc(d.card_name)} (${d.cp} CP)</span>` : '';
+      return `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong>${card}</div>`;
+    }).join('') + '</div>';
   }
   let action = '';
   if (phase === 'discard') {
@@ -8025,8 +8035,10 @@ function _pipT1MacPanel(game, st) {
       ? `<button class="btn-secondary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Change ${_facLabel(activeFaction)}'s discard</button>`
       : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
   } else if (phase === 'tiebreak') {
+    const dsc = mac.discards || {};
+    // Byzantium receives the WINNER's discarded card, so show it on each choice.
     action = activeFaction === 'byzantium'
-      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner:</div>` + (mac.tie || []).map(f => `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})</span></button>`).join(' ')
+      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner <span class="text-muted text-xs">(you receive that power's discarded card)</span>:</div>` + (mac.tie || []).map(f => { const d = dsc[f]; return `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})${d ? ` · receive ${esc(d.card_name)}` : ''}</span></button>`; }).join(' ')
       : '<div class="text-muted text-sm">Tie — waiting for Byzantium to choose the winner…</div>';
   } else if (phase === 'gift') {
     action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${_facLabel(mac.winner)}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${activeFaction === 'byzantium' ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${_facLabel(mac.winner)}…`}</div>`;
