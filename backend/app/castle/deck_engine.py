@@ -4504,8 +4504,8 @@ def revive_ruler(
 ) -> None:
     """Moderator-only: undo the most recent death for this faction. Restores
     the previous ruler key and any cards that were removed by the death."""
-    if game.game_type_code != "vq":
-        raise ValueError("Death-based succession is only defined for VQ for now")
+    if game.game_type_code not in ("vq", "pip"):
+        raise ValueError("Death-based succession is only defined for VQ and PIP")
     gv = dict(game.game_variables or {})
     history = dict(gv.get("rulers_history") or {})
     entry = history.get(faction)
@@ -4535,6 +4535,11 @@ def revive_ruler(
     gv["rulers"] = rulers
     history.pop(faction, None)
     gv["rulers_history"] = history
+    # PIP: the death retired the restored ruler — un-retire it so it's the
+    # current ruler again (mirrors kill_ruler's retirement).
+    if game.game_type_code == "pip":
+        retired = [k for k in (gv.get("pip_retired_rulers") or []) if k != prev_ruler]
+        gv["pip_retired_rulers"] = retired
     game.game_variables = gv
     db.flush()
 

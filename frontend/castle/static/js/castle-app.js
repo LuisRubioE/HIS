@@ -2081,7 +2081,7 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 // that already has that colour.
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
-const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : p === 'kievan_rus' ? 'Kievan' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 // PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
 // faction code is "byzantium". Normalise so aligned_faction / home_card_faction
 // on the cards resolve to the right power.
