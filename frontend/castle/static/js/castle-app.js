@@ -3318,7 +3318,7 @@ function _pipRenderDiplo() {
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
 const PIP_NORMAN_STEPS = [
   { n: 1, name: 'Consolidation',            effect: "Philip I + ≥5 regulars to Rouen. If Rouen is still besieged by France at turn's end: Normandy −1 card, France +2 regulars." },
-  { n: 2, name: 'Invasion of England',      effect: 'Declare war on Harold. Harald Hardrada + 5 independent regulars land in York; resolve the battles. Normandy gains 5 CP for naval transport to Hastings.' },
+  { n: 2, name: 'Invasion of England',      effect: 'Declare war on Harold. Harald Hardrada + 5 independent regulars land in York; resolve the battles. Normandy gains 5 CP (which may be used, among other things, for a naval transport to Hastings — but this is not required).' },
   { n: 3, name: 'Submission of the Earls',  effect: 'Roll phase begins (Normandy controls every England space and William is in England).' },
   { n: 4, name: 'Coronation',               effect: 'First time reached or passed: Normandy draws 1 card.' },
   { n: 5, name: 'Harrying of the North',    effect: 'No effect — closer to Domesday Book.' },
