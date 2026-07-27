@@ -4234,6 +4234,12 @@ function _pipNikephorosAlive() { return _pipLeaderExists(/nikephoros/i); }
 function _pipMatildaAlive() { return _pipLeaderExists(/matilda/i); }
 function _pipMatildaOnMap() { return Array.isArray(_pipMarkers) && _pipMarkers.some(m => m.kind === 'leader' && /matilda/i.test(m.name || '')); }
 function _pipDomesdayComplete() { return (((currentGame.game_variables || {}).pip_norman || {}).step || 0) >= 8; }
+function _pipSeljukFatimidWar() {
+  if (_pipDiplo && _pipDiplo['seljuk:fatimids']) return _pipDiplo['seljuk:fatimids'] === 'war';
+  const s = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_diplomacy) || {};
+  const v = s['seljuk:fatimids'];
+  return (PIP_DIPLO_RELS.includes(v) ? v : (PIP_DIPLO_REL_INIT['seljuk:fatimids'] || 'none')) === 'war';
+}
 function _pipSimonyStep() { return ((currentGame.game_variables || {}).pip_reforms || {}).simony || 0; }
 function _pipSimonyComplete() { return _pipSimonyStep() >= 4; }
 // PIP-144 "Simony" event: HRE draws 2 cards, then the Papacy advances the Fight
@@ -4261,6 +4267,10 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 const PIP_SPECIAL_CARDS = {
   // One-shot event (played as Event & CP) that always leaves play afterwards.
   'PIP-081': { dispo: () => 'removed' },
+  // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
+  // war and is removed from the deck when the event happens.
+  'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
+    effect: () => { if (_pipSeljukFatimidWar()) _pipDiploSetRel('seljuk:fatimids', 'none'); } },
   'PIP-048': { cond: () => _pipHaraldAlive(), dispo: () => _pipHaraldAlive() ? 'discarded' : 'removed' },
   'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
   'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
