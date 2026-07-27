@@ -157,8 +157,12 @@
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
     const labelY = isRegion ? 5 : (portBelow && !portAbove ? -(r + 8) : r + 18);
+    // Per-city label nudges (labelDx / labelDy / labelAnchor) let crowded clusters
+    // move their names off neighbouring cities. Absolute offsets from the centre.
+    const lx = (city.labelDx != null) ? city.labelDx : 0;
+    const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const label = svg('text', {
-      x: 0, y: labelY, 'text-anchor': 'middle', class: 'pip-city-label',
+      x: lx, y: ly, 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
       fill: isRegion ? '#ffffff' : '#e8e8e8',
       'font-size': isRegion ? 14 : 13, 'font-weight': isRegion ? 700 : 600,
     }, node);
