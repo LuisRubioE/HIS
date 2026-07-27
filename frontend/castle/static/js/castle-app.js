@@ -470,7 +470,7 @@ function _renderFilteredManifest() {
         ${esc(c.name)}
         <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
         <span class="text-muted text-xs">${esc(_MANIFEST_DECK_LABELS[c.deck_type] || c.deck_type)}</span>
-        <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
+        <span class="text-muted text-xs">${c.ops_value} CP${c.ops_value_headline != null ? ` / ${c.ops_value_headline} HL` : ''}</span>
         <span class="text-muted text-xs">⏱ ${turnLabel}</span>
         ${tags.join(' ')}
         ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
