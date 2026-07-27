@@ -8014,9 +8014,13 @@ function _pipT1MacPanel(game, st) {
   if (phase === 'discard') {
     // Only the ACTIVE faction may commit its own secret discard — never pick
     // for the other powers (matches how a real player only sees their own hand).
-    const canDiscard = disc.includes(activeFaction) && !committed[activeFaction];
-    action = canDiscard
+    // While the discard step is open (not everyone has committed yet), you may
+    // still change your own pick — the backend releases the previous one.
+    const mine = disc.includes(activeFaction);
+    action = mine && !committed[activeFaction]
       ? `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Discard ${_facLabel(activeFaction)}'s card</button>`
+      : mine && committed[activeFaction]
+      ? `<button class="btn-secondary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Change ${_facLabel(activeFaction)}'s discard</button>`
       : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
   } else if (phase === 'tiebreak') {
     action = activeFaction === 'byzantium'
