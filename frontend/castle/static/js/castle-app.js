@@ -3696,7 +3696,7 @@ const _pipCanBeAtSea = (m) => m.kind === 'ship' || m.kind === 'naval_leader'
   || (m.kind === 'leader' && m.naval != null);
 // Off-map holding boxes (Crusade + the two Foreign War boxes): no controller,
 // units are only parked there.
-const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2'];
+const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2', 'turn_track'];
 const _pipIsHoldingBox = (id) => _PIP_HOLDING_BOXES.includes(id);
 
 // Apply the control-marker rules. Returns a human-readable status string.
@@ -3932,7 +3932,7 @@ function _pipRenderCityPanel(cityId) {
     <div id="pip-au-pool" class="text-muted text-xs" style="flex-basis:100%;margin-top:.2rem"></div></div>`;
   else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
   const movingCount = _pipMoving ? _pipMoving.length : 0;
-  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War / Turn Track box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));

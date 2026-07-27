@@ -18,6 +18,7 @@
     crusade:       { label: 'CRUSADE',       w: 250, h: 150, fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', ink: 'rgba(205,178,228,.95)', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
     foreign_war_1: { label: 'FOREIGN WAR 1', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
     foreign_war_2: { label: 'FOREIGN WAR 2', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    turn_track:    { label: 'TURN TRACK',    w: 250, h: 120, fill: 'rgba(70,130,180,.12)', stroke: 'rgba(120,170,210,.75)', ink: 'rgba(170,205,235,.95)', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
   };
   const SEA_FILL = 'rgba(70,130,180,.16)';
   const COAST_STROKE = 'rgba(120,170,210,.7)';
