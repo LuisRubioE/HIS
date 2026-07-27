@@ -2955,7 +2955,8 @@ function _pipDealHomeCard(minorKey) {
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch(() => {});
 }
-function _pipMinorDoResolve(minorKey, resolver) {
+function _pipMinorDoResolve(minorKey, resolver, adj) {
+  adj = adj || {};
   const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
   const tie = [...m.act, ...m.deact];
   // Poland: +1 to whoever controls Hungary (if anyone) during the roll.
@@ -2965,7 +2966,9 @@ function _pipMinorDoResolve(minorKey, resolver) {
     const huCtrl = _pipMinors.hungary && _pipMinors.hungary.control;
     if (huCtrl && PIP_MINOR_MAJ.includes(huCtrl)) { bonus[huCtrl] += 1; bonusNote = ` (+1 to ${_pipPowerLabel(huCtrl)} for controlling Hungary)`; }
   }
-  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p]);
+  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p] + (adj[p] || 0));
+  const adjNote = PIP_MINOR_MAJ.filter(p => adj[p]).map(p => `${_pipPowerLabel(p)} ${adj[p] > 0 ? '+' : ''}${adj[p]}`).join(', ');
+  if (adjNote) bonusNote += ` (manual adj: ${adjNote})`;
   let rollers = resolver ? PIP_MINOR_MAJ.filter(p => eff[p] >= eff[resolver]) : PIP_MINOR_MAJ.slice();
   let winner, detail;
   if (resolver && rollers.length === 1) {
@@ -3002,9 +3005,30 @@ function _pipOpenMinorResolve(minorKey) {
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
   const close = () => overlay.remove();
-  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipMinorDoResolve(minorKey, b.dataset.p || null); }));
+  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipOpenMinorAdjust(minorKey, b.dataset.p || null); }));
   box.querySelector('.pip-mr-cancel').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+// Manual pre-roll adjustment: some effects modify a power's influence/roll before
+// the minor-power roll. Show a +/- per power, then roll with those deltas.
+function _pipOpenMinorAdjust(minorKey, resolver) {
+  const m = PIP_MINORS.find(x => x.key === minorKey);
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling — ${esc(m.name)}</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Resolver: <strong>${resolver ? esc(_pipPowerLabel(resolver)) : 'Nobody (war / forced)'}</strong>. Set a manual +/- for any power (some cards/effects modify the roll), then roll.</div>
+    ${PIP_MINOR_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${sw(p)}<span style="flex:1">${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></span><input type="number" class="pip-madj" data-p="${esc(p)}" value="0" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-madj-cancel">Cancel</button> <button class="btn-primary btn-sm pip-madj-roll">Roll →</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelector('.pip-madj-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  box.querySelector('.pip-madj-roll').addEventListener('click', () => {
+    const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
+    close(); _pipMinorDoResolve(minorKey, resolver, adj);
+  });
 }
 function _pipRenderMinors() {
   const wrap = qs('#pip-minors-body-inner'); if (!wrap) return;
