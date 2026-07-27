@@ -378,7 +378,9 @@
         svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill, stroke: '#15151a', 'stroke-width': 2 }, g);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: _contrast(fill) }, g).textContent = spec.txt;
       } else { // control
-        const sh = _markerShape(m.shape, 17);
+        // A square CM sits on a KEY square (half ≈ 18.7); shrink it a touch so
+        // the key's underlying colour shows as a thin ring around the marker.
+        const sh = _markerShape(m.shape, m.shape === 'square' ? 14 : 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
         g.appendChild(sh);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';

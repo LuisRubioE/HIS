@@ -2835,7 +2835,7 @@ function _pipRenderVp() {
   const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
   wrap.innerHTML = '<div class="pip-vp-grid">' + _PIP_VP_MAJ.map(p => {
     const keys = _pipKeysVp(p), total = _pipTotalVp(p);
-    let lines = `<div class="pip-vp-line"><span>Keys</span><span>${keys}</span></div>`;
+    let lines = `<div class="pip-vp-line"><span>Keys VP</span><span>${keys}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
     if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
     (_pipVp.store[p] || []).forEach((it, i) => {
