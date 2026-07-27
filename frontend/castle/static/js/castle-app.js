@@ -4105,10 +4105,12 @@ const _PIP_VP_TABLE = {
 };
 function _pipVpFor(power, k) {
   const lim = _PIP_AUTOWIN[power];
-  if (k < 0 || k > lim) return null;
+  if (k < 0) return null;
+  // At OR beyond the autowin key count → autowin (holding even more keys than
+  // the threshold must not fall through to a missing table row and crash).
   if (k >= lim) return { autowin: true };
   const row = _PIP_VP_TABLE[power][k];
-  return { cards: row[0], vp: row[1] };
+  return row ? { cards: row[0], vp: row[1] } : { autowin: true };
 }
 function _pipKeyCounts() {
   const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
