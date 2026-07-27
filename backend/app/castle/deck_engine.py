@@ -1538,7 +1538,7 @@ def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
     st = dict((game.game_variables or {}).get("pip_turn1") or {})
     mac = dict(st.get("macedonian") or {})
     present = [f for f in PIP_CLASH_DISCARDERS if _pip_player(game, f)]
-    rolls, cps, totals = {}, {}, {}
+    rolls, cps, totals, discards = {}, {}, {}, {}
     for f in present:
         player = _pip_player(game, f)
         inst = db.query(models.CastleGameCardInstance).filter(
@@ -1547,16 +1547,22 @@ def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
             models.CastleGameCardInstance.held_by_player_id == player.id,
         ).first()
         cp = _pip_card_cp(inst.card) if inst else 0
+        # Everyone discarded simultaneously; now it's public — reveal each card so
+        # the journal shows it, and (on a tie) Byzantium can see which card it
+        # would receive (the winner's discard goes to Byzantium's hand).
+        if inst is not None and inst.card is not None:
+            discards[f] = {"card_name": inst.card.name,
+                           "card_natural_id": inst.card.card_natural_id, "cp": cp}
         die = random.randint(1, 6)
         rolls[f] = die
         cps[f] = cp
         totals[f] = die + 2 * cp
-    mac["rolls"], mac["cps"], mac["totals"] = rolls, cps, totals
+    mac["rolls"], mac["cps"], mac["totals"], mac["discards"] = rolls, cps, totals, discards
     top = max(totals.values()) if totals else 0
     leaders = [f for f in present if totals.get(f) == top]
     _log(db, game.id, _current_turn(db, game.id), None, "system",
          "pip_macedonian_rolled",
-         {"rolls": rolls, "cps": cps, "totals": totals})
+         {"rolls": rolls, "cps": cps, "totals": totals, "discards": discards})
     if len(leaders) == 1:
         mac["winner"] = leaders[0]
         mac["phase"] = "gift"
@@ -1642,8 +1648,10 @@ def _pip_macedonian_apply_winner(db, game, winner, user_id, user_name) -> None:
     if winner == "hre" and byz is not None:
         try:
             draw_card(db, game, byz, user_id, user_name, "main")
+            effects.append("Isaac I Komnenos: Byzantium draws 1 extra card")
         except ValueError:
             pass
+        effects.append("Isaac I Komnenos: Byzantium commits the Patriarch of Constantinople")
         gv = dict(game.game_variables or {})
         stems = dict(gv.get("pip_stems") or {})
         patr = dict(stems.get("patr") or {})
@@ -1885,7 +1893,9 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> 
     if dead_pope == "leo_ix":
         _pip_seat_pope(db, game, "nicholas_ii", dead_pope, new_turn, user_id, user_name, "auto-nicholas")
         return
-    candidates = _pip_pope_candidates(game, new_turn)
+    # The Pope who just died is never his own successor — exclude him from the
+    # ballot (he isn't retired yet at this point, so filter him explicitly).
+    candidates = [c for c in _pip_pope_candidates(game, new_turn) if c != dead_pope]
     # Gregory VII by acclamation in Turn 4 if he has never been Pope.
     past = set((game.game_variables or {}).get("pip_past_popes") or [])
     if new_turn == 4 and "gregory_vii" in candidates and "gregory_vii" not in past:
@@ -2040,6 +2050,110 @@ def _pip_recompute_hand_sizes(db, game) -> None:
     db.flush()
 
 
+def _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name) -> bool:
+    """PIP-037 Ruler Falls Ill leaves play at the turn change and goes BACK into
+    the deck (not discarded), so it can be drawn again. Also clears its on-table
+    meta. Called just BEFORE the Winter deal; the caller reshuffles if this
+    returns True so the card has a chance to come out this deal. Returns True if
+    a card was returned."""
+    if game.game_type_code != "pip":
+        return False
+    stuck = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_play",
+            models.CastleCard.card_natural_id == "PIP-037",
+        )
+        .all()
+    )
+    if not stuck:
+        return False
+    for inst in stuck:
+        inst.state = "in_deck"
+        inst.held_by_player_id = None
+        inst.draw_order = None
+    gv = dict(game.game_variables or {})
+    meta = gv.get("pip_table_meta") or {}
+    new_meta = {k: v for k, v in meta.items()
+                if (v or {}).get("card_natural_id") != "PIP-037"}
+    if len(new_meta) != len(meta):
+        gv["pip_table_meta"] = new_meta
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_ruler_falls_ill_recycled", {})
+    return True
+
+
+def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
+    """Drop the −1 "Ruler Falls Ill" card markers. Called AFTER the Winter deal,
+    so the −1 has already reduced that deal. (The card itself is returned to the
+    deck before the deal by _pip_return_falls_ill_to_deck; the admin→0 modifier
+    is wiped with ruler_modifiers at the turn change.)"""
+    if game.game_type_code != "pip":
+        return
+    gv = dict(game.game_variables or {})
+    cards = gv.get("pip_card_markers") or {}
+    new_cards, cards_changed = {}, False
+    for power, arr in cards.items():
+        kept = [m for m in (arr or []) if (m or {}).get("note") != "Ruler Falls Ill"]
+        if len(kept) != len(arr or []):
+            cards_changed = True
+        new_cards[power] = kept
+    if cards_changed:
+        gv["pip_card_markers"] = new_cards
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "pip_ruler_falls_ill_cleared", {})
+
+
+# The five "sister" active-event cards sit on the table as reminders once played,
+# then leave play (→ removed) at the end of the turn.
+_PIP_SISTER_ACTIVE_CARDS = ("PIP-076", "PIP-083", "PIP-087", "PIP-089", "PIP-092")
+
+
+def _pip_end_turn_active_cleanup(db, game, turn, user_id, user_name) -> None:
+    """Turn-change housekeeping for PIP on-table cards: discard the PIP-037
+    Ruler-Falls-Ill reminder (and its marker), and remove the five sister
+    active-event cards that expire at end of turn."""
+    if game.game_type_code != "pip":
+        return
+    _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name)
+
+    sisters = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_play",
+            models.CastleCard.card_natural_id.in_(_PIP_SISTER_ACTIVE_CARDS),
+        )
+        .all()
+    )
+    if not sisters:
+        return
+    ids = {str(i.id) for i in sisters}
+    names = [i.card.card_natural_id for i in sisters]
+    for inst in sisters:
+        inst.state = "removed"
+        inst.held_by_player_id = None
+    gv = dict(game.game_variables or {})
+    meta = gv.get("pip_table_meta") or {}
+    new_meta = {k: v for k, v in meta.items() if k not in ids}
+    if len(new_meta) != len(meta):
+        gv["pip_table_meta"] = new_meta
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_active_cards_removed", {"cards": names})
+
+
 def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
     """If a Winter deal was deferred until a Pope election resolved, recompute
     the (now-correct) hand sizes and deal home cards + hands. Returns True if a
@@ -2055,10 +2169,18 @@ def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
     flag_modified(game, "game_variables")
     db.flush()
     _pip_recompute_hand_sizes(db, game)
+    # Ruler Falls Ill returns to the deck + reshuffle before this (deferred) deal.
+    if _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name):
+        _shuffle_deck(db, game.id)
     _deal_home_cards(db, game, turn, user_id, user_name)
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    drawn_counts = _auto_draw_for_players(db, game, turn, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "pip_winter_hands_dealt",
          {"after": "pope_election"})
+    # The end-of-turn recap was skipped during the deferral — log it now with the
+    # real counts, so the journal still shows what each power was dealt.
+    _log_cards_recap(db, game, turn, user_id, user_name, drawn_counts)
+    # Expire on-table cards now that the (deferred) deal has used their markers.
+    _pip_end_turn_active_cleanup(db, game, turn, user_id, user_name)
     return True
 
 
@@ -2183,7 +2305,7 @@ def _pip_conclave_declare(db, game, power, count, user_id, user_name) -> None:
 def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     """Reveal the Simoniac discards, roll each power's dice (base + discards;
     each 5-6 = one vote), send every power's votes to the candidate it backed,
-    and elect on a strict majority — otherwise white smoke (re-pick + re-roll)."""
+    and elect on a strict majority — otherwise black smoke (re-pick + re-roll)."""
     import random
     con = _pip_conclave_require_complex(game)
     if con.get("sub") != "setup":
@@ -2192,16 +2314,22 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     disc = (con.get("discards") or {}) if con.get("simoniac") else {}
     powers = set(list(base.keys()) + list(disc.keys()))
     votes = {}
+    rolls = {}
     for p in powers:
         n = int(base.get(p, 0)) + int(disc.get(p, 0))
-        votes[p] = sum(1 for _ in range(n) if random.randint(1, 6) >= 5)
+        faces = [random.randint(1, 6) for _ in range(n)]
+        rolls[p] = faces
+        votes[p] = sum(1 for d in faces if d >= 5)
     picks = con.get("picks") or {}
     tally = {}
     for p, v in votes.items():
         cand = picks.get(p)
         if cand:
             tally[cand] = tally.get(cand, 0) + int(v or 0)
-    total = sum(int(v or 0) for v in votes.values())
+    # Majority is of the votes actually CAST for candidates — a power that backed
+    # no one contributes no votes and must not raise the bar (else e.g. 2-0-0
+    # would wrongly read as no majority).
+    total = sum(int(n or 0) for n in tally.values())
     winner = next((c for c, n in tally.items() if n * 2 > total), None)
     con["votes"] = votes
     con["tally"] = tally
@@ -2209,8 +2337,8 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     _pip_conclave_save(game, con)
     db.flush()
     _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
-         {"round": con["round"], "votes": votes, "tally": tally,
-          "discards": disc, "winner": winner})
+         {"round": con["round"], "votes": votes, "tally": tally, "rolls": rolls,
+          "picks": picks, "discards": disc, "winner": winner})
     if winner:
         # The Simoniac Conclave is a one-shot: its effect ends now.
         gv = dict(game.game_variables or {})
@@ -2231,7 +2359,7 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
 
 
 def _pip_conclave_reroll(db, game, user_id, user_name) -> None:
-    """White smoke: clear the picks/discards and go back to the setup step."""
+    """Black smoke (no election): clear the picks/discards and go back to setup."""
     con = _pip_conclave_require_complex(game)
     con["sub"] = "setup"
     con["picks"] = {}
@@ -3689,15 +3817,31 @@ def play_card(
     if play_type == "event" and game.game_type_code == "tm":
         succession = TM_MANDATORY_SUCCESSION.get(card.card_natural_id)
         pope_key = TM_POPE_SUCCESSION.get(card.card_natural_id)
-        # TM-062 Witchcraft can cancel any of these — but only in the action
-        # phase (not headlines, not winter/forced) and only from turn 3 onward.
+        is_conditional = card.card_natural_id in TM_CONDITIONAL_SUCCESSION
+        # TM-062 Witchcraft can cancel non-mandatory succession events — never
+        # mandatory ones (rulebook: Witchcraft cannot cancel MANDATORY events).
+        # Also only in the action phase (not headlines) and from turn 3 onward.
         can_intercept = (
             (succession is not None or pope_key is not None)
             and not from_headlines
+            and not _is_mandatory(card)
             and turn >= 3
             and _tm062_anywhere_in_hand(db, game)
         )
-        if succession and can_intercept:
+        if succession and is_conditional:
+            # Conditional succession (e.g. TM-025 Boabdil): pause and ask the
+            # affected faction whether the card's conditions are met. Same
+            # yes/no flow the Winter recheck uses.
+            new_faction, new_ruler = succession
+            _set_pending_conditional_succession(
+                db, game, turn, user_id, user_name,
+                card_natural_id=card.card_natural_id,
+                card_instance_id=card_instance.id,
+                faction=new_faction,
+                new_ruler=new_ruler,
+                played_via="headlines" if from_headlines else "action",
+            )
+        elif succession and can_intercept:
             new_faction, new_ruler = succession
             _set_pending_witchcraft(
                 db, game, turn, user_id, user_name,
@@ -4166,6 +4310,12 @@ TM_MANDATORY_SUCCESSION = {
     "TM-037": ("spain",    "cardinal_cisneros"),
     "TM-038": ("spain",    "ferdinand_ii"),
 }
+# Subset of TM_MANDATORY_SUCCESSION cards whose ruler change only applies if
+# the card's stated in-game conditions are met (e.g. TM-025 Boabdil requires
+# El Zagal as Muslim ruler AND Spanish control of Loja+Malaga or Granada).
+# When played as event outside of Winter, the affected player is prompted
+# yes/no — same pattern the Winter check already uses.
+TM_CONDITIONAL_SUCCESSION = {"TM-025"}
 # Cards that crown a new Pope when played as event.
 TM_POPE_SUCCESSION = {
     "TM-015": "sixtus_iv",
@@ -4362,8 +4512,8 @@ def revive_ruler(
 ) -> None:
     """Moderator-only: undo the most recent death for this faction. Restores
     the previous ruler key and any cards that were removed by the death."""
-    if game.game_type_code != "vq":
-        raise ValueError("Death-based succession is only defined for VQ for now")
+    if game.game_type_code not in ("vq", "pip"):
+        raise ValueError("Death-based succession is only defined for VQ and PIP")
     gv = dict(game.game_variables or {})
     history = dict(gv.get("rulers_history") or {})
     entry = history.get(faction)
@@ -4393,6 +4543,11 @@ def revive_ruler(
     gv["rulers"] = rulers
     history.pop(faction, None)
     gv["rulers_history"] = history
+    # PIP: the death retired the restored ruler — un-retire it so it's the
+    # current ruler again (mirrors kill_ruler's retirement).
+    if game.game_type_code == "pip":
+        retired = [k for k in (gv.get("pip_retired_rulers") or []) if k != prev_ruler]
+        gv["pip_retired_rulers"] = retired
     game.game_variables = gv
     db.flush()
 
@@ -4981,6 +5136,10 @@ def _advance_turn(
     if _pip_deal_deferred:
         drawn_counts = {}   # HCs + hands are dealt after the Pope is elected
     else:
+        # Ruler Falls Ill (PIP-037) goes back into the deck and the deck is
+        # reshuffled BEFORE dealing, so it can be redrawn this Winter.
+        if _pip_return_falls_ill_to_deck(db, game, new_turn, user_id, user_name):
+            _shuffle_deck(db, game.id)
         _deal_home_cards(db, game, new_turn, user_id, user_name)
         if game.game_type_code == "vq":
             _handle_selim_ii(db, game, new_turn, user_id, user_name)
@@ -4988,8 +5147,14 @@ def _advance_turn(
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
         drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
-    # (mirrors the VP recap; home cards excluded).
-    _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)
+    # (mirrors the VP recap; home cards excluded). When the deal is deferred
+    # until the Pope election, skip it here — an all-zero recap is misleading;
+    # the real recap is logged by _pip_deal_deferred_hands once the deal runs.
+    if not _pip_deal_deferred:
+        _log_cards_recap(db, game, new_turn, user_id, user_name, drawn_counts)
+        # Expire on-table cards (PIP-037 reminder + the 5 sisters) now that the
+        # deal has used their markers. Deferred deals do this after the election.
+        _pip_end_turn_active_cleanup(db, game, new_turn, user_id, user_name)
 
     _shuffle_deck(db, game.id)
 
@@ -5639,6 +5804,46 @@ def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -
         models.CastleGameCardInstance.held_by_player_id == player.id,
         models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
     ).first() is not None
+
+
+def _set_pending_conditional_succession(
+    db: Session,
+    game: models.CastleGame,
+    turn: int,
+    user_id: Optional[int],
+    user_name: str,
+    *,
+    card_natural_id: str,
+    card_instance_id: int,
+    faction: str,
+    new_ruler: str,
+    played_via: str,
+) -> None:
+    """Pause a play-as-event mandatory-succession card whose ruler change is
+    conditional on board state (currently just TM-025 Boabdil). The affected
+    faction is prompted yes/no on whether the card's conditions are met.
+    Only when they answer 'yes' does the ruler change fire — same shape as
+    the Winter Boabdil check, just triggered by an event play instead of by
+    the winter recheck. `played_via` records whether the card came out of a
+    Headlines resolve or a regular action-phase play (informational only)."""
+    gv = dict(game.game_variables or {})
+    gv["pending_conditional_succession"] = {
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "faction": faction,
+        "new_ruler": new_ruler,
+        "played_via": played_via,
+    }
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "conditional_succession_pending", {
+        "faction": faction,
+        "new_ruler": new_ruler,
+        "card_natural_id": card_natural_id,
+        "played_via": played_via,
+    }, card_instance_id=card_instance_id)
 
 
 def _set_pending_witchcraft(

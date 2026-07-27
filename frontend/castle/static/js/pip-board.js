@@ -12,6 +12,14 @@
 (function () {
   const SVGNS = 'http://www.w3.org/2000/svg';
   const DEFAULT_POWER_COLOR = '#8a8a8a';
+  // Off-map "holding" boxes where units are parked (Crusade, Foreign Wars).
+  // Each: label, box size, and the grid used to lay pieces out inside it.
+  const HOLDING_BOXES = {
+    crusade:       { label: 'CRUSADE',       w: 250, h: 150, fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', ink: 'rgba(205,178,228,.95)', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
+    foreign_war_1: { label: 'FOREIGN WAR 1', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    foreign_war_2: { label: 'FOREIGN WAR 2', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    turn_track:    { label: 'TURN TRACK',    w: 250, h: 120, fill: 'rgba(70,130,180,.12)', stroke: 'rgba(120,170,210,.75)', ink: 'rgba(170,205,235,.95)', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
+  };
   const SEA_FILL = 'rgba(70,130,180,.16)';
   const COAST_STROKE = 'rgba(120,170,210,.7)';
   const PAGE_BG = '#0e1320';
@@ -70,15 +78,17 @@
 
   function renderCity(g, city, def) {
     const r = 22;
-    // Crusade: a big empty placeholder box where units off-map are parked.
-    if (city.id === 'crusade') {
+    // Holding boxes (Crusade, Foreign War 1/2): empty placeholder boxes where
+    // off-map units are parked.
+    const box = HOLDING_BOXES[city.id];
+    if (box) {
       const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
       node.dataset.cityId = city.id;
-      const w = 250, h = 150;
+      const w = box.w, h = box.h;
       svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 10,
-        fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', 'stroke-width': 2.5, 'stroke-dasharray': '8 6' }, node);
-      svg('text', { x: 0, y: -h / 2 + 22, 'text-anchor': 'middle', fill: 'rgba(205,178,228,.95)',
-        'font-size': 20, 'font-weight': 800, 'letter-spacing': 3 }, node).textContent = 'CRUSADE';
+        fill: box.fill, stroke: box.stroke, 'stroke-width': 2.5, 'stroke-dasharray': '8 6' }, node);
+      svg('text', { x: 0, y: -h / 2 + 22, 'text-anchor': 'middle', fill: box.ink,
+        'font-size': 20, 'font-weight': 800, 'letter-spacing': 3 }, node).textContent = box.label;
       return node;
     }
     const shape = city.shape || 'space';
@@ -147,8 +157,12 @@
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
     const labelY = isRegion ? 5 : (portBelow && !portAbove ? -(r + 8) : r + 18);
+    // Per-city label nudges (labelDx / labelDy / labelAnchor) let crowded clusters
+    // move their names off neighbouring cities. Absolute offsets from the centre.
+    const lx = (city.labelDx != null) ? city.labelDx : 0;
+    const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const label = svg('text', {
-      x: 0, y: labelY, 'text-anchor': 'middle', class: 'pip-city-label',
+      x: lx, y: ly, 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
       fill: isRegion ? '#ffffff' : '#e8e8e8',
       'font-size': isRegion ? 14 : 13, 'font-weight': isRegion ? 700 : 600,
     }, node);
@@ -310,9 +324,10 @@
       if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
         const s = [];
-        if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+        const lead = (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
+        if (m.mil != null && m.lead != null) s.push(`${m.mil}/${lead}`);
         if (m.naval != null) s.push(`${m.naval} Nav`);
-        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}`;
+        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}`;
       }
       if (m.kind === 'fortification') return 'Fortification';
       if (_STATUS_SPEC[m.kind]) return _STATUS_SPEC[m.kind].label + (m.power ? ` · ${m.power}` : '');
@@ -336,15 +351,19 @@
         svg('path', { d: 'M 0.5 -6 L 0.5 -0.5 L 5 -0.5 Z', fill: ink, stroke: 'none' }, boat); // sail
         svg('text', { x: 7, y: 5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.unit || 'SQ'}`;
       } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
-        svg('circle', { r: 19, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
-        svg('circle', { r: 16, fill: 'none', stroke: ink, 'stroke-width': 1, opacity: 0.5 }, g);
+        // Excommunicated leader: command halved (round down), drawn in red.
+        const excom = !!m.excom;
+        const lead = (excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
+        const tink = excom ? '#e54640' : ink;
+        svg('circle', { r: 19, fill: col, stroke: excom ? '#e54640' : '#15151a', 'stroke-width': excom ? 3 : 2 }, g);
+        svg('circle', { r: 16, fill: 'none', stroke: excom ? '#e54640' : ink, 'stroke-width': 1, opacity: excom ? 0.9 : 0.5 }, g);
         const name = (m.name || '').slice(0, 10);
         const hasML = (m.mil != null && m.lead != null), hasNav = (m.naval != null);
-        const txt = (y, fs, s) => svg('text', { x: 0, y, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink }, g).textContent = s;
+        const txt = (y, fs, s) => svg('text', { x: 0, y, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: tink }, g).textContent = s;
         if (hasML && hasNav) {            // amphibious (e.g. Guiscard)
-          txt(-8, 6.5, name); txt(2, 9, `${m.mil}/${m.lead}`); txt(11, 7, `${m.naval}Nav`);
+          txt(-8, 6.5, name); txt(2, 9, `${m.mil}/${lead}`); txt(11, 7, `${m.naval}Nav`);
         } else if (hasML) {
-          txt(-4, 7.5, name); txt(9, 11, `${m.mil}/${m.lead}`);
+          txt(-4, 7.5, name); txt(9, 11, `${m.mil}/${lead}`);
         } else if (hasNav) {              // naval leader (e.g. M. Maurex)
           txt(-4, 7.5, name); txt(9, 10, `${m.naval}Nav`);
         } else {                          // religious leader (Pope) — name only
@@ -363,7 +382,9 @@
         svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill, stroke: '#15151a', 'stroke-width': 2 }, g);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: _contrast(fill) }, g).textContent = spec.txt;
       } else { // control
-        const sh = _markerShape(m.shape, 17);
+        // A square CM sits on a KEY square (half ≈ 18.7); shrink it a touch so
+        // the key's underlying colour shows as a thin ring around the marker.
+        const sh = _markerShape(m.shape, m.shape === 'square' ? 14 : 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
         g.appendChild(sh);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
@@ -386,8 +407,9 @@
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
         const city = locById[cid]; if (!city) return;
-        if (cid === 'crusade') {                 // lay out in a grid inside the box
-          const cols = 5, dx = 46, dy = 42, x0 = city.x - 92, y0 = city.y - 30;
+        const hbox = HOLDING_BOXES[cid];
+        if (hbox) {                              // lay out in a grid inside the box
+          const cols = hbox.cols, dx = hbox.dx, dy = hbox.dy, x0 = city.x - hbox.mx, y0 = city.y - hbox.my;
           ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
           return;
         }

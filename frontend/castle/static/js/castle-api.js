@@ -145,8 +145,9 @@ const CastleAPI = {
   async edictCancel(gameId, targetSubmissionId = null, restore = false) {
     return _request('POST', `/games/${gameId}/pip/edicts/cancel`, { target_submission_id: targetSubmissionId, restore });
   },
-  async edictPlayCurrent(gameId, notes = '') {
-    return _request('POST', `/games/${gameId}/pip/edicts/play-current`, { notes });
+  async edictPlayCurrent(gameId, notes = '', pipDisposition = null, pipTarget = null) {
+    return _request('POST', `/games/${gameId}/pip/edicts/play-current`,
+      { notes, pip_disposition: pipDisposition, pip_target: pipTarget });
   },
   async edictDiscardCurrent(gameId, notes = '') {
     return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });
@@ -283,6 +284,10 @@ const CastleAPI = {
   },
   async witchcraftResponse(gameId, use, faction) {
     return _request('POST', `/games/${gameId}/events/witchcraft-response`, { use, faction });
+  },
+  async tmConditionalSuccession(gameId, decision, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/conditional-succession${q}`, { decision });
   },
   // ── Colonies / Caravans (TM) ────────────────────────────────────────────────
   async tmDrawCpResource(gameId, faction = null) {

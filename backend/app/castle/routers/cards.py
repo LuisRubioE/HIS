@@ -53,6 +53,17 @@ def _opt_str(val: str) -> Optional[str]:
     return s or None
 
 
+def _opt_multiline(val: str) -> Optional[str]:
+    """Like _opt_str, but preserves internal line breaks (normalising CRLF/CR
+    to LF). Card descriptions may contain newlines that are semantically
+    important — e.g. an 'OR' whose two options are split across lines — so the
+    UI renders them with white-space: pre-wrap and must receive clean \\n."""
+    if val is None:
+        return None
+    s = str(val).replace("\r\n", "\n").replace("\r", "\n").strip()
+    return s or None
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/cards", response_model=List[CastleCardOut])
@@ -122,7 +133,7 @@ async def import_cards(
 
             fields = dict(
                 name                = name,
-                description         = _opt_str(row.get("description", "")),
+                description         = _opt_multiline(row.get("description", "")),
                 card_type           = card_type,
                 deck_type           = deck_type,
                 ops_value           = _int(row.get("ops_value", "0"), 0),

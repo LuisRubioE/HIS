@@ -24,7 +24,9 @@ async function apiFetch(path, options = {}) {
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
-  const tid = setTimeout(() => controller.abort(), 20000);
+  // Default 20s covers most calls; report/edit result and ratings recalculation
+  // legitimately need longer on large histories — pass options.timeoutMs to override.
+  const tid = setTimeout(() => controller.abort(), options.timeoutMs || 20000);
 
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -76,9 +78,9 @@ const API = {
     list:         (skip=0, limit=100, game=null, userId=null, tournamentId=null, status=null, moderatorId=null) => apiFetch(`/api/games/?skip=${skip}&limit=${limit}${game ? "&game="+game : ""}${userId ? "&user_id="+userId : ""}${tournamentId ? "&tournament_id="+tournamentId : ""}${status ? "&status="+status : ""}${moderatorId ? "&moderator_id="+moderatorId : ""}`),
     get:          (id)               => apiFetch(`/api/games/${id}`),
     create:       (body)             => apiFetch("/api/games/",             { method: "POST", body }),
-    reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body }),
-    editResult:   (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "PUT",  body }),
-    recalculate:  ()                  => apiFetch("/api/games/recalculate-ratings", { method: "POST" }),
+    reportResult: (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "POST", body, timeoutMs: 90000 }),
+    editResult:   (id, body)         => apiFetch(`/api/games/${id}/result`, { method: "PUT",  body, timeoutMs: 90000 }),
+    recalculate:  ()                  => apiFetch("/api/games/recalculate-ratings", { method: "POST", timeoutMs: 120000 }),
     reopen:     (id)        => apiFetch(`/api/games/${id}/reopen`, { method: "POST" }),
     patch:      (id, body)  => apiFetch(`/api/games/${id}`,        { method: "PATCH", body }),
     delete:     (id)        => apiFetch(`/api/games/${id}`,        { method: "DELETE" }),

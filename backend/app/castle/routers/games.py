@@ -372,8 +372,12 @@ def get_game(
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
+            # Secret-commit states still count toward the visible hand so an
+            # opponent can't tell what (HC vs regular) was committed — e.g. a
+            # PIP edict submission must not reveal whether a Home Card was used.
             castle_models.CastleGameCardInstance.state.in_(
-                ("in_hand", "headlines_committed", "election_committed")
+                ("in_hand", "headlines_committed", "election_committed",
+                 "edict_committed", "macedonian_committed")
             ),
         ).all()
     )
@@ -777,11 +781,17 @@ def update_variables(
         "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
         "pip_leaders_entered", "pip_dungeons", "pip_flags", "pip_table_meta",
         "pip_pope_seated",
+        # Per-turn ruler modifiers (Ruler Falls Ill, headline admin loss, …) carry
+        # their own descriptive journal messages, so the raw blob push is noise.
+        "ruler_modifiers",
     }
     gv_keys = set((data.game_variables or {}).keys())
     gv_loggable = bool(gv_keys - _SILENT_VARS)
-    vp_loggable = data.vp is not None and game.game_type_code != "pip"
-    hand_loggable = data.hand_sizes is not None
+    # Only log VP / hand-size lines that ACTUALLY changed (and were applied).
+    # PIP hand sizes are computed server-side and ignored on write, so a client's
+    # hand_sizes push must never produce an empty "variables updated" entry.
+    vp_loggable = "vp" in changes
+    hand_loggable = "hand_sizes" in changes
     if gv_loggable or vp_loggable or hand_loggable:
         _append_log(db, game_id, current_user, "variables_updated", changes)
     db.commit()
@@ -1499,6 +1509,22 @@ def give_card(
             q = q.filter(castle_models.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
         elif data.deck_type:
             q = q.filter(castle_models.CastleGameCardInstance.deck_type == data.deck_type)
+        else:
+            # "Give random card" (no deck filter) means play cards only,
+            # so exclude every resource-style deck from the random pool.
+            # Each of these has its own dedicated button:
+            #   - treasures     → 'Give random treasure to…' (VQ)
+            #   - naval/caravan → 'Give random resource to…' (TM)
+            # A Spain player (or anyone holding captured loot) carries
+            # treasures in state='in_hand'; every TM player carries
+            # naval and/or caravan resources in state='in_hand'. Without
+            # this filter the random pool would leak them.
+            # National Goals are private and defensively excluded too.
+            q = q.filter(
+                ~castle_models.CastleGameCardInstance.deck_type.in_(
+                    ("treasures", "naval", "caravan", "ng")
+                )
+            )
         hand = q.all()
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]
         if not eligible:
@@ -1894,12 +1920,16 @@ def show_hand(
     game   = _get_game_or_404(db, game_id)
     player = _get_player(db, game_id, current_user.id, faction)
 
+    # Include cards locked into a secret submission (edict / Macedonian discard /
+    # headline / election) so "show hand" reveals everything you actually hold.
     hand = (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
-            castle_models.CastleGameCardInstance.state == "in_hand",
+            castle_models.CastleGameCardInstance.state.in_(
+                ("in_hand", "headlines_committed", "election_committed",
+                 "edict_committed", "macedonian_committed")),
             castle_models.CastleGameCardInstance.held_by_player_id == player.id,
         ).all()
     )

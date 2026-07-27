@@ -82,13 +82,19 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     base_elo  = GAME_BASE_ELO[game_type]
     n_players = GAME_PLAYER_COUNT[game_type]
     K         = _K_4 if game_type == "tm" else _K_6
+    played_attr, won_attr = GAME_STATS_ATTRS[game_type]
 
-    # Reset per-game ELO to base for all users
+    # Reset per-game ELO to base AND stats counters to zero for all users. We
+    # rebuild both from the source of truth (GamePlayer + Game) below, which
+    # also self-heals any double-increments left behind by an earlier retried
+    # report_result call.
     all_users = db.query(models.User).all()
     user_obj: dict[int, models.User] = {u.id: u for u in all_users}
     ratings:   dict[int, float]      = {u.id: base_elo for u in all_users}
     for u in all_users:
         setattr(u, elo_attr, base_elo)
+        setattr(u, played_attr, 0)
+        setattr(u, won_attr, 0)
 
     if total == 0:
         return
@@ -104,7 +110,9 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     _epoch  = datetime(1970, 1, 1, tzinfo=timezone.utc)
     ordered = sorted(completed_games, key=lambda g: g.completed_at or g.reported_at or _epoch)
 
-    # Batch-load all substitutions for these games
+    # Batch-load all substitutions AND all players for these games in two
+    # queries total, instead of one-per-game later. On sites with hundreds of
+    # completed games this is the difference between "instant" and "20s+".
     valid_ids = [g.id for g in ordered if g.winning_faction]
     all_game_subs = db.query(models.GameSubstitution).filter(
         models.GameSubstitution.game_id.in_(valid_ids)
@@ -113,10 +121,17 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
     for s in all_game_subs:
         subs_by_game_id.setdefault(s.game_id, {}).setdefault(s.faction, []).append(s)
 
+    all_gps = db.query(models.GamePlayer).filter(
+        models.GamePlayer.game_id.in_(valid_ids)
+    ).all() if valid_ids else []
+    gps_by_game_id: dict[int, list[models.GamePlayer]] = {}
+    for gp in all_gps:
+        gps_by_game_id.setdefault(gp.game_id, []).append(gp)
+
     for game in ordered:
         if not game.winning_faction:
             continue
-        gps = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game.id).all()
+        gps = gps_by_game_id.get(game.id, [])
         if len(gps) != n_players:
             continue
 
@@ -140,6 +155,12 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
             u = user_obj.get(rid)
             if u:
                 setattr(u, elo_attr, gp.elo_after)
+                # Rebuild stats counters as we go — one game contributes +1 to
+                # games_played for the recipient, and +1 to games_won if their
+                # faction is the winning one.
+                setattr(u, played_attr, getattr(u, played_attr) + 1)
+                if gp.faction == wf:
+                    setattr(u, won_attr, getattr(u, won_attr) + 1)
 
 
 def _recalculate_all_ratings(db: Session) -> None:
@@ -341,9 +362,24 @@ def report_result(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    # Row lock: if the client's first attempt timed out on the network side but
+    # the request is still processing on the server, a retry could double-count
+    # games_played/won and write duplicate audit entries. Locking serializes
+    # concurrent reports for the same game so the second one sees the completed
+    # status below and returns the finished game instead of re-running it.
+    game = (
+        db.query(models.Game)
+        .filter(models.Game.id == game_id)
+        .with_for_update()
+        .first()
+    )
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
+    if game.status == models.GameStatus.completed:
+        # Idempotent: the previous attempt already committed. Return the game
+        # as it is now — matches the successful-write path the client expected.
+        db.commit()
+        return _game_out(game, db)
     if game.status != models.GameStatus.in_progress:
         raise HTTPException(status_code=400, detail="Game is not in progress")
 
@@ -382,16 +418,9 @@ def report_result(
         gp.final_position = r.final_position
         gp.victory_points = r.victory_points
 
-    played_attr, won_attr = GAME_STATS_ATTRS[gt]
-    sbf = _build_subs_by_faction(game_id, db)
     winner_faction = winner_gp.faction
-    for gp in game_players:
-        rid = _elo_recipient(gp.faction, winner_faction, sbf, gp.user_id)
-        user = db.query(models.User).filter(models.User.id == rid).first()
-        if user:
-            setattr(user, played_attr, getattr(user, played_attr) + 1)
-            if gp.faction == winner_faction:
-                setattr(user, won_attr, getattr(user, won_attr) + 1)
+    # Stats counters (games_played/won) are rebuilt from scratch by
+    # _recalculate_ratings_for_game() below, so no manual increment here.
 
     now = datetime.now(timezone.utc)
     game.status          = models.GameStatus.completed
@@ -420,7 +449,12 @@ def edit_result(
     db: Session = Depends(get_db),
     moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
-    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    game = (
+        db.query(models.Game)
+        .filter(models.Game.id == game_id)
+        .with_for_update()
+        .first()
+    )
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
     if game.status != models.GameStatus.completed:
@@ -447,13 +481,7 @@ def edit_result(
         gp.final_position = r.final_position
         gp.victory_points = r.victory_points
 
-    played_attr, won_attr = GAME_STATS_ATTRS[gt]
-    if old_winner_uid != new_winner_uid:
-        if old_winner_uid:
-            old_w = db.query(models.User).filter(models.User.id == old_winner_uid).first()
-            setattr(old_w, won_attr, max(0, getattr(old_w, won_attr) - 1))
-        new_w = db.query(models.User).filter(models.User.id == new_winner_uid).first()
-        setattr(new_w, won_attr, getattr(new_w, won_attr) + 1)
+    # Stats counters are rebuilt from scratch by the recalc below.
 
     new_winner_gp        = next(gp for gp in game_players if gp.user_id == new_winner_uid)
     game.winning_faction = new_winner_gp.faction
@@ -478,7 +506,12 @@ def reopen_game(
     db: Session = Depends(get_db),
     moderator: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
-    game = db.query(models.Game).filter(models.Game.id == game_id).first()
+    game = (
+        db.query(models.Game)
+        .filter(models.Game.id == game_id)
+        .with_for_update()
+        .first()
+    )
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
     if game.status != models.GameStatus.completed:
@@ -486,17 +519,11 @@ def reopen_game(
 
     gt = game.game_type or "his"
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
-    played_attr, won_attr = GAME_STATS_ATTRS[gt]
-    old_winner_faction = game.winning_faction
-    sbf = _build_subs_by_faction(game_id, db)
 
+    # Clear per-player result fields; stats counters are rebuilt from scratch
+    # by the recalc below (this game will no longer be counted since its status
+    # goes back to in_progress).
     for gp in game_players:
-        rid = _elo_recipient(gp.faction, old_winner_faction, sbf, gp.user_id)
-        user = db.query(models.User).filter(models.User.id == rid).first()
-        if user:
-            setattr(user, played_attr, max(0, getattr(user, played_attr) - 1))
-            if gp.faction == old_winner_faction:
-                setattr(user, won_attr, max(0, getattr(user, won_attr) - 1))
         gp.final_position = None
         gp.victory_points = None
         gp.elo_before = None

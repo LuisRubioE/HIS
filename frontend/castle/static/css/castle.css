@@ -297,7 +297,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .hand-card-header { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; cursor: pointer; }
 .hand-card-title { font-weight: 700; font-size: .9rem; }
 .hand-card-ops { color: var(--text-muted); font-size: .78rem; }
-.hand-card-desc { font-size: .78rem; color: var(--text-muted); margin: .5rem 0; line-height: 1.55; display: none; }
+.hand-card-desc { font-size: .78rem; color: var(--text-muted); margin: .5rem 0; line-height: 1.55; display: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .hand-card-desc.visible { display: block; }
 .hand-card-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
 
@@ -320,7 +320,7 @@ textarea { resize: vertical; min-height: 4rem; }
 .log-type { color: var(--warning); font-size: .7rem; text-transform: uppercase; }
 .log-time { color: var(--text-muted); white-space: nowrap; font-size: .7rem; }
 .log-content { color: var(--text); font-size: .78rem; overflow-wrap: anywhere; word-break: break-word; }
-.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; overflow-wrap: anywhere; word-break: break-word; }
+.log-card-desc { color: var(--text-muted); font-size: .73rem; font-style: italic; margin-top: .1rem; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .log-note { color: #e9c46a; font-size: .73rem; margin-top: .1rem; opacity: .9; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 
 /* ── Players table ───────────────────────────────────────────────────── */
@@ -376,7 +376,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 }
 .pile-card:last-child { border-bottom: none; }
 .pile-card-name { font-weight: 600; }
-.pile-card-desc { color: var(--text-muted); font-size: .75rem; margin-top: .2rem; }
+.pile-card-desc { color: var(--text-muted); font-size: .75rem; margin-top: .2rem; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 
 /* ── Give card modal ──────────────────────────────────────────────────── */
 .give-card-options { display: flex; flex-direction: column; gap: .5rem; margin-top: .75rem; }

@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=29';
+import { CastleAPI } from './castle-api.js?v=30';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -470,7 +470,7 @@ function _renderFilteredManifest() {
         ${esc(c.name)}
         <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span>
         <span class="text-muted text-xs">${esc(_MANIFEST_DECK_LABELS[c.deck_type] || c.deck_type)}</span>
-        <span class="text-muted text-xs">${c.ops_value}ops${c.ops_value_headline != null ? ` / ${c.ops_value_headline}hl` : ''}</span>
+        <span class="text-muted text-xs">${c.ops_value} CP${c.ops_value_headline != null ? ` / ${c.ops_value_headline} HL` : ''}</span>
         <span class="text-muted text-xs">⏱ ${turnLabel}</span>
         ${tags.join(' ')}
         ${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}
@@ -542,7 +542,7 @@ async function loadGameDetail(gameId) {
       CastleAPI.getDeckState(gameId).catch(() => []),
       CastleAPI.getActiveEvents(gameId).catch(() => []),
     ];
-    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction).catch(() => []));
+    if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
 
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
@@ -675,6 +675,19 @@ async function loadGameDetail(gameId) {
         && !alreadySaidNo;
       if (isPlayingFaction && !document.querySelector('#wc-modal')) {
         openWitchcraftModal(wcPending, hand, wcKey);
+      }
+    }
+
+    // TM conditional succession (e.g. TM-025 Boabdil played as event): the
+    // affected faction owes a yes/no on whether the card's conditions are
+    // met before the ruler change fires.
+    const csPending = game.game_variables?.pending_conditional_succession;
+    if (csPending) {
+      renderConditionalSuccessionBanner(csPending);
+      const isAffected = activeFaction === csPending.faction;
+      const isMod = activeFaction === 'moderator';
+      if (!isObserver && (isAffected || isMod) && !document.querySelector('#cs-modal')) {
+        openConditionalSuccessionModal(csPending);
       }
     }
 
@@ -1348,6 +1361,12 @@ function _effectiveRuler(game, faction) {
     admin = 0;
     modifiers.push('TM-090 Ruler Falls Ill this turn');
   }
+  // PIP-037 Ruler Falls Ill: admin → 0 this turn. The −1 is applied separately
+  // as a card marker (not a bonus_cards change), so only zero the admin here.
+  if (mods.pip_admin_zero && admin != null) {
+    admin = 0;
+    modifiers.push('PIP-037 Ruler Falls Ill this turn: admin → 0');
+  }
 
   return { key, name: base.name, bonus_cards, admin, extra, modifiers };
 }
@@ -1417,6 +1436,12 @@ function renderHand(cards, game) {
 
   // National Goals are managed in their own panel — keep them out of the main hand.
   if (isIE) cards = (cards || []).filter(c => c.deck_type !== 'ng');
+
+  // Committed cards (edict / Macedonian discard / headline / election) come back
+  // from the hand fetch so PIP can show what you've already played, read-only.
+  // Only PIP surfaces them; every other game type keeps the pre-existing
+  // behaviour of hiding committed cards from the hand.
+  if (!isPIP) cards = (cards || []).filter(c => !(c.state && _PIP_COMMITTED_LABEL[c.state]));
 
   const isModerator = activeFaction === 'moderator';
 
@@ -1495,7 +1520,7 @@ function renderHand(cards, game) {
       btn.addEventListener('click', async () => {
         const faction = btn.dataset.f;
         try {
-          const fhand = await CastleAPI.getHand(currentGameId, faction);
+          const fhand = await CastleAPI.getHand(currentGameId, faction, { includeCommitted: true });
           const container = qs('#mod-hand-view', modPicker);
           container.innerHTML = `<div class="text-sm text-muted" style="margin-bottom:.4rem">${esc(faction.toUpperCase())} hand — ${fhand.length} card(s)</div>`;
           for (const inst of fhand) {
@@ -1953,6 +1978,7 @@ let _pipCtrl = null;           // controller returned by PipBoard.render
 let _pipMarkers = [];          // current control/status markers for the game
 let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
+let _pipRenderedTurn = null;   // turn the board was last synced at (detects a turn advance)
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
 let _pipMarkersDirty = false;  // local marker edits not yet confirmed by the server
@@ -1981,6 +2007,9 @@ const PIP_FORCE_POOL = {
     venice: 4, fatimids: 3, kievan_rus: 2,
     hungary: 0, poland: 0, england: 0, france: 0, grey: 0,
   },
+  // Plunder markers a power may have on the map at once: Seljuk 4, the other
+  // plunder-capable majors 2 (the Papacy never plunders).
+  plunder: { seljuk: 4, byzantium: 2, hre: 2, normandy: 2 },
 };
 const _pipLandCap  = (p) => (p in PIP_FORCE_POOL.land)  ? PIP_FORCE_POOL.land[p]  : Infinity;
 const _pipShipCap  = (p) => (p in PIP_FORCE_POOL.ships) ? PIP_FORCE_POOL.ships[p] : 0;
@@ -1993,6 +2022,9 @@ const _pipShipsOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'ship' 
 // Moving units never consumes pool — only building/incrementing does.
 const _pipLandRoom  = (p) => _pipLandCap(p) - _pipLandOnMap(p);
 const _pipShipRoom  = (p) => _pipShipCapSQ(p) - _pipShipsOnMap(p);
+const _pipPlunderCap   = (p) => (p in PIP_FORCE_POOL.plunder) ? PIP_FORCE_POOL.plunder[p] : 0;
+const _pipPlunderOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'plunder' && m.power === p).length;
+const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 
 // Merge troop/ship stacks of the same kind at the same place into one flexible
 // count; drop empties. Leaders, status and control markers pass through.
@@ -2049,7 +2081,7 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 // that already has that colour.
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
-const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : p === 'kievan_rus' ? 'Kievan' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 // PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
 // faction code is "byzantium". Normalise so aligned_faction / home_card_faction
 // on the cards resolve to the right power.
@@ -2076,7 +2108,7 @@ const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortific
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_MAJORS.filter(p => p !== 'seljuk');       // mercenaries: majors except Seljuk (not independents/England/France/minors)
-  if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => p !== 'poland' && p !== 'hungary');       // ships: all but landlocked minors
+  if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => _pipShipCap(p) > 0);   // ships: only powers with a ship pool (no independents / France / England / landlocked minors)
   if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
   if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
@@ -2119,13 +2151,20 @@ const PIP_LEADERS = [
 function _pipLeaderOptions(power, turn, game) {
   const t = Math.max(Number(turn) || 1, 1);
   const out = [];
-  const rulers = game ? _rulersForGame(game) : null;
-  const rk = rulers && rulers[power];
-  if (rk && PIP_RULERS[rk]) {
-    const r = PIP_RULERS[rk];
-    out.push({ name: r.name, label: `${r.name} (ruler)`, br: r.br, cr: r.cr, naval: null });
+  // Only offer leaders NOT already on the map (so you can re-add one deleted by
+  // mistake, or an event-activated leader). Ruler tokens are also kind 'leader'.
+  const onMap = new Set((_pipMarkers || []).filter(m => m.kind === 'leader').map(m => (m.name || '').toLowerCase()));
+  // The current ruler can take the field — EXCEPT the Papacy, whose ruler IS the
+  // Pope, already represented by the Pope token (never a separate field leader).
+  if (power !== 'papacy') {
+    const rulers = game ? _rulersForGame(game) : null;
+    const rk = rulers && rulers[power];
+    if (rk && PIP_RULERS[rk] && !onMap.has((PIP_RULERS[rk].name || '').toLowerCase())) {
+      const r = PIP_RULERS[rk];
+      out.push({ name: r.name, label: `${r.name} (ruler)`, br: r.br, cr: r.cr, naval: null });
+    }
   }
-  PIP_LEADERS.filter(L => L.power === power && (L.from || 1) <= t).forEach(L =>
+  PIP_LEADERS.filter(L => L.power === power && (L.from || 1) <= t && !onMap.has((L.name || '').toLowerCase())).forEach(L =>
     out.push({ name: L.name, label: L.tag ? `${L.name} · ${L.tag}` : L.name, br: L.br, cr: L.cr, naval: L.naval }));
   return out;
 }
@@ -2257,6 +2296,18 @@ function _pipTradeCanPlace(r, B, X) {
     return { ok: false, reason: `${_pipPowerLabel(B)} already has ${_pipGoodName(X)} in ${_pipRouteName(rr)}` };
   if (_pipRoutePlaced(r).length >= _pipTradeCap(r)) return { ok: false, reason: `${_pipRouteName(r)} is full` };
   if (_pipRouteAllGoods(r).has(X)) return { ok: false, reason: `${_pipGoodName(X)} is already in ${_pipRouteName(r)}` };
+  // Silk Road (routes 0-2) extra rules:
+  if (r < 3) {
+    // Silk is never traded on the Silk Road — the whole road already carries it
+    // (route 0 has it printed), not even on the Porcelain or Gold route.
+    if (X === 'silk') return { ok: false, reason: `Silk can't be traded on the Silk Road — ${_pipRouteName(r)} already carries silk` };
+    // The power that trades this route's PRINTED good can't add to it: it already
+    // has that good here (e.g. the Seljuk owns the printed Silk in route 1, so it
+    // can never place on it).
+    const printed = PIP_SILK_ROAD[r];
+    const printedOwner = (printed === 'porcelain') ? (_pipPorcelainOwner() === B) : _pipPowerEverHas(B, printed);
+    if (printedOwner) return { ok: false, reason: `${_pipPowerLabel(B)} already trades ${_pipGoodName(printed)}, printed in ${_pipRouteName(r)}` };
+  }
   const after = new Set(_pipRoutePowersSet(r)); after.add(B);
   if (after.size > (r < 3 ? 1 : 2)) return { ok: false, reason: r < 3 ? 'A Silk Road route takes goods from only one power' : 'A route takes goods from at most two powers' };
   for (const c of _pipRoutePlaced(r)) {
@@ -2599,6 +2650,8 @@ const PIP_VP_TYPES = [
   { label: 'Reform: Papal Conclaves',  vp: 1,  powers: ['papacy'] },
   { label: 'Abbey: Le Bec',            vp: 1,  powers: ['papacy'] },
   { label: 'Abbey: Westminster',       vp: 1,  powers: ['papacy'] },
+  { label: 'Abbey: Canterbury tribute', vp: 1, powers: ['papacy'] },
+  { label: 'Abbey: Amalfion tribute',  vp: 1,  powers: ['papacy'] },
   { label: 'Holy Prayer',              vp: 1,  powers: ['papacy'] },
   { label: 'Camino de Santiago',       vp: 1,  powers: ['papacy'] },
   { label: 'Crusade',                  vp: 1,  powers: ['papacy'] },
@@ -2676,6 +2729,28 @@ function _pipCardMarkerAdd(power, sign) {
   (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: sign < 0 ? -1 : 1, note: '' });
   _pipSaveVp(); _pipRenderVp(); _pipPushHand();
   _pipLogVp(`${_pipPowerLabel(power)} added a ${sign < 0 ? '−1' : '+1'} card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+}
+// PIP-037 Ruler Falls Ill: −1 card marker AND admin→0 this turn. Both live in
+// game_variables, so they MUST go out in ONE updateVariables call — two separate
+// PATCHes each do {**old_vars, **partial} server-side, and the later one clobbers
+// the other's key (that's why the −1 marker used to vanish).
+function _pipRulerFallsIll(power) {
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
+  (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: -1, note: 'Ruler Falls Ill' });
+  const gv = currentGame.game_variables || {};
+  const rm = Object.assign({}, gv.ruler_modifiers || {});
+  rm[power] = Object.assign({}, rm[power] || {}, { pip_admin_zero: true });
+  gv.ruler_modifiers = rm; currentGame.game_variables = gv;   // keep local view in sync
+  _pipVpDirty = true;
+  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
+    CastleAPI.updateVariables(_pipGameId, { game_variables: {
+      pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom, pip_card_markers: _pipVp.cards,
+      ruler_modifiers: rm,
+    } }, activeFaction || null).catch(() => {});
+  }
+  _pipRenderVp(); _pipPushHand();
+  _pipLogVp(`${_pipPowerLabel(power)} added a −1 card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
+  _pipLogMarker(`⚕️ ${_pipPowerLabel(power)}'s ruler: admin → 0 this turn (Ruler Falls Ill)`);
 }
 function _pipCardMarkerRemove(power, idx) {
   const arr = _pipVp.cards[power] || [], m = arr[idx]; if (!m) return;
@@ -2760,7 +2835,7 @@ function _pipRenderVp() {
   const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
   wrap.innerHTML = '<div class="pip-vp-grid">' + _PIP_VP_MAJ.map(p => {
     const keys = _pipKeysVp(p), total = _pipTotalVp(p);
-    let lines = `<div class="pip-vp-line"><span>Keys</span><span>${keys}</span></div>`;
+    let lines = `<div class="pip-vp-line"><span>Keys VP</span><span>${keys}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
     if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
     (_pipVp.store[p] || []).forEach((it, i) => {
@@ -2880,7 +2955,8 @@ function _pipDealHomeCard(minorKey) {
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch(() => {});
 }
-function _pipMinorDoResolve(minorKey, resolver) {
+function _pipMinorDoResolve(minorKey, resolver, adj) {
+  adj = adj || {};
   const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
   const tie = [...m.act, ...m.deact];
   // Poland: +1 to whoever controls Hungary (if anyone) during the roll.
@@ -2890,7 +2966,9 @@ function _pipMinorDoResolve(minorKey, resolver) {
     const huCtrl = _pipMinors.hungary && _pipMinors.hungary.control;
     if (huCtrl && PIP_MINOR_MAJ.includes(huCtrl)) { bonus[huCtrl] += 1; bonusNote = ` (+1 to ${_pipPowerLabel(huCtrl)} for controlling Hungary)`; }
   }
-  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p]);
+  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p] + (adj[p] || 0));
+  const adjNote = PIP_MINOR_MAJ.filter(p => adj[p]).map(p => `${_pipPowerLabel(p)} ${adj[p] > 0 ? '+' : ''}${adj[p]}`).join(', ');
+  if (adjNote) bonusNote += ` (manual adj: ${adjNote})`;
   let rollers = resolver ? PIP_MINOR_MAJ.filter(p => eff[p] >= eff[resolver]) : PIP_MINOR_MAJ.slice();
   let winner, detail;
   if (resolver && rollers.length === 1) {
@@ -2927,9 +3005,30 @@ function _pipOpenMinorResolve(minorKey) {
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
   const close = () => overlay.remove();
-  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipMinorDoResolve(minorKey, b.dataset.p || null); }));
+  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipOpenMinorAdjust(minorKey, b.dataset.p || null); }));
   box.querySelector('.pip-mr-cancel').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+// Manual pre-roll adjustment: some effects modify a power's influence/roll before
+// the minor-power roll. Show a +/- per power, then roll with those deltas.
+function _pipOpenMinorAdjust(minorKey, resolver) {
+  const m = PIP_MINORS.find(x => x.key === minorKey);
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling — ${esc(m.name)}</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Resolver: <strong>${resolver ? esc(_pipPowerLabel(resolver)) : 'Nobody (war / forced)'}</strong>. Set a manual +/- for any power (some cards/effects modify the roll), then roll.</div>
+    ${PIP_MINOR_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${sw(p)}<span style="flex:1">${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></span><input type="number" class="pip-madj" data-p="${esc(p)}" value="0" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-madj-cancel">Cancel</button> <button class="btn-primary btn-sm pip-madj-roll">Roll →</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelector('.pip-madj-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  box.querySelector('.pip-madj-roll').addEventListener('click', () => {
+    const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
+    close(); _pipMinorDoResolve(minorKey, resolver, adj);
+  });
 }
 function _pipRenderMinors() {
   const wrap = qs('#pip-minors-body-inner'); if (!wrap) return;
@@ -3243,7 +3342,7 @@ function _pipRenderDiplo() {
 // ── PIP Norman Conquest track ───────────────────────────────────────────────
 const PIP_NORMAN_STEPS = [
   { n: 1, name: 'Consolidation',            effect: "Philip I + ≥5 regulars to Rouen. If Rouen is still besieged by France at turn's end: Normandy −1 card, France +2 regulars." },
-  { n: 2, name: 'Invasion of England',      effect: 'Declare war on Harold. Harald Hardrada + 5 independent regulars land in York; resolve the battles. Normandy gains 5 CP for naval transport to Hastings.' },
+  { n: 2, name: 'Invasion of England',      effect: 'Declare war on Harold. Harald Hardrada + 5 independent regulars land in York; resolve the battles. Normandy gains 5 CP (which may be used, among other things, for a naval transport to Hastings — but this is not required).' },
   { n: 3, name: 'Submission of the Earls',  effect: 'Roll phase begins (Normandy controls every England space and William is in England).' },
   { n: 4, name: 'Coronation',               effect: 'First time reached or passed: Normandy draws 1 card.' },
   { n: 5, name: 'Harrying of the North',    effect: 'No effect — closer to Domesday Book.' },
@@ -3575,6 +3674,10 @@ async function renderPipBoard(game) {
   // Always consolidate: existing games / the initial board may hold multiple
   // same-type stacks per place, and the server copy stays un-consolidated until
   // a change persists it.
+  // A turn advance is an authoritative sync point: the backend applies Winter
+  // cleanup (e.g. removing all plunder markers) to the shared state, so local
+  // pending edits must NOT win over it — adopt the server copy on a turn change.
+  const _turnChanged = _pipRenderedTurn != null && _pipRenderedTurn !== game.current_turn;
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
     const raw = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
     _pipMarkers = _pipConsolidateMarkers(raw);
@@ -3591,11 +3694,13 @@ async function renderPipBoard(game) {
     const srv = _pipConsolidateMarkers(_clone(serverMarkers));   // compare/sync against the CONSOLIDATED server state
     const same = JSON.stringify(srv) === JSON.stringify(_pipMarkers);
     if (same) _pipMarkersDirty = false;            // our save landed
-    else if (!_pipMarkersDirty) {                  // another player changed it
+    else if (!_pipMarkersDirty || _turnChanged) {  // another player changed it, or the turn advanced (Winter cleanup wins)
       _pipMarkers = srv;
+      _pipMarkersDirty = false;
       _pipCtrl.setMarkers(_pipMarkers);
     }
   }
+  _pipRenderedTurn = game.current_turn;
   _pipRenderKeysPanel();
 }
 
@@ -3613,6 +3718,10 @@ const _pipLocById = (id) => _pipCityById(id) || _pipSeaById(id);
 // Ships and naval leaders may sit at sea; land units and non-naval leaders can't.
 const _pipCanBeAtSea = (m) => m.kind === 'ship' || m.kind === 'naval_leader'
   || (m.kind === 'leader' && m.naval != null);
+// Off-map holding boxes (Crusade + the two Foreign War boxes): no controller,
+// units are only parked there.
+const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2', 'turn_track'];
+const _pipIsHoldingBox = (id) => _PIP_HOLDING_BOXES.includes(id);
 
 // Apply the control-marker rules. Returns a human-readable status string.
 function _pipAssignControl(cityId, power) {
@@ -3752,14 +3861,28 @@ function _pipCommitMarkers() {
   if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
 const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', fortification: 'Fortification' };
+// A leader can be excommunicated only if its power is Catholic (Muslim Seljuk /
+// Fatimids and Orthodox Byzantium-after-the-Schism can't be). England, France
+// and the independents are Latin Christian → treated as Catholic.
+function _pipPowerReligion(power) {
+  if (_PIP_MAJORS.includes(power)) return _pipMajorReligion(power);
+  if (_PIP_MINORS.includes(power)) return _pipMinorReligion(power);
+  return 'catholic';
+}
+function _pipLeaderExcommunicable(m) {
+  return m && m.kind === 'leader' && _pipPowerReligion(m.power) === 'catholic';
+}
+// Effective command rating: an excommunicated leader has its command halved
+// (round down).
+const _pipLeaderCommand = (m) => (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
 function _pipUnitLabel(m) {
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`;
   if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
   const s = [];
-  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${m.lead}`);
+  if (m.mil != null && m.lead != null) s.push(`${m.mil}/${_pipLeaderCommand(m)}`);
   if (m.naval != null) s.push(`${m.naval}Nav`);
-  return `${m.name}${s.length ? ' ' + s.join('·') : ''}`;
+  return `${m.name}${s.length ? ' ' + s.join('·') : ''}${m.excom ? ' ✝excom' : ''}`;
 }
 // Build (+1, obeys the force pool) or disband (−1, removes the stack at 0) a
 // flexible troop/ship stack. Moving never uses the pool — only this does.
@@ -3793,7 +3916,7 @@ function _pipRenderCityPanel(cityId) {
     <span class="text-muted text-xs">${isSea ? '🌊 sea zone' : `${esc(city.shape)} · ${esc(baseCols)}`}</span>
     <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
   html += '<div class="pip-panel-markers">';
-  if (!isSea && city.id !== 'crusade') {
+  if (!isSea && !_pipIsHoldingBox(city.id)) {
     html += `<span class="pip-panel-chip">${swatch(controller)}${controlM
       ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
       : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
@@ -3809,10 +3932,17 @@ function _pipRenderCityPanel(cityId) {
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
     const capt = m.kind === 'leader' ? `<button class="pip-unit-capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>` : '';
+    // Excommunicate toggle for Catholic-power leaders (command halved while excommunicated).
+    const excom = _pipLeaderExcommunicable(m)
+      ? `<button class="pip-unit-excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`
+      : '';
     // Status markers (fortification / unrest / plunder / madrasa / cathedral /
     // plague) are place-or-remove only — no move button.
     const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="Move the whole unit">⤳</button>` : '';
-    html += `<span class="pip-unit-chip">${sel}${swatch(m.power)}${esc(_pipUnitLabel(m))}${adj}${loan}${capt}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    const label = (m.kind === 'leader' && m.excom)
+      ? `<span style="color:#e54640;font-weight:600" title="Excommunicated — command halved">${esc(_pipUnitLabel(m))}</span>`
+      : esc(_pipUnitLabel(m));
+    html += `<span class="pip-unit-chip">${sel}${swatch(m.power)}${label}${adj}${loan}${capt}${excom}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
@@ -3826,7 +3956,7 @@ function _pipRenderCityPanel(cityId) {
     <div id="pip-au-pool" class="text-muted text-xs" style="flex-basis:100%;margin-top:.2rem"></div></div>`;
   else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
   const movingCount = _pipMoving ? _pipMoving.length : 0;
-  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or the Crusade box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War / Turn Track box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
@@ -3891,6 +4021,15 @@ function _pipRenderCityPanel(cityId) {
     }
   }));
   panel.querySelectorAll('.pip-unit-capture').forEach(b => b.addEventListener('click', () => _pipCaptureLeader(+b.dataset.idx, cityId)));
+  panel.querySelectorAll('.pip-unit-excom').forEach(b => b.addEventListener('click', () => {
+    const m = _pipMarkers[+b.dataset.idx];
+    if (!m || m.kind !== 'leader') return;
+    m.excom = !m.excom;
+    _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(m.excom
+      ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated — command ${m.lead} → ${_pipLeaderCommand(m)}`
+      : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted — command restored to ${m.lead}`);
+  }));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMoving = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   if (kindEl) {   // the add-unit form is absent on sea-zone panels
@@ -3899,9 +4038,20 @@ function _pipRenderCityPanel(cityId) {
   const countEl = qs('#pip-au-count', panel);
   const curTurn = currentGame ? currentGame.current_turn : 1;
   const fillPowers = () => {
-    const powers = _pipPowersForKind(kindEl.value), prev = powerEl.value;
+    const k = kindEl.value, prev = powerEl.value;
+    let powers = _pipPowersForKind(k);
+    // Leaders: only list powers that actually have a leader available right now
+    // (not already on the map). Powers with none (e.g. Fatimids) drop out.
+    if (k === 'leader') powers = powers.filter(p => _pipLeaderOptions(p, curTurn, currentGame).length > 0);
     powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
-    if (powers.includes(prev)) powerEl.value = prev;
+    // Default to the power that controls this city, when it's a valid choice for
+    // the kind (e.g. Seljuk-controlled + Cavalry → Seljuk; but Seljuk + Mercenary
+    // → not Seljuk, since Seljuks have no mercenaries). Only for actual units —
+    // a plunder marker belongs to the raider, not the controller. Else prev/first.
+    const isUnit = ['R', 'M', 'C', 'ship', 'leader'].includes(k);
+    const ctrl = isUnit ? _pipCurrentControl(cityId) : null;
+    if (ctrl && powers.includes(ctrl)) powerEl.value = ctrl;
+    else if (powers.includes(prev)) powerEl.value = prev;
     powerEl.style.display = powers.length ? '' : 'none';   // hidden for no-power markers
   };
   const fillLeaders = () => {
@@ -3911,11 +4061,15 @@ function _pipRenderCityPanel(cityId) {
       : `<option value="">— no leaders available —</option>`;
   };
   const updatePool = () => {
-    const p = powerEl.value, el = qs('#pip-au-pool', panel);
+    const p = powerEl.value, k = kindEl.value, el = qs('#pip-au-pool', panel);
     if (!el) return;
-    el.textContent = (p in PIP_FORCE_POOL.land || p in PIP_FORCE_POOL.ships)
-      ? `${_pipPowerLabel(p)} force pool — land ${_pipLandOnMap(p)}/${_pipLandCap(p)} · ships ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)`
-      : '';
+    if (k === 'plunder') {
+      el.textContent = (p in PIP_FORCE_POOL.plunder) ? `${_pipPowerLabel(p)} plunder — ${_pipPlunderOnMap(p)}/${_pipPlunderCap(p)}` : '';
+    } else if (k === 'ship') {
+      el.textContent = (p in PIP_FORCE_POOL.ships) ? `${_pipPowerLabel(p)} ships — ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)` : '';
+    } else if (k === 'R' || k === 'M' || k === 'C') {
+      el.textContent = (p in PIP_FORCE_POOL.land) ? `${_pipPowerLabel(p)} land — ${_pipLandOnMap(p)}/${_pipLandCap(p)}` : '';
+    } else el.textContent = '';
   };
   const sync = () => {
     const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
@@ -3949,6 +4103,7 @@ function _pipRenderCityPanel(cityId) {
       if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more SQ — pool is ${_pipShipCap(power)} ships (${_pipShipCapSQ(power)} SQ).`); return; }
       m = { city: cityId, kind: 'ship', power, count: n, unit: 'SQ' };
     } else if (k === 'plunder') {
+      if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
       m = { city: cityId, kind: 'plunder', power };
     } else if (_PIP_STATUS_KINDS.includes(k)) {
       m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
@@ -3974,10 +4129,12 @@ const _PIP_VP_TABLE = {
 };
 function _pipVpFor(power, k) {
   const lim = _PIP_AUTOWIN[power];
-  if (k < 0 || k > lim) return null;
+  if (k < 0) return null;
+  // At OR beyond the autowin key count → autowin (holding even more keys than
+  // the threshold must not fall through to a missing table row and crash).
   if (k >= lim) return { autowin: true };
   const row = _PIP_VP_TABLE[power][k];
-  return { cards: row[0], vp: row[1] };
+  return row ? { cards: row[0], vp: row[1] } : { autowin: true };
 }
 function _pipKeyCounts() {
   const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
@@ -4101,8 +4258,29 @@ function _pipNikephorosAlive() { return _pipLeaderExists(/nikephoros/i); }
 function _pipMatildaAlive() { return _pipLeaderExists(/matilda/i); }
 function _pipMatildaOnMap() { return Array.isArray(_pipMarkers) && _pipMarkers.some(m => m.kind === 'leader' && /matilda/i.test(m.name || '')); }
 function _pipDomesdayComplete() { return (((currentGame.game_variables || {}).pip_norman || {}).step || 0) >= 8; }
+function _pipSeljukFatimidWar() {
+  if (_pipDiplo && _pipDiplo['seljuk:fatimids']) return _pipDiplo['seljuk:fatimids'] === 'war';
+  const s = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_diplomacy) || {};
+  const v = s['seljuk:fatimids'];
+  return (PIP_DIPLO_RELS.includes(v) ? v : (PIP_DIPLO_REL_INIT['seljuk:fatimids'] || 'none')) === 'war';
+}
 function _pipSimonyStep() { return ((currentGame.game_variables || {}).pip_reforms || {}).simony || 0; }
 function _pipSimonyComplete() { return _pipSimonyStep() >= 4; }
+// PIP-144 "Simony" event: HRE draws 2 cards, then the Papacy advances the Fight
+// against Simony reform by 1. Only the HRE player can pull into the HRE hand, so
+// if someone else played the card we log an instruction for them to draw.
+async function _pipSimonyEvent() {
+  if (activeFaction === 'hre') {
+    try {
+      await CastleAPI.drawCard(currentGameId, 'main', 'hre');
+      await CastleAPI.drawCard(currentGameId, 'main', 'hre');
+      _pipLogMarker('🃏 Simony: HRE drew 2 cards');
+    } catch (_) { _pipLogMarker('🃏 Simony: HRE must draw 2 cards (from the hand panel)'); }
+  } else {
+    _pipLogMarker('🃏 Simony: HRE must draw 2 cards (from the hand panel)');
+  }
+  if (typeof _pipReformMove === 'function' && !_pipSimonyComplete()) _pipReformMove('simony', +1);
+}
 function _pipNormandyCanterbury() { return _pipCurrentControl('canterbury') === 'normandy'; }
 const _PIP_ITALY_CITIES = ['rome', 'ravenna', 'bari', 'taranto', 'brindisi', 'salerno', 'naples', 'reggio', 'melfi', 'amalfi', 'benevento', 'capua', 'milan', 'aquileia', 'venice', 'genoa', 'pisa', 'florence', 'ancona', 'spoleto', 'canossa', 'civitate'];
 function _pipByzInItaly() { return _PIP_ITALY_CITIES.some(c => _pipCurrentControl(c) === 'byzantium'); }
@@ -4111,6 +4289,12 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 // → 'discarded' | 'removed' | 'in_play' | null (null = don't override). target:
 // 'other' (not self) | 'any' (incl. self) | null. auto: fully automated.
 const PIP_SPECIAL_CARDS = {
+  // One-shot event (played as Event & CP) that always leaves play afterwards.
+  'PIP-081': { dispo: () => 'removed' },
+  // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
+  // war and is removed from the deck when the event happens.
+  'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
+    effect: () => { if (_pipSeljukFatimidWar()) _pipDiploSetRel('seljuk:fatimids', 'none'); } },
   'PIP-048': { cond: () => _pipHaraldAlive(), dispo: () => _pipHaraldAlive() ? 'discarded' : 'removed' },
   'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
   'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
@@ -4122,7 +4306,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-117': { cond: () => true, dispo: () => _pipByzInItaly() ? 'discarded' : 'removed', semi: true },
   'PIP-118': { cond: () => !_pipAnatolianCollapse(), dispo: () => _pipAnatolianCollapse() ? 'removed' : 'discarded' },
   'PIP-140': { cond: () => _pipMatildaAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipMatildaAlive()) || !_pipMatildaAlive()) ? 'removed' : 'discarded', auto: true, effect: () => { if (_pipMatildaAlive() && confirm('Papacy: fortify Canossa for free?')) _pipAddFortification('canossa'); } },
-  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true },
+  'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true, effect: () => _pipSimonyEvent() },
   'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
   // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
   'PIP-037': { dispo: () => 'in_play', target: 'other', effect037: true },
@@ -4151,26 +4335,40 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
     target = await pickFactionModal(`Target for ${inst.card.name}`, pool, game);
     if (!target) return;
   }
-  const dispo = (rule && rule.dispo) ? rule.dispo(game, playType) : null;
+  let dispo = (rule && rule.dispo) ? rule.dispo(game, playType) : null;
+  // Playing a special card for OPS uses only its operations value — the event
+  // never happens, so an on-table reminder ('in_play') disposition is wrong.
+  // Fall back to the normal ops disposition (discard) and skip event effects.
+  if (playType === 'ops' && dispo === 'in_play') dispo = null;
+  const eventEffects = playType === 'event';
   try {
     await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
-    if (rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
-    if (rule && rule.effect037 && target) {
-      if (typeof _pipCardMarkerAdd === 'function' && _pipVp) _pipCardMarkerAdd(target, -1);
-      // admin → 0 this turn, via a ruler modifier the backend reads.
-      const gv = currentGame.game_variables || {};
-      const rm = Object.assign({}, gv.ruler_modifiers || {});
-      rm[target] = Object.assign({}, rm[target] || {}, { pip_admin_zero: true });
-      CastleAPI.updateVariables(currentGameId, { game_variables: { ruler_modifiers: rm } }, activeFaction || null).catch(() => {});
-      _pipLogMarker(`⚕️ ${_pipPowerLabel(target)}'s ruler: admin → 0 this turn (Ruler Falls Ill); −1 card marker added`);
-    }
+    if (eventEffects && rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
+    if (eventEffects && rule && rule.effect037 && target) _pipRulerFallsIll(target);
     await loadGameDetail(currentGameId);
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
 
+const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election' };
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
+  // A card already committed to a secret submission (edict / Macedonian discard
+  // / headline / election): show it read-only so you can see what you played,
+  // with no action buttons.
+  if (inst.state && _PIP_COMMITTED_LABEL[inst.state]) {
+    const div = el('div', 'hand-card'); div.dataset.instId = inst.id; div.style.opacity = '.7';
+    div.innerHTML = `<div class="hand-card-header">
+        <strong class="hand-card-title">${esc(c.name)}</strong>
+        <span class="badge badge-${esc(cardType)}">${esc(cardType)}</span>
+        <span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.6rem">committed · ${_PIP_COMMITTED_LABEL[inst.state]}</span>
+        <span class="hand-card-ops">${c.ops_value} ops</span>
+        <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
+      </div>${c.description ? `<p class="hand-card-desc" style="display:none">${esc(c.description)}</p>` : ''}`;
+    const h = div.querySelector('.hand-card-header'), d = div.querySelector('.hand-card-desc');
+    if (d) { h.style.cursor = 'pointer'; h.addEventListener('click', () => { d.style.display = d.style.display === 'none' ? '' : 'none'; }); }
+    return div;
+  }
   const isMandatory = cardType === 'mandatory';
   const isHome = cardType === 'home';
   const isCp = cardType === 'cp';
@@ -5689,8 +5887,13 @@ function renderInfoPanel(game, deckState) {
         <p class="error-msg" id="hre-error"></p>`;
       hreDiv.querySelectorAll('.hre-pref-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          const choice = btn.dataset.p;
+          if (!confirm(
+            `Fix HRE religious preference as ${choice.toUpperCase()}?\n\n`
+            + `This choice CANNOT be changed for the rest of the game.`
+          )) return;
           try {
-            await CastleAPI.setHREPreference(currentGameId, btn.dataset.p);
+            await CastleAPI.setHREPreference(currentGameId, choice);
             currentGame = await CastleAPI.getGame(currentGameId);
             renderInfoPanel(currentGame, deckState);
           } catch (err) { qs('#hre-error', hreDiv).textContent = err.message; }
@@ -6099,6 +6302,56 @@ async function openWitchcraftModal(pending, hand, wcKey) {
   qs('#wc-decline', box)?.addEventListener('click', () => respond(false));
 }
 
+// ── TM conditional succession (e.g. TM-025 Boabdil) ─────────────────────────
+
+function renderConditionalSuccessionBanner(pending) {
+  document.getElementById('cs-banner')?.remove();
+  const banner = el('div', 'panel mb');
+  banner.id = 'cs-banner';
+  banner.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+  const card = esc(pending.card_natural_id || '?');
+  const fac  = (pending.faction || '').toUpperCase();
+  banner.innerHTML = `
+    <div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">👑 Conditional succession</div>
+    <p class="text-sm"><strong>${card}</strong> was played — waiting for ${esc(fac)} to confirm whether the card's conditions are met before the ruler changes.</p>`;
+  qs('#info-section')?.prepend(banner);
+}
+
+async function openConditionalSuccessionModal(pending) {
+  document.getElementById('cs-modal')?.remove();
+  const card = esc(pending.card_natural_id || '?');
+  const fac  = (pending.faction || '').toUpperCase();
+  const overlay = el('div', 'overlay');
+  overlay.id = 'cs-modal';
+  const box = el('div', 'overlay-box');
+  box.style.maxWidth = '500px';
+  box.innerHTML = `
+    <div class="overlay-header"><h3>👑 Conditional succession — ${esc(fac)}</h3></div>
+    <p class="text-sm"><strong>${card}</strong> was played as event. Are its stated conditions currently met on the board?</p>
+    <p class="text-muted text-xs">If Yes, the new ruler takes over immediately. If No, the ruler doesn't change (the card resolved as event but the succession requires the board condition).</p>
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem">
+      <button class="btn-primary btn-sm" id="cs-yes">Yes — apply succession</button>
+      <button class="btn-secondary btn-sm" id="cs-no">No — condition not met</button>
+    </div>
+    <p class="error-msg" id="cs-error" style="margin-top:.5rem"></p>`;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  const errEl = qs('#cs-error', box);
+  async function respond(decision) {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await CastleAPI.tmConditionalSuccession(currentGameId, decision, activeFaction);
+      overlay.remove();
+      await loadGameDetail(currentGameId);
+    } catch (err) {
+      errEl.textContent = err.message;
+      box.querySelectorAll('button').forEach(b => b.disabled = false);
+    }
+  }
+  qs('#cs-yes', box)?.addEventListener('click', () => respond('yes'));
+  qs('#cs-no', box)?.addEventListener('click',  () => respond('no'));
+}
+
 // ── Add moderator modal ──────────────────────────────────────────────────────
 function openAddModeratorModal(game) {
   const overlay = el('div', 'overlay');
@@ -6263,7 +6516,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -6368,6 +6621,8 @@ const ACTION_EMOJI = {
   forced_card_played: '⚡',
   tm_algiers_interrupt: '⛔',
   boabdil_skipped: '🚫',
+  conditional_succession_pending: '👑',
+  conditional_succession_declined: '👑',
   headlines_phase_started: '📰',
   headlines_submission: '📰',
   headlines_revealed: '📰',
@@ -6391,6 +6646,9 @@ const ACTION_EMOJI = {
   pip_court_intrigues: '🎭',
   pip_macedonian_gift: '🎁',
   pip_winter_plunder_cleared: '💰',
+  pip_ruler_falls_ill_cleared: '⚕️',
+  pip_ruler_falls_ill_recycled: '🔀',
+  pip_active_cards_removed: '🗑️',
   pip_turn1_opening_done: '🎬',
   pip_ruler_died_natural: '☠️',
   pip_mortality_roll: '🎲',
@@ -6525,6 +6783,10 @@ function formatLogEntry(e) {
     }
     case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
+    case 'conditional_succession_pending':
+      return `👑 <strong>${esc(d.card_natural_id || '?')}</strong> played — awaiting ${f(d.faction)}'s answer on whether the succession condition is met`;
+    case 'conditional_succession_declined':
+      return `${f(d.faction)} confirmed <strong>${esc(d.card_natural_id || '?')}</strong>'s condition is NOT met — ruler unchanged`;
     case 'headlines_phase_started':   return `<strong>Headlines phase started</strong> — turn ${d.turn ?? '?'}`;
     case 'headlines_submission':      return `${f(d.faction)} ${d.updated ? 'updated' : 'submitted'} their Headline + Support <span class="text-muted text-xs">(secret)</span>`;
     case 'headlines_revealed': {
@@ -6562,8 +6824,13 @@ function formatLogEntry(e) {
     case 'pip_macedonian_started':   return `<strong>Macedonian Dynasty</strong> — the Clash of Emperors begins`;
     case 'pip_macedonian_commit':    return `${f(d.faction)} secretly discards a card for the Clash`;
     case 'pip_macedonian_rolled': {
-      const rows = Object.keys(d.totals || {}).map(k => `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong></div>`).join('');
-      return `<strong>Clash of Emperors — dice</strong>${rows}`;
+      const disc = d.discards || {};
+      const rows = Object.keys(d.totals || {}).map(k => {
+        const dc = disc[k];
+        const card = dc ? ` <span class="text-muted text-xs">(discarded ${esc(dc.card_name)}${dc.card_natural_id ? ` · ${esc(dc.card_natural_id)}` : ''})</span>` : '';
+        return `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong>${card}</div>`;
+      }).join('');
+      return `<strong>Clash of Emperors — dice & discards</strong>${rows}`;
     }
     case 'pip_macedonian_tie':       return `Tie between ${(d.tie || []).map(f).join(', ')} — Byzantium chooses the winner`;
     case 'pip_macedonian_tiebreak':  return `Byzantium breaks the tie for ${f(d.winner)}`;
@@ -6585,11 +6852,26 @@ function formatLogEntry(e) {
       if (d.auto) return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: automatic death`;
       return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: 🎲 <strong>${d.die}</strong> vs ≤${d.threshold} → ${d.died ? 'dies' : 'survives'}`;
     }
-    case 'pip_conclave_roll':        return `Conclave round ${d.round}: votes ${Object.entries(d.votes || {}).map(([k, v]) => `${f(k)} ${v}`).join(', ')}${d.winner ? ` → <strong>${esc(_pipPopeName ? _pipPopeName(d.winner) : d.winner)}</strong> elected` : ' — no majority'}`;
+    case 'pip_conclave_roll': {
+      const rolls = d.rolls || {}, picks = d.picks || {};
+      // One line per power that actually rolled: its dice faces (5–6 = a vote),
+      // which candidate it backed, and how many votes it produced.
+      const lines = Object.entries(d.votes || {})
+        .filter(([k]) => (rolls[k] || []).length > 0)
+        .map(([k, v]) => {
+          const faces = (rolls[k] || []).map(x => x >= 5 ? `<strong>${x}</strong>` : `${x}`).join(' ');
+          const backed = picks[k] ? ` → ${esc(_pipPopeName ? _pipPopeName(picks[k]) : picks[k])}` : '';
+          return `<div style="margin-left:1rem">${f(k)} 🎲 ${faces} = <strong>${v}</strong> vote${v === 1 ? '' : 's'}${backed}</div>`;
+        }).join('');
+      return `<strong>Conclave round ${d.round}</strong>${d.winner ? ` → <strong>${esc(_pipPopeName ? _pipPopeName(d.winner) : d.winner)}</strong> elected` : ' — no majority'}${lines}`;
+    }
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
-    case 'pip_conclave_reroll':      return `Conclave: white smoke — powers re-pick and re-roll`;
+    case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
+    case 'pip_ruler_falls_ill_recycled': return `Turn change: Ruler Falls Ill (PIP-037) returned to the deck & reshuffled — it can be drawn again`;
+    case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill −1 card marker removed, admin restored`;
+    case 'pip_active_cards_removed':   return `Turn change: on-table event card(s) removed — ${(d.cards || []).join(', ')}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
       return `${f(d.faction)} declined the headline admin tradeoff`;
@@ -6748,6 +7030,7 @@ function formatLogEntry(e) {
       if (d.game_variables) {
         const old = d.old_game_variables || {};
         for (const [k, v] of Object.entries(d.game_variables)) {
+          if (k === 'ruler_modifiers') continue;   // internal per-turn state; has its own messages
           if (k === 'catholic_league') parts.push(`Catholic League: ${v ? 'activated' : 'deactivated'}`);
           else if (k === 'philippines_conquered') parts.push(`Philippines: ${v ? 'conquered' : 'not conquered'}`);
           else if (k === 'protestant_spaces') {
@@ -7766,19 +8049,30 @@ function _pipT1MacPanel(game, st) {
   const chips = disc.map(f => `<span class="pip-edict-chip ${committed[f] ? 'done' : 'wait'}">${committed[f] ? '✓' : '⏳'} ${_facLabel(f)}</span>`).join('');
   let rollsHtml = '';
   if (mac.totals && Object.keys(mac.totals).length) {
-    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong></div>`).join('') + '</div>';
+    const dsc = mac.discards || {};
+    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => {
+      const d = dsc[f];
+      const card = d ? ` <span class="text-muted text-xs">— discarded ${esc(d.card_name)} (${d.cp} CP)</span>` : '';
+      return `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong>${card}</div>`;
+    }).join('') + '</div>';
   }
   let action = '';
   if (phase === 'discard') {
     // Only the ACTIVE faction may commit its own secret discard — never pick
     // for the other powers (matches how a real player only sees their own hand).
-    const canDiscard = disc.includes(activeFaction) && !committed[activeFaction];
-    action = canDiscard
+    // While the discard step is open (not everyone has committed yet), you may
+    // still change your own pick — the backend releases the previous one.
+    const mine = disc.includes(activeFaction);
+    action = mine && !committed[activeFaction]
       ? `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Discard ${_facLabel(activeFaction)}'s card</button>`
+      : mine && committed[activeFaction]
+      ? `<button class="btn-secondary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Change ${_facLabel(activeFaction)}'s discard</button>`
       : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
   } else if (phase === 'tiebreak') {
+    const dsc = mac.discards || {};
+    // Byzantium receives the WINNER's discarded card, so show it on each choice.
     action = activeFaction === 'byzantium'
-      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner:</div>` + (mac.tie || []).map(f => `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})</span></button>`).join(' ')
+      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner <span class="text-muted text-xs">(you receive that power's discarded card)</span>:</div>` + (mac.tie || []).map(f => { const d = dsc[f]; return `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})${d ? ` · receive ${esc(d.card_name)}` : ''}</span></button>`; }).join(' ')
       : '<div class="text-muted text-sm">Tie — waiting for Byzantium to choose the winner…</div>';
   } else if (phase === 'gift') {
     action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${_facLabel(mac.winner)}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${activeFaction === 'byzantium' ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${_facLabel(mac.winner)}…`}</div>`;
@@ -7823,7 +8117,12 @@ function _pipPopeName(k) { return (typeof _rulerLookup === 'function' && _rulerL
 function _pipConclaveDice(game) {
   const gv = game.game_variables || {};
   const dice = { seljuk: 0, byzantium: 0, hre: 0, normandy: 0, papacy: 0 };
-  const add = (p, n) => { if (p && dice[p] !== undefined) dice[p] += n; };
+  // Only Catholic powers earn Conclave dice from control (Rome, patriarchs,
+  // archbishops, etc.). A non-Catholic power (Orthodox Byzantium after the
+  // Schism, Muslim Seljuk) gets NONE of these — its only sources are the Mosaic
+  // and Simoniac discards. Catholicity is live (respects the Schism state).
+  const isCath = (p) => (typeof _pipMajorReligion === 'function' ? _pipMajorReligion(p) : 'catholic') === 'catholic';
+  const add = (p, n) => { if (p && dice[p] !== undefined && isCath(p)) dice[p] += n; };
   // Papacy: 1 die per completed reform (min 1).
   const done = Object.values(gv.pip_reforms || {}).filter(v => (+v || 0) >= 4).length;
   dice.papacy = Math.max(1, done);
@@ -7835,14 +8134,15 @@ function _pipConclaveDice(game) {
   dice.hre += Math.ceil(hre / 2);
   // +3 per Patriarch (Constantinople/Antioch/Alexandria/Jerusalem) held by a Catholic power.
   (typeof PIP_PATRIARCHS !== 'undefined' ? PIP_PATRIARCHS : []).forEach(p => add(_pipPatrCtrl(p.city), 3));
-  // Rome +3; Salerno +1; Bari +1.
+  // Rome +3; Salerno +1; Bari +1 (Catholic controller only).
   add(_pipCurrentControl('rome'), 3);
   add(_pipCurrentControl('salerno'), 1);
   add(_pipCurrentControl('bari'), 1);
   // Canterbury + Lanfranc → Normandy +1 (Lanfranc flag not yet wired).
   if (_pipCurrentControl('canterbury') === 'normandy' && gv.pip_lanfranc) add('normandy', 1);
-  // Mosaic holder +1 (even a non-Catholic power).
-  add((gv.pip_trade && gv.pip_trade.silk && gv.pip_trade.silk.mosaic), 1);
+  // Mosaic holder +1 — the ONE source a non-Catholic power may have, so ungated.
+  const mos = (gv.pip_trade && gv.pip_trade.silk && gv.pip_trade.silk.mosaic);
+  if (mos && dice[mos] !== undefined) dice[mos] += 1;
   return dice;
 }
 function renderPipConclave(game) {
@@ -7889,29 +8189,48 @@ function renderPipConclave(game) {
   const simoniac = !!con.simoniac;
   // Base dice: auto-computed while still in setup; locked once rolled.
   const baseDice = sub === 'rolled' ? (con.dice || {}) : _pipConclaveDice(game);
+  const rolled = sub === 'rolled';
   const diceRows = _PIP_CONCLAVE_POWERS.map(p => {
-    const backed = picks[p] ? `→ ${esc(_pipPopeName(picks[p]))}` : '<span class="text-muted text-xs">no pick</span>';
+    const dn = baseDice[p] ?? 0;
+    // Secret pre-commit vote: reveal every power's backed candidate only AFTER
+    // the roll. Before that, you see your own pick; others show just "committed".
+    let backed;
+    if (rolled) backed = picks[p] ? `→ ${esc(_pipPopeName(picks[p]))}` : '<span class="text-muted text-xs">no pick</span>';
+    else if (p === activeFaction) backed = picks[p] ? `→ ${esc(_pipPopeName(picks[p]))}` : '<span class="text-muted text-xs">no pick yet</span>';
+    else backed = picks[p] ? '<span class="text-muted text-xs">committed ✓</span>' : '<span class="text-muted text-xs">…</span>';
+    // A power with no dice (and no Simoniac buy-in) simply can't vote.
+    if (dn === 0 && !simoniac) backed = '<span class="text-muted text-xs">no vote</span>';
     const decl = simoniac ? (declared[p] ? ' · <span class="text-muted text-xs">discard set ✓</span>' : ' · <span class="text-muted text-xs">discard pending</span>') : '';
-    const roll = sub === 'rolled' ? ` <span class="text-muted text-xs">→ ${votes[p] ?? 0} vote(s)</span>` : '';
-    return `<div class="pip-conc-drow"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><span class="pip-conc-pname">${_facLabel(p)}</span><span class="text-xs">${baseDice[p] ?? 0} dice · ${backed}${decl}${roll}</span></div>`;
+    const roll = rolled ? ` <span class="text-muted text-xs">→ ${votes[p] ?? 0} vote(s)</span>` : '';
+    return `<div class="pip-conc-drow"><span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span><span class="pip-conc-pname">${_facLabel(p)}</span><span class="text-xs">${dn} dice · ${backed}${decl}${roll}</span></div>`;
   }).join('');
-  let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic. Each power backs one candidate <em>before</em> the roll; each 5–6 is a vote for that candidate; a strict majority elects.${simoniac ? ' <strong>Simoniac Conclave:</strong> each power may also secretly discard cards for +1 die each.' : ''}</p>
+  // Candidate reference with stats — so voters know who they're backing.
+  const candRef = `<div style="margin:.35rem 0"><div class="text-xs text-muted" style="margin-bottom:.15rem">Candidates:</div>${cands.map(k => { const s = _popeStat(k); return `<div class="text-xs" style="margin-left:.6rem">• <strong>${esc(_pipPopeName(k))}</strong> ${s.line}${s.extra}</div>`; }).join('')}</div>`;
+  let body = `<p class="text-muted text-xs">Dice auto-computed from reforms, archbishops, patriarchs, Rome, Salerno, Bari, Canterbury and Mosaic (Catholic powers only; non-Catholics get only Mosaic / Simoniac). Each power backs one candidate <em>before</em> the roll; each 5–6 is a vote; a strict majority elects. Picks stay secret until the roll.${simoniac ? ' <strong>Simoniac Conclave:</strong> each power may also secretly discard cards for +1 die each.' : ''}</p>
+    ${candRef}
     <div class="pip-conc-dice-grid">${diceRows}</div>`;
   if (sub === 'setup') {
     // Only the ACTIVE faction backs a candidate (+ declares discards if
     // Simoniac) — never pick for the other powers (secret pre-commit vote).
-    [activeFaction].filter(p => _PIP_CONCLAVE_POWERS.includes(p)).forEach(p => {
+    // A power with 0 dice and no Simoniac buy-in can't vote, so isn't asked.
+    const canVote = (baseDice[activeFaction] > 0) || simoniac;
+    [activeFaction].filter(p => _PIP_CONCLAVE_POWERS.includes(p) && canVote).forEach(p => {
       body += `<div class="pip-conc-assign" data-p="${p}"><span class="pip-conc-pname">${_facLabel(p)}</span>
         <select class="pip-conc-pick" data-p="${p}"><option value="">— back a candidate —</option>${cands.map(k => `<option value="${esc(k)}" ${picks[p] === k ? 'selected' : ''}>${esc(_pipPopeName(k))}</option>`).join('')}</select>`;
       if (simoniac) body += ` <label class="pip-conc-vote">discard <input class="pip-conc-disc" data-p="${p}" type="number" min="0" value="${(con.discards && con.discards[p]) ?? 0}" /></label><button class="btn-secondary btn-sm pip-conc-decl" data-p="${p}">Lock discard</button>`;
       body += `</div>`;
     });
-    body += `<div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-roll">Roll the Conclave</button></div>`;
+    // The roll can't happen until every power that HAS dice has backed a
+    // candidate — otherwise one power picking would let anyone roll early.
+    const pendingVoters = _PIP_CONCLAVE_POWERS.filter(p => (baseDice[p] > 0) && !picks[p]);
+    const canRoll = pendingVoters.length === 0;
+    body += `<div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-roll"${canRoll ? '' : ' disabled title="Every power with dice must back a candidate first"'}>Roll the Conclave</button>${canRoll ? '' : `<span class="text-muted text-xs" style="margin-left:.4rem">waiting for ${pendingVoters.length} voter(s) to commit</span>`}</div>`;
   } else {
-    const total = Object.values(votes).reduce((s, v) => s + (+v || 0), 0);
+    // Majority is of votes actually cast for candidates (mirrors the backend).
+    const total = Object.values(tally).reduce((s, v) => s + (+v || 0), 0);
     const tallyStr = cands.map(k => `${esc(_pipPopeName(k))}: <strong>${tally[k] || 0}</strong>`).join(' · ');
-    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — no majority. Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(total / 2)})</span></div>
-      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-reroll">⚪ White smoke — re-pick &amp; re-roll</button></div>`;
+    body += `<div class="text-sm" style="margin:.4rem 0"><strong>Round ${con.round}</strong> — ⚫ black smoke, no majority. Tally: ${tallyStr} <span class="text-muted text-xs">(need &gt; ${Math.floor(total / 2)})</span></div>
+      <div class="pip-turn1-actions"><button class="btn-primary btn-sm" id="pip-conc-reroll">⚫ Black smoke — re-pick &amp; re-roll</button></div>`;
   }
   section.innerHTML = head + `<div class="pip-turn1-body">${body}</div>`;
   section.querySelectorAll('.pip-conc-pick').forEach(s => s.addEventListener('change', async () => {
@@ -7997,8 +8316,14 @@ async function renderPipEdicts(game) {
     let action = '';
     if (mineToDo.length) action = mineToDo.map(f => `<button class="btn-primary btn-sm pip-edict-submit" data-f="${esc(f)}">Submit ${_facLabel(f)}'s edict</button>`).join(' ');
     else if (canChange.length) action = canChange.map(f => `<button class="btn-secondary btn-sm pip-edict-submit" data-f="${esc(f)}">Change ${_facLabel(f)}'s edict</button>`).join(' ');
+    // Turn 1 has no Ransom / Declarations of War phase, so the reminder is just
+    // the Spring Deployment; from Turn 2 on, list all three pre-edict steps.
+    const _preEdict = (game.current_turn || 1) === 1
+      ? `don't forget to execute the <strong>Spring Deployment</strong>`
+      : `don't forget to execute <strong>Ransom</strong>, <strong>Declarations of War</strong> and the <strong>Spring Deployment</strong>`;
     section.innerHTML = _pipEdictShell(
-      `<div class="pip-edict-status">${rows}</div>
+      `<div class="pip-edict-warn" style="background:rgba(201,150,90,.15);border:1px solid var(--accent,#c96);border-radius:6px;padding:.4rem .55rem;margin-bottom:.5rem;font-size:.82rem">⚠️ <strong>Before choosing your Edict</strong>, ${_preEdict} — it can change what you want to play.</div>
+       <div class="pip-edict-status">${rows}</div>
        <div class="text-muted text-xs" style="margin:.35rem 0">${remaining} still to commit (secret until all are in).</div>
        <div class="pip-edict-actions">${action}</div>`);
     section.querySelectorAll('.pip-edict-submit').forEach(b =>
@@ -8045,8 +8370,27 @@ async function renderPipEdicts(game) {
       });
     });
     qs('#pip-edict-play', section)?.addEventListener('click', async (e) => {
+      // A special card resolved as an edict-event still needs its target and
+      // on-table disposition (e.g. PIP-152 asks against whom). Look up the rule
+      // and prompt just like a normal hand play before committing.
+      const curSub = phase.submissions.find(s => s.order_index === phase.current_index);
+      const rule = curSub ? _pipSpecialRule(curSub.card_natural_id) : null;
+      let target = null;
+      if (rule && rule.target) {
+        const pool = game.players
+          .filter(p => p.faction && p.faction !== 'moderator' && (rule.target === 'any' || p.faction !== activeFaction))
+          .map(p => p.faction);
+        target = await pickFactionModal(`Target for ${curSub.card_name || 'this edict'}`, pool, game);
+        if (!target) return;
+      }
+      const dispo = (rule && rule.dispo) ? rule.dispo(game, 'event') : null;
       e.target.disabled = true;
-      try { await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || ''); await loadGameDetail(game.id); }
+      try {
+        await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || '', dispo, target);
+        if (rule && rule.effect) { try { rule.effect(game, target); } catch (_) { /* best-effort */ } }
+        if (rule && rule.effect037 && target) _pipRulerFallsIll(target);
+        await loadGameDetail(game.id);
+      }
       catch (err) { alert(err.message); e.target.disabled = false; }
     });
     qs('#pip-edict-discard', section)?.addEventListener('click', async (e) => {
@@ -8786,6 +9130,12 @@ function qs(sel, ctx = document) { return ctx.querySelector(sel); }
 function el(tag, cls) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
+  // Overlays are appended to <body>, outside #screen-game, so per-game-type
+  // faction-colour overrides (e.g. PIP repaints the shared HRE code red) don't
+  // cascade in. Tag every overlay with the current game type so they do.
+  if (cls && /\boverlay\b/.test(cls) && currentGame && currentGame.game_type_code) {
+    e.classList.add(`gtype-${currentGame.game_type_code}`);
+  }
   return e;
 }
 function esc(str) {

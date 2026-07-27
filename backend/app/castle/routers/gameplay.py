@@ -78,6 +78,14 @@ def _get_player(
             400,
             "Game is waiting for the Witchcraft response — no actions allowed until resolved",
         )
+    if game and (game.game_variables or {}).get("pending_conditional_succession"):
+        # TM conditional succession (e.g. TM-025 Boabdil): the affected
+        # faction owes a yes/no on whether the card's stated conditions are
+        # met before the ruler change fires.
+        raise HTTPException(
+            400,
+            "Game is waiting for a conditional succession answer — no actions allowed until resolved",
+        )
     return p
 
 
@@ -133,7 +141,8 @@ def get_hand(
         )
 
     states = (
-        ("in_hand", "headlines_committed", "election_committed")
+        ("in_hand", "headlines_committed", "election_committed",
+         "edict_committed", "macedonian_committed")
         if include_committed
         else ("in_hand",)
     )
@@ -1002,3 +1011,81 @@ def tm_boabdil_decision(
     db.commit()
     db.refresh(game)
     return {"ok": True, "decision": decision, "current_turn": game.current_turn}
+
+
+class _ConditionalSuccessionIn(BaseModel):
+    decision: str  # 'yes' | 'no'
+
+
+@router.post("/games/{game_id}/tm/conditional-succession")
+def tm_conditional_succession(
+    game_id: int,
+    data: _ConditionalSuccessionIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Resolve a pending conditional succession triggered by playing a card
+    (currently only TM-025 Boabdil) whose ruler change depends on board
+    state. The affected faction answers yes/no; 'yes' promotes the ruler,
+    'no' logs a skip. Same shape as the Winter Boabdil endpoint but scoped
+    to the play-time check."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "Conditional succession only applies to TM games")
+    gv = dict(game.game_variables or {})
+    pending = gv.get("pending_conditional_succession")
+    if not pending:
+        raise HTTPException(400, "No conditional succession is pending")
+    decision = (data.decision or "").strip().lower()
+    if decision not in ("yes", "no"):
+        raise HTTPException(400, "decision must be 'yes' or 'no'")
+
+    affected_faction = pending.get("faction")
+    # Only the affected faction (or moderator) may answer. The mod override
+    # falls through when faction == "moderator" — no need to check it here;
+    # the ownership check below allows any confirmed seat the user holds.
+    fnorm = (faction or "").strip().lower()
+    caller_seats = {
+        p.faction for p in game.players
+        if p.user_id == current_user.id and p.status == "confirmed"
+    }
+    is_mod = "moderator" in caller_seats
+    if not is_mod and affected_faction not in caller_seats:
+        raise HTTPException(
+            403,
+            f"Only the {affected_faction} player (or the moderator) can answer this check",
+        )
+    if fnorm and fnorm not in ("moderator", affected_faction):
+        raise HTTPException(
+            403,
+            f"Answer must come from {affected_faction} (or the moderator)",
+        )
+
+    turn = game.current_turn or 1
+    if decision == "yes":
+        deck_engine._apply_ruler_succession(
+            db, game, turn, current_user.id, current_user.display_name,
+            faction=pending["faction"],
+            new_ruler=pending["new_ruler"],
+            reason="conditional_succession",
+            source_card=pending.get("card_natural_id"),
+        )
+    else:
+        deck_engine._log(
+            db, game.id, turn, current_user.id, current_user.display_name,
+            "conditional_succession_declined", {
+                "faction": pending["faction"],
+                "new_ruler_would_have_been": pending["new_ruler"],
+                "card_natural_id": pending.get("card_natural_id"),
+            },
+            card_instance_id=pending.get("card_instance_id"),
+        )
+    gv = dict(game.game_variables or {})
+    gv.pop("pending_conditional_succession", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.commit()
+    db.refresh(game)
+    return {"ok": True, "decision": decision}
