@@ -1443,6 +1443,18 @@ function renderHand(cards, game) {
   // behaviour of hiding committed cards from the hand.
   if (!isPIP) cards = (cards || []).filter(c => !(c.state && _PIP_COMMITTED_LABEL[c.state]));
 
+  // Push resource cards to the bottom of the hand so a newly-drawn play
+  // card doesn't disappear amongst the naval/caravan/treasure cards that
+  // build up over the game. Requested by a TM player: "if all resource
+  // are at the end of list of cards, it's much easier to spot the new
+  // ones". Relative order within each group is preserved.
+  const _isResourceInHand = i =>
+    i.deck_type === 'treasures' || i.deck_type === 'naval' || i.deck_type === 'caravan';
+  cards = [
+    ...(cards || []).filter(i => !_isResourceInHand(i)),
+    ...(cards || []).filter(i =>  _isResourceInHand(i)),
+  ];
+
   const isModerator = activeFaction === 'moderator';
 
   // Find if the active player has already passed
