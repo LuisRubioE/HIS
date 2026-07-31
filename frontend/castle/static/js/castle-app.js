@@ -552,19 +552,22 @@ async function loadGameDetail(gameId) {
     // the card is discarded/removed.
     _pipCourtIntriguesActive = (activeEvents || []).some(e => e.card && e.card.card_natural_id === 'PIP-103');
 
-    // Auto-detect observer: user is not a player in this game
-    const myPlayers = game.players.filter(p => p.user_id === currentUser.id);
-    if (!isObserver && myPlayers.length === 0) isObserver = true;
+    // Auto-detect observer: user is not a player in this game. Rows with no
+    // faction (e.g. a legacy creator-organiser row) are NOT real seats — they
+    // must not drive faction selection, otherwise activeFaction stays null and
+    // loadGameDetail reloads itself forever (permanent "Loading…").
+    const mySeats = game.players.filter(p => p.user_id === currentUser.id && p.faction);
+    if (!isObserver && mySeats.length === 0) isObserver = true;
 
     if (!isObserver) {
       // Check if user plays multiple factions — if so, ask which one
-      if (myPlayers.length > 1 && !activeFaction) {
-        activeFaction = await promptFactionChoice(myPlayers, game);
+      if (mySeats.length > 1 && !activeFaction) {
+        activeFaction = await promptFactionChoice(mySeats, game);
         await loadGameDetail(gameId);
         return;
       }
-      if (myPlayers.length === 1 && !activeFaction) {
-        activeFaction = myPlayers[0].faction;
+      if (mySeats.length === 1 && !activeFaction) {
+        activeFaction = mySeats[0].faction;
         // Hand wasn't fetched yet (activeFaction was null) — reload now.
         await loadGameDetail(gameId);
         return;
