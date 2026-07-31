@@ -935,14 +935,27 @@ def _migrate_schema():
     # My Games with role "?" and sent the game screen into an infinite
     # "Loading…" loop. Creator access is enforced via game.created_by_id, so
     # these rows are safe to drop. Idempotent (only affects NULL-faction rows).
+    # Clear any FK references first so a stray reference can't make the whole
+    # DELETE fail (and thus fix nothing).
     if inspector.has_table("castle_game_players"):
         try:
             with engine.connect() as conn:
+                sub = "(SELECT id FROM castle_game_players WHERE faction IS NULL)"
+                if inspector.has_table("castle_game_state"):
+                    conn.execute(text(
+                        f"UPDATE castle_game_state SET papal_ally_player_id = NULL "
+                        f"WHERE papal_ally_player_id IN {sub}"
+                    ))
+                if inspector.has_table("castle_game_card_instances"):
+                    conn.execute(text(
+                        f"UPDATE castle_game_card_instances SET held_by_player_id = NULL "
+                        f"WHERE held_by_player_id IN {sub}"
+                    ))
                 result = conn.execute(text(
                     "DELETE FROM castle_game_players WHERE faction IS NULL"
                 ))
+                conn.commit()
                 if result.rowcount and result.rowcount > 0:
-                    conn.commit()
                     logger.info("Removed %d faction-less creator player rows.", result.rowcount)
         except Exception as e:
             logger.warning("Could not clean faction-less player rows: %s", e)
