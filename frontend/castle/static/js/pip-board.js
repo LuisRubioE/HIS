@@ -18,6 +18,7 @@
     crusade:       { label: 'CRUSADE',       w: 250, h: 150, fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', ink: 'rgba(205,178,228,.95)', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
     foreign_war_1: { label: 'FOREIGN WAR 1', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
     foreign_war_2: { label: 'FOREIGN WAR 2', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    turn_track:    { label: 'TURN TRACK',    w: 250, h: 120, fill: 'rgba(70,130,180,.12)', stroke: 'rgba(120,170,210,.75)', ink: 'rgba(170,205,235,.95)', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
   };
   const SEA_FILL = 'rgba(70,130,180,.16)';
   const COAST_STROKE = 'rgba(120,170,210,.7)';
@@ -156,8 +157,12 @@
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
     const labelY = isRegion ? 5 : (portBelow && !portAbove ? -(r + 8) : r + 18);
+    // Per-city label nudges (labelDx / labelDy / labelAnchor) let crowded clusters
+    // move their names off neighbouring cities. Absolute offsets from the centre.
+    const lx = (city.labelDx != null) ? city.labelDx : 0;
+    const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const label = svg('text', {
-      x: 0, y: labelY, 'text-anchor': 'middle', class: 'pip-city-label',
+      x: lx, y: ly, 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
       fill: isRegion ? '#ffffff' : '#e8e8e8',
       'font-size': isRegion ? 14 : 13, 'font-weight': isRegion ? 700 : 600,
     }, node);
@@ -377,7 +382,9 @@
         svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill, stroke: '#15151a', 'stroke-width': 2 }, g);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: _contrast(fill) }, g).textContent = spec.txt;
       } else { // control
-        const sh = _markerShape(m.shape, 17);
+        // A square CM sits on a KEY square (half ≈ 18.7); shrink it a touch so
+        // the key's underlying colour shows as a thin ring around the marker.
+        const sh = _markerShape(m.shape, m.shape === 'square' ? 14 : 17);
         sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
         g.appendChild(sh);
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';

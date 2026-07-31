@@ -1446,6 +1446,18 @@ function renderHand(cards, game) {
   // behaviour of hiding committed cards from the hand.
   if (!isPIP) cards = (cards || []).filter(c => !(c.state && _PIP_COMMITTED_LABEL[c.state]));
 
+  // Push resource cards to the bottom of the hand so a newly-drawn play
+  // card doesn't disappear amongst the naval/caravan/treasure cards that
+  // build up over the game. Requested by a TM player: "if all resource
+  // are at the end of list of cards, it's much easier to spot the new
+  // ones". Relative order within each group is preserved.
+  const _isResourceInHand = i =>
+    i.deck_type === 'treasures' || i.deck_type === 'naval' || i.deck_type === 'caravan';
+  cards = [
+    ...(cards || []).filter(i => !_isResourceInHand(i)),
+    ...(cards || []).filter(i =>  _isResourceInHand(i)),
+  ];
+
   const isModerator = activeFaction === 'moderator';
 
   // Find if the active player has already passed
@@ -2084,7 +2096,7 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 // that already has that colour.
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
-const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : p === 'kievan_rus' ? 'Kievan' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 // PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
 // faction code is "byzantium". Normalise so aligned_faction / home_card_faction
 // on the cards resolve to the right power.
@@ -2838,7 +2850,7 @@ function _pipRenderVp() {
   const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
   wrap.innerHTML = '<div class="pip-vp-grid">' + _PIP_VP_MAJ.map(p => {
     const keys = _pipKeysVp(p), total = _pipTotalVp(p);
-    let lines = `<div class="pip-vp-line"><span>Keys</span><span>${keys}</span></div>`;
+    let lines = `<div class="pip-vp-line"><span>Keys VP</span><span>${keys}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
     if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
     (_pipVp.store[p] || []).forEach((it, i) => {
@@ -2958,7 +2970,8 @@ function _pipDealHomeCard(minorKey) {
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch(() => {});
 }
-function _pipMinorDoResolve(minorKey, resolver) {
+function _pipMinorDoResolve(minorKey, resolver, adj) {
+  adj = adj || {};
   const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
   const tie = [...m.act, ...m.deact];
   // Poland: +1 to whoever controls Hungary (if anyone) during the roll.
@@ -2968,7 +2981,9 @@ function _pipMinorDoResolve(minorKey, resolver) {
     const huCtrl = _pipMinors.hungary && _pipMinors.hungary.control;
     if (huCtrl && PIP_MINOR_MAJ.includes(huCtrl)) { bonus[huCtrl] += 1; bonusNote = ` (+1 to ${_pipPowerLabel(huCtrl)} for controlling Hungary)`; }
   }
-  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p]);
+  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p] + (adj[p] || 0));
+  const adjNote = PIP_MINOR_MAJ.filter(p => adj[p]).map(p => `${_pipPowerLabel(p)} ${adj[p] > 0 ? '+' : ''}${adj[p]}`).join(', ');
+  if (adjNote) bonusNote += ` (manual adj: ${adjNote})`;
   let rollers = resolver ? PIP_MINOR_MAJ.filter(p => eff[p] >= eff[resolver]) : PIP_MINOR_MAJ.slice();
   let winner, detail;
   if (resolver && rollers.length === 1) {
@@ -3005,9 +3020,30 @@ function _pipOpenMinorResolve(minorKey) {
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
   const close = () => overlay.remove();
-  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipMinorDoResolve(minorKey, b.dataset.p || null); }));
+  box.querySelectorAll('.pip-mr').forEach(b => b.addEventListener('click', () => { close(); _pipOpenMinorAdjust(minorKey, b.dataset.p || null); }));
   box.querySelector('.pip-mr-cancel').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+// Manual pre-roll adjustment: some effects modify a power's influence/roll before
+// the minor-power roll. Show a +/- per power, then roll with those deltas.
+function _pipOpenMinorAdjust(minorKey, resolver) {
+  const m = PIP_MINORS.find(x => x.key === minorKey);
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling — ${esc(m.name)}</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Resolver: <strong>${resolver ? esc(_pipPowerLabel(resolver)) : 'Nobody (war / forced)'}</strong>. Set a manual +/- for any power (some cards/effects modify the roll), then roll.</div>
+    ${PIP_MINOR_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${sw(p)}<span style="flex:1">${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></span><input type="number" class="pip-madj" data-p="${esc(p)}" value="0" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-madj-cancel">Cancel</button> <button class="btn-primary btn-sm pip-madj-roll">Roll →</button></div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelector('.pip-madj-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  box.querySelector('.pip-madj-roll').addEventListener('click', () => {
+    const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
+    close(); _pipMinorDoResolve(minorKey, resolver, adj);
+  });
 }
 function _pipRenderMinors() {
   const wrap = qs('#pip-minors-body-inner'); if (!wrap) return;
@@ -3699,7 +3735,7 @@ const _pipCanBeAtSea = (m) => m.kind === 'ship' || m.kind === 'naval_leader'
   || (m.kind === 'leader' && m.naval != null);
 // Off-map holding boxes (Crusade + the two Foreign War boxes): no controller,
 // units are only parked there.
-const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2'];
+const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2', 'turn_track'];
 const _pipIsHoldingBox = (id) => _PIP_HOLDING_BOXES.includes(id);
 
 // Apply the control-marker rules. Returns a human-readable status string.
@@ -3935,7 +3971,7 @@ function _pipRenderCityPanel(cityId) {
     <div id="pip-au-pool" class="text-muted text-xs" style="flex-basis:100%;margin-top:.2rem"></div></div>`;
   else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
   const movingCount = _pipMoving ? _pipMoving.length : 0;
-  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War / Turn Track box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
@@ -4108,10 +4144,12 @@ const _PIP_VP_TABLE = {
 };
 function _pipVpFor(power, k) {
   const lim = _PIP_AUTOWIN[power];
-  if (k < 0 || k > lim) return null;
+  if (k < 0) return null;
+  // At OR beyond the autowin key count → autowin (holding even more keys than
+  // the threshold must not fall through to a missing table row and crash).
   if (k >= lim) return { autowin: true };
   const row = _PIP_VP_TABLE[power][k];
-  return { cards: row[0], vp: row[1] };
+  return row ? { cards: row[0], vp: row[1] } : { autowin: true };
 }
 function _pipKeyCounts() {
   const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
@@ -4235,6 +4273,12 @@ function _pipNikephorosAlive() { return _pipLeaderExists(/nikephoros/i); }
 function _pipMatildaAlive() { return _pipLeaderExists(/matilda/i); }
 function _pipMatildaOnMap() { return Array.isArray(_pipMarkers) && _pipMarkers.some(m => m.kind === 'leader' && /matilda/i.test(m.name || '')); }
 function _pipDomesdayComplete() { return (((currentGame.game_variables || {}).pip_norman || {}).step || 0) >= 8; }
+function _pipSeljukFatimidWar() {
+  if (_pipDiplo && _pipDiplo['seljuk:fatimids']) return _pipDiplo['seljuk:fatimids'] === 'war';
+  const s = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_diplomacy) || {};
+  const v = s['seljuk:fatimids'];
+  return (PIP_DIPLO_RELS.includes(v) ? v : (PIP_DIPLO_REL_INIT['seljuk:fatimids'] || 'none')) === 'war';
+}
 function _pipSimonyStep() { return ((currentGame.game_variables || {}).pip_reforms || {}).simony || 0; }
 function _pipSimonyComplete() { return _pipSimonyStep() >= 4; }
 // PIP-144 "Simony" event: HRE draws 2 cards, then the Papacy advances the Fight
@@ -4262,6 +4306,10 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 const PIP_SPECIAL_CARDS = {
   // One-shot event (played as Event & CP) that always leaves play afterwards.
   'PIP-081': { dispo: () => 'removed' },
+  // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
+  // war and is removed from the deck when the event happens.
+  'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
+    effect: () => { if (_pipSeljukFatimidWar()) _pipDiploSetRel('seljuk:fatimids', 'none'); } },
   'PIP-048': { cond: () => _pipHaraldAlive(), dispo: () => _pipHaraldAlive() ? 'discarded' : 'removed' },
   'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
   'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
@@ -6791,8 +6839,13 @@ function formatLogEntry(e) {
     case 'pip_macedonian_started':   return `<strong>Macedonian Dynasty</strong> — the Clash of Emperors begins`;
     case 'pip_macedonian_commit':    return `${f(d.faction)} secretly discards a card for the Clash`;
     case 'pip_macedonian_rolled': {
-      const rows = Object.keys(d.totals || {}).map(k => `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong></div>`).join('');
-      return `<strong>Clash of Emperors — dice</strong>${rows}`;
+      const disc = d.discards || {};
+      const rows = Object.keys(d.totals || {}).map(k => {
+        const dc = disc[k];
+        const card = dc ? ` <span class="text-muted text-xs">(discarded ${esc(dc.card_name)}${dc.card_natural_id ? ` · ${esc(dc.card_natural_id)}` : ''})</span>` : '';
+        return `<div style="margin-left:1rem">${f(k)}: 🎲${d.rolls[k]} + 2×${d.cps[k]} = <strong>${d.totals[k]}</strong>${card}</div>`;
+      }).join('');
+      return `<strong>Clash of Emperors — dice & discards</strong>${rows}`;
     }
     case 'pip_macedonian_tie':       return `Tie between ${(d.tie || []).map(f).join(', ')} — Byzantium chooses the winner`;
     case 'pip_macedonian_tiebreak':  return `Byzantium breaks the tie for ${f(d.winner)}`;
@@ -8011,19 +8064,30 @@ function _pipT1MacPanel(game, st) {
   const chips = disc.map(f => `<span class="pip-edict-chip ${committed[f] ? 'done' : 'wait'}">${committed[f] ? '✓' : '⏳'} ${_facLabel(f)}</span>`).join('');
   let rollsHtml = '';
   if (mac.totals && Object.keys(mac.totals).length) {
-    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong></div>`).join('') + '</div>';
+    const dsc = mac.discards || {};
+    rollsHtml = '<div class="pip-t1-rolls text-sm">' + disc.map(f => {
+      const d = dsc[f];
+      const card = d ? ` <span class="text-muted text-xs">— discarded ${esc(d.card_name)} (${d.cp} CP)</span>` : '';
+      return `<div>${_facLabel(f)}: 🎲${mac.rolls[f]} + 2×${mac.cps[f]} = <strong>${mac.totals[f]}</strong>${card}</div>`;
+    }).join('') + '</div>';
   }
   let action = '';
   if (phase === 'discard') {
     // Only the ACTIVE faction may commit its own secret discard — never pick
     // for the other powers (matches how a real player only sees their own hand).
-    const canDiscard = disc.includes(activeFaction) && !committed[activeFaction];
-    action = canDiscard
+    // While the discard step is open (not everyone has committed yet), you may
+    // still change your own pick — the backend releases the previous one.
+    const mine = disc.includes(activeFaction);
+    action = mine && !committed[activeFaction]
       ? `<button class="btn-primary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Discard ${_facLabel(activeFaction)}'s card</button>`
+      : mine && committed[activeFaction]
+      ? `<button class="btn-secondary btn-sm pip-mac-commit" data-f="${esc(activeFaction)}">Change ${_facLabel(activeFaction)}'s discard</button>`
       : '<div class="text-muted text-sm">Each discards 1 non-Home card in secret…</div>';
   } else if (phase === 'tiebreak') {
+    const dsc = mac.discards || {};
+    // Byzantium receives the WINNER's discarded card, so show it on each choice.
     action = activeFaction === 'byzantium'
-      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner:</div>` + (mac.tie || []).map(f => `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})</span></button>`).join(' ')
+      ? `<div class="text-sm" style="margin-bottom:.2rem">Tie — Byzantium chooses the winner <span class="text-muted text-xs">(you receive that power's discarded card)</span>:</div>` + (mac.tie || []).map(f => { const d = dsc[f]; return `<button class="btn-primary btn-sm pip-mac-tie" data-f="${esc(f)}">${_facLabel(f)} <span class="text-muted text-xs">(${PIP_CLASH_NAMES[f]})${d ? ` · receive ${esc(d.card_name)}` : ''}</span></button>`; }).join(' ')
       : '<div class="text-muted text-sm">Tie — waiting for Byzantium to choose the winner…</div>';
   } else if (phase === 'gift') {
     action = `<div class="text-sm" style="margin-bottom:.2rem"><strong>${_facLabel(mac.winner)}</strong> wins — crowned <strong>${esc(PIP_CLASH_NAMES[mac.winner])}</strong>.</div><div id="pip-mac-gift" class="text-muted text-sm">${activeFaction === 'byzantium' ? 'Loading gift options…' : `Waiting for Byzantium to gift its highest-CP card to ${_facLabel(mac.winner)}…`}</div>`;
