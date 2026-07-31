@@ -154,8 +154,7 @@ def create_game(
     # 1 at start). Byzantium = 14 from its 7 keys (incl. Ani).
     _PIP_START_VP = {"byzantium": 14, "hre": 8, "papacy": 3, "normandy": 3, "seljuk": 0}
 
-    # Add all player assignments; creator always included
-    creator_faction = None
+    # Add all player assignments.
     for seat, assignment in enumerate(data.players):
         hand_size = game_hand_sizes.get(assignment.faction, assignment.cards_next_turn)
         start_vp = _PIP_START_VP.get(assignment.faction, 0) if data.game_type_code == "pip" else 0
@@ -170,20 +169,14 @@ def create_game(
             current_vp=start_vp,
         )
         db.add(player)
-        if assignment.user_id == current_user.id and creator_faction is None:
-            creator_faction = assignment.faction
 
-    # Ensure creator is in the game even if not explicitly listed
-    factions_with_creator = [a.faction for a in data.players if a.user_id == current_user.id]
-    if not factions_with_creator:
-        db.add(castle_models.CastleGamePlayer(
-            game_id=game.id,
-            user_id=current_user.id,
-            faction=None,
-            seat_order=len(data.players),
-            status="confirmed",
-            joined_at=datetime.now(timezone.utc),
-        ))
+    # NOTE: we deliberately do NOT add the creator as a player when they didn't
+    # assign themselves a faction. A creator who is neither a player nor the
+    # moderator is just an organiser/observer — adding a faction-less player row
+    # made the game show up in their "My Games" with role "?" and sent the game
+    # screen into an infinite "Loading…" loop (no faction to select). Creator
+    # permissions are enforced via game.created_by_id, so no player row is
+    # needed; they can open the game as an observer from "All Games".
 
     # Every game starts on Turn 1. PIP's Turn 1 has a pre-deal opening (Battle of
     # Civitate) handled by the game_variables.pip_turn1 state machine.

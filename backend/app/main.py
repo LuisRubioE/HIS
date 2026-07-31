@@ -929,6 +929,24 @@ def _migrate_schema():
                 logger.warning("Could not create index %s on %s: %s", idx_name, tbl, e)
     logger.info("Ensured CASTLE performance indexes.")
 
+    # v-castle-fix-1: remove legacy faction-less "creator observer" player rows.
+    # Older create_game added the creator as a CastleGamePlayer with faction
+    # NULL when they weren't playing. That made the game appear in their
+    # My Games with role "?" and sent the game screen into an infinite
+    # "Loading…" loop. Creator access is enforced via game.created_by_id, so
+    # these rows are safe to drop. Idempotent (only affects NULL-faction rows).
+    if inspector.has_table("castle_game_players"):
+        try:
+            with engine.connect() as conn:
+                result = conn.execute(text(
+                    "DELETE FROM castle_game_players WHERE faction IS NULL"
+                ))
+                if result.rowcount and result.rowcount > 0:
+                    conn.commit()
+                    logger.info("Removed %d faction-less creator player rows.", result.rowcount)
+        except Exception as e:
+            logger.warning("Could not clean faction-less player rows: %s", e)
+
 
 def _bootstrap_admin():
     """Create the first admin user from env vars if no users exist yet."""
