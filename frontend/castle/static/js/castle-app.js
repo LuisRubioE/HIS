@@ -3677,17 +3677,55 @@ function _pipRenderStems() {
   wrap.querySelector('.pip-caliph-cmt')?.addEventListener('click', _pipCaliphToggle);
 }
 
+// The scattered PIP boards are grouped into one tabbed panel (#pip-tabs). JS
+// MOVES the existing section nodes into per-tab panels — moving preserves each
+// node's state, so the map keeps its pan/zoom when you tab away and back.
+const _PIP_TABS = [
+  { id: 'map',     label: '🗺 Map',                            sections: ['pip-board-section'] },
+  { id: 'minors',  label: 'Minor Powers & Religion',          sections: ['pip-minors-section', 'pip-religion-section'] },
+  { id: 'diplo',   label: 'Diplomacy',                        sections: ['pip-diplomacy-section'] },
+  { id: 'stems',   label: 'Loyalty · Archbishops · Patriarchs', sections: ['pip-stems-section'] },
+  { id: 'reforms', label: 'Reforms & Abbeys',                 sections: ['pip-reforms-section', 'pip-abbeys-section'] },
+  { id: 'trade',   label: 'Trade',                            sections: ['pip-trade-section'] },
+  { id: 'norman',  label: 'Norman Conquests',                 sections: ['pip-norman-section'] },
+];
+let _pipActiveTab = 'map';
+function _pipBuildTabs() {
+  const host = qs('#pip-tabs');
+  if (!host || host._built) return;
+  host._built = true;
+  const bar = el('div', 'pip-tabbar');
+  const panels = el('div', 'pip-tabpanels');
+  _PIP_TABS.forEach(t => {
+    const btn = el('button', 'pip-tab'); btn.dataset.tab = t.id; btn.textContent = t.label;
+    btn.addEventListener('click', () => _pipShowTab(t.id));
+    bar.appendChild(btn);
+    const panel = el('div', 'pip-tabpanel'); panel.dataset.tab = t.id;
+    t.sections.forEach(sid => { const s = document.getElementById(sid); if (s) panel.appendChild(s); });
+    panels.appendChild(panel);
+  });
+  host.appendChild(bar); host.appendChild(panels);
+}
+function _pipShowTab(name) {
+  const host = qs('#pip-tabs'); if (!host) return;
+  _pipActiveTab = name;
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = (p.dataset.tab === name) ? '' : 'none'; });
+  host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+}
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
   if (!section) return;
+  const _tabsHost = qs('#pip-tabs');
   if (!game || game.game_type_code !== 'pip' || typeof PipBoard === 'undefined') {
     section.hidden = true;
+    if (_tabsHost) _tabsHost.hidden = true;
     // Drop any PIP marker state from a previously-viewed PIP game so the PIP
     // sync helpers can never run against a non-PIP game in the same session.
     _pipMarkers = null;
     return;
   }
   section.hidden = false;
+  if (_tabsHost) { _pipBuildTabs(); _tabsHost.hidden = false; _pipShowTab(_pipActiveTab); }
   const canvas = qs('#pip-board-canvas');
   _pipGameId = game.id;
 
