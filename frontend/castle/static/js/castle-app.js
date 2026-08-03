@@ -1373,6 +1373,21 @@ function _effectiveRuler(game, faction) {
 
   return { key, name: base.name, bonus_cards, admin, extra, modifiers };
 }
+// Papal powers split into the committed superpower (used when the Pope/Rome is
+// committed to extend an impulse) and the passive ability (always on). Per the
+// player aid, every papal special is a committed effect EXCEPT these passives.
+const _PIP_POPE_PASSIVE = {
+  alexander_ii: 'Normandy +3 dice in England',
+  theophilus_i: 'prohibits the Schism',
+};
+function _pipPopePowers(key) {
+  const r = (typeof _rulerLookup === 'function' ? _rulerLookup(key) : null) || {};
+  const passive = _PIP_POPE_PASSIVE[key] || '';
+  let committed = r.extra || '';
+  if (key === 'alexander_ii') committed = '+2 loyalty Saxony';   // the +3-dice half is passive
+  else if (key === 'theophilus_i') committed = '';               // extra is availability + a passive
+  return { committed, passive };
+}
 function _rulersForGame(game) {
   // Future-friendly: if game_variables.rulers ever gets populated by an event,
   // pick from there first and fall back to the initial assignment.
@@ -1390,11 +1405,14 @@ function _renderRulerCell(rulers, faction, game) {
   const eff = _effectiveRuler(game, faction);
   if (!eff) return '<span class="text-muted">—</span>';
   const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
-  const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
   // VQ: fixed death table. PIP: any current ruler can die (player picks the
   // successor). TM death table will land later.
   const isVq = game?.game_type_code === 'vq';
   const isPip = game?.game_type_code === 'pip';
+  // PIP Papacy: the ruler cell shows only the Pope's PASSIVE ability; the
+  // committed superpower lives on the Rome/Pope Pentarchy row instead.
+  const extraText = (isPip && faction === 'papacy') ? _pipPopePowers(eff.key).passive : eff.extra;
+  const extra = extraText ? `<div class="text-muted text-xs" style="font-style:italic">${esc(extraText)}</div>` : '';
   const canDie = !isObserver && ((isVq && VQ_DEATH_SUCCESSION.has(eff.key)) || isPip);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
   const canRevive = !isObserver && historyEntry &&
@@ -3633,7 +3651,12 @@ function _pipRenderStems() {
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
   html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
-  html += _pipPatrRowHtml('rome', 'Rome — the Pope', 'papacy', true, _pipStems.rome.committed, 'On the map (the Pope moves and fights). Always the Papacy.', null);
+  const _popeKey = (typeof _rulersForGame === 'function' ? (_rulersForGame(game) || {}).papacy : null);
+  const _pp = _popeKey ? _pipPopePowers(_popeKey) : { committed: '', passive: '' };
+  const _popeNm = (_rulerLookup(_popeKey) || {}).name || 'the Pope';
+  const _romeDesc = 'On the map (the Pope moves and fights). Always the Papacy.'
+    + (_pp.committed ? ` — When committed (${_popeNm}): ${_pp.committed}` : ` — ${_popeNm} has no committed superpower.`);
+  html += _pipPatrRowHtml('rome', 'Rome — the Pope', 'papacy', true, _pipStems.rome.committed, _romeDesc, null);
   PIP_PATRIARCHS.forEach(p => {
     const power = _pipPatrCtrl(p.city), active = !!power;
     html += _pipPatrRowHtml(p.key, p.name, power || 'byzantium', active, _pipStems.patr[p.key].committed, p.commit, `held by ${_pipPowerLabel(_pipCurrentControl(p.city))}`);
