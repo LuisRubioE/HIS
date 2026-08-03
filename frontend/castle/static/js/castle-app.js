@@ -3651,7 +3651,7 @@ function _pipRenderStems() {
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
   html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
-  const _popeKey = (typeof _rulersForGame === 'function' ? (_rulersForGame(game) || {}).papacy : null);
+  const _popeKey = (typeof _rulersForGame === 'function' && currentGame ? (_rulersForGame(currentGame) || {}).papacy : null);
   const _pp = _popeKey ? _pipPopePowers(_popeKey) : { committed: '', passive: '' };
   const _popeNm = (_rulerLookup(_popeKey) || {}).name || 'the Pope';
   const _romeDesc = 'On the map (the Pope moves and fights). Always the Papacy.'
