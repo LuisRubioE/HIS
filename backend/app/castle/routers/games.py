@@ -2067,11 +2067,13 @@ def get_deck_cards(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Show deck composition to moderator/admin/creator only."""
+    """Show deck composition to the game's moderator only. Viewing the deck
+    contents is a moderator power — a player (even one who created the game or
+    is a site admin) must not be able to peek at the deck order."""
     game = _get_game_or_404(db, game_id)
     is_moderator = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not (is_moderator or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
-        raise HTTPException(403, "Only moderator or admin can view the deck")
+    if not is_moderator:
+        raise HTTPException(403, "Only the moderator can view the deck")
     return (
         db.query(castle_models.CastleGameCardInstance)
         .options(joinedload(castle_models.CastleGameCardInstance.card))
@@ -2242,8 +2244,8 @@ def admin_reshuffle(
 ):
     game = _get_game_or_404(db, game_id)
     is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not (is_mod or game.created_by_id == current_user.id or current_user.role == his_models.UserRole.admin):
-        raise HTTPException(403, "Only moderator or admin can reshuffle the deck")
+    if not is_mod:
+        raise HTTPException(403, "Only the moderator can reshuffle the deck")
     deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name, deck_type=deck_type)
     db.commit()
     return {"ok": True}

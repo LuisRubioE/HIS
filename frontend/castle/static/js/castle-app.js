@@ -557,6 +557,14 @@ async function loadGameDetail(gameId) {
     // must not drive faction selection, otherwise activeFaction stays null and
     // loadGameDetail reloads itself forever (permanent "Loading…").
     const mySeats = game.players.filter(p => p.user_id === currentUser.id && p.faction);
+    // activeFaction is a module-level global that survives between games. If it
+    // carries a value that is NOT one of my seats in THIS game (e.g. leftover
+    // 'moderator' from a game I moderate, opened right before a game I only
+    // play), drop it — otherwise I'd keep the moderator's powers (View deck,
+    // reshuffle, mod card-moves) in a game where I'm just a player.
+    if (activeFaction && !mySeats.some(p => p.faction === activeFaction)) {
+      activeFaction = null;
+    }
     if (!isObserver && mySeats.length === 0) isObserver = true;
 
     if (!isObserver) {
@@ -5303,7 +5311,9 @@ function renderInfoPanel(game, deckState) {
     }
 
     // Pile view buttons
-    const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
+    // Deck view / move / reshuffle are moderator-only powers. A player who also
+    // created the game or is a site admin must NOT get them while playing.
+    const isMod4 = activeFaction === 'moderator';
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     const isVQGame = game.game_type_code === 'vq';
