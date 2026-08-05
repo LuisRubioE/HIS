@@ -108,8 +108,10 @@ def _user_factions(game: castle_models.CastleGame, user: his_models.User) -> set
 
 
 def _is_moderator(game: castle_models.CastleGame, user: his_models.User) -> bool:
-    if user.role == his_models.UserRole.admin:
-        return True
+    """Only the game's actual moderator may perform moderator diplomacy actions.
+    An application admin is NOT automatically a moderator — an admin merely
+    observing a game they don't moderate must not be able to inject or edit
+    diplomacy proposals."""
     return any(p.user_id == user.id and p.faction == "moderator" for p in game.players)
 
 

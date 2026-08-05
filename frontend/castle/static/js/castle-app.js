@@ -9340,8 +9340,9 @@ async function renderDiplomacyPanel(game) {
   }
 
   const meFac = activeFaction || null;
-  const isMod = meFac === 'moderator'
-    || (currentUser && currentUser.role === 'admin' && !meFac);
+  // Only the game's actual moderator gets moderator diplomacy controls — an
+  // admin merely observing must not be able to add/edit proposals.
+  const isMod = meFac === 'moderator';
   const currentFac = phase.current_proposer_faction;
   const isMyTurn = !!currentFac && currentFac === meFac;
   const phaseActive = phase.status === 'active';
