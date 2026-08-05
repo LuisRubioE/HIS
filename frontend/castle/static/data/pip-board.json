@@ -329,7 +329,7 @@
     { "id": "ravenna", "name": "Ravenna", "x":   -640, "y":    -46, "shape": "space"    , "colors": ["papacy"], "ports": [{ "sea": "adriatic_sea" }] },
     { "id": "siena", "name": "Siena", "x":   -710, "y":     80, "shape": "space"    , "colors": ["papacy"] },
     { "id": "perugia", "name": "Perugia", "x":   -624, "y":     98, "shape": "space"    , "colors": ["papacy"] },
-    { "id": "rome", "name": "Rome", "x":   -615, "y":    231, "shape": "key"      , "colors": ["papacy"] },
+    { "id": "rome", "name": "Rome", "x":   -615, "y":    231, "shape": "key"      , "colors": ["papacy"], "ports": [{ "sea": "tyrrhenian_sea" }] },
     { "id": "civitate", "name": "Civitate", "x":   -399, "y":    249, "shape": "space"    , "colors": ["normandy", "byzantium"] },
     { "id": "naples", "name": "Naples", "x":   -470, "y":    346, "shape": "fortress" , "colors": ["grey"], "ports": [{ "sea": "tyrrhenian_sea" }] },
     { "id": "melfi", "name": "Melfi", "x":   -357, "y":    331, "shape": "fortress" , "colors": ["normandy"] },

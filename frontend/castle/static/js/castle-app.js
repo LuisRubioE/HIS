@@ -557,6 +557,14 @@ async function loadGameDetail(gameId) {
     // must not drive faction selection, otherwise activeFaction stays null and
     // loadGameDetail reloads itself forever (permanent "Loading…").
     const mySeats = game.players.filter(p => p.user_id === currentUser.id && p.faction);
+    // activeFaction is a module-level global that survives between games. If it
+    // carries a value that is NOT one of my seats in THIS game (e.g. leftover
+    // 'moderator' from a game I moderate, opened right before a game I only
+    // play), drop it — otherwise I'd keep the moderator's powers (View deck,
+    // reshuffle, mod card-moves) in a game where I'm just a player.
+    if (activeFaction && !mySeats.some(p => p.faction === activeFaction)) {
+      activeFaction = null;
+    }
     if (!isObserver && mySeats.length === 0) isObserver = true;
 
     if (!isObserver) {
@@ -1373,6 +1381,21 @@ function _effectiveRuler(game, faction) {
 
   return { key, name: base.name, bonus_cards, admin, extra, modifiers };
 }
+// Papal powers split into the committed superpower (used when the Pope/Rome is
+// committed to extend an impulse) and the passive ability (always on). Per the
+// player aid, every papal special is a committed effect EXCEPT these passives.
+const _PIP_POPE_PASSIVE = {
+  alexander_ii: 'Normandy +3 dice in England',
+  theophilus_i: 'prohibits the Schism',
+};
+function _pipPopePowers(key) {
+  const r = (typeof _rulerLookup === 'function' ? _rulerLookup(key) : null) || {};
+  const passive = _PIP_POPE_PASSIVE[key] || '';
+  let committed = r.extra || '';
+  if (key === 'alexander_ii') committed = '+2 loyalty Saxony';   // the +3-dice half is passive
+  else if (key === 'theophilus_i') committed = '';               // extra is availability + a passive
+  return { committed, passive };
+}
 function _rulersForGame(game) {
   // Future-friendly: if game_variables.rulers ever gets populated by an event,
   // pick from there first and fall back to the initial assignment.
@@ -1390,11 +1413,14 @@ function _renderRulerCell(rulers, faction, game) {
   const eff = _effectiveRuler(game, faction);
   if (!eff) return '<span class="text-muted">—</span>';
   const cards = eff.bonus_cards >= 0 ? `+${eff.bonus_cards}` : String(eff.bonus_cards);
-  const extra = eff.extra ? `<div class="text-muted text-xs" style="font-style:italic">${esc(eff.extra)}</div>` : '';
   // VQ: fixed death table. PIP: any current ruler can die (player picks the
   // successor). TM death table will land later.
   const isVq = game?.game_type_code === 'vq';
   const isPip = game?.game_type_code === 'pip';
+  // PIP Papacy: the ruler cell shows only the Pope's PASSIVE ability; the
+  // committed superpower lives on the Rome/Pope Pentarchy row instead.
+  const extraText = (isPip && faction === 'papacy') ? _pipPopePowers(eff.key).passive : eff.extra;
+  const extra = extraText ? `<div class="text-muted text-xs" style="font-style:italic">${esc(extraText)}</div>` : '';
   const canDie = !isObserver && ((isVq && VQ_DEATH_SUCCESSION.has(eff.key)) || isPip);
   const historyEntry = game?.game_variables?.rulers_history?.[faction];
   const canRevive = !isObserver && historyEntry &&
@@ -2269,8 +2295,10 @@ function _pipTradeFromServer(game) {
   const silk = (t.silk && typeof t.silk === 'object') ? t.silk : {};       // bonus key -> power
   const aw = (t.awards && typeof t.awards === 'object') ? t.awards : {};
   const awards = { two: typeof aw.two === 'number' ? aw.two : 4, one: typeof aw.one === 'number' ? aw.one : 9 };
-  return { routes, activated, silk, awards };
+  const deleted = (t.deleted && typeof t.deleted === 'object') ? t.deleted : {};   // "power:good" → true (permanently removed)
+  return { routes, activated, silk, awards, deleted };
 }
+const _pipGoodDeleted = (power, good) => !!(_pipTrade && _pipTrade.deleted && _pipTrade.deleted[`${power}:${good}`]);
 // ── trade helpers / rules ─────────────────────────────────────────────────
 const _pipTradeCap = (r) => (r < 3 ? 5 : 6);                    // Silk Road box 0 is the printed good
 const _pipRoutePlaced = (r) => _pipTrade.routes[r] || [];
@@ -2297,9 +2325,9 @@ const _pipPorcelainOwner = () => (_pipTrade && _pipTrade.silk && _pipTrade.silk.
 const _pipPorcelainUnlocked = () => !!_pipPorcelainOwner();
 function _pipPowerNowGoods(power, game) {
   const seen = new Set(), out = [];
-  (PIP_TRADE_SCHEDULE[power] || []).forEach(([g, when]) => { if (_pipIsGoodNow(power, g, when, game) && !seen.has(g)) { seen.add(g); out.push(g); } });
+  (PIP_TRADE_SCHEDULE[power] || []).forEach(([g, when]) => { if (_pipIsGoodNow(power, g, when, game) && !_pipGoodDeleted(power, g) && !seen.has(g)) { seen.add(g); out.push(g); } });
   // Porcelain bonus: the power that claimed it gains Porcelain as a new good.
-  if (_pipPorcelainOwner() === power && !seen.has('porcelain')) out.push('porcelain');
+  if (_pipPorcelainOwner() === power && !_pipGoodDeleted(power, 'porcelain') && !seen.has('porcelain')) out.push('porcelain');
   return out;
 }
 // Player-Aid trade rules: one marker of a good per power; a route holds ≤6 goods
@@ -2423,15 +2451,19 @@ function _pipRenderTradeSupply(game) {
     if (_pipPorcelainOwner() === p) entries.push(['porcelain', 'bonus']);
     const chips = entries.map(([good, when]) => {
       const isBonus = when === 'bonus';
+      const deleted = _pipGoodDeleted(p, good);
       const now = isBonus ? true : _pipIsGoodNow(p, good, when, game);
       const placedAt = _pipGoodRouteOf(p, good);   // route index this good sits on, or -1
       const onRoute = placedAt >= 0;
-      const clickable = now && !onRoute;
+      const clickable = now && !onRoute && !deleted;
       const numeric = typeof when === 'number';
-      const badge = onRoute ? `on ${_pipRouteName(placedAt)}` : (isBonus ? 'Silk Road bonus' : (numeric ? (now ? '' : `T${when}`) : String(when)));
-      const actBtn = (!numeric && !isBonus) ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
-      const cls = onRoute ? ' onroute' : (clickable ? ' clickable' : ' future');
-      return `<span class="pip-good-chip${cls}" data-p="${esc(p)}" data-g="${esc(good)}" style="background:${esc(col)};color:${ink}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${clickable ? ' — click to add to a route' : (onRoute ? ' — already placed (click the box on the route to remove)' : '')}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}</span>`;
+      const badge = deleted ? 'removed' : (onRoute ? `on ${_pipRouteName(placedAt)}` : (isBonus ? 'Silk Road bonus' : (numeric ? (now ? '' : `T${when}`) : String(when))));
+      const actBtn = (!numeric && !isBonus && !deleted) ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
+      // Permanently delete a good (e.g. destroyed by an event) — or restore it.
+      const delBtn = `<button class="pip-good-del" data-p="${esc(p)}" data-g="${esc(good)}" title="${deleted ? 'Restore this good' : 'Permanently delete this good'}">${deleted ? '↩' : '🗑'}</button>`;
+      const cls = deleted ? ' deleted' : (onRoute ? ' onroute' : (clickable ? ' clickable' : ' future'));
+      const chipStyle = `background:${esc(col)};color:${ink}${deleted ? ';opacity:.45;text-decoration:line-through' : ''}`;
+      return `<span class="pip-good-chip${cls}" data-p="${esc(p)}" data-g="${esc(good)}" style="${chipStyle}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${clickable ? ' — click to add to a route' : (onRoute ? ' — already placed (click the box on the route to remove)' : '')}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}${delBtn}</span>`;
     }).join('');
     html += `<div class="pip-supply-row"><span class="pip-supply-power"><span class="pip-swatch" style="background:${esc(col)}"></span>${esc(_pipPowerLabel(p))}</span><div class="pip-supply-goods">${chips}</div></div>`;
   });
@@ -2450,6 +2482,29 @@ function _pipRenderTradeSupply(game) {
     _pipSaveTrade(); _pipRenderTradeSupply(game);
     _pipLogTrade(`${on ? '▶ activated' : '⏸ deactivated'} ${_pipGoodName(g)} for ${_pipPowerLabel(p)}`);
   }));
+  wrap.querySelectorAll('.pip-good-del').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const p = b.dataset.p, g = b.dataset.g;
+    if (_pipGoodDeleted(p, g)) { _pipRestoreGood(p, g); return; }
+    if (confirm(`Permanently delete ${_pipGoodName(g)} from ${_pipPowerLabel(p)}? (it leaves the game and any route it's on)`)) _pipDeleteGood(p, g);
+  }));
+}
+function _pipDeleteGood(power, good) {
+  _pipTrade.deleted = _pipTrade.deleted || {};
+  _pipTrade.deleted[`${power}:${good}`] = true;
+  // Also pull it off any route it currently sits on.
+  for (let r = 0; r < 8; r++) {
+    const arr = _pipTrade.routes[r] || [];
+    const idx = arr.findIndex(c => c.power === power && c.good === good);
+    if (idx >= 0) arr.splice(idx, 1);
+  }
+  _pipSaveTrade(); renderPipTrade(currentGame);
+  _pipLogTrade(`🗑 ${_pipGoodName(good)} (${_pipPowerLabel(power)}) permanently removed from the game`);
+}
+function _pipRestoreGood(power, good) {
+  if (_pipTrade.deleted) delete _pipTrade.deleted[`${power}:${good}`];
+  _pipSaveTrade(); renderPipTrade(currentGame);
+  _pipLogTrade(`↩ ${_pipGoodName(good)} (${_pipPowerLabel(power)}) restored to the game`);
 }
 // Silk Road bonuses (claim per power) + trade VP awards (capped 4×2 VP, 9×1 VP).
 function _pipRenderTradeExtras() {
@@ -2644,7 +2699,8 @@ function _pipRenderReforms() {
 const _PIP_VP_MAJ = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 // Ways to gain VP (Player Aid, pp.15-16). `powers` limits who may claim it.
 const PIP_VP_TYPES = [
-  { label: 'Trade route award',        vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Trade route award (1 VP)', vp: 1,  powers: _PIP_VP_MAJ },
+  { label: 'Trade route award (2 VP)', vp: 2,  powers: _PIP_VP_MAJ },
   { label: 'Cathedral controlled',     vp: 1,  powers: _PIP_VP_MAJ },
   { label: 'Pentarchy: 3 sees',        vp: 1,  powers: _PIP_VP_MAJ },
   { label: 'Pentarchy: 4 sees',        vp: 2,  powers: _PIP_VP_MAJ },
@@ -2954,10 +3010,11 @@ function _pipMinorSetControl(minorKey, val) {
   const ctrl = (val && PIP_MINOR_MAJ.includes(val)) ? val : null;
   if (ctrl === st.control) return;
   st.control = ctrl;
+  _pipMinorsDirty = true;
   _pipRenderMinors();
   _pipLogMinors(`${m.name} control set to ${ctrl ? _pipPowerLabel(ctrl) : 'NONE'} (manual).`);
+  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, ctrl, true);
   _pipDealHomeCard(minorKey);
-  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, ctrl);
 }
 // Persist minor state, then sync the minor's home (natal) card to whoever
 // controls it now — deals/transfers to the controller, or pulls it out of hand
@@ -2965,10 +3022,16 @@ function _pipMinorSetControl(minorKey, val) {
 // in the discard until the end-turn re-deal (backend rule).
 function _pipDealHomeCard(minorKey) {
   if (typeof CastleAPI === 'undefined' || !_pipGameId) return;
-  CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_minors: _pipMinors } }, activeFaction || null)
-    .then(() => { _pipMinorsDirty = false; return CastleAPI.pipDealMinorHome(_pipGameId, minorKey, activeFaction || null); })
+  // Guard the local state until the save is confirmed, and persist pip_minors
+  // (control + resolved) AND pip_religion in ONE PATCH so neither clobbers the
+  // other. Then deal the natal card to the new controller.
+  _pipMinorsDirty = true;
+  const vars = { pip_minors: _pipMinors };
+  if (_pipReligion) vars.pip_religion = _pipReligion;
+  CastleAPI.updateVariables(_pipGameId, { game_variables: vars }, activeFaction || null)
+    .then(() => { _pipMinorsDirty = false; _pipReligionDirty = false; return CastleAPI.pipDealMinorHome(_pipGameId, minorKey, activeFaction || null); })
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
-    .catch(() => {});
+    .catch((e) => { alert('Could not save the minor-power result — please retry.\n' + (e && e.message ? e.message : '')); });
 }
 function _pipMinorDoResolve(minorKey, resolver, adj) {
   adj = adj || {};
@@ -3002,9 +3065,10 @@ function _pipMinorDoResolve(minorKey, resolver, adj) {
   st.control = activates ? winner : null;
   st.resolved = true; _pipRenderMinors();
   _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}. Control → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.`);
-  // Persist state + sync the natal card to the new controller (or pull it if NONE).
+  // Apply the religion change locally (deferred), then persist state + religion in
+  // one PATCH and sync the natal card to the new controller (or pull it if NONE).
+  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, st.control, true);
   _pipDealHomeCard(minorKey);
-  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, st.control);
   alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\nControl → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.\n\n${detail}`);
 }
 function _pipOpenMinorResolve(minorKey) {
@@ -3129,13 +3193,15 @@ function _pipMinorReligion(key) {
   return (_pipReligion && _pipReligion.minors && _pipReligion.minors[key]) || 'catholic';
 }
 // A minor adopts its new controller's religion; deactivation keeps the old one.
-function _pipReligionOnControlChange(minorKey, newControl) {
+function _pipReligionOnControlChange(minorKey, newControl, deferSave) {
   if (!_pipReligion || minorKey === 'fatimids') return;   // Fatimids always Muslim
   if (!newControl) return;                                 // NONE → sticky, no change
   const rel = _pipMajorReligion(newControl);
   if (_pipReligion.minors[minorKey] !== rel) {
     _pipReligion.minors[minorKey] = rel;
-    _pipSaveReligion();
+    // deferSave: the caller persists pip_religion together with pip_minors in a
+    // single PATCH (two separate PATCHes race and clobber each other's key).
+    if (deferSave) _pipReligionDirty = true; else _pipSaveReligion();
     const m = PIP_MINORS.find(x => x.key === minorKey);
     _pipLogReligion(`${m.name} is now ${PIP_RELIGION_META[rel].label} (adopts ${_pipPowerLabel(newControl)}'s religion).`);
   }
@@ -3633,7 +3699,12 @@ function _pipRenderStems() {
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
   html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
-  html += _pipPatrRowHtml('rome', 'Rome — the Pope', 'papacy', true, _pipStems.rome.committed, 'On the map (the Pope moves and fights). Always the Papacy.', null);
+  const _popeKey = (typeof _rulersForGame === 'function' && currentGame ? (_rulersForGame(currentGame) || {}).papacy : null);
+  const _pp = _popeKey ? _pipPopePowers(_popeKey) : { committed: '', passive: '' };
+  const _popeNm = (_rulerLookup(_popeKey) || {}).name || 'the Pope';
+  const _romeDesc = 'On the map (the Pope moves and fights). Always the Papacy.'
+    + (_pp.committed ? ` — When committed (${_popeNm}): ${_pp.committed}` : ` — ${_popeNm} has no committed superpower.`);
+  html += _pipPatrRowHtml('rome', 'Rome — the Pope', 'papacy', true, _pipStems.rome.committed, _romeDesc, null);
   PIP_PATRIARCHS.forEach(p => {
     const power = _pipPatrCtrl(p.city), active = !!power;
     html += _pipPatrRowHtml(p.key, p.name, power || 'byzantium', active, _pipStems.patr[p.key].committed, p.commit, `held by ${_pipPowerLabel(_pipCurrentControl(p.city))}`);
@@ -3654,17 +3725,55 @@ function _pipRenderStems() {
   wrap.querySelector('.pip-caliph-cmt')?.addEventListener('click', _pipCaliphToggle);
 }
 
+// The scattered PIP boards are grouped into one tabbed panel (#pip-tabs). JS
+// MOVES the existing section nodes into per-tab panels — moving preserves each
+// node's state, so the map keeps its pan/zoom when you tab away and back.
+const _PIP_TABS = [
+  { id: 'map',     label: '🗺 Map',                            sections: ['pip-board-section'] },
+  { id: 'minors',  label: 'Minor Powers & Religion',          sections: ['pip-minors-section', 'pip-religion-section'] },
+  { id: 'diplo',   label: 'Diplomacy',                        sections: ['pip-diplomacy-section'] },
+  { id: 'stems',   label: 'Loyalty · Archbishops · Patriarchs', sections: ['pip-stems-section'] },
+  { id: 'reforms', label: 'Reforms & Abbeys',                 sections: ['pip-reforms-section', 'pip-abbeys-section'] },
+  { id: 'trade',   label: 'Trade',                            sections: ['pip-trade-section'] },
+  { id: 'norman',  label: 'Norman Conquests',                 sections: ['pip-norman-section'] },
+];
+let _pipActiveTab = 'map';
+function _pipBuildTabs() {
+  const host = qs('#pip-tabs');
+  if (!host || host._built) return;
+  host._built = true;
+  const bar = el('div', 'pip-tabbar');
+  const panels = el('div', 'pip-tabpanels');
+  _PIP_TABS.forEach(t => {
+    const btn = el('button', 'pip-tab'); btn.dataset.tab = t.id; btn.textContent = t.label;
+    btn.addEventListener('click', () => _pipShowTab(t.id));
+    bar.appendChild(btn);
+    const panel = el('div', 'pip-tabpanel'); panel.dataset.tab = t.id;
+    t.sections.forEach(sid => { const s = document.getElementById(sid); if (s) panel.appendChild(s); });
+    panels.appendChild(panel);
+  });
+  host.appendChild(bar); host.appendChild(panels);
+}
+function _pipShowTab(name) {
+  const host = qs('#pip-tabs'); if (!host) return;
+  _pipActiveTab = name;
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = (p.dataset.tab === name) ? '' : 'none'; });
+  host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+}
 async function renderPipBoard(game) {
   const section = qs('#pip-board-section');
   if (!section) return;
+  const _tabsHost = qs('#pip-tabs');
   if (!game || game.game_type_code !== 'pip' || typeof PipBoard === 'undefined') {
     section.hidden = true;
+    if (_tabsHost) _tabsHost.hidden = true;
     // Drop any PIP marker state from a previously-viewed PIP game so the PIP
     // sync helpers can never run against a non-PIP game in the same session.
     _pipMarkers = null;
     return;
   }
   section.hidden = false;
+  if (_tabsHost) { _pipBuildTabs(); _tabsHost.hidden = false; _pipShowTab(_pipActiveTab); }
   const canvas = qs('#pip-board-canvas');
   _pipGameId = game.id;
 
@@ -5202,7 +5311,9 @@ function renderInfoPanel(game, deckState) {
     }
 
     // Pile view buttons
-    const isMod4 = activeFaction === 'moderator' || game.created_by_id === currentUser.id || currentUser.role === 'admin';
+    // Deck view / move / reshuffle are moderator-only powers. A player who also
+    // created the game or is a site admin must NOT get them while playing.
+    const isMod4 = activeFaction === 'moderator';
     const pileRow = el('div', 'flex gap-sm mt-sm flex-wrap');
     const hasTreasures = deckState.some(d => d.deck_type === 'treasures');
     const isVQGame = game.game_type_code === 'vq';
@@ -9239,8 +9350,9 @@ async function renderDiplomacyPanel(game) {
   }
 
   const meFac = activeFaction || null;
-  const isMod = meFac === 'moderator'
-    || (currentUser && currentUser.role === 'admin' && !meFac);
+  // Only the game's actual moderator gets moderator diplomacy controls — an
+  // admin merely observing must not be able to add/edit proposals.
+  const isMod = meFac === 'moderator';
   const currentFac = phase.current_proposer_faction;
   const isMyTurn = !!currentFac && currentFac === meFac;
   const phaseActive = phase.status === 'active';
