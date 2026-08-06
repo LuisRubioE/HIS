@@ -2912,6 +2912,53 @@ function _pipVpRemoveItem(power, idx) {
   _pipLogVp(`${_pipPowerLabel(power)} −(${it.vp}) VP removed — ${it.label}`);
 }
 function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⭐ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+// PIP-104 Chivalry Tournament: each power may discard 1 card + roll a die; die +
+// card CP = total; highest total wins 1 VP (ties → all tied powers win). The
+// resolver auto-rolls and computes the winner(s) + awards the VP; discard the
+// actual cards from hand separately.
+function _pipOpenChivalry() {
+  if (!_pipVp) { alert('VP board not ready — open the game fully, then replay.'); return; }
+  const overlay = el('div', 'modal-overlay');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:360px;max-width:94vw;padding:1rem';
+  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
+  const rnd = () => 1 + Math.floor(Math.random() * 6);
+  box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">🏆 Chivalry Tournament</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Each power may discard 1 card and roll a die; <strong>die + card CP</strong> = total. Highest total wins <strong>1 VP</strong> (all tied powers win). Untick a power that doesn't take part. Discard the actual cards from hand separately.</div>
+    ${_PIP_VP_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">
+      <label style="flex:1;display:flex;align-items:center;gap:.35rem;cursor:pointer"><input type="checkbox" class="pip-ct-in" data-p="${esc(p)}" checked> ${sw(p)} ${esc(_pipPowerLabel(p))}</label>
+      <span class="text-muted text-xs">🎲</span><input type="number" class="pip-ct-die" data-p="${esc(p)}" min="1" max="6" value="${rnd()}" style="width:3.4rem">
+      <span class="text-muted text-xs">CP</span><input type="number" class="pip-ct-cp" data-p="${esc(p)}" min="0" value="0" style="width:3.4rem">
+    </div>`).join('')}
+    <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
+      <button class="btn-ghost btn-sm pip-ct-roll">🎲 Re-roll all</button>
+      <button class="btn-ghost btn-sm pip-ct-cancel">Cancel</button>
+      <button class="btn-primary btn-sm pip-ct-go">Resolve →</button>
+    </div>`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  box.querySelector('.pip-ct-cancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  box.querySelector('.pip-ct-roll').addEventListener('click', () => {
+    box.querySelectorAll('.pip-ct-die').forEach(i => { i.value = rnd(); });
+  });
+  box.querySelector('.pip-ct-go').addEventListener('click', () => {
+    const rows = _PIP_VP_MAJ.map(p => ({
+      p,
+      inn: box.querySelector(`.pip-ct-in[data-p="${p}"]`).checked,
+      die: +box.querySelector(`.pip-ct-die[data-p="${p}"]`).value || 0,
+      cp: +box.querySelector(`.pip-ct-cp[data-p="${p}"]`).value || 0,
+    })).filter(x => x.inn).map(x => ({ ...x, total: x.die + x.cp }));
+    if (!rows.length) { close(); return; }
+    const max = Math.max(...rows.map(x => x.total));
+    const winners = rows.filter(x => x.total === max).map(x => x.p);
+    winners.forEach(p => { (_pipVp.store[p] = _pipVp.store[p] || []).push({ label: 'Chivalry Tournament', vp: 1 }); });
+    _pipSaveVp(); _pipRenderVp(); _pipPushVp();
+    const detail = rows.map(x => `${_pipPowerLabel(x.p)} 🎲${x.die}+${x.cp}=${x.total}`).join(' · ');
+    _pipLogVp(`🏆 Chivalry Tournament: ${detail} → ${winners.map(_pipPowerLabel).join(', ')} win 1 VP${winners.length > 1 ? ' (tie)' : ''}`);
+    close();
+  });
+}
 function _pipRenderVp() {
   const wrap = qs('#pip-vp-body-inner'); if (!wrap) return;
   const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
@@ -4426,6 +4473,9 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 const PIP_SPECIAL_CARDS = {
   // One-shot event (played as Event & CP) that always leaves play afterwards.
   'PIP-081': { dispo: () => 'removed' },
+  // Chivalry Tournament: opens the tournament resolver (rolls + CP → 1 VP to the
+  // highest, ties all win), then the card is discarded.
+  'PIP-104': { dispo: () => 'discarded', effect: () => _pipOpenChivalry() },
   // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
   // war and is removed from the deck when the event happens.
   'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
