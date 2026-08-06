@@ -2913,43 +2913,71 @@ function _pipVpRemoveItem(power, idx) {
 }
 function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⭐ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 // PIP-104 Chivalry Tournament: each power may discard 1 card + roll a die; die +
-// card CP = total; highest total wins 1 VP (ties → all tied powers win). The
-// resolver auto-rolls and computes the winner(s) + awards the VP; discard the
-// actual cards from hand separately.
+// card CP = total; highest total wins 1 VP (ties → all tied powers win). For each
+// power you PICK the card it discards from that power's own hand (its real CP is
+// used and the card is actually discarded); the die rolls when you pick.
+const _pipRndDie = () => 1 + Math.floor(Math.random() * 6);
+// Open a picker on a faction's hand → resolves {instId, cp, name} | {no discard} | undefined(cancel).
+function _pipPickDiscardCard(faction) {
+  return CastleAPI.getHand(currentGameId, faction).then(hand => new Promise(resolve => {
+    const cards = (hand || []).filter(i => i.card);
+    const ov = el('div', 'modal-overlay');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10001;display:flex;align-items:center;justify-content:center';
+    const bx = el('div', 'card'); bx.style.cssText = 'min-width:300px;max-width:92vw;max-height:80vh;overflow:auto;padding:1rem';
+    bx.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(_pipPowerLabel(faction))} — pick the card to discard</div>`
+      + (cards.length ? cards.map(i => `<button class="btn-secondary pip-ctp" data-id="${i.id}" data-cp="${i.card.ops_value}" data-name="${esc(i.card.name)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(i.card.name)} <span class="text-muted text-xs">(${i.card.ops_value} CP · ${esc(i.card.card_natural_id || '')})</span></button>`).join('') : '<p class="text-muted text-sm">Hand is empty.</p>')
+      + `<div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-ctp-none">Take part, no discard</button> <button class="btn-ghost btn-sm pip-ctp-cancel">Cancel</button></div>`;
+    ov.appendChild(bx); document.body.appendChild(ov);
+    const done = v => { ov.remove(); resolve(v); };
+    bx.querySelectorAll('.pip-ctp').forEach(b => b.addEventListener('click', () => done({ instId: +b.dataset.id, cp: +b.dataset.cp, name: b.dataset.name })));
+    bx.querySelector('.pip-ctp-none').addEventListener('click', () => done({ instId: null, cp: 0, name: '(no discard)' }));
+    bx.querySelector('.pip-ctp-cancel').addEventListener('click', () => done(undefined));
+    ov.addEventListener('click', e => { if (e.target === ov) done(undefined); });
+  })).catch(e => { alert(`Can't read ${_pipPowerLabel(faction)}'s hand (${e.message}). Only the moderator or that player can pick its discard.`); return undefined; });
+}
 function _pipOpenChivalry() {
   if (!_pipVp) { alert('VP board not ready — open the game fully, then replay.'); return; }
+  const picks = {};   // faction → {instId, cp, name, die}
   const overlay = el('div', 'modal-overlay');
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
-  const box = el('div', 'card'); box.style.cssText = 'min-width:360px;max-width:94vw;padding:1rem';
+  const box = el('div', 'card'); box.style.cssText = 'min-width:380px;max-width:94vw;padding:1rem';
   const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
-  const rnd = () => 1 + Math.floor(Math.random() * 6);
-  box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">🏆 Chivalry Tournament</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">Each power may discard 1 card and roll a die; <strong>die + card CP</strong> = total. Highest total wins <strong>1 VP</strong> (all tied powers win). Untick a power that doesn't take part. Discard the actual cards from hand separately.</div>
-    ${_PIP_VP_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">
-      <label style="flex:1;display:flex;align-items:center;gap:.35rem;cursor:pointer"><input type="checkbox" class="pip-ct-in" data-p="${esc(p)}" checked> ${sw(p)} ${esc(_pipPowerLabel(p))}</label>
-      <span class="text-muted text-xs">🎲</span><input type="number" class="pip-ct-die" data-p="${esc(p)}" min="1" max="6" value="${rnd()}" style="width:3.4rem">
-      <span class="text-muted text-xs">CP</span><input type="number" class="pip-ct-cp" data-p="${esc(p)}" min="0" value="0" style="width:3.4rem">
-    </div>`).join('')}
-    <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
-      <button class="btn-ghost btn-sm pip-ct-roll">🎲 Re-roll all</button>
-      <button class="btn-ghost btn-sm pip-ct-cancel">Cancel</button>
-      <button class="btn-primary btn-sm pip-ct-go">Resolve →</button>
-    </div>`;
-  overlay.appendChild(box); document.body.appendChild(overlay);
+  const render = () => {
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">🏆 Chivalry Tournament</div>
+      <div class="text-muted text-xs" style="margin-bottom:.5rem">Each power may discard 1 card and roll a die; <strong>die + card CP</strong> = total. Highest wins <strong>1 VP</strong> (all tied powers win). Pick each power's discard from its hand; the die rolls when you pick. Powers you don't set simply don't take part.</div>
+      ${_PIP_VP_MAJ.map(p => {
+        const pk = picks[p];
+        const info = pk ? `<span class="text-xs">🎲<strong>${pk.die}</strong> + ${pk.cp} CP = <strong>${pk.die + pk.cp}</strong> <span class="text-muted">· ${esc(pk.name)}</span></span>` : '<span class="text-muted text-xs">not taking part</span>';
+        return `<div style="display:flex;align-items:center;gap:.5rem;margin:.3rem 0">
+          <span style="flex:1;display:flex;align-items:center;gap:.35rem">${sw(p)} ${esc(_pipPowerLabel(p))}</span>
+          ${info}
+          <button class="btn-ghost btn-sm pip-ct-pick" data-p="${esc(p)}">${pk ? 'Change' : 'Pick discard →'}</button>
+          ${pk ? `<button class="btn-ghost btn-sm pip-ct-clear" data-p="${esc(p)}" title="Remove from tournament">✕</button>` : ''}
+        </div>`;
+      }).join('')}
+      <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
+        <button class="btn-ghost btn-sm pip-ct-cancel">Cancel</button>
+        <button class="btn-primary btn-sm pip-ct-go">Resolve →</button>
+      </div>`;
+    box.querySelectorAll('.pip-ct-pick').forEach(b => b.addEventListener('click', async () => {
+      const p = b.dataset.p;
+      const res = await _pipPickDiscardCard(p);
+      if (res === undefined) return;                 // cancelled
+      picks[p] = { ...res, die: _pipRndDie() };       // roll on pick
+      render();
+    }));
+    box.querySelectorAll('.pip-ct-clear').forEach(b => b.addEventListener('click', () => { delete picks[b.dataset.p]; render(); }));
+    box.querySelector('.pip-ct-cancel').addEventListener('click', close);
+    box.querySelector('.pip-ct-go').addEventListener('click', resolve);
+  };
   const close = () => overlay.remove();
-  box.querySelector('.pip-ct-cancel').addEventListener('click', close);
-  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-  box.querySelector('.pip-ct-roll').addEventListener('click', () => {
-    box.querySelectorAll('.pip-ct-die').forEach(i => { i.value = rnd(); });
-  });
-  box.querySelector('.pip-ct-go').addEventListener('click', () => {
-    const rows = _PIP_VP_MAJ.map(p => ({
-      p,
-      inn: box.querySelector(`.pip-ct-in[data-p="${p}"]`).checked,
-      die: +box.querySelector(`.pip-ct-die[data-p="${p}"]`).value || 0,
-      cp: +box.querySelector(`.pip-ct-cp[data-p="${p}"]`).value || 0,
-    })).filter(x => x.inn).map(x => ({ ...x, total: x.die + x.cp }));
+  const resolve = async () => {
+    const rows = _PIP_VP_MAJ.filter(p => picks[p]).map(p => ({ p, ...picks[p], total: picks[p].die + picks[p].cp }));
     if (!rows.length) { close(); return; }
+    // Actually discard the chosen cards.
+    for (const r of rows) {
+      if (r.instId) { try { await CastleAPI.moveCard(currentGameId, r.instId, 'discarded', null, null); } catch (_) { /* best effort */ } }
+    }
     const max = Math.max(...rows.map(x => x.total));
     const winners = rows.filter(x => x.total === max).map(x => x.p);
     winners.forEach(p => { (_pipVp.store[p] = _pipVp.store[p] || []).push({ label: 'Chivalry Tournament', vp: 1 }); });
@@ -2957,7 +2985,11 @@ function _pipOpenChivalry() {
     const detail = rows.map(x => `${_pipPowerLabel(x.p)} 🎲${x.die}+${x.cp}=${x.total}`).join(' · ');
     _pipLogVp(`🏆 Chivalry Tournament: ${detail} → ${winners.map(_pipPowerLabel).join(', ')} win 1 VP${winners.length > 1 ? ' (tie)' : ''}`);
     close();
-  });
+    if (currentGameId) loadGameDetail(currentGameId);   // refresh hands after the discards
+  };
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  render();
 }
 function _pipRenderVp() {
   const wrap = qs('#pip-vp-body-inner'); if (!wrap) return;
