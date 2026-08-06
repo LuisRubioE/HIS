@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=30';
+import { CastleAPI } from './castle-api.js?v=31';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -600,6 +600,7 @@ async function loadGameDetail(gameId) {
     _pipSyncRulerTokens(game);
     _pipSyncPopeToken(game);
     renderPipConclave(game);
+    renderPipChivalry(game);
     renderPipDungeons(game);
     renderPipFlags(game);
     renderPipTrade(game);
@@ -2935,61 +2936,50 @@ function _pipPickDiscardCard(faction) {
     ov.addEventListener('click', e => { if (e.target === ov) done(undefined); });
   })).catch(e => { alert(`Can't read ${_pipPowerLabel(faction)}'s hand (${e.message}). Only the moderator or that player can pick its discard.`); return undefined; });
 }
-function _pipOpenChivalry() {
-  if (!_pipVp) { alert('VP board not ready — open the game fully, then replay.'); return; }
-  const picks = {};   // faction → {instId, cp, name, die}
-  const overlay = el('div', 'modal-overlay');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
-  const box = el('div', 'card'); box.style.cssText = 'min-width:380px;max-width:94vw;padding:1rem';
-  const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
-  const render = () => {
-    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">🏆 Chivalry Tournament</div>
-      <div class="text-muted text-xs" style="margin-bottom:.5rem">Each power may discard 1 card and roll a die; <strong>die + card CP</strong> = total. Highest wins <strong>1 VP</strong> (all tied powers win). Pick each power's discard from its hand; the die rolls when you pick. Powers you don't set simply don't take part.</div>
-      ${_PIP_VP_MAJ.map(p => {
-        const pk = picks[p];
-        const info = pk ? `<span class="text-xs">🎲<strong>${pk.die}</strong> + ${pk.cp} CP = <strong>${pk.die + pk.cp}</strong> <span class="text-muted">· ${esc(pk.name)}</span></span>` : '<span class="text-muted text-xs">not taking part</span>';
-        return `<div style="display:flex;align-items:center;gap:.5rem;margin:.3rem 0">
-          <span style="flex:1;display:flex;align-items:center;gap:.35rem">${sw(p)} ${esc(_pipPowerLabel(p))}</span>
-          ${info}
-          <button class="btn-ghost btn-sm pip-ct-pick" data-p="${esc(p)}">${pk ? 'Change' : 'Pick discard →'}</button>
-          ${pk ? `<button class="btn-ghost btn-sm pip-ct-clear" data-p="${esc(p)}" title="Remove from tournament">✕</button>` : ''}
-        </div>`;
-      }).join('')}
-      <div style="margin-top:.6rem;display:flex;gap:.4rem;justify-content:flex-end">
-        <button class="btn-ghost btn-sm pip-ct-cancel">Cancel</button>
-        <button class="btn-primary btn-sm pip-ct-go">Resolve →</button>
-      </div>`;
-    box.querySelectorAll('.pip-ct-pick').forEach(b => b.addEventListener('click', async () => {
-      const p = b.dataset.p;
-      const res = await _pipPickDiscardCard(p);
-      if (res === undefined) return;                 // cancelled
-      picks[p] = { ...res, die: _pipRndDie() };       // roll on pick
-      render();
-    }));
-    box.querySelectorAll('.pip-ct-clear').forEach(b => b.addEventListener('click', () => { delete picks[b.dataset.p]; render(); }));
-    box.querySelector('.pip-ct-cancel').addEventListener('click', close);
-    box.querySelector('.pip-ct-go').addEventListener('click', resolve);
-  };
-  const close = () => overlay.remove();
-  const resolve = async () => {
-    const rows = _PIP_VP_MAJ.filter(p => picks[p]).map(p => ({ p, ...picks[p], total: picks[p].die + picks[p].cp }));
-    if (!rows.length) { close(); return; }
-    // Actually discard the chosen cards.
-    for (const r of rows) {
-      if (r.instId) { try { await CastleAPI.moveCard(currentGameId, r.instId, 'discarded', null, null); } catch (_) { /* best effort */ } }
-    }
-    const max = Math.max(...rows.map(x => x.total));
-    const winners = rows.filter(x => x.total === max).map(x => x.p);
-    winners.forEach(p => { (_pipVp.store[p] = _pipVp.store[p] || []).push({ label: 'Chivalry Tournament', vp: 1 }); });
-    _pipSaveVp(); _pipRenderVp(); _pipPushVp();
-    const detail = rows.map(x => `${_pipPowerLabel(x.p)} 🎲${x.die}+${x.cp}=${x.total}`).join(' · ');
-    _pipLogVp(`🏆 Chivalry Tournament: ${detail} → ${winners.map(_pipPowerLabel).join(', ')} win 1 VP${winners.length > 1 ? ' (tie)' : ''}`);
-    close();
-    if (currentGameId) loadGameDetail(currentGameId);   // refresh hands after the discards
-  };
-  overlay.appendChild(box); document.body.appendChild(overlay);
-  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-  render();
+// Start the Chivalry Tournament phase (called when PIP-104 is played as event).
+function _pipStartChivalry() {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.pipChivalryStart(currentGameId)
+    .then(() => loadGameDetail(currentGameId))
+    .catch(e => alert(e.message || 'Could not start the Chivalry Tournament'));
+}
+// The phase panel: each faction OWNER commits its own choice (a card from its own
+// hand, or decline). It resolves on the backend once every present major has
+// decided — the moderator never takes part.
+function renderPipChivalry(game) {
+  const section = qs('#pip-chivalry-section'); if (!section) return;
+  const con = game && game.game_variables && game.game_variables.pip_chivalry;
+  if (!game || game.game_type_code !== 'pip' || !con || !con.active) { section.hidden = true; section.innerHTML = ''; return; }
+  section.hidden = false;
+  const present = _PIP_VP_MAJ.filter(f => (game.players || []).some(p => p.faction === f && p.status === 'confirmed'));
+  const subs = con.submissions || {};
+  const chips = present.map(f => `<span class="pip-edict-chip ${subs[f] ? 'done' : 'wait'}">${subs[f] ? '✓' : '⏳'} ${_facLabel(f)}</span>`).join('');
+  const remaining = present.filter(f => !subs[f]).length;
+  const mine = present.includes(activeFaction);
+  let action;
+  if (mine) {
+    const done = !!subs[activeFaction];
+    action = `<div class="pip-turn1-actions" style="margin-top:.4rem">
+      <button class="btn-primary btn-sm" id="pip-chiv-card">${done ? 'Change your discard' : 'Discard a card & roll'}</button>
+      <button class="btn-secondary btn-sm" id="pip-chiv-decline">Don't participate</button>
+      ${done ? '<span class="text-muted text-xs" style="margin-left:.4rem">committed ✓ — you can still change until all are in</span>' : ''}
+    </div>`;
+  } else {
+    action = `<div class="text-muted text-sm" style="margin-top:.4rem">Waiting for the major powers to choose…</div>`;
+  }
+  section.innerHTML = `<div class="pip-board-head"><strong>🏆 Chivalry Tournament</strong><span class="text-muted text-xs">— each major may discard 1 card &amp; roll; die + CP; highest wins 1 VP (ties all win) · owners only, not the moderator</span></div>
+    <div class="pip-turn1-body"><div class="pip-edict-status">${chips}</div>
+    <div class="text-muted text-xs" style="margin:.35rem 0">${remaining} still to decide (secret until all are in).</div>${action}</div>`;
+  qs('#pip-chiv-card', section)?.addEventListener('click', async () => {
+    const res = await _pipPickDiscardCard(activeFaction);
+    if (res === undefined) return;
+    try { await CastleAPI.pipChivalrySubmit(game.id, activeFaction, res.instId ? 'card' : 'decline', res.instId || null); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
+  qs('#pip-chiv-decline', section)?.addEventListener('click', async () => {
+    try { await CastleAPI.pipChivalrySubmit(game.id, activeFaction, 'decline', null); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
 }
 function _pipRenderVp() {
   const wrap = qs('#pip-vp-body-inner'); if (!wrap) return;
@@ -4507,7 +4497,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-081': { dispo: () => 'removed' },
   // Chivalry Tournament: opens the tournament resolver (rolls + CP → 1 VP to the
   // highest, ties all win), then the card is discarded.
-  'PIP-104': { dispo: () => 'discarded', auto: true, effect: () => _pipOpenChivalry() },
+  'PIP-104': { dispo: () => 'discarded', auto: true, effect: () => _pipStartChivalry() },
   // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
   // war and is removed from the deck when the event happens.
   'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
@@ -4566,7 +4556,7 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
 
-const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election' };
+const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election', chivalry_committed: 'Chivalry Tournament' };
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -6874,6 +6864,9 @@ const ACTION_EMOJI = {
   pip_winter_hands_dealt: '🃏',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
+  pip_chivalry_started: '🏆',
+  pip_chivalry_submit: '🃏',
+  pip_chivalry_resolved: '🏆',
   pip_new_pope: '⛪',
   headlines_rank1_bonus: '🎉',
   headlines_rank2_dice: '🎲',
@@ -7086,6 +7079,14 @@ function formatLogEntry(e) {
     }
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
     case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
+    case 'pip_chivalry_started':     return `<strong>🏆 Chivalry Tournament</strong> — each major may discard 1 card & roll`;
+    case 'pip_chivalry_submit':      return `${f(d.faction)} ${d.declined ? 'sits out the tournament' : 'commits a card to the tournament'} <span class="text-muted text-xs">(secret)</span>`;
+    case 'pip_chivalry_resolved': {
+      const res = d.results || {};
+      const rows = Object.keys(res).map(k => `<div style="margin-left:1rem">${f(k)} 🎲${res[k].die} + ${res[k].cp} CP = <strong>${res[k].total}</strong>${res[k].card_name ? ` <span class="text-muted text-xs">(${esc(res[k].card_name)})</span>` : ''}</div>`).join('');
+      const w = (d.winners || []).map(f).join(', ');
+      return `<strong>🏆 Chivalry Tournament — result</strong>${rows}${w ? `<div style="margin-top:.15rem">→ <strong>${w}</strong> win 1 VP${(d.winners || []).length > 1 ? ' (tie)' : ''}</div>` : ' — no one took part'}`;
+    }
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
     case 'pip_ruler_falls_ill_recycled': return `Turn change: Ruler Falls Ill (PIP-037) returned to the deck & reshuffled — it can be drawn again`;

@@ -129,6 +129,12 @@ const CastleAPI = {
   async pipConclaveReroll(gameId) {
     return _request('POST', `/games/${gameId}/pip/conclave/reroll`);
   },
+  async pipChivalryStart(gameId) {
+    return _request('POST', `/games/${gameId}/pip/chivalry/start`);
+  },
+  async pipChivalrySubmit(gameId, faction, choice, cardInstanceId = null) {
+    return _request('POST', `/games/${gameId}/pip/chivalry/submit`, { faction, choice, card_instance_id: cardInstanceId });
+  },
   async rollDice(gameId, sides, count, comment = '', faction = null) {
     return _request('POST', `/games/${gameId}/dice`, { sides, count, comment, faction });
   },

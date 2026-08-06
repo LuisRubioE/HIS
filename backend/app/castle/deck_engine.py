@@ -1776,6 +1776,120 @@ def _pip_t1_macedonian_gift(db, game, card_instance_id, user_id, user_name) -> N
     db.flush()
 
 
+# ── PIP-104 Chivalry Tournament ──────────────────────────────────────────────
+# Each major power may discard 1 card and roll a die; die + card CP = total; the
+# highest total wins 1 VP (ties → all tied powers win). Only the faction owners
+# take part (never the moderator). It resolves once every present major has
+# either committed a card or declined. Committed cards go to a secret
+# 'chivalry_committed' state (only the owner can see them) until the reveal.
+_PIP_CHIVALRY_POWERS = ["seljuk", "byzantium", "hre", "normandy", "papacy"]
+
+
+def _pip_chivalry_present(game):
+    return [f for f in _PIP_CHIVALRY_POWERS if _pip_player(game, f)]
+
+
+def _pip_chivalry_save(game, con):
+    gv = dict(game.game_variables or {})
+    if con is None:
+        gv.pop("pip_chivalry", None)
+    else:
+        gv["pip_chivalry"] = con
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
+def _pip_chivalry_start(db, game, user_id, user_name):
+    if game.game_type_code != "pip":
+        raise ValueError("Not a PIP game")
+    turn = _current_turn(db, game.id)
+    _pip_chivalry_save(game, {"active": True, "turn": turn, "submissions": {}})
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_chivalry_started", {})
+
+
+def _pip_chivalry_submit(db, game, faction, choice, card_instance_id, user_id, user_name):
+    con = dict((game.game_variables or {}).get("pip_chivalry") or {})
+    if not con.get("active"):
+        raise ValueError("No Chivalry Tournament is running")
+    if faction not in _pip_chivalry_present(game):
+        raise ValueError("Only a major power may enter the tournament")
+    player = _pip_player(game, faction)
+    subs = dict(con.get("submissions") or {})
+    # Release any previous committed card for this faction back to hand (re-pick).
+    for pv in db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "chivalry_committed",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).all():
+        pv.state = "in_hand"
+    db.flush()
+    if choice == "card":
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == card_instance_id,
+            models.CastleGameCardInstance.game_id == game.id,
+        ).first()
+        if inst is None or inst.state != "in_hand" or inst.held_by_player_id != player.id:
+            raise ValueError("The card must be in your hand")
+        inst.state = "chivalry_committed"
+        subs[faction] = {"choice": "card"}
+    else:
+        subs[faction] = {"choice": "decline"}
+    con["submissions"] = subs
+    _pip_chivalry_save(game, con)
+    db.flush()
+    _log(db, game.id, con.get("turn"), user_id, user_name, "pip_chivalry_submit",
+         {"faction": faction, "declined": choice != "card"})
+    present = _pip_chivalry_present(game)
+    if all(subs.get(f) for f in present):
+        _pip_chivalry_resolve(db, game, user_id, user_name)
+
+
+def _pip_chivalry_resolve(db, game, user_id, user_name):
+    import random
+    con = dict((game.game_variables or {}).get("pip_chivalry") or {})
+    subs = dict(con.get("submissions") or {})
+    turn = con.get("turn")
+    results = {}
+    for faction in _pip_chivalry_present(game):
+        if (subs.get(faction) or {}).get("choice") != "card":
+            continue
+        player = _pip_player(game, faction)
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "chivalry_committed",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+        cp = _pip_card_cp(inst.card) if inst and inst.card else 0
+        die = random.randint(1, 6)
+        results[faction] = {"die": die, "cp": cp, "total": die + cp,
+                            "card_name": inst.card.name if inst and inst.card else None}
+        if inst is not None:
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.played_at = datetime.now(timezone.utc)
+    winners = []
+    if results:
+        top = max(r["total"] for r in results.values())
+        winners = [f for f, r in results.items() if r["total"] == top]
+    gv = dict(game.game_variables or {})
+    if winners:
+        store = dict(gv.get("pip_vp_store") or {})
+        for f in winners:
+            arr = list(store.get(f) or [])
+            arr.append({"label": "Chivalry Tournament", "vp": 1})
+            store[f] = arr
+        gv["pip_vp_store"] = store
+    gv.pop("pip_chivalry", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_chivalry_resolved",
+         {"results": results, "winners": winners})
+
+
 # ── PIP Winter: ruler mortality, succession & the Papal Conclave ─────────────
 
 # Natural (Winter) mortality. Each entry: list of (winter_turn, max_die); a
