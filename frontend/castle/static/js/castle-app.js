@@ -4507,7 +4507,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-081': { dispo: () => 'removed' },
   // Chivalry Tournament: opens the tournament resolver (rolls + CP → 1 VP to the
   // highest, ties all win), then the card is discarded.
-  'PIP-104': { dispo: () => 'discarded', effect: () => _pipOpenChivalry() },
+  'PIP-104': { dispo: () => 'discarded', auto: true, effect: () => _pipOpenChivalry() },
   // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
   // war and is removed from the deck when the event happens.
   'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
