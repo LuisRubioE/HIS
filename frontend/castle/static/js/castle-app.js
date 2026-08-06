@@ -804,6 +804,17 @@ function _lootCtnTag(faction, container) {
   return ` <span class="text-muted text-xs">(${esc(label)})</span>`;
 }
 
+// Human label for the kind of card sitting in a loot box, driven by
+// its deck_type. VQ loot is always treasures; TM naos hold naval
+// resources; nothing else uses loot today. Falls back to the neutral
+// "card" for historical log entries that predate the deck_type field.
+function _lootItemLabel(deckType) {
+  if (deckType === 'treasures') return 'treasure';
+  if (deckType === 'naval')     return 'naval resource';
+  if (deckType === 'caravan')   return 'caravan resource';
+  return 'card';
+}
+
 // Prompts when faction has >1 container, returns 1 when there's exactly one.
 // Returns null if the user cancelled.
 async function promptLootContainer(game, faction, { title = 'Send to loot' } = {}) {
@@ -7204,8 +7215,8 @@ function formatLogEntry(e) {
     case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot${_lootCtnTag(d.faction, d.container)}`;
     case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
-    case 'loot_to_hand':   return `${f(d.faction)} took a card from loot${_lootCtnTag(d.faction, d.container)} to hand`;
-    case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot${_lootCtnTag(d.faction, d.container)}`;
+    case 'loot_to_hand':   return `${f(d.faction)} took a ${_lootItemLabel(d.deck_type)} from loot${_lootCtnTag(d.faction, d.container)} to hand`;
+    case 'loot_discard':   return `${f(d.faction)} discarded a ${_lootItemLabel(d.deck_type)} from their loot${_lootCtnTag(d.faction, d.container)}`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot${_lootCtnTag(d.to_faction, d.container)}`;
     case 'spain_board_to_hand_random': return `[SPAIN] took 1 random unprotected treasure from the board to hand`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;
