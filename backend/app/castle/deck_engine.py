@@ -3464,6 +3464,7 @@ def take_from_loot_to_hand(
         "card_name": card_instance.card.name,
         "card_id": card_instance.card_id,
         "container": container,
+        "deck_type": card_instance.card.deck_type,
     })
     return card_instance
 
@@ -3499,6 +3500,7 @@ def discard_from_loot(
     _log(db, game.id, turn, user_id, user_name, "loot_discard", {
         "faction": faction_label,
         "container": container,
+        "deck_type": card_instance.card.deck_type,
     })
     return card_instance
 
