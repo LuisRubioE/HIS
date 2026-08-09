@@ -5558,15 +5558,27 @@ function renderInfoPanel(game, deckState) {
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
     qs('#draw-cp-resource-btn', actDiv)?.addEventListener('click', async () => {
-      if (!confirm('Draw naval resources until one with CP > 0? (0-CP cards will be revealed and returned to deck)')) return;
+      // Deliberately no native confirm() here — Chrome's 'Prevent this page
+      // from creating additional dialogs' checkbox on a repeat confirm/alert
+      // permanently returns false for the rest of the tab session, and once
+      // ticked the button silently no-ops (reported by Daniel 2026-08-08).
+      // The action is safe: 0-CP draws are revealed publicly, so no need
+      // to gate on a confirm. Feedback is inline via #action-panel-error.
+      const errEl = qs('#action-panel-error', actDiv);
+      errEl.textContent = '';
       try {
         const res = await CastleAPI.tmDrawCpResource(currentGameId, activeFaction);
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
-        if (res.ok) alert(`Drew: ${res.card_name}${res.skipped?.length ? `\nSkipped ${res.skipped.length} card(s) with 0 CP` : ''}`);
-        else alert('No CP resource found in the naval deck.');
-      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+        errEl.style.color = 'var(--success, #4a9)';
+        errEl.textContent = res.ok
+          ? `Drew: ${res.card_name}${res.skipped?.length ? ` (skipped ${res.skipped.length}×0CP)` : ''}`
+          : 'No CP resource found in the naval deck.';
+      } catch (err) {
+        errEl.style.color = '';
+        errEl.textContent = err.message;
+      }
     });
     qs('#draw-naval-to-loot-btn', actDiv)?.addEventListener('click', async () => {
       // If the faction has more than one nao, ask which one to stash into.
