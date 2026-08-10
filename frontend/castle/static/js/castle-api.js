@@ -432,6 +432,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/discard${q}`);
   },
+  async moveLootToFaction(gameId, instanceId, toFaction, toContainer, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/stored-loot/${instanceId}/move-to-faction${q}`,
+      { to_faction: toFaction, to_container: toContainer });
+  },
   async getStoredLoot(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/stored-loot${q}`);

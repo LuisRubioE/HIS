@@ -2531,6 +2531,68 @@ def take_loot_to_hand(
     return inst
 
 
+class _MoveLootToFactionIn(BaseModel):
+    to_faction: str
+    to_container: int
+
+
+@router.post("/games/{game_id}/stored-loot/{instance_id}/move-to-faction", response_model=CastleCardInstanceOut)
+def move_loot_to_faction(
+    game_id: int,
+    instance_id: int,
+    data: _MoveLootToFactionIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Move a stored_loot card from the caller's nao to another player's
+    nao. Used by TM cards that let a player steal a nao (loot included).
+    Moderator override: pass ?faction=<owner> to move on behalf of the
+    current holder."""
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    )
+    if is_mod:
+        my_player = None
+    else:
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
+        requested = (faction or "").strip().lower() or None
+        if requested:
+            my_player = next((p for p in owned if p.faction == requested), None)
+        else:
+            my_player = owned[0] if owned else None
+        if not my_player:
+            raise HTTPException(403, "Only non-moderator players can move loot")
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+    try:
+        deck_engine.move_loot_to_faction(
+            db, game, my_player, inst,
+            to_faction=data.to_faction,
+            to_container=data.to_container,
+            user_id=current_user.id, user_name=current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
 @router.post("/games/{game_id}/stored-loot/{instance_id}/discard")
 def discard_from_loot(
     game_id: int,

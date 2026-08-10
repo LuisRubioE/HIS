@@ -3583,6 +3583,74 @@ def take_from_loot_to_hand(
     return card_instance
 
 
+def move_loot_to_faction(
+    db: Session,
+    game: models.CastleGame,
+    from_player: Optional[models.CastleGamePlayer],
+    card_instance: models.CastleGameCardInstance,
+    to_faction: str,
+    to_container: int,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Move a stored_loot card from one faction's nao to another faction's
+    nao. Used by TM cards that let a player steal a nao (with its loot).
+    ``from_player`` may be None when the moderator is acting.
+    ``to_container`` is 1-based and must fit inside the target faction's
+    number of naos (LOOT_CONTAINERS_PER_FACTION)."""
+    if card_instance.state != "stored_loot":
+        raise ValueError("Card is not in stored loot")
+    if from_player and card_instance.held_by_player_id != from_player.id:
+        raise ValueError("This loot card does not belong to you")
+    to_faction = (to_faction or "").strip().lower()
+    if not to_faction:
+        raise ValueError("to_faction is required")
+    target = next(
+        (p for p in game.players
+         if p.faction == to_faction and p.status == "confirmed"),
+        None,
+    )
+    if not target:
+        raise ValueError(f"No confirmed {to_faction} player at this table")
+    max_ctns = LOOT_CONTAINERS_PER_FACTION.get(game.game_type_code, {}).get(
+        to_faction, 0
+    )
+    if max_ctns <= 0:
+        raise ValueError(f"{to_faction} has no loot containers")
+    try:
+        container = int(to_container)
+    except (TypeError, ValueError):
+        raise ValueError("to_container must be a positive integer")
+    if container < 1 or container > max_ctns:
+        raise ValueError(f"to_container must be between 1 and {max_ctns}")
+
+    # Resolve the source faction label for logging BEFORE we clear held_by.
+    if from_player is not None:
+        src_faction = from_player.faction
+    else:
+        src_owner = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == card_instance.held_by_player_id
+        ).first()
+        src_faction = src_owner.faction if src_owner else "unknown"
+    src_container = card_instance.loot_container or 1
+
+    if src_faction == to_faction and src_container == container:
+        raise ValueError("Source and destination loot slots are the same")
+
+    turn = _current_turn(db, game.id)
+    card_instance.held_by_player_id = target.id
+    card_instance.loot_container = container
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "loot_moved_to_faction", {
+        "from_faction": src_faction,
+        "from_container": src_container,
+        "to_faction": to_faction,
+        "to_container": container,
+        "deck_type": card_instance.card.deck_type,
+    })
+    return card_instance
+
+
 def discard_from_loot(
     db: Session,
     game: models.CastleGame,

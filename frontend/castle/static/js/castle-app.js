@@ -849,6 +849,44 @@ function openLootContainerPicker(game, faction, n, title) {
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
   });
 }
+async function pickLootTargetModal(game, sourceFaction, { title = 'Move loot to…' } = {}) {
+  // Two-step picker: (1) which faction's naos, (2) which nao.
+  // Excludes the source faction and any faction with 0 containers.
+  const allTargets = _lootFactionsFor(game)
+    .filter(f => f !== sourceFaction)
+    .filter(f => _maxLootContainers(game, f) > 0);
+  if (allTargets.length === 0) return null;
+  const faction = await new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', `card gtype-${game?.game_type_code || ''}`);
+    box.style.cssText = 'min-width:280px;max-width:90vw;padding:1rem';
+    const btns = allTargets.map(f => {
+      const n = _maxLootContainers(game, f);
+      return `<button class="btn-primary loot-fac-pick" data-f="${esc(f)}" style="margin:.25rem">
+        <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+        <span class="text-xs text-muted"> (${n} nao${n === 1 ? '' : 's'})</span>
+      </button>`;
+    }).join('');
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(title)}</div>
+      <p class="text-muted text-sm" style="margin-bottom:.6rem">Which faction's naos?</p>
+      <div style="display:flex;flex-wrap:wrap">${btns}</div>
+      <div style="margin-top:.75rem;text-align:right">
+        <button class="btn-secondary btn-sm loot-fac-cancel">Cancel</button>
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = (v) => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.loot-fac-pick').forEach(b => b.addEventListener('click', () => close(b.dataset.f)));
+    box.querySelector('.loot-fac-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+  });
+  if (!faction) return null;
+  const container = await promptLootContainer(game, faction, { title: `Send to which ${faction.toUpperCase()} nao?` });
+  if (container == null) return null;
+  return { faction, container };
+}
+
 function _sortByFactionOrder(players, game) {
   const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
@@ -5978,6 +6016,7 @@ function renderInfoPanel(game, deckState) {
                 </div>
                 <div class="flex gap-sm" style="flex-shrink:0">
                   <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
+                  <button class="btn-ghost btn-sm loot-move-btn" data-id="${inst.id}" title="Send this loot card to another faction's nao (e.g. after their card lets them steal one of yours)">→ Other loot…</button>
                   <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>
                 </div>`;
                 block.appendChild(row);
@@ -5989,6 +6028,21 @@ function renderInfoPanel(game, deckState) {
             btn.addEventListener('click', async () => {
               try { await CastleAPI.takeLootToHand(currentGameId, +btn.dataset.id, activeFaction); await reloadLoot(); }
               catch (err) { lootErr.textContent = err.message; }
+            });
+          });
+          listEl.querySelectorAll('.loot-move-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const target = await pickLootTargetModal(currentGame, activeFaction, {
+                title: 'Move this loot to which nao?',
+              });
+              if (!target) return;
+              try {
+                await CastleAPI.moveLootToFaction(
+                  currentGameId, +btn.dataset.id,
+                  target.faction, target.container, activeFaction,
+                );
+                await reloadLoot();
+              } catch (err) { lootErr.textContent = err.message; }
             });
           });
           listEl.querySelectorAll('.loot-discard-btn').forEach(btn => {
@@ -6725,7 +6779,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -6921,6 +6975,7 @@ const ACTION_EMOJI = {
   spain_board_end_turn_refill: '💎',
   loot_to_hand: '💎',
   loot_discard: '💎',
+  loot_moved_to_faction: '💎',
   board_to_hand: '💎',
   treasure_added_to_board: '💎',
   hre_preference_set: '⛪',
@@ -7300,6 +7355,7 @@ function formatLogEntry(e) {
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
     case 'loot_to_hand':   return `${f(d.faction)} took a ${_lootItemLabel(d.deck_type)} from loot${_lootCtnTag(d.faction, d.container)} to hand`;
     case 'loot_discard':   return `${f(d.faction)} discarded a ${_lootItemLabel(d.deck_type)} from their loot${_lootCtnTag(d.faction, d.container)}`;
+    case 'loot_moved_to_faction': return `${f(d.from_faction)} sent a ${_lootItemLabel(d.deck_type)}${_lootCtnTag(d.from_faction, d.from_container)} → ${f(d.to_faction)}${_lootCtnTag(d.to_faction, d.to_container)}`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot${_lootCtnTag(d.to_faction, d.container)}`;
     case 'spain_board_to_hand_random': return `[SPAIN] took 1 random unprotected treasure from the board to hand`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;

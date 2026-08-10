@@ -373,6 +373,11 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
         return f"{fac} took a {_loot_item_label(d.get('deck_type'))} from loot to hand"
     if action_type == "loot_discard":
         return f"{fac} discarded a {_loot_item_label(d.get('deck_type'))} from their loot"
+    if action_type == "loot_moved_to_faction":
+        return (
+            f"💎 {_fac(d.get('from_faction'))} sent a {_loot_item_label(d.get('deck_type'))} "
+            f"→ {_fac(d.get('to_faction'))} loot"
+        )
     if action_type == "treasure_added_to_board":
         return f"{_fac(d.get('actor_faction') or 'moderator')} added a treasure to [SPAIN]'s board"
     if action_type == "treasure_dealt":
