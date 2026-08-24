@@ -6794,9 +6794,12 @@ function renderLog(entries) {
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
     try {
-      const rr = await runRiskyAction(`dice:${count}d${sides}:${activeFaction || ''}`,
+      // Include the comment in the dup key: rolling several times with
+      // different messages (e.g. "Pintor 1" then "Pintor 2") is normal and must
+      // NOT warn — only an identical roll AND identical message does.
+      const rr = await runRiskyAction(`dice:${count}d${sides}:${comment}:${activeFaction || ''}`,
         () => CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null),
-        { label: `${count}d${sides}` });
+        { label: `${count}d${sides}${comment ? ` — ${comment}` : ''}` });
       if (rr.skipped) return;
       const result = rr.result;
       qs('#dice-result', toolsDiv).innerHTML =
