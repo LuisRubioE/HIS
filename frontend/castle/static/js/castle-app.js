@@ -38,7 +38,7 @@ onMutation(_scheduleGameRefresh);
 // random) — especially if a slow refresh made the first click look like a no-op.
 // If the same action key ran very recently, warn before repeating it.
 const _recentActions = {};
-const _DUP_WINDOW_MS = 8000;   // 8 seconds ("hace pocos segundos")
+const _DUP_WINDOW_MS = 120000;   // 120 seconds
 async function runRiskyAction(key, apiCall, { label = '' } = {}) {
   const now = Date.now();
   const last = _recentActions[key];
