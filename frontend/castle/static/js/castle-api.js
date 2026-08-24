@@ -18,6 +18,17 @@ function _clearToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+// Optional hook fired after ANY successful state-changing (non-GET) request,
+// so the app can refresh the game view automatically. Registered via
+// onMutation(); kept out of the request body so every endpoint benefits
+// without each call site remembering to refresh.
+let _mutationHook = null;
+function onMutation(fn) { _mutationHook = fn; }
+function _fireMutation(method, path) {
+  if (method === 'GET' || !_mutationHook) return;
+  try { _mutationHook(path, method); } catch (_) { /* never break the action */ }
+}
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -25,9 +36,10 @@ async function _request(method, path, body = null) {
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
   const res = await fetch(`${API_BASE}${path}`, opts);
-  if (res.status === 204) return null;
+  if (res.status === 204) { _fireMutation(method, path); return null; }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status });
+  _fireMutation(method, path);
   return data;
 }
 
@@ -544,4 +556,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken };
+export { CastleAPI, _saveToken, _clearToken, onMutation };

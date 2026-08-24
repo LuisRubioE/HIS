@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=31';
+import { CastleAPI, onMutation } from './castle-api.js?v=32';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -7,6 +7,59 @@ let currentGame   = null;
 let activeFaction = null;   // used when a user plays multiple factions
 let isObserver    = false;  // true when viewing a game the user is not a player in
 let _backScreen   = 'games'; // which list to go back to from game detail
+
+// ── Auto-refresh after every action ────────────────────────────────────────────
+// A mutation hook (registered on the API client) schedules a full game refresh
+// after ANY state-changing (non-GET) request, so the view can't fall out of
+// sync with the server — the main reason players repeated an action thinking
+// "nothing happened". Debounced so a burst of calls collapses into one refresh.
+let _gameRefreshTimer = null;
+let _gameRefreshing   = false;
+function _scheduleGameRefresh(path) {
+  if (!currentGameId) return;
+  // Dice rolls and chat messages only append to the log (their own handlers
+  // refresh it) — a full reload would needlessly wipe the inline dice result.
+  if (typeof path === 'string' && (/\/dice$/.test(path) || /\/message$/.test(path))) return;
+  const gs = qs('#screen-game');
+  if (!gs || gs.hidden) return;            // only while viewing a game
+  clearTimeout(_gameRefreshTimer);
+  _gameRefreshTimer = setTimeout(async () => {
+    if (_gameRefreshing) { _scheduleGameRefresh(); return; }   // retry after the in-flight one
+    _gameRefreshing = true;
+    try { await loadGameDetail(currentGameId); }
+    catch (_) { /* transient; the next action refreshes again */ }
+    finally { _gameRefreshing = false; }
+  }, 400);
+}
+onMutation(_scheduleGameRefresh);
+
+// ── Duplicate-action guard ─────────────────────────────────────────────────────
+// Some actions are easy to fire twice by accident (draw, dice, give/discard
+// random) — especially if a slow refresh made the first click look like a no-op.
+// If the same action key ran very recently, warn before repeating it.
+const _recentActions = {};
+const _DUP_WINDOW_MS = 8000;   // 8 seconds ("hace pocos segundos")
+async function runRiskyAction(key, apiCall, { label = '' } = {}) {
+  const now = Date.now();
+  const last = _recentActions[key];
+  if (last && (now - last) < _DUP_WINDOW_MS) {
+    const secs = Math.max(1, Math.round((now - last) / 1000));
+    const ok = confirm(
+      `⚠️ ATENCIÓN: ya se ejecutó esta misma acción${label ? ` (${label})` : ''} hace ${secs} segundos.\n\n` +
+      '¿Seguro que quieres repetirla?'
+    );
+    if (!ok) return { skipped: true };
+  }
+  // Mark synchronously (before the await) so a rapid second click sees it.
+  _recentActions[key] = now;
+  try {
+    return { result: await apiCall() };
+  } catch (err) {
+    // A failed attempt shouldn't nag the next legitimate retry.
+    if (_recentActions[key] === now) delete _recentActions[key];
+    throw err;
+  }
+}
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 function _pendingGameIdFromUrl() {
@@ -1750,7 +1803,10 @@ function renderHand(cards, game) {
     const deckType = qs('#draw-deck-select').value;
     if (!confirm(`Draw a card from the ${deckType} deck?`)) return;
     try {
-      await CastleAPI.drawCard(currentGameId, deckType, activeFaction);
+      const r = await runRiskyAction(`draw:${deckType}:${activeFaction}`,
+        () => CastleAPI.drawCard(currentGameId, deckType, activeFaction),
+        { label: `draw ${deckType}` });
+      if (r.skipped) return;
       await refreshHand();
     } catch (err) { showErr('hand-error', err.message); }
   });
@@ -5571,7 +5627,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'main', activeFaction);
+        const r = await runRiskyAction(`rand-discard:main:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'main', activeFaction),
+          { label: 'discard random card' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5580,7 +5639,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-treasure', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
+        const r = await runRiskyAction(`rand-discard:treasures:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction),
+          { label: 'discard random treasure' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5589,7 +5651,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-resource', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random resource (naval or caravan) from your hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'resources', activeFaction);
+        const r = await runRiskyAction(`rand-discard:resources:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'resources', activeFaction),
+          { label: 'discard random resource' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5598,7 +5663,11 @@ function renderInfoPanel(game, deckState) {
     qs('#draw-cp-resource-btn', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Draw naval resources until one with CP > 0? (0-CP cards will be revealed and returned to deck)')) return;
       try {
-        const res = await CastleAPI.tmDrawCpResource(currentGameId, activeFaction);
+        const rr = await runRiskyAction(`draw-cp-resource:${activeFaction}`,
+          () => CastleAPI.tmDrawCpResource(currentGameId, activeFaction),
+          { label: 'draw a CP resource' });
+        if (rr.skipped) return;
+        const res = rr.result;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5618,7 +5687,11 @@ function renderInfoPanel(game, deckState) {
         if (!confirm('Draw a random naval resource and stash it in your loot? The card identity stays hidden from other players.')) return;
       }
       try {
-        const res = await CastleAPI.tmDrawNavalToLoot(currentGameId, activeFaction, container);
+        const rr = await runRiskyAction(`draw-naval-to-loot:${activeFaction}:${container ?? ''}`,
+          () => CastleAPI.tmDrawNavalToLoot(currentGameId, activeFaction, container),
+          { label: 'draw naval to loot' });
+        if (rr.skipped) return;
+        const res = rr.result;
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
         if (res.ok) alert(`Drew (into your nao): ${res.card_name}`);
@@ -5632,7 +5705,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null);
+        const r = await runRiskyAction(`give-random:main:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null),
+          { label: `give random card to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5642,7 +5718,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures');
+        const r = await runRiskyAction(`give-random:treasures:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures'),
+          { label: `give random treasure to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5652,7 +5731,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random resource to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'resources');
+        const r = await runRiskyAction(`give-random:resources:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'resources'),
+          { label: `give random resource to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -6712,7 +6794,11 @@ function renderLog(entries) {
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
     try {
-      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null);
+      const rr = await runRiskyAction(`dice:${count}d${sides}:${activeFaction || ''}`,
+        () => CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null),
+        { label: `${count}d${sides}` });
+      if (rr.skipped) return;
+      const result = rr.result;
       qs('#dice-result', toolsDiv).innerHTML =
         `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
          <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
