@@ -26,6 +26,16 @@ def _fac(s) -> str:
     return f"[{(s or '').upper()}]" if s else ""
 
 
+def _loot_item_label(deck_type: Optional[str]) -> str:
+    """Human word for the kind of card kept in a loot box, by deck_type.
+    VQ loot holds treasures; TM naos hold naval resources. Historical
+    log entries without a deck_type field fall back to 'card'."""
+    if deck_type == "treasures": return "treasure"
+    if deck_type == "naval":     return "naval resource"
+    if deck_type == "caravan":   return "caravan resource"
+    return "card"
+
+
 def _note(d: dict) -> str:
     n = (d.get("notes") or "").strip()
     return f" — {n}" if n else ""
@@ -360,9 +370,14 @@ def _describe(action_type: str, data: dict, actor: str) -> str:
     if action_type == "board_to_hand":
         return f"{fac} took a treasure from board to hand"
     if action_type == "loot_to_hand":
-        return f"{fac} took a card from loot to hand"
+        return f"{fac} took a {_loot_item_label(d.get('deck_type'))} from loot to hand"
     if action_type == "loot_discard":
-        return f"{fac} discarded a card from their loot"
+        return f"{fac} discarded a {_loot_item_label(d.get('deck_type'))} from their loot"
+    if action_type == "loot_moved_to_faction":
+        return (
+            f"💎 {_fac(d.get('from_faction'))} sent a {_loot_item_label(d.get('deck_type'))} "
+            f"→ {_fac(d.get('to_faction'))} loot"
+        )
     if action_type == "treasure_added_to_board":
         return f"{_fac(d.get('actor_faction') or 'moderator')} added a treasure to [SPAIN]'s board"
     if action_type == "treasure_dealt":

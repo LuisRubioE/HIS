@@ -1,4 +1,4 @@
-import { CastleAPI } from './castle-api.js?v=30';
+import { CastleAPI, onMutation } from './castle-api.js?v=32';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -7,6 +7,59 @@ let currentGame   = null;
 let activeFaction = null;   // used when a user plays multiple factions
 let isObserver    = false;  // true when viewing a game the user is not a player in
 let _backScreen   = 'games'; // which list to go back to from game detail
+
+// ── Auto-refresh after every action ────────────────────────────────────────────
+// A mutation hook (registered on the API client) schedules a full game refresh
+// after ANY state-changing (non-GET) request, so the view can't fall out of
+// sync with the server — the main reason players repeated an action thinking
+// "nothing happened". Debounced so a burst of calls collapses into one refresh.
+let _gameRefreshTimer = null;
+let _gameRefreshing   = false;
+function _scheduleGameRefresh(path) {
+  if (!currentGameId) return;
+  // Dice rolls and chat messages only append to the log (their own handlers
+  // refresh it) — a full reload would needlessly wipe the inline dice result.
+  if (typeof path === 'string' && (/\/dice$/.test(path) || /\/message$/.test(path))) return;
+  const gs = qs('#screen-game');
+  if (!gs || gs.hidden) return;            // only while viewing a game
+  clearTimeout(_gameRefreshTimer);
+  _gameRefreshTimer = setTimeout(async () => {
+    if (_gameRefreshing) { _scheduleGameRefresh(); return; }   // retry after the in-flight one
+    _gameRefreshing = true;
+    try { await loadGameDetail(currentGameId); }
+    catch (_) { /* transient; the next action refreshes again */ }
+    finally { _gameRefreshing = false; }
+  }, 400);
+}
+onMutation(_scheduleGameRefresh);
+
+// ── Duplicate-action guard ─────────────────────────────────────────────────────
+// Some actions are easy to fire twice by accident (draw, dice, give/discard
+// random) — especially if a slow refresh made the first click look like a no-op.
+// If the same action key ran very recently, warn before repeating it.
+const _recentActions = {};
+const _DUP_WINDOW_MS = 120000;   // 120 seconds
+async function runRiskyAction(key, apiCall, { label = '' } = {}) {
+  const now = Date.now();
+  const last = _recentActions[key];
+  if (last && (now - last) < _DUP_WINDOW_MS) {
+    const secs = Math.max(1, Math.round((now - last) / 1000));
+    const ok = confirm(
+      `⚠️ WARNING: this same action${label ? ` (${label})` : ''} was already performed ${secs} second${secs === 1 ? '' : 's'} ago.\n\n` +
+      'Are you sure you want to repeat it?'
+    );
+    if (!ok) return { skipped: true };
+  }
+  // Mark synchronously (before the await) so a rapid second click sees it.
+  _recentActions[key] = now;
+  try {
+    return { result: await apiCall() };
+  } catch (err) {
+    // A failed attempt shouldn't nag the next legitimate retry.
+    if (_recentActions[key] === now) delete _recentActions[key];
+    throw err;
+  }
+}
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 function _pendingGameIdFromUrl() {
@@ -600,6 +653,7 @@ async function loadGameDetail(gameId) {
     _pipSyncRulerTokens(game);
     _pipSyncPopeToken(game);
     renderPipConclave(game);
+    renderPipChivalry(game);
     renderPipDungeons(game);
     renderPipFlags(game);
     renderPipTrade(game);
@@ -804,6 +858,17 @@ function _lootCtnTag(faction, container) {
   return ` <span class="text-muted text-xs">(${esc(label)})</span>`;
 }
 
+// Human label for the kind of card sitting in a loot box, driven by
+// its deck_type. VQ loot is always treasures; TM naos hold naval
+// resources; nothing else uses loot today. Falls back to the neutral
+// "card" for historical log entries that predate the deck_type field.
+function _lootItemLabel(deckType) {
+  if (deckType === 'treasures') return 'treasure';
+  if (deckType === 'naval')     return 'naval resource';
+  if (deckType === 'caravan')   return 'caravan resource';
+  return 'card';
+}
+
 // Prompts when faction has >1 container, returns 1 when there's exactly one.
 // Returns null if the user cancelled.
 async function promptLootContainer(game, faction, { title = 'Send to loot' } = {}) {
@@ -837,6 +902,44 @@ function openLootContainerPicker(game, faction, n, title) {
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
   });
 }
+async function pickLootTargetModal(game, sourceFaction, { title = 'Move loot to…' } = {}) {
+  // Two-step picker: (1) which faction's naos, (2) which nao.
+  // Excludes the source faction and any faction with 0 containers.
+  const allTargets = _lootFactionsFor(game)
+    .filter(f => f !== sourceFaction)
+    .filter(f => _maxLootContainers(game, f) > 0);
+  if (allTargets.length === 0) return null;
+  const faction = await new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', `card gtype-${game?.game_type_code || ''}`);
+    box.style.cssText = 'min-width:280px;max-width:90vw;padding:1rem';
+    const btns = allTargets.map(f => {
+      const n = _maxLootContainers(game, f);
+      return `<button class="btn-primary loot-fac-pick" data-f="${esc(f)}" style="margin:.25rem">
+        <span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span>
+        <span class="text-xs text-muted"> (${n} nao${n === 1 ? '' : 's'})</span>
+      </button>`;
+    }).join('');
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(title)}</div>
+      <p class="text-muted text-sm" style="margin-bottom:.6rem">Which faction's naos?</p>
+      <div style="display:flex;flex-wrap:wrap">${btns}</div>
+      <div style="margin-top:.75rem;text-align:right">
+        <button class="btn-secondary btn-sm loot-fac-cancel">Cancel</button>
+      </div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = (v) => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.loot-fac-pick').forEach(b => b.addEventListener('click', () => close(b.dataset.f)));
+    box.querySelector('.loot-fac-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+  });
+  if (!faction) return null;
+  const container = await promptLootContainer(game, faction, { title: `Send to which ${faction.toUpperCase()} nao?` });
+  if (container == null) return null;
+  return { faction, container };
+}
+
 function _sortByFactionOrder(players, game) {
   const order = game ? _factionOrderFor(game) : _FACTION_ORDER;
   return [...players].sort((a, b) => {
@@ -1700,7 +1803,10 @@ function renderHand(cards, game) {
     const deckType = qs('#draw-deck-select').value;
     if (!confirm(`Draw a card from the ${deckType} deck?`)) return;
     try {
-      await CastleAPI.drawCard(currentGameId, deckType, activeFaction);
+      const r = await runRiskyAction(`draw:${deckType}:${activeFaction}`,
+        () => CastleAPI.drawCard(currentGameId, deckType, activeFaction),
+        { label: `draw ${deckType}` });
+      if (r.skipped) return;
       await refreshHand();
     } catch (err) { showErr('hand-error', err.message); }
   });
@@ -2901,6 +3007,74 @@ function _pipVpRemoveItem(power, idx) {
   _pipLogVp(`${_pipPowerLabel(power)} −(${it.vp}) VP removed — ${it.label}`);
 }
 function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⭐ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
+// PIP-104 Chivalry Tournament: each power may discard 1 card + roll a die; die +
+// card CP = total; highest total wins 1 VP (ties → all tied powers win). For each
+// power you PICK the card it discards from that power's own hand (its real CP is
+// used and the card is actually discarded); the die rolls when you pick.
+const _pipRndDie = () => 1 + Math.floor(Math.random() * 6);
+// Open a picker on a faction's hand → resolves {instId, cp, name} | {no discard} | undefined(cancel).
+function _pipPickDiscardCard(faction) {
+  return CastleAPI.getHand(currentGameId, faction).then(hand => new Promise(resolve => {
+    const cards = (hand || []).filter(i => i.card);
+    const ov = el('div', 'modal-overlay');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10001;display:flex;align-items:center;justify-content:center';
+    const bx = el('div', 'card'); bx.style.cssText = 'min-width:300px;max-width:92vw;max-height:80vh;overflow:auto;padding:1rem';
+    bx.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(_pipPowerLabel(faction))} — pick the card to discard</div>`
+      + (cards.length ? cards.map(i => `<button class="btn-secondary pip-ctp" data-id="${i.id}" data-cp="${i.card.ops_value}" data-name="${esc(i.card.name)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(i.card.name)} <span class="text-muted text-xs">(${i.card.ops_value} CP · ${esc(i.card.card_natural_id || '')})</span></button>`).join('') : '<p class="text-muted text-sm">Hand is empty.</p>')
+      + `<div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-ctp-none">Take part, no discard</button> <button class="btn-ghost btn-sm pip-ctp-cancel">Cancel</button></div>`;
+    ov.appendChild(bx); document.body.appendChild(ov);
+    const done = v => { ov.remove(); resolve(v); };
+    bx.querySelectorAll('.pip-ctp').forEach(b => b.addEventListener('click', () => done({ instId: +b.dataset.id, cp: +b.dataset.cp, name: b.dataset.name })));
+    bx.querySelector('.pip-ctp-none').addEventListener('click', () => done({ instId: null, cp: 0, name: '(no discard)' }));
+    bx.querySelector('.pip-ctp-cancel').addEventListener('click', () => done(undefined));
+    ov.addEventListener('click', e => { if (e.target === ov) done(undefined); });
+  })).catch(e => { alert(`Can't read ${_pipPowerLabel(faction)}'s hand (${e.message}). Only the moderator or that player can pick its discard.`); return undefined; });
+}
+// Start the Chivalry Tournament phase (called when PIP-104 is played as event).
+function _pipStartChivalry() {
+  if (typeof CastleAPI === 'undefined' || !currentGameId) return;
+  CastleAPI.pipChivalryStart(currentGameId)
+    .then(() => loadGameDetail(currentGameId))
+    .catch(e => alert(e.message || 'Could not start the Chivalry Tournament'));
+}
+// The phase panel: each faction OWNER commits its own choice (a card from its own
+// hand, or decline). It resolves on the backend once every present major has
+// decided — the moderator never takes part.
+function renderPipChivalry(game) {
+  const section = qs('#pip-chivalry-section'); if (!section) return;
+  const con = game && game.game_variables && game.game_variables.pip_chivalry;
+  if (!game || game.game_type_code !== 'pip' || !con || !con.active) { section.hidden = true; section.innerHTML = ''; return; }
+  section.hidden = false;
+  const present = _PIP_VP_MAJ.filter(f => (game.players || []).some(p => p.faction === f && p.status === 'confirmed'));
+  const subs = con.submissions || {};
+  const chips = present.map(f => `<span class="pip-edict-chip ${subs[f] ? 'done' : 'wait'}">${subs[f] ? '✓' : '⏳'} ${_facLabel(f)}</span>`).join('');
+  const remaining = present.filter(f => !subs[f]).length;
+  const mine = present.includes(activeFaction);
+  let action;
+  if (mine) {
+    const done = !!subs[activeFaction];
+    action = `<div class="pip-turn1-actions" style="margin-top:.4rem">
+      <button class="btn-primary btn-sm" id="pip-chiv-card">${done ? 'Change your discard' : 'Discard a card & roll'}</button>
+      <button class="btn-secondary btn-sm" id="pip-chiv-decline">Don't participate</button>
+      ${done ? '<span class="text-muted text-xs" style="margin-left:.4rem">committed ✓ — you can still change until all are in</span>' : ''}
+    </div>`;
+  } else {
+    action = `<div class="text-muted text-sm" style="margin-top:.4rem">Waiting for the major powers to choose…</div>`;
+  }
+  section.innerHTML = `<div class="pip-board-head"><strong>🏆 Chivalry Tournament</strong><span class="text-muted text-xs">— each major may discard 1 card &amp; roll; die + CP; highest wins 1 VP (ties all win) · owners only, not the moderator</span></div>
+    <div class="pip-turn1-body"><div class="pip-edict-status">${chips}</div>
+    <div class="text-muted text-xs" style="margin:.35rem 0">${remaining} still to decide (secret until all are in).</div>${action}</div>`;
+  qs('#pip-chiv-card', section)?.addEventListener('click', async () => {
+    const res = await _pipPickDiscardCard(activeFaction);
+    if (res === undefined) return;
+    try { await CastleAPI.pipChivalrySubmit(game.id, activeFaction, res.instId ? 'card' : 'decline', res.instId || null); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
+  qs('#pip-chiv-decline', section)?.addEventListener('click', async () => {
+    try { await CastleAPI.pipChivalrySubmit(game.id, activeFaction, 'decline', null); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); }
+  });
+}
 function _pipRenderVp() {
   const wrap = qs('#pip-vp-body-inner'); if (!wrap) return;
   const sw = p => `<span class="pip-swatch" style="background:${esc(_pipPowerColor(p))}"></span>`;
@@ -4415,6 +4589,9 @@ const _pipEvt = (pt, ok) => (pt === 'event' && ok);   // did the event fire?
 const PIP_SPECIAL_CARDS = {
   // One-shot event (played as Event & CP) that always leaves play afterwards.
   'PIP-081': { dispo: () => 'removed' },
+  // Chivalry Tournament: opens the tournament resolver (rolls + CP → 1 VP to the
+  // highest, ties all win), then the card is discarded.
+  'PIP-104': { dispo: () => 'discarded', auto: true, effect: () => _pipStartChivalry() },
   // Badr Al-Jamali: playable only while Fatimids & Seljuks are at war; ends that
   // war and is removed from the deck when the event happens.
   'PIP-116': { cond: () => _pipSeljukFatimidWar(), dispo: (g, pt) => _pipEvt(pt, _pipSeljukFatimidWar()) ? 'removed' : 'discarded',
@@ -4473,7 +4650,7 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
 
-const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election' };
+const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election', chivalry_committed: 'Chivalry Tournament' };
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -5450,7 +5627,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'main', activeFaction);
+        const r = await runRiskyAction(`rand-discard:main:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'main', activeFaction),
+          { label: 'discard random card' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5459,7 +5639,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-treasure', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random treasure from your hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction);
+        const r = await runRiskyAction(`rand-discard:treasures:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'treasures', activeFaction),
+          { label: 'discard random treasure' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5468,7 +5651,10 @@ function renderInfoPanel(game, deckState) {
     qs('#rand-discard-resource', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Discard a random resource (naval or caravan) from your hand?')) return;
       try {
-        await CastleAPI.randomDiscard(currentGameId, 'resources', activeFaction);
+        const r = await runRiskyAction(`rand-discard:resources:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'resources', activeFaction),
+          { label: 'discard random resource' });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5477,7 +5663,11 @@ function renderInfoPanel(game, deckState) {
     qs('#draw-cp-resource-btn', actDiv)?.addEventListener('click', async () => {
       if (!confirm('Draw naval resources until one with CP > 0? (0-CP cards will be revealed and returned to deck)')) return;
       try {
-        const res = await CastleAPI.tmDrawCpResource(currentGameId, activeFaction);
+        const rr = await runRiskyAction(`draw-cp-resource:${activeFaction}`,
+          () => CastleAPI.tmDrawCpResource(currentGameId, activeFaction),
+          { label: 'draw a CP resource' });
+        if (rr.skipped) return;
+        const res = rr.result;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5497,7 +5687,11 @@ function renderInfoPanel(game, deckState) {
         if (!confirm('Draw a random naval resource and stash it in your loot? The card identity stays hidden from other players.')) return;
       }
       try {
-        const res = await CastleAPI.tmDrawNavalToLoot(currentGameId, activeFaction, container);
+        const rr = await runRiskyAction(`draw-naval-to-loot:${activeFaction}:${container ?? ''}`,
+          () => CastleAPI.tmDrawNavalToLoot(currentGameId, activeFaction, container),
+          { label: 'draw naval to loot' });
+        if (rr.skipped) return;
+        const res = rr.result;
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
         if (res.ok) alert(`Drew (into your nao): ${res.card_name}`);
@@ -5511,7 +5705,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random card to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null);
+        const r = await runRiskyAction(`give-random:main:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, null),
+          { label: `give random card to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5521,7 +5718,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random treasure to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures');
+        const r = await runRiskyAction(`give-random:treasures:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'treasures'),
+          { label: `give random treasure to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5531,7 +5731,10 @@ function renderInfoPanel(game, deckState) {
       const target = await pickFactionModal('Give random resource to…', _giveRandomFactions, game);
       if (!target) return;
       try {
-        await CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'resources');
+        const r = await runRiskyAction(`give-random:resources:${target}:${activeFaction}`,
+          () => CastleAPI.giveCard(currentGameId, target, null, true, activeFaction, 'resources'),
+          { label: `give random resource to ${target}` });
+        if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
         renderLog(log);
@@ -5895,6 +6098,7 @@ function renderInfoPanel(game, deckState) {
                 </div>
                 <div class="flex gap-sm" style="flex-shrink:0">
                   <button class="btn-secondary btn-sm loot-hand-btn" data-id="${inst.id}">→ Hand</button>
+                  <button class="btn-ghost btn-sm loot-move-btn" data-id="${inst.id}" title="Send this loot card to another faction's nao (e.g. after their card lets them steal one of yours)">→ Other loot…</button>
                   <button class="btn-ghost btn-sm loot-discard-btn" data-id="${inst.id}">Discard</button>
                 </div>`;
                 block.appendChild(row);
@@ -5906,6 +6110,21 @@ function renderInfoPanel(game, deckState) {
             btn.addEventListener('click', async () => {
               try { await CastleAPI.takeLootToHand(currentGameId, +btn.dataset.id, activeFaction); await reloadLoot(); }
               catch (err) { lootErr.textContent = err.message; }
+            });
+          });
+          listEl.querySelectorAll('.loot-move-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const target = await pickLootTargetModal(currentGame, activeFaction, {
+                title: 'Move this loot to which nao?',
+              });
+              if (!target) return;
+              try {
+                await CastleAPI.moveLootToFaction(
+                  currentGameId, +btn.dataset.id,
+                  target.faction, target.container, activeFaction,
+                );
+                await reloadLoot();
+              } catch (err) { lootErr.textContent = err.message; }
             });
           });
           listEl.querySelectorAll('.loot-discard-btn').forEach(btn => {
@@ -6575,7 +6794,14 @@ function renderLog(entries) {
     const count   = parseInt(qs('#dice-count', toolsDiv).value) || 1;
     const comment = qs('#dice-comment', toolsDiv).value.trim();
     try {
-      const result = await CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null);
+      // Include the comment in the dup key: rolling several times with
+      // different messages (e.g. "Pintor 1" then "Pintor 2") is normal and must
+      // NOT warn — only an identical roll AND identical message does.
+      const rr = await runRiskyAction(`dice:${count}d${sides}:${comment}:${activeFaction || ''}`,
+        () => CastleAPI.rollDice(currentGameId, sides, count, comment, activeFaction || null),
+        { label: `${count}d${sides}${comment ? ` — ${comment}` : ''}` });
+      if (rr.skipped) return;
+      const result = rr.result;
       qs('#dice-result', toolsDiv).innerHTML =
         `<strong>${result.results.join(', ')}</strong> = <strong>${result.total}</strong>
          <span class="text-muted">(${count}d${sides}${comment ? ' — ' + esc(comment) : ''})</span>`;
@@ -6642,7 +6868,7 @@ function openFullLogModal(allDesc, buildLogEntryEl) {
   });
   const turns = [...new Set(allDesc.map(e => e.turn_number).filter(n => n != null))].sort((a,b) => a - b);
   const ACTION_GROUPS = {
-    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
+    'Cards': ['draw_card','play_ops','play_event','tm_hc_auto_discarded','auto_heal_orphan_card','discard_from_hand','give_card','random_discard','secret_discard_hc','retrieve_from_discard','card_returned_to_deck','resolve_active_event','home_card_dealt','pip_norman_pregame_card','cards_dealt','turn_cards_recap','initial_resource_dealt','initial_resource_unavailable','initial_naval_dealt','initial_naval_unavailable','tm_card_starts_active','tm_starts_active_missing','forced_card_played','tm_algiers_interrupt','boabdil_skipped','conditional_succession_pending','conditional_succession_declined','board_to_hand','take_to_hand','treasure_dealt','board_treasures_dealt','pt_board_dealt','pt_board_steal','pt_board_steal_loot','pt_board_discard','pt_board_discard_all','pt_board_fill','pt_board_refill','pt_board_end_turn_clear','pt_board_end_turn_refill','spain_protect_treasure','spain_unprotect_treasure','spain_board_distribute','spain_board_to_hand_random','spain_board_end_turn_to_hand','spain_board_end_turn_refill','treasure_added_to_board','loot_to_hand','loot_discard','loot_moved_to_faction','selim_ii_dealt','nostradamus_draw','nostradamus_pick','polish_election_started','polish_election_submission','polish_election_reveal_choice','polish_election_result','polish_election_resolved'],
     'Turn': ['turn_started','player_passed','player_unpass','game_started','game_completed','admin_move_card','deck_reshuffled','ruler_succession'],
     'Headlines': ['headlines_phase_started','headlines_submission','headlines_revealed','headlines_rank1_bonus','headlines_rank2_dice','headlines_rank_played','headlines_rank4_prompt','headlines_minor_power_picked','headlines_phase_completed','headlines_admin_tradeoff','headlines_advance_stale'],
     'Settlements': ['colony_owner_changed','colony_refill','colony_take_to_hand','colony_discard','colony_send_to_loot','caravan_send_to_hand','ocean_random_to_hand','ocean_random_discard','ocean_random_to_loot'],
@@ -6781,6 +7007,9 @@ const ACTION_EMOJI = {
   pip_winter_hands_dealt: '🃏',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
+  pip_chivalry_started: '🏆',
+  pip_chivalry_submit: '🃏',
+  pip_chivalry_resolved: '🏆',
   pip_new_pope: '⛪',
   headlines_rank1_bonus: '🎉',
   headlines_rank2_dice: '🎲',
@@ -6835,6 +7064,7 @@ const ACTION_EMOJI = {
   spain_board_end_turn_refill: '💎',
   loot_to_hand: '💎',
   loot_discard: '💎',
+  loot_moved_to_faction: '💎',
   board_to_hand: '💎',
   treasure_added_to_board: '💎',
   hre_preference_set: '⛪',
@@ -6993,6 +7223,14 @@ function formatLogEntry(e) {
     }
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
     case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
+    case 'pip_chivalry_started':     return `<strong>🏆 Chivalry Tournament</strong> — each major may discard 1 card & roll`;
+    case 'pip_chivalry_submit':      return `${f(d.faction)} ${d.declined ? 'sits out the tournament' : 'commits a card to the tournament'} <span class="text-muted text-xs">(secret)</span>`;
+    case 'pip_chivalry_resolved': {
+      const res = d.results || {};
+      const rows = Object.keys(res).map(k => `<div style="margin-left:1rem">${f(k)} 🎲${res[k].die} + ${res[k].cp} CP = <strong>${res[k].total}</strong>${res[k].card_name ? ` <span class="text-muted text-xs">(${esc(res[k].card_name)})</span>` : ''}</div>`).join('');
+      const w = (d.winners || []).map(f).join(', ');
+      return `<strong>🏆 Chivalry Tournament — result</strong>${rows}${w ? `<div style="margin-top:.15rem">→ <strong>${w}</strong> win 1 VP${(d.winners || []).length > 1 ? ' (tie)' : ''}</div>` : ' — no one took part'}`;
+    }
     case 'pip_new_pope':             return `<strong>New Pope: ${esc(_pipPopeName ? _pipPopeName(d.pope) : d.pope)}</strong>${d.reason ? ` <span class="text-muted text-xs">(${esc(d.reason)})</span>` : ''}`;
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
     case 'pip_ruler_falls_ill_recycled': return `Turn change: Ruler Falls Ill (PIP-037) returned to the deck & reshuffled — it can be drawn again`;
@@ -7204,8 +7442,9 @@ function formatLogEntry(e) {
     case 'pt_board_steal_loot': return `${f(d.faction)} stole a treasure from Portuguese board to their loot${_lootCtnTag(d.faction, d.container)}`;
     case 'spain_protect_treasure':   return '[SPAIN] protected a treasure from distribute';
     case 'spain_unprotect_treasure': return '[SPAIN] removed treasure protection';
-    case 'loot_to_hand':   return `${f(d.faction)} took a card from loot${_lootCtnTag(d.faction, d.container)} to hand`;
-    case 'loot_discard':   return `${f(d.faction)} discarded a card from their loot${_lootCtnTag(d.faction, d.container)}`;
+    case 'loot_to_hand':   return `${f(d.faction)} took a ${_lootItemLabel(d.deck_type)} from loot${_lootCtnTag(d.faction, d.container)} to hand`;
+    case 'loot_discard':   return `${f(d.faction)} discarded a ${_lootItemLabel(d.deck_type)} from their loot${_lootCtnTag(d.faction, d.container)}`;
+    case 'loot_moved_to_faction': return `${f(d.from_faction)} sent a ${_lootItemLabel(d.deck_type)}${_lootCtnTag(d.from_faction, d.from_container)} → ${f(d.to_faction)}${_lootCtnTag(d.to_faction, d.to_container)}`;
     case 'spain_board_distribute': return `[SPAIN] sent a treasure to ${f(d.to_faction)} loot${_lootCtnTag(d.to_faction, d.container)}`;
     case 'spain_board_to_hand_random': return `[SPAIN] took 1 random unprotected treasure from the board to hand`;
     case 'board_to_hand':          return `${f(d.faction)} took a treasure from board to hand`;

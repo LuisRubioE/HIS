@@ -370,7 +370,7 @@ def get_game(
             # PIP edict submission must not reveal whether a Home Card was used.
             castle_models.CastleGameCardInstance.state.in_(
                 ("in_hand", "headlines_committed", "election_committed",
-                 "edict_committed", "macedonian_committed")
+                 "edict_committed", "macedonian_committed", "chivalry_committed")
             ),
         ).all()
     )
@@ -1096,6 +1096,46 @@ def pip_conclave_reroll(
     _assert_participant(game, current_user)
     try:
         deck_engine._pip_conclave_reroll(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+# ── PIP-104 Chivalry Tournament ──────────────────────────────────────────────
+
+@router.post("/games/{game_id}/pip/chivalry/start", response_model=CastleGameOut)
+def pip_chivalry_start(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine._pip_chivalry_start(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/chivalry/submit", response_model=CastleGameOut)
+def pip_chivalry_submit(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    choice: str = Body(..., embed=True),                     # "card" | "decline"
+    card_instance_id: Optional[int] = Body(None, embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    # Only the faction's owner may enter it in the tournament — never the moderator.
+    if not _pip_user_controls(game, current_user, faction):
+        raise HTTPException(403, f"You do not control {faction}")
+    try:
+        deck_engine._pip_chivalry_submit(
+            db, game, faction, choice, card_instance_id,
+            current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game
@@ -1922,7 +1962,7 @@ def show_hand(
             castle_models.CastleGameCardInstance.game_id == game_id,
             castle_models.CastleGameCardInstance.state.in_(
                 ("in_hand", "headlines_committed", "election_committed",
-                 "edict_committed", "macedonian_committed")),
+                 "edict_committed", "macedonian_committed", "chivalry_committed")),
             castle_models.CastleGameCardInstance.held_by_player_id == player.id,
         ).all()
     )
@@ -2484,6 +2524,68 @@ def take_loot_to_hand(
         raise HTTPException(404, "Card not found")
     try:
         deck_engine.take_from_loot_to_hand(db, game, my_player, inst, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(inst)
+    return inst
+
+
+class _MoveLootToFactionIn(BaseModel):
+    to_faction: str
+    to_container: int
+
+
+@router.post("/games/{game_id}/stored-loot/{instance_id}/move-to-faction", response_model=CastleCardInstanceOut)
+def move_loot_to_faction(
+    game_id: int,
+    instance_id: int,
+    data: _MoveLootToFactionIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Move a stored_loot card from the caller's nao to another player's
+    nao. Used by TM cards that let a player steal a nao (loot included).
+    Moderator override: pass ?faction=<owner> to move on behalf of the
+    current holder."""
+    from sqlalchemy.orm import joinedload as _jl
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(
+        p.user_id == current_user.id and p.faction == "moderator"
+        for p in game.players
+    )
+    if is_mod:
+        my_player = None
+    else:
+        owned = [
+            p for p in game.players
+            if p.user_id == current_user.id and p.faction not in (None, "moderator")
+        ]
+        requested = (faction or "").strip().lower() or None
+        if requested:
+            my_player = next((p for p in owned if p.faction == requested), None)
+        else:
+            my_player = owned[0] if owned else None
+        if not my_player:
+            raise HTTPException(403, "Only non-moderator players can move loot")
+    inst = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(_jl(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.id == instance_id,
+            castle_models.CastleGameCardInstance.game_id == game_id,
+        ).first()
+    )
+    if not inst:
+        raise HTTPException(404, "Card not found")
+    try:
+        deck_engine.move_loot_to_faction(
+            db, game, my_player, inst,
+            to_faction=data.to_faction,
+            to_container=data.to_container,
+            user_id=current_user.id, user_name=current_user.display_name,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

@@ -4,6 +4,7 @@ Pure SQLAlchemy, no FastAPI dependencies.
 Every mutation appends an immutable log entry and flushes (does NOT commit).
 Callers are responsible for db.commit().
 """
+import contextlib
 import random
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -12,6 +13,25 @@ from sqlalchemy.orm import Session
 
 from . import models
 from ..database import engine as _engine
+
+
+# When True, _log skips the Web Push dispatch. Bulk operations (game start,
+# turn advance) emit many log entries at once; sending a synchronous webpush
+# HTTP request per entry per subscribed player made creating a game take
+# several seconds. Wrap those bulk phases in _suppress_push() so the whole
+# deal is silent — players see the result in-app anyway.
+_push_suppressed = False
+
+
+@contextlib.contextmanager
+def _suppress_push():
+    global _push_suppressed
+    prev = _push_suppressed
+    _push_suppressed = True
+    try:
+        yield
+    finally:
+        _push_suppressed = prev
 
 
 def _lock_deck_rows(q):
@@ -79,15 +99,17 @@ def _log(
     db.add(entry)
     db.flush()
 
-    # Fire Web Push (best-effort)
-    try:
-        from . import push_dispatcher
-        game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
-        if game:
-            push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).exception("CASTLE push dispatch failed: %s", e)
+    # Fire Web Push (best-effort). Skipped during bulk phases (see _suppress_push)
+    # so a game start / turn advance doesn't block on dozens of HTTP requests.
+    if not _push_suppressed:
+        try:
+            from . import push_dispatcher
+            game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
+            if game:
+                push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).exception("CASTLE push dispatch failed: %s", e)
 
     return entry
 
@@ -1774,6 +1796,120 @@ def _pip_t1_macedonian_gift(db, game, card_instance_id, user_id, user_name) -> N
     st["macedonian"] = mac
     _pip_t1_save(game, st)
     db.flush()
+
+
+# ── PIP-104 Chivalry Tournament ──────────────────────────────────────────────
+# Each major power may discard 1 card and roll a die; die + card CP = total; the
+# highest total wins 1 VP (ties → all tied powers win). Only the faction owners
+# take part (never the moderator). It resolves once every present major has
+# either committed a card or declined. Committed cards go to a secret
+# 'chivalry_committed' state (only the owner can see them) until the reveal.
+_PIP_CHIVALRY_POWERS = ["seljuk", "byzantium", "hre", "normandy", "papacy"]
+
+
+def _pip_chivalry_present(game):
+    return [f for f in _PIP_CHIVALRY_POWERS if _pip_player(game, f)]
+
+
+def _pip_chivalry_save(game, con):
+    gv = dict(game.game_variables or {})
+    if con is None:
+        gv.pop("pip_chivalry", None)
+    else:
+        gv["pip_chivalry"] = con
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
+def _pip_chivalry_start(db, game, user_id, user_name):
+    if game.game_type_code != "pip":
+        raise ValueError("Not a PIP game")
+    turn = _current_turn(db, game.id)
+    _pip_chivalry_save(game, {"active": True, "turn": turn, "submissions": {}})
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_chivalry_started", {})
+
+
+def _pip_chivalry_submit(db, game, faction, choice, card_instance_id, user_id, user_name):
+    con = dict((game.game_variables or {}).get("pip_chivalry") or {})
+    if not con.get("active"):
+        raise ValueError("No Chivalry Tournament is running")
+    if faction not in _pip_chivalry_present(game):
+        raise ValueError("Only a major power may enter the tournament")
+    player = _pip_player(game, faction)
+    subs = dict(con.get("submissions") or {})
+    # Release any previous committed card for this faction back to hand (re-pick).
+    for pv in db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "chivalry_committed",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).all():
+        pv.state = "in_hand"
+    db.flush()
+    if choice == "card":
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == card_instance_id,
+            models.CastleGameCardInstance.game_id == game.id,
+        ).first()
+        if inst is None or inst.state != "in_hand" or inst.held_by_player_id != player.id:
+            raise ValueError("The card must be in your hand")
+        inst.state = "chivalry_committed"
+        subs[faction] = {"choice": "card"}
+    else:
+        subs[faction] = {"choice": "decline"}
+    con["submissions"] = subs
+    _pip_chivalry_save(game, con)
+    db.flush()
+    _log(db, game.id, con.get("turn"), user_id, user_name, "pip_chivalry_submit",
+         {"faction": faction, "declined": choice != "card"})
+    present = _pip_chivalry_present(game)
+    if all(subs.get(f) for f in present):
+        _pip_chivalry_resolve(db, game, user_id, user_name)
+
+
+def _pip_chivalry_resolve(db, game, user_id, user_name):
+    import random
+    con = dict((game.game_variables or {}).get("pip_chivalry") or {})
+    subs = dict(con.get("submissions") or {})
+    turn = con.get("turn")
+    results = {}
+    for faction in _pip_chivalry_present(game):
+        if (subs.get(faction) or {}).get("choice") != "card":
+            continue
+        player = _pip_player(game, faction)
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "chivalry_committed",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).first()
+        cp = _pip_card_cp(inst.card) if inst and inst.card else 0
+        die = random.randint(1, 6)
+        results[faction] = {"die": die, "cp": cp, "total": die + cp,
+                            "card_name": inst.card.name if inst and inst.card else None}
+        if inst is not None:
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.played_at = datetime.now(timezone.utc)
+    winners = []
+    if results:
+        top = max(r["total"] for r in results.values())
+        winners = [f for f, r in results.items() if r["total"] == top]
+    gv = dict(game.game_variables or {})
+    if winners:
+        store = dict(gv.get("pip_vp_store") or {})
+        for f in winners:
+            arr = list(store.get(f) or [])
+            arr.append({"label": "Chivalry Tournament", "vp": 1})
+            store[f] = arr
+        gv["pip_vp_store"] = store
+    gv.pop("pip_chivalry", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_chivalry_resolved",
+         {"results": results, "winners": winners})
 
 
 # ── PIP Winter: ruler mortality, succession & the Papal Conclave ─────────────
@@ -3464,6 +3600,75 @@ def take_from_loot_to_hand(
         "card_name": card_instance.card.name,
         "card_id": card_instance.card_id,
         "container": container,
+        "deck_type": card_instance.card.deck_type,
+    })
+    return card_instance
+
+
+def move_loot_to_faction(
+    db: Session,
+    game: models.CastleGame,
+    from_player: Optional[models.CastleGamePlayer],
+    card_instance: models.CastleGameCardInstance,
+    to_faction: str,
+    to_container: int,
+    user_id: int,
+    user_name: str,
+) -> models.CastleGameCardInstance:
+    """Move a stored_loot card from one faction's nao to another faction's
+    nao. Used by TM cards that let a player steal a nao (with its loot).
+    ``from_player`` may be None when the moderator is acting.
+    ``to_container`` is 1-based and must fit inside the target faction's
+    number of naos (LOOT_CONTAINERS_PER_FACTION)."""
+    if card_instance.state != "stored_loot":
+        raise ValueError("Card is not in stored loot")
+    if from_player and card_instance.held_by_player_id != from_player.id:
+        raise ValueError("This loot card does not belong to you")
+    to_faction = (to_faction or "").strip().lower()
+    if not to_faction:
+        raise ValueError("to_faction is required")
+    target = next(
+        (p for p in game.players
+         if p.faction == to_faction and p.status == "confirmed"),
+        None,
+    )
+    if not target:
+        raise ValueError(f"No confirmed {to_faction} player at this table")
+    max_ctns = LOOT_CONTAINERS_PER_FACTION.get(game.game_type_code, {}).get(
+        to_faction, 0
+    )
+    if max_ctns <= 0:
+        raise ValueError(f"{to_faction} has no loot containers")
+    try:
+        container = int(to_container)
+    except (TypeError, ValueError):
+        raise ValueError("to_container must be a positive integer")
+    if container < 1 or container > max_ctns:
+        raise ValueError(f"to_container must be between 1 and {max_ctns}")
+
+    # Resolve the source faction label for logging BEFORE we clear held_by.
+    if from_player is not None:
+        src_faction = from_player.faction
+    else:
+        src_owner = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == card_instance.held_by_player_id
+        ).first()
+        src_faction = src_owner.faction if src_owner else "unknown"
+    src_container = card_instance.loot_container or 1
+
+    if src_faction == to_faction and src_container == container:
+        raise ValueError("Source and destination loot slots are the same")
+
+    turn = _current_turn(db, game.id)
+    card_instance.held_by_player_id = target.id
+    card_instance.loot_container = container
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "loot_moved_to_faction", {
+        "from_faction": src_faction,
+        "from_container": src_container,
+        "to_faction": to_faction,
+        "to_container": container,
+        "deck_type": card_instance.card.deck_type,
     })
     return card_instance
 
@@ -3499,6 +3704,7 @@ def discard_from_loot(
     _log(db, game.id, turn, user_id, user_name, "loot_discard", {
         "faction": faction_label,
         "container": container,
+        "deck_type": card_instance.card.deck_type,
     })
     return card_instance
 
@@ -3564,32 +3770,36 @@ def start_game(
         game.game_variables = gv
         db.flush()
 
-    # PIP defers its whole opening deal (hands + home cards) until the Battle of
-    # Civitate is resolved; every other game deals its home cards now.
-    if game.game_type_code != "pip":
-        _deal_home_cards(db, game, turn, user_id, user_name)
-    _shuffle_deck(db, game.id)  # shuffle before any initial deals
+    # The opening deal emits many log entries (home cards + hands per faction).
+    # Suppress the per-entry Web Push so game creation doesn't block on dozens
+    # of synchronous webpush HTTP calls — the slow part of "Create Game".
+    with _suppress_push():
+        # PIP defers its whole opening deal (hands + home cards) until the Battle
+        # of Civitate is resolved; every other game deals its home cards now.
+        if game.game_type_code != "pip":
+            _deal_home_cards(db, game, turn, user_id, user_name)
+        _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
-    # Game-specific setup: initial VP, game variables, and hand deal
-    if game.game_type_code == "vq":
-        _vq_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "tm":
-        _tm_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "ie":
-        _ie_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "pip":
-        _pip_initial_setup(db, game, turn, user_id, user_name)
+        # Game-specific setup: initial VP, game variables, and hand deal
+        if game.game_type_code == "vq":
+            _vq_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "tm":
+            _tm_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "ie":
+            _ie_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "pip":
+            _pip_initial_setup(db, game, turn, user_id, user_name)
 
-    game.status = "active"
-    state = _get_state(db, game.id)
-    if state:
-        state.current_turn = turn
+        game.status = "active"
+        state = _get_state(db, game.id)
+        if state:
+            state.current_turn = turn
 
-    confirmed = [p for p in game.players if p.status == "confirmed"]
-    _log(db, game.id, turn, user_id, user_name, "game_started", {
-        "player_count": len(confirmed),
-        "initial_deck_size": added,
-    })
+        confirmed = [p for p in game.players if p.status == "confirmed"]
+        _log(db, game.id, turn, user_id, user_name, "game_started", {
+            "player_count": len(confirmed),
+            "initial_deck_size": added,
+        })
 
 
 def draw_card(
