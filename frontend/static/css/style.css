@@ -2309,7 +2309,7 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 /* ── Stats drill-down panel ─────────────────────────────────────────────── */
 .stats-detail-panel {
   background: var(--bg-card2);
-  border: 1px solid var(--gold-dark);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1rem 1.2rem;
   animation: fadeIn 0.2s ease;
@@ -2341,8 +2341,8 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
    ============================================================ */
 .ach-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.4rem;
 }
 .ach-card {
   background: var(--bg-card);
@@ -2366,10 +2366,11 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
   display: block;
   background: var(--bg-card2);
 }
-.ach-card-body { padding: 0.6rem 0.7rem; }
-.ach-card-code { font-size: 0.72rem; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; }
-.ach-card-name { font-size: 0.92rem; color: var(--gold-light); font-weight: 600; margin: 0.1rem 0 0.3rem; line-height: 1.2; }
-.ach-card-count { font-size: 0.78rem; color: var(--text-muted); }
+.ach-card-body { padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.ach-card-code { font-size: 0.78rem; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; }
+.ach-card-name { font-size: 1.1rem; color: var(--gold-light); font-weight: 600; margin: 0.1rem 0 0.2rem; line-height: 1.2; }
+.ach-card-desc { font-size: 0.88rem; color: var(--text); line-height: 1.35; margin-bottom: 0.2rem; }
+.ach-card-count { font-size: 0.8rem; color: var(--text-muted); margin-top: auto; }
 
 /* Placeholder medallion when no image uploaded */
 .ach-placeholder {
@@ -2400,12 +2401,16 @@ table.action-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 /* Detail modal */
 .ach-detail-head { display: flex; gap: 1rem; align-items: flex-start; }
 .ach-detail-img {
-  width: 120px; height: 120px;
+  width: 300px; height: 300px;
   object-fit: cover;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   flex-shrink: 0;
   background: var(--bg-card2);
+}
+@media (max-width: 640px) {
+  .ach-detail-head { flex-direction: column; align-items: center; text-align: center; }
+  .ach-detail-img { width: 100%; height: auto; aspect-ratio: 1 / 1; max-width: 340px; }
 }
 .ach-detail-code { font-size: 0.8rem; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; }
 .ach-detail-name { font-size: 1.25rem; color: var(--gold-light); font-weight: 700; margin: 0.1rem 0 0.4rem; }
