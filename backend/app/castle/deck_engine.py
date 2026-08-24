@@ -4,6 +4,7 @@ Pure SQLAlchemy, no FastAPI dependencies.
 Every mutation appends an immutable log entry and flushes (does NOT commit).
 Callers are responsible for db.commit().
 """
+import contextlib
 import random
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -12,6 +13,25 @@ from sqlalchemy.orm import Session
 
 from . import models
 from ..database import engine as _engine
+
+
+# When True, _log skips the Web Push dispatch. Bulk operations (game start,
+# turn advance) emit many log entries at once; sending a synchronous webpush
+# HTTP request per entry per subscribed player made creating a game take
+# several seconds. Wrap those bulk phases in _suppress_push() so the whole
+# deal is silent — players see the result in-app anyway.
+_push_suppressed = False
+
+
+@contextlib.contextmanager
+def _suppress_push():
+    global _push_suppressed
+    prev = _push_suppressed
+    _push_suppressed = True
+    try:
+        yield
+    finally:
+        _push_suppressed = prev
 
 
 def _lock_deck_rows(q):
@@ -79,15 +99,17 @@ def _log(
     db.add(entry)
     db.flush()
 
-    # Fire Web Push (best-effort)
-    try:
-        from . import push_dispatcher
-        game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
-        if game:
-            push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).exception("CASTLE push dispatch failed: %s", e)
+    # Fire Web Push (best-effort). Skipped during bulk phases (see _suppress_push)
+    # so a game start / turn advance doesn't block on dozens of HTTP requests.
+    if not _push_suppressed:
+        try:
+            from . import push_dispatcher
+            game = db.query(models.CastleGame).filter(models.CastleGame.id == game_id).first()
+            if game:
+                push_dispatcher.dispatch_castle_push(db, game, entry, user_id)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).exception("CASTLE push dispatch failed: %s", e)
 
     return entry
 
@@ -3748,32 +3770,36 @@ def start_game(
         game.game_variables = gv
         db.flush()
 
-    # PIP defers its whole opening deal (hands + home cards) until the Battle of
-    # Civitate is resolved; every other game deals its home cards now.
-    if game.game_type_code != "pip":
-        _deal_home_cards(db, game, turn, user_id, user_name)
-    _shuffle_deck(db, game.id)  # shuffle before any initial deals
+    # The opening deal emits many log entries (home cards + hands per faction).
+    # Suppress the per-entry Web Push so game creation doesn't block on dozens
+    # of synchronous webpush HTTP calls — the slow part of "Create Game".
+    with _suppress_push():
+        # PIP defers its whole opening deal (hands + home cards) until the Battle
+        # of Civitate is resolved; every other game deals its home cards now.
+        if game.game_type_code != "pip":
+            _deal_home_cards(db, game, turn, user_id, user_name)
+        _shuffle_deck(db, game.id)  # shuffle before any initial deals
 
-    # Game-specific setup: initial VP, game variables, and hand deal
-    if game.game_type_code == "vq":
-        _vq_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "tm":
-        _tm_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "ie":
-        _ie_initial_setup(db, game, turn, user_id, user_name)
-    elif game.game_type_code == "pip":
-        _pip_initial_setup(db, game, turn, user_id, user_name)
+        # Game-specific setup: initial VP, game variables, and hand deal
+        if game.game_type_code == "vq":
+            _vq_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "tm":
+            _tm_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "ie":
+            _ie_initial_setup(db, game, turn, user_id, user_name)
+        elif game.game_type_code == "pip":
+            _pip_initial_setup(db, game, turn, user_id, user_name)
 
-    game.status = "active"
-    state = _get_state(db, game.id)
-    if state:
-        state.current_turn = turn
+        game.status = "active"
+        state = _get_state(db, game.id)
+        if state:
+            state.current_turn = turn
 
-    confirmed = [p for p in game.players if p.status == "confirmed"]
-    _log(db, game.id, turn, user_id, user_name, "game_started", {
-        "player_count": len(confirmed),
-        "initial_deck_size": added,
-    })
+        confirmed = [p for p in game.players if p.status == "confirmed"]
+        _log(db, game.id, turn, user_id, user_name, "game_started", {
+            "player_count": len(confirmed),
+            "initial_deck_size": added,
+        })
 
 
 def draw_card(
