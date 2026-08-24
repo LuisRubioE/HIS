@@ -45,8 +45,8 @@ async function runRiskyAction(key, apiCall, { label = '' } = {}) {
   if (last && (now - last) < _DUP_WINDOW_MS) {
     const secs = Math.max(1, Math.round((now - last) / 1000));
     const ok = confirm(
-      `⚠️ ATENCIÓN: ya se ejecutó esta misma acción${label ? ` (${label})` : ''} hace ${secs} segundos.\n\n` +
-      '¿Seguro que quieres repetirla?'
+      `⚠️ WARNING: this same action${label ? ` (${label})` : ''} was already performed ${secs} second${secs === 1 ? '' : 's'} ago.\n\n` +
+      'Are you sure you want to repeat it?'
     );
     if (!ok) return { skipped: true };
   }
