@@ -6,6 +6,8 @@ python-multipart==0.0.18
 pydantic[email]==2.9.2
 alembic==1.13.3
 psycopg2-binary==2.9.9
-pywebpush==2.0.0
+# Pinned to 1.x: 2.0.0 unconditionally imports aiohttp (~12 MB RSS) for an
+# async API this app never uses; the sync webpush() API is identical in 1.14.1.
+pywebpush==1.14.1
 cryptography==43.0.1
 slowapi==0.1.9

@@ -9,6 +9,7 @@ import random
 from datetime import datetime, timezone
 from typing import List, Optional
 
+from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session
 
 from . import models
@@ -79,13 +80,14 @@ def _log(
     data: dict,
     card_instance_id: Optional[int] = None,
 ) -> models.CastleActionLog:
-    last = (
-        db.query(models.CastleActionLog)
+    # MAX() fetches one integer; the previous ORDER BY … .first() materialized
+    # the whole latest row including its action_data JSON on every log write.
+    last_seq = (
+        db.query(sa_func.max(models.CastleActionLog.sequence_number))
         .filter(models.CastleActionLog.game_id == game_id)
-        .order_by(models.CastleActionLog.sequence_number.desc())
-        .first()
+        .scalar()
     )
-    seq = (last.sequence_number + 1) if last else 1
+    seq = (last_seq or 0) + 1
     entry = models.CastleActionLog(
         game_id=game_id,
         turn_number=turn,

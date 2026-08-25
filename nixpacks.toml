@@ -1,2 +1,11 @@
+[variables]
+# glibc creates up to 8 malloc arenas per CPU core for threaded processes;
+# each arena holds on to freed memory, which inflates resident memory for a
+# Python app whose sync endpoints run in a thread pool. Two arenas are plenty
+# for this workload and keep RSS flat without measurable contention.
+MALLOC_ARENA_MAX = "2"
+
+# --ws none: the app has no WebSocket routes (CASTLE is plain HTTP polling),
+# so uvicorn is told not to load the websockets protocol machinery.
 [start]
-cmd = "cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+cmd = "cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --ws none"

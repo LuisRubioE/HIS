@@ -16,9 +16,12 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
-from pywebpush import webpush, WebPushException
 
 from . import models
+
+# pywebpush (and the requests/cryptography stack it drags in) costs ~20 MB of
+# resident memory, so it is imported lazily on the first actual send instead of
+# at startup. Deployments without VAPID keys configured never pay for it.
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,8 @@ def is_configured() -> bool:
 
 def _send_one(sub: models.PushSubscription, payload: dict) -> tuple[bool, Optional[int]]:
     """Returns (success, http_status_code or None)."""
+    from pywebpush import webpush, WebPushException
+
     try:
         webpush(
             subscription_info={

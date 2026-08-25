@@ -28,12 +28,18 @@ else:
     # stalled while SQLAlchemy detected the break and reconnected — a common
     # cause of "it's slow lately". A slightly larger pool also avoids queuing
     # when a page fires a couple of requests at once.
+    # pool_size is what the pool RETAINS after a burst — every retained
+    # connection keeps a Postgres backend process (and its memory) alive on
+    # the DB service. 5 retained + 15 overflow keeps the same burst headroom
+    # (total 20, above the 16-thread request pool in main.py) while idle
+    # steady-state holds half the backends it used to; overflow connections
+    # close as soon as they are returned.
     engine = create_engine(
         DATABASE_URL,
         pool_pre_ping=True,
         pool_recycle=1800,      # recycle connections every 30 min
-        pool_size=10,
-        max_overflow=20,
+        pool_size=5,
+        max_overflow=15,
     )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

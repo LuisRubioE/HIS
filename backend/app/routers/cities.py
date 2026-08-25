@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 from typing import Optional
+from array import array
 import csv
+import hashlib
+import heapq
 import json
 import math
 import os
@@ -16,7 +19,51 @@ router = APIRouter(prefix="/api/cities", tags=["cities"])
 
 # CSV / JSON live at backend/app/  (one level up from this routers/ directory)
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "..")
-_CACHE: list | None = None
+
+# The ~15.5k-row catalogue used to be cached as a list of dicts (~10 MB
+# resident). It is immutable per process, so it is now kept in a compact form
+# (~2.7 MB total) that also serves requests faster:
+#   payload    – the full catalogue pre-serialized as JSON bytes, returned
+#                as-is by GET / (no per-request re-serialization of 15k dicts)
+#   offs/ends  – byte offsets of each row inside payload, so /nearest can
+#                json.loads() just its n winning rows
+#   lats/lons  – flat float arrays for the haversine scan
+_CATALOGUE: "_Catalogue | None" = None
+
+
+class _Catalogue:
+    __slots__ = ("payload", "etag", "offs", "ends", "lats", "lons")
+
+    def __init__(self, rows: list):
+        # ensure_ascii=False + compact separators match exactly what FastAPI's
+        # JSONResponse used to produce for this data, byte for byte.
+        parts = [
+            json.dumps(r, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            for r in rows
+        ]
+        self.payload = b"[" + b",".join(parts) + b"]"
+        self.etag = '"' + hashlib.sha256(self.payload).hexdigest()[:32] + '"'
+        self.offs = array("Q")
+        self.ends = array("Q")
+        pos = 1
+        for p in parts:
+            self.offs.append(pos)
+            pos += len(p)
+            self.ends.append(pos)
+            pos += 1  # the separating comma (or closing bracket)
+        self.lats = array("d", (r.get("lat") or 0.0 for r in rows))
+        self.lons = array("d", (r.get("lon") or 0.0 for r in rows))
+
+    def row(self, i: int) -> dict:
+        return json.loads(self.payload[self.offs[i]:self.ends[i]])
+
+    def nearest(self, lat: float, lon: float, n: int) -> list[dict]:
+        lats, lons = self.lats, self.lons
+        idx = heapq.nsmallest(
+            n, range(len(lats)),
+            key=lambda i: _haversine_km(lat, lon, lats[i], lons[i]),
+        )
+        return [self.row(i) for i in idx]
 
 # ---------------------------------------------------------------------------
 # IANA lookup table
@@ -309,18 +356,21 @@ def _load_from_json(path: str) -> list:
     return cities
 
 
-def _get_cached_cities() -> list:
-    global _CACHE
-    if _CACHE is None:
+def _get_catalogue() -> _Catalogue:
+    global _CATALOGUE
+    if _CATALOGUE is None:
         csv_path  = os.path.join(_DATA_DIR, "cities.csv")
         json_path = os.path.join(_DATA_DIR, "cities.json")
         if os.path.isfile(csv_path):
-            _CACHE = _load_from_csv(csv_path)
+            rows = _load_from_csv(csv_path)
         elif os.path.isfile(json_path):
-            _CACHE = _load_from_json(json_path)
+            rows = _load_from_json(json_path)
         else:
-            _CACHE = []
-    return _CACHE
+            rows = []
+        # The dict list is only needed to build the compact form; it is
+        # dropped as soon as this function returns.
+        _CATALOGUE = _Catalogue(rows)
+    return _CATALOGUE
 
 
 # ---------------------------------------------------------------------------
@@ -373,9 +423,21 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 # ---------------------------------------------------------------------------
 
 @router.get("/")
-def get_cities():
-    """Return the full world cities catalogue."""
-    return _get_cached_cities()
+def get_cities(request: Request):
+    """Return the full world cities catalogue.
+
+    Serves pre-serialized JSON bytes (the catalogue is immutable per deploy)
+    with an ETag + a short public max-age, so repeat page loads within the
+    hour cost the server nothing and revalidations are 304s.
+    """
+    cat = _get_catalogue()
+    headers = {
+        "ETag": cat.etag,
+        "Cache-Control": "public, max-age=3600",
+    }
+    if request.headers.get("if-none-match") == cat.etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=cat.payload, media_type="application/json", headers=headers)
 
 
 @router.get("/nearest")
@@ -396,11 +458,7 @@ def cities_nearest_public(
             return {"lat": None, "lon": None, "nearest": []}
         lat, lon = geo
 
-    all_cities = _get_cached_cities()
-    nearest = sorted(
-        all_cities,
-        key=lambda c: _haversine_km(lat, lon, c.get("lat", 0.0), c.get("lon", 0.0)),
-    )[:n]
+    nearest = _get_catalogue().nearest(lat, lon, n)
     return {"lat": lat, "lon": lon, "nearest": nearest}
 
 
@@ -430,11 +488,7 @@ def cities_near_me(
             }
         lat, lon = geo
 
-    all_cities = _get_cached_cities()
-    nearest = sorted(
-        all_cities,
-        key=lambda c: _haversine_km(lat, lon, c.get("lat", 0.0), c.get("lon", 0.0)),
-    )[:n]
+    nearest = _get_catalogue().nearest(lat, lon, n)
 
     return {
         "lat": lat, "lon": lon,

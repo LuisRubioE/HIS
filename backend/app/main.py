@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect as sa_inspect, text
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from anyio import to_thread as anyio_to_thread
 import csv as csv_mod
 import logging
 import os
@@ -990,6 +991,14 @@ def _bootstrap_admin():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Cap the AnyIO worker-thread pool that runs sync (`def`) endpoints. The
+    # default is 40 threads, and each thread that has ever run keeps stack
+    # pages and glibc malloc arenas resident, so the pool size sets the
+    # process's memory high-water mark. 16 concurrent sync handlers is far
+    # above this deployment's peak concurrency (and above the DB pool_size),
+    # so requests never queue in practice; beyond 16 they would briefly wait
+    # for a free thread instead of growing the process.
+    anyio_to_thread.current_default_thread_limiter().total_tokens = 16
     _migrate_schema()
     _bootstrap_admin()
     yield
