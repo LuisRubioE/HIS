@@ -163,6 +163,22 @@ def _recalculate_ratings_for_game(db: Session, game_type: str) -> None:
                     setattr(u, won_attr, getattr(u, won_attr) + 1)
 
 
+def _recompute_karma_scores(db: Session, target_ids) -> None:
+    """Recompute karma_score for the given users from their remaining votes.
+
+    Mirrors the calculation in routers/karma.py. Called after a game's votes
+    are removed so the deleted game doesn't leave inflated scores behind.
+    """
+    for target_id in target_ids:
+        user = db.query(models.User).filter(models.User.id == target_id).first()
+        if not user:
+            continue
+        votes = db.query(models.KarmaVote).filter(models.KarmaVote.target_id == target_id).all()
+        yes_count   = sum(1 for v in votes if v.would_play_again) + (user.karma_yes_before or 0)
+        total_count = len(votes) + (user.karma_yes_before or 0) + (user.karma_no_before or 0)
+        user.karma_score = round(yes_count / total_count * 100, 1) if total_count > 0 else None
+
+
 def _recalculate_all_ratings(db: Session) -> None:
     """Recalculate ELO for every game type."""
     for gt in models.GameType:
@@ -679,9 +695,12 @@ def delete_game(
         raise HTTPException(status_code=404, detail="Game not found")
 
     gt = game.game_type or "his"
+    # Capture the status before the row is deleted — reading game.status after
+    # db.delete() is unreliable once the instance is expired.
+    was_completed = game.status == models.GameStatus.completed
     game_players = db.query(models.GamePlayer).filter(models.GamePlayer.game_id == game_id).all()
 
-    if game.status == models.GameStatus.completed:
+    if was_completed:
         played_attr, won_attr = GAME_STATS_ATTRS[gt]
         old_winner_faction = game.winning_faction
         sbf = _build_subs_by_faction(game_id, db)
@@ -695,14 +714,42 @@ def delete_game(
 
     log_action(db, moderator, f"Deleted game {_game_label(game)} ({gt.upper()}, status: {game.status.value})", "game", game_id)
 
-    db.query(models.GameSubstitution).filter(models.GameSubstitution.game_id == game_id).delete()
+    # Every table referencing games.id has to be cleared first, or the FK
+    # constraints abort the DELETE with an opaque 500. Games started from the
+    # lobby are the common case: lobby_tables.game_id points straight at them.
+    db.query(models.GameSubstitution).filter(
+        models.GameSubstitution.game_id == game_id
+    ).delete(synchronize_session=False)
+
+    # Karma votes are meaningless without their game and their FK is NOT NULL,
+    # so they go. Note whose scores are affected to recompute them afterwards.
+    karma_targets = {
+        row[0] for row in
+        db.query(models.KarmaVote.target_id).filter(models.KarmaVote.game_id == game_id).all()
+    }
+    db.query(models.KarmaVote).filter(
+        models.KarmaVote.game_id == game_id
+    ).delete(synchronize_session=False)
+
+    # Nullable FKs: keep the rows, just unlink them. A lobby table whose game
+    # is deleted goes back to "cancelled" so its F-code can be reused.
+    db.query(models.LobbyTable).filter(models.LobbyTable.game_id == game_id).update(
+        {"game_id": None, "status": "cancelled"}, synchronize_session=False
+    )
+    # An achievement stays earned — it only loses the "at which table" link.
+    db.query(models.UserAchievement).filter(models.UserAchievement.game_id == game_id).update(
+        {"game_id": None}, synchronize_session=False
+    )
+
     for gp in game_players:
         db.delete(gp)
     db.flush()
     db.delete(game)
     db.flush()
 
-    if game.status == models.GameStatus.completed:
+    if karma_targets:
+        _recompute_karma_scores(db, karma_targets)
+    if was_completed:
         _recalculate_ratings_for_game(db, gt)
 
     db.commit()
