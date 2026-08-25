@@ -19,7 +19,11 @@ function _scheduleGameRefresh(path) {
   if (!currentGameId) return;
   // Dice rolls and chat messages only append to the log (their own handlers
   // refresh it) — a full reload would needlessly wipe the inline dice result.
-  if (typeof path === 'string' && (/\/dice$/.test(path) || /\/message$/.test(path))) return;
+  // Variable saves are skipped too: PIP boards persist silent state (markers,
+  // VP store, hand sizes) via /variables DURING rendering, and those renders
+  // fire more saves — reloading on them creates an endless refresh loop. Genuine
+  // /variables edits already re-render locally, so they don't need a full reload.
+  if (typeof path === 'string' && (/\/dice$/.test(path) || /\/message$/.test(path) || /\/variables(\?|$)/.test(path))) return;
   const gs = qs('#screen-game');
   if (!gs || gs.hidden) return;            // only while viewing a game
   clearTimeout(_gameRefreshTimer);
