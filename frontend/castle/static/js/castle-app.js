@@ -568,6 +568,7 @@ function _pipResetSessionState() {
   _pipCourtIntriguesActive = false;
   _pipSelectedCity = null;   _pipMoving = null;
   _pipRenderedGameId = null;
+  _pipCivitateMovedForGame = null;
 }
 async function loadGameDetail(gameId) {
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
@@ -2129,6 +2130,7 @@ let _pipCtrl = null;           // controller returned by PipBoard.render
 let _pipMarkers = [];          // current control/status markers for the game
 let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
+let _pipCivitateMovedForGame = null; // game whose Civitate auto-move already ran (this session)
 let _pipRenderedTurn = null;   // turn the board was last synced at (detects a turn advance)
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
@@ -7923,9 +7925,12 @@ function _cardTypeOf(c) {
 }
 
 // ── PIP Turn 1 opening (Battle of Civitate …) ───────────────────────────────
+// Automatic scripted moves (Civitate opening, leader rotation) — NOT a player
+// action, so never tag them with the viewer's faction (would read as e.g. a
+// "Byzantium" move just because a Byzantine player opened the game).
 function _pipLogTurn1(t) {
   if (typeof CastleAPI === 'undefined' || !currentGameId) return;
-  CastleAPI.postMessage(currentGameId, `⚔️ ${t}`, activeFaction || null)
+  CastleAPI.postMessage(currentGameId, `⚙️ (auto) ⚔️ ${t}`, null)
     .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
 }
 // Auto-move at the start of Civitate: Robert Guiscard + the 2 Norman mercenaries
@@ -7933,8 +7938,13 @@ function _pipLogTurn1(t) {
 // no-op, so repeated renders / other players don't re-trigger it.
 function _pipCivitateMoveIfNeeded() {
   if (!Array.isArray(_pipMarkers)) return;
+  // Once per game per session: a stale reload can momentarily reset the markers
+  // to Guiscard-at-Melfi before our save lands, which would re-fire the move and
+  // duplicate the log — the guard prevents that.
+  if (_pipCivitateMovedForGame === currentGameId) return;
   const guis = _pipMarkers.find(m => m.kind === 'leader' && m.power === 'normandy' && /guiscard/i.test(m.name || '') && m.city === 'melfi');
   if (!guis) return;
+  _pipCivitateMovedForGame = currentGameId;
   guis.city = 'civitate';
   const merc = _pipMarkers.find(m => m.kind === 'troops' && m.power === 'normandy' && m.ttype === 'M' && m.city === 'melfi');
   if (merc) merc.city = 'civitate';
