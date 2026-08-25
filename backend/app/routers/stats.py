@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session, selectinload, joinedload
-from sqlalchemy import func as sa_func
+from sqlalchemy.orm import Session
 from typing import Any
 
 from ..database import get_db
@@ -22,28 +21,41 @@ def get_stats(
     if game_type not in _VALID_GAME_TYPES:
         raise HTTPException(status_code=400, detail="Invalid game type")
 
-    q = db.query(models.Game).filter(
+    # Only three columns feed the aggregation, so fetch tuples instead of
+    # materializing every completed Game (notes text included) as ORM objects.
+    _completed_filter = (
         models.Game.status == models.GameStatus.completed,
         models.Game.game_type == game_type,
         models.Game.winning_faction.isnot(None),
     )
-    if skilled:
-        # The skilled filter inspects every player's user/rating — eager-load
-        # them so it stays a couple of queries instead of an N+1 storm at scale.
-        q = q.options(
-            selectinload(models.Game.players).joinedload(models.GamePlayer.user)
-        )
-    games = q.all()
+    games = db.query(
+        models.Game.id,
+        models.Game.winning_faction,
+        models.Game.victory_type,
+        models.Game.turn_ended,
+    ).filter(*_completed_filter).all()
 
     if skilled:
         # "Skilled table" = every player's CURRENT rating (not their rating at
-        # the time the game was played) is above the threshold.
+        # the time the game was played) is above the threshold. One tuple
+        # query fetches every (game_id, rating) pair instead of eager-loading
+        # the full players+users object graph.
         elo_attr = GAME_ELO_ATTR.get(game_type, "elo_rating")
+        elo_col = getattr(models.User, elo_attr)
+        ratings_by_game: dict[int, list] = {}
+        for gid, rating in (
+            db.query(models.GamePlayer.game_id, elo_col)
+            .join(models.User, models.GamePlayer.user_id == models.User.id)
+            .join(models.Game, models.GamePlayer.game_id == models.Game.id)
+            .filter(*_completed_filter)
+            .all()
+        ):
+            ratings_by_game.setdefault(gid, []).append(rating)
         games = [
             g for g in games
-            if g.players and all(
-                getattr(p.user, elo_attr, 5000.0) > min_rating
-                for p in g.players
+            if ratings_by_game.get(g.id) and all(
+                (r if r is not None else 5000.0) > min_rating
+                for r in ratings_by_game[g.id]
             )
         ]
 

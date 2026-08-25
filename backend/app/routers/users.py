@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 from sqlalchemy import func as sa_func, nulls_last
 from typing import List, Optional
 from datetime import datetime, timezone
@@ -270,8 +270,11 @@ def player_profile(
     if not user: raise HTTPException(status_code=404, detail="User not found")
 
     # Fetch ALL completed games where user is the current finisher
+    # contains_eager: the join is already in the query, so populate gp.game
+    # from the same rows instead of lazy-loading one Game per row below.
     all_game_players = (
         db.query(models.GamePlayer).join(models.Game)
+        .options(contains_eager(models.GamePlayer.game))
         .filter(
             models.GamePlayer.user_id == user_id,
             models.Game.status == models.GameStatus.completed,

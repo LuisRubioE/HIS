@@ -1,6 +1,7 @@
 import os
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import case, func as sa_func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List
@@ -178,9 +179,20 @@ def submit_karma(
         target_user = db.query(models.User).filter(models.User.id == target_id).first()
         if not target_user:
             continue
-        all_votes = db.query(models.KarmaVote).filter(models.KarmaVote.target_id == target_id).all()
-        yes_count   = sum(1 for v in all_votes if v.would_play_again) + (target_user.karma_yes_before or 0)
-        total_count = len(all_votes) + (target_user.karma_yes_before or 0) + (target_user.karma_no_before or 0)
+        # Aggregate in SQL — vote history grows forever, so never materialize
+        # every KarmaVote row just to count yes/total.
+        vote_total, vote_yes = (
+            db.query(
+                sa_func.count(models.KarmaVote.id),
+                sa_func.coalesce(
+                    sa_func.sum(case((models.KarmaVote.would_play_again.is_(True), 1), else_=0)), 0
+                ),
+            )
+            .filter(models.KarmaVote.target_id == target_id)
+            .one()
+        )
+        yes_count   = vote_yes + (target_user.karma_yes_before or 0)
+        total_count = vote_total + (target_user.karma_yes_before or 0) + (target_user.karma_no_before or 0)
         if total_count > 0:
             target_user.karma_score = round(yes_count / total_count * 100, 1)
 

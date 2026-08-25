@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, deferred
 from sqlalchemy.sql import func
 from typing import Optional
 import enum
@@ -406,7 +406,10 @@ class Achievement(Base):
     game_type      = Column(String(10), default="his", nullable=False)             # his / vq / tm
     name           = Column(String(120), nullable=False)
     description    = Column(Text, nullable=True)
-    image_data     = Column(LargeBinary, nullable=True)
+    # deferred: the blob (up to 2 MB per row) is only fetched when explicitly
+    # accessed (the /image endpoint); catalogue queries no longer pull every
+    # image into memory just to compute has_image.
+    image_data     = deferred(Column(LargeBinary, nullable=True))
     image_mimetype = Column(String(50), nullable=True)
     sort_order     = Column(Integer, default=0, nullable=False)
     created_at     = Column(DateTime(timezone=True), server_default=func.now())

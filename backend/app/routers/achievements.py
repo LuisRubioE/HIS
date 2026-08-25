@@ -40,14 +40,25 @@ def _award_counts(db: Session, achievement_ids: List[int]) -> dict:
     return {aid: cnt for aid, cnt in rows}
 
 
-def _to_out(a: models.Achievement, award_count: int = 0) -> schemas.AchievementOut:
+def _has_image(db: Session, achievement_id: int) -> bool:
+    """SQL-side image flag — never pulls the deferred blob into memory."""
+    return bool(
+        db.query(models.Achievement.image_data.isnot(None))
+        .filter(models.Achievement.id == achievement_id)
+        .scalar()
+    )
+
+
+def _to_out(a: models.Achievement, award_count: int, has_image: bool) -> schemas.AchievementOut:
+    # has_image is computed in SQL by callers; touching a.image_data here
+    # would lazy-load the whole deferred blob.
     return schemas.AchievementOut(
         id=a.id,
         code=a.code,
         game_type=a.game_type,
         name=a.name,
         description=a.description,
-        has_image=a.image_data is not None,
+        has_image=has_image,
         sort_order=a.sort_order,
         award_count=award_count,
     )
@@ -61,14 +72,14 @@ def list_achievements(
     game: str = Query("his", description="Filter by game type: his, vq, tm"),
     db: Session = Depends(get_db),
 ):
-    achievements = (
-        db.query(models.Achievement)
+    rows = (
+        db.query(models.Achievement, models.Achievement.image_data.isnot(None))
         .filter(models.Achievement.game_type == game)
         .order_by(models.Achievement.sort_order, models.Achievement.code)
         .all()
     )
-    counts = _award_counts(db, [a.id for a in achievements])
-    return [_to_out(a, counts.get(a.id, 0)) for a in achievements]
+    counts = _award_counts(db, [a.id for a, _ in rows])
+    return [_to_out(a, counts.get(a.id, 0), bool(img)) for a, img in rows]
 
 
 @router.get("/by-user/{user_id}", response_model=List[schemas.UserAchievementEntry])
@@ -81,7 +92,8 @@ def list_user_achievements(user_id: int, db: Session = Depends(get_db)):
     if not rows:
         return []
     ach_map = {
-        a.id: a for a in db.query(models.Achievement)
+        a.id: (a, bool(img))
+        for a, img in db.query(models.Achievement, models.Achievement.image_data.isnot(None))
         .filter(models.Achievement.id.in_([r.achievement_id for r in rows])).all()
     }
     game_ids = [r.game_id for r in rows if r.game_id]
@@ -91,9 +103,10 @@ def list_user_achievements(user_id: int, db: Session = Depends(get_db)):
 
     out = []
     for r in rows:
-        a = ach_map.get(r.achievement_id)
-        if not a:
+        entry = ach_map.get(r.achievement_id)
+        if not entry:
             continue
+        a, a_has_image = entry
         g = games_map.get(r.game_id)
         out.append(schemas.UserAchievementEntry(
             achievement_id=a.id,
@@ -101,7 +114,7 @@ def list_user_achievements(user_id: int, db: Session = Depends(get_db)):
             name=a.name,
             description=a.description,
             game_type=a.game_type,
-            has_image=a.image_data is not None,
+            has_image=a_has_image,
             game_id=r.game_id,
             game_external_id=g.external_id if g else None,
             awarded_date=r.awarded_date,
@@ -151,7 +164,7 @@ def get_achievement(achievement_id: int, db: Session = Depends(get_db)):
 
     detail = schemas.AchievementDetailOut(
         id=a.id, code=a.code, game_type=a.game_type, name=a.name,
-        description=a.description, has_image=a.image_data is not None,
+        description=a.description, has_image=_has_image(db, a.id),
         sort_order=a.sort_order, award_count=len(award_out), awards=award_out,
     )
     return detail
@@ -198,7 +211,7 @@ def create_achievement(
     log_action(db, admin, f"Created achievement {a.code} '{a.name}'", "achievement", a.id)
     db.commit()
     db.refresh(a)
-    return _to_out(a, 0)
+    return _to_out(a, 0, has_image=False)
 
 
 @router.patch("/{achievement_id}", response_model=schemas.AchievementOut)
@@ -233,7 +246,7 @@ def update_achievement(
     log_action(db, admin, f"Updated achievement {a.code}", "achievement", a.id)
     db.commit()
     db.refresh(a)
-    return _to_out(a, counts.get(a.id, 0))
+    return _to_out(a, counts.get(a.id, 0), _has_image(db, a.id))
 
 
 @router.delete("/{achievement_id}", status_code=204)
@@ -279,7 +292,7 @@ async def upload_achievement_image(
     log_action(db, admin, f"Uploaded image for achievement {a.code}", "achievement", a.id)
     db.commit()
     db.refresh(a)
-    return _to_out(a, counts.get(a.id, 0))
+    return _to_out(a, counts.get(a.id, 0), has_image=True)
 
 
 # ---------------------------------------------------------------------------

@@ -516,6 +516,9 @@ def _auto_draw_for_players(
         n = player.cards_next_turn
         if n <= 0:
             continue
+        # LIMIT n with the same ORDER BY selects exactly the rows the old
+        # [:n] slice picked, but fetches (and FOR UPDATE-locks) only the n
+        # claimed cards instead of the whole remaining deck.
         available = (
             _lock_deck_rows(
                 db.query(models.CastleGameCardInstance)
@@ -525,11 +528,12 @@ def _auto_draw_for_players(
                     models.CastleGameCardInstance.state == "in_deck",
                 )
                 .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .limit(n)
             )
             .all()
         )
         drawn = 0
-        for inst in available[:n]:
+        for inst in available:
             inst.state = "in_hand"
             inst.held_by_player_id = player.id
             inst.drawn_at = datetime.now(timezone.utc)
@@ -3244,11 +3248,12 @@ def _deal_board_treasures(
                 models.CastleGameCardInstance.state == "in_deck",
             )
             .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .limit(count)
         )
         .all()
     )
     dealt = 0
-    for inst in available[:count]:
+    for inst in available:
         inst.state = "on_board"
         inst.held_by_player_id = spain_player.id
         db.flush()
@@ -3277,11 +3282,12 @@ def _deal_portuguese_board_treasures(
                 models.CastleGameCardInstance.state == "in_deck",
             )
             .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .limit(count)
         )
         .all()
     )
     dealt = 0
-    for inst in available[:count]:
+    for inst in available:
         inst.state = "on_board_pt"
         inst.held_by_player_id = None
         db.flush()
