@@ -1116,13 +1116,35 @@ def _safe_static_file(base_dir: str, rel_path: str):
     return target if os.path.isfile(target) else None
 
 
+class _CachedStaticFiles(StaticFiles):
+    """StaticFiles with real Cache-Control headers.
+
+    Both HTMLs reference every JS/CSS bundle with a cache-busting ?v= stamp,
+    so those responses are safe to mark immutable for a year — a returning
+    browser stops re-requesting ~1 MB of JS per page load. Unstamped assets
+    (logo, favicon, PDFs) get a modest max-age and still revalidate via the
+    ETag/Last-Modified that StaticFiles already emits.
+    """
+
+    def file_response(self, *args, **kwargs):
+        scope = args[2] if len(args) > 2 else kwargs.get("scope")
+        response = super().file_response(*args, **kwargs)
+        if scope is not None and b"v=" in scope.get("query_string", b""):
+            response.headers.setdefault(
+                "Cache-Control", "public, max-age=31536000, immutable"
+            )
+        else:
+            response.headers.setdefault("Cache-Control", "public, max-age=3600")
+        return response
+
+
 if os.path.isdir(frontend_dir):
-    app.mount("/static", StaticFiles(directory=os.path.join(frontend_dir, "static")), name="static")
+    app.mount("/static", _CachedStaticFiles(directory=os.path.join(frontend_dir, "static")), name="static")
 
     if os.path.isdir(castle_dir):
         app.mount(
             "/castle/static",
-            StaticFiles(directory=os.path.join(castle_dir, "static")),
+            _CachedStaticFiles(directory=os.path.join(castle_dir, "static")),
             name="castle-static",
         )
 

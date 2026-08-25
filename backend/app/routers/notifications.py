@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -9,25 +10,26 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
 def _karma_pending_count(user_id: int, db: Session) -> int:
-    my_gps = (
-        db.query(models.GamePlayer)
+    # Backs /count, which every open session polls every 60 s — one SQL
+    # aggregate instead of loading each played game and probing KarmaVote
+    # once per row (an N+1 that grew with the player's game history).
+    voted_game_ids = (
+        db.query(models.KarmaVote.game_id)
+        .filter(models.KarmaVote.voter_id == user_id)
+        .scalar_subquery()
+    )
+    return (
+        db.query(sa_func.count(models.GamePlayer.id))
         .join(models.Game, models.Game.id == models.GamePlayer.game_id)
         .filter(
             models.GamePlayer.user_id  == user_id,
             models.Game.status         == models.GameStatus.completed,
             models.Game.karma_eligible == True,  # noqa: E712
+            models.GamePlayer.game_id.notin_(voted_game_ids),
         )
-        .all()
+        .scalar()
+        or 0
     )
-    count = 0
-    for gp in my_gps:
-        voted = db.query(models.KarmaVote).filter(
-            models.KarmaVote.game_id  == gp.game_id,
-            models.KarmaVote.voter_id == user_id,
-        ).first()
-        if not voted:
-            count += 1
-    return count
 
 
 @router.get("/count", response_model=schemas.NotificationCountOut)

@@ -3638,6 +3638,19 @@ function _stopNavPoll() {
   if (_navPollInterval) { clearInterval(_navPollInterval); _navPollInterval = null; }
 }
 
+// The nav indicators aren't visible while the tab is hidden, so pause the
+// 60s poll (it hits karma/lobby/notifications on the server every tick) and
+// refresh immediately when the tab comes back.
+document.addEventListener("visibilitychange", () => {
+  if (!currentUser) return;
+  if (document.hidden) {
+    _stopNavPoll();
+  } else {
+    refreshNavIndicators();
+    _startNavPoll();
+  }
+});
+
 async function refreshNavIndicators() {
   if (!currentUser) return;
   // Karma and lobby are fetched independently so a failure in one doesn't hide the other
