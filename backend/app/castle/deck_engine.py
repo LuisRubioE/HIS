@@ -1289,6 +1289,12 @@ def _pip_initial_setup(
     flag_modified(game, "game_variables")
     db.flush()
 
+    # The Norman army (Robert Guiscard + 2 mercenaries) starts on the field at
+    # Civitate for the Turn-1 battle (their starting position in the board data).
+    # Logged ONCE here by the backend as a system action — not by the frontend on
+    # render (which mis-tagged it with the viewer's faction and could duplicate).
+    _log(db, game.id, turn, None, "system", "pip_civitate_setup", {})
+
 
 def _pip_opening_active(game: models.CastleGame) -> bool:
     """True while the PIP Turn 1 opening (Battle of Civitate → deal → …) is still

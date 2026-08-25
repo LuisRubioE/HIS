@@ -568,7 +568,6 @@ function _pipResetSessionState() {
   _pipCourtIntriguesActive = false;
   _pipSelectedCity = null;   _pipMoving = null;
   _pipRenderedGameId = null;
-  _pipCivitateMovedForGame = null;
 }
 async function loadGameDetail(gameId) {
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
@@ -2130,7 +2129,6 @@ let _pipCtrl = null;           // controller returned by PipBoard.render
 let _pipMarkers = [];          // current control/status markers for the game
 let _pipMarkersVisible = true; // markers layer toggle state
 let _pipRenderedGameId = null; // game whose board is currently drawn
-let _pipCivitateMovedForGame = null; // game whose Civitate auto-move already ran (this session)
 let _pipRenderedTurn = null;   // turn the board was last synced at (detects a turn advance)
 let _pipSelectedCity = null;   // city chosen in the control bar / by click
 let _pipGameId = null;         // active game id (for marker persistence)
@@ -7013,6 +7011,7 @@ const ACTION_EMOJI = {
   pip_winter_hands_dealt: '🃏',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
+  pip_civitate_setup: '⚔️',
   pip_chivalry_started: '🏆',
   pip_chivalry_submit: '🃏',
   pip_chivalry_resolved: '🏆',
@@ -7229,6 +7228,7 @@ function formatLogEntry(e) {
     }
     case 'pip_conclave_declare':     return `${f(d.power)} secretly locks in its Simoniac discards`;
     case 'pip_conclave_reroll':      return `Conclave: ⚫ black smoke (no election) — powers re-pick and re-roll`;
+    case 'pip_civitate_setup':       return `<strong>Battle of Civitate</strong> — Robert Guiscard and 2 mercenaries take the field at Civitate`;
     case 'pip_chivalry_started':     return `<strong>🏆 Chivalry Tournament</strong> — each major may discard 1 card & roll`;
     case 'pip_chivalry_submit':      return `${f(d.faction)} ${d.declined ? 'sits out the tournament' : 'commits a card to the tournament'} <span class="text-muted text-xs">(secret)</span>`;
     case 'pip_chivalry_resolved': {
@@ -7933,25 +7933,8 @@ function _pipLogTurn1(t) {
   CastleAPI.postMessage(currentGameId, `⚙️ (auto) ⚔️ ${t}`, null)
     .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
 }
-// Auto-move at the start of Civitate: Robert Guiscard + the 2 Norman mercenaries
-// march from Melfi to Civitate. Idempotent — once Guiscard has left Melfi it's a
-// no-op, so repeated renders / other players don't re-trigger it.
-function _pipCivitateMoveIfNeeded() {
-  if (!Array.isArray(_pipMarkers)) return;
-  // Once per game per session: a stale reload can momentarily reset the markers
-  // to Guiscard-at-Melfi before our save lands, which would re-fire the move and
-  // duplicate the log — the guard prevents that.
-  if (_pipCivitateMovedForGame === currentGameId) return;
-  const guis = _pipMarkers.find(m => m.kind === 'leader' && m.power === 'normandy' && /guiscard/i.test(m.name || '') && m.city === 'melfi');
-  if (!guis) return;
-  _pipCivitateMovedForGame = currentGameId;
-  guis.city = 'civitate';
-  const merc = _pipMarkers.find(m => m.kind === 'troops' && m.power === 'normandy' && m.ttype === 'M' && m.city === 'melfi');
-  if (merc) merc.city = 'civitate';
-  _pipSaveMarkers();
-  if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
-  _pipLogTurn1('Robert Guiscard and 2 mercenaries march from Melfi to Civitate.');
-}
+// (The Battle-of-Civitate opening move is no longer done here: the Norman army
+// starts at Civitate in the board data and the backend logs it once at setup.)
 // Non-ruler military leaders that enter or leave play on a fixed schedule
 // (player aid, Leaders tables). `enter`/`city` = timed entry; `death` = the
 // Winter turn after which the leader is removed (rotation). Event / Crusade /
@@ -8271,7 +8254,6 @@ function renderPipTurn1(game) {
   }
   section.hidden = false;
   if (st.step === 'civitate') {
-    _pipCivitateMoveIfNeeded();
     section.innerHTML = `
       <div class="pip-board-head"><strong>⚔️ Turn 1 — Battle of Civitate</strong><span class="text-muted text-xs">— the scripted opening, before cards are dealt</span></div>
       <div class="pip-turn1-body">
