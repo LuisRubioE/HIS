@@ -3653,14 +3653,25 @@ document.addEventListener("visibilitychange", () => {
 
 async function refreshNavIndicators() {
   if (!currentUser) return;
-  // Karma and lobby are fetched independently so a failure in one doesn't hide the other
+  // Counts and lobby are fetched independently so a failure in one doesn't
+  // hide the other. The karma badge is driven by the cheap /count aggregate
+  // instead of downloading every pending karma form each minute — the full
+  // list is fetched lazily when the modal opens (openKarmaModal).
   try {
-    const karma = await API.karma.pending();
-    pendingKarmaForms = karma;
+    const counts = await API.notifications.count();
+    const nk = counts.karma_pending || 0;
     const ki = el("nav-karma-indicator");
-    if (ki) { ki.textContent = `Karma (${karma.length})`; ki.style.display = karma.length > 0 ? "" : "none"; }
+    if (ki) { ki.textContent = `Karma (${nk})`; ki.style.display = nk > 0 ? "" : "none"; }
+    const ni = el("nav-notif-indicator");
+    if (ni && currentUser?.role === "admin") {
+      const n = counts.unread_notifications || 0;
+      ni.textContent = n === 1 ? "1 notification" : `${n} notifications`;
+      ni.style.display = n > 0 ? "" : "none";
+    } else if (ni) {
+      ni.style.display = "none";
+    }
   } catch (err) {
-    console.warn("[karma] pending fetch failed:", err.message);
+    console.warn("[counts] fetch failed:", err.message);
     const ki = el("nav-karma-indicator");
     if (ki) { ki.textContent = `Karma (?)`; ki.style.display = ""; ki.title = err.message; }
   }
@@ -3671,19 +3682,6 @@ async function refreshNavIndicators() {
     if (ii) { ii.textContent = `Invite (${inviteCount})`; ii.style.display = inviteCount > 0 ? "" : "none"; }
   } catch (err) {
     console.warn("[lobby] list fetch failed:", err.message);
-  }
-  try {
-    const ni = el("nav-notif-indicator");
-    if (ni && currentUser?.role === "admin") {
-      const counts = await API.notifications.count();
-      const n = counts.unread_notifications || 0;
-      ni.textContent = n === 1 ? "1 notification" : `${n} notifications`;
-      ni.style.display = n > 0 ? "" : "none";
-    } else if (ni) {
-      ni.style.display = "none";
-    }
-  } catch (err) {
-    console.warn("[notifications] count fetch failed:", err.message);
   }
 }
 
@@ -3711,7 +3709,11 @@ async function diagKarma() {
   }
 }
 
-function openKarmaModal() {
+async function openKarmaModal() {
+  // The nav poll only carries the count now; fetch the actual forms on open.
+  if (pendingKarmaForms.length === 0) {
+    try { pendingKarmaForms = await API.karma.pending(); } catch { return; }
+  }
   if (pendingKarmaForms.length === 0) return;
   karmaVotes = {};
   currentKarmaGameId = pendingKarmaForms[0].game_id;

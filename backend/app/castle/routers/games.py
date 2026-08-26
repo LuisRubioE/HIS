@@ -360,9 +360,24 @@ def get_game(
     # their hand totals drop. Removing an election-committed card from
     # the visible count leaks whether the first submitter played a HC,
     # a treasure, a regular card, or passed.
-    instances = (
-        db.query(castle_models.CastleGameCardInstance)
-        .options(joinedload(castle_models.CastleGameCardInstance.card))
+    # This is the hottest CASTLE endpoint (refetched after every action), so
+    # the per-player counters come from one GROUP BY over ~10-20 grouped rows
+    # instead of materializing every in-hand card instance plus its joined
+    # CastleCard row (descriptions included) per request. card_id and
+    # deck_type are both nullable=False, so the inner join and the SQL-side
+    # "ng" exclusion match the old Python loop exactly.
+    grouped = (
+        db.query(
+            castle_models.CastleGameCardInstance.held_by_player_id,
+            castle_models.CastleGameCardInstance.deck_type,
+            castle_models.CastleCard.card_type,
+            castle_models.CastleCard.is_home_card,
+            func.count(castle_models.CastleGameCardInstance.id),
+        )
+        .join(
+            castle_models.CastleCard,
+            castle_models.CastleGameCardInstance.card_id == castle_models.CastleCard.id,
+        )
         .filter(
             castle_models.CastleGameCardInstance.game_id == game_id,
             # Secret-commit states still count toward the visible hand so an
@@ -372,27 +387,32 @@ def get_game(
                 ("in_hand", "headlines_committed", "election_committed",
                  "edict_committed", "macedonian_committed", "chivalry_committed")
             ),
-        ).all()
+            # National Goals are private — never expose their count to opponents.
+            castle_models.CastleGameCardInstance.deck_type != "ng",
+        )
+        .group_by(
+            castle_models.CastleGameCardInstance.held_by_player_id,
+            castle_models.CastleGameCardInstance.deck_type,
+            castle_models.CastleCard.card_type,
+            castle_models.CastleCard.is_home_card,
+        )
+        .all()
     )
     # [hc, regular, treasures, naval, caravan]
     count_map = {p.id: [0, 0, 0, 0, 0] for p in game.players}
-    for inst in instances:
-        pid = inst.held_by_player_id
+    for pid, deck_type, card_type, is_home_card, cnt in grouped:
         if pid not in count_map:
             continue
-        # National Goals are private — never expose their count to opponents.
-        if inst.deck_type == "ng":
-            continue
-        if inst.deck_type == "treasures":
-            count_map[pid][2] += 1
-        elif inst.deck_type == "naval":
-            count_map[pid][3] += 1
-        elif inst.deck_type == "caravan":
-            count_map[pid][4] += 1
-        elif inst.card.card_type == "home" or inst.card.is_home_card:
-            count_map[pid][0] += 1
+        if deck_type == "treasures":
+            count_map[pid][2] += cnt
+        elif deck_type == "naval":
+            count_map[pid][3] += cnt
+        elif deck_type == "caravan":
+            count_map[pid][4] += cnt
+        elif card_type == "home" or is_home_card:
+            count_map[pid][0] += cnt
         else:
-            count_map[pid][1] += 1
+            count_map[pid][1] += cnt
     for p in game.players:
         c = count_map.get(p.id, [0, 0, 0, 0, 0])
         p.hand_hc = c[0]

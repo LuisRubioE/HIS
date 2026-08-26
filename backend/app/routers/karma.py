@@ -9,7 +9,7 @@ from typing import List
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..audit import log_action
-from .games import _player_intervals, _coexist
+from .games import _player_intervals, _intervals_from, _coexist
 
 router = APIRouter(prefix="/api/karma", tags=["karma"])
 
@@ -69,42 +69,81 @@ def get_pending(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    # Only finishers (current game_players) can vote
-    my_gps = (
-        db.query(models.GamePlayer)
-        .join(models.Game, models.Game.id == models.GamePlayer.game_id)
-        .filter(
-            models.GamePlayer.user_id  == current_user.id,
-            models.Game.status         == models.GameStatus.completed,
-            models.Game.karma_eligible == True,  # noqa: E712
+    # Only finishers (current game_players) can vote. This used to run ~9
+    # queries per completed game of the caller (a KarmaVote probe, a Game
+    # fetch, _player_intervals' two queries and one User per co-player) —
+    # ~1000+ round-trips for a veteran, on an endpoint the nav badge polls.
+    # Batched: five fixed queries, same per-game interval/coexistence logic.
+    my_game_ids = [
+        gid for (gid,) in (
+            db.query(models.GamePlayer.game_id)
+            .join(models.Game, models.Game.id == models.GamePlayer.game_id)
+            .filter(
+                models.GamePlayer.user_id  == current_user.id,
+                models.Game.status         == models.GameStatus.completed,
+                models.Game.karma_eligible == True,  # noqa: E712
+            )
+            .all()
         )
-        .all()
-    )
+    ]
+    if not my_game_ids:
+        return []
 
-    pending = []
-    for gp in my_gps:
-        existing = db.query(models.KarmaVote).filter(
-            models.KarmaVote.game_id  == gp.game_id,
+    voted_ids = {
+        gid for (gid,) in db.query(models.KarmaVote.game_id).filter(
             models.KarmaVote.voter_id == current_user.id,
-        ).first()
-        if existing:
-            continue
+            models.KarmaVote.game_id.in_(my_game_ids),
+        ).all()
+    }
+    todo_ids = [gid for gid in my_game_ids if gid not in voted_ids]
+    if not todo_ids:
+        return []
 
-        game = db.query(models.Game).filter(models.Game.id == gp.game_id).first()
-        intervals = _player_intervals(gp.game_id, db)
+    games_by_id = {
+        g.id: g for g in db.query(models.Game).filter(models.Game.id.in_(todo_ids)).all()
+    }
+    uids_by_game: dict = {}
+    for gid, uid in db.query(models.GamePlayer.game_id, models.GamePlayer.user_id).filter(
+        models.GamePlayer.game_id.in_(todo_ids)
+    ).all():
+        uids_by_game.setdefault(gid, []).append(uid)
+    subs_by_game: dict = {}
+    for s in (
+        db.query(models.GameSubstitution)
+        .filter(models.GameSubstitution.game_id.in_(todo_ids))
+        .order_by(models.GameSubstitution.game_id, models.GameSubstitution.seq)
+        .all()
+    ):
+        subs_by_game.setdefault(s.game_id, []).append(s)
+
+    prelim = []
+    needed_uids: set = set()
+    for gid in todo_ids:
+        game = games_by_id.get(gid)
+        if game is None:
+            continue
+        intervals = _intervals_from(uids_by_game.get(gid, []), subs_by_game.get(gid, []))
         my_interval = intervals.get(current_user.id)
         if my_interval is None:
             continue
+        co_uids = [
+            uid for uid, interval in intervals.items()
+            if uid != current_user.id and _coexist(my_interval, interval)
+        ]
+        needed_uids.update(co_uids)
+        prelim.append((game, co_uids))
 
-        players = []
-        for uid, interval in intervals.items():
-            if uid == current_user.id:
-                continue
-            if _coexist(my_interval, interval):
-                u = db.query(models.User).filter(models.User.id == uid).first()
-                if u:
-                    players.append(schemas.KarmaPendingPlayer(id=u.id, name=u.display_name))
+    users_by_id = {
+        u.id: u for u in db.query(models.User).filter(models.User.id.in_(needed_uids)).all()
+    } if needed_uids else {}
 
+    pending = []
+    for game, co_uids in prelim:
+        players = [
+            schemas.KarmaPendingPlayer(id=u.id, name=u.display_name)
+            for u in (users_by_id.get(uid) for uid in co_uids)
+            if u
+        ]
         pending.append(schemas.KarmaPendingGame(
             game_id=game.id,
             external_id=game.external_id,

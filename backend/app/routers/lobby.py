@@ -1,8 +1,8 @@
 import random
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from typing import List
+from sqlalchemy.orm import Session, selectinload
+from typing import List, Optional
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
@@ -16,13 +16,24 @@ router = APIRouter(prefix="/api/lobby", tags=["lobby"])
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _table_out(table: models.LobbyTable, db: Session) -> schemas.LobbyTableOut:
-    creator = db.query(models.User).filter(models.User.id == table.created_by_id).first()
+def _table_out(
+    table: models.LobbyTable,
+    db: Session,
+    users_by_id: Optional[dict] = None,
+) -> schemas.LobbyTableOut:
+    # users_by_id lets list callers pre-fetch every referenced user in one
+    # query; single-table callers keep the per-id lookups.
+    def _user(uid):
+        if users_by_id is not None:
+            return users_by_id.get(uid)
+        return db.query(models.User).filter(models.User.id == uid).first()
+
+    creator = _user(table.created_by_id)
     seats_out = []
     for s in table.seats:
         if s.status == "declined":
             continue
-        u = db.query(models.User).filter(models.User.id == s.user_id).first()
+        u = _user(s.user_id)
         seats_out.append(schemas.LobbyTableSeatOut(
             user_id=s.user_id,
             user_name=u.display_name if u else "?",
@@ -141,16 +152,32 @@ def list_lobby(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
-    all_open = db.query(models.LobbyTable).filter(
-        models.LobbyTable.status == "open"
-    ).order_by(models.LobbyTable.created_at.desc()).all()
+    # This endpoint is polled every 60 s by every visible session, so load
+    # everything in a fixed number of queries: tables + seats via selectinload,
+    # then every referenced user (creators + seat holders) in one batch that
+    # _table_out reads instead of issuing one query per seat.
+    all_open = (
+        db.query(models.LobbyTable)
+        .options(selectinload(models.LobbyTable.seats))
+        .filter(models.LobbyTable.status == "open")
+        .order_by(models.LobbyTable.created_at.desc())
+        .all()
+    )
 
     my_seat_table_ids = {
-        s.table_id for s in db.query(models.LobbyTableSeat).filter(
+        table_id for (table_id,) in db.query(models.LobbyTableSeat.table_id).filter(
             models.LobbyTableSeat.user_id == current_user.id,
             models.LobbyTableSeat.status.in_(["confirmed", "invited"]),
         ).all()
     }
+
+    user_ids = {t.created_by_id for t in all_open}
+    for t in all_open:
+        user_ids.update(s.user_id for s in t.seats)
+    users_by_id = {
+        u.id: u
+        for u in db.query(models.User).filter(models.User.id.in_(user_ids)).all()
+    } if user_ids else {}
 
     my_tables   = [t for t in all_open if t.id in my_seat_table_ids]
     available   = [
@@ -173,9 +200,9 @@ def list_lobby(
         ]
 
     return schemas.LobbyListOut(
-        my_seats=[_table_out(t, db) for t in my_tables],
-        available=[_table_out(t, db) for t in available],
-        staff_visible=[_table_out(t, db) for t in staff_visible],
+        my_seats=[_table_out(t, db, users_by_id) for t in my_tables],
+        available=[_table_out(t, db, users_by_id) for t in available],
+        staff_visible=[_table_out(t, db, users_by_id) for t in staff_visible],
     )
 
 

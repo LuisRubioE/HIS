@@ -11,12 +11,16 @@
     if (byId) return byId;
     byId = {};
     try {
+      // app.js already fetched the catalogue into _achList to render these
+      // cards — reuse it instead of downloading the same payload again.
       const list =
-        typeof API !== "undefined" && API.achievements && API.achievements.list
-          ? await API.achievements.list("his")
-          : await fetch("/api/achievements/?game=his").then(function (r) {
-              return r.json();
-            });
+        typeof _achList !== "undefined" && Array.isArray(_achList) && _achList.length
+          ? _achList
+          : typeof API !== "undefined" && API.achievements && API.achievements.list
+            ? await API.achievements.list("his")
+            : await fetch("/api/achievements/?game=his").then(function (r) {
+                return r.json();
+              });
       for (const a of list) byId[a.id] = a.description || "";
     } catch (e) {
       /* leave byId empty; nothing to inject */

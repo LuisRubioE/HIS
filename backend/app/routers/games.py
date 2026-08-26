@@ -43,10 +43,18 @@ def _player_intervals(game_id: int, db: Session) -> dict:
     subs = db.query(models.GameSubstitution).filter(
         models.GameSubstitution.game_id == game_id
     ).order_by(models.GameSubstitution.seq).all()
-    game_players = db.query(models.GamePlayer).filter(
-        models.GamePlayer.game_id == game_id
-    ).all()
-    intervals: dict = {gp.user_id: [0, None] for gp in game_players}
+    player_uids = [
+        uid for (uid,) in db.query(models.GamePlayer.user_id).filter(
+            models.GamePlayer.game_id == game_id
+        ).all()
+    ]
+    return _intervals_from(player_uids, subs)
+
+
+def _intervals_from(player_uids: list, subs: list) -> dict:
+    """Pure form of _player_intervals for callers that already batch-fetched
+    the game's player user_ids and its substitutions (ordered by seq)."""
+    intervals: dict = {uid: [0, None] for uid in player_uids}
     for s in subs:
         if s.out_user_id not in intervals:
             intervals[s.out_user_id] = [0, s.seq]

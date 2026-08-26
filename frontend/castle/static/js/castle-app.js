@@ -602,7 +602,7 @@ async function loadGameDetail(gameId) {
     ];
     if (!isObserver && activeFaction) fetches.push(CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []));
 
-    const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
+    let [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
     currentGame = game;
     // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
@@ -634,9 +634,10 @@ async function loadGameDetail(gameId) {
       }
       if (mySeats.length === 1 && !activeFaction) {
         activeFaction = mySeats[0].faction;
-        // Hand wasn't fetched yet (activeFaction was null) — reload now.
-        await loadGameDetail(gameId);
-        return;
+        // Hand wasn't fetched yet (activeFaction was null) — fetch just the
+        // hand and keep rendering with the game/log/deck data already loaded,
+        // instead of re-running the whole 4-request load.
+        hand = await CastleAPI.getHand(gameId, activeFaction, { includeCommitted: true }).catch(() => []);
       }
     }
 
