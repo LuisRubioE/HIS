@@ -4514,6 +4514,7 @@ TM_RULERS = {
     "manuel_i":          {"bonus_cards": 4, "admin": 2},
     "cardinal_cisneros": {"bonus_cards": 3, "admin": 1},
     "ferdinand_ii":      {"bonus_cards": 2, "admin": 0},
+    "louis_xii":         {"bonus_cards": 2, "admin": 1},
 }
 # Cards that promote a new ruler when played as event (action phase, headlines,
 # or forced — all paths). Card → (faction, ruler_key).
@@ -4525,6 +4526,7 @@ TM_MANDATORY_SUCCESSION = {
     "TM-035": ("portugal", "manuel_i"),
     "TM-037": ("spain",    "cardinal_cisneros"),
     "TM-038": ("spain",    "ferdinand_ii"),
+    "TM-040": ("france",   "louis_xii"),
 }
 # Subset of TM_MANDATORY_SUCCESSION cards whose ruler change only applies if
 # the card's stated in-game conditions are met (e.g. TM-025 Boabdil requires
