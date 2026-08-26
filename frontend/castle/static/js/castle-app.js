@@ -1262,6 +1262,7 @@ const TM_RULERS = {
   manuel_i:          { name: 'Manuel I',            bonus_cards: 4, admin: 2 },
   cardinal_cisneros: { name: 'Cardinal Cisneros',   bonus_cards: 3, admin: 1, extra: 'roll extra in Aragon' },
   ferdinand_ii:      { name: 'Ferdinand II',        bonus_cards: 2, admin: 0, extra: 'roll extra in Aragon; show 3 cards to France for choosing 1' },
+  louis_xii:         { name: 'Louis XII',           bonus_cards: 2, admin: 1, extra: 'roll extra in France' },
 };
 const TM_INITIAL_RULERS = {
   muslim:   'muley_hacen',
