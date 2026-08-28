@@ -3592,7 +3592,7 @@ def tm090_ruler_falls_ill(
     # onward, but only if TM-062 is currently in someone's hand. Pause the
     # effect and wait for the non-triggering players' decision before applying
     # the debuff.
-    can_intercept = turn >= 3 and deck_engine._tm062_anywhere_in_hand(db, game)
+    can_intercept = turn >= 3 and deck_engine._tm062_intercept_possible(db, game)
     if can_intercept:
         deck_engine._set_pending_witchcraft(
             db, game, turn, current_user.id, current_user.display_name,
