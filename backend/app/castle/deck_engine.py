@@ -4042,7 +4042,7 @@ def play_card(
             and not from_headlines
             and not _is_mandatory(card)
             and turn >= 3
-            and _tm062_anywhere_in_hand(db, game)
+            and _tm062_intercept_possible(db, game)
         )
         if succession and is_conditional:
             # Conditional succession (e.g. TM-025 Boabdil): pause and ask the
@@ -5992,9 +5992,9 @@ def set_loot_container_names(
 
 
 def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
-    """True if TM-062 is currently in someone's hand. Used to short-circuit
-    the Witchcraft intercept when the card is publicly elsewhere (deck,
-    discarded, removed)."""
+    """True if TM-062 is currently in someone's hand. NOTE: no longer the
+    gate for the Witchcraft intercept — see _tm062_intercept_possible
+    below for why. Kept for callers that need the strict test."""
     return db.query(models.CastleGameCardInstance).join(
         models.CastleCard,
         models.CastleGameCardInstance.card_id == models.CastleCard.id,
@@ -6003,6 +6003,36 @@ def _tm062_anywhere_in_hand(db: Session, game: models.CastleGame) -> bool:
         models.CastleGameCardInstance.state == "in_hand",
         models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
     ).first() is not None
+
+
+def _tm062_intercept_possible(db: Session, game: models.CastleGame) -> bool:
+    """Return True unless TM-062 is publicly known to be out of play.
+
+    Using ``_tm062_anywhere_in_hand`` as the intercept gate leaked info:
+    when TM-062 sat in the deck (not yet drawn) the intercept was
+    skipped, so the absence of the modal and the missing
+    'witchcraft_pending' journal entry told every player 'nobody has it
+    → it must still be in the deck'. That defeats the bluff the card is
+    designed around.
+
+    Fix: only short-circuit when the card is in a state everyone can
+    already see for themselves — the regular discard pile, the removed
+    pile, or the HC-discard pile. When TM-062 is in the deck OR in
+    someone's hand (both hidden states) we fire the intercept anyway;
+    hands with no Witchcraft just confirm 'no' and the effect resolves,
+    but no observer can tell which case it was."""
+    inst = db.query(models.CastleGameCardInstance).join(
+        models.CastleCard,
+        models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first()
+    if inst is None:
+        # TM-062 not minted in this game yet (its available_from_turn is
+        # public), so 'not yet available' is public info too.
+        return False
+    return inst.state not in ("discarded", "removed", "hc_discarded")
 
 
 def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -> bool:
