@@ -4259,8 +4259,12 @@ def random_discard_from_hand(
     deck_type: str,
     user_id: int,
     user_name: str,
+    exclude_mandatory: bool = False,
 ) -> models.CastleGameCardInstance:
     """Discard a random non-HC card of the given deck_type from the player's hand.
+
+    When ``exclude_mandatory`` is True, mandatory cards (and IE-047 The Dual
+    Monarchy, which behaves like one) are also left untouched.
 
     Accepts the pseudo-deck-type ``"resources"`` (TM only) as a shorthand for
     the union of naval + caravan — used when a player owes 'a random resource'
@@ -4282,10 +4286,18 @@ def random_discard_from_hand(
             deck_type_filter,
         ).all()
     )
-    eligible = [
-        i for i in hand
-        if not _is_home(i.card) and i.card.card_natural_id != "VQ-006"
-    ]
+    def _protected(card: models.CastleCard) -> bool:
+        if _is_home(card) or card.card_natural_id == "VQ-006":
+            return True
+        if exclude_mandatory:
+            if _is_mandatory(card):
+                return True
+            # IE-047 The Dual Monarchy behaves like a mandatory card.
+            if game.game_type_code == "ie" and card.card_natural_id == IE_DUAL_MONARCHY_CARD:
+                return True
+        return False
+
+    eligible = [i for i in hand if not _protected(i.card)]
     # Exclude cards reserved in an active TM Headlines submission.
     if game.game_type_code == "tm":
         reserved_ids = set()
@@ -4313,6 +4325,7 @@ def random_discard_from_hand(
         "card_name": inst.card.name,
         "deck_type": deck_type,
         "faction": player.faction,
+        "exclude_mandatory": exclude_mandatory,
     }, card_instance_id=inst.id)
     return inst
 

@@ -4740,7 +4740,7 @@ function buildHandCard(inst, game) {
       ${!isHome ? `<button class="btn-ghost btn-sm give-btn" data-id="${inst.id}" title="Give card">Give</button>` : ''}
       <button class="btn-ghost btn-sm show-btn" data-id="${inst.id}" title="Show privately to a player">Show</button>
       ${c.card_natural_id === 'VQ-006' ? '' : `<button class="btn-ghost btn-sm discard-btn" data-id="${inst.id}" title="Discard without playing">Discard</button>`}
-      ${isHome && game.game_type_code === 'vq' ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
+      ${isHome && (game.game_type_code === 'vq' || game.game_type_code === 'ie') ? `<button class="btn-ghost btn-sm secret-discard-btn" data-id="${inst.id}" title="Secretly discard this HC">Secret discard</button>` : ''}
     </div>
     <p class="error-msg card-error"></p>`;
 
@@ -5620,6 +5620,7 @@ function renderInfoPanel(game, deckState) {
     actDiv.innerHTML = `<div class="section-title">Actions</div>
       <div class="flex flex-wrap gap-sm">
         <button class="btn-ghost btn-sm" id="rand-discard-main">Discard random card</button>
+        ${isIEgame ? `<button class="btn-ghost btn-sm" id="rand-discard-nonmand" title="Discard a random card, keeping mandatory cards (and HCs)">Discard random (keep mandatory)</button>` : ''}
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
         ${_resourceBtns}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
@@ -5635,6 +5636,18 @@ function renderInfoPanel(game, deckState) {
         const r = await runRiskyAction(`rand-discard:main:${activeFaction}`,
           () => CastleAPI.randomDiscard(currentGameId, 'main', activeFaction),
           { label: 'discard random card' });
+        if (r.skipped) return;
+        await refreshHand();
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#rand-discard-nonmand', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Discard a random card, keeping any mandatory cards and HCs?')) return;
+      try {
+        const r = await runRiskyAction(`rand-discard:main-nonmand:${activeFaction}`,
+          () => CastleAPI.randomDiscard(currentGameId, 'main', activeFaction, true),
+          { label: 'discard random (keep mandatory)' });
         if (r.skipped) return;
         await refreshHand();
         const log = await CastleAPI.getLog(currentGameId);
@@ -7358,7 +7371,7 @@ function formatLogEntry(e) {
         : `${f(d.from_faction)} gave a specific ${giveItem} to ${f(d.to_faction)}`;
       return `${action}${note(d.notes)}`;
     }
-    case 'random_discard':   return `${f(d.faction)} randomly discarded: ${esc(d.card_name)}`;
+    case 'random_discard':   return `${f(d.faction)} randomly discarded${d.exclude_mandatory ? ' (kept mandatory)' : ''}: ${esc(d.card_name)}`;
     case 'retrieve_from_discard': {
       const isHC = d.from_pile === 'hc_discarded';
       const pile = isHC ? 'HC discard pile' : `${d.deck_type} discard pile`;

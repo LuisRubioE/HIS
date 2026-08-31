@@ -384,9 +384,9 @@ const CastleAPI = {
   async secretDiscardHC(gameId, instanceId) {
     return _request('POST', `/games/${gameId}/cards/${instanceId}/secret-discard`);
   },
-  async randomDiscard(gameId, deckType = 'main', faction = null) {
+  async randomDiscard(gameId, deckType = 'main', faction = null, excludeMandatory = false) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
-    return _request('POST', `/games/${gameId}/cards/random-discard${q}`, { deck_type: deckType });
+    return _request('POST', `/games/${gameId}/cards/random-discard${q}`, { deck_type: deckType, exclude_mandatory: excludeMandatory });
   },
   async showCard(gameId, instanceId, toFaction, faction = null, notes = '') {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';

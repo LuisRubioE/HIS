@@ -1846,6 +1846,7 @@ def random_discard(
         inst = deck_engine.random_discard_from_hand(
             db, game, player, data.deck_type,
             current_user.id, current_user.display_name,
+            exclude_mandatory=data.exclude_mandatory,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))

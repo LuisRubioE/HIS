@@ -233,6 +233,7 @@ class CastleActiveEventResolve(BaseModel):
 
 class CastleRandomDiscardRequest(BaseModel):
     deck_type: str = "main"    # 'main' | 'treasures'
+    exclude_mandatory: bool = False   # also skip mandatory (never-discardable) cards
 
 
 class CastleShowCardRequest(BaseModel):
