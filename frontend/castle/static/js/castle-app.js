@@ -4101,6 +4101,13 @@ function _pipOnCityClick(cityId, focus) {
       picks = eligible;
     }
     const fromCity = picks.length ? picks[0].mk.city : null;
+    // Describe WHAT is moving before the split mutates the stack counts, so the
+    // log names each unit (e.g. "2R Byzantium, Rob. Guiscard 1/10") not just "2 units".
+    const movedDesc = picks.map(({ mk, count: qty }) => {
+      const isCount = (mk.kind === 'troops' || mk.kind === 'ship');
+      const n = (isCount && qty != null) ? qty : mk.count;
+      return _pipUnitLabel(isCount && n != null ? { ...mk, count: n } : mk);
+    }).join(', ');
     picks.forEach(({ mk, count: qty }) => {
       const full = mk.count || 0;
       if ((mk.kind === 'troops' || mk.kind === 'ship') && qty != null && qty < full) {
@@ -4112,7 +4119,7 @@ function _pipOnCityClick(cityId, focus) {
     });
     _pipCommitMarkers();   // consolidates at the destination
     if (picks.length && cityId !== fromCity)
-      _pipLogMarker(`⤳ ${picks.length} unit(s): ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+      _pipLogMarker(`⤳ ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}: ${movedDesc}`);
     _pipMoving = null;
     _pipSelectedCity = cityId;
     _pipRenderCityPanel(cityId);
