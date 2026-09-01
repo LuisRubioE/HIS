@@ -701,10 +701,10 @@ async function loadGameDetail(gameId) {
     if (game.game_type_code === 'tm') {
       renderHeadlinesPanel(game).catch(() => {});
     }
-    // Edict phase panel (PIP-only)
-    if (game.game_type_code === 'pip') {
-      renderPipEdicts(game).catch(() => {});
-    }
+    // Edict phase panel (PIP-only). Call it ALWAYS — it self-hides and clears its
+    // section for non-PIP games, so a PIP edict panel can't leak into a VQ/TM/IE
+    // game opened next (the section isn't cleared on navigation otherwise).
+    renderPipEdicts(game).catch(() => {});
 
     // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
     const nostraEv = game.game_variables?.nostradamus_event;
