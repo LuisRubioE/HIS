@@ -444,6 +444,76 @@ class IeNgRevealRequest(BaseModel):
     instance_id: int
 
 
+class IeIndustrializationRequest(BaseModel):
+    delta: int
+
+
+class IeChainAddRequest(BaseModel):
+    cp: int
+
+
+@router.post("/games/{game_id}/ie/chain/add")
+def ie_chain_add(
+    game_id: int,
+    data: IeChainAddRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Chain a card: add its CP to the acting power's chain (max 2 cards)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        result = deck_engine.ie_chain_add(
+            db, game, player, data.cp, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+@router.post("/games/{game_id}/ie/chain/clear")
+def ie_chain_clear(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Spend/clear the acting power's chain (used together with a final card)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        result = deck_engine.ie_chain_clear(
+            db, game, player, current_user.id, current_user.display_name, reason="spent",
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+@router.post("/games/{game_id}/ie/industrialization")
+def ie_industrialization(
+    game_id: int,
+    data: IeIndustrializationRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Adjust the acting power's Industrialization track by delta CP."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        total = deck_engine.ie_add_industrialization(
+            db, game, player, data.delta, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"industrialization": total}
+
+
 @router.post("/games/{game_id}/ie/detonate-war")
 def ie_detonate_war(
     game_id: int,

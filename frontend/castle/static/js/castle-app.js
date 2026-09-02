@@ -1136,6 +1136,8 @@ function renderPlayers(game) {
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
+        ${showAdmin ? '<th title="Industrialization track — accumulated CP">Ind.</th>' : ''}
+        ${showAdmin ? '<th title="Chained CP waiting to be spent this turn (cards chained)">Chain</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -1164,10 +1166,18 @@ function renderPlayers(game) {
     const adminCell = showAdmin
       ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : _ieAdminLimit(p.faction)}</td>`
       : '';
+    const indCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : ((p.extra_state || {}).industrialization ?? 0)}</td>`
+      : '';
+    const _chainCp = (p.extra_state || {}).chain_cp ?? 0;
+    const _chainN = (p.extra_state || {}).chain_count ?? 0;
+    const chainCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : (_chainCp ? `${_chainCp} CP (${_chainN})` : '—')}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
-      ${rulerCell}${adminCell}
+      ${rulerCell}${adminCell}${indCell}${chainCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
@@ -5615,6 +5625,7 @@ function renderInfoPanel(game, deckState) {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
     const isIEgame = game.game_type_code === 'ie';
+    const _iePlayer = game.players.find(p => p.faction === activeFaction);
     // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
     // IE has neither.
     const _resourceBtns = isTM
@@ -5634,8 +5645,43 @@ function renderInfoPanel(game, deckState) {
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
       </div>
+      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
+        <span class="text-sm">Industrialization: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
+        <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for industrialization" />
+        <button class="btn-ghost btn-sm" id="ind-add-btn" title="Add the CP you played to your Industrialization track">+ Add CP</button>
+      </div>` : ''}
+      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
+        <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
+        <input id="chain-cp" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you are chaining" />
+        <button class="btn-ghost btn-sm" id="chain-add-btn" title="Chain a card (play it now, spend its CP later with a final card) — max 2">Chain a card</button>
+        <button class="btn-ghost btn-sm" id="chain-clear-btn" title="Spend / clear your chain (use it together with the card you are playing)">Use / clear chain</button>
+      </div>` : ''}
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
+
+    qs('#chain-add-btn', actDiv)?.addEventListener('click', async () => {
+      const cp = parseInt(qs('#chain-cp', actDiv).value, 10);
+      if (!Number.isFinite(cp) || cp <= 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP of the card to chain.'; return; }
+      try {
+        await CastleAPI.ieChainAdd(currentGameId, cp, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#chain-clear-btn', actDiv)?.addEventListener('click', async () => {
+      try {
+        await CastleAPI.ieChainClear(currentGameId, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+
+    qs('#ind-add-btn', actDiv)?.addEventListener('click', async () => {
+      const delta = parseInt(qs('#ind-delta', actDiv).value, 10);
+      if (!Number.isFinite(delta) || delta === 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP to add.'; return; }
+      try {
+        await CastleAPI.ieIndustrialization(currentGameId, delta, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
 
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
@@ -7509,6 +7555,14 @@ function formatLogEntry(e) {
       return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
+    case 'ie_industrialization':
+      return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} Industrialization (total ${d.total})`;
+    case 'ie_chain_added':
+      return `${f(d.faction)} chained a card (${d.cp} CP) — chain now ${d.chain_cp} CP (${d.chain_count}/2)`;
+    case 'ie_chain_cleared':
+      return d.reason === 'end_of_turn'
+        ? `${f(d.faction)} lost ${d.freed_cp} unused chained CP (${d.cards} card${d.cards === 1 ? '' : 's'}) at end of turn`
+        : `${f(d.faction)} spent their chain (${d.freed_cp} CP, ${d.cards} card${d.cards === 1 ? '' : 's'})`;
     case 'nostradamus_draw':
       return `${f(d.faction)} drew ${d.count} card${d.count !== 1 ? 's' : ''} for Nostradamus' Prophecies (not revealed)`;
     case 'nostradamus_pick':
@@ -8351,25 +8405,25 @@ function _pipWireT1Diplo(game, st, root) {
 // live interactive one (so the agreements from both rounds stay visible — Turn 1
 // has no other diplomacy record). `currentStep` is the live ltd_diplo step, if
 // any, whose round is excluded because it renders interactively.
-function _pipT1DiploRecap(st, currentStep) {
-  const rounds = [
-    { key: 'diplo1', step: 'ltd_diplo_1', label: '1st' },
-    { key: 'diplo2', step: 'ltd_diplo_2', label: '2nd' },
-  ];
-  let out = '';
-  for (const r of rounds) {
-    if (r.step === currentStep) continue;
-    const d = st && st[r.key];
-    if (!d || !(d.items || []).length) continue;
-    const lines = d.items.map(x => {
-      const col = x.status === 'accepted' ? '#27ae60' : x.status === 'rejected' ? '#e74c3c' : '#e67e22';
-      const icon = x.status === 'accepted' ? '✓' : x.status === 'rejected' ? '✗' : '⏳';
-      return `<div class="diplo-line"><span style="color:${col}" title="${esc(x.status)}">${icon}</span> ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span></div>`;
-    }).join('');
-    out += `<div class="diplo-title" style="opacity:.9">🕊️ <strong>Limited Diplomacy — Turn 1</strong> · ${r.label} round · ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}</div>
-      <div class="diplo-lines" style="margin-bottom:.6rem">${lines}</div>`;
+// Turn-1 limited-diplomacy AGREEMENTS go in the right-side summary box (the info
+// panel), like general diplomacy — and ONLY the accepted ones (a rejected or
+// unanswered offer is not an agreement, so it never shows here). The live round
+// still renders its interactive panel on the left.
+function _pipT1DiploSummaryInInfoPanel(st) {
+  const info = qs('#info-section'); if (!info) return;
+  const old = info.querySelector('.diplo-summary'); if (old) old.remove();
+  const items = [];
+  for (const key of ['diplo1', 'diplo2']) {
+    const d = st && st[key];
+    if (!d) continue;
+    (d.items || []).filter(x => x.status === 'accepted').forEach(x => items.push({ d, x }));
   }
-  return out;
+  if (!items.length) return;   // nothing agreed yet → no box
+  const card = el('div', 'card diplo-summary');
+  card.style.marginTop = '1rem';
+  card.innerHTML = `<div class="section-title">🕊️ Turn 1 — Limited Diplomacy agreements</div>`
+    + items.map(({ d, x }) => `<div class="diplo-line">✓ ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span></div>`).join('');
+  info.appendChild(card);
 }
 function _pipT1DiploPanel(game, st) {
   const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
@@ -9574,14 +9628,13 @@ async function renderDiplomacyPanel(game) {
   if (game.game_type_code === 'pip' && game.current_turn === 1) {
     const _t1 = (game.game_variables && game.game_variables.pip_turn1) || null;
     const step = _t1 && _t1.step;
-    const recap = _t1 ? _pipT1DiploRecap(_t1, step) : '';
+    // Accepted agreements → right-side summary box (like general diplomacy).
+    if (_t1) _pipT1DiploSummaryInInfoPanel(_t1);
+    // The left panel only hosts the LIVE round's interactive announce/answer UI.
     if (step === 'ltd_diplo_1' || step === 'ltd_diplo_2') {
       section.hidden = false;
-      section.innerHTML = `<div class="card diplo-card">${recap}${_pipT1DiploPanel(game, _t1)}</div>`;
+      section.innerHTML = `<div class="card diplo-card">${_pipT1DiploPanel(game, _t1)}</div>`;
       _pipWireT1Diplo(game, _t1, section);
-    } else if (recap) {
-      section.hidden = false;
-      section.innerHTML = `<div class="card diplo-card">${recap}</div>`;
     } else {
       section.hidden = true; section.innerHTML = '';
     }
