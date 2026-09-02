@@ -701,10 +701,10 @@ async function loadGameDetail(gameId) {
     if (game.game_type_code === 'tm') {
       renderHeadlinesPanel(game).catch(() => {});
     }
-    // Edict phase panel (PIP-only)
-    if (game.game_type_code === 'pip') {
-      renderPipEdicts(game).catch(() => {});
-    }
+    // Edict phase panel (PIP-only). Call it ALWAYS — it self-hides and clears its
+    // section for non-PIP games, so a PIP edict panel can't leak into a VQ/TM/IE
+    // game opened next (the section isn't cleared on navigation otherwise).
+    renderPipEdicts(game).catch(() => {});
 
     // On page reload: if Nostradamus event is in progress for this faction, show the preview panel
     const nostraEv = game.game_variables?.nostradamus_event;
@@ -4105,6 +4105,13 @@ function _pipOnCityClick(cityId, focus) {
       picks = eligible;
     }
     const fromCity = picks.length ? picks[0].mk.city : null;
+    // Describe WHAT is moving before the split mutates the stack counts, so the
+    // log names each unit (e.g. "2R Byzantium, Rob. Guiscard 1/10") not just "2 units".
+    const movedDesc = picks.map(({ mk, count: qty }) => {
+      const isCount = (mk.kind === 'troops' || mk.kind === 'ship');
+      const n = (isCount && qty != null) ? qty : mk.count;
+      return _pipUnitLabel(isCount && n != null ? { ...mk, count: n } : mk);
+    }).join(', ');
     picks.forEach(({ mk, count: qty }) => {
       const full = mk.count || 0;
       if ((mk.kind === 'troops' || mk.kind === 'ship') && qty != null && qty < full) {
@@ -4116,7 +4123,7 @@ function _pipOnCityClick(cityId, focus) {
     });
     _pipCommitMarkers();   // consolidates at the destination
     if (picks.length && cityId !== fromCity)
-      _pipLogMarker(`⤳ ${picks.length} unit(s): ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}`);
+      _pipLogMarker(`⤳ ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}: ${movedDesc}`);
     _pipMoving = null;
     _pipSelectedCity = cityId;
     _pipRenderCityPanel(cityId);
@@ -8365,25 +8372,25 @@ function _pipWireT1Diplo(game, st, root) {
 // live interactive one (so the agreements from both rounds stay visible — Turn 1
 // has no other diplomacy record). `currentStep` is the live ltd_diplo step, if
 // any, whose round is excluded because it renders interactively.
-function _pipT1DiploRecap(st, currentStep) {
-  const rounds = [
-    { key: 'diplo1', step: 'ltd_diplo_1', label: '1st' },
-    { key: 'diplo2', step: 'ltd_diplo_2', label: '2nd' },
-  ];
-  let out = '';
-  for (const r of rounds) {
-    if (r.step === currentStep) continue;
-    const d = st && st[r.key];
-    if (!d || !(d.items || []).length) continue;
-    const lines = d.items.map(x => {
-      const col = x.status === 'accepted' ? '#27ae60' : x.status === 'rejected' ? '#e74c3c' : '#e67e22';
-      const icon = x.status === 'accepted' ? '✓' : x.status === 'rejected' ? '✗' : '⏳';
-      return `<div class="diplo-line"><span style="color:${col}" title="${esc(x.status)}">${icon}</span> ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span></div>`;
-    }).join('');
-    out += `<div class="diplo-title" style="opacity:.9">🕊️ <strong>Limited Diplomacy — Turn 1</strong> · ${r.label} round · ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}</div>
-      <div class="diplo-lines" style="margin-bottom:.6rem">${lines}</div>`;
+// Turn-1 limited-diplomacy AGREEMENTS go in the right-side summary box (the info
+// panel), like general diplomacy — and ONLY the accepted ones (a rejected or
+// unanswered offer is not an agreement, so it never shows here). The live round
+// still renders its interactive panel on the left.
+function _pipT1DiploSummaryInInfoPanel(st) {
+  const info = qs('#info-section'); if (!info) return;
+  const old = info.querySelector('.diplo-summary'); if (old) old.remove();
+  const items = [];
+  for (const key of ['diplo1', 'diplo2']) {
+    const d = st && st[key];
+    if (!d) continue;
+    (d.items || []).filter(x => x.status === 'accepted').forEach(x => items.push({ d, x }));
   }
-  return out;
+  if (!items.length) return;   // nothing agreed yet → no box
+  const card = el('div', 'card diplo-summary');
+  card.style.marginTop = '1rem';
+  card.innerHTML = `<div class="section-title">🕊️ Turn 1 — Limited Diplomacy agreements</div>`
+    + items.map(({ d, x }) => `<div class="diplo-line">✓ ${_facLabel(d.announcer)} → ${_facLabel(d.recipient)}: <span class="diplo-line-text">${esc(x.text)}</span></div>`).join('');
+  info.appendChild(card);
 }
 function _pipT1DiploPanel(game, st) {
   const d = (st.step === 'ltd_diplo_1' ? st.diplo1 : st.diplo2) || {};
@@ -9588,14 +9595,13 @@ async function renderDiplomacyPanel(game) {
   if (game.game_type_code === 'pip' && game.current_turn === 1) {
     const _t1 = (game.game_variables && game.game_variables.pip_turn1) || null;
     const step = _t1 && _t1.step;
-    const recap = _t1 ? _pipT1DiploRecap(_t1, step) : '';
+    // Accepted agreements → right-side summary box (like general diplomacy).
+    if (_t1) _pipT1DiploSummaryInInfoPanel(_t1);
+    // The left panel only hosts the LIVE round's interactive announce/answer UI.
     if (step === 'ltd_diplo_1' || step === 'ltd_diplo_2') {
       section.hidden = false;
-      section.innerHTML = `<div class="card diplo-card">${recap}${_pipT1DiploPanel(game, _t1)}</div>`;
+      section.innerHTML = `<div class="card diplo-card">${_pipT1DiploPanel(game, _t1)}</div>`;
       _pipWireT1Diplo(game, _t1, section);
-    } else if (recap) {
-      section.hidden = false;
-      section.innerHTML = `<div class="card diplo-card">${recap}</div>`;
     } else {
       section.hidden = true; section.innerHTML = '';
     }
