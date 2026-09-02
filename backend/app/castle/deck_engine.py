@@ -2907,6 +2907,27 @@ def ie_ng_take_unification(
     return inst
 
 
+def ie_add_industrialization(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    delta: int, user_id: int, user_name: str,
+) -> int:
+    """Adjust a power's Industrialization track by ``delta`` CP (a player plays
+    a card for CP and adds its value here). The running total never goes below 0."""
+    if game.game_type_code != "ie":
+        raise ValueError("Industrialization is only available in Imperial Elegy")
+    extra = dict(player.extra_state or {})
+    current = int(extra.get("industrialization", 0))
+    new_total = max(0, current + int(delta))
+    extra["industrialization"] = new_total
+    player.extra_state = extra
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ie_industrialization", {
+        "faction": player.faction, "delta": int(delta), "total": new_total,
+    })
+    return new_total
+
+
 def _ie_reveal_all_ng(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,

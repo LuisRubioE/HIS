@@ -1136,6 +1136,7 @@ function renderPlayers(game) {
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
+        ${showAdmin ? '<th title="Industrialization track — accumulated CP">Ind.</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -1164,10 +1165,13 @@ function renderPlayers(game) {
     const adminCell = showAdmin
       ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : _ieAdminLimit(p.faction)}</td>`
       : '';
+    const indCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : ((p.extra_state || {}).industrialization ?? 0)}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
-      ${rulerCell}${adminCell}
+      ${rulerCell}${adminCell}${indCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
@@ -5608,6 +5612,7 @@ function renderInfoPanel(game, deckState) {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
     const isIEgame = game.game_type_code === 'ie';
+    const _iePlayer = game.players.find(p => p.faction === activeFaction);
     // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
     // IE has neither.
     const _resourceBtns = isTM
@@ -5627,8 +5632,22 @@ function renderInfoPanel(game, deckState) {
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
       </div>
+      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
+        <span class="text-sm">Industrialization: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
+        <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for industrialization" />
+        <button class="btn-ghost btn-sm" id="ind-add-btn" title="Add the CP you played to your Industrialization track">+ Add CP</button>
+      </div>` : ''}
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
+
+    qs('#ind-add-btn', actDiv)?.addEventListener('click', async () => {
+      const delta = parseInt(qs('#ind-delta', actDiv).value, 10);
+      if (!Number.isFinite(delta) || delta === 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP to add.'; return; }
+      try {
+        await CastleAPI.ieIndustrialization(currentGameId, delta, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
 
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
@@ -7502,6 +7521,8 @@ function formatLogEntry(e) {
       return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
+    case 'ie_industrialization':
+      return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} Industrialization (total ${d.total})`;
     case 'nostradamus_draw':
       return `${f(d.faction)} drew ${d.count} card${d.count !== 1 ? 's' : ''} for Nostradamus' Prophecies (not revealed)`;
     case 'nostradamus_pick':

@@ -444,6 +444,31 @@ class IeNgRevealRequest(BaseModel):
     instance_id: int
 
 
+class IeIndustrializationRequest(BaseModel):
+    delta: int
+
+
+@router.post("/games/{game_id}/ie/industrialization")
+def ie_industrialization(
+    game_id: int,
+    data: IeIndustrializationRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Adjust the acting power's Industrialization track by delta CP."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        total = deck_engine.ie_add_industrialization(
+            db, game, player, data.delta, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"industrialization": total}
+
+
 @router.post("/games/{game_id}/ie/detonate-war")
 def ie_detonate_war(
     game_id: int,
