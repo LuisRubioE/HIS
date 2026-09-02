@@ -265,6 +265,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/industrialization${q}`, { delta });
   },
+  async ieChainAdd(gameId, cp, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/chain/add${q}`, { cp });
+  },
+  async ieChainClear(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/chain/clear${q}`);
+  },
   async tmToggle(gameId, toggleName, value, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });

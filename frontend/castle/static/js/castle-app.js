@@ -1137,6 +1137,7 @@ function renderPlayers(game) {
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
         ${showAdmin ? '<th title="Industrialization track — accumulated CP">Ind.</th>' : ''}
+        ${showAdmin ? '<th title="Chained CP waiting to be spent this turn (cards chained)">Chain</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
       <tbody id="players-tbody"></tbody>
@@ -1168,10 +1169,15 @@ function renderPlayers(game) {
     const indCell = showAdmin
       ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : ((p.extra_state || {}).industrialization ?? 0)}</td>`
       : '';
+    const _chainCp = (p.extra_state || {}).chain_cp ?? 0;
+    const _chainN = (p.extra_state || {}).chain_count ?? 0;
+    const chainCell = showAdmin
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : (_chainCp ? `${_chainCp} CP (${_chainN})` : '—')}</td>`
+      : '';
     tr.innerHTML = `
       <td style="white-space:nowrap"><span class="faction-${esc(p.faction || '')}">${esc((p.faction || '—').toUpperCase())}</span></td>
       <td>${esc(p.user_display_name || p.user_id)}${isMe ? ' <em style="color:var(--text-muted);font-size:.75rem">(you)</em>' : ''}</td>
-      ${rulerCell}${adminCell}${indCell}
+      ${rulerCell}${adminCell}${indCell}${chainCell}
       <td class="text-sm">${handStr}</td>
       <td>${p.passed_current_turn ? '<span class="badge badge-passed">✓</span>' : '—'}</td>`;
     tbody.appendChild(tr);
@@ -5644,8 +5650,29 @@ function renderInfoPanel(game, deckState) {
         <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for industrialization" />
         <button class="btn-ghost btn-sm" id="ind-add-btn" title="Add the CP you played to your Industrialization track">+ Add CP</button>
       </div>` : ''}
+      ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
+        <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
+        <input id="chain-cp" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you are chaining" />
+        <button class="btn-ghost btn-sm" id="chain-add-btn" title="Chain a card (play it now, spend its CP later with a final card) — max 2">Chain a card</button>
+        <button class="btn-ghost btn-sm" id="chain-clear-btn" title="Spend / clear your chain (use it together with the card you are playing)">Use / clear chain</button>
+      </div>` : ''}
       <p class="error-msg" id="action-panel-error"></p>`;
     sec.appendChild(actDiv);
+
+    qs('#chain-add-btn', actDiv)?.addEventListener('click', async () => {
+      const cp = parseInt(qs('#chain-cp', actDiv).value, 10);
+      if (!Number.isFinite(cp) || cp <= 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP of the card to chain.'; return; }
+      try {
+        await CastleAPI.ieChainAdd(currentGameId, cp, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#chain-clear-btn', actDiv)?.addEventListener('click', async () => {
+      try {
+        await CastleAPI.ieChainClear(currentGameId, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
 
     qs('#ind-add-btn', actDiv)?.addEventListener('click', async () => {
       const delta = parseInt(qs('#ind-delta', actDiv).value, 10);
@@ -7530,6 +7557,12 @@ function formatLogEntry(e) {
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
       return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} Industrialization (total ${d.total})`;
+    case 'ie_chain_added':
+      return `${f(d.faction)} chained a card (${d.cp} CP) — chain now ${d.chain_cp} CP (${d.chain_count}/2)`;
+    case 'ie_chain_cleared':
+      return d.reason === 'end_of_turn'
+        ? `${f(d.faction)} lost ${d.freed_cp} unused chained CP (${d.cards} card${d.cards === 1 ? '' : 's'}) at end of turn`
+        : `${f(d.faction)} spent their chain (${d.freed_cp} CP, ${d.cards} card${d.cards === 1 ? '' : 's'})`;
     case 'nostradamus_draw':
       return `${f(d.faction)} drew ${d.count} card${d.count !== 1 ? 's' : ''} for Nostradamus' Prophecies (not revealed)`;
     case 'nostradamus_pick':

@@ -2599,6 +2599,7 @@ IE_UNIFICATION_CARD = "IE-208"  # German National Goal: Unification
 IE_WAR_MAX_TURN = 5
 IE_ADMIN_LIMIT_DEFAULT = 1
 IE_ADMIN_LIMIT = {"uk": 2}  # the UK may pass holding 2 cards; everyone else 1
+IE_CHAIN_MAX = 2  # up to 2 cards may be chained (spent together with a final card)
 
 
 def _ie_all_players_passed(game: models.CastleGame) -> bool:
@@ -2928,6 +2929,78 @@ def ie_add_industrialization(
     return new_total
 
 
+def ie_chain_add(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    cp: int, user_id: int, user_name: str,
+) -> dict:
+    """Chain a card: add its CP to the player's chain (max IE_CHAIN_MAX cards).
+    The chained CP can later be spent together with a final card, in one action."""
+    if game.game_type_code != "ie":
+        raise ValueError("Chaining is only available in Imperial Elegy")
+    if int(cp) <= 0:
+        raise ValueError("Chained CP must be a positive number")
+    extra = dict(player.extra_state or {})
+    count = int(extra.get("chain_count", 0))
+    if count >= IE_CHAIN_MAX:
+        raise ValueError(f"You already have {IE_CHAIN_MAX} cards chained — spend or clear them first")
+    total = int(extra.get("chain_cp", 0)) + int(cp)
+    extra["chain_cp"] = total
+    extra["chain_count"] = count + 1
+    player.extra_state = extra
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ie_chain_added", {
+        "faction": player.faction, "cp": int(cp),
+        "chain_cp": total, "chain_count": count + 1,
+    })
+    return {"chain_cp": total, "chain_count": count + 1}
+
+
+def ie_chain_clear(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    user_id: int, user_name: str, *, reason: str = "spent",
+) -> dict:
+    """Clear a player's chain — either spent with a final card play (reason
+    'spent') or discarded unused at end of turn (reason 'end_of_turn')."""
+    extra = dict(player.extra_state or {})
+    freed = int(extra.get("chain_cp", 0))
+    cards = int(extra.get("chain_count", 0))
+    if freed == 0 and cards == 0:
+        return {"chain_cp": 0, "chain_count": 0}
+    extra["chain_cp"] = 0
+    extra["chain_count"] = 0
+    player.extra_state = extra
+    db.flush()
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "ie_chain_cleared", {
+        "faction": player.faction, "reason": reason,
+        "freed_cp": freed, "cards": cards,
+    })
+    return {"chain_cp": 0, "chain_count": 0}
+
+
+def _ie_clear_all_chains(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """End of turn: any chained CP not spent during the action phase is lost."""
+    for p in game.players:
+        if p.status != "confirmed" or p.faction == "moderator":
+            continue
+        extra = dict(p.extra_state or {})
+        freed = int(extra.get("chain_cp", 0))
+        cards = int(extra.get("chain_count", 0))
+        if freed or cards:
+            extra["chain_cp"] = 0
+            extra["chain_count"] = 0
+            p.extra_state = extra
+            _log(db, game.id, turn, user_id, user_name, "ie_chain_cleared", {
+                "faction": p.faction, "reason": "end_of_turn",
+                "freed_cp": freed, "cards": cards,
+            })
+    db.flush()
+
+
 def _ie_reveal_all_ng(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -3074,6 +3147,9 @@ def _advance_war_turn(
 ) -> dict:
     """Advance one Great War turn (0→5). No diplomacy, no automatic deals —
     players draw from the GW deck manually. The game ends after war turn 5."""
+    # Unused chained CP is lost at the end of the action phase.
+    _ie_clear_all_chains(db, game, game.current_turn, user_id, user_name)
+
     gv = dict(game.game_variables or {})
     war_turn = int(gv.get("war_turn", 0))
     new_war = war_turn + 1
@@ -5204,6 +5280,10 @@ def _advance_turn(
     # dedicated war track (no diplomacy, no automatic deals).
     if (game.game_variables or {}).get("great_war"):
         return _advance_war_turn(db, game, user_id, user_name)
+
+    # IE: unused chained CP is lost at the end of the action phase.
+    if game.game_type_code == "ie":
+        _ie_clear_all_chains(db, game, old_turn, user_id, user_name)
 
     state = _get_state(db, game.id)
 
