@@ -558,6 +558,25 @@ def _auto_draw_for_players(
     return drawn_counts
 
 
+def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None:
+    """Auto-pass a player the moment they run out of cards in hand — with no card
+    they can't take an impulse, so they'd only have to pass manually. Counts ALL
+    in-hand cards (any deck type), so a held treasure/resource keeps them active."""
+    if player is None or player.faction == "moderator" or player.passed_current_turn:
+        return
+    in_hand = db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == player.id,
+    ).count()
+    if in_hand == 0:
+        player.passed_current_turn = True
+        db.flush()
+        _log(db, game.id, turn, user_id, user_name, "player_passed", {
+            "faction": player.faction, "auto": True,
+        })
+
+
 # ── TM-specific constants ────────────────────────────────────────────────────
 
 # Forced cards: at the End Turn of each turn, if these cards are not yet in
@@ -4215,6 +4234,9 @@ def play_card(
         else:
             _trigger_vq049_philippines(db, game, turn, user_id, user_name)
 
+    # Playing a card can empty the hand — pass automatically then (mirrors the
+    # deal-time auto-pass), so a player with no cards doesn't stall End Turn.
+    _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
     return card_instance
 
 
@@ -4255,6 +4277,7 @@ def discard_from_hand(
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
+    _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name)
     return card_instance
 
 
@@ -4293,6 +4316,8 @@ def give_card(
         "notes": notes,
     }, card_instance_id=card_instance.id)
 
+    # Giving away your last card empties the giver's hand → auto-pass them.
+    _auto_pass_if_hand_empty(db, game, from_player, turn, user_id, user_name)
     return card_instance
 
 
