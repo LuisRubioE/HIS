@@ -512,29 +512,31 @@ def _auto_draw_for_players(
     drawn_counts = {}
     for player in players:
         n = player.cards_next_turn
-        if n <= 0:
-            continue
-        available = (
-            _lock_deck_rows(
-                db.query(models.CastleGameCardInstance)
-                .filter(
-                    models.CastleGameCardInstance.game_id == game.id,
-                    models.CastleGameCardInstance.deck_type == "main",
-                    models.CastleGameCardInstance.state == "in_deck",
+        # Draw only when there are cards to draw — but STILL evaluate the auto-pass
+        # below for a player dealt 0 (e.g. a PIP Papacy with hand size 0), otherwise
+        # it never gets auto-passed and stalls End Turn.
+        if n > 0:
+            available = (
+                _lock_deck_rows(
+                    db.query(models.CastleGameCardInstance)
+                    .filter(
+                        models.CastleGameCardInstance.game_id == game.id,
+                        models.CastleGameCardInstance.deck_type == "main",
+                        models.CastleGameCardInstance.state == "in_deck",
+                    )
+                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
                 )
-                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .all()
             )
-            .all()
-        )
-        drawn = 0
-        for inst in available[:n]:
-            inst.state = "in_hand"
-            inst.held_by_player_id = player.id
-            inst.drawn_at = datetime.now(timezone.utc)
-            db.flush()
-            drawn += 1
-        if drawn:
-            drawn_counts[player.faction or str(player.id)] = drawn
+            drawn = 0
+            for inst in available[:n]:
+                inst.state = "in_hand"
+                inst.held_by_player_id = player.id
+                inst.drawn_at = datetime.now(timezone.utc)
+                db.flush()
+                drawn += 1
+            if drawn:
+                drawn_counts[player.faction or str(player.id)] = drawn
 
         # Auto-pass players who end up with 0 cards in hand
         total_in_hand = db.query(models.CastleGameCardInstance).filter(
