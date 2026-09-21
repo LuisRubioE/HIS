@@ -1612,6 +1612,8 @@ async function loadAchievements() {
       : `<div class="ach-grid">${_achList.map(a => `
           <div class="ach-card" onclick="showAchievementDetail(${a.id})">
             ${achImg(a, "ach-card-img")}
+            ${isPrivileged() ? `<button class="ach-card-edit" title="Edit name, description and image"
+                 onclick="event.stopPropagation();openAchievementEditor(${a.id})">✏️</button>` : ""}
             <div class="ach-card-body">
               <div class="ach-card-code">${escHtml(a.code)}</div>
               <div class="ach-card-name">${escHtml(a.name)}</div>
@@ -1660,13 +1662,18 @@ async function showAchievementDetail(id) {
           </tbody>
         </table></div>`;
 
+    // Editing sits next to the title, not at the foot of the modal: buried under
+    // a long "Earned by" table it read as unavailable, and "Edit / image" made
+    // it sound like an image-only action.
+    const editRow = isPrivileged() ? `
+      <div class="ach-admin-row" style="margin:0.8rem 0 0">
+        <button class="btn btn-ghost btn-sm" onclick="openAchievementEditor(${a.id})">✏️ Edit name / description / image</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteAchievement(${a.id})">Delete</button>
+      </div>` : "";
+
     const adminTools = isPrivileged() ? `
       <div class="ach-admin-tools">
-        <div class="ach-admin-row">
-          <button class="btn btn-ghost btn-sm" onclick="openAchievementEditor(${a.id})">Edit / image</button>
-          <button class="btn btn-ghost btn-sm" style="color:var(--error)" onclick="deleteAchievement(${a.id})">Delete</button>
-        </div>
-        <h4 style="margin:0.8rem 0 0.5rem">Grant to a player</h4>
+        <h4 style="margin:0 0 0.5rem">Grant to a player</h4>
         <div id="ach-grant-alert"></div>
         <div class="form-group">
           <label>Player</label>
@@ -1696,6 +1703,7 @@ async function showAchievementDetail(id) {
           ${a.description ? `<p class="ach-detail-desc">${escHtml(a.description)}</p>` : ""}
         </div>
       </div>
+      ${editRow}
       <h4 style="margin:1rem 0 0.5rem">Earned by (${a.award_count})</h4>
       ${awardsHtml}
       ${adminTools}`;
@@ -1846,9 +1854,13 @@ async function submitAchievementEditor(id) {
   try {
     if (id) {
       await API.achievements.update(id, { code, name, description });
+      // The grid patch caches descriptions; drop the cache or the card would
+      // keep showing the text from before this edit.
+      if (typeof achDescCacheReset === "function") achDescCacheReset();
     } else {
       const created = await API.achievements.create({ code, name, description, game_type: _achGame });
       id = created.id;
+      if (typeof achDescCacheReset === "function") achDescCacheReset();
       // re-open editor in edit mode so the user can upload an image
       await loadAchievements();
       openAchievementEditor(id);

@@ -90,6 +90,11 @@
     filterCards();
   }
 
+  // The description map is fetched once and reused. app.js calls this after an
+  // achievement is created or edited so the next render re-fetches it, instead
+  // of replaying the text the card had before the edit.
+  window.achDescCacheReset = function () { byId = null; };
+
   const obs = new MutationObserver(function () {
     refresh();
   });
