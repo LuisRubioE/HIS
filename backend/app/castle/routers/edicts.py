@@ -53,6 +53,9 @@ class EdictSubmissionOut(BaseModel):
     card_natural_id: Optional[str] = None
     card_description: Optional[str] = None
     card_ops_value: Optional[int] = None
+    # PIP alignment of the submitted card (e.g. "papacy" for Public Penance).
+    # Only filled in when the card itself is visible to the viewer.
+    aligned_faction: Optional[str] = None
     cp: Optional[int] = None
     order_index: Optional[int] = None
     is_cancel: bool = False
@@ -206,6 +209,10 @@ def _phase_out(phase, game, viewer_user_id, viewer_is_mod) -> EdictPhaseOut:
             card_natural_id=card.card_natural_id if (show and card) else None,
             card_description=card.description if (show and card) else None,
             card_ops_value=card.ops_value if (show and card) else None,
+            aligned_faction=(
+                deck_engine._pip_card_aligned_faction(game, card)
+                if (show and card) else None
+            ),
             cp=sub.cp if revealed else None,
             order_index=sub.order_index if revealed else None,
             is_cancel=sub.is_cancel if revealed else False,

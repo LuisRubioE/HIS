@@ -31,6 +31,7 @@ from ..schemas import (
     CastleActiveEventResolve,
     CastleRandomDiscardRequest,
     CastleShowCardRequest,
+    CastleShowHandPublicRequest,
     CastleHREPreferenceRequest,
     CastleShownCardOut,
     NostradamusStartRequest,
@@ -1985,6 +1986,54 @@ def show_hand(
     )
     db.commit()
     return {"ok": True, "shown_to": data.to_faction, "count": len(hand)}
+
+
+@router.post("/games/{game_id}/show-hand-public", status_code=201)
+def show_hand_public(
+    game_id: int,
+    data: CastleShowHandPublicRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Reveal the whole hand to the WHOLE table at once (PIP).
+
+    Same effect as showing the hand to each player one by one, plus a journal
+    entry listing every revealed card (code, name and CP).
+    """
+    from ..routers.gameplay import _get_player
+    game   = _get_game_or_404(db, game_id)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Showing a hand publicly is a PIP action")
+    player = _get_player(db, game_id, current_user.id, faction)
+
+    # Same set as the private show-hand: cards locked into a secret submission
+    # are part of the hand you actually hold, so they are revealed too.
+    hand = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(
+            castle_models.CastleGameCardInstance.game_id == game_id,
+            castle_models.CastleGameCardInstance.state.in_(
+                ("in_hand", "headlines_committed", "election_committed",
+                 "edict_committed", "macedonian_committed", "chivalry_committed")),
+            castle_models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    if not hand:
+        raise HTTPException(400, "Hand is empty")
+
+    targets = deck_engine.show_hand_publicly(
+        db, game, player, hand,
+        current_user.id, current_user.display_name,
+        notes=data.notes,
+    )
+    db.commit()
+    return {
+        "ok": True,
+        "count": len(hand),
+        "shown_to": [p.faction for p in targets],
+    }
 
 
 @router.get("/games/{game_id}/shown-to-me", response_model=List[CastleShownCardOut])

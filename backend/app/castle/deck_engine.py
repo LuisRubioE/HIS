@@ -602,6 +602,11 @@ TM_MAXIMILIAN_CARD = "TM-013"
 # Cards that flip resolve behavior depending on how many times they've been
 # resolved: first resolution → must discard; second+ → must remove.
 TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
+# Mandatory FOREIGN WARS: played as active event AND CP, they stay on the table
+# until a player resolves them, and they always go back to the discard pile —
+# never removed from the game. The card catalogue (CSV) types TM-024 Tribal
+# Insurrection as a plain mandatory, so the on-table behaviour is pinned here.
+TM_MANDATORY_FOREIGN_WARS = {"TM-024"}
 # Cards that start the game already active (in_play).
 TM_STARTS_ACTIVE_CARDS = {"TM-016"}
 
@@ -666,6 +671,9 @@ def valid_resolve_actions(
     # fires. Cards not listed fall through to the default (both actions).
     if natural_id in PIP_TABLE_RESOLVE:
         return [PIP_TABLE_RESOLVE[natural_id]]
+    # Mandatory foreign wars always go back to the discard pile.
+    if natural_id in TM_MANDATORY_FOREIGN_WARS:
+        return ["discard"]
     if natural_id in TM_TWO_PHASE_CARDS:
         # First resolution → discard only; second+ → remove only.
         count = _tm_resolve_count(db, card_instance)
@@ -3022,6 +3030,38 @@ def _ie_clear_all_chains(
     db.flush()
 
 
+def _ie_clear_all_industrialization(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """End of turn: every power's Industrialization track goes back to zero.
+    The track measures CP invested during THIS turn, so it never carries over."""
+    for p in game.players:
+        if p.status != "confirmed" or p.faction == "moderator":
+            continue
+        extra = dict(p.extra_state or {})
+        total = int(extra.get("industrialization", 0))
+        if not total:
+            continue
+        extra["industrialization"] = 0
+        p.extra_state = extra
+        _log(db, game.id, turn, user_id, user_name, "ie_industrialization_reset", {
+            "faction": p.faction, "previous_total": total, "reason": "end_of_turn",
+        })
+    db.flush()
+
+
+def _ie_reset_turn_tracks(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> None:
+    """Both per-turn IE tracks (chained cards and Industrialization) reset to
+    zero when the turn advances. Called on every advance path — the normal
+    turn, the Great War turn track, and the final turn that ends the game."""
+    _ie_clear_all_chains(db, game, turn, user_id, user_name)
+    _ie_clear_all_industrialization(db, game, turn, user_id, user_name)
+
+
 def _ie_reveal_all_ng(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -3168,8 +3208,9 @@ def _advance_war_turn(
 ) -> dict:
     """Advance one Great War turn (0→5). No diplomacy, no automatic deals —
     players draw from the GW deck manually. The game ends after war turn 5."""
-    # Unused chained CP is lost at the end of the action phase.
-    _ie_clear_all_chains(db, game, game.current_turn, user_id, user_name)
+    # Unused chained CP is lost at the end of the action phase, and the
+    # Industrialization track goes back to zero.
+    _ie_reset_turn_tracks(db, game, game.current_turn, user_id, user_name)
 
     gv = dict(game.game_variables or {})
     war_turn = int(gv.get("war_turn", 0))
@@ -4057,6 +4098,14 @@ def play_card(
             and card.card_natural_id == TM_MAXIMILIAN_CARD):
         new_state = "discarded" if turn <= 4 else "removed"
 
+    # TM mandatory foreign wars (TM-024): event + CP, then the card STAYS on the
+    # table until a player resolves it (always to the discard pile — see
+    # valid_resolve_actions). The CSV types them as plain mandatories, so pin it.
+    if (game.game_type_code == "tm"
+            and card.card_natural_id in TM_MANDATORY_FOREIGN_WARS
+            and play_type == "event"):
+        new_state = "in_play"
+
     # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
     # non-VQ games): HCs go to the regular discard pile but keep their
     # held_by_player_id so ownership is still traceable.
@@ -4336,6 +4385,15 @@ def resolve_active_event(
     if action not in ("discard", "remove"):
         raise ValueError("action must be 'discard' or 'remove'")
 
+    # TM mandatory foreign wars (TM-024): always discarded, never removed.
+    if (game.game_type_code == "tm"
+            and card_instance.card.card_natural_id in TM_MANDATORY_FOREIGN_WARS
+            and action != "discard"):
+        raise ValueError(
+            f"'{card_instance.card.name}' is a mandatory foreign war — it is "
+            f"always discarded, never removed from the game"
+        )
+
     # TM two-phase cards (TM-016, TM-017): the first resolution must be
     # 'discard' and any subsequent resolution must be 'remove'.
     if (game.game_type_code == "tm"
@@ -4559,6 +4617,61 @@ def show_cards_to_player(
         "notes": notes,
     })
     return records
+
+
+def show_hand_publicly(
+    db: Session,
+    game: models.CastleGame,
+    from_player: models.CastleGamePlayer,
+    card_instances: list,
+    user_id: int,
+    user_name: str,
+    notes: str = "",
+) -> list:
+    """Reveal a whole hand to the WHOLE table in one action.
+
+    Every other seated player (the moderator included) gets the same private
+    "shown to you" records a one-to-one reveal creates, AND the journal carries
+    the full list — card code, name and CP — so the reveal stays auditable long
+    after the turn it happened in. Returns the target players.
+    """
+    turn = _current_turn(db, game.id)
+    targets = [
+        p for p in game.players
+        if p.status == "confirmed" and p.faction and p.id != from_player.id
+    ]
+    for p in targets:
+        for inst in card_instances:
+            db.add(models.CastleShownCard(
+                game_id=game.id,
+                from_player_id=from_player.id,
+                to_user_id=p.user_id,
+                to_faction=p.faction,
+                card_instance_id=inst.id,
+                turn_number=turn,
+                show_type="hand",
+            ))
+    db.flush()
+    listed = sorted(
+        (
+            {
+                "card_natural_id": i.card.card_natural_id,
+                "card_name": i.card.name,
+                "ops_value": i.card.ops_value,
+                "card_type": i.card.card_type,
+            }
+            for i in card_instances
+        ),
+        key=lambda c: c["card_natural_id"] or "",
+    )
+    _log(db, game.id, turn, user_id, user_name, "show_hand_public", {
+        "from_faction": from_player.faction,
+        "count": len(card_instances),
+        "cards": listed,
+        "to_factions": [p.faction for p in targets],
+        "notes": notes,
+    })
+    return targets
 
 
 def validate_end_turn(
@@ -5308,9 +5421,10 @@ def _advance_turn(
     if (game.game_variables or {}).get("great_war"):
         return _advance_war_turn(db, game, user_id, user_name)
 
-    # IE: unused chained CP is lost at the end of the action phase.
+    # IE: both per-turn tracks (chained CP and Industrialization) reset to zero
+    # when the turn advances.
     if game.game_type_code == "ie":
-        _ie_clear_all_chains(db, game, old_turn, user_id, user_name)
+        _ie_reset_turn_tracks(db, game, old_turn, user_id, user_name)
 
     state = _get_state(db, game.id)
 

@@ -408,6 +408,11 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/show-hand${q}`, { to_faction: toFaction, notes });
   },
+  // PIP: reveal the whole hand to the whole table in one action.
+  async showHandPublic(gameId, faction = null, notes = '') {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/show-hand-public${q}`, { notes });
+  },
   async getShownToMe(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/shown-to-me${q}`);
