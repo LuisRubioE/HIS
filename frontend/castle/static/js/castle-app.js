@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=32';
+import { CastleAPI, onMutation } from './castle-api.js?v=33';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -139,6 +139,7 @@ qs('#refresh-game-btn').addEventListener('click', async () => {
   const btn = qs('#refresh-game-btn');
   btn.disabled = true;
   btn.textContent = '↻ …';
+  _pipDropLocalEdits();
   try { await loadGameDetail(currentGameId); } finally {
     btn.disabled = false;
     btn.textContent = '↻ Refresh';
@@ -568,6 +569,26 @@ function _pipResetSessionState() {
   _pipCourtIntriguesActive = false;
   _pipSelectedCity = null;   _pipMoving = null;
   _pipRenderedGameId = null;
+}
+// A user-initiated Refresh is an AUTHORITATIVE resync. Each PIP panel keeps a
+// local copy plus a "dirty" flag and, while that flag is up, refuses to adopt
+// the server's state so an unsaved edit isn't clobbered. The saves are
+// fire-and-forget, so one save that never lands pins the client to its own
+// stale copy for the rest of the session: the journal and the hand keep
+// updating (they hold no local copy), the map, the bishops, the diplomacy and
+// the rest of the tabs do not. Pressing Refresh drops the flags so every panel
+// takes the server's copy again — the map and the tabs refresh like the log.
+function _pipDropLocalEdits() {
+  _pipMarkersDirty  = false;
+  _pipTradeDirty    = false;
+  _pipReformsDirty  = false;
+  _pipVpDirty       = false;
+  _pipMinorsDirty   = false;
+  _pipReligionDirty = false;
+  _pipDiploDirty    = false;
+  _pipNormanDirty   = false;
+  _pipAbbeysDirty   = false;
+  _pipStemsDirty    = false;
 }
 async function loadGameDetail(gameId) {
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
@@ -1907,9 +1928,12 @@ async function _renderNGModView(game) {
     try { ng = await CastleAPI.ieNgHand(currentGameId, f); } catch (e) { /* ignore */ }
     const kept = ng.filter(c => c.state === 'in_hand');
     html += `<div style="margin-bottom:.5rem"><span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span> <span class="text-muted text-xs">— ${kept.length} objective(s)</span>`;
-    html += kept.map(c => `<div class="pile-card" style="display:flex;justify-content:space-between;gap:.5rem">
-        <span>${esc(_ngLabel(c))}</span>
-        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
+    html += kept.map(c => `<div class="pile-card">
+        <div style="display:flex;justify-content:space-between;gap:.5rem">
+          <span>${esc(_ngLabel(c))}</span>
+          <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
+        </div>
+        ${_ngDescHtml(c)}
       </div>`).join('');
     html += '</div>';
   }
@@ -1917,6 +1941,10 @@ async function _renderNGModView(game) {
 }
 
 const _ngLabel = c => `${c.card.name}${c.card.card_natural_id ? ` (${c.card.card_natural_id})` : ''}`;
+// A National Goal's rules text. Shown wherever the card itself is listed —
+// the name alone doesn't say what the objective actually asks for.
+const _ngDescHtml = c => (c.card && c.card.description)
+  ? `<div class="pile-card-desc text-xs">${esc(c.card.description)}</div>` : '';
 
 async function _renderNGBody(game, myPlayer) {
   const body = qs('#ie-ng-body'); if (!body) return;
@@ -1943,10 +1971,16 @@ async function _renderNGBody(game, myPlayer) {
 
   let html = '';
   if (kept.length) {
-    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until revealed at the Great War or at the end of Turn 7:</div>';
-    html += kept.map(c => `<div class="pile-card" style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-        <span>${esc(_ngLabel(c))}</span>
-        <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
+    html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until you reveal them, or until the Great War / the end of Turn 7:</div>';
+    html += kept.map(c => `<div class="pile-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+          <span>${esc(_ngLabel(c))}</span>
+          <span style="display:inline-flex;align-items:center;gap:.4rem;flex-shrink:0">
+            <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
+            ${c.secret ? `<button class="btn-ghost btn-sm ng-reveal-btn" data-id="${c.id}" title="Announce to the whole table that you hold this National Goal. The card stays in your hand.">Reveal</button>` : ''}
+          </span>
+        </div>
+        ${_ngDescHtml(c)}
       </div>`).join('');
   } else {
     html += '<p class="text-muted text-sm">No objectives in hand yet.</p>';
@@ -1957,6 +1991,18 @@ async function _renderNGBody(game, myPlayer) {
   body.innerHTML = html;
 
   qs('#ie-ng-draw-na', body)?.addEventListener('click', () => _ieNGDraw(true));
+
+  // Reveal: the card STAYS in hand as a National Goal — revealing only tells
+  // the table (via the journal) that this power holds it. Irreversible.
+  body.querySelectorAll('.ng-reveal-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const card = kept.find(c => String(c.id) === btn.dataset.id);
+    if (!confirm(`Reveal "${card ? card.card.name : 'this National Goal'}" to the whole table?\n\nIt stays in your hand and still counts as your National Goal — everyone will simply know you hold it. This cannot be undone.`)) return;
+    btn.disabled = true;
+    try {
+      await CastleAPI.ieNgReveal(currentGameId, +btn.dataset.id, activeFaction);
+      await loadGameDetail(currentGameId);
+    } catch (e) { showErr('ie-ng-error', e.message); btn.disabled = false; }
+  }));
 }
 
 // Header "Draw National Goals" button (winter phase, turns 1/3/5).
@@ -2119,11 +2165,14 @@ async function renderShownToMeUnderHand(game) {
     const c = s.card || {};
     const fromFac = (s.from_faction || '?').toUpperCase();
     const cpStr = (c.ops_value != null) ? ` <span class="text-muted text-xs">${c.ops_value}ops</span>` : '';
+    // A card shown to you keeps its PIP alignment chip — the same information
+    // its owner sees in their own hand.
+    const alignStr = _pipAlignTag(_pipCardAligned(game, c));
     html += `<div class="pile-card">
       <div class="pile-card-name">
         <span class="faction-${esc(s.from_faction || '')}">${esc(fromFac)}</span>
         → ${esc(c.name || '?')}
-        <span class="badge badge-${esc(c.card_type || 'event')}">${esc(c.card_type || 'event')}</span>${cpStr}
+        <span class="badge badge-${esc(c.card_type || 'event')}">${esc(c.card_type || 'event')}</span>${cpStr}${alignStr}
         ${c.card_natural_id ? `<span class="text-muted text-xs" style="font-family:monospace;margin-left:.25rem">${esc(c.card_natural_id)}</span>` : ''}
       </div>
       ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
@@ -4673,6 +4722,10 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
 }
 
 const _PIP_COMMITTED_LABEL = { edict_committed: 'edict', macedonian_committed: 'Macedonian discard', headlines_committed: 'headline', election_committed: 'election', chivalry_committed: 'Chivalry Tournament' };
+// TM mandatory FOREIGN WARS: played as active event AND CP, they stay on the
+// table until a player discards them (never removed).
+// KEEP IN SYNC with deck_engine.TM_MANDATORY_FOREIGN_WARS.
+const TM_MANDATORY_FOREIGN_WARS = new Set(['TM-024']);
 function buildHandCard(inst, game) {
   const c = inst.card;
   const cardType = c.card_type || (c.is_home_card ? 'home' : c.mandatory_event ? 'mandatory' : 'event');
@@ -4692,11 +4745,20 @@ function buildHandCard(inst, game) {
     if (d) { h.style.cursor = 'pointer'; h.addEventListener('click', () => { d.style.display = d.style.display === 'none' ? '' : 'none'; }); }
     return div;
   }
-  const isMandatory = cardType === 'mandatory';
+  // The backend calls a card mandatory when card_type is 'mandatory' OR the
+  // mandatory_event flag is set (deck_engine._is_mandatory). Mirror that, so a
+  // flagged event card doesn't offer an Ops button the server then refuses.
+  const isMandatory = cardType === 'mandatory' || !!c.mandatory_event;
   const isHome = cardType === 'home';
   const isCp = cardType === 'cp';
   const isResource = cardType === 'treasure' || cardType === 'naval' || cardType === 'caravan';
-  const isSometimes = c.after_event_action === 'sometimes' || c.after_event_action === 'active_discard';
+  // Mandatory foreign wars stay on the table after being played as event & CP.
+  // KEEP IN SYNC with deck_engine.TM_MANDATORY_FOREIGN_WARS — the CSV types
+  // them as plain mandatories, so the on-table behaviour is pinned in code.
+  const isMandatoryForeignWar = TM_MANDATORY_FOREIGN_WARS.has(c.card_natural_id);
+  const isSometimes = c.after_event_action === 'sometimes'
+    || c.after_event_action === 'active_discard'
+    || isMandatoryForeignWar;
 
   const isNostradamus    = c.card_natural_id === 'VQ-063';
   const isPolishElection = c.card_natural_id === 'VQ-086';
@@ -4715,7 +4777,11 @@ function buildHandCard(inst, game) {
   // Mandatory and forced-dual (another power's aligned card) always mean Event
   // AND CP together — this must win over the Active-Event label above, so an
   // active-event card played by another power shows only "Play as Event & CP".
-  if (isMandatory || isForcedDual) playLabel = 'Play as Event & CP';
+  // A mandatory card that ALSO stays on the table (a mandatory foreign war)
+  // keeps the "Active" wording: it is both event & CP AND an active event.
+  if (isMandatory || isForcedDual) {
+    playLabel = (isMandatory && isSometimes) ? 'Play as Active Event & CP' : 'Play as Event & CP';
+  }
   if (isResource)              playLabel = null; // resources: ops only
   if (isCp)                    playLabel = null; // CP cards can never be played as event
   if ((isNostradamus || isPolishElection || isPhilippines || isTm090) && playLabel) playLabel += ' (AUTOMATIC)';
@@ -4996,6 +5062,16 @@ async function openGiveModal(inst, game, notes = '') {
 function renderActiveEvents(events) {
   const bar = qs('#active-events-bar');
   bar.innerHTML = '<div class="section-title" style="margin-bottom:.5rem">Active Events</div>';
+  // The Polish Royal Election resolves itself once every eligible power has
+  // submitted, so forcing it to the discard/removed pile is a moderator-only
+  // escape hatch — players must never see (nor press) those buttons. Same
+  // "can moderate this table" test used elsewhere, so a table with no
+  // moderator seat still has someone able to unstick the election.
+  const canModerate = !isObserver && (
+    activeFaction === 'moderator'
+    || currentUser?.role === 'admin'
+    || currentGame?.created_by_id === currentUser?.id
+  );
   for (const inst of events) {
     const c = inst.card;
     const isPolish = c.card_natural_id === 'VQ-086';
@@ -5023,7 +5099,7 @@ function renderActiveEvents(events) {
           <button class="btn-ghost btn-sm polish-submit-pass-btn">Pass (no card)</button>
         </div>` : ''}
         ${alreadySubmitted ? `<p class="text-muted text-xs" style="margin-top:.3rem">✓ ${activeFaction?.toUpperCase()} has submitted their choice.</p>` : ''}
-        ${!isObserver ? `<div class="active-event-actions" style="margin-top:.5rem;border-top:1px solid var(--border);padding-top:.5rem">
+        ${canModerate ? `<div class="active-event-actions" style="margin-top:.5rem;border-top:1px solid var(--border);padding-top:.5rem">
           <button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}" style="opacity:.6">→ Discard (mod override)</button>
           <button class="btn-ghost btn-sm resolve-remove" data-id="${inst.id}" style="opacity:.6">→ Remove (mod override)</button>
         </div>` : ''}`;
@@ -5625,6 +5701,7 @@ function renderInfoPanel(game, deckState) {
     const actDiv = el('div', 'panel mb');
     const isTM = game.game_type_code === 'tm';
     const isIEgame = game.game_type_code === 'ie';
+    const isPIPgame = game.game_type_code === 'pip';
     const _iePlayer = game.players.find(p => p.faction === activeFaction);
     // Resource-deck actions differ by game: VQ has treasures; TM has naval + caravan;
     // IE has neither.
@@ -5642,6 +5719,7 @@ function renderInfoPanel(game, deckState) {
         <button class="btn-ghost btn-sm" id="give-random-main-btn">Give random card to…</button>
         ${_resourceBtns}
         <button class="btn-ghost btn-sm" id="show-hand-btn">Show hand to…</button>
+        ${isPIPgame ? `<button class="btn-ghost btn-sm" id="show-hand-public-btn" title="Reveal your whole hand to every power at once. The journal records every card revealed (code, name and CP).">Show hand publicly</button>` : ''}
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-cp-resource-btn" title="Draw naval resources until one with CP > 0 is found; 0-CP cards are shown and returned to deck">Draw a CP resource</button>` : ''}
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
       </div>
@@ -5820,6 +5898,15 @@ function renderInfoPanel(game, deckState) {
       try {
         await CastleAPI.showHand(currentGameId, target, activeFaction);
         qs('#action-panel-error', actDiv).textContent = `Hand shown to ${target} ✓`;
+      } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#show-hand-public-btn', actDiv)?.addEventListener('click', async () => {
+      if (!confirm('Reveal your WHOLE hand to every power at once?\n\nEveryone sees it as a reveal and the journal lists every card (code, name and CP). This cannot be undone.')) return;
+      try {
+        const r = await CastleAPI.showHandPublic(currentGameId, activeFaction);
+        qs('#action-panel-error', actDiv).textContent = `Hand revealed publicly — ${r.count} card(s) ✓`;
+        const log = await CastleAPI.getLog(currentGameId);
+        renderLog(log);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
   }
@@ -7022,6 +7109,7 @@ const ACTION_EMOJI = {
   play_event: '🎴',
   give_card: '🤝',
   show_cards: '👁️',
+  show_hand_public: '🃏',
   discard_from_hand: '🗑️',
   random_discard: '🗑️',
   secret_discard_hc: '🗑️',
@@ -7434,6 +7522,12 @@ function formatLogEntry(e) {
     }
     case 'card_returned_to_deck': return `${f(d.faction)} returned a ${d.deck_type === 'treasures' ? 'treasure' : 'card'} to the deck`;
     case 'secret_discard_hc':return `${f(d.faction)} secretly discarded an HC`;
+    case 'show_hand_public': {
+      const _list = (d.cards || [])
+        .map(c => `${esc(c.card_natural_id || '?')} ${esc(c.card_name || '?')} (${c.ops_value ?? '?'} CP)`)
+        .join(', ');
+      return `${f(d.from_faction)} revealed their whole hand to the table — ${d.count} card(s): ${_list || '—'}${note(d.notes)}`;
+    }
     case 'show_cards': {
       const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
@@ -7557,6 +7651,8 @@ function formatLogEntry(e) {
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
       return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} Industrialization (total ${d.total})`;
+    case 'ie_industrialization_reset':
+      return `[AUTO] ${f(d.faction)}'s Industrialization track reset to 0 at end of turn (was ${d.previous_total})`;
     case 'ie_chain_added':
       return `${f(d.faction)} chained a card (${d.cp} CP) — chain now ${d.chain_cp} CP (${d.chain_count}/2)`;
     case 'ie_chain_cleared':
@@ -8697,13 +8793,20 @@ function _pipMyNonModFactions() {
     .map(p => p.faction);
 }
 function _pipEdictShell(inner) {
-  return `<div class="pip-board-head"><strong>⚖ Edict phase</strong><span class="text-muted text-xs">— one secret card each · cancels first, then highest CP (Papacy wins ties)</span></div>
+  return `<div class="pip-board-head"><strong>⚖ Edict phase</strong><span class="text-muted text-xs">— one secret card each · cancels first, then highest CP (ties solved in reverse impulse order)</span></div>
     <div class="pip-edict-body">${inner}</div>`;
+}
+// Alignment chip (⚑ PAPACY, …) for a PIP card. Shown wherever a card is
+// displayed outside the owner's own hand — the Edict display and a hand
+// revealed to another player — so the alignment is never lost on the way.
+function _pipAlignTag(alignedFaction) {
+  if (!alignedFaction) return '';
+  return ` <span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}">⚑ ${esc(alignedFaction.toUpperCase())}</span>`;
 }
 function _pipEdictCardTag(s) {
   if (!s.card_name) return '<span class="text-muted">— hidden —</span>';
   const cp = s.is_cancel ? 'cancel' : `${s.cp != null ? s.cp : (s.card_ops_value ?? '?')} CP`;
-  return `${esc(s.card_name)} <span class="text-muted text-xs">(${esc(s.card_natural_id || '')} · ${cp})</span>`;
+  return `${esc(s.card_name)} <span class="text-muted text-xs">(${esc(s.card_natural_id || '')} · ${cp})</span>${_pipAlignTag(_pipNormFaction(s.aligned_faction))}`;
 }
 async function renderPipEdicts(game) {
   const section = qs('#pip-edicts-section');

@@ -161,13 +161,18 @@
     // move their names off neighbouring cities. Absolute offsets from the centre.
     const lx = (city.labelDx != null) ? city.labelDx : 0;
     const ly = (city.labelDy != null) ? city.labelDy : labelY;
+    // Capitals are marked by writing their whole name in CAPITALS (with a touch
+    // of letter-spacing), so a glance at the map tells a capital from a key.
+    const isCapital = !!city.capital;
     const label = svg('text', {
       x: lx, y: ly, 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
-      fill: isRegion ? '#ffffff' : '#e8e8e8',
-      'font-size': isRegion ? 14 : 13, 'font-weight': isRegion ? 700 : 600,
+      fill: isRegion ? '#ffffff' : (isCapital ? '#ffffff' : '#e8e8e8'),
+      'font-size': isRegion ? 14 : 13,
+      'font-weight': (isRegion || isCapital) ? 700 : 600,
     }, node);
-    label.textContent = city.name;
-    svg('title', {}, node).textContent = city.name;
+    if (isCapital) label.setAttribute('letter-spacing', 1);
+    label.textContent = isCapital ? city.name.toUpperCase() : city.name;
+    svg('title', {}, node).textContent = isCapital ? `${city.name} (capital)` : city.name;
     return node;
   }
 
