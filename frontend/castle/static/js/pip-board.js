@@ -12,6 +12,10 @@
 (function () {
   const SVGNS = 'http://www.w3.org/2000/svg';
   const DEFAULT_POWER_COLOR = '#8a8a8a';
+  // The antipope is a rival "shadow pope" with no controlling power — it carries
+  // its own dedicated colour (a dark cardinal red, distinct from the Papacy's
+  // purple and the HRE's bright red).
+  const ANTIPOPE_COLOR = '#9b1c31';
   // Off-map "holding" boxes where units are parked (Crusade, Foreign Wars).
   // Each: label, box size, and the grid used to lay pieces out inside it.
   const HOLDING_BOXES = {
@@ -325,6 +329,7 @@
       plague:    { col: '#8a8a8a', txt: '☠',   label: 'Plague' },
     };
     function _markerLabel(m) {
+      if (m.kind === 'antipope') return 'Antipope';
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
       if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
@@ -374,6 +379,13 @@
         } else {                          // religious leader (Pope) — name only
           txt(4, 10, name);
         }
+      } else if (m.kind === 'antipope') {
+        // Rival pope: a religious-leader disc in the antipope colour, ringed in
+        // gold with a patriarchal cross, so it never reads as the true Pope.
+        svg('circle', { r: 19, fill: col, stroke: '#e8c14f', 'stroke-width': 2.5 }, g);
+        svg('circle', { r: 15.5, fill: 'none', stroke: '#e8c14f', 'stroke-width': 1, opacity: 0.65 }, g);
+        svg('text', { x: 0, y: -3, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: '#ffffff' }, g).textContent = '☨';
+        svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 7.5, 'font-weight': 700, fill: '#ffffff' }, g).textContent = 'A-Pope';
       } else if (m.kind === 'fortification') {
         // 8-point gold star marking the space as fortified (turns a circular
         // space into a "fortress").
@@ -395,11 +407,11 @@
         svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
       }
     }
-    const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2 };
+    const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2, antipope: 3 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
     const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
     function _placeMarker(city, m, ax, ay) {
-      const col = def.powers[m.power] || DEFAULT_POWER_COLOR;
+      const col = m.kind === 'antipope' ? ANTIPOPE_COLOR : (def.powers[m.power] || DEFAULT_POWER_COLOR);
       const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
       g.style.cursor = 'pointer';
       _drawOneMarker(g, m, col);

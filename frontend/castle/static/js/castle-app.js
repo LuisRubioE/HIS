@@ -2203,6 +2203,7 @@ function _pipMoveCat(m) {
   if (m.kind === 'troops') return 'land';
   if (m.kind === 'ship' || m.kind === 'naval_leader') return 'naval';
   if (m.kind === 'leader') return (m.naval != null && m.mil == null) ? 'naval' : 'land';
+  if (m.kind === 'antipope') return 'land';   // the antipope moves like a land leader
   return null;
 }
 
@@ -2284,6 +2285,28 @@ function _pipOpenLoanPicker(ownerPower) {
     overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
   });
 }
+// Pick a new controlling power for a leader that changes side (e.g. leaders who
+// defect during the German Civil War). Offers every power except the current
+// one; the token is simply recoloured to the chosen side.
+function _pipOpenPowerPicker(currentPower) {
+  const targets = _PIP_ALL_POWERS.filter(p => p !== currentPower);
+  const sw = p => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  return new Promise(resolve => {
+    const overlay = el('div', 'modal-overlay');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = el('div', 'card');
+    box.style.cssText = 'min-width:260px;max-width:92vw;padding:1rem;max-height:80vh;overflow:auto';
+    box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Change this leader's side to…</div>
+      <div>${targets.map(p => `<button class="btn-primary pip-side" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}</div>
+      <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-side-cancel">Cancel</button></div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    const close = v => { overlay.remove(); resolve(v); };
+    box.querySelectorAll('.pip-side').forEach(b => b.addEventListener('click', () => close(b.dataset.p)));
+    box.querySelector('.pip-side-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
+  });
+}
 const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
@@ -2315,12 +2338,16 @@ function _pipCardAligned(game, c) {
 
 // Status markers with a fixed colour and no power to choose.
 const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification'];
+// The antipope carries its own dedicated colour (no controlling power). Kept in
+// sync with ANTIPOPE_COLOR in pip-board.js.
+const _PIP_ANTIPOPE_COLOR = '#9b1c31';
 // Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_MAJORS.filter(p => p !== 'seljuk');       // mercenaries: majors except Seljuk (not independents/England/France/minors)
   if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => _pipShipCap(p) > 0);   // ships: only powers with a ship pool (no independents / France / England / landlocked minors)
   if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
+  if (kind === 'antipope') return [];                                    // antipope: no power (own colour)
   if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
 }
@@ -4245,6 +4272,7 @@ function _pipLeaderExcommunicable(m) {
 // (round down).
 const _pipLeaderCommand = (m) => (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
 function _pipUnitLabel(m) {
+  if (m.kind === 'antipope') return 'Antipope';
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
   if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship ${_pipPowerLabel(m.power)}${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`;
   if (_PIP_STATUS_LABEL[m.kind]) return _PIP_STATUS_LABEL[m.kind] + (m.power ? ` ${_pipPowerLabel(m.power)}` : '');
@@ -4277,7 +4305,9 @@ function _pipRenderCityPanel(cityId) {
   if (!city) { panel.classList.add('hidden'); return; }
   const isSea = !!city.isSea;
   const baseCols = isSea ? 'sea zone' : (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
-  const swatch = (p) => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
+  const swatchC = (c) => `<span class="pip-swatch" style="background:${esc(c)}"></span>`;
+  const swatch = (p) => swatchC(_pipBoardDef.powers[p] || '#888');
+  const unitSwatch = (m) => m.kind === 'antipope' ? swatchC(_PIP_ANTIPOPE_COLOR) : swatch(m.power);
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
   const controlM = idxd.find(o => o.m.kind === 'control');
   const controller = _pipCurrentControl(cityId);
@@ -4305,19 +4335,23 @@ function _pipRenderCityPanel(cityId) {
     const excom = _pipLeaderExcommunicable(m)
       ? `<button class="pip-unit-excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`
       : '';
+    // Change side / colour — for leaders that defect (e.g. during the German Civil War).
+    const side = m.kind === 'leader'
+      ? `<button class="pip-unit-side" data-idx="${o.i}" title="Change side / colour">↔</button>`
+      : '';
     // Status markers (fortification / unrest / plunder / madrasa / cathedral /
     // plague) are place-or-remove only — no move button.
     const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="Move the whole unit">⤳</button>` : '';
     const label = (m.kind === 'leader' && m.excom)
       ? `<span style="color:#e54640;font-weight:600" title="Excommunicated — command halved">${esc(_pipUnitLabel(m))}</span>`
       : esc(_pipUnitLabel(m));
-    html += `<span class="pip-unit-chip">${sel}${swatch(m.power)}${label}${adj}${loan}${capt}${excom}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    html += `<span class="pip-unit-chip">${sel}${unitSwatch(m)}${label}${adj}${loan}${capt}${excom}${side}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
   // add-unit form — a sea zone only holds naval units (added by moving them there).
   if (!isSea) html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="antipope">Antipope</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <input type="number" id="pip-au-count" min="1" max="50" value="1" title="How many (troops / ships)" style="width:3.6rem" />
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
@@ -4399,6 +4433,18 @@ function _pipRenderCityPanel(cityId) {
       ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated — command ${m.lead} → ${_pipLeaderCommand(m)}`
       : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted — command restored to ${m.lead}`);
   }));
+  panel.querySelectorAll('.pip-unit-side').forEach(b => b.addEventListener('click', async () => {
+    const m = _pipMarkers[+b.dataset.idx];
+    if (!m || m.kind !== 'leader') return;
+    const to = await _pipOpenPowerPicker(m.power);
+    if (!to || to === m.power) return;
+    const from = m.power;
+    m.power = to;
+    // A leader who leaves the Catholic fold can no longer carry an excommunication.
+    if (m.excom && _pipPowerReligion(to) !== 'catholic') delete m.excom;
+    _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(`↔ ${_pipCityName(cityId)}: ${m.name} changed side — ${_pipPowerLabel(from)} → ${_pipPowerLabel(to)}`);
+  }));
   qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMoving = null; _pipRenderCityPanel(cityId); });
   const kindEl = qs('#pip-au-kind', panel);
   if (kindEl) {   // the add-unit form is absent on sea-zone panels
@@ -4474,6 +4520,9 @@ function _pipRenderCityPanel(cityId) {
     } else if (k === 'plunder') {
       if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
       m = { city: cityId, kind: 'plunder', power };
+    } else if (k === 'antipope') {
+      if (_pipMarkers.some(x => x.kind === 'antipope')) { alert('There is already an antipope on the map.'); return; }
+      m = { city: cityId, kind: 'antipope', name: 'Antipope' };   // its own colour, no power
     } else if (_PIP_STATUS_KINDS.includes(k)) {
       m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
     } else {
