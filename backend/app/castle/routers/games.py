@@ -1102,6 +1102,25 @@ def pip_conclave_reroll(
     db.commit(); db.refresh(game); return game
 
 
+@router.post("/games/{game_id}/pip/pope-conclave", response_model=CastleGameOut)
+def pip_open_pope_conclave(
+    game_id: int,
+    renounce: bool = Body(False, embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Open a Papal Conclave for a Pope who dies (or renounces) mid-turn, so the
+    election runs its proper procedure instead of the presser hand-picking a
+    successor."""
+    game = _get_game_or_404(db, game_id)
+    _assert_participant(game, current_user)
+    try:
+        deck_engine.pip_open_pope_conclave(db, game, current_user.id, current_user.display_name, renounce)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
 # ── PIP-104 Chivalry Tournament ──────────────────────────────────────────────
 
 @router.post("/games/{game_id}/pip/chivalry/start", response_model=CastleGameOut)

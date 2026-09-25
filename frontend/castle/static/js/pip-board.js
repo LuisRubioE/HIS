@@ -411,7 +411,11 @@
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
     const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
     function _placeMarker(city, m, ax, ay) {
-      const col = m.kind === 'antipope' ? ANTIPOPE_COLOR : (def.powers[m.power] || DEFAULT_POWER_COLOR);
+      // The antipope is an HRE leader: it takes the HRE colour when it has a
+      // power, falling back to its own cardinal red if none is set.
+      const col = m.kind === 'antipope'
+        ? (def.powers[m.power] || ANTIPOPE_COLOR)
+        : (def.powers[m.power] || DEFAULT_POWER_COLOR);
       const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
       g.style.cursor = 'pointer';
       _drawOneMarker(g, m, col);

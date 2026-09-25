@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=33';
+import { CastleAPI, onMutation } from './castle-api.js?v=34';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -644,6 +644,11 @@ async function loadGameDetail(gameId) {
       activeFaction = null;
     }
     if (!isObserver && mySeats.length === 0) isObserver = true;
+    // Hard-block every board write/log post while observing, and flag the game
+    // screen so the CSS hides the editing controls (an observer must not be able
+    // to touch — or even appear able to touch — a game they aren't part of).
+    CastleAPI.readOnly = isObserver;
+    qs('#screen-game')?.classList.toggle('observer-ro', isObserver);
 
     if (!isObserver) {
       // Check if user plays multiple factions — if so, ask which one
@@ -1222,6 +1227,22 @@ function renderPlayers(game) {
           if (auto) {
             if (!confirm(`${name} has died. ${_rulerLookup(auto)?.name || auto} automatically succeeds.\n\nContinue?`)) return;
             successor = auto;
+          } else if (faction === 'papacy') {
+            // The next Pope is elected by Conclave — never hand-picked by whoever
+            // pressed RIP. If a Conclave is already open, just jump to it.
+            const con = currentGame?.game_variables?.pip_conclave;
+            if (con && con.active) {
+              alert('A Papal Conclave is already in progress — resolve it in the Conclave panel.');
+              await loadGameDetail(currentGameId);
+              return;
+            }
+            if (!confirm(`${name} has died. Open the Papal Conclave to elect the next Pope?`)) return;
+            btn.disabled = true;
+            try {
+              await CastleAPI.pipOpenPopeConclave(currentGameId, renounce);
+              await loadGameDetail(currentGameId);
+            } catch (err) { alert(err.message); btn.disabled = false; }
+            return;   // handled via the Conclave — skip the direct-succession path
           } else {
             successor = await _pipOpenSuccessorPicker(faction, key, name, currentGame.current_turn);
             if (!successor) return;  // cancelled
@@ -2285,28 +2306,6 @@ function _pipOpenLoanPicker(ownerPower) {
     overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
   });
 }
-// Pick a new controlling power for a leader that changes side (e.g. leaders who
-// defect during the German Civil War). Offers every power except the current
-// one; the token is simply recoloured to the chosen side.
-function _pipOpenPowerPicker(currentPower) {
-  const targets = _PIP_ALL_POWERS.filter(p => p !== currentPower);
-  const sw = p => `<span class="pip-swatch" style="background:${esc(_pipBoardDef.powers[p] || '#888')}"></span>`;
-  return new Promise(resolve => {
-    const overlay = el('div', 'modal-overlay');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
-    const box = el('div', 'card');
-    box.style.cssText = 'min-width:260px;max-width:92vw;padding:1rem;max-height:80vh;overflow:auto';
-    box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Change this leader's side to…</div>
-      <div>${targets.map(p => `<button class="btn-primary pip-side" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.25rem 0">${sw(p)} ${esc(_pipPowerLabel(p))}</button>`).join('')}</div>
-      <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-side-cancel">Cancel</button></div>`;
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-    const close = v => { overlay.remove(); resolve(v); };
-    box.querySelectorAll('.pip-side').forEach(b => b.addEventListener('click', () => close(b.dataset.p)));
-    box.querySelector('.pip-side-cancel').addEventListener('click', () => close(null));
-    overlay.addEventListener('click', e => { if (e.target === overlay) close(null); });
-  });
-}
 const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'grey', 'france', 'england', 'fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
 
 // CM markers exist only for the five major powers (square on keys, hex on
@@ -2341,13 +2340,18 @@ const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortific
 // The antipope carries its own dedicated colour (no controlling power). Kept in
 // sync with ANTIPOPE_COLOR in pip-board.js.
 const _PIP_ANTIPOPE_COLOR = '#9b1c31';
+// The only leaders that may change side, and only between the HRE and the
+// Papacy, during the German Civil War (they defect from the Emperor to the
+// Pope, or back). Matched by leader name.
+const _PIP_GCW_DEFECTORS = ['Rudolf', 'Otto of Nordheim', 'Matilda of Canossa'];
+const _pipIsGcwDefector = (m) => m && m.kind === 'leader' && _PIP_GCW_DEFECTORS.includes(m.name)
+  && (m.power === 'hre' || m.power === 'papacy');
 // Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
   if (kind === 'M') return _PIP_MAJORS.filter(p => p !== 'seljuk');       // mercenaries: majors except Seljuk (not independents/England/France/minors)
   if (kind === 'ship') return _PIP_ALL_POWERS.filter(p => _pipShipCap(p) > 0);   // ships: only powers with a ship pool (no independents / France / England / landlocked minors)
   if (kind === 'plunder') return ['seljuk', 'byzantium', 'hre', 'normandy'];  // plunder: majors except Papacy
-  if (kind === 'antipope') return [];                                    // antipope: no power (own colour)
   if (_PIP_STATUS_KINDS.includes(kind)) return [];                       // unrest/madrasa/cathedral/plague: no power
   return _PIP_ALL_POWERS.slice();                                        // regulars & leaders: anyone
 }
@@ -3928,11 +3932,45 @@ function _pipArchConvert(a) {
   _pipSaveStems(); _pipRenderStems();
   _pipLogStems(`${PIP_ARCH[a]} archbishop → ${_pipStems.arch[a].papal ? 'Papal' : 'Imperial'}`);
 }
+// Crown a red (Imperial) archbishop as the Antipope: it leaves the archbishop
+// panel and takes the field as an HRE Antipope leader on the map, in its own
+// see. Only one antipope may exist at a time.
+function _pipArchToAntipope(a) {
+  if (isObserver) return;
+  if ((_pipMarkers || []).some(m => m.kind === 'antipope')) { alert('There is already an antipope on the map.'); return; }
+  const st = _pipStems.arch[a];
+  if (!st || st.papal) return;   // only an Imperial (red) archbishop can become Antipope
+  _pipMarkers.push({ kind: 'antipope', city: a, name: 'Antipope', power: 'hre', fromArch: a });
+  _pipCommitMarkers();   // saves the marker, refreshes the map + re-renders the archbishop panel
+  _pipLogStems(`${PIP_ARCH[a]} archbishop crowned Antipope — placed on the map at ${_pipCityName(a)}`);
+}
+// Undo: the Antipope stands down and returns to being that archbishop (removed
+// from the map, back in the archbishop panel).
+function _pipAntipopeToArch(a) {
+  if (isObserver) return;
+  const idx = (_pipMarkers || []).findIndex(m => m.kind === 'antipope' && m.fromArch === a);
+  if (idx < 0) return;
+  _pipMarkers.splice(idx, 1);
+  _pipCommitMarkers();
+  _pipLogStems(`Antipope stood down — ${PIP_ARCH[a]} returns to the archbishops`);
+}
 function _pipArchChip(a) {
   const st = _pipStems.arch[a] || { papal: false, committed: false };
+  // This archbishop is currently serving as the Antipope on the map.
+  const isAntipope = (_pipMarkers || []).some(m => m.kind === 'antipope' && m.fromArch === a);
+  if (isAntipope) {
+    const ro = isObserver ? '' : `<button class="pip-arch-restore" data-a="${esc(a)}" title="Stand down the Antipope — remove from the map and return ${esc(PIP_ARCH[a])} to the archbishops">↩</button>`;
+    return `<span class="pip-arch pip-arch-is-antipope" style="background:${_pipPowerColor('hre')}" title="${esc(PIP_ARCH[a])} has been crowned Antipope — on the map at ${esc(_pipCityName(a))}">☨ Antipope <span class="text-xs" style="opacity:.85">(${esc(PIP_ARCH[a])})</span>${ro}</span>`;
+  }
   const bg = st.papal ? '#7b4d96' : '#c0392b';
   const eff = PIP_ARCH_STEM.has(a) ? 'Commit → +1 influence' : 'Commit → spend 2 CP';
-  return `<span class="pip-arch${st.committed ? ' committed' : ''}" style="background:${bg}" title="${esc(PIP_ARCH[a])} — ${st.papal ? 'Papal' : 'Imperial'}${st.committed ? ' · committed' : ''} · ${eff}">${esc(PIP_ARCH[a])}<button class="pip-arch-commit" data-a="${esc(a)}" title="Commit / uncommit">⚑</button><button class="pip-arch-conv" data-a="${esc(a)}" title="Convert loyalty (Imperial ↔ Papal)">⇄</button></span>`;
+  // A red (Imperial) archbishop can be crowned Antipope — only one at a time.
+  const anyAntipope = (_pipMarkers || []).some(m => m.kind === 'antipope');
+  const anti = (!isObserver && !st.papal && !anyAntipope)
+    ? `<button class="pip-arch-antipope-btn" data-a="${esc(a)}" title="Crown ${esc(PIP_ARCH[a])} as the Antipope — places an Antipope on the map at ${esc(_pipCityName(a))}">☨</button>`
+    : '';
+  const btns = isObserver ? '' : `<button class="pip-arch-commit" data-a="${esc(a)}" title="Commit / uncommit">⚑</button><button class="pip-arch-conv" data-a="${esc(a)}" title="Convert loyalty (Imperial ↔ Papal)">⇄</button>${anti}`;
+  return `<span class="pip-arch${st.committed ? ' committed' : ''}" style="background:${bg}" title="${esc(PIP_ARCH[a])} — ${st.papal ? 'Papal' : 'Imperial'}${st.committed ? ' · committed' : ''} · ${eff}">${esc(PIP_ARCH[a])}${btns}</span>`;
 }
 function _pipTrackHtml(pos) {
   return PIP_STEM_COLS.map((c, i) => `<div class="pip-stem-cell${i === pos ? ' active' : ''}" style="background:${c.bg};color:${c.ink}" title="${esc(c.label)}">${i === pos ? '●' : ''}</div>`).join('');
@@ -3985,6 +4023,8 @@ function _pipRenderStems() {
   wrap.querySelectorAll('.pip-stem-btn[data-k]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipStemMove(b.dataset.k, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-arch-commit').forEach(b => b.addEventListener('click', () => _pipArchToggleCommit(b.dataset.a)));
   wrap.querySelectorAll('.pip-arch-conv').forEach(b => b.addEventListener('click', () => _pipArchConvert(b.dataset.a)));
+  wrap.querySelectorAll('.pip-arch-antipope-btn').forEach(b => b.addEventListener('click', () => _pipArchToAntipope(b.dataset.a)));
+  wrap.querySelectorAll('.pip-arch-restore').forEach(b => b.addEventListener('click', () => _pipAntipopeToArch(b.dataset.a)));
   wrap.querySelectorAll('.pip-patr-btn[data-k]').forEach(b => b.addEventListener('click', () => { b.dataset.k === 'rome' ? _pipRomeToggle() : _pipPatrToggle(b.dataset.k); }));
   wrap.querySelector('.pip-caliph-act')?.addEventListener('click', _pipCaliphActivate);
   wrap.querySelector('.pip-caliph-cmt')?.addEventListener('click', _pipCaliphToggle);
@@ -4307,7 +4347,9 @@ function _pipRenderCityPanel(cityId) {
   const baseCols = isSea ? 'sea zone' : (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
   const swatchC = (c) => `<span class="pip-swatch" style="background:${esc(c)}"></span>`;
   const swatch = (p) => swatchC(_pipBoardDef.powers[p] || '#888');
-  const unitSwatch = (m) => m.kind === 'antipope' ? swatchC(_PIP_ANTIPOPE_COLOR) : swatch(m.power);
+  const unitSwatch = (m) => m.kind === 'antipope'
+    ? swatchC(_pipBoardDef.powers[m.power] || _PIP_ANTIPOPE_COLOR)
+    : swatch(m.power);
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
   const controlM = idxd.find(o => o.m.kind === 'control');
   const controller = _pipCurrentControl(cityId);
@@ -4335,9 +4377,10 @@ function _pipRenderCityPanel(cityId) {
     const excom = _pipLeaderExcommunicable(m)
       ? `<button class="pip-unit-excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`
       : '';
-    // Change side / colour — for leaders that defect (e.g. during the German Civil War).
-    const side = m.kind === 'leader'
-      ? `<button class="pip-unit-side" data-idx="${o.i}" title="Change side / colour">↔</button>`
+    // Change side — only the three German-Civil-War leaders, only between the
+    // HRE and the Papacy.
+    const side = _pipIsGcwDefector(m)
+      ? `<button class="pip-unit-side" data-idx="${o.i}" title="${m.power === 'hre' ? 'Defect to the Papacy' : 'Return to the HRE'}">↔</button>`
       : '';
     // Status markers (fortification / unrest / plunder / madrasa / cathedral /
     // plague) are place-or-remove only — no move button.
@@ -4351,7 +4394,7 @@ function _pipRenderCityPanel(cityId) {
   html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
   // add-unit form — a sea zone only holds naval units (added by moving them there).
   if (!isSea) html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="antipope">Antipope</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
+    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
     <input type="number" id="pip-au-count" min="1" max="50" value="1" title="How many (troops / ships)" style="width:3.6rem" />
     <select id="pip-au-power"></select>
     <select id="pip-au-leader" style="display:none;min-width:150px"></select>
@@ -4433,15 +4476,13 @@ function _pipRenderCityPanel(cityId) {
       ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated — command ${m.lead} → ${_pipLeaderCommand(m)}`
       : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted — command restored to ${m.lead}`);
   }));
-  panel.querySelectorAll('.pip-unit-side').forEach(b => b.addEventListener('click', async () => {
+  panel.querySelectorAll('.pip-unit-side').forEach(b => b.addEventListener('click', () => {
     const m = _pipMarkers[+b.dataset.idx];
-    if (!m || m.kind !== 'leader') return;
-    const to = await _pipOpenPowerPicker(m.power);
-    if (!to || to === m.power) return;
-    const from = m.power;
+    if (!_pipIsGcwDefector(m)) return;
+    const from = m.power, to = m.power === 'hre' ? 'papacy' : 'hre';
     m.power = to;
-    // A leader who leaves the Catholic fold can no longer carry an excommunication.
-    if (m.excom && _pipPowerReligion(to) !== 'catholic') delete m.excom;
+    // Defecting to the Papacy lifts any excommunication the leader carried.
+    if (to === 'papacy' && m.excom) delete m.excom;
     _pipCommitMarkers(); _pipRenderCityPanel(cityId);
     _pipLogMarker(`↔ ${_pipCityName(cityId)}: ${m.name} changed side — ${_pipPowerLabel(from)} → ${_pipPowerLabel(to)}`);
   }));
@@ -4520,9 +4561,6 @@ function _pipRenderCityPanel(cityId) {
     } else if (k === 'plunder') {
       if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
       m = { city: cityId, kind: 'plunder', power };
-    } else if (k === 'antipope') {
-      if (_pipMarkers.some(x => x.kind === 'antipope')) { alert('There is already an antipope on the map.'); return; }
-      m = { city: cityId, kind: 'antipope', name: 'Antipope' };   // its own colour, no power
     } else if (_PIP_STATUS_KINDS.includes(k)) {
       m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
     } else {
