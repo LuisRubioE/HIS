@@ -2030,14 +2030,18 @@ def _pip_pope_candidates(game, new_turn: int) -> list:
     return out
 
 
-def _pip_seat_pope(db, game, new_pope, dead_pope, new_turn, user_id, user_name, reason):
-    """Retire the dead Pope, seat the new one, close any conclave state."""
+def _pip_seat_pope(db, game, new_pope, dead_pope, new_turn, user_id, user_name, reason, retire_dead=True):
+    """Retire the dead Pope, seat the new one, close any conclave state.
+
+    `retire_dead=False` (a Benedict X renounce) leaves the outgoing Pope in the
+    available pool instead of retiring him."""
     gv = dict(game.game_variables or {})
     rulers = dict(gv.get("rulers") or {})
-    retired = list(gv.get("pip_retired_rulers") or [])
-    if dead_pope and dead_pope not in retired:
-        retired.append(dead_pope)
-    gv["pip_retired_rulers"] = retired
+    if retire_dead:
+        retired = list(gv.get("pip_retired_rulers") or [])
+        if dead_pope and dead_pope not in retired:
+            retired.append(dead_pope)
+        gv["pip_retired_rulers"] = retired
     past = list(gv.get("pip_past_popes") or [])
     if new_pope and new_pope not in past:
         past.append(new_pope)
@@ -2056,9 +2060,13 @@ def _pip_seat_pope(db, game, new_pope, dead_pope, new_turn, user_id, user_name, 
     _pip_deal_deferred_hands(db, game, user_id, user_name)
 
 
-def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> None:
-    """A Pope has died in Winter. Seat the auto-successors directly, otherwise
-    arm the Conclave state for interactive resolution."""
+def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, retire=True) -> None:
+    """A Pope has died (in Winter, or mid-turn). Seat the auto-successors
+    directly, otherwise arm the Conclave state for interactive resolution.
+
+    `retire`: whether the outgoing Pope is retired for good. False only for a
+    Benedict X renounce, where he steps down but stays available for a future
+    Conclave (he is still excluded from THIS ballot)."""
     new_turn = winter_turn + 1
     # Leo IX always hands straight to Nicholas II (no Conclave).
     if dead_pope == "leo_ix":
@@ -2079,13 +2087,15 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name) -> 
 
     reformed = _pip_conclave_reformed(game)
     gv = dict(game.game_variables or {})
-    # Retire the dead Pope now; the office is vacant until the Conclave resolves.
-    retired = list(gv.get("pip_retired_rulers") or [])
-    if dead_pope and dead_pope not in retired:
-        retired.append(dead_pope)
-    gv["pip_retired_rulers"] = retired
+    # Retire the dead Pope now (the office is vacant until the Conclave resolves)
+    # — unless he merely renounced, in which case he stays available for later.
+    if retire:
+        retired = list(gv.get("pip_retired_rulers") or [])
+        if dead_pope and dead_pope not in retired:
+            retired.append(dead_pope)
+        gv["pip_retired_rulers"] = retired
     con = {"active": True, "dead_pope": dead_pope, "new_turn": new_turn,
-           "candidates": candidates, "reformed": reformed}
+           "candidates": candidates, "reformed": reformed, "retire_dead": retire}
     if not reformed:
         import random
         pope_die = random.randint(1, 6)
@@ -2405,7 +2415,8 @@ def _pip_conclave_choose(db, game, pope_key, user_id, user_name) -> None:
     if pope_key not in (con.get("candidates") or []):
         raise ValueError("Not an available candidate")
     _pip_seat_pope(db, game, pope_key, con.get("dead_pope"), con.get("new_turn"),
-                   user_id, user_name, "conclave-simple")
+                   user_id, user_name, "conclave-simple",
+                   retire_dead=con.get("retire_dead", True))
 
 
 def _pip_conclave_set_dice(db, game, dice, user_id, user_name) -> None:
@@ -2522,7 +2533,8 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
             flag_modified(game, "game_variables")
             db.flush()
         _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
-                       user_id, user_name, "conclave-vote")
+                       user_id, user_name, "conclave-vote",
+                       retire_dead=con.get("retire_dead", True))
     else:
         con["sub"] = "rolled"
         _pip_conclave_save(game, con)
@@ -2542,6 +2554,26 @@ def _pip_conclave_reroll(db, game, user_id, user_name) -> None:
     db.flush()
     _log(db, game.id, con.get("new_turn"), user_id, user_name,
          "pip_conclave_reroll", {"round": con.get("round")})
+
+
+def pip_open_pope_conclave(db, game, user_id, user_name, renounce=False) -> None:
+    """A Pope dies (or Benedict X renounces) mid-turn: open the election for the
+    CURRENT turn instead of letting whoever pressed RIP hand-pick a successor.
+    Depending on state this seats an automatic successor (Leo IX → Nicholas II,
+    Gregory VII by Turn-4 acclamation, or a Regency when no candidate is free),
+    runs the simple Papacy-vs-HRE chooser roll, or arms the reformed Conclave."""
+    if game.game_type_code != "pip":
+        raise ValueError("Papal Conclaves are a PIP-only concept")
+    if ((game.game_variables or {}).get("pip_conclave") or {}).get("active"):
+        raise ValueError("A Papal Conclave is already in progress")
+    rulers = dict((game.game_variables or {}).get("rulers") or {})
+    cur = rulers.get("papacy") or PIP_INITIAL_RULERS.get("papacy")
+    if not cur:
+        raise ValueError("No sitting Pope to replace")
+    turn = _current_turn(db, game.id)
+    # winter_turn + 1 == the turn the new Pope takes office; mid-turn that is the
+    # current turn, so pass turn - 1.
+    _pip_open_conclave(db, game, cur, turn - 1, user_id, user_name, retire=not renounce)
 
 
 # Normandy's two opening cards, dealt straight into its hand on Turn 0.

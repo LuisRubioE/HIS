@@ -408,7 +408,7 @@
     { "from": "damietta"            , "to": "fustat"               },
     { "from": "damietta"            , "to": "ascalon"             , "via": [[1132, 1416]] },
     { "from": "ascalon"             , "to": "jerusalem"            },
-    { "from": "ascalon"             , "to": "acre"                 , "via": [[1260, 1288]] },
+    { "from": "ascalon"             , "to": "acre"                 , "via": [[1201, 1283]] },
     { "from": "jerusalem"           , "to": "acre"                 },
     { "from": "acre"                , "to": "damascus"             },
     { "from": "acre"                , "to": "levantine_tripoli"   , "type": "pass" },

@@ -1061,3 +1061,37 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .pip-award-btn { padding: .18rem .5rem; border-radius: 6px; border: 1px solid var(--accent, #c96); background: rgba(201,150,90,.15); color: inherit; cursor: pointer; font-size: .74rem; font-weight: 600; }
 .pip-award-btn:disabled { opacity: .35; cursor: default; }
 .pip-award-btn:not(:disabled):hover { background: var(--accent, #c96); color: #111; }
+
+/* ── Observer read-only ───────────────────────────────────────────────────── */
+/* A viewer who is neither a player nor the moderator of this game. They may
+   look at the board but must not touch (or appear able to touch) anything.
+   Hide every action button on the game screen, keeping only navigation, the
+   section Show/Hide toggles, the board tabs, and the map zoom controls. */
+#screen-game.observer-ro button { display: none !important; }
+#screen-game.observer-ro #back-to-games,
+#screen-game.observer-ro #refresh-game-btn,
+#screen-game.observer-ro [id$="-toggle"],
+#screen-game.observer-ro .pip-tab,
+#screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; }
+/* Data panels become look-but-don't-touch — this also neutralises clickable
+   cells and inputs that aren't <button>s (diplomacy grid, trade boxes, stem
+   tracks, VP card-marker inputs, control bar). The map canvas itself stays
+   pannable/zoomable so an observer can still explore the board. */
+#screen-game.observer-ro #pip-vp-body,
+#screen-game.observer-ro #pip-city-panel,
+#screen-game.observer-ro #pip-control-bar,
+#screen-game.observer-ro #pip-keys-panel,
+#screen-game.observer-ro #pip-diplomacy-body,
+#screen-game.observer-ro #pip-trade-body,
+#screen-game.observer-ro #pip-stems-body,
+#screen-game.observer-ro #pip-minors-body,
+#screen-game.observer-ro #pip-religion-body,
+#screen-game.observer-ro #pip-reforms-body,
+#screen-game.observer-ro #pip-abbeys-body,
+#screen-game.observer-ro #pip-norman-body,
+#screen-game.observer-ro #pip-conclave-section,
+#screen-game.observer-ro #pip-chivalry-section,
+#screen-game.observer-ro #pip-edicts-section,
+#screen-game.observer-ro #pip-turn1-section { pointer-events: none; }
+#screen-game.observer-ro input,
+#screen-game.observer-ro select { pointer-events: none; opacity: .55; }

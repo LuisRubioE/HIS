@@ -44,6 +44,11 @@ async function _request(method, path, body = null) {
 }
 
 const CastleAPI = {
+  // Set true while viewing a game as an observer (not a player or moderator).
+  // Observers must never write: the board-state PATCH and the chat/log POST are
+  // hard-blocked here, so no misfired click from a read-only viewer can reach
+  // the server and corrupt a game they aren't part of.
+  readOnly: false,
   async me() { return _request('GET', '/me'); },
   async login(email, password) {
     const res = await fetch('/api/auth/login', {
@@ -89,6 +94,7 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/events/grand-vizier-response`, { use_vizier: useVizier });
   },
   async updateVariables(gameId, payload, faction = null) {
+    if (this.readOnly) return {};   // observers never persist board state
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('PATCH', `/games/${gameId}/variables${q}`, payload);
   },
@@ -141,6 +147,9 @@ const CastleAPI = {
   async pipConclaveReroll(gameId) {
     return _request('POST', `/games/${gameId}/pip/conclave/reroll`);
   },
+  async pipOpenPopeConclave(gameId, renounce = false) {
+    return _request('POST', `/games/${gameId}/pip/pope-conclave`, renounce ? { renounce: true } : null);
+  },
   async pipChivalryStart(gameId) {
     return _request('POST', `/games/${gameId}/pip/chivalry/start`);
   },
@@ -171,6 +180,7 @@ const CastleAPI = {
     return _request('POST', `/games/${gameId}/pip/edicts/discard-current`, { notes });
   },
   async postMessage(gameId, message, faction = null) {
+    if (this.readOnly) return {};   // observers never post to the log
     return _request('POST', `/games/${gameId}/message`, { message, faction });
   },
   async pipLeakCleanup(apply = false) {
