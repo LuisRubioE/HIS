@@ -2343,9 +2343,15 @@ const _PIP_ANTIPOPE_COLOR = '#9b1c31';
 // The only leaders that may change side, and only between the HRE and the
 // Papacy, during the German Civil War (they defect from the Emperor to the
 // Pope, or back). Matched by leader name.
-const _PIP_GCW_DEFECTORS = ['Rudolf', 'Otto of Nordheim', 'Matilda of Canossa'];
-const _pipIsGcwDefector = (m) => m && m.kind === 'leader' && _PIP_GCW_DEFECTORS.includes(m.name)
-  && (m.power === 'hre' || m.power === 'papacy');
+// The three German-Civil-War leaders may change side, and only between the HRE
+// and the Papacy. Matched loosely because the same leader shows up under a few
+// name forms on the map (e.g. the seed's "Rudolf R" / "Matilda" vs the roster's
+// "Rudolf" / "Matilda of Canossa") — this mirrors the regexes the leader
+// rotation table already uses to find them.
+const _PIP_GCW_DEFECTOR_RE = /rudolf|matilda|otto/i;
+const _pipIsGcwDefector = (m) => !!m && m.kind === 'leader'
+  && (m.power === 'hre' || m.power === 'papacy')
+  && _PIP_GCW_DEFECTOR_RE.test(m.name || '');
 // Which powers may raise each unit type when adding a marker. Empty = no power.
 function _pipPowersForKind(kind) {
   if (kind === 'C') return ['seljuk'];                                   // cavalry: Seljuks only
