@@ -786,12 +786,16 @@ def update_variables(
         # Three-way merge for every key the client sent a base for: apply only
         # what THIS client changed onto the current server value. Without a
         # base (old clients, server-computed keys) the key is overwritten.
+        # On a genuine conflict the value already stored wins (first change
+        # stands) and the rejected change is reported back to this client.
         from ..merge3 import merge_variable, MISSING
         incoming = dict(data.game_variables)
         merged_keys = []
+        merge_conflicts: list = []
         for k, mine in list(incoming.items()):
             if data.base is not None and k in data.base:
-                merged = merge_variable(k, data.base[k], mine, old_vars.get(k, MISSING))
+                merged = merge_variable(k, data.base[k], mine, old_vars.get(k, MISSING),
+                                        merge_conflicts)
                 if merged is MISSING:
                     incoming.pop(k)
                     old_vars.pop(k, None)
@@ -801,6 +805,9 @@ def update_variables(
                         merged_keys.append(k)
         if merged_keys:
             changes["merged_keys"] = merged_keys
+        if merge_conflicts:
+            changes["merge_conflicts"] = merge_conflicts
+        game.merge_conflicts = merge_conflicts or None
 
         new_vars = {**old_vars, **incoming}
 

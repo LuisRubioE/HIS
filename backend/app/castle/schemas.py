@@ -54,6 +54,10 @@ class CastleGameOut(BaseModel):
     players: List[CastleGamePlayerOut] = []
     # Fingerprint for auto-refresh; only GET /games/{id} fills it in.
     sync_token: Optional[str] = None
+    # Changes from THIS save that were rejected because another player had
+    # already changed the same thing (first change wins). Only the variables
+    # PATCH fills it in; human-readable labels for the notice to the player.
+    merge_conflicts: Optional[List[str]] = None
 
     model_config = {"from_attributes": True}
 

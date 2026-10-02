@@ -660,6 +660,11 @@ function _pipEnqueue(task) {
 // After the server answered a save: keep the in-memory game in step with what
 // is stored, and if other players' changes were merged in, adopt them soon.
 function _pipAfterSave(gid, mine, res) {
+  // First change wins: if another player had already changed the same thing,
+  // the server kept theirs and rejected ours — tell the player who just acted,
+  // now, while they can still redo it on the real board.
+  const conflicts = (res && res.merge_conflicts) || [];
+  if (conflicts.length && currentGame && String(currentGame.id) === String(gid)) _pipConflictNotice(conflicts);
   const gv = res && res.game_variables;
   if (!gv || !currentGame || String(currentGame.id) !== String(gid)) return;
   currentGame.game_variables = currentGame.game_variables || {};
@@ -725,6 +730,30 @@ function _pipScheduleRetry(name) {
   const n = (_pipRetries[name] = (_pipRetries[name] || 0) + 1);
   if (n > 3) return;   // give up quietly; the next edit or a Refresh resyncs
   setTimeout(() => { if (!_pipInflight[name]) _pipPersist(name).catch(() => {}); }, 2000 * n);
+}
+// Non-blocking notice for rejected changes. Mounted on <body> (outside the
+// game screen) with its own class, so it neither blocks the auto-refresh (it's
+// not a dialog) nor gets hidden by the observer read-only rules.
+function _pipConflictNotice(conflicts) {
+  let box = document.getElementById('castle-conflict-notice');
+  if (!box) {
+    box = el('div', 'castle-notice');
+    box.id = 'castle-conflict-notice';
+    document.body.appendChild(box);
+  }
+  // The server speaks in board ids ("control of siena", "hre R units");
+  // show the names players know.
+  const pretty = (c) => String(c).replace(/\b[a-z][a-z_]*\b/g, w =>
+    _pipCityById(w) ? _pipCityName(w) : (_PIP_ALL_POWERS.includes(w) ? _pipPowerLabel(w) : w));
+  const items = conflicts.slice(0, 8).map(c => `<li>${esc(pretty(c))}</li>`).join('')
+    + (conflicts.length > 8 ? `<li>… and ${conflicts.length - 8} more</li>` : '');
+  box.innerHTML = `<button class="castle-notice-x" title="Dismiss">✕</button>
+    <strong>⚠️ Not applied — another player changed the same thing first:</strong>
+    <ul>${items}</ul>
+    <div class="castle-notice-foot">Your board is being refreshed to show the current state. Redo the move if it still makes sense.</div>`;
+  box.querySelector('.castle-notice-x').addEventListener('click', () => box.remove());
+  clearTimeout(box._timer);
+  box._timer = setTimeout(() => box.remove(), 25000);
 }
 // Saves that derive straight from currentGame (flags, dungeons, the seated
 // Pope, entered leaders, ruler modifiers). The caller passes the value it
