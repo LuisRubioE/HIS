@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=34';
+import { CastleAPI, onMutation } from './castle-api.js?v=35';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -569,6 +569,7 @@ function _pipResetSessionState() {
   _pipCourtIntriguesActive = false;
   _pipSelectedCity = null;   _pipMoving = null;
   _pipRenderedGameId = null;
+  _pipSyncResetForNewGame();
 }
 // A user-initiated Refresh is an AUTHORITATIVE resync. Each PIP panel keeps a
 // local copy plus a "dirty" flag and, while that flag is up, refuses to adopt
@@ -579,29 +580,222 @@ function _pipResetSessionState() {
 // the rest of the tabs do not. Pressing Refresh drops the flags so every panel
 // takes the server's copy again — the map and the tabs refresh like the log.
 function _pipDropLocalEdits() {
-  _pipMarkersDirty  = false;
-  _pipTradeDirty    = false;
-  _pipReformsDirty  = false;
-  _pipVpDirty       = false;
-  _pipMinorsDirty   = false;
-  _pipReligionDirty = false;
-  _pipDiploDirty    = false;
-  _pipNormanDirty   = false;
-  _pipAbbeysDirty   = false;
-  _pipStemsDirty    = false;
+  // A panel whose save is still on its way keeps its flag: its own response
+  // settles it, and adopting the pre-save server copy now would only flicker.
+  Object.keys(_PIP_PANELS).forEach(name => {
+    if (!_pipInflight[name]) _PIP_PANELS[name].setDirty(false);
+  });
 }
-async function loadGameDetail(gameId) {
+
+// ── PIP board sync: three-way-merge saves, one at a time ───────────────────
+// Every PIP panel keeps a local copy of its game_variables key(s). A save sends
+// the panel's current value AND its `base` — the server value that copy was
+// derived from — and the server applies only base → mine onto whatever is
+// stored now (backend castle/merge3.py). A tab left open for half an hour can
+// therefore never erase what the rest of the table did meanwhile.
+//
+// Saves run one at a time, in order, and read the panel's value when the
+// request actually LEAVES — so a burst of clicks collapses into one request,
+// and a failed request leaves the base where it was (the next save re-sends
+// the whole delta).
+//
+// Invariant — base and local copy always share their starting point:
+//   • a panel ADOPTS the server state  → base := that server state
+//   • a save LEAVES                    → base := exactly what was sent
+// A response never moves the base. If the server merged in other players'
+// changes, a quiet reload adopts them (resetting the base) once you're idle.
+const _PIP_PANELS = {
+  markers:  { keys: ['pip_markers'],   local: () => _pipMarkers,  vars: x => ({ pip_markers: x }),   setDirty: v => { _pipMarkersDirty = v; } },
+  trade:    { keys: ['pip_trade'],     local: () => _pipTrade,    vars: x => ({ pip_trade: x }),     setDirty: v => { _pipTradeDirty = v; } },
+  reforms:  { keys: ['pip_reforms'],   local: () => _pipReforms,  vars: x => ({ pip_reforms: x }),   setDirty: v => { _pipReformsDirty = v; } },
+  vp:       { keys: ['pip_vp_store', 'pip_excom', 'pip_card_markers'], local: () => _pipVp,
+              vars: x => ({ pip_vp_store: x.store, pip_excom: x.excom, pip_card_markers: x.cards }),
+              setDirty: v => { _pipVpDirty = v; } },
+  minors:   { keys: ['pip_minors'],    local: () => _pipMinors,   vars: x => ({ pip_minors: x }),    setDirty: v => { _pipMinorsDirty = v; } },
+  religion: { keys: ['pip_religion'],  local: () => _pipReligion, vars: x => ({ pip_religion: x }),  setDirty: v => { _pipReligionDirty = v; } },
+  diplo:    { keys: ['pip_diplomacy'], local: () => _pipDiplo,    vars: x => ({ pip_diplomacy: x }), setDirty: v => { _pipDiploDirty = v; } },
+  norman:   { keys: ['pip_norman'],    local: () => _pipNorman,   vars: x => ({ pip_norman: x }),    setDirty: v => { _pipNormanDirty = v; } },
+  abbeys:   { keys: ['pip_abbeys'],    local: () => _pipAbbeys,   vars: x => ({ pip_abbeys: x }),    setDirty: v => { _pipAbbeysDirty = v; } },
+  stems:    { keys: ['pip_stems'],     local: () => _pipStems,    vars: x => ({ pip_stems: x }),     setDirty: v => { _pipStemsDirty = v; } },
+};
+const _pipBaseOf = {};        // panel → { key: value } its local copy derives from
+const _pipInflight = {};      // panel → saves queued or in flight
+const _pipQueued = new Set(); // panel saves queued but not yet sent
+const _pipRetries = {};       // panel → consecutive failed attempts
+let _pipSaveChain = Promise.resolve();
+let _pipSavesPending = 0;     // any PIP save queued or in flight
+const _pipJ = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x));
+// Order-independent JSON, so a server round-trip that reorders object keys
+// doesn't look like a change.
+function _pipCanon(x) {
+  if (Array.isArray(x)) return '[' + x.map(_pipCanon).join(',') + ']';
+  if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map(k => JSON.stringify(k) + ':' + _pipCanon(x[k])).join(',') + '}';
+  return JSON.stringify(x === undefined ? null : x);
+}
+const _pipSame = (a, b) => _pipCanon(a) === _pipCanon(b);
+
+// Called at every point where a panel takes the server's state as its own.
+function _pipAdoptBase(name, game) {
+  const gv = (game && game.game_variables) || {};
+  const b = {};
+  _PIP_PANELS[name].keys.forEach(k => { b[k] = _pipJ(gv[k]); });
+  _pipBaseOf[name] = b;
+}
+function _pipSyncResetForNewGame() {
+  // Saves already queued for the game we're leaving still go out: freeze
+  // their payload now, before the panels' local copies are cleared.
+  for (const d of _pipQueued) {
+    if (d.frozen) continue;
+    const P = _PIP_PANELS[d.name], local = P.local();
+    if (local != null) d.frozen = { mine: _pipJ(P.vars(local)), base: _pipBaseOf[d.name] ? _pipJ(_pipBaseOf[d.name]) : null };
+  }
+  Object.keys(_PIP_PANELS).forEach(n => { delete _pipBaseOf[n]; _pipInflight[n] = 0; _pipRetries[n] = 0; });
+}
+function _pipEnqueue(task) {
+  _pipSavesPending++;
+  const run = _pipSaveChain.then(task);
+  _pipSaveChain = run.catch(() => {}).then(() => { _pipSavesPending--; });
+  return run;
+}
+// After the server answered a save: keep the in-memory game in step with what
+// is stored, and if other players' changes were merged in, adopt them soon.
+function _pipAfterSave(gid, mine, res) {
+  const gv = res && res.game_variables;
+  if (!gv || !currentGame || String(currentGame.id) !== String(gid)) return;
+  currentGame.game_variables = currentGame.game_variables || {};
+  Object.keys(mine).forEach(k => { currentGame.game_variables[k] = gv[k]; });
+  if (Object.keys(mine).some(k => !_pipSame(gv[k], mine[k]))) _quietReloadWhenIdle(400);
+}
+// Save one panel. The promise settles once its state has reached the server
+// (rejects if the request failed — the panel then stays dirty and retries).
+function _pipPersist(name) {
+  if (typeof CastleAPI === 'undefined' || !_pipGameId) return Promise.resolve();
+  const P = _PIP_PANELS[name];
+  P.setDirty(true);
+  _pipInflight[name] = (_pipInflight[name] || 0) + 1;
+  const desc = { name, gid: _pipGameId, frozen: null };
+  _pipQueued.add(desc);
+  return _pipEnqueue(async () => {
+    _pipQueued.delete(desc);
+    const live = !desc.frozen && desc.gid === _pipGameId;
+    try {
+      let mine, base;
+      if (desc.frozen) ({ mine, base } = desc.frozen);
+      else if (live) {
+        const local = P.local();
+        if (local == null) return;
+        mine = _pipJ(P.vars(local));
+        base = _pipBaseOf[name] ? _pipJ(_pipBaseOf[name]) : null;
+      } else return;
+      if (base && _pipSame(mine, base)) return;     // nothing new since the last send
+      const payload = { game_variables: mine };
+      if (base) payload.base = base;
+      // The base moves the moment the request LEAVES: later edits are deltas on
+      // top of `mine`. If the panel adopts the server state while we wait, that
+      // adoption resets the base and must win — so never touch it afterwards.
+      const prevBase = _pipBaseOf[name];
+      if (live) _pipBaseOf[name] = mine;
+      let res;
+      try {
+        res = await CastleAPI.updateVariables(desc.gid, payload, activeFaction || null);
+      } catch (e) {
+        // Failed: put the base back (unless an adoption replaced it), so the
+        // next attempt re-sends the whole delta.
+        if (live && _pipBaseOf[name] === mine) _pipBaseOf[name] = prevBase;
+        throw e;
+      }
+      if (live) _pipRetries[name] = 0;
+      _pipAfterSave(desc.gid, mine, res);
+    } catch (e) {
+      if (live && desc.gid === _pipGameId) _pipScheduleRetry(name);
+      throw e;
+    } finally {
+      if (desc.gid === _pipGameId) {
+        _pipInflight[name] = Math.max(0, (_pipInflight[name] || 1) - 1);
+        // Settle the dirty flag once nothing newer is queued and the local
+        // copy is exactly what the server has from us.
+        const local = P.local();
+        if (!_pipInflight[name] && local != null && _pipBaseOf[name]
+            && _pipSame(_pipJ(P.vars(local)), _pipBaseOf[name])) P.setDirty(false);
+      }
+    }
+  });
+}
+function _pipScheduleRetry(name) {
+  const n = (_pipRetries[name] = (_pipRetries[name] || 0) + 1);
+  if (n > 3) return;   // give up quietly; the next edit or a Refresh resyncs
+  setTimeout(() => { if (!_pipInflight[name]) _pipPersist(name).catch(() => {}); }, 2000 * n);
+}
+// Saves that derive straight from currentGame (flags, dungeons, the seated
+// Pope, entered leaders, ruler modifiers). The caller passes the value it
+// started from as `base` — captured BEFORE it touched currentGame.
+function _pipPersistDirect(vars, base) {
+  if (typeof CastleAPI === 'undefined' || !_pipGameId) return Promise.resolve();
+  const gid = _pipGameId, mine = _pipJ(vars), b = {};
+  Object.keys(mine).forEach(k => { b[k] = _pipJ(base ? base[k] : null); });
+  return _pipEnqueue(async () => {
+    const res = await CastleAPI.updateVariables(gid, { game_variables: mine, base: b }, activeFaction || null);
+    _pipAfterSave(gid, mine, res);
+  });
+}
+
+// ── Auto-refresh: see other players' moves without pressing Refresh ─────────
+// GET /games/{id} carries a sync_token (a fingerprint of the board, players and
+// journal). Every 30 s — and when the tab comes back into view — we ask for the
+// current token and reload quietly only if it changed. Never while you're
+// typing, choosing in a list, have a dialog open, are mid-move on the map, or
+// have a save on its way: the reload waits until you're idle.
+let _syncToken = null;
+const _SYNC_POLL_MS = 30000;
+function _userBusy() {
+  const a = document.activeElement;
+  if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'
+      || (a.tagName === 'INPUT' && !['button', 'submit', 'checkbox', 'radio'].includes(a.type)))) return true;
+  const dialogOpen = [...document.querySelectorAll('.overlay, .modal-overlay')]
+    .some(o => o.isConnected && getComputedStyle(o).display !== 'none');
+  if (dialogOpen) return true;
+  if (_pipMoving) return true;
+  if (_pipSavesPending > 0) return true;
+  return false;
+}
+let _quietReloadTimer = null;
+function _quietReloadWhenIdle(delay) {
+  clearTimeout(_quietReloadTimer);
+  _quietReloadTimer = setTimeout(async () => {
+    if (!currentGameId || qs('#screen-game')?.hidden) return;
+    if (_userBusy() || _gameRefreshing) { _quietReloadWhenIdle(3000); return; }
+    try { await loadGameDetail(currentGameId, { quiet: true }); } catch (_) { /* next tick retries */ }
+  }, delay);
+}
+async function _syncPoll() {
+  const gid = currentGameId;
+  if (!gid || document.hidden || qs('#screen-game')?.hidden || !_syncToken) return;
+  let tok;
+  try { tok = (await CastleAPI.getSyncToken(gid)).token; } catch (_) { return; }
+  if (gid !== currentGameId || !tok || tok === _syncToken) return;
+  _quietReloadWhenIdle(0);
+}
+setInterval(_syncPoll, _SYNC_POLL_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _syncPoll(); });
+async function loadGameDetail(gameId, opts = {}) {
   // Switching to a DIFFERENT game: drop every PIP board cache + its "dirty"
   // flag. These live at module scope and, except _pipMarkers (which always
   // reloads), are only refreshed from the server when NOT dirty — so an unsaved
   // edit in one game could otherwise bleed into (and be saved onto) another.
-  if (currentGame && String(currentGame.id) !== String(gameId)) _pipResetSessionState();
-  qs('#game-detail-title').textContent = 'Loading…';
-  qs('#game-detail-meta').textContent = '';
-  qs('#game-players-section').innerHTML = '';
-  qs('#hand-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
-  qs('#log-section').innerHTML  = '<p class="text-muted text-sm">Loading…</p>';
-  qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  const switching = currentGame && String(currentGame.id) !== String(gameId);
+  if (switching) { _pipResetSessionState(); _syncToken = null; }
+  // A quiet reload (auto-refresh) keeps the current page on screen until the
+  // fresh one replaces it — no "Loading…" flash, and the scroll position stays.
+  const quiet = !!opts.quiet && !switching;
+  const _scrollY = quiet ? window.scrollY : null;
+  if (!quiet) {
+    qs('#game-detail-title').textContent = 'Loading…';
+    qs('#game-detail-meta').textContent = '';
+    qs('#game-players-section').innerHTML = '';
+    qs('#hand-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+    qs('#log-section').innerHTML  = '<p class="text-muted text-sm">Loading…</p>';
+    qs('#info-section').innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  }
   qs('#active-events-bar').innerHTML = '';
   qs('#active-events-bar').hidden = true;
   // Headlines + diplomacy panels are not always re-rendered (TM-only /
@@ -625,6 +819,9 @@ async function loadGameDetail(gameId) {
     const [game, log, deckState, activeEvents, hand = []] = await Promise.all(fetches);
 
     currentGame = game;
+    // Fingerprint of exactly this snapshot (same server transaction) — the
+    // auto-refresh compares against it.
+    _syncToken = game.sync_token || null;
     // Court Intrigues on the table → the Byzantine emperor's ruler note shows it.
     // Derived from the server's active events (in_play), so it clears the moment
     // the card is discarded/removed.
@@ -683,6 +880,7 @@ async function loadGameDetail(gameId) {
     _pipSyncRulerTokens(game);
     _pipSyncPopeToken(game);
     renderPipConclave(game);
+    renderPipRomanos(game);
     renderPipChivalry(game);
     renderPipDungeons(game);
     renderPipFlags(game);
@@ -787,9 +985,14 @@ async function loadGameDetail(gameId) {
     }
 
   } catch (err) {
-    qs('#game-detail-title').textContent = 'Error';
-    qs('#game-detail-meta').textContent = err.message;
+    // A quiet reload that fails keeps the page as it was; only a visible load
+    // reports the error in the header.
+    if (!quiet) {
+      qs('#game-detail-title').textContent = 'Error';
+      qs('#game-detail-meta').textContent = err.message;
+    }
   }
+  if (_scrollY != null) window.scrollTo(0, _scrollY);
 }
 
 // Game-typed faction order. Moderator always sorts first regardless of game.
@@ -1055,7 +1258,7 @@ function renderObserverLog(entries) {
   const preview = allDesc.slice(0, 5);
   for (const e of preview) container.appendChild(buildEl(e));
   if (allDesc.length > 5) {
-    const btn = el('button', 'btn-ghost btn-sm');
+    const btn = el('button', 'btn-ghost btn-sm log-expand-btn');
     btn.style.cssText = 'margin-top:.5rem;width:100%';
     btn.textContent = `Show full log (${allDesc.length} entries)`;
     btn.addEventListener('click', () => openFullLogModal(allDesc, buildEl));
@@ -1103,6 +1306,12 @@ function renderObserverInfo(game, deckState) {
     }
     sec.appendChild(deckDiv);
   }
+
+  // An admin, or the creator, opening a table without a seat still manages it:
+  // change a player, change or add the moderator. Everyone else only looks.
+  if (currentUser.role === 'admin' || game.created_by_id === currentUser.id) {
+    renderPlayerMgmt(game, sec);
+  }
 }
 
 // ── Delete game button ────────────────────────────────────────────────────────
@@ -1124,8 +1333,14 @@ function renderDeleteButton(game) {
     btn.insertAdjacentElement('afterend', renameBtn);
   }
   const isMod  = game.players.some(p => p.user_id === currentUser.id && p.faction === 'moderator');
+  // Admin and creator may manage the table even without a seat (they open it
+  // as observers); .admin-ctl keeps these buttons visible in read-only mode.
+  // The server authorises delete/rename for admin, creator and moderator.
   const canMod = currentUser.role === 'admin'
-    || (!isObserver && (game.created_by_id === currentUser.id || isMod));
+    || game.created_by_id === currentUser.id
+    || (!isObserver && isMod);
+  btn.classList.add('admin-ctl');
+  renameBtn.classList.add('admin-ctl');
   btn.hidden = !canMod;
   renameBtn.hidden = !canMod;
   btn.onclick = async () => {
@@ -2314,7 +2529,9 @@ const _PIP_ALL_POWERS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy', 'gr
 // that already has that colour.
 const _PIP_MAJORS = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const _PIP_MINORS = ['fatimids', 'hungary', 'poland', 'kievan_rus', 'venice'];
-const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : p === 'kievan_rus' ? 'Kievan' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+// Display-only label for a PIP power. HRE is an acronym, not a word: naive
+// capitalisation printed "Hre" across the VP log, the control picker, etc.
+const _pipPowerLabel = (p) => p === 'grey' ? 'Independent' : p === 'kievan_rus' ? 'Kievan' : p === 'hre' ? 'HRE' : (p ? p.charAt(0).toUpperCase() + p.slice(1) : p);
 // PIP card CSVs use "ere" (Eastern Roman Empire) for Byzantium; the game's
 // faction code is "byzantium". Normalise so aligned_faction / home_card_faction
 // on the cards resolve to the right power.
@@ -2589,11 +2806,7 @@ function _pipRemoveFromRoute(r, idx) {
   _pipSaveTrade(); renderPipTrade(currentGame);
   _pipLogTrade(`➖ ${_pipGoodName(c.good)} (${_pipPowerLabel(c.power)}) removed from ${_pipRouteName(r)}`);
 }
-function _pipSaveTrade() {
-  _pipTradeDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_trade: _pipTrade } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveTrade() { _pipPersist('trade').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogTrade(text) {
   if (typeof CastleAPI === 'undefined' || !currentGameId) return;
   CastleAPI.postMessage(currentGameId, `🧭 ${text}`, activeFaction || null)
@@ -2615,7 +2828,7 @@ function renderPipTrade(game) {
     });
   }
   const server = _pipTradeFromServer(game);
-  if (_pipTrade === null || !_pipTradeDirty) _pipTrade = JSON.parse(JSON.stringify(server));
+  if (_pipTrade === null || !_pipTradeDirty) { _pipTrade = JSON.parse(JSON.stringify(server)); _pipAdoptBase('trade', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipTrade)) _pipTradeDirty = false;
   _pipRenderTradeRoutes();
   _pipRenderTradeSupply(game);
@@ -2850,11 +3063,7 @@ function _pipReformsFromServer(game) {
   const out = {}; PIP_REFORMS.forEach(r => { const v = s[r.key]; out[r.key] = (typeof v === 'number') ? Math.max(0, Math.min(4, v)) : 0; });
   return out;
 }
-function _pipSaveReforms() {
-  _pipReformsDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_reforms: _pipReforms } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveReforms() { _pipPersist('reforms').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogReforms(text) {
   if (typeof CastleAPI === 'undefined' || !currentGameId) return;
   CastleAPI.postMessage(currentGameId, `📜 ${text}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
@@ -2871,7 +3080,7 @@ function renderPipReforms(game) {
     });
   }
   const server = _pipReformsFromServer(game);
-  if (_pipReforms === null || !_pipReformsDirty) _pipReforms = JSON.parse(JSON.stringify(server));
+  if (_pipReforms === null || !_pipReformsDirty) { _pipReforms = JSON.parse(JSON.stringify(server)); _pipAdoptBase('reforms', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipReforms)) _pipReformsDirty = false;
   _pipRenderReforms();
 }
@@ -2976,11 +3185,7 @@ function _pipCardMarkerNet(power) {
   return (_pipVp.cards[power] || []).reduce((s, m) => s + (m.sign < 0 ? -1 : 1), 0);
 }
 const _pipFmtNet = (n) => `${n >= 0 ? '+' : ''}${n}`;
-function _pipSaveVp() {
-  _pipVpDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom, pip_card_markers: _pipVp.cards } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveVp() { _pipPersist('vp').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipKeysCards(power) {
   const info = _pipVpFor(power, (_pipKeyCounts()[power] || 0));
   if (!info) return 0;
@@ -3016,16 +3221,15 @@ function _pipRulerFallsIll(power) {
   if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
   (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: -1, note: 'Ruler Falls Ill' });
   const gv = currentGame.game_variables || {};
+  const rmBefore = gv.ruler_modifiers || null;   // base, captured before the change
   const rm = Object.assign({}, gv.ruler_modifiers || {});
   rm[power] = Object.assign({}, rm[power] || {}, { pip_admin_zero: true });
   gv.ruler_modifiers = rm; currentGame.game_variables = gv;   // keep local view in sync
-  _pipVpDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
-    CastleAPI.updateVariables(_pipGameId, { game_variables: {
-      pip_vp_store: _pipVp.store, pip_excom: _pipVp.excom, pip_card_markers: _pipVp.cards,
-      ruler_modifiers: rm,
-    } }, activeFaction || null).catch(() => {});
-  }
+  // Both changes are merged server-side and sent one after the other, so they
+  // can no longer clobber each other (the reason this once had to be a single
+  // combined PATCH).
+  _pipPersist('vp').catch(() => {});
+  _pipPersistDirect({ ruler_modifiers: rm }, { ruler_modifiers: rmBefore }).catch(() => {});
   _pipRenderVp(); _pipPushHand();
   _pipLogVp(`${_pipPowerLabel(power)} added a −1 card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
   _pipLogMarker(`⚕️ ${_pipPowerLabel(power)}'s ruler: admin → 0 this turn (Ruler Falls Ill)`);
@@ -3041,9 +3245,18 @@ function _pipCardMarkerNote(power, idx, note) {
   arr[idx].note = note;
   _pipSaveVp();   // persist only — no re-render, so the text field keeps focus
 }
+// Norman VP: +1 per fortress Normandy controls (max 9). A fortress is either
+// printed on the board, or a circular space turned into one by a built
+// fortification (e.g. Caen). A fortification on a KEY doesn't make it a
+// fortress — the key already scores as a key.
 function _pipFortressCount() {
   if (!_pipBoardDef) return 0;
-  let n = 0; (_pipBoardDef.cities || []).forEach(c => { if (c.shape === 'fortress' && _pipCurrentControl(c.id) === 'normandy') n++; });
+  const fortified = new Set((_pipMarkers || []).filter(m => m && m.kind === 'fortification').map(m => m.city));
+  let n = 0;
+  (_pipBoardDef.cities || []).forEach(c => {
+    const isFortress = c.shape === 'fortress' || ((c.shape || 'space') === 'space' && fortified.has(c.id));
+    if (isFortress && _pipCurrentControl(c.id) === 'normandy') n++;
+  });
   return Math.min(9, n);
 }
 function _pipKeysVp(power) {
@@ -3083,7 +3296,7 @@ function renderPipVp(game) {
     qs('#pip-vp-toggle')?.addEventListener('click', () => { const b = qs('#pip-vp-body'), bt = qs('#pip-vp-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipVpFromServer(game);
-  if (_pipVp === null || !_pipVpDirty) _pipVp = JSON.parse(JSON.stringify(server));
+  if (_pipVp === null || !_pipVpDirty) { _pipVp = JSON.parse(JSON.stringify(server)); _pipAdoptBase('vp', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipVp)) _pipVpDirty = false;
   _pipRenderVp();
   _pipPushVp();
@@ -3252,11 +3465,7 @@ function _pipMinorsFromServer(game) {
   });
   return out;
 }
-function _pipSaveMinors() {
-  _pipMinorsDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_minors: _pipMinors } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveMinors() { _pipPersist('minors').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogMinors(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `🤝 ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 function renderPipMinors(game) {
   const section = qs('#pip-minors-section'); if (!section) return;
@@ -3267,7 +3476,7 @@ function renderPipMinors(game) {
     qs('#pip-minors-toggle')?.addEventListener('click', () => { const b = qs('#pip-minors-body'), bt = qs('#pip-minors-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipMinorsFromServer(game);
-  if (_pipMinors === null || !_pipMinorsDirty) _pipMinors = JSON.parse(JSON.stringify(server));
+  if (_pipMinors === null || !_pipMinorsDirty) { _pipMinors = JSON.parse(JSON.stringify(server)); _pipAdoptBase('minors', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipMinors)) _pipMinorsDirty = false;
   _pipRenderMinors();
 }
@@ -3300,11 +3509,11 @@ function _pipDealHomeCard(minorKey) {
   // Guard the local state until the save is confirmed, and persist pip_minors
   // (control + resolved) AND pip_religion in ONE PATCH so neither clobbers the
   // other. Then deal the natal card to the new controller.
-  _pipMinorsDirty = true;
-  const vars = { pip_minors: _pipMinors };
-  if (_pipReligion) vars.pip_religion = _pipReligion;
-  CastleAPI.updateVariables(_pipGameId, { game_variables: vars }, activeFaction || null)
-    .then(() => { _pipMinorsDirty = false; _pipReligionDirty = false; return CastleAPI.pipDealMinorHome(_pipGameId, minorKey, activeFaction || null); })
+  const saves = [_pipPersist('minors')];
+  if (_pipReligion) saves.push(_pipPersist('religion'));
+  const gid = _pipGameId;
+  Promise.all(saves)
+    .then(() => CastleAPI.pipDealMinorHome(gid, minorKey, activeFaction || null))
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch((e) => { alert('Could not save the minor-power result — please retry.\n' + (e && e.message ? e.message : '')); });
 }
@@ -3384,6 +3593,16 @@ function _pipOpenMinorAdjust(minorKey, resolver) {
     close(); _pipMinorDoResolve(minorKey, resolver, adj);
   });
 }
+// Tie-break priority per minor. Built from the same act → deact order the
+// resolver uses (_pipMinorDoResolve: `[...m.act, ...m.deact]`), so the note can
+// never drift from what actually decides a tie.
+function _pipMinorTieNote() {
+  const lbl = arr => arr.map(p => esc(_pipPowerLabel(p))).join(', ');
+  const rows = PIP_MINORS.map(m =>
+    `<div><strong>${esc(m.name)}</strong>: ${lbl(m.act)} → ${lbl(m.deact)}</div>`).join('');
+  return `<div class="pip-minor-tienote text-xs text-muted" style="margin-top:.6rem;line-height:1.5">
+    <div style="font-weight:700;margin-bottom:.15rem">Tie priority (highest first):</div>${rows}</div>`;
+}
 function _pipRenderMinors() {
   const wrap = qs('#pip-minors-body-inner'); if (!wrap) return;
   wrap.innerHTML = '<div class="pip-minors-grid">' + PIP_MINORS.map(m => {
@@ -3421,7 +3640,7 @@ function _pipRenderMinors() {
       <div class="pip-minor-majs">${rows}</div>
       <button class="pip-minor-resolve" data-m="${m.key}" ${st.resolved ? 'disabled' : ''}>Resolve</button>
     </div>`;
-  }).join('') + '</div>';
+  }).join('') + '</div>' + _pipMinorTieNote();
   wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipMinorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
   wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) _pipOpenMinorResolve(b.dataset.m); }));
   wrap.querySelectorAll('.pip-minor-control-sel').forEach(s => s.addEventListener('change', () => _pipMinorSetControl(s.dataset.m, s.value)));
@@ -3452,11 +3671,7 @@ function _pipReligionFromServer(game) {
   });
   return { schism: !!s.schism, minors };
 }
-function _pipSaveReligion() {
-  _pipReligionDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_religion: _pipReligion } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveReligion() { _pipPersist('religion').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogReligion(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `☩ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 function _pipMajorReligion(power) {
   if (power === 'seljuk') return 'muslim';
@@ -3508,7 +3723,7 @@ function renderPipReligion(game) {
     qs('#pip-religion-toggle')?.addEventListener('click', () => { const b = qs('#pip-religion-body'), bt = qs('#pip-religion-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipReligionFromServer(game);
-  if (_pipReligion === null || !_pipReligionDirty) _pipReligion = JSON.parse(JSON.stringify(server));
+  if (_pipReligion === null || !_pipReligionDirty) { _pipReligion = JSON.parse(JSON.stringify(server)); _pipAdoptBase('religion', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipReligion)) _pipReligionDirty = false;
   _pipRenderReligion();
 }
@@ -3614,11 +3829,7 @@ function _pipDiploFromServer(game) {
   });
   return out;
 }
-function _pipSaveDiplo() {
-  _pipDiploDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_diplomacy: _pipDiplo } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveDiplo() { _pipPersist('diplo').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogDiplo(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⚔ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 // Cell face: the overlay wins; otherwise the fixed cost (or N/A).
 function _pipDiploCellText(key) {
@@ -3669,7 +3880,7 @@ function renderPipDiplomacy(game) {
     qs('#pip-diplomacy-toggle')?.addEventListener('click', () => { const b = qs('#pip-diplomacy-body'), bt = qs('#pip-diplomacy-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipDiploFromServer(game);
-  if (_pipDiplo === null || !_pipDiploDirty) _pipDiplo = JSON.parse(JSON.stringify(server));
+  if (_pipDiplo === null || !_pipDiploDirty) { _pipDiplo = JSON.parse(JSON.stringify(server)); _pipAdoptBase('diplo', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipDiplo)) _pipDiploDirty = false;
   _pipRenderDiplo();
 }
@@ -3708,7 +3919,7 @@ const PIP_NORMAN_STEPS = [
 ];
 let _pipNorman = null, _pipNormanDirty = false, _pipNormanWired = false;
 function _pipNormanFromServer(game) { const v = ((game.game_variables || {}).pip_norman || {}).step; return { step: (typeof v === 'number') ? Math.max(0, Math.min(8, v)) : 0 }; }
-function _pipSaveNorman() { _pipNormanDirty = true; if (typeof CastleAPI !== 'undefined' && _pipGameId) CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_norman: _pipNorman } }, activeFaction || null).catch(() => {}); }
+function _pipSaveNorman() { _pipPersist('norman').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogNorman(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `🏰 ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 function renderPipNorman(game) {
   const section = qs('#pip-norman-section'); if (!section) return;
@@ -3719,7 +3930,7 @@ function renderPipNorman(game) {
     qs('#pip-norman-toggle')?.addEventListener('click', () => { const b = qs('#pip-norman-body'), bt = qs('#pip-norman-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipNormanFromServer(game);
-  if (_pipNorman === null || !_pipNormanDirty) _pipNorman = JSON.parse(JSON.stringify(server));
+  if (_pipNorman === null || !_pipNormanDirty) { _pipNorman = JSON.parse(JSON.stringify(server)); _pipAdoptBase('norman', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipNorman)) _pipNormanDirty = false;
   _pipRenderNorman();
 }
@@ -3761,7 +3972,7 @@ const PIP_ABBEYS = [
 ];
 let _pipAbbeys = null, _pipAbbeysDirty = false, _pipAbbeysWired = false;
 function _pipAbbeysFromServer(game) { const s = (game.game_variables && game.game_variables.pip_abbeys) || {}; const o = {}; PIP_ABBEYS.forEach(a => o[a.key] = !!s[a.key]); return o; }
-function _pipSaveAbbeys() { _pipAbbeysDirty = true; if (typeof CastleAPI !== 'undefined' && _pipGameId) CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_abbeys: _pipAbbeys } }, activeFaction || null).catch(() => {}); }
+function _pipSaveAbbeys() { _pipPersist('abbeys').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogAbbeys(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⛪ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 function _pipMonasticDone(game) {
   // Prefer the live, locally-edited reforms state — the server copy on `game`
@@ -3779,7 +3990,7 @@ function renderPipAbbeys(game) {
     qs('#pip-abbeys-toggle')?.addEventListener('click', () => { const b = qs('#pip-abbeys-body'), bt = qs('#pip-abbeys-toggle'); const h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; bt.textContent = h ? 'Hide' : 'Show'; });
   }
   const server = _pipAbbeysFromServer(game);
-  if (_pipAbbeys === null || !_pipAbbeysDirty) _pipAbbeys = JSON.parse(JSON.stringify(server));
+  if (_pipAbbeys === null || !_pipAbbeysDirty) { _pipAbbeys = JSON.parse(JSON.stringify(server)); _pipAdoptBase('abbeys', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipAbbeys)) _pipAbbeysDirty = false;
   _pipRenderAbbeys(_pipMonasticDone(game));
 }
@@ -3896,11 +4107,7 @@ function _pipPatrRowHtml(key, name, power, active, committed, effect, sub) {
     ${btn}
     <div class="pip-patr-eff text-xs text-muted">${esc(effect)}</div></div>`;
 }
-function _pipSaveStems() {
-  _pipStemsDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_stems: _pipStems } }, activeFaction || null).catch(() => {});
-}
+function _pipSaveStems() { _pipPersist('stems').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipLogStems(text) {
   if (typeof CastleAPI === 'undefined' || !currentGameId) return;
   CastleAPI.postMessage(currentGameId, `⛪ ${text}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {});
@@ -3917,7 +4124,7 @@ function renderPipStems(game) {
     });
   }
   const server = _pipStemsFromServer(game);
-  if (_pipStems === null || !_pipStemsDirty) _pipStems = JSON.parse(JSON.stringify(server));
+  if (_pipStems === null || !_pipStemsDirty) { _pipStems = JSON.parse(JSON.stringify(server)); _pipAdoptBase('stems', game); }
   else if (JSON.stringify(server) === JSON.stringify(_pipStems)) _pipStemsDirty = false;
   _pipRenderStems();
 }
@@ -4116,6 +4323,7 @@ async function renderPipBoard(game) {
   if (_pipRenderedGameId !== game.id || !_pipCtrl) {
     const raw = serverMarkers ? _clone(serverMarkers) : _clone(_pipBoardDef.initialMarkers);
     _pipMarkers = _pipConsolidateMarkers(raw);
+    _pipAdoptBase('markers', game);
     _pipMarkersDirty = false;
     _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
       markers: _pipMarkers,
@@ -4131,6 +4339,8 @@ async function renderPipBoard(game) {
     if (same) _pipMarkersDirty = false;            // our save landed
     else if (!_pipMarkersDirty || _turnChanged) {  // another player changed it, or the turn advanced (Winter cleanup wins)
       _pipMarkers = srv;
+      _pipAdoptBase('markers', game);
+      _pipMoving = null;   // marker indices of a half-made move no longer apply
       _pipMarkersDirty = false;
       _pipCtrl.setMarkers(_pipMarkers);
     }
@@ -4140,13 +4350,7 @@ async function renderPipBoard(game) {
 }
 
 // Persist the marker state to the shared game (silent: no action-log entry).
-function _pipSaveMarkers() {
-  _pipMarkersDirty = true;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId) {
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_markers: _pipMarkers } }, activeFaction || null)
-      .catch(() => { /* keep local copy; next change retries */ });
-  }
-}
+function _pipSaveMarkers() { _pipPersist('markers').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
 const _pipSeaById = (id) => (_pipBoardDef?.seas || []).find(s => s.id === id);
 const _pipLocById = (id) => _pipCityById(id) || _pipSeaById(id);
@@ -4787,7 +4991,7 @@ function _pipAddFortification(cityId) {
   if (!Array.isArray(_pipMarkers)) return;
   if (_pipMarkers.some(m => m.city === cityId && m.kind === 'fortification')) return;
   _pipMarkers.push({ city: cityId, kind: 'fortification' });
-  _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers);
+  _pipCommitMarkers();   // a new fortress can shift VP — recompute like any map change
   _pipLogMarker(`★ Fortification added at ${(_pipCityById(cityId) || {}).name || cityId}`);
 }
 async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
@@ -6520,27 +6724,58 @@ function renderInfoPanel(game, deckState) {
   // Shown to me this turn — moved out of the info panel; rendered under the
   // hand instead. See renderShownToMeUnderHand below.
 
-  // Player management
+  renderPlayerMgmt(game, sec);
+}
+
+// The player who may appoint a moderator for an orphaned table: no moderator,
+// and the creator holds no seat (a faction-less organiser row isn't a seat).
+// Then the first seated player in impulse order may. Returns a user id or null.
+// KEEP IN SYNC with _orphan_steward_user_id in routers/games.py.
+function _orphanStewardUserId(game) {
+  if (!game || game.players.some(p => p.faction === 'moderator')) return null;
+  const seated = game.players.filter(p => p.faction && p.faction !== 'moderator');
+  if (!seated.length || seated.some(p => p.user_id === game.created_by_id)) return null;
+  for (const f of _factionOrderFor(game)) {
+    const p = seated.find(x => x.faction === f);
+    if (p) return p.user_id;
+  }
+  return [...seated].sort((a, b) => (a.seat_order ?? 1e9) - (b.seat_order ?? 1e9))[0].user_id;
+}
+
+// Change Player / Add moderator. Rendered for seated players, and also for an
+// admin or the creator who opens the table without a seat (they arrive as
+// observers, but keep the table-management controls — hence .admin-ctl).
+function renderPlayerMgmt(game, sec) {
+  const isAdmin = currentUser.role === 'admin';
+  const isCreator = game.created_by_id === currentUser.id;
   const playerDiv = el('div', 'panel');
   playerDiv.innerHTML = `<div class="section-title">Change Player</div>
     <div id="player-mgmt" class="flex flex-wrap gap-sm"></div>`;
   sec.appendChild(playerDiv);
   const mgmt = qs('#player-mgmt', playerDiv);
   for (const p of game.players) {
-    const btn = el('button', 'btn-ghost btn-sm');
+    const btn = el('button', 'btn-ghost btn-sm admin-ctl');
     btn.innerHTML = `<span class="faction-${esc(p.faction || '')}">${esc((p.faction || '?').toUpperCase())}</span>`;
     btn.addEventListener('click', () => openReplaceModal(p, game));
     mgmt.appendChild(btn);
   }
   const hasMod = game.players.some(p => p.faction === 'moderator');
-  const canAddMod = !hasMod && (
-    game.created_by_id === currentUser.id || currentUser.role === 'admin'
-  );
+  const isSteward = !isObserver && _orphanStewardUserId(game) === currentUser.id;
+  const canAddMod = !hasMod && (isCreator || isAdmin || isSteward);
   if (canAddMod) {
-    const addBtn = el('button', 'btn-secondary btn-sm');
+    const addBtn = el('button', 'btn-secondary btn-sm admin-ctl');
     addBtn.textContent = '+ Add moderator';
-    addBtn.addEventListener('click', () => openAddModeratorModal(game));
+    // A steward (first player in impulse order on an orphaned table) can't
+    // pick a player of this game; creator/admin keep the solo exception.
+    const stewardOnly = isSteward && !isCreator && !isAdmin;
+    addBtn.addEventListener('click', () => openAddModeratorModal(game, { excludePlayers: stewardOnly }));
     mgmt.appendChild(addBtn);
+    if (stewardOnly) {
+      const note = el('p', 'text-muted text-xs');
+      note.style.cssText = 'width:100%;margin:.3rem 0 0';
+      note.textContent = 'This table has no moderator and its creator is not playing, so as the first player in impulse order you may appoint one — someone outside this game.';
+      mgmt.appendChild(note);
+    }
   }
 }
 
@@ -6949,7 +7184,10 @@ async function openConditionalSuccessionModal(pending) {
 }
 
 // ── Add moderator modal ──────────────────────────────────────────────────────
-function openAddModeratorModal(game) {
+function openAddModeratorModal(game, opts = {}) {
+  // On the steward path the game's own players are not eligible.
+  const excluded = new Set(opts.excludePlayers
+    ? game.players.filter(p => p.faction && p.faction !== 'moderator').map(p => p.user_id) : []);
   const overlay = el('div', 'overlay');
   const box = el('div', 'overlay-box');
   box.style.maxWidth = '380px';
@@ -6981,7 +7219,7 @@ function openAddModeratorModal(game) {
     searchTimer = setTimeout(async () => {
       const q = searchInput.value.trim();
       if (!q) { results.classList.add('hidden'); return; }
-      const users = await CastleAPI.searchUsers(q);
+      const users = (await CastleAPI.searchUsers(q)).filter(u => !excluded.has(u.id));
       results.innerHTML = users.map(u =>
         `<div class="user-search-item" data-id="${u.id}" data-name="${esc(u.display_name)}">${esc(u.display_name)}</div>`
       ).join('') || '<div class="user-search-item text-muted">No results</div>';
@@ -7101,7 +7339,7 @@ function renderLog(entries) {
   for (const e of preview) container.appendChild(buildLogEntryEl(e));
 
   if (allDesc.length > 5) {
-    const expandBtn = el('button', 'btn-ghost btn-sm');
+    const expandBtn = el('button', 'btn-ghost btn-sm log-expand-btn');
     expandBtn.style.cssText = 'margin-top:.5rem;width:100%';
     expandBtn.textContent = `Show full log (${allDesc.length} entries)`;
     expandBtn.addEventListener('click', () => openFullLogModal(allDesc, buildLogEntryEl));
@@ -7257,6 +7495,11 @@ const ACTION_EMOJI = {
   pip_ruler_died_natural: '☠️',
   pip_mortality_roll: '🎲',
   pip_winter_hands_dealt: '🃏',
+  pip_romanos_opened: '⚔️',
+  pip_romanos_unrest: '🔥',
+  pip_romanos_completed: '⚔️',
+  pip_romanos_skipped: '⚔️',
+  pip_romanos_cancelled: '↩️',
   pip_conclave_opened: '⛪',
   pip_conclave_roll: '🎲',
   pip_civitate_setup: '⚔️',
@@ -7456,7 +7699,16 @@ function formatLogEntry(e) {
     case 'pip_conclave_opened':      return d.mode === 'simple'
       ? `<strong>Direct Papal Election</strong> — Pope rolls <strong>${d.pope_die}</strong> vs HRE <strong>${d.hre_die}</strong> → ${f(d.chooser)} picks the new Pope (Papacy wins ties)`
       : `<strong>Papal Conclave</strong> — the reformed election procedure begins`;
-    case 'pip_winter_hands_dealt': return `Winter hands dealt (after the papal election, with updated hand sizes)`;
+    case 'pip_winter_hands_dealt': {
+      const _after = Array.isArray(d.after) ? d.after : [d.after || 'pope_election'];
+      const _why = _after.map(a => a === 'romanos' ? "Romanos IV's unrest" : 'the papal election').join(' and ');
+      return `Winter hands dealt (after ${_why}, with updated hand sizes)`;
+    }
+    case 'pip_romanos_opened':    return `⚔ <strong>Romanos IV Diogenes</strong> takes the Byzantine throne — ${(d.pickers || []).map(f).join(', ')} each put unrest in one Byzantine key`;
+    case 'pip_romanos_unrest':    return `${f(d.faction)} put unrest in <strong>${esc(_pipCityName(d.city))}</strong> (Romanos IV)`;
+    case 'pip_romanos_completed': return `Romanos IV's unrest placed: ${Object.entries(d.picks || {}).map(([k, v]) => `${f(k)} → ${esc(_pipCityName(v))}`).join(', ')}`;
+    case 'pip_romanos_skipped':   return `Romanos IV takes the throne — no unrest to place (${d.reason === 'no_eligible_keys' ? 'Byzantium controls no key free of unrest' : 'no Seljuk, HRE or Norman player seated'})`;
+    case 'pip_romanos_cancelled': return `[MOD] Romanos IV's accession undone — his pending unrest choice is cancelled`;
     case 'pip_mortality_roll': {
       if (d.auto) return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: automatic death`;
       return `${f(d.faction)}'s ruler <strong>${esc(_pipPopeName ? _pipPopeName(d.ruler) : d.ruler)}</strong> — Winter mortality: 🎲 <strong>${d.die}</strong> vs ≤${d.threshold} → ${d.died ? 'dies' : 'survives'}`;
@@ -8097,7 +8349,7 @@ async function renderSettlementsPanel(game, parentEl) {
       }
 
       groupHTML += `<div style="display:flex;align-items:center;gap:.4rem;padding:.15rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
-        <span style="min-width:100px;font-size:.78rem"><strong>${esc(c.display_name)}</strong></span>
+        <span style="min-width:100px;font-size:.78rem"><strong class="${c.owner && c.owner !== 'none' ? `faction-${esc(c.owner)}` : ''}"${c.owner && c.owner !== 'none' ? '' : ' style="color:#9a9a9a"'} title="${c.owner && c.owner !== 'none' ? `Controlled by ${esc(c.owner)}` : 'Uncontrolled'}">${esc(c.display_name)}</strong></span>
         <select class="col-owner-select" data-col="${c.name}" style="width:auto;font-size:.72rem;padding:.15rem .3rem" ${caravanLocked ? 'disabled' : ''}>${ownerOpts}</select>
         <span style="font-size:.75rem">${resLabel}</span>
         <span style="font-size:.72rem">${actions}</span>
@@ -8244,8 +8496,11 @@ function _pipLeaderRotation(game) {
     markersChanged = true; _pipLogTurn1(`${L.name} enters play at ${_pipCityById(L.city)?.name || L.city} (Turn ${L.enter}).`);
   });
   if (markersChanged) { _pipSaveMarkers(); if (_pipCtrl) _pipCtrl.setMarkers(_pipMarkers); }
-  if (enteredChanged && typeof CastleAPI !== 'undefined' && _pipGameId) {
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_leaders_entered: [...entered] } }, activeFaction || null).catch(() => {});
+  if (enteredChanged) {
+    const gv = game.game_variables || {};
+    const base = { pip_leaders_entered: gv.pip_leaders_entered || null };
+    gv.pip_leaders_entered = [...entered];   // keep the in-memory game in step
+    _pipPersistDirect({ pip_leaders_entered: [...entered] }, base).catch(() => {});
   }
 }
 // ── PIP events & flags (manual switches read by the special cards) ──────────
@@ -8256,11 +8511,11 @@ function _pipGcwEnded() { return _pipGcwStatus() === 'ended'; }
 function _pipHaraldAlive() { const f = _pipFlags(); return f.harald_alive !== false; }   // default alive
 function _pipAnatolianCollapse() { return !!_pipFlags().anatolian_collapse; }
 function _pipSetFlag(key, value, note) {
-  const f = Object.assign({}, _pipFlags());
+  const before = _pipFlags();   // base: captured BEFORE we touch currentGame
+  const f = Object.assign({}, before);
   f[key] = value;
   if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_flags = f;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_flags: f } }, activeFaction || null).catch(() => {});
+  _pipPersistDirect({ pip_flags: f }, { pip_flags: before }).catch(() => {});
   if (note) _pipLogMarker(`🚩 ${note}`);
   renderPipFlags(currentGame);
 }
@@ -8314,9 +8569,9 @@ function _pipDungeonsClone() {
   return out;
 }
 function _pipSaveDungeons(d) {
+  const before = (currentGame && currentGame.game_variables && currentGame.game_variables.pip_dungeons) || null;
   if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_dungeons = d;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_dungeons: d } }, activeFaction || null).catch(() => {});
+  _pipPersistDirect({ pip_dungeons: d }, { pip_dungeons: before }).catch(() => {});
 }
 // Small modal: pick one of the five majors.
 function _pipPickCaptor(title, cb) {
@@ -8470,9 +8725,9 @@ function _pipSyncRulerTokens(game) {
 // we can clear the dead predecessor from any dungeon and seat the new Pope at
 // Rome — instead of leaving a stale token (e.g. lingering at Civitate).
 function _pipSavePopeSeated(key) {
+  const before = (currentGame && currentGame.game_variables) ? (currentGame.game_variables.pip_pope_seated ?? null) : null;
   if (currentGame && currentGame.game_variables) currentGame.game_variables.pip_pope_seated = key;
-  if (typeof CastleAPI !== 'undefined' && _pipGameId)
-    CastleAPI.updateVariables(_pipGameId, { game_variables: { pip_pope_seated: key } }, activeFaction || null).catch(() => {});
+  _pipPersistDirect({ pip_pope_seated: key }, { pip_pope_seated: before }).catch(() => {});
 }
 function _pipSyncPopeToken(game) {
   if (!game || game.game_type_code !== 'pip' || !Array.isArray(_pipMarkers)) return;
@@ -8769,6 +9024,58 @@ function _pipConclaveDice(game) {
   const mos = (gv.pip_trade && gv.pip_trade.silk && gv.pip_trade.silk.mosaic);
   if (mos && dice[mos] !== undefined) dice[mos] += 1;
   return dice;
+}
+// Byzantine keys a Romanos picker may still choose: keys Byzantium controls
+// that carry no unrest. Mirrors deck_engine._pip_romanos_eligible_keys (the
+// server re-checks every pick).
+function _pipRomanosEligibleKeys(game) {
+  const markers = (game.game_variables && game.game_variables.pip_markers) || [];
+  const keys = new Set(((_pipBoardDef && _pipBoardDef.cities) || []).filter(c => c.shape === 'key').map(c => c.id));
+  const unrest = new Set(markers.filter(m => m && m.kind === 'unrest').map(m => m.city));
+  return [...new Set(markers.filter(m => m && m.kind === 'control' && m.power === 'byzantium'
+    && keys.has(m.city) && !unrest.has(m.city)).map(m => m.city))]
+    .sort((a, b) => _pipCityName(a).localeCompare(_pipCityName(b)));
+}
+// Romanos IV Diogenes takes the Byzantine throne: the Seljuk, the HRE and the
+// Normans each put unrest in one Byzantine key. Open choice — a key taken by
+// one power disappears from the others' dropdowns. In Winter the card deal
+// waits for this (unrest drops a key from the Byzantine card count).
+function renderPipRomanos(game) {
+  const section = qs('#pip-romanos-section');
+  if (!section) return;
+  const rom = (game && game.game_variables && game.game_variables.pip_romanos) || null;
+  if (!game || game.game_type_code !== 'pip' || !rom || !rom.active) {
+    section.hidden = true; section.innerHTML = ''; return;
+  }
+  section.hidden = false;
+  const picks = rom.picks || {};
+  const eligible = _pipRomanosEligibleKeys(game);
+  const mine = new Set(game.players.filter(p => p.user_id === currentUser.id && p.status === 'confirmed').map(p => p.faction));
+  const rows = (rom.pickers || []).map(f => {
+    const sw = `<span class="pip-swatch" style="background:${_pipPowerColor(f)}"></span>`;
+    if (picks[f]) return `<div class="pip-edict-line done">${sw}<strong>${_facLabel(f)}</strong> — unrest in <strong>${esc(_pipCityName(picks[f]))}</strong> ✓</div>`;
+    // Only the power's own player chooses — the moderator can't act for it.
+    if (mine.has(f) && activeFaction === f) {
+      const opts = eligible.map(c => `<option value="${esc(c)}">${esc(_pipCityName(c))}</option>`).join('');
+      return `<div class="pip-edict-line current">${sw}<strong>${_facLabel(f)}</strong> —
+        <select class="pip-romanos-sel" data-f="${esc(f)}" style="width:auto"><option value="">— choose a Byzantine key —</option>${opts}</select>
+        <button class="btn-primary btn-sm pip-romanos-go" data-f="${esc(f)}">Place unrest</button></div>`;
+    }
+    return `<div class="pip-edict-line wait">${sw}<strong>${_facLabel(f)}</strong> — ⏳ choosing…</div>`;
+  }).join('');
+  const waiting = (game.game_variables || {}).pip_deal_pending
+    ? '<div class="text-muted text-xs" style="margin-top:.35rem">The Winter cards are dealt once every power has chosen.</div>' : '';
+  section.innerHTML = `<div class="pip-board-head"><strong>⚔ Romanos IV Diogenes</strong><span class="text-muted text-xs">— his accession puts unrest in 3 Byzantine keys · open choice: a key already taken can't be chosen again</span></div>
+    <div class="pip-turn1-body">${rows}${waiting}</div>`;
+  section.querySelectorAll('.pip-romanos-go').forEach(b => b.addEventListener('click', async () => {
+    const f = b.dataset.f;
+    const city = section.querySelector(`.pip-romanos-sel[data-f="${f}"]`)?.value;
+    if (!city) { alert('Choose a key first.'); return; }
+    if (!confirm(`${_facLabel(f).replace(/<[^>]+>/g, '')}: put unrest in ${_pipCityName(city)}?`)) return;
+    b.disabled = true;
+    try { await CastleAPI.pipRomanosPick(game.id, f, city); await loadGameDetail(game.id); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
 }
 function renderPipConclave(game) {
   const section = qs('#pip-conclave-section');

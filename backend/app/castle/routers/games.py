@@ -402,6 +402,10 @@ def get_game(
         p.hand_naval = c[3]
         p.hand_caravan = c[4]
 
+    # Same-snapshot fingerprint for the client's auto-refresh (computed
+    # before the per-viewer scrub below, so it matches /sync-token).
+    game.sync_token = _compute_sync_token(db, game)
+
     # Filter HRE preference: only visible to HRE player and moderator
     gv = dict(game.game_variables or {})
     if "hre_preference" in gv:
@@ -605,6 +609,29 @@ def revive_ruler(
     return game
 
 
+def _orphan_steward_user_id(game: castle_models.CastleGame) -> Optional[int]:
+    """The player who may appoint a moderator for an orphaned table, or None.
+
+    A table is orphaned when it has no moderator AND its creator holds no seat
+    (a faction-less legacy organiser row is not a seat). Nobody inside the game
+    could then appoint a moderator, so the first seated player in impulse order
+    is allowed to. KEEP IN SYNC with _orphanStewardUserId in castle-app.js.
+    """
+    if any(p.faction == "moderator" for p in game.players):
+        return None
+    seated = [p for p in game.players if p.faction and p.faction != "moderator"]
+    if not seated or any(p.user_id == game.created_by_id for p in seated):
+        return None
+    from .diplomacy import _faction_order
+    order = _faction_order(game)
+    by_faction = {p.faction: p for p in seated}
+    for faction in order:
+        if faction in by_faction:
+            return by_faction[faction].user_id
+    # Factions outside the known order: fall back to seat order.
+    return min(seated, key=lambda p: (p.seat_order is None, p.seat_order or 0)).user_id
+
+
 @router.post("/games/{game_id}/moderator", response_model=CastleGameOut)
 def add_moderator(
     game_id: int,
@@ -612,13 +639,20 @@ def add_moderator(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Add a moderator slot to an existing game. Creator or admin only;
-    only allowed if the game does not yet have a moderator."""
+    """Add a moderator slot to an existing game. Creator or admin — or, on an
+    orphaned table (no moderator, creator not seated), the first player in
+    impulse order. Only allowed if the game does not yet have a moderator."""
     game = _get_game_or_404(db, game_id)
     is_creator = game.created_by_id == current_user.id
     is_admin   = current_user.role == his_models.UserRole.admin
-    if not (is_creator or is_admin):
-        raise HTTPException(403, "Only the game creator or an admin can add a moderator")
+    is_steward = _orphan_steward_user_id(game) == current_user.id
+    if not (is_creator or is_admin or is_steward):
+        raise HTTPException(
+            403,
+            "Only the game creator, an admin or — on a table without moderator "
+            "whose creator isn't playing — the first player in impulse order "
+            "can add a moderator",
+        )
 
     existing_mod = db.query(castle_models.CastleGamePlayer).filter(
         castle_models.CastleGamePlayer.game_id == game_id,
@@ -640,6 +674,15 @@ def add_moderator(
             400,
             "The moderator can't also be one of the players. The only exception is a solo game where every player is the same user.",
         )
+    # A player appointing a moderator for an orphaned table may not appoint
+    # themselves nor any other player of the game — no solo exception here.
+    if is_steward and not (is_creator or is_admin):
+        if data.new_user_id == current_user.id or data.new_user_id in non_mod_user_ids:
+            raise HTTPException(
+                400,
+                "The moderator must be someone outside this game — not you and "
+                "not any of its players.",
+            )
 
     seat = max((p.seat_order or 0) for p in game.players) + 1 if game.players else 0
     db.add(castle_models.CastleGamePlayer(
@@ -663,6 +706,44 @@ def add_moderator(
 
 
 # ── Game variables (VP, hand sizes, custom variables) ─────────────────────────
+
+def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
+    """A cheap fingerprint of everything a client renders, for auto-refresh.
+
+    Clients compare it and reload only when it changes. Board saves are silent
+    in the journal (no log row), so the token hashes the board state and the
+    player rows too, not just the last log sequence number. Compute it on the
+    true state, before any per-viewer scrubbing."""
+    import hashlib
+    import json as _json
+    from sqlalchemy import func as _func
+    max_seq = (
+        db.query(_func.max(castle_models.CastleActionLog.sequence_number))
+        .filter(castle_models.CastleActionLog.game_id == game.id)
+        .scalar()
+    ) or 0
+    players = sorted(
+        (p.faction or "", p.user_id, p.current_vp, p.cards_next_turn,
+         bool(p.passed_current_turn), p.status)
+        for p in game.players
+    )
+    blob = _json.dumps(
+        [game.current_turn, game.status, max_seq, game.game_variables or {}, players],
+        sort_keys=True, separators=(",", ":"), default=str,
+    )
+    return hashlib.sha1(blob.encode("utf-8")).hexdigest()
+
+
+@router.get("/games/{game_id}/sync-token")
+def game_sync_token(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Poll target for auto-refresh: same token GET /games/{id} carries."""
+    game = _get_game_or_404(db, game_id)
+    return {"token": _compute_sync_token(db, game)}
+
 
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
 def update_variables(
@@ -702,7 +783,26 @@ def update_variables(
             if data.game_variables["papacy_ally"] not in allowed:
                 raise HTTPException(400, "papacy_ally must be one of: muslim, portugal, spain, france, none")
 
-        new_vars = {**old_vars, **data.game_variables}
+        # Three-way merge for every key the client sent a base for: apply only
+        # what THIS client changed onto the current server value. Without a
+        # base (old clients, server-computed keys) the key is overwritten.
+        from ..merge3 import merge_variable, MISSING
+        incoming = dict(data.game_variables)
+        merged_keys = []
+        for k, mine in list(incoming.items()):
+            if data.base is not None and k in data.base:
+                merged = merge_variable(k, data.base[k], mine, old_vars.get(k, MISSING))
+                if merged is MISSING:
+                    incoming.pop(k)
+                    old_vars.pop(k, None)
+                else:
+                    incoming[k] = merged
+                    if merged != mine:
+                        merged_keys.append(k)
+        if merged_keys:
+            changes["merged_keys"] = merged_keys
+
+        new_vars = {**old_vars, **incoming}
 
         # Same leak defense as post_message: a stale pre-fix client can push
         # pip_* board state onto a non-PIP game. Never let pip_* keys land in a
@@ -1044,6 +1144,34 @@ def pip_conclave_roll(
     _assert_participant(game, current_user)
     try:
         deck_engine._pip_conclave_roll(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit(); db.refresh(game); return game
+
+
+@router.post("/games/{game_id}/pip/romanos/pick", response_model=CastleGameOut)
+def pip_romanos_pick(
+    game_id: int,
+    faction: str = Body(..., embed=True),
+    city: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Romanos IV's accession: the Seljuk, the HRE or the Normans choose one
+    Byzantine key to put in unrest. Strictly the power's own player — neither
+    the moderator nor an admin may choose on its behalf."""
+    game = _get_game_or_404(db, game_id)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "Romanos' unrest is a PIP-only step")
+    owns_seat = any(
+        p.user_id == current_user.id and p.faction == faction and p.status == "confirmed"
+        for p in game.players
+    )
+    if not owns_seat:
+        raise HTTPException(403, f"Only {faction}'s own player can choose its key")
+    try:
+        deck_engine._pip_romanos_pick(
+            db, game, faction, city, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game
