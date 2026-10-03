@@ -737,7 +737,7 @@ function _pipScheduleRetry(name) {
 function _pipConflictNotice(conflicts) {
   let box = document.getElementById('castle-conflict-notice');
   if (!box) {
-    box = el('div', 'castle-notice');
+    box = el('div', 'conflict-toast');
     box.id = 'castle-conflict-notice';
     document.body.appendChild(box);
   }
@@ -747,11 +747,11 @@ function _pipConflictNotice(conflicts) {
     _pipCityById(w) ? _pipCityName(w) : (_PIP_ALL_POWERS.includes(w) ? _pipPowerLabel(w) : w));
   const items = conflicts.slice(0, 8).map(c => `<li>${esc(pretty(c))}</li>`).join('')
     + (conflicts.length > 8 ? `<li>… and ${conflicts.length - 8} more</li>` : '');
-  box.innerHTML = `<button class="castle-notice-x" title="Dismiss">✕</button>
+  box.innerHTML = `<button class="conflict-toast-x" title="Dismiss">✕</button>
     <strong>⚠️ Not applied — another player changed the same thing first:</strong>
     <ul>${items}</ul>
-    <div class="castle-notice-foot">Your board is being refreshed to show the current state. Redo the move if it still makes sense.</div>`;
-  box.querySelector('.castle-notice-x').addEventListener('click', () => box.remove());
+    <div class="conflict-toast-foot">Your board is being refreshed to show the current state. Redo the move if it still makes sense.</div>`;
+  box.querySelector('.conflict-toast-x').addEventListener('click', () => box.remove());
   clearTimeout(box._timer);
   box._timer = setTimeout(() => box.remove(), 25000);
 }

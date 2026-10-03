@@ -1105,17 +1105,18 @@ tr:hover td { background: rgba(255,255,255,.02); }
 #screen-game.observer-ro select { pointer-events: none; opacity: .55; }
 
 /* ── Rejected-change notice (first change wins) ──────────────────────────── */
-.castle-notice {
+/* NB: .castle-notice is the site footer (legal notice) — never reuse it. */
+.conflict-toast {
   position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
   z-index: 10000; max-width: min(560px, calc(100vw - 2rem));
   background: #2a1a10; color: #f3e6d4; border: 1px solid #c9965a;
   border-radius: 8px; padding: .75rem 2.2rem .75rem 1rem;
   box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: .85rem; line-height: 1.45;
 }
-.castle-notice ul { margin: .35rem 0 .35rem 1.1rem; padding: 0; }
-.castle-notice-foot { color: #cdb89c; font-size: .78rem; }
-.castle-notice-x {
+.conflict-toast ul { margin: .35rem 0 .35rem 1.1rem; padding: 0; }
+.conflict-toast-foot { color: #cdb89c; font-size: .78rem; }
+.conflict-toast-x {
   position: absolute; top: .35rem; right: .4rem; background: none; border: none;
   color: #cdb89c; cursor: pointer; font-size: 1rem; padding: .1rem .3rem;
 }
-.castle-notice-x:hover { color: #fff; }
+.conflict-toast-x:hover { color: #fff; }
