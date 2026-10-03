@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +23,7 @@ from .castle.routers import headlines as castle_headlines_router
 from .castle.routers import edicts as castle_edicts_router
 from .castle.routers import colonies as castle_colonies_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
+from .castle.locking import lock_game_for_write
 
 logger = logging.getLogger(__name__)
 
@@ -1071,13 +1072,16 @@ app.include_router(email_test.router)
 app.include_router(push.router)
 app.include_router(achievements.router)
 app.include_router(activity.router)
-app.include_router(castle_games_router.router)
+# Every CASTLE write on a game takes that game's row lock first, so two
+# concurrent writers can never erase each other's change (see castle/locking.py).
+_castle_write_lock = [Depends(lock_game_for_write)]
+app.include_router(castle_games_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_cards_router.router)
-app.include_router(castle_gameplay_router.router)
-app.include_router(castle_diplomacy_router.router)
-app.include_router(castle_headlines_router.router)
-app.include_router(castle_edicts_router.router)
-app.include_router(castle_colonies_router.router)
+app.include_router(castle_gameplay_router.router, dependencies=_castle_write_lock)
+app.include_router(castle_diplomacy_router.router, dependencies=_castle_write_lock)
+app.include_router(castle_headlines_router.router, dependencies=_castle_write_lock)
+app.include_router(castle_edicts_router.router, dependencies=_castle_write_lock)
+app.include_router(castle_colonies_router.router, dependencies=_castle_write_lock)
 
 
 @app.get("/health", include_in_schema=False)

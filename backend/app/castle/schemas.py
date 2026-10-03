@@ -52,6 +52,12 @@ class CastleGameOut(BaseModel):
     last_activity_at: Optional[datetime] = None
     deleted_at: Optional[datetime] = None
     players: List[CastleGamePlayerOut] = []
+    # Fingerprint for auto-refresh; only GET /games/{id} fills it in.
+    sync_token: Optional[str] = None
+    # Changes from THIS save that were rejected because another player had
+    # already changed the same thing (first change wins). Only the variables
+    # PATCH fills it in; human-readable labels for the notice to the player.
+    merge_conflicts: Optional[List[str]] = None
 
     model_config = {"from_attributes": True}
 
@@ -192,6 +198,11 @@ class CastlePlayerReplace(BaseModel):
 class CastleVariablesUpdate(BaseModel):
     """Partial update — only provided fields are changed."""
     game_variables: Optional[Dict[str, Any]] = None
+    # Per key, the value the client's copy was derived from. When present the
+    # server three-way merges (base → mine applied onto the current value)
+    # instead of overwriting, so concurrent edits from other players survive.
+    # Keys without a base keep the old overwrite behaviour.
+    base: Optional[Dict[str, Any]] = None
     vp: Optional[Dict[str, int]] = None           # faction → vp delta or absolute
     vp_absolute: bool = True                       # if True, vp values replace; if False, add
     hand_sizes: Optional[Dict[str, int]] = None    # faction → cards_next_turn

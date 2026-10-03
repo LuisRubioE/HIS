@@ -2162,11 +2162,15 @@ def _pip_conclave_suggest_dice(game, candidates) -> dict:
 # Cards next turn = (cards from key count, per the power's table) + ruler bonus
 # + net card markers. Keys are control markers on a key-shape city. The client
 # only DISPLAYS this; the server owns it so the count can't be inflated.
+# Every city drawn as a KEY (shape "key") on the board. KEEP IN SYNC with
+# frontend/castle/static/data/pip-board.json — the client counts keys for VP
+# from the board, the server counts them for hand size from this set, and the
+# two must agree. (Regensburg is the Bavarian key; Straubing is a plain space.)
 _PIP_KEY_CITIES = frozenset({
     "fustat", "jerusalem", "damascus", "aleppo", "antioch", "ani", "trebizond",
     "iconium", "nicaea", "constantinople", "kyiv", "krakow", "esztergom",
     "szekesfehervar", "salonika", "venice", "milan", "bologna", "florence",
-    "rome", "salerno", "palermo", "mahdia", "prague", "straubing", "magdeburg",
+    "rome", "salerno", "palermo", "mahdia", "prague", "regensburg", "magdeburg",
     "mainz", "strasbourg", "cologne", "aachen", "lyon", "rouen", "london",
     "winchester",
 })
@@ -2335,13 +2339,29 @@ def _pip_end_turn_active_cleanup(db, game, turn, user_id, user_name) -> None:
     _log(db, game.id, turn, user_id, user_name, "pip_active_cards_removed", {"cards": names})
 
 
+def _pip_deal_blocking_pauses(game) -> list:
+    """The Winter pauses that must resolve before the cards are dealt: the
+    Papal Conclave (the new Pope changes hand sizes) and Romanos IV's unrest
+    (unrest in a key drops it from the Byzantine card count)."""
+    gv = game.game_variables or {}
+    out = []
+    if (gv.get("pip_conclave") or {}).get("active"):
+        out.append("pope_election")
+    if (gv.get("pip_romanos") or {}).get("active"):
+        out.append("romanos")
+    return out
+
+
 def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
-    """If a Winter deal was deferred until a Pope election resolved, recompute
-    the (now-correct) hand sizes and deal home cards + hands. Returns True if a
-    deal was performed."""
+    """If a Winter deal was deferred until the Winter pauses resolved (Pope
+    election, Romanos' unrest), recompute the (now-correct) hand sizes and deal
+    home cards + hands. Does nothing while any pause is still open — the LAST
+    pause to resolve is the one that deals. Returns True if a deal was done."""
     gv = dict(game.game_variables or {})
     pending = gv.get("pip_deal_pending")
     if not pending:
+        return False
+    if _pip_deal_blocking_pauses(game):
         return False
     turn = int(pending.get("turn") or game.current_turn or 1)
     gv.pop("pip_deal_pending", None)
@@ -2356,7 +2376,7 @@ def _pip_deal_deferred_hands(db, game, user_id, user_name) -> bool:
     _deal_home_cards(db, game, turn, user_id, user_name)
     drawn_counts = _auto_draw_for_players(db, game, turn, user_id, user_name)
     _log(db, game.id, turn, user_id, user_name, "pip_winter_hands_dealt",
-         {"after": "pope_election"})
+         {"after": pending.get("after") or ["pope_election"]})
     # The end-of-turn recap was skipped during the deferral — log it now with the
     # real counts, so the journal still shows what each power was dealt.
     _log_cards_recap(db, game, turn, user_id, user_name, drawn_counts)
@@ -4999,6 +5019,110 @@ def kill_ruler(
         new_ruler=new_ruler,
         reason="death",
     )
+    # Romanos IV Diogenes: his accession puts unrest in 3 Byzantine keys, chosen
+    # by the Seljuk, the HRE and the Normans — in Winter or mid-turn alike.
+    if (game.game_type_code == "pip" and faction == "byzantium"
+            and new_ruler == PIP_ROMANOS_RULER):
+        _pip_open_romanos(db, game, user_id, user_name)
+
+
+# ── PIP: Romanos IV Diogenes' accession — unrest in 3 Byzantine keys ─────────
+PIP_ROMANOS_RULER = "romanos_iv"
+# Each of these powers chooses ONE Byzantine-controlled key to put in unrest.
+# Not secret: a key taken by one power can't be chosen by another.
+PIP_ROMANOS_PICKERS = ("seljuk", "hre", "normandy")
+
+
+def _pip_romanos_eligible_keys(game) -> list:
+    """Keys Byzantium controls that are not already in unrest — the keys a
+    picker may still choose. Sorted for a stable dropdown."""
+    markers = (game.game_variables or {}).get("pip_markers") or []
+    unrest = {m.get("city") for m in markers
+              if isinstance(m, dict) and m.get("kind") == "unrest"}
+    return sorted({
+        m.get("city") for m in markers
+        if isinstance(m, dict) and m.get("kind") == "control"
+        and m.get("power") == "byzantium"
+        and m.get("city") in _PIP_KEY_CITIES and m.get("city") not in unrest
+    })
+
+
+def _pip_open_romanos(db, game, user_id, user_name) -> bool:
+    """Arm the Romanos pause. Only powers with a seated player choose; if no
+    eligible key or no picker exists there is nothing to place. Returns True if
+    the pause was opened."""
+    if game.game_type_code != "pip":
+        return False
+    gv = dict(game.game_variables or {})
+    if (gv.get("pip_romanos") or {}).get("active"):
+        return False
+    turn = _current_turn(db, game.id)
+    seated = {p.faction for p in game.players if p.status == "confirmed" and p.faction}
+    pickers = [f for f in PIP_ROMANOS_PICKERS if f in seated]
+    eligible = _pip_romanos_eligible_keys(game)
+    if not pickers or not eligible:
+        _log(db, game.id, turn, user_id, user_name, "pip_romanos_skipped", {
+            "reason": "no_pickers" if not pickers else "no_eligible_keys",
+        })
+        return False
+    gv["pip_romanos"] = {"active": True, "pickers": pickers, "picks": {}, "turn": turn}
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "pip_romanos_opened", {
+        "pickers": pickers, "eligible": eligible,
+    })
+    return True
+
+
+def _pip_romanos_pick(db, game, faction, city, user_id, user_name) -> dict:
+    """`faction` chooses the Byzantine key `city` for Romanos' unrest. The
+    unrest marker lands on the map at once, so the key is gone for the others.
+    When every picker has chosen (or no eligible key is left) the pause closes
+    and any Winter deal it was holding is dealt. Returns the pause state."""
+    gv = dict(game.game_variables or {})
+    rom = dict(gv.get("pip_romanos") or {})
+    if not rom.get("active"):
+        raise ValueError("No Romanos unrest placement is in progress")
+    if faction not in (rom.get("pickers") or []):
+        raise ValueError(f"{faction} does not place one of Romanos' unrest markers")
+    picks = dict(rom.get("picks") or {})
+    if faction in picks:
+        raise ValueError(f"{faction} has already chosen its key")
+    if city not in _pip_romanos_eligible_keys(game):
+        raise ValueError("That key is not available — it is not Byzantine, or is already in unrest")
+
+    markers = list(gv.get("pip_markers") or [])
+    markers.append({"city": city, "kind": "unrest"})
+    gv["pip_markers"] = markers
+    picks[faction] = city
+    rom["picks"] = picks
+    game.game_variables = gv            # eligibility below reads the new unrest
+
+    done = (all(f in picks for f in rom["pickers"])
+            or not _pip_romanos_eligible_keys(game))
+    if done:
+        gv.pop("pip_romanos", None)
+    else:
+        gv["pip_romanos"] = rom
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+    turn = _current_turn(db, game.id)
+    _log(db, game.id, turn, user_id, user_name, "pip_romanos_unrest", {
+        "faction": faction, "city": city,
+    })
+    if done:
+        _log(db, game.id, turn, user_id, user_name, "pip_romanos_completed", {
+            "picks": picks,
+        })
+        # The Winter deal may have been waiting on this (it deals only once
+        # every pause — Conclave included — is resolved).
+        _pip_deal_deferred_hands(db, game, user_id, user_name)
+    return {"active": not done, "picks": picks}
 
 
 def revive_ruler(
@@ -5046,7 +5170,19 @@ def revive_ruler(
     if game.game_type_code == "pip":
         retired = [k for k in (gv.get("pip_retired_rulers") or []) if k != prev_ruler]
         gv["pip_retired_rulers"] = retired
+    # Undoing the death that crowned Romanos IV cancels his pending unrest
+    # choice. Unrest already placed stays on the map (the moderator removes it
+    # by hand if needed); a Winter deal it was holding is released below.
+    romanos_cancelled = (
+        game.game_type_code == "pip" and faction == "byzantium"
+        and old_dead == PIP_ROMANOS_RULER
+        and (gv.get("pip_romanos") or {}).get("active")
+    )
+    if romanos_cancelled:
+        gv.pop("pip_romanos", None)
     game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
     db.flush()
 
     turn = _current_turn(db, game.id)
@@ -5056,6 +5192,9 @@ def revive_ruler(
         "new_ruler": prev_ruler,
         "reason": "death_undone",
     })
+    if romanos_cancelled:
+        _log(db, game.id, turn, user_id, user_name, "pip_romanos_cancelled", {})
+        _pip_deal_deferred_hands(db, game, user_id, user_name)
 
 
 # PIP rulers — bonus_cards (card bonus), admin rating (None = n/a). The frontend
@@ -5566,11 +5705,14 @@ def _advance_turn(
         # Winter step 16: natural ruler mortality + succession (a Pope's death
         # opens a Conclave). old_turn is the Winter that is being resolved.
         _pip_winter_mortality(db, game, old_turn, user_id, user_name)
-        # If the Pope died and an interactive election/Conclave is now pending,
-        # HOLD the card deal until it resolves — the new Pope changes hand sizes.
-        if ((game.game_variables or {}).get("pip_conclave") or {}).get("active"):
+        # If an interactive pause is now open — a Papal election/Conclave (the
+        # new Pope changes hand sizes) or Romanos IV's unrest (an unrest key
+        # drops out of the Byzantine card count) — HOLD the card deal until
+        # every one of them resolves.
+        _pauses = _pip_deal_blocking_pauses(game)
+        if _pauses:
             gv = dict(game.game_variables or {})
-            gv["pip_deal_pending"] = {"turn": new_turn}
+            gv["pip_deal_pending"] = {"turn": new_turn, "after": _pauses}
             game.game_variables = gv
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(game, "game_variables")

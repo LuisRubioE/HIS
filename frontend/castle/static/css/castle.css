@@ -1073,6 +1073,13 @@ tr:hover td { background: rgba(255,255,255,.02); }
 #screen-game.observer-ro [id$="-toggle"],
 #screen-game.observer-ro .pip-tab,
 #screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; }
+/* Reading the history is not touching the game: the "Show full log" button
+   stays for observers (its modal mounts on <body>, outside this rule). */
+#screen-game.observer-ro .log-expand-btn { display: block !important; }
+/* A site admin who is not seated at the table still enters as an observer,
+   but keeps the table-management controls: delete, rename, change player,
+   add moderator. The server authorises these for admins independently. */
+#screen-game.observer-ro .admin-ctl:not([hidden]) { display: inline-flex !important; }
 /* Data panels become look-but-don't-touch — this also neutralises clickable
    cells and inputs that aren't <button>s (diplomacy grid, trade boxes, stem
    tracks, VP card-marker inputs, control bar). The map canvas itself stays
@@ -1090,8 +1097,25 @@ tr:hover td { background: rgba(255,255,255,.02); }
 #screen-game.observer-ro #pip-abbeys-body,
 #screen-game.observer-ro #pip-norman-body,
 #screen-game.observer-ro #pip-conclave-section,
+#screen-game.observer-ro #pip-romanos-section,
 #screen-game.observer-ro #pip-chivalry-section,
 #screen-game.observer-ro #pip-edicts-section,
 #screen-game.observer-ro #pip-turn1-section { pointer-events: none; }
 #screen-game.observer-ro input,
 #screen-game.observer-ro select { pointer-events: none; opacity: .55; }
+
+/* ── Rejected-change notice (first change wins) ──────────────────────────── */
+.castle-notice {
+  position: fixed; top: 1rem; left: 50%; transform: translateX(-50%);
+  z-index: 10000; max-width: min(560px, calc(100vw - 2rem));
+  background: #2a1a10; color: #f3e6d4; border: 1px solid #c9965a;
+  border-radius: 8px; padding: .75rem 2.2rem .75rem 1rem;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: .85rem; line-height: 1.45;
+}
+.castle-notice ul { margin: .35rem 0 .35rem 1.1rem; padding: 0; }
+.castle-notice-foot { color: #cdb89c; font-size: .78rem; }
+.castle-notice-x {
+  position: absolute; top: .35rem; right: .4rem; background: none; border: none;
+  color: #cdb89c; cursor: pointer; font-size: 1rem; padding: .1rem .3rem;
+}
+.castle-notice-x:hover { color: #fff; }

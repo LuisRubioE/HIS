@@ -70,6 +70,8 @@ const CastleAPI = {
   async listGames()                  { return _request('GET', '/games'); },
   async listAllGames()               { return _request('GET', '/games/all'); },
   async getGame(id)                  { return _request('GET', `/games/${id}`); },
+  // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).
+  async getSyncToken(id)             { return _request('GET', `/games/${id}/sync-token`); },
   async createGame(payload)          { return _request('POST', '/games', payload); },
   async getLog(gameId)               { return _request('GET', `/games/${gameId}/log`); },
   async logAction(gameId, payload)   { return _request('POST', `/games/${gameId}/actions`, payload); },
@@ -107,6 +109,10 @@ const CastleAPI = {
   },
   async pipResolveCivitate(gameId, outcome) {
     return _request('POST', `/games/${gameId}/pip/turn1/civitate`, { outcome });
+  },
+  // Romanos IV's accession: `faction` chooses the Byzantine key for its unrest.
+  async pipRomanosPick(gameId, faction, city) {
+    return _request('POST', `/games/${gameId}/pip/romanos/pick`, { faction, city });
   },
   async pipT1Announce(gameId, faction, text) {
     return _request('POST', `/games/${gameId}/pip/turn1/announce`, { faction, text });
