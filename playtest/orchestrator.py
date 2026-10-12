@@ -1,0 +1,618 @@
+"""Runs one Turn 1 playtest: accounts, game, phases, reports."""
+from __future__ import annotations
+
+import json
+import os
+import time
+import traceback
+from typing import Any
+
+from .agents import AgentRunner, Budget, BudgetExceeded
+from .board import MINOR_INIT, Board
+from .castle import Castle, CastleError, short_json
+from .config import MAJORS, POWER_NAMES, Config
+from .prompts import COMMON, MODERATOR_ROLE, REPORT_MODERATOR, REPORT_PLAYER, player_role
+from .rules import load_his_rules, load_pip_aid
+from .tools import NEGOTIATION_TOOL, TOOL_SCHEMAS, Seat
+from .transcript import Transcript
+
+
+class FloorLimit(RuntimeError):
+    pass
+
+
+class AlreadyRan(RuntimeError):
+    pass
+
+
+class Playtest:
+    def __init__(self, cfg: Config, llm_client: Any):
+        self.cfg = cfg
+        self.client = llm_client
+        self.tx = Transcript(cfg.output_dir)
+        self.budget = Budget(cfg.max_total_tokens)
+        self.board = Board()
+        self.seats: dict[str, Seat] = {}
+        self.admin: Castle | None = None
+        self.game_id: int | None = None
+        self.floors = 0
+        self.private_log: list[dict] = []
+        self.phase_notes: list[str] = []      # harness-level problems (phases that got stuck, etc.)
+        self.system_blocks: list[dict] = []
+        tools = TOOL_SCHEMAS + [NEGOTIATION_TOOL]
+        ask = next(t for t in tools if t["name"] == "ask_player")
+        ask["input_schema"]["properties"]["faction"]["enum"] = MAJORS + ["moderator"]
+        self.tools = tools
+        self._asking: set[str] = set()
+
+    # ── setup ───────────────────────────────────────────────────────────────
+    def setup(self) -> None:
+        cfg = self.cfg
+        self.tx.info(f"Target: {cfg.base_url}  players={cfg.player_model}  moderator={cfg.moderator_model}")
+        self.admin = Castle(cfg.base_url, "admin", self.tx)
+        self.admin.login(cfg.admin_email, cfg.admin_password)
+        me = self.admin.get("/me")
+        if me.get("role") != "admin":
+            raise CastleError(f"{cfg.admin_email} is not an admin on {cfg.base_url} (role={me.get('role')})")
+        existing = self.admin.get("/games/all", log=False)
+        if isinstance(existing, list) and any(x.get("name") == cfg.game_name and x.get("game_type_code") == "pip"
+                                              for x in existing):
+            raise AlreadyRan(f"A PIP game called '{cfg.game_name}' already exists, so this run was already done. "
+                             "To launch a new playtest, change PLAYTEST_GAME_NAME.")
+        for seat in MAJORS + ["moderator"]:
+            email = cfg.bot_email(seat)
+            r = self.admin.post("/api/users/", {"first_name": "PIP Bot", "last_name": POWER_NAMES[seat].split(" (")[0],
+                                                "email": email, "password": cfg.bot_password, "role": "player"},
+                                api_root="")
+            if "error" in r and "already registered" not in str(r.get("detail")):
+                raise CastleError(f"Could not create bot account {email}: {r}")
+            c = Castle(cfg.base_url, seat, self.tx)
+            try:
+                c.login(email, cfg.bot_password)
+            except CastleError as exc:
+                raise CastleError(f"{exc}. If the account already existed with another password, "
+                                  f"change PLAYTEST_BOT_PASSWORD or reset that user's password.") from exc
+            self.seats[seat] = Seat(seat, c, self.board)
+            time.sleep(1)
+        players = [{"faction": s, "user_id": self.seats[s].c.user_id} for s in MAJORS + ["moderator"]]
+        g = self.admin.post("/games", {"game_type_code": "pip", "name": cfg.game_name, "max_turns": 6, "players": players})
+        if g.get("error") == 409:
+            raise AlreadyRan(f"A PIP game called '{cfg.game_name}' already exists, so this run was already done. "
+                             "To launch a new playtest, change PLAYTEST_GAME_NAME.")
+        if "error" in g:
+            raise CastleError(f"Could not create the game: {g}")
+        self.game_id = g["id"]
+        for s in self.seats.values():
+            s.c.game_id = self.game_id
+            s.ask_handler = self.ask
+            s.private_handler = self.deliver_private
+        self.admin.game_id = self.game_id
+        self.tx.info(f"Game created: id={self.game_id} name='{cfg.game_name}' → {cfg.base_url}/castle")
+        # Seed what the browser would seed on first load (see tools/board docs).
+        gv = g.get("game_variables") or {}
+        seed: dict = {}
+        if not gv.get("pip_markers"):
+            seed["pip_markers"] = self.board.initial_markers()
+        if not gv.get("pip_minors"):
+            seed["pip_minors"] = {k: {"infl": dict(v), "resolved": False, "control": None, "init": dict(v)}
+                                  for k, v in MINOR_INIT.items()}
+        if seed:
+            r = self.mod.c.patch(self.mod.c.g("/variables"), {"game_variables": seed}, {"faction": "moderator"})
+            if "error" in r:
+                raise CastleError(f"Could not seed the board: {r}")
+        self.mod.c.message("🤖 Automated playtest: five AI players and an AI moderator will play Turn 1. "
+                           "Each player applies the rules; reports for the designer will be posted at the end.", "moderator")
+
+    @property
+    def mod(self) -> Seat:
+        return self.seats["moderator"]
+
+    def build_context(self) -> None:
+        his = load_his_rules(self.cfg.rules_url, self.cfg.output_dir)
+        aid = load_pip_aid()
+        cards = self.admin.get("/cards", {"game_type": "pip"}, log=False)
+        if not isinstance(cards, list) or not cards:
+            raise CastleError(f"Could not load the PIP card catalogue: {cards}")
+        card_lines = []
+        for cd in cards:
+            align = cd.get("aligned_faction") or (cd.get("home_card_faction") if not cd.get("is_home_card") else None)
+            kind = f"HOME card of {cd.get('home_card_faction')}" if cd.get("is_home_card") else f"aligned: {align or 'neutral'}"
+            card_lines.append(f"{cd.get('card_natural_id')} | {cd.get('name')} | CP {cd.get('ops_value')}"
+                              f"{' (edict CP ' + str(cd['ops_value_headline']) + ')' if cd.get('ops_value_headline') else ''}"
+                              f" | {kind} | type {cd.get('card_type')} | deck {cd.get('deck_type')} | from turn "
+                              f"{cd.get('available_from_turn')}{' if ' + cd['available_condition'] if cd.get('available_condition') else ''}"
+                              f" | after event: {cd.get('after_event_action')}\n   {(cd.get('description') or '').strip()}")
+        big = (COMMON + "\n\n=== PIP PLAYER AID v5.6 (overrides HIS) ===\n" + aid
+               + "\n\n=== PIP CARD CATALOGUE (all cards; ids, CP, alignment, event text) ===\n" + "\n".join(card_lines)
+               + "\n\n=== " + self.board.describe()
+               + "\n\n=== HERE I STAND RULES (2023 living rules, extracted from the PDF; layout may be imperfect) ===\n" + his)
+        self.system_blocks = [{"type": "text", "text": big, "cache_control": {"type": "ephemeral"}}]
+        self.tx.info(f"Agent context: {len(big):,} characters (~{len(big)//4:,} tokens), {len(cards)} cards")
+
+    # ── running agents ──────────────────────────────────────────────────────
+    def _runner(self, seat: str) -> AgentRunner:
+        role = MODERATOR_ROLE if seat == "moderator" else player_role(seat)
+        system = self.system_blocks + [{"type": "text", "text": role}]
+        model = self.cfg.moderator_model if seat == "moderator" else self.cfg.player_model
+        return AgentRunner(self.client, model, system, self.tools, self.budget, self.tx, seat, self.cfg.max_agent_steps)
+
+    def floor(self, seat: str, instruction: str, include_state: bool = True) -> str:
+        self.floors += 1
+        if self.floors > self.cfg.max_floor_calls:
+            raise FloorLimit(f"floor limit reached ({self.cfg.max_floor_calls})")
+        s = self.seats[seat]
+        parts = [f"GAME: Primus Inter Pares, CASTLE game id {self.game_id}. You are "
+                 f"{'the MODERATOR' if seat == 'moderator' else POWER_NAMES[seat]}."]
+        if s.notebook:
+            parts.append("YOUR NOTEBOOK:\n" + s.notebook)
+        if s.inbox:
+            parts.append("PRIVATE MESSAGES RECEIVED:\n" + "\n".join(s.inbox))
+            s.inbox.clear()
+        parts.append("PUBLIC JOURNAL SINCE YOUR LAST TURN:\n" + s.log_text(60, s.last_log_seq))
+        if include_state:
+            parts.append("CURRENT STATE:\n" + s.state_text())
+            if seat != "moderator":
+                parts.append("YOUR HAND:\n" + s.hand_text())
+        parts.append("YOUR TASK NOW:\n" + instruction)
+        self.tx.info(f"floor #{self.floors} → {seat}: {instruction.splitlines()[0][:150]}")
+        try:
+            out = self._runner(seat).run("\n\n".join(parts), s.execute)
+        except (BudgetExceeded, FloorLimit):
+            raise
+        except Exception as exc:   # e.g. an API error: lose this floor, not the whole phase
+            self.note(f"{seat}'s turn failed: {exc.__class__.__name__}: {str(exc)[:300]}")
+            out = f"(turn failed: {exc.__class__.__name__})"
+        s.last_log_seq = s.max_log_seq()
+        return out
+
+    def ask(self, asker: str, faction: str, question: str) -> str:
+        if faction not in self.seats or faction == asker:
+            return "Invalid target."
+        if faction in self._asking:
+            return f"{faction} is already answering another question; decide or ask later."
+        self._asking.add(faction)
+        saved = self.seats[faction].ask_handler
+        self.seats[faction].ask_handler = None          # no nested questions
+        try:
+            who = "the moderator" if asker == "moderator" else POWER_NAMES[asker]
+            instr = (f"{who} asks you, and it is your decision right now:\n\"{question}\"\n"
+                     "Decide as your power would. If the decision requires an action (dice, card, board edit), do it "
+                     "with your tools. Then call done with your answer, stated clearly (it is passed back to them).")
+            if faction == "moderator":
+                instr = (f"{who} asks the moderator for a ruling or a procedure:\n\"{question}\"\nAnswer citing the rule. "
+                         "Record genuine rules gaps with report_issue. Then call done with your ruling.")
+            return f"{faction} answers: " + self.floor(faction, instr)
+        finally:
+            self.seats[faction].ask_handler = saved
+            self._asking.discard(faction)
+
+    def deliver_private(self, sender: str, to: str, text: str) -> str:
+        self.seats[to].inbox.append(f"[private from {POWER_NAMES[sender]}] {text}")
+        self.private_log.append({"from": sender, "to": to, "text": text, "t": time.strftime("%H:%M:%S")})
+        self.tx.agent(sender, f"private→{to}", text)
+        return "Delivered."
+
+    def negotiate(self, a: str, b: str, context: str) -> None:
+        self.seats[a].allow_private_to = {b}
+        self.seats[b].allow_private_to = {a}
+        finals = {a: False, b: False}
+        try:
+            for rnd in range(self.cfg.negotiation_rounds):
+                for me, other in ((a, b), (b, a)):
+                    sent_before = len(self.private_log)
+                    out = self.floor(me, (
+                        f"SECRET NEGOTIATION with {POWER_NAMES[other]} ({context}). Round {rnd + 1} of at most "
+                        f"{self.cfg.negotiation_rounds}. Use send_private to talk to them (only they see it). Be concrete "
+                        "about terms (cards, spaces, VP, wars, alliances, leaders, the Duchy of Apulia...). When you think the "
+                        "deal is settled (or there is no deal), start your done summary with 'FINAL:' followed by the exact "
+                        "terms as you understand them."), include_state=(rnd == 0))
+                    finals[me] = out.strip().upper().startswith("FINAL")
+                    if finals[a] and finals[b] and len(self.private_log) == sent_before:
+                        return
+                if finals[a] and finals[b]:
+                    return
+        finally:
+            self.seats[a].allow_private_to = set()
+            self.seats[b].allow_private_to = set()
+
+    # ── helpers on server state ─────────────────────────────────────────────
+    def gv(self) -> dict:
+        return (self.mod.c.game().get("game_variables") or {})
+
+    def t1(self) -> dict:
+        return self.gv().get("pip_turn1") or {}
+
+    def note(self, msg: str) -> None:
+        self.phase_notes.append(msg)
+        self.tx.info("HARNESS NOTE: " + msg)
+
+    # ── Turn 1 phases ───────────────────────────────────────────────────────
+    def phase_civitate(self) -> None:
+        for attempt in range(3):
+            if self.t1().get("step") != "civitate":
+                return
+            self.floor("moderator", (
+                "PHASE: BATTLE OF CIVITATE (PIP aid, 'Turn 1 Opening', point 1). Run it now as the referee:\n"
+                "1. Ask Normandy (ask_player) to move Robert Guiscard plus 2 mercenaries from Melfi to Civitate with "
+                "edit_board, and to say whether it keeps or plays its two pre-game cards (Leadership, Favorable Terrain).\n"
+                "2. Only Byzantium may attempt an interception (HIS interception rules): ask it, it rolls itself.\n"
+                "3. If Byzantium fails or declines, the HRE may try to avoid battle: ask it; a successful avoid "
+                "captures the Pope at once.\n"
+                "4. Otherwise run the field battle per HIS: each side rolls its own dice through ask_player; Normandy may "
+                "play Favorable Terrain before the roll and/or Leadership after it (play_card by Normandy).\n"
+                "5. Decide the outcome: A = Pope captured, B = Pope killed, C = Pope safe. Then call castle_post "
+                "'/pip/turn1/civitate' with body {\"outcome\": \"A\"|\"B\"|\"C\"}.\n"
+                "6. Make sure the board shows the result (casualties, captured leader in a dungeon via set_variable "
+                "pip_dungeons, retreats). The server applies the Schism flag and Normandy's VP for a killed Pope itself.\n"
+                + (f"\nPrevious attempt did not finish this step (attempt {attempt + 1})." if attempt else "")))
+        self.note("Civitate did not complete after 3 attempts")
+
+    def phase_limited_diplomacy(self, n: int) -> None:
+        key = f"diplo{n}"
+        step = f"ltd_diplo_{n}"
+        if self.t1().get("step") != step:
+            return
+        d = self.t1().get(key) or {}
+        ann, rec = d.get("announcer"), d.get("recipient")
+        if not ann or not rec:
+            self.note(f"Limited diplomacy {n}: announcer/recipient missing in pip_turn1.{key}: {d}")
+            return
+        ctx = ("Turn 1, first limited diplomacy after Civitate" if n == 1
+               else "Turn 1, second limited diplomacy after the Macedonian Dynasty")
+        self.negotiate(ann, rec, ctx)
+        for attempt in range(4):
+            t1 = self.t1()
+            if t1.get("step") != step:
+                return
+            d = t1.get(key) or {}
+            pending = [i for i in d.get("items", []) if i.get("status") == "pending"]
+            if pending:
+                self.floor(rec, (
+                    f"LIMITED DIPLOMACY {n}: {POWER_NAMES[ann]} has announced these terms publicly: "
+                    f"{short_json(pending, 3000)}\nAccept or decline each one with castle_post '/pip/turn1/respond' "
+                    f"body {{\"faction\": \"{rec}\", \"item_id\": <id>, \"accept\": true|false}}."))
+            elif not d.get("closed"):
+                self.floor(ann, (
+                    f"LIMITED DIPLOMACY {n}: you are the announcer. Publicly announce each term agreed in your secret "
+                    f"negotiation with {POWER_NAMES[rec]}, one item per call: castle_post '/pip/turn1/announce' body "
+                    f"{{\"faction\": \"{ann}\", \"text\": \"...\"}}. Items already announced: {short_json(d.get('items', []), 2000)}. "
+                    f"When everything is announced (or there is nothing to announce), close the round with castle_post "
+                    f"'/pip/turn1/close-diplo' body {{\"faction\": \"{ann}\"}}."))
+        if self.t1().get("step") == step:
+            self.note(f"Limited diplomacy {n} did not close")
+            return
+        accepted = [i for i in (self.t1().get(key) or {}).get("items", []) if i.get("status") == "accepted"]
+        if accepted:
+            self.floor("moderator", (
+                f"LIMITED DIPLOMACY {n} is closed. Accepted public terms between {POWER_NAMES[ann]} and {POWER_NAMES[rec]}: "
+                f"{short_json(accepted, 3000)}\nMake sure each accepted term is reflected in the game (board, pip_diplomacy, "
+                "pip_dungeons, cards given...). Ask the parties to execute what is theirs to execute (ask_player); fix "
+                "only what is unambiguous. Record rules questions raised by these terms with report_issue."))
+
+    def phase_macedonian(self) -> None:
+        if self.t1().get("step") != "macedonian":
+            return
+        for f in ("seljuk", "hre", "normandy"):
+            mac = self.t1().get("macedonian") or {}
+            if mac.get("phase", "discard") != "discard" or f in (mac.get("committed") or {}):
+                continue
+            self.floor(f, (
+                "MACEDONIAN DYNASTY: CLASH OF EMPERORS (PIP aid, Turn 1 Opening, point 3). Secretly choose one card "
+                "(not a Home card) to discard for your candidate: total = die + twice the card's CP; the winner's card "
+                "goes to Byzantium. Commit it with castle_post '/pip/turn1/macedonian/commit' body "
+                f"{{\"faction\": \"{f}\", \"card_instance_id\": <iid>}}. The server rolls when all three have committed."))
+        for attempt in range(3):
+            mac = self.t1().get("macedonian") or {}
+            if self.t1().get("step") != "macedonian":
+                break
+            if mac.get("phase") == "tiebreak":
+                self.floor("byzantium", (
+                    f"MACEDONIAN DYNASTY tie: {short_json(mac, 1500)}\nAs Byzantium choose the winner among the tied "
+                    "candidates: castle_post '/pip/turn1/macedonian/tiebreak' body {\"winner\": \"<faction>\"}."))
+            elif mac.get("phase") == "gift":
+                self.floor("byzantium", (
+                    f"MACEDONIAN DYNASTY result: {short_json(mac, 1500)}\nByzantium must now give the winner its highest-CP "
+                    "card (never a Home card; you choose among ties; it may be the card you just received). Read the options "
+                    "with castle_get '/pip/turn1/gift-options' and give with castle_post '/pip/turn1/macedonian/gift' "
+                    "body {\"card_instance_id\": <iid>}."))
+            elif mac.get("phase") == "discard":
+                missing = [f for f in ("seljuk", "hre", "normandy") if f not in (mac.get("committed") or {})]
+                for f in missing:
+                    self.floor(f, "MACEDONIAN DYNASTY: you have not committed your card yet. Commit it now with "
+                                  f"castle_post '/pip/turn1/macedonian/commit' body {{\"faction\": \"{f}\", \"card_instance_id\": <iid>}}.")
+        if self.t1().get("step") == "macedonian":
+            self.note("Macedonian Dynasty did not complete")
+            return
+        self.floor("moderator", (
+            "The Macedonian Dynasty has been resolved by the server (see pip_turn1.macedonian and the journal). Check the "
+            "new emperor's effects in the PIP aid table (wars declared, negotiations, unrest in Nicomedia, extra card, "
+            "Patriarch committed, Court Intrigues, extra build cost...). Verify what the server applied and apply the rest "
+            "(pip_diplomacy, board edits), asking the powers involved when a choice is theirs."))
+
+    def phase_spring(self) -> None:
+        for f in MAJORS:
+            self.floor(f, (
+                "SPRING DEPLOYMENT (HIS 10, PIP aid sequence step 3): you may move one formation from your capital "
+                "along a line of communication, per the rules, using edit_board. New leaders due this turn enter play now "
+                "(if their entry space is not yours, the nearest controlled space). You may also decline. Update your "
+                "notebook with your plan for the turn."))
+        self.floor("moderator", (
+            "SPRING DEPLOYMENT is over. Check every deployment for legality, and check that the leaders due to enter on "
+            "Turn 1 (rotation table) are on the map; enter them yourself if nobody did (edit_board add)."))
+
+    def phase_edicts(self) -> None:
+        ed = self.mod.c.get(self.mod.c.g("/pip/edicts"))
+        if not isinstance(ed, dict) or ed.get("status") in (None, "skipped"):
+            self.mod.c.post(self.mod.c.g("/pip/edicts/start"), None, {"faction": "moderator"})
+        for f in MAJORS:
+            ed = self.mod.c.get(self.mod.c.g("/pip/edicts"))
+            sub = next((s for s in ed.get("submissions", []) if s.get("faction") == f), {}) if isinstance(ed, dict) else {}
+            if sub.get("has_submitted") or (isinstance(ed, dict) and ed.get("status") not in ("pending", None)):
+                continue
+            self.floor(f, (
+                "EDICT PHASE (PIP aid, sequence step 4): secretly pick ONE card from your hand as your edict (main deck, "
+                "not a Home card). All are revealed at once and resolved from highest to lowest CP; only the event fires, "
+                "never the CP, unless the event grants CP; an edict whose requirement is unmet is discarded. Submit with "
+                f"castle_post '/pip/edicts/submit' body {{\"card_instance_id\": <iid>}} params {{\"faction\": \"{f}\"}}."))
+        stuck = 0
+        last = None
+        pending_rounds = 0
+        for i in range(30):
+            ed = self.mod.c.get(self.mod.c.g("/pip/edicts"))
+            if not isinstance(ed, dict) or ed.get("status") in ("completed", "skipped"):
+                return
+            if ed.get("status") == "pending":
+                missing = [s["faction"] for s in ed.get("submissions", []) if not s.get("has_submitted")]
+                pending_rounds += 1
+                self.note(f"Edicts still pending; missing: {missing}")
+                if pending_rounds > 2:
+                    self.note("Giving up on the edict phase (submissions never completed)")
+                    return
+                for f in missing:
+                    self.floor(f, "EDICT PHASE: you have not submitted your edict yet. Submit it now with castle_post "
+                                  f"'/pip/edicts/submit' body {{\"card_instance_id\": <iid>}} params {{\"faction\": \"{f}\"}}.")
+                continue
+            cur = (ed.get("current_faction"), ed.get("current_kind"), ed.get("current_index"))
+            stuck = stuck + 1 if cur == last else 0
+            last = cur
+            if stuck >= 2:
+                self.floor("moderator", f"The edict phase seems stuck at {short_json(ed, 3000)}. Find out why, record "
+                                        "the problem with report_issue, and unstick it if the rules allow (ask the player).")
+                if stuck >= 3:
+                    self.note("Edict phase stuck; moving on")
+                    return
+                continue
+            f, kind = ed.get("current_faction"), ed.get("current_kind")
+            if f not in MAJORS:
+                self.note(f"Edict phase: unexpected current faction {f}")
+                return
+            if kind == "cancel":
+                instr = ("EDICT RESOLUTION: your edict is a cancellation card and resolves now, before the events. Choose "
+                         "which revealed edict to cancel: castle_post '/pip/edicts/cancel' body {\"target_submission_id\": "
+                         "<id>, \"restore\": false} (Witchcraft may instead restore a cancelled edict with restore true).")
+            else:
+                instr = ("EDICT RESOLUTION: it is your edict's turn to resolve. If its event can be applied, resolve it "
+                         "with castle_post '/pip/edicts/play-current' body {\"notes\": \"...\"} (add pip_disposition / "
+                         "pip_target when relevant) and THEN apply the event's effects yourself (board, dice, variables). "
+                         "If the requirement is not met, or it is a combat card, discard it with castle_post "
+                         "'/pip/edicts/discard-current' body {\"notes\": \"why\"}.")
+            self.floor(f, instr + f"\nRevealed edicts: {short_json(ed.get('submissions'), 3000)}")
+        self.note("Edict phase hit the iteration cap")
+
+    def phase_actions(self, review: bool = True, max_impulses: int = 80) -> None:
+        impulse = 0
+        idx = 0
+        idle = {f: 0 for f in MAJORS}
+        while impulse < max_impulses:
+            g = self.mod.c.game()
+            passed = {p["faction"]: p.get("passed_current_turn") for p in g.get("players", [])}
+            active = [f for f in MAJORS if not passed.get(f)]
+            if not active:
+                return
+            f = MAJORS[idx % len(MAJORS)]
+            idx += 1
+            if passed.get(f):
+                continue
+            impulse += 1
+            seq_before = self.mod.max_log_seq()
+            summary = self.floor(f, (
+                f"ACTION PHASE, impulse {impulse} (yours). Play exactly ONE card: as an event, or for CP spent on the "
+                "actions in the PIP aid's action table (and HIS). Apply every effect yourself: edit_board for moves, "
+                "control, units; roll_dice for combat, sieges, debates...; set_variable for other systems. When another "
+                "power has a decision (interception, avoid battle, withdrawal, response or combat cards, retreat), use "
+                "ask_player. If you need a ruling, ask_player 'moderator'. You may commit a religious leader after playing "
+                "a card. If you have nothing worth playing and the rules let you, pass with pass_turn instead (the server "
+                "enforces the admin-rating limit and cards that must be played). Still-active powers: "
+                f"{active}."))
+            if self.mod.max_log_seq() == seq_before:
+                idle[f] += 1
+                if idle[f] >= 2:
+                    self.note(f"{f} did nothing in two impulses; forcing a pass attempt")
+                    r = self.seats[f].execute("pass_turn", {})
+                    if '"error"' in r or "'error'" in r:
+                        self.note(f"Forced pass for {f} refused ({r[:200]}); stopping the action phase")
+                        return
+            else:
+                idle[f] = 0
+            if review:
+                self.floor("moderator", (
+                    f"REVIEW of {POWER_NAMES[f]}'s impulse {impulse}. Their summary: \"{summary[:1500]}\".\n"
+                    "Check its legality against the journal and the map (CP spent vs card value, movement and passes, "
+                    "line of communication, combat and siege procedure, event text applied correctly, VP). If it is fine, "
+                    "call done with 'OK'. If not, publicly explain the problem citing the rule, fix it when the fix is "
+                    "unambiguous, ask the player otherwise, and record it with report_issue."))
+        self.note(f"Action phase stopped at the impulse cap ({max_impulses})")
+
+    def _resolve_winter_pauses(self) -> None:
+        """After the turn advanced: let the powers concerned resolve a Conclave or Romanos IV picks."""
+        for attempt in range(3):
+            gv = self.gv()
+            if not gv.get("pip_deal_pending"):
+                return
+            conc = gv.get("pip_conclave") or {}
+            rom = gv.get("pip_romanos") or {}
+            if conc.get("active") and conc.get("chooser") in MAJORS:
+                self.floor(conc["chooser"], (
+                    f"PAPAL CONCLAVE (Winter): the Pope died and you are the chooser. Conclave state: {short_json(conc, 2000)}\n"
+                    "Choose the new Pope among the candidates, in your own interest and per the rules, with castle_post "
+                    "'/pip/conclave/choose' body {\"pope_key\": \"<candidate>\"}."))
+            elif conc.get("active"):
+                self.floor("moderator", f"A Papal Conclave is open but has no major-power chooser: {short_json(conc, 2000)}. "
+                                        "Resolve it per the rules (ask the powers involved) and record the problem with report_issue.")
+            elif rom.get("active"):
+                pickers = [p for p in (rom.get("pickers") or []) if p not in (rom.get("picks") or {})]
+                markers = gv.get("pip_markers") or []
+                unrest = {m.get("city") for m in markers if m.get("kind") == "unrest"}
+                eligible = sorted({m["city"] for m in markers if m.get("kind") == "control" and m.get("power") == "byzantium"
+                                   and (self.board.cities.get(m.get("city")) or {}).get("shape") == "key" and m["city"] not in unrest})
+                for p in pickers:
+                    self.floor(p, (f"ROMANOS IV accession (Winter): choose ONE Byzantine-controlled key to put in unrest "
+                                   f"(choices are public; a key already taken cannot be chosen). State: {short_json(rom, 2000)}\n"
+                                   f"Eligible keys: {json.dumps(eligible)}\nUse castle_post '/pip/romanos/pick' body "
+                                   f"{{\"faction\": \"{p}\", \"city\": \"<key id>\"}}."))
+            else:
+                self.floor("moderator", f"Turn 2's deal is held ({short_json(gv.get('pip_deal_pending'), 500)}) but no "
+                                        "Conclave or Romanos pick is open. Find out why, record it with report_issue, and "
+                                        "unstick it if you can.")
+
+    def phase_winter(self) -> None:
+        for attempt in range(2):
+            g = self.mod.c.game()
+            gv = g.get("game_variables") or {}
+            if g.get("current_turn", 1) >= 2:
+                self._resolve_winter_pauses()
+                if not self.gv().get("pip_deal_pending"):
+                    self.floor("moderator", "Turn 2 has started and its hands are dealt. Check that Winter left the game "
+                                            "consistent (hand sizes, VP, rulers, Pope, units). Record anything wrong with "
+                                            "report_issue, then call done.")
+                    return
+                continue
+            self.floor("moderator", (
+                "WINTER PHASE of Turn 1 (PIP aid 'Winter Phase', 18 steps). The server does these automatically when you "
+                "call castle_post '/advance-turn': VP recap, turn advance, removing plunder markers, uncommitting religious "
+                "leaders, resetting resolved minors, cancelling major-power alliances, ruler mortality, opening a Papal "
+                "Conclave or Romanos IV picks when needed, reshuffling the discard pile, recomputing hand sizes and dealing "
+                "Turn 2 hands. Everything else is for you and the players BEFORE advancing: removing loaned squadrons and "
+                "Harald Hardrada, disbanding mercenaries (dice), returning naval units to ports and land units/leaders to "
+                "fortified spaces (attrition), adding 1 regular to each friendly-controlled capital, plague, trade routes, "
+                "Madrasas and Cathedrals, stem and Pentarchy VP, victory check. Ask each power for its choices with "
+                "ask_player, or do the unambiguous ones yourself. Then call castle_post '/advance-turn' ONCE. Do not "
+                "resolve a Conclave or Romanos IV pick yourself: the harness will hand those to the powers concerned."
+                + ("\nA previous attempt did not advance the turn; continue from the current state." if attempt else "")))
+        if self.mod.c.game().get("current_turn", 1) >= 2:
+            self._resolve_winter_pauses()
+        if self.mod.c.game().get("current_turn", 1) < 2 or self.gv().get("pip_deal_pending"):
+            self.note("Winter did not fully complete (turn not advanced or deal still pending)")
+
+    # ── reports ─────────────────────────────────────────────────────────────
+    def reports(self) -> str:
+        self.budget.reserve_for_reports = True
+        lang = self.cfg.report_language
+        try:
+            final_state = self.mod.state_text()
+        except Exception as exc:
+            final_state = f"(could not read final state: {exc})"
+        player_reports: dict[str, str] = {}
+        for f in MAJORS:
+            s = self.seats[f]
+            privates = [p for p in self.private_log if f in (p["from"], p["to"])]
+            prompt = (REPORT_PLAYER.format(language=lang, power_name=POWER_NAMES[f])
+                      + "\n\nYOUR NOTEBOOK:\n" + (s.notebook or "(empty)")
+                      + "\n\nISSUES YOU RECORDED:\n" + (json.dumps(s.issues, ensure_ascii=False, indent=1) or "[]")
+                      + "\n\nYOUR PRIVATE NEGOTIATIONS:\n" + (json.dumps(privates, ensure_ascii=False, indent=1) or "[]")
+                      + "\n\nFINAL GAME STATE:\n" + final_state[:20000]
+                      + "\n\nYOUR FINAL HAND:\n" + s.hand_text())
+            try:
+                txt = self._runner(f).run(prompt, s.execute, use_tools=False, max_tokens=8000)
+            except Exception as exc:
+                txt = f"(report failed: {exc})\n\nIssues recorded:\n{json.dumps(s.issues, ensure_ascii=False, indent=1)}"
+            player_reports[f] = txt
+            self.tx.save(f"report_{f}.md", f"# Informe de {POWER_NAMES[f]}\n\n{txt}\n")
+        all_issues = {f: self.seats[f].issues for f in self.seats}
+        mod_prompt = (REPORT_MODERATOR.format(language=lang)
+                      + "\n\nYOUR NOTEBOOK:\n" + (self.mod.notebook or "(empty)")
+                      + "\n\nALL ISSUES RECORDED BY EVERY SEAT:\n" + json.dumps(all_issues, ensure_ascii=False, indent=1)
+                      + "\n\nHARNESS NOTES (phases that got stuck, limits hit):\n" + "\n".join(self.phase_notes or ["none"])
+                      + "\n\nSERVER 5xx ERRORS:\n" + json.dumps(self.tx.server_errors[:30], ensure_ascii=False)[:8000]
+                      + "\n\nFINAL GAME STATE:\n" + final_state[:20000]
+                      + "\n\nPLAYER REPORTS:\n" + "\n\n".join(f"### {POWER_NAMES[f]}\n{t}" for f, t in player_reports.items())
+                      + "\n\nRECENT JOURNAL:\n" + self.mod.log_text(150))
+        try:
+            mod_txt = self._runner("moderator").run(mod_prompt, self.mod.execute, use_tools=False, max_tokens=16000)
+        except Exception as exc:
+            mod_txt = f"(moderator report failed: {exc})"
+        self.tx.save("report_moderator.md", f"# Informe del moderador\n\n{mod_txt}\n")
+        full = [f"# Playtest automático de Primus Inter Pares — Turno 1\n",
+                f"Partida CASTLE id {self.game_id} ('{self.cfg.game_name}') en {self.cfg.base_url}/castle\n",
+                f"Jugadores: {self.cfg.player_model} · Moderador: {self.cfg.moderator_model}\n",
+                "## Informe del moderador\n", mod_txt, "\n"]
+        for f, t in player_reports.items():
+            full += [f"## Informe de {POWER_NAMES[f]}\n", t, "\n"]
+        full += ["## Hallazgos registrados (bruto)\n", "```json\n" + json.dumps(all_issues, ensure_ascii=False, indent=1) + "\n```\n",
+                 "## Notas del arnés\n", "\n".join(f"- {n}" for n in self.phase_notes) or "- ninguna", "\n",
+                 "## Consumo de tokens\n", self.budget.summary(), "\n"]
+        doc = "\n".join(full)
+        self.tx.save("PLAYTEST_REPORT.md", doc)
+        # Publish in the game journal so the designer can read it from CASTLE.
+        try:
+            self.mod.c.message("📋 MODERATOR REPORT\n\n" + mod_txt, "moderator")
+            for f, t in player_reports.items():
+                self.mod.c.message(f"📋 REPORT — {POWER_NAMES[f]}\n\n{t}", "moderator")
+            self.mod.c.message("📊 Token usage\n\n" + self.budget.summary(), "moderator")
+        except Exception as exc:
+            self.tx.info(f"Could not post reports to CASTLE: {exc}")
+        return doc
+
+    # ── main ────────────────────────────────────────────────────────────────
+    def preflight(self) -> None:
+        """Fail fast (before creating anything) if the API key or a model name is wrong."""
+        for model in {self.cfg.player_model, self.cfg.moderator_model}:
+            try:
+                self.client.messages.create(model=model, max_tokens=5,
+                                            messages=[{"role": "user", "content": "Reply with: ok"}])
+            except Exception as exc:
+                raise RuntimeError(f"Anthropic API check failed for model '{model}': {exc}") from exc
+        self.tx.info("Anthropic API check passed")
+
+    def run(self) -> str:
+        if not self.cfg.fake_llm:
+            self.preflight()
+        self.setup()
+        self.build_context()
+        phases = [("civitate", self.phase_civitate),
+                  ("limited diplomacy 1", lambda: self.phase_limited_diplomacy(1)),
+                  ("macedonian dynasty", self.phase_macedonian),
+                  ("limited diplomacy 2", lambda: self.phase_limited_diplomacy(2)),
+                  ("spring deployment", self.phase_spring),
+                  ("edicts", self.phase_edicts),
+                  ("action phase", lambda: self.phase_actions(review=self.cfg.review_impulses)),
+                  ("winter", self.phase_winter)]
+        # A phase that could not finish blocks the next ones; stop instead of spending tokens in circles.
+        gates = {
+            "civitate": lambda: self.t1().get("step") != "civitate",
+            "limited diplomacy 1": lambda: self.t1().get("step") not in ("civitate", "ltd_diplo_1"),
+            "macedonian dynasty": lambda: self.t1().get("step") in ("ltd_diplo_2", "done"),
+            "limited diplomacy 2": lambda: self.t1().get("step") == "done",
+            "action phase": lambda: all(p.get("passed_current_turn") for p in self.mod.c.game().get("players", [])
+                                        if p.get("faction") in MAJORS),
+        }
+        for name, fn in phases:
+            self.tx.info(f"===== PHASE: {name} =====")
+            try:
+                self.mod.c.message(f"▶ Phase: {name}", "moderator")
+                fn()
+            except (BudgetExceeded, FloorLimit) as exc:
+                self.note(f"Stopped during '{name}': {exc}")
+                break
+            except Exception as exc:
+                self.note(f"Phase '{name}' crashed: {exc.__class__.__name__}: {exc}")
+                self.tx.info(traceback.format_exc())
+            gate = gates.get(name)
+            if gate and not gate():
+                self.note(f"Stopping the session: phase '{name}' did not complete, and the next phases depend on it")
+                break
+        self.tx.info("===== REPORTS =====")
+        doc = self.reports()
+        self.tx.info(f"Done. Reports in {os.path.abspath(self.cfg.output_dir)} and in the game journal "
+                     f"(game id {self.game_id}).")
+        return doc

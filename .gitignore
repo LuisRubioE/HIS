@@ -15,3 +15,6 @@ node_modules/
 pip-board-preview.png
 crop_*.png
 c_*.png
+
+# automated playtest runs
+playtest_output/
