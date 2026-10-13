@@ -79,17 +79,93 @@ function _pendingGameIdFromUrl() {
 }
 
 async function _openInitialScreen() {
-  const pending = _pendingGameIdFromUrl();
-  if (pending != null) {
-    currentGameId = pending;
-    _backScreen = 'games';
-    // Strip the deep-link from the address bar so a future reload of /castle/
-    // doesn't re-trigger the navigation if the game has since been deleted.
-    history.replaceState(null, '', '/castle/');
-    await navigateTo('game');
-    return;
+  // Open whatever the address names: /castle/games/{id} (also what push
+  // notifications link to), /castle/all, /castle/manifest, /castle/new,
+  // /castle/admin — or My Games.
+  await _routeFromLocation({ replace: true });
+}
+
+// ── Routing ───────────────────────────────────────────────────────────────────
+// Every screen has its own address, so a table can be bookmarked, shared or
+// opened in a new tab, and back / forward move between screens.
+const SCREEN_PATHS = {
+  'games':     '/castle/',
+  'all-games': '/castle/all',
+  'manifest':  '/castle/manifest',
+  'new-game':  '/castle/new',
+  'admin':     '/castle/admin',
+};
+const SCREEN_TITLES = {
+  'games': 'My Games', 'all-games': 'All Games', 'manifest': 'Card Manifest',
+  'new-game': 'New Game', 'admin': 'Admin',
+};
+// How many in-app entries sit behind the current one (survives a reload).
+let _routeDepth = history.state?.castle ? (history.state.depth || 0) : 0;
+
+function _screenPath(screen) {
+  if (screen === 'game') return currentGameId != null ? `/castle/games/${currentGameId}` : '/castle/';
+  return SCREEN_PATHS[screen] || '/castle/';
+}
+
+function _syncUrl(path, { replace = false } = {}) {
+  if (location.pathname + location.search === path) return false;
+  if (replace) {
+    history.replaceState({ castle: true, depth: _routeDepth }, '', path);
+  } else {
+    _routeDepth += 1;
+    history.pushState({ castle: true, depth: _routeDepth }, '', path);
   }
-  navigateTo('games');
+  return true;
+}
+
+function _setTitle(label) {
+  document.title = label ? `${label} · CASTLE` : 'CASTLE · hereistand.app';
+}
+
+// Open the game the address names. A different table starts clean (seat and
+// observer status are worked out again by loadGameDetail).
+function _enterGame(id, backScreen) {
+  if (String(currentGameId) !== String(id) || !currentGame) {
+    activeFaction = null;
+    isObserver    = false;
+  }
+  currentGameId = id;
+  if (backScreen) _backScreen = backScreen;
+}
+
+async function _routeFromLocation(opts = {}) {
+  const gameId = _pendingGameIdFromUrl();
+  if (gameId != null) {
+    _enterGame(gameId);
+    // ?game=NN / #game=NN are legacy spellings: settle on the canonical path.
+    return navigateTo('game', { ...opts, replace: true });
+  }
+  const path = location.pathname.replace(/\/+$/, '') || '/castle';
+  let screen = Object.keys(SCREEN_PATHS).find(k => SCREEN_PATHS[k].replace(/\/+$/, '') === path) || 'games';
+  if (screen === 'admin' && currentUser?.role !== 'admin') screen = 'games';
+  const known = Object.values(SCREEN_PATHS).some(p => p.replace(/\/+$/, '') === path);
+  return navigateTo(screen, { ...opts, replace: opts.replace || !known });
+}
+
+window.addEventListener('popstate', (e) => {
+  if (!currentUser) return;
+  _routeDepth = e.state?.depth || 0;
+  _routeFromLocation({ fromPop: true });
+});
+
+// Nav entries are real links: a plain click routes in place, a modified or
+// middle click opens a new tab as the browser would.
+function _isPlainClick(e) {
+  return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+}
+function _onNavClick(screen) {
+  return (e) => {
+    if (!_isPlainClick(e)) return;
+    e.preventDefault();
+    qs('#castle-nav')?.classList.remove('open');
+    qs('#castle-burger')?.setAttribute('aria-expanded', 'false');
+    navigateTo(screen);
+  };
 }
 
 async function _boot() {
@@ -129,12 +205,22 @@ qs('#logout-btn').addEventListener('click', async () => {
 });
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
-qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
-qs('#nav-manifest').addEventListener('click',  () => navigateTo('manifest'));
-qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
-qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
-qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
+qs('#nav-games').addEventListener('click',     _onNavClick('games'));
+qs('#nav-all-games').addEventListener('click', _onNavClick('all-games'));
+qs('#nav-manifest').addEventListener('click',  _onNavClick('manifest'));
+qs('#nav-new-game').addEventListener('click',  _onNavClick('new-game'));
+qs('#nav-admin').addEventListener('click',     _onNavClick('admin'));
+qs('#castle-brand')?.addEventListener('click', _onNavClick('games'));
+qs('#castle-burger')?.addEventListener('click', () => {
+  const open = qs('#castle-nav').classList.toggle('open');
+  qs('#castle-burger').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+// Back: step back through history when we came from inside CASTLE, otherwise
+// (a shared link opened cold) go to the list this table belongs to.
+qs('#back-to-games').addEventListener('click', () => {
+  if (_routeDepth > 0) history.back();
+  else navigateTo(_backScreen);
+});
 qs('#refresh-game-btn').addEventListener('click', async () => {
   const btn = qs('#refresh-game-btn');
   btn.disabled = true;
@@ -148,11 +234,18 @@ qs('#refresh-game-btn').addEventListener('click', async () => {
 
 const ALL_SCREENS = ['games', 'all-games', 'manifest', 'game', 'new-game', 'admin'];
 
-async function navigateTo(screen) {
+async function navigateTo(screen, opts = {}) {
+  const wasHidden = qs(`#screen-${screen}`)?.hidden !== false;
+  // A table lights up the list it was opened from.
+  const navScreen = screen === 'game' ? _backScreen : screen;
   ['games', 'all-games', 'manifest', 'new-game', 'admin'].forEach(s =>
-    qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
+    qs(`#nav-${s}`)?.classList.toggle('active', s === navScreen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
+  document.body.dataset.screen = screen;
+  const moved = opts.fromPop ? false : _syncUrl(_screenPath(screen), opts);
+  if (moved || wasHidden || opts.fromPop) window.scrollTo(0, 0);
+  _setTitle(screen === 'game' ? (currentGame && String(currentGame.id) === String(currentGameId) ? currentGame.name : 'Table') : SCREEN_TITLES[screen]);
   if (screen === 'games')     await loadGamesList();
   if (screen === 'all-games') await loadAllGamesList();
   if (screen === 'manifest')  await loadCardManifest();
@@ -255,7 +348,21 @@ function _buildMyGameRow(g) {
     _backScreen   = 'games';
     navigateTo('game');
   });
+  _linkRow(row, g.id);
   return row;
+}
+
+// The table name is a real link to /castle/games/{id}: middle-click, "open in
+// new tab" and "copy link" work, while a plain click is left to the row.
+function _linkRow(row, id) {
+  const name = row.querySelector('.game-name');
+  if (!name) return;
+  const a = document.createElement('a');
+  a.className = 'game-row-link';
+  a.href = `/castle/games/${id}`;
+  a.innerHTML = name.innerHTML;
+  a.addEventListener('click', (e) => { if (_isPlainClick(e)) e.preventDefault(); else e.stopPropagation(); });
+  name.replaceChildren(a);
 }
 
 // ── All Games list ─────────────────────────────────────────────────────────────
@@ -369,13 +476,15 @@ function _buildAllGameRow(g, mineSection) {
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
       ${playerChips}${modLine}
     </div>`;
-  row.addEventListener('click', () => {
+  row.addEventListener('click', (e) => {
+    if (e.target.closest('a.game-row-link') && !_isPlainClick(e)) return;
     currentGameId = g.id;
     activeFaction = null;
     isObserver    = !myPlayers.length;
     _backScreen   = 'all-games';
     navigateTo('game');
   });
+  _linkRow(row, g.id);
   return row;
 }
 
@@ -892,6 +1001,7 @@ async function loadGameDetail(gameId, opts = {}) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    if (!qs('#screen-game').hidden) _setTitle(game.name);
     // Tag the game screen with its type so per-game CSS overrides apply
     // (e.g. PIP repaints the shared 'hre' faction code red — see castle.css).
     const _screenGame = qs('#screen-game');
@@ -10067,6 +10177,8 @@ function showApp() {
   qs('#screen-auth').hidden = true;
   qs('#app-shell').hidden   = false;
   qs('#user-display').textContent = currentUser.display_name;
+  const _av = qs('#user-avatar');
+  if (_av) _av.textContent = (currentUser.display_name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
 }
 function showScreen(id) {

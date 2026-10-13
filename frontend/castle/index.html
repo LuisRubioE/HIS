@@ -5,23 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CASTLE · hereistand.app</title>
   <link rel="icon" type="image/svg+xml" href="/castle/static/favicon.svg" />
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=38" />
+  <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=39" />
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#8a6820" />
+  <meta name="theme-color" content="#120f0c" />
 </head>
 <body>
 <div id="app">
 
   <!-- ── Auth screen ──────────────────────────────────────────────────────── -->
   <div id="screen-auth">
-    <header>
-      <a href="/" class="castle-home-link" title="hereistand.app">⚔️</a>
-      <h1><span>CASTLE</span></h1>
-      <div class="spacer"></div>
+    <header class="castle-header">
+      <div class="castle-bar">
+        <a href="/" class="castle-home-link" title="Back to hereistand.app"><span aria-hidden="true">‹</span> hereistand.app</a>
+        <a href="/castle/" class="castle-brand">
+          <img class="castle-brand-mark" src="/static/ihisf-mark.webp" alt="" width="34" height="33" />
+          <span class="castle-brand-name">CASTLE</span>
+        </a>
+        <div class="spacer"></div>
+      </div>
     </header>
     <main>
       <div class="auth-box card">
-        <h2><span style="color:var(--accent)">CASTLE</span></h2>
+        <img class="auth-crest" src="/static/ihisf-mark.webp" alt="" width="72" height="70" />
+        <h2 class="auth-title">CASTLE</h2>
         <p class="auth-subtitle">Card-based Asynchronous Strategy &amp; Tactical Log Engine</p>
         <form id="login-form">
           <div class="form-group">
@@ -44,71 +52,87 @@
 
   <!-- ── App shell ────────────────────────────────────────────────────────── -->
   <div id="app-shell" hidden>
-    <header>
-      <a href="/" class="castle-home-link" title="hereistand.app">⚔️</a>
-      <h1><span>CASTLE</span></h1>
-      <div class="spacer"></div>
-      <div id="user-info">
-        <button id="castle-push-toggle" class="btn-ghost btn-sm" title="Browser notifications" hidden style="font-size:1.2rem;line-height:1;padding:0.3rem 0.5rem">🔕</button>
-        <strong id="user-display"></strong>
-        <button id="logout-btn" class="btn-ghost btn-sm">Sign out</button>
+    <header class="castle-header">
+      <div class="castle-bar">
+        <a href="/" class="castle-home-link" title="Back to hereistand.app"><span aria-hidden="true">‹</span> hereistand.app</a>
+        <a href="/castle/" id="castle-brand" class="castle-brand" title="My Games">
+          <img class="castle-brand-mark" src="/static/ihisf-mark.webp" alt="" width="34" height="33" />
+          <span class="castle-brand-text">
+            <span class="castle-brand-name">CASTLE</span>
+            <span class="castle-brand-sub">Card-based Asynchronous Strategy &amp; Tactical Log Engine</span>
+          </span>
+        </a>
+        <button id="castle-burger" class="castle-burger" aria-label="Menu" aria-expanded="false" aria-controls="castle-nav">
+          <span></span><span></span><span></span>
+        </button>
+        <nav id="castle-nav" class="castle-nav" aria-label="CASTLE">
+          <a href="/castle/"         id="nav-games"     class="nav-link active">My Games</a>
+          <a href="/castle/all"      id="nav-all-games" class="nav-link">All Games</a>
+          <a href="/castle/manifest" id="nav-manifest"  class="nav-link">Card Manifest</a>
+          <a href="/castle/new"      id="nav-new-game"  class="nav-link">New Game</a>
+          <a href="/castle/admin"    id="nav-admin"     class="nav-link" hidden>Admin</a>
+          <div id="user-info">
+            <button id="castle-push-toggle" class="btn-ghost btn-sm" title="Browser notifications" hidden>🔕</button>
+            <span class="user-chip"><span id="user-avatar" class="user-avatar" aria-hidden="true"></span><strong id="user-display"></strong></span>
+            <button id="logout-btn" class="btn-ghost btn-sm">Sign out</button>
+          </div>
+        </nav>
       </div>
     </header>
 
     <main>
-      <nav>
-        <button id="nav-games"     class="nav-link active">My Games</button>
-        <button id="nav-all-games" class="nav-link">All Games</button>
-        <button id="nav-manifest"  class="nav-link">Card Manifest</button>
-        <button id="nav-new-game"  class="nav-link">New Game</button>
-        <button id="nav-admin"     class="nav-link" hidden>Admin</button>
-      </nav>
-
       <!-- ── My Games list ─────────────────────────────────────────────────── -->
       <div id="screen-games">
-        <h2>My Games</h2>
+        <header class="screen-head">
+          <p class="eyebrow">Your tables</p>
+          <h2>My Games</h2>
+        </header>
         <div id="games-list"></div>
       </div>
 
       <!-- ── All Games list ────────────────────────────────────────────────── -->
       <div id="screen-all-games" hidden>
-        <h2>All Games</h2>
-        <div id="all-games-filters" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
-          <select id="filter-game-type" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+        <header class="screen-head">
+          <p class="eyebrow">Every table on CASTLE</p>
+          <h2>All Games</h2>
+        </header>
+        <div id="all-games-filters" class="filter-bar">
+          <select id="filter-game-type">
             <option value="">All game types</option>
             <option value="vq">VQ — Virgin Queen</option>
             <option value="tm">TM — Tanto Monta</option>
             <option value="ie">IE — Imperial Elegy</option>
             <option value="pip">PIP — Primus Inter Pares</option>
           </select>
-          <input id="filter-player-name" type="text" placeholder="Filter by player name…" style="width:180px;font-size:.78rem;padding:.25rem .5rem" />
+          <input id="filter-player-name" type="text" placeholder="Filter by player name…" />
         </div>
         <div id="all-games-list"></div>
       </div>
 
       <!-- ── Card Manifest ─────────────────────────────────────────────────── -->
       <div id="screen-manifest" hidden>
-        <h2>Card Manifest</h2>
-        <p class="text-muted text-sm" style="margin-bottom:.75rem">
-          Browse the complete list of cards in each game supported by CASTLE.
-        </p>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.75rem">
-          <select id="manifest-game-type" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+        <header class="screen-head">
+          <p class="eyebrow">The decks</p>
+          <h2>Card Manifest</h2>
+          <p class="screen-sub">Browse the complete list of cards in each game supported by CASTLE.</p>
+        </header>
+        <div class="filter-bar">
+          <select id="manifest-game-type">
             <option value="vq">VQ — Virgin Queen</option>
             <option value="tm">TM — Tanto Monta</option>
             <option value="ie">IE — Imperial Elegy</option>
             <option value="pip">PIP — Primus Inter Pares</option>
           </select>
-          <select id="manifest-deck-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+          <select id="manifest-deck-filter">
             <option value="">All decks</option>
           </select>
-          <select id="manifest-type-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+          <select id="manifest-type-filter">
             <option value="">All card types</option>
           </select>
-          <select id="manifest-turn-filter" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+          <select id="manifest-turn-filter">
             <option value="">All entry turns</option>
           </select>
-          <select id="manifest-sort" style="width:auto;font-size:.78rem;padding:.25rem .5rem">
+          <select id="manifest-sort">
             <option value="code">Sort: Card code</option>
             <option value="name">Sort: Name (A→Z)</option>
             <option value="ops_desc">Sort: CP (high→low)</option>
@@ -117,7 +141,7 @@
             <option value="deck">Sort: Deck type</option>
             <option value="type">Sort: Card type</option>
           </select>
-          <input id="manifest-search" type="search" placeholder="Search title or text…" style="width:200px;font-size:.78rem;padding:.25rem .5rem" />
+          <input id="manifest-search" type="search" placeholder="Search title or text…" />
           <span id="manifest-count" class="text-muted text-xs"></span>
         </div>
         <div id="manifest-list"></div>
@@ -125,10 +149,10 @@
 
       <!-- ── Game detail ─────────────────────────────────────────────────── -->
       <div id="screen-game" hidden>
-        <div class="flex items-center gap mb" style="margin-bottom:1rem;flex-wrap:wrap">
-          <button id="back-to-games" class="btn-secondary btn-sm">← Back</button>
-          <div style="flex:1">
-            <h2 id="game-detail-title" style="margin-bottom:.1rem"></h2>
+        <div class="game-head">
+          <button id="back-to-games" class="back-link">← Back</button>
+          <div class="game-head-title">
+            <h2 id="game-detail-title"></h2>
             <p id="game-detail-meta" class="text-muted text-sm"></p>
           </div>
           <button id="refresh-game-btn" class="btn-ghost btn-sm" title="Refresh game state and log">↻ Refresh</button>
@@ -309,8 +333,11 @@
 
       <!-- ── New game ────────────────────────────────────────────────────── -->
       <div id="screen-new-game" hidden>
-        <h2>New Game</h2>
-        <div class="card" style="margin-top:1rem;max-width:580px">
+        <header class="screen-head">
+          <p class="eyebrow">Set the table</p>
+          <h2>New Game</h2>
+        </header>
+        <div class="card" style="max-width:640px">
           <form id="new-game-form">
             <div class="form-group">
               <label for="game-name">Game name</label>
@@ -342,8 +369,12 @@
 
       <!-- ── Admin ──────────────────────────────────────────────────────── -->
       <div id="screen-admin" hidden>
-        <h2>Admin — Import Cards</h2>
-        <div class="card" style="margin-top:1rem;max-width:520px">
+        <header class="screen-head">
+          <p class="eyebrow">Administration</p>
+          <h2>Admin</h2>
+        </header>
+        <h3 class="admin-title">Import Cards</h3>
+        <div class="card" style="max-width:520px">
           <form id="import-cards-form">
             <div class="form-group">
               <label for="import-game-type">Game type</label>
@@ -364,7 +395,7 @@
           </form>
         </div>
 
-        <h2 style="margin-top:2rem">Admin — Delete a Card</h2>
+        <h3 class="admin-title">Delete a Card</h3>
         <p class="text-muted text-sm" style="margin-bottom:.75rem">
           To <strong>edit</strong> a card, re-upload a 1-row CSV with its code (it replaces).
           To <strong>remove</strong> one entirely, delete it here (blocked if it's already dealt into a game).
@@ -388,13 +419,13 @@
           <div id="del-card-result" class="text-muted text-sm" style="margin-top:.5rem"></div>
         </div>
 
-        <h2 style="margin-top:2rem">Recently Deleted Games</h2>
+        <h3 class="admin-title">Recently Deleted Games</h3>
         <p class="text-muted text-sm" style="margin-bottom:.75rem">Soft-deleted within the last 30 days. Restore brings the game back to its players.</p>
         <div class="card" id="deleted-games-card">
           <div id="deleted-games-list"><p class="text-muted text-sm">Loading…</p></div>
         </div>
 
-        <h2 style="margin-top:2rem">Admin — Clean PIP-leak junk</h2>
+        <h3 class="admin-title">Clean PIP-leak junk</h3>
         <p class="text-muted text-sm" style="margin-bottom:.75rem">Removes the spurious PIP journal messages and <code>pip_*</code> variables that a prior bug wrote into non-PIP (TM/VQ/IE) games. Dry run first, then apply.</p>
         <div class="card" style="max-width:640px">
           <div class="flex gap-sm flex-wrap">
@@ -431,17 +462,23 @@
 
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script src="/castle/static/js/pip-board.js?v=15"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=274"></script>
+<script src="/castle/static/js/pip-board.js?v=16"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=275"></script>
 <script>
-  // Non-production: loud maroon theme + swap the ⚔️ home icon for 🚧, so it's
-  // obvious this is the testing environment (mirrors the main app).
+  // Non-production: loud maroon header plus a striped ribbon, so it's obvious
+  // this is the testing environment (mirrors the main app).
   (async function () {
     try {
       const cfg = await fetch("/api/config").then(function (r) { return r.ok ? r.json() : null; });
       if (cfg && cfg.is_production === false) {
         document.body.classList.add("env-testing");
-        document.querySelectorAll(".castle-home-link").forEach(function (el) { el.textContent = "🚧"; });
+        var label = (cfg.environment || "testing").toUpperCase();
+        document.querySelectorAll(".castle-header").forEach(function (h) {
+          var r = document.createElement("div");
+          r.className = "env-ribbon";
+          r.textContent = label + " ENVIRONMENT · not the live site";
+          h.prepend(r);
+        });
       }
     } catch (e) { /* assume production styling on failure */ }
   })();

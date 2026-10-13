@@ -26,7 +26,7 @@
   };
   const SEA_FILL = 'rgba(70,130,180,.16)';
   const COAST_STROKE = 'rgba(120,170,210,.7)';
-  const PAGE_BG = '#0e1320';
+  const PAGE_BG = '#14110d';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -189,7 +189,7 @@
     const vb = def.viewBox || '0 0 1200 800';
     const root = svg('svg', {
       class: 'pip-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
-      width: '100%', style: 'display:block;background:#0e1320;border-radius:8px;cursor:grab',
+      width: '100%', style: 'display:block;background:#14110d;border-radius:4px;cursor:grab',
     }, container);
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
