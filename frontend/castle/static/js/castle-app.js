@@ -1537,8 +1537,8 @@ function renderPlayers(game) {
     const isMe = p.faction === activeFaction;
     const handStr = p.faction === 'moderator' ? '—'
       : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>`
-        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : '')
-        + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
+        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#7a5c00">${p.hand_treasures}T</span>` : '')
+        + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#2a6f9e">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     const rulerCell = showRulers
       ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
@@ -4353,7 +4353,7 @@ function _pipRenderStems() {
   html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Papal States</strong> <span class="text-muted text-xs">Ravenna</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
-  html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
+  html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:var(--ink-soft)">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
   const _popeKey = (typeof _rulersForGame === 'function' && currentGame ? (_rulersForGame(currentGame) || {}).papacy : null);
   const _pp = _popeKey ? _pipPopePowers(_popeKey) : { committed: '', passive: '' };
   const _popeNm = (_rulerLookup(_popeKey) || {}).name || 'the Pope';
@@ -9636,9 +9636,9 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
     }
   }
   return `
-    <div class="active-event" style="border-color:#7ec0ee">
+    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
-        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
+        <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
       </div>
       <div style="margin:.4rem 0">${statusRows}</div>
       ${action}
@@ -9727,9 +9727,9 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     : '';
 
   return `
-    <div class="active-event" style="border-color:#7ec0ee">
+    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
-        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
+        <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
       </div>
       ${rows}
       ${minorLine}
