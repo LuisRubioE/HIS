@@ -430,6 +430,8 @@ function setCurrentGame(game) {
   if (activePage?.id === "page-ranking")  loadRanking();
   if (activePage?.id === "page-games")    loadGames();
   if (activePage?.id === "page-lobby")    loadLobby();
+  if (activePage && GAME_AWARE_PAGES.includes(activePage.id))
+    _syncUrl(location.pathname + _gameQuery(activePage.id), { replace: true });
 }
 
 function avatarInitials(user) {
@@ -467,6 +469,8 @@ function updateNav() {
   if (el("games-lobby-btn")) el("games-lobby-btn").style.display = loggedIn ? "" : "none";
   if (loggedIn) {
     el("nav-username").textContent = currentUser.display_name || currentUser.email;
+    const av = el("nav-user-avatar");
+    if (av) av.textContent = avatarInitials(currentUser);
     refreshPushUI();
   }
 }
@@ -484,17 +488,207 @@ document.addEventListener("click", e => {
 });
 
 // ---- Routing ----
+// Every page has its own address, so any screen can be bookmarked, shared or
+// opened in a new tab. Pages map to paths here; detail views (a game, a player,
+// a tournament, an achievement) are full pages with an id in the path.
+const PAGE_PATHS = {
+  "page-home":          "/",
+  "page-ranking":       "/ranking",
+  "page-games":         "/games",
+  "page-new-game":      "/games/new",
+  "page-lobby":         "/lobby",
+  "page-tournaments":   "/tournaments",
+  "page-stats":         "/stats",
+  "page-achievements":  "/achievements",
+  "page-help":          "/help",
+  "page-info":          "/links",
+  "page-dashboard":     "/me",
+  "page-profile":       "/profile",
+  "page-register":      "/join",
+  "page-admin":         "/admin",
+  "page-log":           "/log",
+  "page-registrations": "/registrations",
+  "page-birthdays":     "/birthdays",
+};
+
+const PAGE_TITLES = {
+  "page-home":          "",
+  "page-ranking":       "Ranking",
+  "page-games":         "Games",
+  "page-new-game":      "Register new game",
+  "page-lobby":         "Find a game",
+  "page-tournaments":   "Tournaments",
+  "page-stats":         "Statistics",
+  "page-achievements":  "Achievements",
+  "page-help":          "Help & game guide",
+  "page-info":          "Links",
+  "page-dashboard":     "My stats",
+  "page-profile":       "My profile",
+  "page-register":      "Join the federation",
+  "page-admin":         "User management",
+  "page-log":           "Activity log",
+  "page-registrations": "Registration requests",
+  "page-birthdays":     "Birthdays",
+  "page-game":          "Game",
+  "page-player":        "Player",
+  "page-tournament":    "Tournament",
+  "page-achievement":   "Achievement",
+};
+
+// Detail pages light up their parent section in the nav.
+const PAGE_NAV_PARENT = {
+  "page-game":        "page-games",
+  "page-new-game":    "page-games",
+  "page-lobby":       "page-games",
+  "page-player":      "page-ranking",
+  "page-tournament":  "page-tournaments",
+  "page-achievement": "page-achievements",
+};
+
+// Pages whose content follows the HIS / VQ / TM selector carry it in ?game=
+const GAME_AWARE_PAGES = ["page-ranking", "page-games", "page-lobby", "page-player"];
+
+const SITE_TITLE = "Here I Stand Series – Community Hub | IHISF";
+
+// How many in-app entries sit behind the current one (survives a reload).
+let _routeDepth = history.state?.his ? (history.state.depth || 0) : 0;
+let _pendingRoute = null;     // protected path requested while signed out
+let _hasRouted = false;       // false until the first page has been shown
+
+function setPageTitle(label) {
+  document.title = label ? `${label} · IHISF` : SITE_TITLE;
+}
+
+function _isPageActive(pageId) {
+  return !!el(pageId)?.classList.contains("active");
+}
+
+function _gameQuery(pageId) {
+  return GAME_AWARE_PAGES.includes(pageId) && currentGame !== "his" ? `?game=${currentGame}` : "";
+}
+
+// Point the address bar at `path`. Same address → nothing (re-renders such as
+// switching a tab inside a page don't pile up history entries).
+function _syncUrl(path, { replace = false } = {}) {
+  // A password-reset link keeps its token in the address until it is used.
+  if (replace && new URLSearchParams(location.search).has("reset_token")) return false;
+  const current = location.pathname + location.search + location.hash;
+  if (current === path) return false;
+  if (replace) {
+    history.replaceState({ his: true, depth: _routeDepth }, "", path);
+  } else {
+    _routeDepth += 1;
+    history.pushState({ his: true, depth: _routeDepth }, "", path);
+  }
+  return true;
+}
+
 function showPage(pageId) {
   document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
   const page = el(pageId);
   if (page) page.classList.add("active");
+  const navId = PAGE_NAV_PARENT[pageId] || pageId;
   document.querySelectorAll(".nav-links a[data-page]").forEach(a =>
-    a.classList.toggle("active-link", a.dataset.page === pageId)
+    a.classList.toggle("active-link", a.dataset.page === navId)
   );
+  document.body.dataset.page = pageId;
+  _hasRouted = true;
 }
 
+// Show a detail page (game / player / tournament / achievement) at its own URL.
+function _showDetailPage(pageId, path, opts = {}) {
+  el("nav-links")?.classList.remove("open");
+  const wasActive = _isPageActive(pageId);
+  showPage(pageId);
+  const moved = opts.fromPop ? false : _syncUrl(path, opts);
+  if (moved || !wasActive) window.scrollTo(0, 0);
+  setPageTitle(PAGE_TITLES[pageId]);
+}
+
+// "Back" on a detail page: step back through history when we came from inside
+// the site, otherwise (a shared link opened cold) go to the parent section.
+function goBack(fallbackPageId) {
+  if (_routeDepth > 0) history.back();
+  else navigate(fallbackPageId || "page-home");
+}
+
+// Route the current address to a page. Used on boot and on back / forward.
+function routeFromLocation({ initial = false, fromPop = false } = {}) {
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const params = new URLSearchParams(location.search);
+  const game = params.get("game");
+  if (game && GAME_CONFIG[game]) currentGame = game;
+  else if (GAME_AWARE_PAGES.some(p => PAGE_PATHS[p] === path) || path.startsWith("/players/")) currentGame = "his";
+  const opts = { fromPop, replace: initial };
+
+  let m;
+  if ((m = path.match(/^\/games\/(\d+)$/)))        return showGameDetail(+m[1], opts);
+  if ((m = path.match(/^\/players\/(\d+)$/)))      return showPlayerProfile(+m[1], opts);
+  if ((m = path.match(/^\/tournaments\/(\d+)$/)))  return viewTournamentDetail(+m[1], opts);
+  if ((m = path.match(/^\/achievements\/(\d+)$/))) return showAchievementDetail(+m[1], opts);
+  if (path === "/help" || (m = path.match(/^\/help\/(learn|glossary)$/))) {
+    // A shared help link may carry a deep anchor (#g-…, #learn-…).
+    const anchor = location.hash.slice(1);
+    const mode = m ? m[1] : (_helpResolveAnchorMode(anchor) || "chooser");
+    _helpGame = "his";
+    _helpMode = { his: mode, vq: "chooser", tm: "chooser" };
+    if (anchor) _helpPendingScroll = anchor;
+    const helpPath = (mode === "chooser" ? "/help" : `/help/${mode}`) + location.hash;
+    return navigate("page-help", { ...opts, keepHelp: true, path: helpPath });
+  }
+  if (path === "/login") {
+    navigate(currentUser ? "page-dashboard" : "page-home", { replace: true });
+    if (!currentUser) openLoginModal();
+    return;
+  }
+  if (path === "/") {
+    // Signed-in members land on their own stats, as before.
+    return navigate(initial && currentUser ? "page-dashboard" : "page-home", { ...opts, replace: initial || opts.replace });
+  }
+  if (path === "/register") return navigate("page-register", { ...opts, replace: true });
+  const pageId = Object.keys(PAGE_PATHS).find(k => PAGE_PATHS[k] === path);
+  if (pageId) return navigate(pageId, opts);
+  return navigate("page-home", { replace: true });
+}
+
+window.addEventListener("popstate", e => {
+  _routeDepth = e.state?.depth || 0;
+  // Overlays belong to the page they were opened on.
+  document.querySelectorAll(".modal-overlay").forEach(o => {
+    if (o.id !== "login-modal-overlay") o.style.display = "none";
+  });
+  routeFromLocation({ fromPop: true });
+});
+
+// Internal links (<a href="/ranking" data-nav>) route without a reload but
+// stay real links: middle-click, "open in new tab" and "copy link" all work.
+document.addEventListener("click", e => {
+  const a = e.target.closest("a");
+  if (!a) return;
+  const href = a.getAttribute("href");
+  if (href === "#") { e.preventDefault(); return; }   // JS-only actions
+  if (!a.hasAttribute("data-nav")) return;
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const url = new URL(a.href, location.origin);
+  const target = Object.keys(PAGE_PATHS).find(k => PAGE_PATHS[k] === url.pathname);
+  if (target && PROTECTED_PAGES.includes(target) && !currentUser) {
+    navigate(target);   // asks them to sign in, then takes them there
+    return;
+  }
+  if (url.pathname + url.search !== location.pathname + location.search) {
+    _routeDepth += 1;
+    history.pushState({ his: true, depth: _routeDepth }, "", url.pathname + url.search);
+  }
+  el("nav-links")?.classList.remove("open");
+  routeFromLocation({ fromPop: true });
+});
+
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 function toggleMobileNav() {
-  el("nav-links").classList.toggle("open");
+  const open = el("nav-links").classList.toggle("open");
+  el("nav-hamburger")?.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 // ---- Extra global state ----
@@ -506,14 +700,23 @@ let _helpMode     = { his: "chooser", vq: "chooser", tm: "chooser" };
 let _citiesCache  = null;
 let _statsCharts  = {};
 
-function navigate(pageId) {
+function navigate(pageId, opts = {}) {
   // Close mobile nav on navigation
   el("nav-links")?.classList.remove("open");
+  el("nav-hamburger")?.setAttribute("aria-expanded", "false");
   if (PROTECTED_PAGES.includes(pageId) && !currentUser) {
+    // Remember where they were going; signing in takes them there.
+    _pendingRoute = opts.path || PAGE_PATHS[pageId];
+    if (!_hasRouted) navigate("page-home", { replace: true });   // a cold members-only link
     openLoginModal();
     return;
   }
+  const wasActive = _isPageActive(pageId);
   showPage(pageId);
+  const path = opts.path || ((PAGE_PATHS[pageId] || "/") + _gameQuery(pageId));
+  const moved = opts.fromPop ? false : _syncUrl(path, opts);
+  if (moved || !wasActive || opts.fromPop) window.scrollTo(0, 0);
+  setPageTitle(PAGE_TITLES[pageId]);
   if (pageId === "page-home")        loadHome();
   if (pageId === "page-dashboard")   loadDashboard();
   if (pageId === "page-ranking")     loadRanking();
@@ -523,9 +726,12 @@ function navigate(pageId) {
   if (pageId === "page-stats")       loadStats();
   if (pageId === "page-achievements") loadAchievements();
   if (pageId === "page-help") {
-    // Each entry to Help resets to the chooser — no anchoring to last view.
-    _helpGame = "his";
-    _helpMode = { his: "chooser", vq: "chooser", tm: "chooser" };
+    // Each entry to Help resets to the chooser — no anchoring to last view —
+    // unless the address itself names a section (/help/learn, /help/glossary).
+    if (!opts.keepHelp) {
+      _helpGame = "his";
+      _helpMode = { his: "chooser", vq: "chooser", tm: "chooser" };
+    }
     loadHelp();
   }
   if (pageId === "page-admin")         loadAdmin();
@@ -559,6 +765,12 @@ function openLoginModal() {
 
 function closeLoginModal() {
   el("login-modal-overlay").style.display = "none";
+  // Dismissed a sign-in that a members-only address asked for: the address
+  // should match the page actually on screen again.
+  if (_pendingRoute && !currentUser && location.pathname === _pendingRoute.split("?")[0]) {
+    history.replaceState({ his: true, depth: _routeDepth }, "", "/");
+  }
+  _pendingRoute = null;
 }
 
 // ---- Boot ----
@@ -590,9 +802,9 @@ async function checkAuth() {
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
   }
 
-  // Navigate to home (landing) by default for guests; dashboard if logged in
-  const defaultPage = currentUser ? "page-dashboard" : "page-home";
-  navigate(defaultPage);
+  // Open whatever the address names. "/" is the landing page for guests and
+  // the member's own stats when signed in.
+  routeFromLocation({ initial: true });
 }
 
 // ---- Login ----
@@ -612,8 +824,14 @@ async function handleLogin(e) {
     refreshNavIndicators();
     _startNavPoll();
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
+    const target = _pendingRoute;
     closeLoginModal();
-    navigate("page-dashboard");
+    if (target) {
+      _syncUrl(target);
+      routeFromLocation({ fromPop: true });
+    } else {
+      navigate("page-dashboard");
+    }
   } catch (err) {
     showAlert("login-alert", err.message);
   } finally {
@@ -713,6 +931,10 @@ async function loadHome() {
         countries.push(code);
       }
     }
+    const statPlayers = el("home-stat-players");
+    if (statPlayers) statPlayers.textContent = players.length;
+    const statCountries = el("home-stat-countries");
+    if (statCountries) statCountries.textContent = countries.length || "—";
     if (!countries.length) {
       grid.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem">Player countries not set yet.</p>`;
       return;
@@ -1358,7 +1580,7 @@ function renderRankingRows(players) {
     const isMe    = currentUser && u.id === currentUser.id;
     const lastGame = u.last_game_at ? formatDate(u.last_game_at) : `<span style="color:var(--text-muted)">—</span>`;
     return `<tr class="clickable" onclick="showPlayerProfile(${u.id})"${isMe ? ' style="background:rgba(200,168,75,0.08)"' : ""}>
-      <td class="col-rank"><span class="rank-num">${rank}</span></td>
+      <td class="col-rank"><span class="rank-num${rank <= 3 ? ` rank-top rank-n${rank}` : ""}">${rank}</span></td>
       <td>
         <div class="player-name-cell">
           ${flagLgImg(u.country)}
@@ -1376,8 +1598,8 @@ function renderRankingRows(players) {
 }
 
 // ---- Player profile modal ----
-async function showPlayerProfile(userId) {
-  el("profile-modal-overlay").style.display = "flex";
+async function showPlayerProfile(userId, opts = {}) {
+  _showDetailPage("page-player", `/players/${userId}${_gameQuery("page-player")}`, opts);
   el("profile-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const p = await API.users.profile(userId, currentGame);
@@ -1463,6 +1685,7 @@ async function showPlayerProfile(userId) {
     })() : "";
 
     el("profile-modal-title").textContent = u.display_name;
+    if (_isPageActive("page-player")) setPageTitle(u.display_name);
     el("profile-modal-body").innerHTML = `
       <div class="profile-header">
         <div class="profile-avatar">${avatarInitials(u)}</div>
@@ -1530,7 +1753,9 @@ async function showPlayerProfile(userId) {
     el("profile-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
-function closeProfileModal() { el("profile-modal-overlay").style.display = "none"; }
+// Kept for the links that "close" the profile before opening another page;
+// the profile is a page now, so there is nothing to hide.
+function closeProfileModal() {}
 
 async function openProfileByName(name) {
   let players = communityPlayers;
@@ -1544,7 +1769,7 @@ async function openProfileByName(name) {
 // Switching game tabs inside the profile modal re-fetches profile for that game type
 function switchProfileGame(userId, game) {
   currentGame = game;
-  showPlayerProfile(userId);
+  showPlayerProfile(userId, { replace: true });
 }
 
 function profileGameTabs(userId) {
@@ -1633,14 +1858,15 @@ async function loadAchievements() {
   }
 }
 
-function closeAchievementModal() { el("achievement-modal-overlay").style.display = "none"; }
+function closeAchievementModal() {}
 
-async function showAchievementDetail(id) {
-  el("achievement-modal-overlay").style.display = "flex";
+async function showAchievementDetail(id, opts = {}) {
+  _showDetailPage("page-achievement", `/achievements/${id}`, opts);
   el("achievement-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const a = await API.achievements.get(id);
     el("achievement-modal-title").textContent = `${a.code} · ${a.name}`;
+    if (_isPageActive("page-achievement")) setPageTitle(a.name);
 
     const awardsHtml = a.awards.length === 0
       ? `<div class="loader" style="padding:1rem">No one has earned this yet.</div>`
@@ -1868,7 +2094,7 @@ async function submitAchievementEditor(id) {
     }
     closeAchievementEditModal();
     loadAchievements();
-    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+    if (_isPageActive("page-achievement")) showAchievementDetail(id);
   } catch (err) {
     showAlert("ach-edit-alert", err.message);
   }
@@ -1883,7 +2109,7 @@ async function uploadAchievementImage(id) {
     _achImgVersion[id] = Date.now();
     openAchievementEditor(id);      // re-render with new image
     loadAchievements();
-    if (el("achievement-modal-overlay").style.display === "flex") showAchievementDetail(id);
+    if (_isPageActive("page-achievement")) showAchievementDetail(id);
   } catch (err) {
     showAlert("ach-edit-alert", err.message);
   }
@@ -1895,8 +2121,8 @@ async function deleteAchievement(id) {
   if (!confirm(`Delete achievement ${label}? This also removes it from every player who earned it. This cannot be undone.`)) return;
   try {
     await API.achievements.delete(id);
-    closeAchievementModal();
-    loadAchievements();
+    if (_isPageActive("page-achievement")) navigate("page-achievements", { replace: true });
+    else loadAchievements();
   } catch (err) {
     alert(err.message);
   }
@@ -2455,8 +2681,8 @@ function closeReportModal() {
 }
 
 // ---- Game detail modal ----
-async function showGameDetail(gameId) {
-  el("detail-modal-overlay").style.display = "flex";
+async function showGameDetail(gameId, opts = {}) {
+  _showDetailPage("page-game", `/games/${gameId}`, opts);
   el("detail-modal-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
     const isAdmin = currentUser?.role === "admin";
@@ -2466,6 +2692,7 @@ async function showGameDetail(gameId) {
     ]);
     const idLabel = g.external_id ? `${escHtml(g.external_id)} <span style="color:var(--text-muted);font-size:0.8em">(#${g.id})</span>` : `#${g.id}`;
     el("detail-modal-title").innerHTML = `Game ${idLabel}`;
+    if (_isPageActive("page-game")) setPageTitle(`Game ${g.external_id || "#" + g.id}`);
     const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const canEditResult = isPrivilegedUser && g.status === "completed";
     const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
@@ -2577,7 +2804,7 @@ async function showGameDetail(gameId) {
     el("detail-modal-body").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
 }
-function closeDetailModal() { el("detail-modal-overlay").style.display = "none"; }
+function closeDetailModal() {}
 
 async function submitSubstitution(gameId) {
   const faction = el(`sub-faction-${gameId}`)?.value;
@@ -2606,8 +2833,7 @@ async function reopenGame(gameId) {
   if (!confirm("Reopen this game? The result will be cancelled and it will return to In Progress.")) return;
   try {
     await API.games.reopen(gameId);
-    closeDetailModal();
-    if (document.getElementById("page-games")?.classList.contains("active")) loadGames();
+    showGameDetail(gameId);
   } catch (err) { alert(err.message); }
 }
 
@@ -2616,8 +2842,8 @@ async function deleteGame(gameId, label) {
   if (!confirm("Second confirmation: all results and ratings for this game will be removed. Continue?")) return;
   try {
     await API.games.delete(gameId);
-    closeDetailModal();
-    if (document.getElementById("page-games")?.classList.contains("active")) loadGames();
+    if (_isPageActive("page-game")) navigate("page-games", { replace: true });
+    else if (_isPageActive("page-games")) loadGames();
   } catch (err) { alert(err.message); }
 }
 
@@ -2879,10 +3105,10 @@ let _tournDetailId = null;
 let _pendingCloseRankings = null;
 let _tournEditMode = false;   // staff-only: reveal per-row editing controls
 
-async function viewTournamentDetail(id) {
+async function viewTournamentDetail(id, opts = {}) {
   _tournDetailId = id;
   _tournEditMode = false;   // always open in the clean, read-only view
-  el("tourn-detail-overlay").style.display = "flex";
+  _showDetailPage("page-tournament", `/tournaments/${id}`, opts);
   el("tourn-detail-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   await _renderTournamentDetail(id);
 }
@@ -2904,6 +3130,7 @@ async function _renderTournamentDetail(id) {
     const myId = currentUser?.id;
 
     el("tourn-detail-title").textContent = t.name;
+    if (_isPageActive("page-tournament")) setPageTitle(t.name);
 
     // Players table
     const registeredIds = new Set(t.players.map(p => p.user_id));
@@ -3132,7 +3359,6 @@ async function _saveTournEdits(tid) {
 }
 
 function closeTournamentDetail() {
-  el("tourn-detail-overlay").style.display = "none";
   _tournDetailId = null;
 }
 
@@ -4169,10 +4395,17 @@ async function lobbyInvitePlayer(tableId) {
 // STATS PAGE
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Charts speak the site's typography and ink.
+if (window.Chart) {
+  Chart.defaults.font.family = "'Source Sans 3', system-ui, sans-serif";
+  Chart.defaults.color = "#4f463a";
+  Chart.defaults.borderColor = "rgba(33, 28, 22, 0.10)";
+}
+
 const _FACTION_COLORS = {
   ottoman:    "#009d4c", hapsburg:   "#fbe559", england:    "#e54640",
   france:     "#0090cf", papacy:     "#7b4d96", protestant: "#a0744f",
-  spain:      "#fbe559", hre:        "#ffffff",
+  spain:      "#fbe559", hre:        "#2b2620",
   muslim:     "#009d4c", portugal:   "#992d5f",
   "protestant-vq": "#f7941d",
 };
@@ -4243,7 +4476,7 @@ async function loadStats() {
     const vtTypes  = data.victory_type_stats.map(v => v.type);
     const vtLabels = vtTypes.map(vt => ALL_VICTORY_TYPES[vt] || vt);
     const vtData   = data.victory_type_stats.map(v => v.count);
-    const vtColors = ["#3498db","#e74c3c","#9b59b6","#f39c12","#1abc9c","#e67e22"];
+    const vtColors = ["#24507a","#a3241c","#6b3d6e","#b88a2e","#2f6b3a","#8a7a62"];
     const turnNums    = data.turn_stats.map(t => t.turn);
     const turnLabels  = turnNums.map(t => `Turn ${t}`);
     const turnData    = data.turn_stats.map(t => t.count);
@@ -4298,7 +4531,7 @@ async function loadStats() {
       if (vc && vtData.length) {
         _statsCharts.vtype = new Chart(vc, {
           type: "doughnut",
-          data: { labels: vtLabels, datasets: [{ data: vtData, backgroundColor: vtColors, borderWidth: 2 }] },
+          data: { labels: vtLabels, datasets: [{ data: vtData, backgroundColor: vtColors, borderWidth: 2, borderColor: "#fffcf5" }] },
           options: {
             onClick: (_, items) => { if (items.length) _statsShowDetail("vtype", vtTypes[items[0].index], data, cfg); },
             plugins: {
@@ -4314,7 +4547,7 @@ async function loadStats() {
         _statsCharts.turn = new Chart(tc, {
           type: "bar",
           data: { labels: turnLabels,
-            datasets: [{ label: "Games", data: turnData, backgroundColor: "#3498db", borderRadius: 4 }] },
+            datasets: [{ label: "Games", data: turnData, backgroundColor: "#a3241c", borderRadius: 3 }] },
           options: {
             onClick: (_, items) => { if (items.length) _statsShowDetail("turn", turnNums[items[0].index], data, cfg); },
             plugins: { legend: { display: false },
@@ -4479,6 +4712,10 @@ function setHelpGame(gt) {
 function setHelpMode(mode) {
   if (!["chooser","learn","glossary"].includes(mode)) return;
   _helpMode[_helpGame] = mode;
+  if (_isPageActive("page-help")) {
+    _syncUrl(mode === "chooser" ? "/help" : `/help/${mode}`);
+    window.scrollTo(0, 0);
+  }
   loadHelp();
 }
 
@@ -7544,10 +7781,15 @@ async function _applyEnvBanner() {
     const cfg = await fetch("/api/config").then(r => r.ok ? r.json() : null);
     if (cfg && cfg.is_production === false) {
       document.body.classList.add("env-testing");
-      const brand = document.querySelector(".nav-brand");
-      if (brand) {
-        const label = (cfg.environment || "testing").toUpperCase();
-        brand.textContent = `🚧 ${label} ENVIRONMENT`;
+      const label = (cfg.environment || "testing").toUpperCase();
+      const sub = document.querySelector(".nav-brand-sub");
+      if (sub) sub.textContent = `🚧 ${label} ENVIRONMENT`;
+      const header = document.querySelector(".site-header");
+      if (header && !document.querySelector(".env-ribbon")) {
+        const ribbon = document.createElement("div");
+        ribbon.className = "env-ribbon";
+        ribbon.textContent = `${label} ENVIRONMENT · not the live site`;
+        header.prepend(ribbon);
       }
     }
   } catch { /* if the check fails, assume production styling */ }

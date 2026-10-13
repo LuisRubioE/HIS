@@ -11,7 +11,8 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://www.hereistand.app/">
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#8a6820">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#17130f">
 
   <!-- Open Graph / WhatsApp / social preview -->
   <meta property="og:type"        content="website">
@@ -44,10 +45,35 @@
   }
   </script>
 
-  <link rel="stylesheet" href="/static/css/style.css?v=20260921a">
+  <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/style.css?v=20261013a">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
-<body>
+<body data-page="page-home">
+
+<!-- Line icons used across the shell -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-castle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9h3v3h3V9h4v3h3V9h3v12z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/><path d="M4 9V5h3v4M17 9V5h3v4"/></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v14"/></symbol>
+    <symbol id="i-die" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-turns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-whatsapp" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
 
 <!-- ============================================================
      LOGIN MODAL (overlay, not a full-page gate)
@@ -57,8 +83,8 @@
 
     <!-- Login -->
     <div id="auth-login">
-      <div class="auth-logo">⚔️</div>
-      <h1 style="text-align:center;margin-bottom:0.3rem;font-size:1.8rem">Here I Stand</h1>
+      <div class="auth-logo"><img src="/static/ihisf-mark.webp" alt="" width="64" height="62"></div>
+      <h1 class="auth-title">Here I Stand</h1>
       <p class="auth-subtitle">Sign in to your account</p>
       <div id="login-alert"></div>
       <form id="login-form">
@@ -70,14 +96,14 @@
           <label for="login-password">Password</label>
           <input id="login-password" type="password" autocomplete="current-password" required placeholder="Your password">
         </div>
-        <button id="login-btn" class="btn btn-primary btn-full" type="submit">Sign in</button>
+        <button id="login-btn" class="btn btn-primary btn-full btn-lg" type="submit">Sign in</button>
       </form>
-      <p style="text-align:center;margin-top:1rem;font-size:0.85rem">
+      <p class="auth-foot">
         <a href="#" onclick="showAuthView('forgot')">Forgot your password?</a>
         &nbsp;·&nbsp;
         <a href="#" onclick="closeLoginModal()">Cancel</a>
       </p>
-      <p style="margin-top:0.5rem;text-align:center;font-size:0.9rem">
+      <p class="auth-foot">
         Not a member? <a href="#" onclick="closeLoginModal();navigate('page-register')">Request access</a>
       </p>
     </div>
@@ -86,7 +112,7 @@
     <div id="auth-forgot" style="display:none">
       <h2 style="margin-bottom:1rem">Forgot password</h2>
       <div id="forgot-alert"></div>
-      <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.9rem">
+      <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.92rem">
         Enter your email and we'll send you a reset link.
       </p>
       <form id="forgot-form">
@@ -96,7 +122,7 @@
         </div>
         <button id="forgot-btn" class="btn btn-primary btn-full" type="submit">Send reset link</button>
       </form>
-      <p style="text-align:center;margin-top:1rem;font-size:0.85rem">
+      <p class="auth-foot">
         <a href="#" onclick="showAuthView('login')">← Back to sign in</a>
       </p>
     </div>
@@ -105,7 +131,7 @@
     <div id="auth-reset" style="display:none">
       <h2 style="margin-bottom:1rem">Set new password</h2>
       <div id="reset-alert"></div>
-      <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.9rem">Choose a new password.</p>
+      <p style="margin-bottom:1rem;color:var(--text-muted);font-size:0.92rem">Choose a new password.</p>
       <form id="reset-form">
         <div class="form-group">
           <label for="reset-password">New password</label>
@@ -125,407 +151,553 @@
 <!-- ============================================================
      APP SHELL (always visible)
      ============================================================ -->
-<div id="app" style="display:flex;flex-direction:column;min-height:100vh">
-  <nav>
-    <span class="nav-brand" onclick="navigate('page-home')">⚔️ Here I Stand</span>
-    <button class="hamburger" id="nav-hamburger" onclick="toggleMobileNav()" aria-label="Menu">
-      <span></span><span></span><span></span>
-    </button>
-    <div class="nav-links" id="nav-links">
-      <a href="#" data-page="page-ranking" onclick="navigate('page-ranking')">Ranking</a>
-      <a href="#" data-page="page-games" onclick="navigate('page-games')">Games</a>
-      <a href="#" data-page="page-tournaments" onclick="navigate('page-tournaments')">Tournaments</a>
-      <a href="#" data-page="page-stats" onclick="navigate('page-stats')">Stats</a>
-      <a href="#" data-page="page-achievements" onclick="navigate('page-achievements')">Achievements</a>
-      <a href="#" data-page="page-help" onclick="navigate('page-help')">Help</a>
-      <a href="#" data-page="page-info" onclick="navigate('page-info')">Links</a>
-      <a href="/castle" class="nav-castle-link">CASTLE</a>
-      <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
-      <a id="nav-invite-indicator" href="#" onclick="navigate('page-lobby');return false;" class="nav-alert-link" style="display:none"></a>
-      <a id="nav-notif-indicator" href="#" onclick="navigate('page-registrations');return false;" class="nav-alert-link" style="display:none"></a>
-      <div id="nav-user-menu" class="nav-user-menu" style="display:none">
-        <button class="nav-user-btn" onclick="toggleUserMenu()" id="nav-user-btn">
-          <span id="nav-username"></span> <span class="nav-user-caret">▾</span>
-        </button>
-        <div class="nav-user-dropdown" id="nav-user-dropdown">
-          <a href="#" onclick="toggleUserMenu();navigate('page-dashboard')">My stats</a>
-          <a href="#" onclick="toggleUserMenu();navigate('page-profile')">My profile</a>
-          <a href="#" id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-admin')">Admin</a>
-          <a href="#" id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-log')">Log</a>
-          <a href="#" id="nav-registrations-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-registrations')">Registrations</a>
-          <a href="#" id="nav-birthdays-dropdown" style="display:none" onclick="toggleUserMenu();navigate('page-birthdays')">Birthdays</a>
-          <a href="#" onclick="toggleUserMenu();handleLogout()" style="color:#e74c3c">Sign out</a>
+<div id="app">
+  <header class="site-header">
+    <nav aria-label="Main">
+      <a href="/" data-nav class="nav-brand" aria-label="Here I Stand — home">
+        <img class="nav-brand-mark" src="/static/ihisf-mark.webp" alt="" width="38" height="37">
+        <span class="nav-brand-text">
+          <span class="nav-brand-name">Here I Stand</span>
+          <span class="nav-brand-sub">International Federation</span>
+        </span>
+      </a>
+      <button class="hamburger" id="nav-hamburger" onclick="toggleMobileNav()" aria-label="Menu" aria-expanded="false" aria-controls="nav-links">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="nav-links" id="nav-links">
+        <a href="/ranking" data-nav data-page="page-ranking">Ranking</a>
+        <a href="/games" data-nav data-page="page-games">Games</a>
+        <a href="/tournaments" data-nav data-page="page-tournaments">Tournaments</a>
+        <a href="/stats" data-nav data-page="page-stats">Stats</a>
+        <a href="/achievements" data-nav data-page="page-achievements">Achievements</a>
+        <a href="/help" data-nav data-page="page-help">Help</a>
+        <a href="/links" data-nav data-page="page-info">Links</a>
+        <a id="nav-karma-indicator" href="#" onclick="openKarmaModal();return false;" class="nav-alert-link" style="display:none"></a>
+        <a id="nav-invite-indicator" href="/lobby" data-nav class="nav-alert-link" style="display:none"></a>
+        <a id="nav-notif-indicator" href="/registrations" data-nav class="nav-alert-link" style="display:none"></a>
+        <a href="/castle" class="nav-castle-link">CASTLE</a>
+        <div id="nav-user-menu" class="nav-user-menu" style="display:none">
+          <button class="nav-user-btn" onclick="toggleUserMenu()" id="nav-user-btn" aria-haspopup="true">
+            <span class="nav-user-avatar" id="nav-user-avatar" aria-hidden="true"></span>
+            <span id="nav-username"></span> <span class="nav-user-caret">▾</span>
+          </button>
+          <div class="nav-user-dropdown" id="nav-user-dropdown">
+            <a href="/me" data-nav onclick="toggleUserMenu()">My stats</a>
+            <a href="/profile" data-nav onclick="toggleUserMenu()">My profile</a>
+            <a href="/admin" data-nav id="nav-admin-dropdown" style="display:none" onclick="toggleUserMenu()">Admin</a>
+            <a href="/log" data-nav id="nav-log-dropdown" style="display:none" onclick="toggleUserMenu()">Log</a>
+            <a href="/registrations" data-nav id="nav-registrations-dropdown" style="display:none" onclick="toggleUserMenu()">Registrations</a>
+            <a href="/birthdays" data-nav id="nav-birthdays-dropdown" style="display:none" onclick="toggleUserMenu()">Birthdays</a>
+            <div class="nav-dd-sep"></div>
+            <a href="#" class="nav-dd-danger" onclick="toggleUserMenu();handleLogout()">Sign out</a>
+          </div>
         </div>
+        <button id="nav-signin" class="nav-signin" onclick="openLoginModal()">Sign in</button>
       </div>
-      <button id="nav-signin" onclick="openLoginModal()">Sign in</button>
-    </div>
-  </nav>
+    </nav>
+  </header>
 
-  <main>
-    <!-- Home / Landing page (default for guests) -->
+  <main id="main">
+    <!-- ==========================================================
+         HOME
+         ========================================================== -->
     <div id="page-home" class="page active">
 
       <!-- Hero -->
-      <section class="home-hero">
-        <div class="home-logo-wrap">
-          <img src="/static/ihisf-logo.png" alt="International Here I Stand Federation"
-               class="home-logo"
-               onerror="this.style.display='none';document.getElementById('home-logo-fallback').style.display='flex'">
-          <div id="home-logo-fallback" style="display:none;flex-direction:column;align-items:center;gap:0.5rem">
-            <div style="font-size:4rem;filter:drop-shadow(0 2px 12px rgba(200,168,75,0.5))">⚔️</div>
-            <div style="font-size:0.75rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--gold-dark);font-weight:600">International</div>
+      <section class="hero">
+        <div class="hero-inner wrap">
+          <div class="home-logo-wrap">
+            <picture>
+              <source srcset="/static/ihisf-logo-560.webp 560w, /static/ihisf-logo.webp 1118w" sizes="(max-width: 640px) 88vw, 560px" type="image/webp">
+              <img src="/static/ihisf-logo.png" alt="International Here I Stand Federation"
+                   class="home-logo" width="1118" height="602"
+                   onerror="this.style.display='none';document.getElementById('home-logo-fallback').style.display='flex'">
+            </picture>
+            <div id="home-logo-fallback" style="display:none" class="home-logo-fallback">
+              <span class="home-logo-fallback-sub">International</span>
+              <span class="home-logo-fallback-name">Here I Stand</span>
+              <span class="home-logo-fallback-sub">Federation</span>
+            </div>
+          </div>
+
+          <blockquote class="hero-epigraph">
+            <p>“Here I stand. I can do no other.”</p>
+            <cite>Words attributed to Martin Luther at the Diet of Worms, 1521</cite>
+          </blockquote>
+
+          <p class="home-hero-subtitle">
+            A welcoming global community for lovers of historical strategy games —
+            from seasoned veterans to complete beginners. Whether you're here to learn,
+            organise a friendly game, or compete for a title, you belong here.
+            We track results and run tournaments for <em>Here I Stand</em>,
+            <em>Virgin Queen</em> and <em>Tanto Monta</em> —
+            the acclaimed series by Ed Beach (GMT Games) — but above all we're here to have fun,
+            share a passion for history, and play great games together.
+          </p>
+          <div class="home-hero-cta">
+            <a class="btn btn-gold btn-lg" href="/ranking" data-nav>View Ranking</a>
+            <a class="btn btn-on-night btn-lg" href="/games" data-nav>Recent Games</a>
+            <button class="btn btn-on-night btn-lg" id="home-signin-btn" onclick="openLoginModal()">Sign in</button>
           </div>
         </div>
-        <p class="home-hero-subtitle">
-          A welcoming global community for lovers of historical strategy games —
-          from seasoned veterans to complete beginners. Whether you're here to learn,
-          organise a friendly game, or compete for a title, you belong here.
-          We track results and run tournaments for <em>Here I Stand</em>,
-          <em>Virgin Queen</em> and <em>Tanto Monta</em> —
-          the acclaimed series by Ed Beach (GMT Games) — but above all we're here to have fun,
-          share a passion for history, and play great games together.
-        </p>
-        <div class="home-hero-cta">
-          <button class="btn btn-primary" onclick="navigate('page-ranking')">View Ranking</button>
-          <button class="btn btn-ghost" onclick="navigate('page-games')">Recent Games</button>
-          <button class="btn btn-ghost" id="home-signin-btn" onclick="openLoginModal()">Sign in</button>
+
+        <div class="hero-ledger">
+          <div class="wrap hero-ledger-inner">
+            <div class="ledger-item">
+              <span class="ledger-num num" id="home-stat-players">—</span>
+              <span class="ledger-label">Players with recorded games</span>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-num num" id="home-stat-countries">—</span>
+              <span class="ledger-label">Nations at the table</span>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-num num">3</span>
+              <span class="ledger-label">Games: HIS · VQ · TM</span>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-num num">1470<span class="ledger-dash">–</span>1598</span>
+              <span class="ledger-label">A century and more of history</span>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- WhatsApp CTA -->
-      <section class="home-wa-section">
-        <div class="home-wa-inner">
-          <div class="home-wa-icon">💬</div>
-          <div class="home-wa-text">
-            <h2>Join our WhatsApp community</h2>
-            <p>
-              Our <strong>main and preferred communication channel</strong> is WhatsApp.
-              We <strong>strongly recommend</strong> all players join the group — it's where games
-              are organised, tournament news breaks, strategies are discussed, and the community lives.
-              Don't miss out!
-            </p>
+      <section class="home-band home-band-tight">
+        <div class="wrap">
+          <div class="home-wa-inner">
+            <div class="home-wa-icon" aria-hidden="true"><svg><use href="#i-whatsapp"/></svg></div>
+            <div class="home-wa-text">
+              <p class="eyebrow">Where the community lives</p>
+              <h2>Join our WhatsApp community</h2>
+              <p>
+                Our <strong>main and preferred communication channel</strong> is WhatsApp.
+                We <strong>strongly recommend</strong> all players join the group — it's where games
+                are organised, tournament news breaks, strategies are discussed, and the community lives.
+                Don't miss out!
+              </p>
+            </div>
+            <a href="https://chat.whatsapp.com/Ba89TGS1j6qFTLGZ812ipf" target="_blank" rel="noopener" class="btn btn-lg home-wa-btn">
+              <svg aria-hidden="true"><use href="#i-whatsapp"/></svg>
+              Join WhatsApp Group
+            </a>
           </div>
-          <a href="https://chat.whatsapp.com/Ba89TGS1j6qFTLGZ812ipf" target="_blank" rel="noopener" class="btn home-wa-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="flex-shrink:0"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            Join WhatsApp Group
-          </a>
         </div>
       </section>
 
-      <!-- Community players flags -->
-      <section class="home-community">
-        <h2>Our Global Community</h2>
-        <p class="home-community-sub">Players from around the world playing HIS, VQ and TM</p>
-        <div id="home-flags" class="home-flags-grid">
-          <div class="loader"><div class="spinner"></div></div>
-        </div>
-      </section>
+      <!-- News + community -->
+      <section class="home-band">
+        <div class="wrap home-split">
+          <div id="home-news-section" class="home-news">
+            <div class="home-section-head">
+              <p class="eyebrow">From the federation</p>
+              <h2>Latest news</h2>
+            </div>
+            <div id="home-news-list" class="home-news-list">
+              <div class="home-news-loading">Loading…</div>
+            </div>
+          </div>
 
-      <!-- Latest news: today's birthdays + last 3 activities -->
-      <section id="home-news-section" class="home-news">
-        <h2>Latest news</h2>
-        <div id="home-news-list" class="home-news-list">
-          <div style="text-align:center;color:var(--text-muted);font-size:0.9rem;padding:0.6rem 0">Loading…</div>
+          <div class="home-community">
+            <div class="home-section-head">
+              <p class="eyebrow">Players from around the world</p>
+              <h2>Our Global Community</h2>
+            </div>
+            <p class="home-community-sub">Players from around the world playing HIS, VQ and TM</p>
+            <div id="home-flags" class="home-flags-grid">
+              <div class="loader"><div class="spinner"></div></div>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- The Three Games -->
-      <section class="home-games">
-        <h2>The Games</h2>
-        <div class="home-games-grid">
-
-          <!-- Here I Stand -->
-          <div class="home-game-card his">
-            <div class="home-game-badge">HIS</div>
-            <h3 class="home-game-title">Here I Stand</h3>
-            <p class="home-game-period">1517–1555 &middot; The Age of Reformation</p>
-            <p class="home-game-desc">
-              The defining political, religious and military struggle of the early 16th century.
-              Six great powers clash across Europe for supremacy. Luther's Reformation shakes
-              papal authority, the Ottomans sweep into the Balkans, Spain conquers the Americas,
-              and England and France manoeuvre for dynastic advantage. Every card played, every
-              battle fought is a step toward victory — or ruin. The game that started it all.
-            </p>
-            <div class="home-game-factions">
-              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
-              <span class="faction-hapsburg"><span class="faction-dot dot-hapsburg"></span>Hapsburg</span>
-              <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
-              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
-              <span class="faction-papacy"><span class="faction-dot dot-papacy"></span>Papacy</span>
-              <span class="faction-protestant"><span class="faction-dot dot-protestant"></span>Protestants</span>
-            </div>
-            <div class="home-game-meta">
-              <span>👥 6 players</span>
-              <span>🔄 Up to 9 turns</span>
-              <span>⏱ 6–9 hours</span>
-              <span>✏️ Ed Beach</span>
-            </div>
-            <a href="https://www.gmtgames.com/p-1214-here-i-stand-500th-anniversary-reprint-edition-3rd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store →</a>
+      <section class="home-band home-band-paper home-games">
+        <div class="wrap">
+          <div class="home-section-head home-section-head-center">
+            <p class="eyebrow">The series</p>
+            <h2>The Games</h2>
           </div>
+          <div class="home-games-grid">
 
-          <!-- Virgin Queen -->
-          <div class="home-game-card vq">
-            <div class="home-game-badge">VQ</div>
-            <h3 class="home-game-title">Virgin Queen</h3>
-            <p class="home-game-period">1559–1598 &middot; The Elizabethan Age</p>
-            <p class="home-game-desc">
-              The acclaimed sequel to HIS, covering the second half of a turbulent century.
-              The Spanish Armada sails, the Dutch revolt against Habsburg rule, the French Wars
-              of Religion tear a kingdom apart, and England rises as a maritime power.
-              Six powers navigate espionage, piracy, New World exploration and royal succession
-              in one of the most dramatic eras of European history. New mechanics, same epic scope.
-            </p>
-            <div class="home-game-factions">
-              <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
-              <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
-              <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
-              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
-              <span class="faction-hre"><span class="faction-dot dot-hre"></span>HRE</span>
-              <span class="faction-protestant-vq"><span class="faction-dot dot-protestant-vq"></span>Protestants</span>
-            </div>
-            <div class="home-game-meta">
-              <span>👥 6 players</span>
-              <span>🔄 Up to 7 turns</span>
-              <span>⏱ 6–9 hours</span>
-              <span>✏️ Ed Beach</span>
-            </div>
-            <a href="https://www.gmtgames.com/p-740-virgin-queen-2nd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store →</a>
+            <!-- Here I Stand -->
+            <article class="home-game-card his">
+              <div class="home-game-top">
+                <div class="home-game-badge">HIS</div>
+                <p class="home-game-period">1517–1555 &middot; The Age of Reformation</p>
+              </div>
+              <h3 class="home-game-title">Here I Stand</h3>
+              <p class="home-game-desc">
+                The defining political, religious and military struggle of the early 16th century.
+                Six great powers clash across Europe for supremacy. Luther's Reformation shakes
+                papal authority, the Ottomans sweep into the Balkans, Spain conquers the Americas,
+                and England and France manoeuvre for dynastic advantage. Every card played, every
+                battle fought is a step toward victory — or ruin. The game that started it all.
+              </p>
+              <div class="home-game-factions">
+                <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
+                <span class="faction-hapsburg"><span class="faction-dot dot-hapsburg"></span>Hapsburg</span>
+                <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
+                <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+                <span class="faction-papacy"><span class="faction-dot dot-papacy"></span>Papacy</span>
+                <span class="faction-protestant"><span class="faction-dot dot-protestant"></span>Protestants</span>
+              </div>
+              <div class="home-game-meta">
+                <span><svg aria-hidden="true"><use href="#i-users"/></svg>6 players</span>
+                <span><svg aria-hidden="true"><use href="#i-turns"/></svg>Up to 9 turns</span>
+                <span><svg aria-hidden="true"><use href="#i-clock"/></svg>6–9 hours</span>
+                <span><svg aria-hidden="true"><use href="#i-pen"/></svg>Ed Beach</span>
+              </div>
+              <a href="https://www.gmtgames.com/p-1214-here-i-stand-500th-anniversary-reprint-edition-3rd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+            </article>
+
+            <!-- Virgin Queen -->
+            <article class="home-game-card vq">
+              <div class="home-game-top">
+                <div class="home-game-badge">VQ</div>
+                <p class="home-game-period">1559–1598 &middot; The Elizabethan Age</p>
+              </div>
+              <h3 class="home-game-title">Virgin Queen</h3>
+              <p class="home-game-desc">
+                The acclaimed sequel to HIS, covering the second half of a turbulent century.
+                The Spanish Armada sails, the Dutch revolt against Habsburg rule, the French Wars
+                of Religion tear a kingdom apart, and England rises as a maritime power.
+                Six powers navigate espionage, piracy, New World exploration and royal succession
+                in one of the most dramatic eras of European history. New mechanics, same epic scope.
+              </p>
+              <div class="home-game-factions">
+                <span class="faction-ottoman"><span class="faction-dot dot-ottoman"></span>Ottomans</span>
+                <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
+                <span class="faction-england"><span class="faction-dot dot-england"></span>England</span>
+                <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+                <span class="faction-hre"><span class="faction-dot dot-hre"></span>HRE</span>
+                <span class="faction-protestant-vq"><span class="faction-dot dot-protestant-vq"></span>Protestants</span>
+              </div>
+              <div class="home-game-meta">
+                <span><svg aria-hidden="true"><use href="#i-users"/></svg>6 players</span>
+                <span><svg aria-hidden="true"><use href="#i-turns"/></svg>Up to 7 turns</span>
+                <span><svg aria-hidden="true"><use href="#i-clock"/></svg>6–9 hours</span>
+                <span><svg aria-hidden="true"><use href="#i-pen"/></svg>Ed Beach</span>
+              </div>
+              <a href="https://www.gmtgames.com/p-740-virgin-queen-2nd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+            </article>
+
+            <!-- Tanto Monta -->
+            <article class="home-game-card tm">
+              <div class="home-game-top">
+                <div class="home-game-badge">TM</div>
+                <p class="home-game-period">1470–1516 &middot; The Iberian Peninsula</p>
+              </div>
+              <h3 class="home-game-title">Tanto Monta</h3>
+              <p class="home-game-desc">
+                Named for the motto of <em>Los Reyes Católicos</em> — Ferdinand and Isabella —
+                this game captures the decisive era in which a unified Spain was forged.
+                Muslims, Portugal, Spain and France compete for dominance of the Iberian Peninsula
+                in the fateful decades that preceded Columbus's voyage and the beginning of
+                Europe's global expansion. A tightly balanced four-power struggle full of
+                diplomatic intrigue and shifting alliances.
+              </p>
+              <div class="home-game-factions">
+                <span class="faction-muslim"><span class="faction-dot dot-muslim"></span>Muslims</span>
+                <span class="faction-portugal"><span class="faction-dot dot-portugal"></span>Portugal</span>
+                <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
+                <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
+              </div>
+              <div class="home-game-meta">
+                <span><svg aria-hidden="true"><use href="#i-users"/></svg>4 players</span>
+                <span><svg aria-hidden="true"><use href="#i-turns"/></svg>Up to 7 turns</span>
+                <span><svg aria-hidden="true"><use href="#i-clock"/></svg>6–9 hours</span>
+                <span><svg aria-hidden="true"><use href="#i-pen"/></svg>Carlos Díaz &amp; Ed Beach</span>
+              </div>
+              <a href="https://www.gmtgames.com/p-1189-tanto-monta-the-rise-of-ferdinand-and-isabella-2nd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store <svg aria-hidden="true"><use href="#i-external"/></svg></a>
+            </article>
+
           </div>
-
-          <!-- Tanto Monta -->
-          <div class="home-game-card tm">
-            <div class="home-game-badge">TM</div>
-            <h3 class="home-game-title">Tanto Monta</h3>
-            <p class="home-game-period">1470–1516 &middot; The Iberian Peninsula</p>
-            <p class="home-game-desc">
-              Named for the motto of <em>Los Reyes Católicos</em> — Ferdinand and Isabella —
-              this game captures the decisive era in which a unified Spain was forged.
-              Muslims, Portugal, Spain and France compete for dominance of the Iberian Peninsula
-              in the fateful decades that preceded Columbus's voyage and the beginning of
-              Europe's global expansion. A tightly balanced four-power struggle full of
-              diplomatic intrigue and shifting alliances.
-            </p>
-            <div class="home-game-factions">
-              <span class="faction-muslim"><span class="faction-dot dot-muslim"></span>Muslims</span>
-              <span class="faction-portugal"><span class="faction-dot dot-portugal"></span>Portugal</span>
-              <span class="faction-spain"><span class="faction-dot dot-spain"></span>Spain</span>
-              <span class="faction-france"><span class="faction-dot dot-france"></span>France</span>
-            </div>
-            <div class="home-game-meta">
-              <span>👥 4 players</span>
-              <span>🔄 Up to 7 turns</span>
-              <span>⏱ 6–9 hours</span>
-              <span>✏️ Carlos Díaz &amp; Ed Beach</span>
-            </div>
-            <a href="https://www.gmtgames.com/p-1189-tanto-monta-the-rise-of-ferdinand-and-isabella-2nd-printing.aspx" target="_blank" rel="noopener" class="home-game-gmt-link">GMT Store →</a>
-          </div>
-
         </div>
       </section>
 
       <!-- Council -->
-      <section class="home-community" style="margin-top:2rem">
-        <h2>IHISF Council</h2>
-        <p class="home-community-sub">The council members who govern the federation</p>
-        <div class="council-grid">
-          <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
-          <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
-          <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
-          <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
-          <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
-          <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
-          <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
-          <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
+      <section class="home-band home-council">
+        <div class="wrap">
+          <div class="home-section-head home-section-head-center">
+            <p class="eyebrow">Governance</p>
+            <h2>IHISF Council</h2>
+            <p class="home-community-sub">The council members who govern the federation</p>
+          </div>
+          <div class="council-grid">
+            <div class="council-member clickable" onclick="openProfileByName('Chun Yik Lim')"><span class="fi fi-my"></span> Chun Yik Lim</div>
+            <div class="council-member clickable" onclick="openProfileByName('Jason Leggett')"><span class="fi fi-us"></span> Jason Leggett</div>
+            <div class="council-member clickable" onclick="openProfileByName('Peter Tierney')"><span class="fi fi-us"></span> Peter Tierney</div>
+            <div class="council-member clickable" onclick="openProfileByName('Aaron Lipka')"><span class="fi fi-us"></span> Aaron Lipka</div>
+            <div class="council-member clickable" onclick="openProfileByName('Aaron Friberg')"><span class="fi fi-us"></span> Aaron Friberg</div>
+            <div class="council-member clickable" onclick="openProfileByName('Davide Piazzoli')"><span class="fi fi-it"></span> Davide Piazzoli</div>
+            <div class="council-member clickable" onclick="openProfileByName('Luis Rubio')"><span class="fi fi-pt"></span> Luis Rubio</div>
+            <div class="council-member clickable" onclick="openProfileByName('John Riston')"><span class="fi fi-us"></span> John Riston</div>
+            <div class="council-member clickable" onclick="openProfileByName('Justin Rice')"><span class="fi fi-us"></span> Justin Rice</div>
+            <div class="council-member clickable" onclick="openProfileByName('Jamie Lear')"><span class="fi fi-gb"></span> Jamie Lear</div>
+          </div>
         </div>
       </section>
 
     </div>
 
-    <!-- Links -->
+    <!-- ==========================================================
+         LINKS
+         ========================================================== -->
     <div id="page-info" class="page">
-      <h2>Links</h2>
-
-      <!-- Federation intro -->
-      <div class="card info-section">
-        <h4>Join the Community</h4>
-        <div class="info-links-list">
-          <a class="info-link-btn" href="https://chat.whatsapp.com/Ba89TGS1j6qFTLGZ812ipf" target="_blank" rel="noopener">
-            <span class="info-link-icon">💬</span>
-            <span>HIS &amp; VQ WhatsApp Group</span>
-          </a>
-          <a class="info-link-btn" href="https://chat.whatsapp.com/KhmxY2xLFbdFAimz2ZhP32" target="_blank" rel="noopener">
-            <span class="info-link-icon">💬</span>
-            <span>Tanto Monta WhatsApp Group</span>
-          </a>
-          <a class="info-link-btn" href="https://www.facebook.com/groups/174268817219290" target="_blank" rel="noopener">
-            <span class="info-link-icon">👥</span>
-            <span>Reivers &amp; Reformers (Facebook Group)</span>
-          </a>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Resources</p>
+          <h1>Links</h1>
+          <p class="page-head-sub">Community channels, the tools we play with, and the rules, manifests and FAQs worth keeping to hand.</p>
         </div>
-      </div>
+      </header>
 
-      <!-- Tools & Software -->
-      <div class="card info-section">
-        <h3>Tools &amp; Software</h3>
-        <div class="info-links-list">
-          <a class="info-link-btn" href="/castle">
-            <span class="info-link-icon">🏰</span>
-            <span>CASTLE – Card-based Asynchronous Strategy &amp; Tactical Log Engine</span>
-          </a>
-          <a class="info-link-btn" href="http://acts.warhorsesim.com/" target="_blank" rel="noopener">
-            <span class="info-link-icon">🃏</span>
-            <span>ACTS – Automated Card Tracking System</span>
-          </a>
-          <a class="info-link-btn" href="https://vassalengine.org/" target="_blank" rel="noopener">
-            <span class="info-link-icon">🎲</span>
-            <span>Vassal Engine</span>
-          </a>
-          <a class="info-link-btn" href="https://vassalengine.org/library/projects/Here_I_Stand" target="_blank" rel="noopener">
-            <span class="info-link-icon">🎲</span>
-            <span>Vassal Module – Here I Stand</span>
-          </a>
-          <a class="info-link-btn" href="https://vassalengine.org/library/projects/Virgin_Queen" target="_blank" rel="noopener">
-            <span class="info-link-icon">🎲</span>
-            <span>Vassal Module – Virgin Queen</span>
-          </a>
-        </div>
-      </div>
+      <div class="links-grid">
+        <section class="links-group info-section">
+          <h2 class="links-group-title">Join the Community</h2>
+          <div class="info-links-list">
+            <a class="info-link-btn" href="https://chat.whatsapp.com/Ba89TGS1j6qFTLGZ812ipf" target="_blank" rel="noopener">
+              <span class="info-link-icon is-wa"><svg><use href="#i-whatsapp"/></svg></span>
+              <span class="info-link-text">HIS &amp; VQ WhatsApp Group<small>chat.whatsapp.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://chat.whatsapp.com/KhmxY2xLFbdFAimz2ZhP32" target="_blank" rel="noopener">
+              <span class="info-link-icon is-wa"><svg><use href="#i-whatsapp"/></svg></span>
+              <span class="info-link-text">Tanto Monta WhatsApp Group<small>chat.whatsapp.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://www.facebook.com/groups/174268817219290" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-users"/></svg></span>
+              <span class="info-link-text">Reivers &amp; Reformers (Facebook Group)<small>facebook.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+          </div>
+        </section>
 
-      <!-- Card Manifests -->
-      <div class="card info-section">
-        <h3>Card Manifests</h3>
-        <div class="info-links-list">
-          <a class="info-link-btn" href="https://rozzwell.com/hismanifest/" target="_blank" rel="noopener">
-            <span class="info-link-icon">📋</span>
-            <span>HIS Card Manifest</span>
-          </a>
-          <a class="info-link-btn" href="https://rozzwell.com/vqmanifest/" target="_blank" rel="noopener">
-            <span class="info-link-icon">📋</span>
-            <span>VQ Card Manifest</span>
-          </a>
-          <a class="info-link-btn" href="https://rozzwell.com/tmmanifest/" target="_blank" rel="noopener">
-            <span class="info-link-icon">📋</span>
-            <span>TM Card Manifest</span>
-          </a>
-        </div>
-      </div>
+        <section class="links-group info-section">
+          <h2 class="links-group-title">Tools &amp; Software</h2>
+          <div class="info-links-list">
+            <a class="info-link-btn" href="/castle">
+              <span class="info-link-icon is-castle"><svg><use href="#i-castle"/></svg></span>
+              <span class="info-link-text">CASTLE<small>Card-based Asynchronous Strategy &amp; Tactical Log Engine</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </a>
+            <a class="info-link-btn" href="http://acts.warhorsesim.com/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-cards"/></svg></span>
+              <span class="info-link-text">ACTS<small>Automated Card Tracking System</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://vassalengine.org/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-die"/></svg></span>
+              <span class="info-link-text">Vassal Engine<small>vassalengine.org</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://vassalengine.org/library/projects/Here_I_Stand" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-die"/></svg></span>
+              <span class="info-link-text">Vassal Module – Here I Stand<small>vassalengine.org</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://vassalengine.org/library/projects/Virgin_Queen" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-die"/></svg></span>
+              <span class="info-link-text">Vassal Module – Virgin Queen<small>vassalengine.org</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+          </div>
+        </section>
 
-      <!-- Rules -->
-      <div class="card info-section">
-        <h3>Rules</h3>
-        <div class="info-links-list">
-          <a class="info-link-btn" href="https://gmtwebsiteassets.s3.us-west-2.amazonaws.com/nnhis/HIS_RULES_2023-Final.pdf" target="_blank" rel="noopener">
-            <span class="info-link-icon">📖</span>
-            <span>Here I Stand – Rules (2023)</span>
-          </a>
-          <a class="info-link-btn" href="/static/VQ Rules.pdf" target="_blank" rel="noopener">
-            <span class="info-link-icon">📖</span>
-            <span>Virgin Queen – Living Rules (2024)</span>
-          </a>
-          <a class="info-link-btn" href="https://gmtwebsiteassets.s3.us-west-2.amazonaws.com/TantoMonta/TM_Rules_Final_Low-Res.pdf" target="_blank" rel="noopener">
-            <span class="info-link-icon">📖</span>
-            <span>Tanto Monta – Rules</span>
-          </a>
-        </div>
-      </div>
+        <section class="links-group info-section">
+          <h2 class="links-group-title">Rules</h2>
+          <div class="info-links-list">
+            <a class="info-link-btn" href="https://gmtwebsiteassets.s3.us-west-2.amazonaws.com/nnhis/HIS_RULES_2023-Final.pdf" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-book"/></svg></span>
+              <span class="info-link-text">Here I Stand – Rules (2023)<small>PDF · GMT Games</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="/static/VQ Rules.pdf" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-book"/></svg></span>
+              <span class="info-link-text">Virgin Queen – Living Rules (2024)<small>PDF</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://gmtwebsiteassets.s3.us-west-2.amazonaws.com/TantoMonta/TM_Rules_Final_Low-Res.pdf" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-book"/></svg></span>
+              <span class="info-link-text">Tanto Monta – Rules<small>PDF · GMT Games</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+          </div>
+        </section>
 
-      <!-- FAQ -->
-      <div class="card info-section">
-        <h3>FAQ</h3>
-        <div class="info-links-list">
-          <a class="info-link-btn" href="https://docs.google.com/document/d/1JqkAYkJ3B6lDqZ0OMNnIy_ZdhKGlQwMfwpx_pZv-CFQ/" target="_blank" rel="noopener">
-            <span class="info-link-icon">❓</span>
-            <span>Here I Stand – FAQ</span>
-          </a>
-          <a class="info-link-btn" href="https://docs.google.com/document/d/118tTpLUVq8cEpIdL-Rm7C8Y9eNEYmPCAPr8_Ujcvf3Q/" target="_blank" rel="noopener">
-            <span class="info-link-icon">❓</span>
-            <span>Virgin Queen – FAQ</span>
-          </a>
-        </div>
-      </div>
+        <section class="links-group info-section">
+          <h2 class="links-group-title">Card Manifests</h2>
+          <div class="info-links-list">
+            <a class="info-link-btn" href="https://rozzwell.com/hismanifest/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-list"/></svg></span>
+              <span class="info-link-text">HIS Card Manifest<small>rozzwell.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://rozzwell.com/vqmanifest/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-list"/></svg></span>
+              <span class="info-link-text">VQ Card Manifest<small>rozzwell.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://rozzwell.com/tmmanifest/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-list"/></svg></span>
+              <span class="info-link-text">TM Card Manifest<small>rozzwell.com</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+          </div>
+        </section>
 
+        <section class="links-group info-section">
+          <h2 class="links-group-title">FAQ</h2>
+          <div class="info-links-list">
+            <a class="info-link-btn" href="https://docs.google.com/document/d/1JqkAYkJ3B6lDqZ0OMNnIy_ZdhKGlQwMfwpx_pZv-CFQ/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-help"/></svg></span>
+              <span class="info-link-text">Here I Stand – FAQ<small>Google Docs</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+            <a class="info-link-btn" href="https://docs.google.com/document/d/118tTpLUVq8cEpIdL-Rm7C8Y9eNEYmPCAPr8_Ujcvf3Q/" target="_blank" rel="noopener">
+              <span class="info-link-icon"><svg><use href="#i-help"/></svg></span>
+              <span class="info-link-text">Virgin Queen – FAQ<small>Google Docs</small></span>
+              <svg class="info-link-arrow" aria-hidden="true"><use href="#i-external"/></svg>
+            </a>
+          </div>
+        </section>
+      </div>
     </div>
 
+    <!-- ==========================================================
+         RANKING
+         ========================================================== -->
     <div id="page-ranking" class="page">
-      <h2>Ranking</h2>
-      <div class="card" id="ranking-content">
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">The standings</p>
+          <h1>Ranking</h1>
+          <p class="page-head-sub">Every recorded game moves the ratings. Choose a title, then search, filter by country or narrow the period.</p>
+        </div>
+      </header>
+      <div class="card card-flush" id="ranking-content">
         <div class="loader"><div class="spinner"></div> Loading...</div>
       </div>
     </div>
 
     <!-- Games (public) -->
     <div id="page-games" class="page">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h2 style="margin-bottom:0;border:none;padding:0">Games</h2>
-        <div style="display:flex;gap:0.5rem;align-items:center">
-          <button id="games-lobby-btn" class="btn btn-ghost" onclick="navigate('page-lobby')" style="display:none">🎯 Find Game</button>
-          <button id="games-new-btn" class="btn btn-primary" onclick="navigate('page-new-game')" style="display:none">+ New game</button>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">The record</p>
+          <h1>Games</h1>
+          <p class="page-head-sub">Every table played under the federation, finished or still under way.</p>
         </div>
-      </div>
+        <div class="page-head-actions">
+          <a id="games-lobby-btn" class="btn btn-ghost" href="/lobby" data-nav style="display:none">🎯 Find Game</a>
+          <a id="games-new-btn" class="btn btn-primary" href="/games/new" data-nav style="display:none">+ New game</a>
+        </div>
+      </header>
       <div class="card" id="games-content"></div>
     </div>
 
     <!-- Lobby / Find Game (requires login) -->
     <div id="page-lobby" class="page">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <h2 style="margin-bottom:0;border:none;padding:0">🎯 Find Game</h2>
-        <button class="btn btn-ghost" onclick="navigate('page-games')">← Back to Games</button>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-games')"><svg><use href="#i-arrow-left"/></svg>Games</button>
+          <h1>Find a Game</h1>
+        </div>
+      </header>
       <div id="lobby-content"></div>
     </div>
 
     <!-- Global Stats (public) -->
     <div id="page-stats" class="page">
-      <h2>Statistics</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">By the numbers</p>
+          <h1>Statistics</h1>
+          <p class="page-head-sub">Who wins, how, and when: the whole archive of the federation, read faction by faction.</p>
+        </div>
+      </header>
       <div id="stats-content"><div class="loader"><div class="spinner"></div> Loading…</div></div>
     </div>
 
     <!-- Help / Tutorial (public) -->
     <div id="page-help" class="page">
-      <h2>Help &amp; Game Guide</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Learn the game</p>
+          <h1>Help &amp; Game Guide</h1>
+        </div>
+      </header>
       <div id="help-content"></div>
     </div>
 
     <!-- Tournaments (public, admin actions require login) -->
     <div id="page-tournaments" class="page">
-      <h2>Tournaments</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Competition</p>
+          <h1>Tournaments</h1>
+          <p class="page-head-sub">Leagues, cups and opens organised by the federation.</p>
+        </div>
+      </header>
       <div id="tournaments-content"></div>
     </div>
 
     <!-- My stats (requires login) -->
     <div id="page-dashboard" class="page">
-      <h2>My stats</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Your record</p>
+          <h1>My stats</h1>
+        </div>
+      </header>
       <div id="dash-stats"></div>
-      <div id="dash-recent" class="card" style="margin-top:1rem"></div>
+      <div id="dash-recent" class="card" style="margin-top:1.5rem"></div>
     </div>
 
     <!-- New game (requires login) -->
     <div id="page-new-game" class="page">
-      <h2>Register new game</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-games')"><svg><use href="#i-arrow-left"/></svg>Games</button>
+          <h1>Register new game</h1>
+        </div>
+      </header>
       <div class="card" id="new-game-content"></div>
     </div>
 
     <!-- Admin (requires admin role) -->
     <div id="page-admin" class="page">
-      <h2>User management</h2>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Administration</p>
+          <h1>User management</h1>
+        </div>
+      </header>
       <div id="admin-content"></div>
     </div>
 
     <!-- Activity Log (admin only) -->
     <div id="page-log" class="page">
-      <div class="page-header" style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem">
-        <h2 style="margin:0">Activity Log</h2>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Administration</p>
+          <h1>Activity Log</h1>
+        </div>
+      </header>
       <div id="log-content"></div>
     </div>
 
     <!-- My Profile -->
     <div id="page-profile" class="page">
-      <div class="page-header" style="margin-bottom:1rem">
-        <h2 style="margin:0">My profile</h2>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Your account</p>
+          <h1>My profile</h1>
+        </div>
+      </header>
       <div id="profile-content"></div>
     </div>
 
@@ -536,28 +708,128 @@
 
     <!-- Registrations (admin) -->
     <div id="page-registrations" class="page">
-      <div class="page-header" style="margin-bottom:1rem">
-        <h2 style="margin:0">Registration requests</h2>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Administration</p>
+          <h1>Registration requests</h1>
+        </div>
+      </header>
       <div id="registrations-content"></div>
     </div>
 
     <!-- Achievements -->
     <div id="page-achievements" class="page">
-      <div class="page-header" style="margin-bottom:1rem">
-        <h2 style="margin:0">Achievements</h2>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Honours</p>
+          <h1>Achievements</h1>
+        </div>
+      </header>
       <div id="achievements-content"></div>
     </div>
 
     <!-- Birthdays -->
     <div id="page-birthdays" class="page">
-      <div class="page-header" style="margin-bottom:1rem">
-        <h2 style="margin:0">Upcoming birthdays</h2>
-      </div>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Administration</p>
+          <h1>Upcoming birthdays</h1>
+        </div>
+      </header>
       <div id="birthdays-content"></div>
     </div>
+
+    <!-- ==========================================================
+         DETAIL PAGES — each has its own address:
+         /games/:id · /players/:id · /tournaments/:id · /achievements/:id
+         ========================================================== -->
+    <div id="page-game" class="page">
+      <header class="page-head">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-games')"><svg><use href="#i-arrow-left"/></svg>Games</button>
+          <h1 id="detail-modal-title">Game</h1>
+        </div>
+      </header>
+      <div id="detail-modal-body" class="detail-body detail-body-game"></div>
+    </div>
+
+    <div id="page-player" class="page">
+      <header class="page-head page-head-bare">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-ranking')"><svg><use href="#i-arrow-left"/></svg>Ranking</button>
+          <h1 id="profile-modal-title" class="sr-only">Player profile</h1>
+        </div>
+      </header>
+      <div id="profile-modal-body" class="detail-body detail-body-player"></div>
+    </div>
+
+    <div id="page-tournament" class="page">
+      <header class="page-head">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-tournaments')"><svg><use href="#i-arrow-left"/></svg>Tournaments</button>
+          <h1 id="tourn-detail-title">Tournament</h1>
+        </div>
+      </header>
+      <div id="tourn-detail-body" class="detail-body detail-body-tournament"></div>
+    </div>
+
+    <div id="page-achievement" class="page">
+      <header class="page-head page-head-bare">
+        <div class="page-head-text">
+          <button class="back-link" onclick="goBack('page-achievements')"><svg><use href="#i-arrow-left"/></svg>Achievements</button>
+          <h1 id="achievement-modal-title" class="sr-only">Achievement</h1>
+        </div>
+      </header>
+      <div id="achievement-modal-body" class="detail-body detail-body-achievement"></div>
+    </div>
   </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <picture>
+            <source srcset="/static/ihisf-logo-560.webp" type="image/webp">
+            <img src="/static/ihisf-logo.png" alt="International Here I Stand Federation" width="168" height="90" loading="lazy">
+          </picture>
+          <p class="footer-quote">“Here I stand. I can do no other.”</p>
+          <p>The international community for <em>Here I Stand</em>, <em>Virgin Queen</em> and <em>Tanto Monta</em>: rankings, tournaments and good company.</p>
+        </div>
+        <div class="footer-col">
+          <h3>The federation</h3>
+          <ul>
+            <li><a href="/ranking" data-nav>Ranking</a></li>
+            <li><a href="/games" data-nav>Games</a></li>
+            <li><a href="/tournaments" data-nav>Tournaments</a></li>
+            <li><a href="/stats" data-nav>Statistics</a></li>
+            <li><a href="/achievements" data-nav>Achievements</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Learn</h3>
+          <ul>
+            <li><a href="/help" data-nav>Help &amp; game guide</a></li>
+            <li><a href="/help/learn" data-nav>Learn to play</a></li>
+            <li><a href="/help/glossary" data-nav>Glossary</a></li>
+            <li><a href="/links" data-nav>Rules, tools &amp; FAQs</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Community</h3>
+          <ul>
+            <li><a href="https://chat.whatsapp.com/Ba89TGS1j6qFTLGZ812ipf" target="_blank" rel="noopener">WhatsApp · HIS &amp; VQ</a></li>
+            <li><a href="https://chat.whatsapp.com/KhmxY2xLFbdFAimz2ZhP32" target="_blank" rel="noopener">WhatsApp · Tanto Monta</a></li>
+            <li><a href="https://www.facebook.com/groups/174268817219290" target="_blank" rel="noopener">Reivers &amp; Reformers</a></li>
+            <li><a href="/castle">CASTLE</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>International Here I Stand Federation</span>
+        <span><em>Here I Stand</em>, <em>Virgin Queen</em> and <em>Tanto Monta</em> are published by GMT Games.</span>
+      </div>
+    </div>
+  </footer>
 </div>
 
 <!-- ============================================================
@@ -567,10 +839,10 @@
   <div class="modal-box">
     <div class="modal-header">
       <h3 id="report-modal-title">Report result</h3>
-      <button class="btn btn-ghost" onclick="closeReportModal()">✕</button>
+      <button class="btn btn-ghost" onclick="closeReportModal()" aria-label="Close">✕</button>
     </div>
     <div id="report-modal-body"></div>
-    <div style="margin-top:1.2rem;display:flex;gap:0.8rem">
+    <div class="modal-actions">
       <button class="btn btn-primary" onclick="submitReport()">Confirm result</button>
       <button class="btn btn-ghost" onclick="closeReportModal()">Cancel</button>
     </div>
@@ -584,53 +856,14 @@
   <div class="modal-box" style="max-width:680px">
     <div class="modal-header">
       <h3 id="patch-modal-title">Edit game details</h3>
-      <button class="btn btn-ghost" onclick="closePatchModal()">✕</button>
+      <button class="btn btn-ghost" onclick="closePatchModal()" aria-label="Close">✕</button>
     </div>
     <div id="patch-game-alert"></div>
     <div id="patch-game-body"></div>
-    <div style="margin-top:1.2rem;display:flex;gap:0.8rem">
+    <div class="modal-actions">
       <button class="btn btn-primary" onclick="submitPatchGame()">Save changes</button>
       <button class="btn btn-ghost" onclick="closePatchModal()">Cancel</button>
     </div>
-  </div>
-</div>
-
-<!-- ============================================================
-     MODAL – Game detail
-     ============================================================ -->
-<div id="detail-modal-overlay" class="modal-overlay" style="display:none">
-  <div class="modal-box" style="max-width:640px">
-    <div class="modal-header">
-      <h3 id="detail-modal-title">Game detail</h3>
-      <button class="btn btn-ghost" onclick="closeDetailModal()">✕</button>
-    </div>
-    <div id="detail-modal-body"></div>
-  </div>
-</div>
-
-<!-- ============================================================
-     MODAL – Player profile
-     ============================================================ -->
-<div id="profile-modal-overlay" class="modal-overlay" style="display:none">
-  <div class="modal-box" style="max-width:660px">
-    <div class="modal-header">
-      <h3 id="profile-modal-title">Player profile</h3>
-      <button class="btn btn-ghost" onclick="closeProfileModal()">✕</button>
-    </div>
-    <div id="profile-modal-body"></div>
-  </div>
-</div>
-
-<!-- ============================================================
-     MODAL – Achievement detail / awards
-     ============================================================ -->
-<div id="achievement-modal-overlay" class="modal-overlay" style="display:none">
-  <div class="modal-box" style="max-width:640px">
-    <div class="modal-header">
-      <h3 id="achievement-modal-title">Achievement</h3>
-      <button class="btn btn-ghost" onclick="closeAchievementModal()">✕</button>
-    </div>
-    <div id="achievement-modal-body"></div>
   </div>
 </div>
 
@@ -641,7 +874,7 @@
   <div class="modal-box" style="max-width:520px">
     <div class="modal-header">
       <h3 id="achievement-edit-modal-title">New achievement</h3>
-      <button class="btn btn-ghost" onclick="closeAchievementEditModal()">✕</button>
+      <button class="btn btn-ghost" onclick="closeAchievementEditModal()" aria-label="Close">✕</button>
     </div>
     <div id="achievement-edit-modal-body"></div>
   </div>
@@ -654,7 +887,7 @@
   <div class="modal-box" style="max-width:500px">
     <div class="modal-header">
       <h3 id="user-modal-title">Create user</h3>
-      <button class="btn btn-ghost" onclick="closeUserModal()">✕</button>
+      <button class="btn btn-ghost" onclick="closeUserModal()" aria-label="Close">✕</button>
     </div>
     <div id="user-modal-body"></div>
   </div>
@@ -667,31 +900,20 @@
   <div class="modal-box" style="max-width:480px">
     <div class="modal-header">
       <h3 id="karma-modal-title">Karma Form</h3>
-      <button class="btn btn-ghost" onclick="closeKarmaModal()">✕</button>
+      <button class="btn btn-ghost" onclick="closeKarmaModal()" aria-label="Close">✕</button>
     </div>
     <div id="karma-modal-body"></div>
-    <div style="margin-top:1.2rem;display:flex;gap:0.8rem">
+    <div class="modal-actions">
       <button class="btn btn-primary" onclick="submitKarmaForm()">Submit</button>
       <button class="btn btn-ghost" onclick="closeKarmaModal()">Later</button>
     </div>
   </div>
 </div>
 
-<!-- Tournament detail modal -->
-<div id="tourn-detail-overlay" class="modal-overlay" style="display:none">
-  <div class="modal-box" style="max-width:min(1080px,94vw)">
-    <div class="modal-header">
-      <h3 id="tourn-detail-title">Tournament</h3>
-      <button class="btn btn-ghost" onclick="closeTournamentDetail()">✕</button>
-    </div>
-    <div id="tourn-detail-body"></div>
-  </div>
-</div>
-
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/static/js/api.js?v=20260723a"></script>
 <script src="/static/js/push.js?v=20260702a"></script>
-<script src="/static/js/app.js?v=20260921a"></script>
-<script src="/static/js/achievements-card-patch.js?v=20260921a"></script>
+<script src="/static/js/app.js?v=20261013a"></script>
+<script src="/static/js/achievements-card-patch.js?v=20261013a"></script>
 </body>
 </html>
