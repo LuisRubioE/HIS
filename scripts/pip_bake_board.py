@@ -155,6 +155,23 @@ LABEL = {
     'burgundy': ((-1117, -62), 30, (-1133, -154)),
     'italy': ((-825, -248), 0, (-797, -170)),
 }
+# ── Frontiers between the sea zones (lon, lat) ─────────────────────────────
+# Drawn on the real coast: each end is cut, or carried on, to the first
+# shore it meets coming from the water. Checked against the board's ports:
+# every port touches the seas it is given, and no zone runs into another.
+SEA_DIVIDERS = [
+    (('english_channel', 'northern_sea'), [(1.25, 51.2), (1.5, 51.02), (1.75, 50.82)]),
+    (('english_channel', 'atlantic'), [(-4.6, 48.42), (-5.0, 49.2), (-5.4, 50.1)]),
+    (('gulf_of_lyon', 'tyrrhenian_sea'), [(8.93, 44.5), (9.2, 43.7), (9.38, 43.0), (9.2, 41.32), (8.85, 39.9), (8.75, 39.1), (9.2, 38.3), (9.85, 37.15)]),
+    (('tyrrhenian_sea', 'cretan_sea'), [(12.6, 37.85), (11.8, 37.45), (10.95, 36.95)]),
+    (('tyrrhenian_sea', 'ionian_sea'), [(15.46, 38.22), (15.6, 38.16), (15.74, 38.12)]),
+    (('ionian_sea', 'cretan_sea'), [(15.1, 36.85), (14.45, 35.9), (18.5, 36.4), (21.4, 36.5), (22.45, 36.5)]),
+    (('adriatic_sea', 'ionian_sea'), [(18.3, 40.25), (19.55, 39.86), (19.92, 39.62), (20.4, 39.5)]),
+    (('cretan_sea', 'aegean_sea'), [(23.05, 36.6), (23.25, 36.1), (23.62, 35.5)]),
+    (('aegean_sea', 'eastern_sea'), [(28.3, 37.0), (28.22, 36.44), (27.2, 35.75), (26.9, 35.4), (26.2, 35.2)]),
+    (('cretan_sea', 'eastern_sea'), [(26.3, 35.25), (26.2, 33.6), (26.0, 31.2)]),
+    (('aegean_sea', 'hospitable_sea'), [(28.95, 41.12), (29.2, 41.12)]),
+]
 VENICE = (12.34, 45.44, 0.18, 0.14)      # the Dogado: lon, lat, radii, left out
 
 
@@ -174,6 +191,45 @@ def bxy(lon, lat):
     return ((lon - 20) * 82, (44 - lat) * 110)
 
 
+def _replace_block(path, key, items):
+    """Replace one top-level array of the board JSON, one item per line: the
+    rest of the file is laid out by hand and is left as it is."""
+    text = open(path).read()
+    i = text.index(f'"{key}"')
+    j = text.index('[', i)
+    depth, k = 0, j
+    while True:
+        depth += {'[': 1, ']': -1}.get(text[k], 0)
+        if depth == 0:
+            break
+        k += 1
+    body = ',\n'.join('    ' + json.dumps(r, ensure_ascii=False) for r in items)
+    with open(path, 'w') as fh:
+        fh.write(text[:j] + '[\n' + body + '\n  ]' + text[k + 1:])
+
+
+def snap_divider(pts, is_land, step=1.0, over=60):
+    """Cut or carry each end of a polyline to the first coast it meets coming
+    from the water, going no further than `over` past the given end."""
+    def walk(a, e):
+        dx, dy = e[0] - a[0], e[1] - a[1]
+        L = math.hypot(dx, dy) or 1
+        ux, uy = dx / L, dy / L
+        seen, t = False, 0.0
+        while t < L + over:
+            x, y = a[0] + ux * t, a[1] + uy * t
+            if not is_land(x, y):
+                seen = True
+            elif seen:
+                return (x + ux * 3, y + uy * 3)
+            t += step
+        return e
+    pts = list(pts)
+    pts[0] = walk(pts[1], pts[0])
+    pts[-1] = walk(pts[-2], pts[-1])
+    return pts
+
+
 def write_regions(path, rings):
     """Write the territories into the board JSON, touching nothing else."""
     regions = []
@@ -185,19 +241,7 @@ def write_regions(path, rings):
             reg['labelAngle'] = ang
         reg.update({'arms': list(arms), 'points': pts})
         regions.append(reg)
-    # replace only the "regions" block: the rest of the file is laid out by hand
-    text = open(path).read()
-    i = text.index('"regions"')
-    j = text.index('[', i)
-    depth, k = 0, j
-    while True:
-        depth += {'[': 1, ']': -1}.get(text[k], 0)
-        if depth == 0:
-            break
-        k += 1
-    body = ',\n'.join('    ' + json.dumps(r, ensure_ascii=False) for r in regions)
-    with open(path, 'w') as fh:
-        fh.write(text[:j] + '[\n' + body + '\n  ]' + text[k + 1:])
+    _replace_block(path, 'regions', regions)
     print('regions written to', path)
 
 
@@ -535,13 +579,14 @@ def main():
     div = Image.new('L', (W * SS, H * SS), 0)
     dd = ImageDraw.Draw(div)
     dash, gap = 16 * S * SS, 9 * S * SS
-    for bdiv in board.get('seaDivisions', []):
-        pts = [((float(p.split(',')[0]) - vx) * S * SS, (float(p.split(',')[1]) - vy) * S * SS) for p in bdiv['points'].split()]
-
-        def ext(p, q2, L=220 * S * SS):
-            dx, dy = p[0] - q2[0], p[1] - q2[1]; n = math.hypot(dx, dy) or 1
-            return (p[0] + dx / n * L, p[1] + dy / n * L)
-        pts = [ext(pts[0], pts[1])] + pts + [ext(pts[-1], pts[-2])]
+    def is_land(x, y):
+        i, j = int((x - vx) * S), int((y - vy) * S)
+        return 0 <= i < W and 0 <= j < H and land[j, i] > 0.5
+    sea_divs = []
+    for between, lonlat in SEA_DIVIDERS:
+        bpts = snap_divider([bxy(lo, la) for lo, la in lonlat], is_land)
+        sea_divs.append((between, bpts))
+        pts = [((x - vx) * S * SS, (y - vy) * S * SS) for x, y in bpts]
         carry = 0.0
         for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
             L = math.hypot(x2 - x1, y2 - y1); t = -carry
@@ -577,6 +622,9 @@ def main():
     print('written', a.out, os.path.getsize(a.out), 'bytes;', root + '-sm' + ext_, os.path.getsize(root + '-sm' + ext_), 'bytes')
     if a.write_regions:
         write_regions(a.board, rings)
+        _replace_block(a.board, 'seaDivisions', [
+            {'between': list(bt), 'points': ' '.join(f'{x:.0f},{y:.0f}' for x, y in pts)} for bt, pts in sea_divs])
+        print('sea dividers written to', a.board)
 
 if __name__ == '__main__':
     main()

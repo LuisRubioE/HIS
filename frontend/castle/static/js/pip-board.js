@@ -49,8 +49,8 @@
     ['BULGARIA', 23.9, 44.0, 24], ['SYRIA', 38.6, 34.6, 28, -70], ['AEGYPTUS', 27.2, 29.75, 30],
     ['LIBYA', 17.5, 30.1, 34], ['AFRICA', 4.5, 33.0, 40], ['MAURETANIA', -4.5, 33.2, 30],
   ];
-  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=2';
-  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=2';
+  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=3';
+  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=3';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -333,11 +333,14 @@
       svg('path', { d: 'M 0 12 C -7 12 -9 6 -7 1 C -6 -2 -3 -4 -3 -8 C 0 -6 1 -3 0.5 0 C 2 -1 3 -4 2.5 -7 C 7 -3 9 3 7 7 C 5.5 10.5 3 12 0 12 Z', fill: c, stroke: k, 'stroke-width': 0.8 }, g);
       svg('path', { d: 'M 0 11 C -3 11 -4 8 -3 5.5 C -2 3.5 0 3 0 1 C 2 3 3.5 6 2.6 8.5 C 2 10 1 11 0 11 Z', fill: k, opacity: 0.55 }, g);
     },
-    sack(g, c, k) {
-      svg('path', { d: 'M -3 -7 C -10 -2 -10 11 0 11.5 C 10 11 10 -2 3 -7 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
-      svg('path', { d: 'M -4.5 -8 C -4 -12 4 -12 4.5 -8 L 2.5 -6.6 H -2.5 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
-      svg('path', { d: 'M -3.5 -6.8 H 3.5', stroke: k, 'stroke-width': 1.6 }, g);
-      [[-3, 6], [3, 6], [0, 2.5]].forEach(([x, y]) => svg('circle', { cx: x, cy: y, r: 2.6, fill: k, opacity: 0.7 }, g));
+    // an open treasure chest, its coins spilling out
+    chest(g, c, k) {
+      svg('path', { d: 'M -11 -1 C -11 -9 -7 -12 0 -12 C 7 -12 11 -9 11 -1 Z', fill: c, stroke: k, 'stroke-width': 1, transform: 'rotate(-18 -11 -1)' }, g);
+      svg('rect', { x: -11, y: -1, width: 22, height: 12, rx: 1.2, fill: c, stroke: k, 'stroke-width': 1 }, g);
+      svg('path', { d: 'M -11 3 H 11 M -6 -1 V 11 M 6 -1 V 11', stroke: k, 'stroke-width': 1, fill: 'none' }, g);
+      svg('rect', { x: -2, y: 1.5, width: 4, height: 4, rx: 0.8, fill: k }, g);
+      const coin = (x, y, r) => { svg('circle', { cx: x, cy: y, r, fill: '#f0c94a', stroke: k, 'stroke-width': 0.9 }, g); svg('circle', { cx: x, cy: y, r: r * 0.45, fill: 'none', stroke: '#9a6d12', 'stroke-width': 0.6 }, g); };
+      [[-5, -3, 3], [0, -4.5, 3], [5, -3, 3], [-2.5, -6.5, 2.6], [2.6, -7, 2.6], [10.5, 12, 2.6], [13, 8, 2.3]].forEach(([x, y, r]) => coin(x, y, r));
     },
     dome(g, c, k) {
       svg('path', { d: 'M -9 11 V 2 C -9 -5 -4 -8 0 -9 C 4 -8 9 -5 9 2 V 11 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
@@ -446,25 +449,25 @@
       svg('rect', { x: -rw / 2, y: 7, width: rw, height: 11, rx: 1.5, fill: '#1d1308', stroke: '#e8c14f', 'stroke-width': 1 }, g);
       svg('text', { x: 0, y: 15.4, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: '#f2d98e', 'font-family': CAPS }, g).textContent = 'ANTIPOPE';
     } else if (m.kind === 'fortification') {
-      _fortressGlyph(g, 20, '#d9a62a');
+      _fortressGlyph(g, 20, '#8f8a82');   // stone grey: whoever holds the space uses it
     } else if (m.kind === 'control') {
       const sq = m.shape === 'square';
       _chit(g, sq ? 'sq' : 'hex', sq ? 30 : 36, sq ? 30 : 36, col, { r: 3 });
       _ICONS.banner(svg('g', { transform: 'translate(1,0) scale(0.66)' }, g), ink, col);
     } else {
       const SPEC = {
-        unrest: ['#5c5c5c', 'flame'], plunder: [null, 'sack'], madrasa: ['#0a8a4a', 'dome'],
+        unrest: ['#5c5c5c', 'flame'], plunder: [null, 'chest'], madrasa: ['#0a8a4a', 'dome'],
         cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'],
       }[m.kind];
       if (!SPEC) return;
       const fill = SPEC[0] || col;
       _chit(g, 'sq', 26, 26, fill, { r: 4 });
-      _ICONS[SPEC[1]](svg('g', { transform: 'scale(0.72)' }, g), _ink(fill), fill);
+      _ICONS[SPEC[1]](svg('g', { transform: `scale(${SPEC[1] === 'chest' ? 0.86 : 0.72})` }, g), _ink(fill), fill);
     }
   }
 
   // The fortress: two squares crossed, eight bastions, a keep at the heart.
-  function _fortressGlyph(g, R, gold) {
+  function _fortressGlyph(g, R, stone) {
     // octagram outline (union of two squares), 16 vertices
     const oct = (r) => {
       const out = [];
@@ -476,9 +479,10 @@
       return out.join(' ');
     };
     svg('polygon', { points: oct(R), transform: 'translate(2,3)', fill: 'rgba(20,12,4,.45)' }, g);
-    svg('polygon', { points: oct(R), fill: gold, stroke: '#1d1308', 'stroke-width': 2 }, g);
+    svg('polygon', { points: oct(R), fill: _enamel(g, stone), stroke: '#1d1308', 'stroke-width': 2 }, g);
+    svg('polygon', { points: oct(R - 3.2), fill: 'none', stroke: 'rgba(255,255,255,.4)', 'stroke-width': 1 }, g);
     svg('circle', { r: R * 0.52, fill: 'none', stroke: '#1d1308', 'stroke-width': 1.2 }, g);
-    _ICONS.tower(svg('g', { transform: `scale(${R / 22})` }, g), '#f6e7bf', '#1d1308');
+    _ICONS.tower(svg('g', { transform: `scale(${R / 22})` }, g), '#e9e5dc', '#1d1308');
   }
 
   let _activeCleanup = null;   // tear down the previous board's window listeners
