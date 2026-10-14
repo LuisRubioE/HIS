@@ -137,12 +137,10 @@
   --warning:    var(--warn-ink);
 }
 
-/* Boards keep their parchment by lamplight too: inside them the paper
-   tokens are the daylight ones. */
-:root[data-theme="dark"] :is(#pip-board-section, .pip-city-panel, .pip-keys-panel,
-  #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
-  #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, .theme-keep-light) {
+/* Anything marked .theme-keep-light keeps the daylight paper by lamplight.
+   The PIP map is a picture and needs no help; its folios have their own
+   lamplight binding at the end of this file. */
+:root[data-theme="dark"] :is(.theme-keep-light) {
   --paper:      #f6f1e6;
   --paper-deep: #eee6d5;
   --vellum:     #fffcf5;
@@ -844,20 +842,20 @@ td > .faction-hre::before {
 .pip-control-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0; }
 .pip-power-select {
   width: auto; flex: 0 0 auto; min-width: 130px; max-width: 180px;
-  padding: .25rem .4rem; background: #f3ecdd; color: var(--ink);
-  border: 1px solid #d8ccb2; border-radius: 5px; font-size: .8rem; text-transform: capitalize;
+  padding: .25rem .4rem; background: var(--paper-deep); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 5px; font-size: .8rem; text-transform: capitalize;
 }
-.pip-city-panel { background: #f7f1e4; border: 1px solid #d8ccb2; border-radius: 6px; padding: .45rem .6rem; margin-bottom: .4rem; }
+.pip-city-panel { background: var(--vellum); border: 1px solid var(--border); border-radius: 6px; padding: .45rem .6rem; margin-bottom: .4rem; }
 .pip-panel-head { display: flex; align-items: center; gap: .4rem; }
 .pip-panel-markers { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
 .pip-panel-chip {
   display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem;
-  background: #f3ecdd; border: 1px solid #d8ccb2; border-radius: 10px;
+  background: var(--paper-deep); border: 1px solid var(--border); border-radius: 10px;
   padding: .1rem .5rem; text-transform: capitalize;
 }
 .pip-unit-chip {
   display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem;
-  background: #f3ecdd; border: 1px solid #d8ccb2; border-radius: 10px;
+  background: var(--paper-deep); border: 1px solid var(--border); border-radius: 10px;
   padding: .1rem .25rem .1rem .5rem; text-transform: capitalize;
 }
 .pip-unit-chip button {
@@ -868,18 +866,18 @@ td > .faction-hre::before {
 .pip-unit-chip .pip-unit-move:hover { color: var(--accent3); }
 .pip-add-unit { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .45rem; }
 .pip-add-unit select, .pip-add-unit input {
-  width: auto; padding: .2rem .35rem; background: #f3ecdd; color: var(--ink);
-  border: 1px solid #d8ccb2; border-radius: 5px; font-size: .76rem;
+  width: auto; padding: .2rem .35rem; background: var(--paper-deep); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 5px; font-size: .76rem;
 }
 .pip-keys-panel {
   display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center;
   margin-top: .5rem; padding: .45rem .6rem;
-  background: #f7f1e4; border: 1px solid #d8ccb2; border-radius: 6px; font-size: .8rem;
+  background: var(--vellum); border: 1px solid var(--border); border-radius: 6px; font-size: .8rem;
 }
 .pip-keys-title { font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; font-size: .7rem; }
 .pip-keys-item {
   display: inline-flex; align-items: center; gap: .35rem; text-transform: capitalize;
-  background: #f3ecdd; border: 1px solid #d8ccb2; border-radius: 6px;
+  background: var(--paper-deep); border: 1px solid var(--border); border-radius: 6px;
   padding: .15rem .5rem; color: var(--text); font-size: .8rem; cursor: pointer;
 }
 .pip-keys-item:hover { background: #ebe2cf; border-color: var(--accent2); }
@@ -889,7 +887,7 @@ td > .faction-hre::before {
 .pip-vp-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; padding: .5rem 0; }
 .pip-vp-col {
   text-align: center; border: 1px solid var(--border); border-radius: 6px;
-  padding: .5rem .3rem; background: #f7f1e4; display: flex; flex-direction: column; align-items: center; gap: .25rem;
+  padding: .5rem .3rem; background: var(--vellum); display: flex; flex-direction: column; align-items: center; gap: .25rem;
 }
 .pip-vp-col.cur { border-color: var(--accent); background: rgba(224,82,96,.08); }
 .pip-vp-tag { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); font-weight: 700; }
@@ -1155,7 +1153,7 @@ td > .faction-hre::before {
 .pip-reform-box.prize { background: rgba(255,212,94,.14); border-color: rgba(255,212,94,.5); }
 .pip-reform-box.active { background: #6b3fa0; border-color: #fff; color: #fff; outline: 2px solid rgba(0,0,0,.5); }
 .pip-reform-box.prize.active { background: #b8902e; }
-.pip-reform-prize { flex: 1; font-size: .76rem; color: #4f463a; }
+.pip-reform-prize { flex: 1; font-size: .76rem; color: var(--pip-ink-soft); }
 .pip-reform-prize.won { color: #a87b1c; font-weight: 600; }
 
 /* ── PIP Benedictine abbeys ──────────────────────────────────────────────── */
@@ -1163,8 +1161,8 @@ td > .faction-hre::before {
 .pip-abbey { border: 1px solid var(--border, rgba(33,28,22,.13)); border-radius: 8px; padding: .5rem .6rem; background: rgba(33,28,22,.02); display: flex; flex-direction: column; gap: .3rem; }
 .pip-abbey.on { border-color: #a87b1c; background: rgba(255,212,94,.08); }
 .pip-abbey-head { display: flex; align-items: center; gap: .4rem; }
-.pip-abbey-region { font-size: .66rem; font-weight: 700; color: #4f463a; background: rgba(33,28,22,.08); border-radius: 999px; padding: .05rem .4rem; }
-.pip-abbey-eff { color: #5f5546; flex: 1; line-height: 1.3; }
+.pip-abbey-region { font-size: .66rem; font-weight: 700; color: var(--pip-ink-soft); background: rgba(33,28,22,.08); border-radius: 999px; padding: .05rem .4rem; }
+.pip-abbey-eff { color: var(--pip-ink-soft); flex: 1; line-height: 1.3; }
 .pip-abbey-btn { align-self: flex-start; padding: .22rem .5rem; border-radius: 6px; border: 1px solid var(--border, #333); background: rgba(33,28,22,.06); color: inherit; cursor: pointer; font-weight: 600; font-size: .74rem; }
 .pip-abbey-btn:disabled { opacity: .35; cursor: default; }
 .pip-abbey-btn:not(:disabled):hover { background: var(--accent3); color: #111; }
@@ -1184,7 +1182,7 @@ td > .faction-hre::before {
 .pip-norman-n { flex: 0 0 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; background: rgba(33,28,22,.08); }
 .pip-norman-step.cur .pip-norman-n { background: #0090cf; color: #fff; }
 .pip-norman-step.past .pip-norman-n { background: #2e7d32; color: #fff; }
-.pip-norman-eff { color: #5f5546; line-height: 1.3; }
+.pip-norman-eff { color: var(--pip-ink-soft); line-height: 1.3; }
 
 /* ── PIP VP centre ───────────────────────────────────────────────────────── */
 .pip-vp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .5rem; }
@@ -1193,7 +1191,7 @@ td > .faction-hre::before {
 .pip-vp-total { margin-left: auto; font-weight: 800; font-size: 1.1rem; color: var(--accent2, #a87b1c); }
 .pip-vp-lines { display: flex; flex-direction: column; gap: .12rem; font-size: .78rem; }
 .pip-vp-line { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
-.pip-vp-line.item { color: #4f463a; }
+.pip-vp-line.item { color: var(--pip-ink-soft); }
 .pip-vp-amt { width: 46px; text-align: center; font-size: .74rem; padding: .05rem .2rem; }
 .pip-vp-del { border: none; background: none; color: var(--text-muted, #9aa); cursor: pointer; font-size: .7rem; }
 .pip-vp-del:hover { color: var(--accent, #c96); }
@@ -1207,8 +1205,8 @@ td > .faction-hre::before {
 .pip-cm-list { display: flex; flex-direction: column; gap: 3px; }
 .pip-cm-row { display: flex; align-items: center; gap: .3rem; }
 .pip-cm-sign { flex: 0 0 auto; font-weight: 800; font-size: .72rem; border-radius: 4px; padding: .05rem .3rem; min-width: 26px; text-align: center; }
-.pip-cm-row.plus  .pip-cm-sign { background: rgba(46,125,50,.35); color: #2f6b3a; }
-.pip-cm-row.minus .pip-cm-sign { background: rgba(150,60,60,.35); color: #a3241c; }
+.pip-cm-row.plus  .pip-cm-sign { background: rgba(46,125,50,.35); color: var(--ok); }
+.pip-cm-row.minus .pip-cm-sign { background: rgba(150,60,60,.35); color: var(--rubric); }
 .pip-cm-note { flex: 1; min-width: 0; background: rgba(33,28,22,.05); border: 1px solid var(--border, #333); border-radius: 5px; color: inherit; font-size: .72rem; padding: .1rem .35rem; width: auto; }
 .pip-cm-del { flex: 0 0 auto; border: none; background: none; color: #b98; cursor: pointer; font-size: .8rem; padding: 0 .2rem; }
 .pip-cm-del:hover { color: #f66; }
@@ -1231,7 +1229,7 @@ td > .faction-hre::before {
 .pip-rel-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 @media (max-width: 640px) { .pip-rel-cols { grid-template-columns: 1fr; } }
 .pip-rel-col { border: 1px solid var(--border, rgba(33,28,22,.13)); border-radius: 8px; padding: .4rem .5rem; background: rgba(33,28,22,.02); }
-.pip-rel-grouphead { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #776b5a; margin-bottom: .35rem; }
+.pip-rel-grouphead { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: .35rem; }
 .pip-rel-row { display: flex; align-items: center; gap: .4rem; padding: .2rem 0; }
 .pip-rel-name { flex: 1; min-width: 0; font-size: .84rem; }
 .pip-rel-badge { flex: 0 0 auto; font-size: .72rem; font-weight: 800; border-radius: 5px; padding: .12rem .4rem; white-space: nowrap; }
@@ -1244,9 +1242,9 @@ td > .faction-hre::before {
 .pip-t1-item { display: flex; align-items: center; gap: .5rem; font-size: .84rem; padding: .25rem .4rem; border-radius: 6px; background: rgba(33,28,22,.04); }
 .pip-t1-txt { flex: 1; min-width: 0; }
 .pip-t1-st { font-size: .62rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .3rem; }
-.pip-t1-st.pending { background: rgba(240,165,0,.25); color: #9a5a0c; }
-.pip-t1-st.accepted { background: rgba(46,125,50,.3); color: #2f6b3a; }
-.pip-t1-st.declined { background: rgba(150,60,60,.35); color: #a3241c; }
+.pip-t1-st.pending { background: rgba(240,165,0,.25); color: var(--warn-ink); }
+.pip-t1-st.accepted { background: rgba(46,125,50,.3); color: var(--ok); }
+.pip-t1-st.declined { background: rgba(150,60,60,.35); color: var(--rubric); }
 .pip-t1-announce { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .pip-t1-announce input { flex: 1; min-width: 160px; }
 .pip-t1-rolls { display: flex; flex-wrap: wrap; gap: .75rem; margin: .35rem 0; }
@@ -1263,8 +1261,8 @@ td > .faction-hre::before {
 .pip-edict-body { padding: .5rem .6rem; border: 1px solid var(--border, rgba(33,28,22,.13)); border-radius: 8px; background: rgba(33,28,22,.02); }
 .pip-edict-status { display: flex; flex-wrap: wrap; gap: .35rem; }
 .pip-edict-chip { font-size: .74rem; padding: .1rem .4rem; border-radius: 5px; background: rgba(33,28,22,.06); }
-.pip-edict-chip.done { color: #2f6b3a; }
-.pip-edict-chip.wait { color: #9a5a0c; }
+.pip-edict-chip.done { color: var(--ok); }
+.pip-edict-chip.wait { color: var(--warn-ink); }
 .pip-edict-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; align-items: center; }
 .pip-edict-order { display: flex; flex-direction: column; gap: 3px; margin-bottom: .4rem; }
 .pip-edict-line { display: flex; align-items: center; gap: .35rem; font-size: .82rem; padding: .2rem .3rem; border-radius: 5px; }
@@ -1272,17 +1270,17 @@ td > .faction-hre::before {
 .pip-edict-line.cancelled { opacity: .5; text-decoration: line-through; }
 .pip-edict-line.done { opacity: .72; }
 .pip-edict-b { font-size: .62rem; font-weight: 800; border-radius: 4px; padding: .05rem .3rem; }
-.pip-edict-b.cancel { background: rgba(150,60,60,.35); color: #a3241c; }
-.pip-edict-b.cancelled { background: #5a2a2a; color: #a3241c; }
-.pip-edict-b.done { background: rgba(46,125,50,.3); color: #2f6b3a; }
+.pip-edict-b.cancel { background: rgba(150,60,60,.35); color: var(--rubric); }
+.pip-edict-b.cancelled { background: #5a2a2a; color: var(--rubric); }
+.pip-edict-b.done { background: rgba(46,125,50,.3); color: var(--ok); }
 .pip-edict-row { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
 
 /* ── PIP Events & flags ──────────────────────────────────────────────────── */
 .pip-flag-row { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; flex-wrap: wrap; }
 .pip-flag-name { flex: 1 1 140px; font-size: .84rem; }
-.pip-flag-state { font-size: .72rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .35rem; background: rgba(33,28,22,.08); color: #776b5a; }
-.pip-flag-state.on { background: rgba(46,125,50,.3); color: #2f6b3a; }
-.pip-flag-state.done { background: rgba(150,60,60,.3); color: #a3241c; }
+.pip-flag-state { font-size: .72rem; font-weight: 800; text-transform: uppercase; border-radius: 4px; padding: .05rem .35rem; background: rgba(33,28,22,.08); color: var(--ink-faint); }
+.pip-flag-state.on { background: rgba(46,125,50,.3); color: var(--ok); }
+.pip-flag-state.done { background: rgba(150,60,60,.3); color: var(--rubric); }
 
 /* ── PIP Dungeons (captured leaders) ─────────────────────────────────────── */
 .pip-dungeon-col { border: 1px solid var(--border, rgba(33,28,22,.13)); border-radius: 8px; padding: .4rem .5rem; background: rgba(33,28,22,.02); margin-bottom: .4rem; }
@@ -1312,9 +1310,9 @@ td > .faction-hre::before {
 .pip-minor-col { border: 1px solid var(--border, rgba(33,28,22,.13)); border-radius: 8px; overflow: hidden; background: rgba(33,28,22,.02); display: flex; flex-direction: column; }
 .pip-minor-head { padding: .35rem .5rem; text-align: center; font-size: .95rem; }
 .pip-minor-note { padding: .2rem .5rem; text-align: center; }
-.pip-minor-resolved { background: #3a3f48; color: #4f463a; text-align: center; font-size: .72rem; font-weight: 700; padding: .2rem; }
+.pip-minor-resolved { background: #3a3f48; color: var(--pip-ink-soft); text-align: center; font-size: .72rem; font-weight: 700; padding: .2rem; }
 .pip-minor-control { display: flex; align-items: center; gap: .3rem; padding: .35rem .4rem; border-bottom: 1px solid var(--border, rgba(33,28,22,.13)); background: rgba(33,28,22,.03); }
-.pip-minor-control-lbl { font-size: .6rem; font-weight: 800; letter-spacing: .04em; color: #776b5a; text-transform: uppercase; }
+.pip-minor-control-lbl { font-size: .6rem; font-weight: 800; letter-spacing: .04em; color: var(--ink-faint); text-transform: uppercase; }
 /* Solid (non-translucent) background + explicit option colours so the native
    dropdown popup isn't white-on-pale-grey and unreadable. */
 .pip-minor-control-sel { flex: 1; min-width: 0; background: var(--bg-card, #fffcf5); color: var(--text, #211c16); border: 1px solid var(--border, #333); border-radius: 5px; font-size: .74rem; font-weight: 700; padding: .12rem .2rem; cursor: pointer; }
@@ -1323,8 +1321,8 @@ td > .faction-hre::before {
 .pip-minor-majs { display: flex; flex-direction: column; gap: 2px; padding: .4rem; }
 .pip-minor-maj { display: flex; align-items: center; gap: .3rem; font-size: .8rem; }
 .pip-minor-tag { font-size: .58rem; font-weight: 800; border-radius: 4px; padding: .05rem .25rem; }
-.pip-minor-tag.act { background: rgba(46,125,50,.35); color: #2f6b3a; }
-.pip-minor-tag.deact { background: rgba(150,60,60,.35); color: #a3241c; }
+.pip-minor-tag.act { background: rgba(46,125,50,.35); color: var(--ok); }
+.pip-minor-tag.deact { background: rgba(150,60,60,.35); color: var(--rubric); }
 .pip-minor-inf { border: none; background: rgba(33,28,22,.1); color: inherit; cursor: pointer; border-radius: 4px; font-weight: 800; width: 20px; }
 .pip-minor-inf:disabled { opacity: .3; cursor: default; }
 .pip-minor-inf:not(:disabled):hover { background: var(--accent3); color: #111; }
@@ -1770,3 +1768,53 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 }
 .pip-good-del:hover, .pip-good-del:focus-visible { background: #8e2a1c; color: #fff; opacity: 1; outline: none; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
 .pip-good-del svg { display: block; }
+
+/* ==========================================================================
+   The PIP folios by lamplight: the vellum becomes dark calf, the ink bone,
+   the gilt stays gilt and the enamel stays enamel.
+   ========================================================================== */
+:root[data-theme="dark"] {
+  --pip-vellum:   #2a2118;
+  --pip-vellum-2: #231b13;
+  --pip-leaf:     #33291e;
+  --pip-ink:      #ece2cc;
+  --pip-ink-soft: #c2b08f;
+  --pip-gilt-d:   #d9b25a;
+  --pip-rubric:   #e8735e;
+}
+:root[data-theme="dark"] :is(#pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
+  #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
+  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section) {
+  background-image: radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0, 0, 0, .38) 100%), var(--pip-grain);
+  border-color: #6b5230;
+  box-shadow: inset 0 0 0 4px var(--pip-vellum), inset 0 0 0 5px rgba(199, 154, 58, .6), 0 6px 18px -10px rgba(0, 0, 0, .6);
+}
+:root[data-theme="dark"] .pip-board-head { box-shadow: none; }
+:root[data-theme="dark"] .pip-tabbar { border-bottom-color: #6b5230; box-shadow: none; }
+:root[data-theme="dark"] :is(.pip-vp-card, .pip-minor-col, .pip-rel-col, .pip-abbey, .pip-dungeon-col) {
+  border-color: #5c4628 !important; box-shadow: inset 0 0 0 2px var(--pip-leaf), inset 0 0 0 3px rgba(199, 154, 58, .28), 0 1px 3px rgba(0, 0, 0, .35);
+}
+:root[data-theme="dark"] :is(.pip-minor-inf, .pip-stem-btn, .pip-reform-btn, .pip-vp-add, .pip-norman-btn, .pip-madj,
+  .pip-patr-btn, .pip-caliph-act, .pip-caliph-cmt, .pip-award-btn, .pip-silk-btn, .pip-abbey-btn,
+  .pip-minor-resolve, .pip-rel-schism button, #pip-rel-schism-btn) {
+  background: linear-gradient(to bottom, #3d3226, #2c241a) !important; border-color: #7a5d33 !important;
+  color: var(--pip-ink) !important; box-shadow: 0 1px 0 rgba(255, 240, 210, .06) inset, 0 1px 2px rgba(0, 0, 0, .4);
+}
+:root[data-theme="dark"] :is(.pip-minor-inf, .pip-stem-btn, .pip-reform-btn, .pip-norman-btn, .pip-abbey-btn):not(:disabled):hover,
+:root[data-theme="dark"] :is(.pip-vp-add, .pip-patr-btn, .pip-award-btn, .pip-silk-btn, .pip-minor-resolve, #pip-rel-schism-btn):hover {
+  color: #2a1a0e !important;
+}
+:root[data-theme="dark"] .pip-vp-total { text-shadow: none; }
+:root[data-theme="dark"] .pip-dip-cell.num { background: radial-gradient(circle at 38% 32%, #4a3c2c, #2e251b) !important; box-shadow: 0 0 0 2px var(--pip-leaf), 0 0 0 3px rgba(199, 154, 58, .6), 0 1px 2px rgba(0, 0, 0, .4); }
+:root[data-theme="dark"] .pip-dip-cell.na { background: repeating-linear-gradient(45deg, #2e261d 0 4px, #262019 4px 8px) !important; color: #7d705a !important; border-color: rgba(236, 226, 204, .12) !important; }
+:root[data-theme="dark"] .pip-dip-cell { border-color: rgba(0, 0, 0, .55) !important; }
+:root[data-theme="dark"] .pip-reform-box { background: radial-gradient(circle at 38% 32%, #4a3c2c, #2e251b) !important; border-color: rgba(236, 226, 204, .18) !important; }
+:root[data-theme="dark"] .pip-reform-box.prize { background: radial-gradient(circle at 38% 32%, #fff3c8, #e2bd62) !important; color: #2a1a0e !important; }
+:root[data-theme="dark"] .pip-norman-n { background: radial-gradient(circle at 38% 32%, #4a3c2c, #2e251b) !important; }
+:root[data-theme="dark"] .pip-trade-box.empty { background: rgba(255, 250, 235, .05); border-color: rgba(217, 178, 90, .3) !important; color: rgba(217, 178, 90, .5) !important; }
+:root[data-theme="dark"] .pip-edict-chip.done { color: #2a1a0e !important; }
+:root[data-theme="dark"] .pip-edict-line { border-bottom-color: rgba(217, 178, 90, .2); }
+:root[data-theme="dark"] .pip-stem-cell { border-color: rgba(0, 0, 0, .45); }
+/* the inherited pre-folio panels (turn 1, flags, minors) by lamplight */
+:root[data-theme="dark"] .pip-dip-cell.num { color: var(--pip-ink) !important; }
+:root[data-theme="dark"] .pip-minor-resolved { color: var(--ink-faint); }
