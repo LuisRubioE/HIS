@@ -64,12 +64,6 @@
     const ch = i => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0');
     return `#${ch(0)}${ch(2)}${ch(4)}`;
   }
-  function _contrastInk(hex) {
-    const c = (hex || '#888').replace('#', '');
-    const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? INK : '#ffffff';
-  }
-
   // Geometry for a shape centered at (0,0). Returns { make, cover } where make
   // builds the outline element (also reused as a clip path) and cover is the
   // half-extent used to size the dual-color clip rects.
@@ -118,6 +112,12 @@
       root._pipGrads.gilt = 'url(#pip-gilt)';
     }
     return root._pipGrads.gilt;
+  }
+  // lift a dark colour until it reads on a near-black banner
+  function _legible(hex) {
+    const c = hex.replace('#', '');
+    const lum = 0.299 * parseInt(c.slice(0, 2), 16) + 0.587 * parseInt(c.slice(2, 4), 16) + 0.114 * parseInt(c.slice(4, 6), 16);
+    return lum >= 150 ? hex : _mix(hex, Math.min(0.6, (150 - lum) / 190 + 0.12), '#ffffff');
   }
   function _pearls(pts, r) {
     return pts.map(([x, y]) => `M ${(x - r).toFixed(1)} ${y.toFixed(1)} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`).join(' ');
@@ -170,8 +170,10 @@
         }
         return svg('polygon', { points: pts.join(' ') });
       };
-      outline = (k) => star(r * 1.5 - k * 1.5, r * 0.66 - k * 0.55);
-      cover = r * 1.5;
+      // two squares crossed: eight blunt bastions round a keep
+      const ro = r * 1.34;
+      outline = (k) => star(ro - k * 1.3, (ro - k * 1.3) * 0.765);
+      cover = ro;
     } else {
       outline = (k) => svg('circle', { r: r - k });
       cover = r;
@@ -196,8 +198,8 @@
       const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); node.appendChild(o);
     }
     if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, node);
-    if (shape === 'fortress') svg('circle', { r: 4.6, fill: gilt, stroke: '#2a1a0e', 'stroke-width': 1.2 }, node);
-    if (!isRegion) svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, node);
+    if (shape === 'fortress') _ICONS.tower(svg('g', { transform: 'scale(0.78)', opacity: 0.92 }, node), _GILT_L, '#2a1a0e');
+    if (!isRegion && shape !== 'fortress') svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, node);
 
     // Ports: an anchor sitting just offshore in the relevant sea (toward that
     // sea's label). No connector line — proximity ties it to the city.
@@ -237,6 +239,8 @@
     const lx = (city.labelDx != null) ? city.labelDx : 0;
     const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const isCapital = !!city.capital;
+    // a capital belongs to one power only: its name is written in that colour
+    const capCol = def.powers[typeof city.capital === 'string' ? city.capital : (city.colors || [])[0]] || DEFAULT_POWER_COLOR;
     const fs = isRegion ? 18 : (isCapital ? 16 : 16.5);
     const anchor = city.labelAnchor || 'middle';
     const labelG = svg('g', { class: 'pip-city-name' }, node);
@@ -247,11 +251,11 @@
       const estW = name.length * fs * (isCapital ? 0.74 : 0.5) + 12;
       const x0 = anchor === 'middle' ? lx - estW / 2 : (anchor === 'end' ? lx - estW : lx - 6);
       rect = svg('rect', { x: x0, y: ly - fs * 0.82, width: estW, height: fs * 1.18, rx: 2.5,
-        fill: isCapital ? '#8e2a1c' : 'rgba(243,231,200,.95)', stroke: isCapital ? _GILT : 'rgba(70,46,24,.7)', 'stroke-width': isCapital ? 1.6 : 1 }, labelG);
+        fill: isCapital ? '#1f140a' : 'rgba(243,231,200,.95)', stroke: isCapital ? capCol : 'rgba(70,46,24,.7)', 'stroke-width': isCapital ? 2 : 1 }, labelG);
     }
     const label = svg('text', {
       x: lx, y: ly, 'text-anchor': anchor, class: 'pip-city-label',
-      fill: isRegion ? '#ffffff' : (isCapital ? '#f3dfa5' : INK),
+      fill: isRegion ? '#ffffff' : (isCapital ? _legible(capCol) : INK),
       'font-family': isCapital ? CAPS : SERIF, 'font-size': isCapital ? 14 : fs,
       'font-weight': isCapital ? 700 : (isRegion ? 600 : 500),
     }, labelG);
@@ -261,6 +265,220 @@
     if (rect) _banners.push({ rect, text: label });
     svg('title', {}, node).textContent = isCapital ? `${city.name} (capital)` : city.name;
     return node;
+  }
+
+  // ── Counters ───────────────────────────────────────────────────────────────
+  // Thick card chits in each power's enamel, with pictures in place of
+  // letters: a kite shield and spear for regulars, sword and Dane axe for
+  // mercenaries, a bridled horse for cavalry, a longship for squadrons.
+  // Leaders are gilt medallions with their name on a ribbon; the Pope bears
+  // Saint Peter's keys, the Antipope the patriarchal cross. Icons are drawn
+  // in a 24-unit box centred on 0,0.
+  const _ICONS = {
+    // a Norman kite shield before a spear
+    regular(g, c, k) {
+      svg('path', { d: 'M -9 11 L 8 -10', stroke: c, 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+      svg('path', { d: 'M 8 -10 l 3.5 -4 l -1 5 z', fill: c, stroke: c, 'stroke-width': 1, 'stroke-linejoin': 'round' }, g);
+      svg('path', { d: 'M 0 -10 C 6 -10 7.5 -7 7.5 -3 C 7.5 4 3.5 8.5 0 12 C -3.5 8.5 -7.5 4 -7.5 -3 C -7.5 -7 -6 -10 0 -10 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('path', { d: 'M 0 -8 V 9 M -5.5 -4 H 5.5', stroke: k, 'stroke-width': 1.3, fill: 'none' }, g);
+      svg('circle', { cx: 0, cy: -4, r: 1.8, fill: k }, g);
+    },
+    // a sword crossed with a Dane axe: men fighting for pay
+    mercenary(g, c, k) {
+      svg('path', { d: 'M -8 10 L 8 -10', stroke: c, 'stroke-width': 2.4, 'stroke-linecap': 'round' }, g);
+      svg('path', { d: 'M -5.5 4 L -1.5 8 M -10 12 l 2 -2', stroke: c, 'stroke-width': 2.4, 'stroke-linecap': 'round' }, g);
+      svg('path', { d: 'M 9 11 L -6 -8', stroke: c, 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+      svg('path', { d: 'M -6 -8 C -11 -8 -12 -2 -10 1 L -4.5 -5.5 Z', fill: c, stroke: c, 'stroke-width': 1, 'stroke-linejoin': 'round' }, g);
+    },
+    // a horse's head, bridled
+    cavalry(g, c, k) {
+      svg('path', { d: 'M 7 11 L 6 3 C 6 -2 4.5 -6 1.5 -8.5 L 2.5 -12.5 L -0.5 -9.5 L -1.5 -12.5 L -3.5 -8.5 C -7 -7 -10 -3 -11 0.5 C -11.6 2.6 -10.4 4.4 -8.4 4.2 C -6.6 4 -5.6 2.8 -3.8 2 C -2.8 4.5 -3.2 8 -4.5 11 Z', fill: c, stroke: k, 'stroke-width': 0.8, 'stroke-linejoin': 'round' }, g);
+      svg('circle', { cx: -3.4, cy: -4.2, r: 1.1, fill: k }, g);
+      svg('path', { d: 'M -8.6 1.2 L -3.8 2 L 0.5 -6', stroke: k, 'stroke-width': 1, fill: 'none' }, g);
+      svg('path', { d: 'M 1.5 -8.5 C 4 -5 5 -1 5 4', stroke: k, 'stroke-width': 1.6, fill: 'none', 'stroke-dasharray': '1.6 1.4' }, g);
+    },
+    // a swallow-tailed banner on its staff
+    banner(g, c, k) {
+      svg('path', { d: 'M -6 12 V -12', stroke: c, 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+      svg('circle', { cx: -6, cy: -12.5, r: 1.8, fill: c }, g);
+      svg('path', { d: 'M -5 -11 H 10 L 5 -5 L 10 1 H -5 Z', fill: c, stroke: k, 'stroke-width': 0.8, 'stroke-linejoin': 'round' }, g);
+    },
+    // a nasal helm
+    helm(g, c, k) {
+      svg('path', { d: 'M -9 5 C -9 -5 -4.5 -11 0 -12.5 C 4.5 -11 9 -5 9 5 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('rect', { x: -9.5, y: 2.5, width: 19, height: 3.6, fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('rect', { x: -1.3, y: 2.5, width: 2.6, height: 9, fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('path', { d: 'M 0 -12 V 2.5', stroke: k, 'stroke-width': 0.9 }, g);
+    },
+    anchor(g, c, k) {
+      const a = svg('g', { stroke: c, 'stroke-width': 2.2, fill: 'none', 'stroke-linecap': 'round' }, g);
+      svg('circle', { cx: 0, cy: -9, r: 2.6 }, a);
+      svg('path', { d: 'M 0 -6.4 V 10 M -5.5 -3 H 5.5 M -9 3 Q -8 10 0 10.5 Q 8 10 9 3' }, a);
+      svg('path', { d: 'M -9 3 l -2 2.5 M 9 3 l 2 2.5' }, a);
+    },
+    // the keys of Saint Peter, crossed
+    keys(g, c, k) {
+      const key = (rot) => {
+        const kg = svg('g', { transform: `rotate(${rot})` }, g);
+        svg('circle', { cx: 0, cy: 8, r: 3.6, fill: 'none', stroke: c, 'stroke-width': 2 }, kg);
+        svg('path', { d: 'M 0 4.4 V -12 M 0 -12 h 4 v 2.4 h -2 v 2 h 2.4 v 2.4 h -4.4', stroke: c, 'stroke-width': 2, fill: 'none', 'stroke-linejoin': 'round' }, kg);
+      };
+      key(-38); key(38);
+    },
+    // the patriarchal cross
+    cross2(g, c, k) {
+      svg('path', { d: 'M -1.5 -12 h 3 v 3.5 h 4 v 2.6 h -4 v 3.4 h 6 v 2.8 h -6 V 12 h -3 V 0.3 h -6 v -2.8 h 6 v -3.4 h -4 v -2.6 h 4 Z', fill: c, stroke: k, 'stroke-width': 0.7 }, g);
+    },
+    flame(g, c, k) {
+      svg('path', { d: 'M 0 12 C -7 12 -9 6 -7 1 C -6 -2 -3 -4 -3 -8 C 0 -6 1 -3 0.5 0 C 2 -1 3 -4 2.5 -7 C 7 -3 9 3 7 7 C 5.5 10.5 3 12 0 12 Z', fill: c, stroke: k, 'stroke-width': 0.8 }, g);
+      svg('path', { d: 'M 0 11 C -3 11 -4 8 -3 5.5 C -2 3.5 0 3 0 1 C 2 3 3.5 6 2.6 8.5 C 2 10 1 11 0 11 Z', fill: k, opacity: 0.55 }, g);
+    },
+    sack(g, c, k) {
+      svg('path', { d: 'M -3 -7 C -10 -2 -10 11 0 11.5 C 10 11 10 -2 3 -7 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('path', { d: 'M -4.5 -8 C -4 -12 4 -12 4.5 -8 L 2.5 -6.6 H -2.5 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('path', { d: 'M -3.5 -6.8 H 3.5', stroke: k, 'stroke-width': 1.6 }, g);
+      [[-3, 6], [3, 6], [0, 2.5]].forEach(([x, y]) => svg('circle', { cx: x, cy: y, r: 2.6, fill: k, opacity: 0.7 }, g));
+    },
+    dome(g, c, k) {
+      svg('path', { d: 'M -9 11 V 2 C -9 -5 -4 -8 0 -9 C 4 -8 9 -5 9 2 V 11 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('path', { d: 'M -3 11 V 5 C -3 3 3 3 3 5 V 11', fill: k, opacity: 0.6 }, g);
+      svg('path', { d: 'M 0 -9 V -11.5', stroke: c, 'stroke-width': 1.4 }, g);
+      svg('path', { d: 'M 1.6 -15.5 A 2.6 2.6 0 1 0 1.6 -11 A 2 2 0 1 1 1.6 -15.5 Z', fill: c }, g);
+    },
+    church(g, c, k) {
+      svg('path', { d: 'M -10 11 V 0 L -5 -5 L 0 0 V 11 Z M 0 11 V -2 L 4 -7 L 8 -2 V 11 Z', fill: c, stroke: k, 'stroke-width': 0.9, 'stroke-linejoin': 'round' }, g);
+      svg('path', { d: 'M 4 -7 V -13 M 2 -11 H 6', stroke: c, 'stroke-width': 1.5 }, g);
+      svg('path', { d: 'M -6.5 11 V 6 C -6.5 4 -3.5 4 -3.5 6 V 11 M 3 4 C 3 2.5 5 2.5 5 4 V 6.5 H 3 Z', fill: k, opacity: 0.6 }, g);
+    },
+    skull(g, c, k) {
+      svg('path', { d: 'M 0 -11 C 7 -11 9.5 -6 9.5 -1.5 C 9.5 2.5 7 4 6 5 V 9 H -6 V 5 C -7 4 -9.5 2.5 -9.5 -1.5 C -9.5 -6 -7 -11 0 -11 Z', fill: c, stroke: k, 'stroke-width': 0.9 }, g);
+      svg('circle', { cx: -3.6, cy: -1, r: 2.5, fill: k }, g); svg('circle', { cx: 3.6, cy: -1, r: 2.5, fill: k }, g);
+      svg('path', { d: 'M 0 2 l -1.4 2.6 h 2.8 Z', fill: k }, g);
+      svg('path', { d: 'M -3 9 V 6.5 M 0 9 V 6.5 M 3 9 V 6.5', stroke: k, 'stroke-width': 0.9 }, g);
+    },
+    tower(g, c, k) {
+      svg('path', { d: 'M -6 9 V -3 H -7.5 V -9 H -4.5 V -6.5 H -1.5 V -9 H 1.5 V -6.5 H 4.5 V -9 H 7.5 V -3 H 6 V 9 Z', fill: c, stroke: k, 'stroke-width': 1, 'stroke-linejoin': 'round' }, g);
+      svg('path', { d: 'M -2 9 V 4 C -2 2 2 2 2 4 V 9 Z', fill: k }, g);
+    },
+  };
+
+  // A cardboard counter: shadow, ink edge, enamel field, a light bevel.
+  function _chit(g, shape, w, h, col, opt = {}) {
+    const r = opt.r != null ? opt.r : 4;
+    const mk = (inset) => shape === 'disc'
+      ? svg('circle', { r: w / 2 - inset })
+      : shape === 'hex'
+        ? svg('polygon', { points: Array.from({ length: 6 }, (_, i) => { const a = (-90 + 60 * i) * Math.PI / 180; return `${((w / 2 - inset) * Math.cos(a)).toFixed(1)},${((w / 2 - inset) * Math.sin(a)).toFixed(1)}`; }).join(' ') })
+        : svg('rect', { x: -w / 2 + inset, y: -h / 2 + inset, width: w - 2 * inset, height: h - 2 * inset, rx: Math.max(1, r - inset * 0.5) });
+    const s = mk(0); s.setAttribute('transform', 'translate(2,3)'); s.setAttribute('fill', 'rgba(20,12,4,.45)'); g.appendChild(s);
+    const e = mk(0); e.setAttribute('fill', '#1d1308'); g.appendChild(e);              // the board's thickness
+    const f = mk(1.6); f.setAttribute('fill', _enamel(g, col)); g.appendChild(f);
+    const b = mk(3.4); b.setAttribute('fill', 'none'); b.setAttribute('stroke', opt.rim || 'rgba(255,248,225,.55)'); b.setAttribute('stroke-width', opt.rimW || 1.1); g.appendChild(b);
+    return mk;
+  }
+  function _ink(hex) {
+    const c = (hex || '#888').replace('#', '');
+    const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#1d1308' : '#fbf3dc';
+  }
+  function _badge(g, x, y, txt, fill, ink, fs = 11) {
+    const w = Math.max(15, txt.length * fs * 0.62 + 7);
+    svg('rect', { x: x - w / 2, y: y - 8, width: w, height: 16, rx: 8, fill, stroke: '#1d1308', 'stroke-width': 1.4 }, g);
+    svg('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = txt;
+  }
+
+  function _drawCounter(g, m, col, powers) {
+    const ink = _ink(col);
+    if (m.kind === 'troops') {
+      _chit(g, 'sq', 34, 34, col);
+      const icon = { R: 'regular', M: 'mercenary', C: 'cavalry' }[m.ttype] || 'regular';
+      _ICONS[icon](svg('g', { transform: 'translate(-1,-2) scale(0.92)' }, g), ink, col);
+      _badge(g, 12, 13, String(m.count), '#f4e9cc', '#1d1308');
+      svg('text', { x: -11, y: -7, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 800, fill: ink, 'font-family': SANS, opacity: 0.85 }, g).textContent = m.ttype;
+    } else if (m.kind === 'ship') {
+      const w = 46, h = 28;
+      if (m.loanedTo) {
+        const borrow = powers[m.loanedTo] || '#8a8a8a';
+        svg('rect', { x: -w / 2 - 4, y: -h / 2 - 4, width: w + 8, height: h + 8, rx: 7, fill: borrow, stroke: '#1d1308', 'stroke-width': 1.5 }, g);
+      }
+      _chit(g, 'sq', w, h, col, { r: 6 });
+      const sg = svg('g', { transform: 'translate(-9,1) scale(0.62)' }, g);
+      // a small longship, sail and dragon prow
+      svg('path', { d: 'M -16 -2 C -14 6 -8 9 0 9 C 8 9 14 6 17 -3 L 13 1 C 8 3 -8 3 -13 1 Z', fill: ink, stroke: 'none' }, sg);
+      svg('path', { d: 'M 17 -3 C 19 -7 21 -9 20 -12 l 3 1 z M -16 -2 C -18 -6 -16 -10 -13 -9', fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round' }, sg);
+      svg('path', { d: 'M 0 1 V -19', stroke: ink, 'stroke-width': 1.8 }, sg);
+      svg('path', { d: 'M -9 -17 H 10 L 9 -4 Q 0 -1 -8 -4 Z', fill: ink, opacity: 0.9 }, sg);
+      svg('path', { d: 'M -3 -17 L -3.4 -3 M 3.5 -17 L 3.4 -3', stroke: col, 'stroke-width': 1.6 }, sg);
+      svg('text', { x: 12, y: 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = `${m.count}`;
+      svg('text', { x: 12, y: -6, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: ink, 'font-family': SANS, opacity: 0.85 }, g).textContent = m.unit || 'SQ';
+    } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
+      const excom = !!m.excom;
+      const lead = (excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
+      const hasML = m.mil != null && m.lead != null, hasNav = m.naval != null;
+      const religious = !hasML && !hasNav;
+      const R = 21;
+      svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
+      svg('circle', { r: R, fill: _gilt(g), stroke: excom ? '#c0392b' : '#1d1308', 'stroke-width': excom ? 3 : 1.8 }, g);
+      svg('circle', { r: R - 3.6, fill: _enamel(g, col), stroke: 'rgba(30,18,6,.7)', 'stroke-width': 1 }, g);
+      const icon = religious ? (m.power === 'papacy' ? 'keys' : 'cross2') : (hasML ? 'helm' : 'anchor');
+      _ICONS[icon](svg('g', { transform: `translate(0,${religious ? -3 : -4}) scale(${religious ? 0.78 : 0.62})`, opacity: religious ? 1 : 0.32 }, g), religious ? '#f2d98e' : ink, col);
+      if (!religious) {
+        const tcol = excom ? '#ffd2c8' : ink;
+        const txt = (x, y, fs, s) => svg('text', { x, y, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: tcol, stroke: excom ? '#8a1f15' : 'none', 'stroke-width': excom ? 2.4 : 0, 'paint-order': 'stroke', 'font-family': SANS }, g).textContent = s;
+        const anc = (x, y, sc) => _ICONS.anchor(svg('g', { transform: `translate(${x},${y}) scale(${sc})` }, g), tcol, col);
+        if (hasML && hasNav) { txt(0, -4.5, 11, `${m.mil}/${lead}`); anc(-4, 1.6, 0.26); txt(4, 4.8, 8.5, String(m.naval)); }
+        else if (hasML) txt(0, 1.5, 13.5, `${m.mil}/${lead}`);
+        else { anc(-4.5, -3, 0.42); txt(5.5, 2, 13, String(m.naval)); }
+      }
+      // the name on a ribbon across the lower rim
+      const name = (m.name || '').split(' ')[0].slice(0, 11);
+      const rw = Math.max(34, name.length * 5.4 + 12);
+      svg('path', { d: `M ${-rw / 2 - 5} 9 L ${-rw / 2} 12.5 L ${-rw / 2 - 5} 16 L ${-rw / 2 + 2} 16 Z M ${rw / 2 + 5} 9 L ${rw / 2} 12.5 L ${rw / 2 + 5} 16 L ${rw / 2 - 2} 16 Z`, fill: '#a07a2c', stroke: '#1d1308', 'stroke-width': 0.8 }, g);
+      svg('rect', { x: -rw / 2, y: 7, width: rw, height: 11, rx: 1.5, fill: '#f4e9cc', stroke: '#1d1308', 'stroke-width': 1 }, g);
+      svg('text', { x: 0, y: 15.4, 'text-anchor': 'middle', 'font-size': 8.4, 'font-weight': 700, fill: excom ? '#a8231a' : '#1d1308', 'font-family': CAPS }, g).textContent = name.toUpperCase();
+    } else if (m.kind === 'antipope') {
+      const R = 21;
+      svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
+      svg('circle', { r: R, fill: '#1d1308' }, g);
+      svg('circle', { r: R - 1.8, fill: _enamel(g, col), stroke: '#e8c14f', 'stroke-width': 2.2, 'stroke-dasharray': '3 2.2' }, g);
+      _ICONS.cross2(svg('g', { transform: 'translate(0,-3) scale(0.78)' }, g), '#f2d98e', '#1d1308');
+      const rw = 52;
+      svg('rect', { x: -rw / 2, y: 7, width: rw, height: 11, rx: 1.5, fill: '#1d1308', stroke: '#e8c14f', 'stroke-width': 1 }, g);
+      svg('text', { x: 0, y: 15.4, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: '#f2d98e', 'font-family': CAPS }, g).textContent = 'ANTIPOPE';
+    } else if (m.kind === 'fortification') {
+      _fortressGlyph(g, 20, '#d9a62a');
+    } else if (m.kind === 'control') {
+      const sq = m.shape === 'square';
+      _chit(g, sq ? 'sq' : 'hex', sq ? 30 : 36, sq ? 30 : 36, col, { r: 3 });
+      _ICONS.banner(svg('g', { transform: 'translate(1,0) scale(0.66)' }, g), ink, col);
+    } else {
+      const SPEC = {
+        unrest: ['#5c5c5c', 'flame'], plunder: [null, 'sack'], madrasa: ['#0a8a4a', 'dome'],
+        cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'],
+      }[m.kind];
+      if (!SPEC) return;
+      const fill = SPEC[0] || col;
+      _chit(g, 'sq', 26, 26, fill, { r: 4 });
+      _ICONS[SPEC[1]](svg('g', { transform: 'scale(0.72)' }, g), _ink(fill), fill);
+    }
+  }
+
+  // The fortress: two squares crossed, eight bastions, a keep at the heart.
+  function _fortressGlyph(g, R, gold) {
+    // octagram outline (union of two squares), 16 vertices
+    const oct = (r) => {
+      const out = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (Math.PI / 8) * i - Math.PI / 2;
+        const rad = i % 2 === 0 ? r * 1.0 : r * 0.765;
+        out.push(`${(Math.cos(a) * rad).toFixed(2)},${(Math.sin(a) * rad).toFixed(2)}`);
+      }
+      return out.join(' ');
+    };
+    svg('polygon', { points: oct(R), transform: 'translate(2,3)', fill: 'rgba(20,12,4,.45)' }, g);
+    svg('polygon', { points: oct(R), fill: gold, stroke: '#1d1308', 'stroke-width': 2 }, g);
+    svg('circle', { r: R * 0.52, fill: 'none', stroke: '#1d1308', 'stroke-width': 1.2 }, g);
+    _ICONS.tower(svg('g', { transform: `scale(${R / 22})` }, g), '#f6e7bf', '#1d1308');
   }
 
   let _activeCleanup = null;   // tear down the previous board's window listeners
@@ -389,17 +607,6 @@
 
     // 3b) Control / status markers stacked on their cities (toggleable layer).
     const markersG = svg('g', { class: 'pip-markers' }, root);
-    const _contrast = (hex) => {
-      const c = (hex || '#888').replace('#', '');
-      const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
-      return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#161616' : '#ffffff';
-    };
-    const _markerShape = (shape, R) => {
-      if (shape === 'square') return svg('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, rx: 3 });
-      const pts = [];
-      for (let i = 0; i < 6; i++) { const a = (-90 + 60 * i) * Math.PI / 180; pts.push(`${(R * Math.cos(a)).toFixed(1)},${(R * Math.sin(a)).toFixed(1)}`); }
-      return svg('polygon', { points: pts.join(' ') });
-    };
     // first port anchor offset (relative to city centre) — where ships sit.
     function _firstPortOffset(city) {
       const p = (city.ports || [])[0];
@@ -413,14 +620,7 @@
       }
       return [0, -36];
     }
-    // Status markers (not units): fixed presentation, no power except plunder.
-    const _STATUS_SPEC = {
-      unrest:    { col: '#8a8a8a', txt: 'UNR', label: 'Unrest' },
-      plunder:   { col: null,      txt: 'PLD', label: 'Plunder' },  // col = power colour
-      madrasa:   { col: '#0a9d54', txt: 'MAD', label: 'Madrasa' },
-      cathedral: { col: '#e54640', txt: '✝',   label: 'Cathedral' },
-      plague:    { col: '#8a8a8a', txt: '☠',   label: 'Plague' },
-    };
+    const _STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
     function _markerLabel(m) {
       if (m.kind === 'antipope') return 'Antipope';
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
@@ -433,73 +633,10 @@
         return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}`;
       }
       if (m.kind === 'fortification') return 'Fortification';
-      if (_STATUS_SPEC[m.kind]) return _STATUS_SPEC[m.kind].label + (m.power ? ` · ${m.power}` : '');
+      if (_STATUS_LABEL[m.kind]) return _STATUS_LABEL[m.kind] + (m.power ? ` · ${m.power}` : '');
       return `${m.power} control`;
     }
-    function _drawOneMarker(g, m, col) {
-      const ink = _contrast(col);
-      if (m.kind === 'troops') {
-        svg('circle', { r: 16, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
-        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.ttype}`;
-      } else if (m.kind === 'ship') {
-        const w = 40, h = 22;
-        if (m.loanedTo) {   // on loan: borrower-coloured frame behind the owner's rect
-          const borrow = def.powers[m.loanedTo] || DEFAULT_POWER_COLOR;
-          svg('rect', { x: -w / 2 - 4, y: -h / 2 - 4, width: w + 8, height: h + 8, rx: 6, fill: borrow, stroke: '#15151a', 'stroke-width': 1.5 }, g);
-        }
-        svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill: col, stroke: '#15151a', 'stroke-width': 2 }, g);
-        const boat = svg('g', { transform: 'translate(-11,1)', stroke: ink, 'stroke-width': 1.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
-        svg('path', { d: 'M -5 0 L 5 0 L 3 4 L -3 4 Z', fill: ink, stroke: 'none' }, boat);   // hull
-        svg('line', { x1: 0, y1: 0, x2: 0, y2: -6 }, boat);                                    // mast
-        svg('path', { d: 'M 0.5 -6 L 0.5 -0.5 L 5 -0.5 Z', fill: ink, stroke: 'none' }, boat); // sail
-        svg('text', { x: 7, y: 5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: ink }, g).textContent = `${m.count}${m.unit || 'SQ'}`;
-      } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
-        // Excommunicated leader: command halved (round down), drawn in red.
-        const excom = !!m.excom;
-        const lead = (excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
-        const tink = excom ? '#e54640' : ink;
-        svg('circle', { r: 19, fill: col, stroke: excom ? '#e54640' : '#15151a', 'stroke-width': excom ? 3 : 2 }, g);
-        svg('circle', { r: 16, fill: 'none', stroke: excom ? '#e54640' : ink, 'stroke-width': 1, opacity: excom ? 0.9 : 0.5 }, g);
-        const name = (m.name || '').slice(0, 10);
-        const hasML = (m.mil != null && m.lead != null), hasNav = (m.naval != null);
-        const txt = (y, fs, s) => svg('text', { x: 0, y, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: tink }, g).textContent = s;
-        if (hasML && hasNav) {            // amphibious (e.g. Guiscard)
-          txt(-8, 6.5, name); txt(2, 9, `${m.mil}/${lead}`); txt(11, 7, `${m.naval}Nav`);
-        } else if (hasML) {
-          txt(-4, 7.5, name); txt(9, 11, `${m.mil}/${lead}`);
-        } else if (hasNav) {              // naval leader (e.g. M. Maurex)
-          txt(-4, 7.5, name); txt(9, 10, `${m.naval}Nav`);
-        } else {                          // religious leader (Pope) — name only
-          txt(4, 10, name);
-        }
-      } else if (m.kind === 'antipope') {
-        // Rival pope: a religious-leader disc in the antipope colour, ringed in
-        // gold with a patriarchal cross, so it never reads as the true Pope.
-        svg('circle', { r: 19, fill: col, stroke: '#e8c14f', 'stroke-width': 2.5 }, g);
-        svg('circle', { r: 15.5, fill: 'none', stroke: '#e8c14f', 'stroke-width': 1, opacity: 0.65 }, g);
-        svg('text', { x: 0, y: -3, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: '#ffffff' }, g).textContent = '☨';
-        svg('text', { x: 0, y: 9, 'text-anchor': 'middle', 'font-size': 7.5, 'font-weight': 700, fill: '#ffffff' }, g).textContent = 'A-Pope';
-      } else if (m.kind === 'fortification') {
-        // 8-point gold star marking the space as fortified (turns a circular
-        // space into a "fortress").
-        const R = 19, r = 8.5, pts = [];
-        for (let i = 0; i < 16; i++) { const a = Math.PI * i / 8 - Math.PI / 2; const rr = (i % 2) ? r : R; pts.push(`${(rr * Math.cos(a)).toFixed(1)},${(rr * Math.sin(a)).toFixed(1)}`); }
-        svg('polygon', { points: pts.join(' '), fill: '#d9a520', stroke: '#15151a', 'stroke-width': 2 }, g);
-      } else if (_STATUS_SPEC[m.kind]) {
-        const spec = _STATUS_SPEC[m.kind];
-        const fill = spec.col || col;   // plunder uses the power colour
-        const w = 30, h = 18;
-        svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill, stroke: '#15151a', 'stroke-width': 2 }, g);
-        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 800, fill: _contrast(fill) }, g).textContent = spec.txt;
-      } else { // control
-        // A square CM sits on a KEY square (half ≈ 18.7); shrink it a touch so
-        // the key's underlying colour shows as a thin ring around the marker.
-        const sh = _markerShape(m.shape, m.shape === 'square' ? 14 : 17);
-        sh.setAttribute('fill', col); sh.setAttribute('stroke', '#15151a'); sh.setAttribute('stroke-width', '2');
-        g.appendChild(sh);
-        svg('text', { x: 0, y: 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: ink }, g).textContent = 'CM';
-      }
-    }
+    function _drawOneMarker(g, m, col) { _drawCounter(g, m, col, def.powers); }
     const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2, antipope: 3 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
     const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
@@ -532,10 +669,12 @@
         const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
         const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
-        land.forEach((m, i) => _placeMarker(city, m, city.x + i * 4, city.y - i * 4));
+        // fanned up and to the right, so every counter keeps its corner (and
+        // its count) in view under the one above it
+        land.forEach((m, i) => _placeMarker(city, m, city.x + i * 11, city.y - i * 10));
         if (naval.length) {
           const [opx, opy] = _firstPortOffset(city);
-          naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 4, city.y + opy - i * 4));
+          naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 11, city.y + opy - i * 10));
         }
         const sx = city.x - (status.length - 1) * 17;
         status.forEach((m, i) => _placeMarker(city, m, sx + i * 34, city.y + 48));
