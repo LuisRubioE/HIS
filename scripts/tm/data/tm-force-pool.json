@@ -1,0 +1,544 @@
+{
+ "_source": "Unofficial Vassal module TM 4.1, 'Forces' board, faces read from each counter's two images. Draft: to be validated against the printed counter sheets.",
+ "_format": "power -> type -> list of [front, back, count]. Infantry counters are regular on one face and militia on the other with the same value.",
+ "castile": {
+  "infantry": [
+   [
+    1,
+    1,
+    14
+   ],
+   [
+    2,
+    2,
+    6
+   ],
+   [
+    4,
+    4,
+    3
+   ],
+   [
+    6,
+    6,
+    2
+   ]
+  ],
+  "cavalry": [
+   [
+    1,
+    2,
+    5
+   ]
+  ],
+  "military_order": [
+   [
+    1,
+    null,
+    4
+   ]
+  ]
+ },
+ "aragon": {
+  "infantry": [
+   [
+    1,
+    1,
+    8
+   ],
+   [
+    2,
+    2,
+    4
+   ],
+   [
+    4,
+    4,
+    3
+   ],
+   [
+    6,
+    6,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    2,
+    1,
+    3
+   ],
+   [
+    4,
+    1,
+    1
+   ]
+  ],
+  "siege_artillery": [
+   [
+    2,
+    1,
+    1
+   ]
+  ],
+  "ottoman_venetian_war": [
+   [
+    1,
+    null,
+    1
+   ]
+  ]
+ },
+ "portugal": {
+  "infantry": [
+   [
+    1,
+    1,
+    10
+   ],
+   [
+    2,
+    2,
+    4
+   ],
+   [
+    4,
+    4,
+    3
+   ],
+   [
+    6,
+    6,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    2,
+    1,
+    3
+   ],
+   [
+    4,
+    1,
+    1
+   ]
+  ]
+ },
+ "beltranejos": {
+  "infantry": [
+   [
+    1,
+    1,
+    9
+   ],
+   [
+    2,
+    2,
+    6
+   ],
+   [
+    4,
+    4,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    1,
+    2,
+    2
+   ],
+   [
+    1,
+    4,
+    1
+   ]
+  ]
+ },
+ "france": {
+  "infantry": [
+   [
+    1,
+    1,
+    12
+   ],
+   [
+    2,
+    2,
+    6
+   ],
+   [
+    4,
+    4,
+    3
+   ],
+   [
+    6,
+    6,
+    2
+   ]
+  ],
+  "cavalry": [
+   [
+    2,
+    1,
+    4
+   ],
+   [
+    4,
+    1,
+    1
+   ]
+  ],
+  "siege_artillery": [
+   [
+    2,
+    1,
+    2
+   ]
+  ]
+ },
+ "catalonia": {
+  "infantry": [
+   [
+    1,
+    1,
+    6
+   ],
+   [
+    2,
+    2,
+    4
+   ],
+   [
+    4,
+    4,
+    1
+   ],
+   [
+    6,
+    6,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    2,
+    1,
+    2
+   ],
+   [
+    4,
+    1,
+    1
+   ]
+  ]
+ },
+ "north_africa": {
+  "infantry": [
+   [
+    1,
+    1,
+    12
+   ],
+   [
+    2,
+    2,
+    6
+   ],
+   [
+    4,
+    4,
+    2
+   ],
+   [
+    6,
+    6,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    1,
+    2,
+    3
+   ],
+   [
+    1,
+    4,
+    1
+   ]
+  ]
+ },
+ "nasrid": {
+  "infantry": [
+   [
+    1,
+    1,
+    6
+   ],
+   [
+    2,
+    2,
+    4
+   ],
+   [
+    4,
+    4,
+    2
+   ],
+   [
+    6,
+    6,
+    1
+   ]
+  ],
+  "cavalry": [
+   [
+    2,
+    1,
+    4
+   ],
+   [
+    4,
+    1,
+    1
+   ]
+  ]
+ },
+ "ottoman": {
+  "regular": [
+   [
+    1,
+    null,
+    8
+   ]
+  ],
+  "ottoman_venetian_war": [
+   [
+    1,
+    null,
+    3
+   ]
+  ]
+ },
+ "papacy": {
+  "regular": [
+   [
+    2,
+    1,
+    6
+   ]
+  ]
+ },
+ "navarre": {
+  "regular": [
+   [
+    2,
+    1,
+    3
+   ]
+  ]
+ },
+ "venice": {
+  "regular": [
+   [
+    2,
+    1,
+    4
+   ]
+  ],
+  "ottoman_venetian_war": [
+   [
+    1,
+    null,
+    1
+   ]
+  ]
+ },
+ "genoa": {
+  "regular": [
+   [
+    2,
+    1,
+    4
+   ]
+  ]
+ },
+ "florence": {
+  "regular": [
+   [
+    2,
+    1,
+    4
+   ]
+  ]
+ },
+ "naples": {
+  "regular": [
+   [
+    2,
+    1,
+    4
+   ]
+  ]
+ },
+ "independent": {
+  "regular": [
+   [
+    2,
+    1,
+    24
+   ],
+   [
+    5,
+    1,
+    5
+   ]
+  ]
+ },
+ "guanche": {
+  "regular": [
+   [
+    1,
+    null,
+    6
+   ],
+   [
+    2,
+    2,
+    6
+   ]
+  ]
+ },
+ "morisco": {
+  "regular": [
+   [
+    1,
+    null,
+    2
+   ],
+   [
+    1,
+    2,
+    4
+   ]
+  ]
+ },
+ "naval": {
+  "north_africa": 7,
+  "nasrid": 1,
+  "portugal": 6,
+  "beltranejos": 1,
+  "spain": 6,
+  "france": 4,
+  "catalonia": 1,
+  "genoa": 2,
+  "papacy": 1,
+  "venice": 2,
+  "naples": 1,
+  "florence": 1,
+  "ragusa": 1,
+  "tunis_djerba_corsair": 1,
+  "ottoman_venetian_war": {
+   "venice": 1,
+   "spain": 1,
+   "ottoman": 3
+  }
+ },
+ "tribal_insurgents": {
+  "regular": [
+   [
+    2,
+    1,
+    6
+   ]
+  ],
+  "_note": "native insurgents for the Tribal Insurrection foreign war; fight as militia (20.9)"
+ },
+ "naos": {
+  "_source": "one counter of each in the module's official 7-turn setup save; the Forces board held duplicates and missed others",
+  "_format": "[crew rating C, piracy rating P] on the full side; the back is the Damaged side",
+  "portugal": [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  "spain": [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    1
+   ]
+  ],
+  "france": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "north_africa": [
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    3
+   ]
+  ],
+  "special": {
+   "columbus": {
+    "power": "spain",
+    "rating": [
+     3,
+     0
+    ]
+   },
+   "vasco_da_gama": {
+    "power": "portugal",
+    "rating": [
+     3,
+     0
+    ]
+   }
+  }
+ }
+}
