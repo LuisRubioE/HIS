@@ -1384,3 +1384,247 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
   font-family: var(--sans);
 }
 .section-title > span.text-muted, .section-title > .text-xs { font-size: .74rem; }
+
+/* ── PIP: moving part of a stack ───────────────────────────────────────── */
+.pip-unit-chip.picked { border-color: var(--accent3, #8a5a12); box-shadow: 0 0 0 2px rgba(199,154,58,.35); background: #fbf3df; }
+.pip-qty { display: inline-flex; align-items: center; gap: .1rem; margin: 0 .2rem; padding: 0 .15rem; border-radius: 8px; background: #efe2c2; }
+.pip-qty .pip-qty-b { font-weight: 700; color: var(--ink); padding: 0 .3rem; }
+.pip-qty input.pip-unit-qty { width: 2.6rem; padding: .05rem .2rem; text-align: center; font-weight: 700; border: 1px solid #c9b48a; border-radius: 4px; background: #fffaf0; color: var(--ink); }
+.pip-qty .pip-qty-of { font-size: .72rem; color: var(--text-muted); margin-left: .15rem; text-transform: none; }
+.pip-move-bar { margin: .45rem 0 .1rem; padding: .45rem .55rem; border: 1px solid #c9a24e; border-left: 4px solid #c79a3a; border-radius: 6px; background: #fbf1d8; }
+.pip-move-what { font-size: .82rem; margin-bottom: .3rem; }
+.pip-move-to { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.pip-move-to select { width: auto; min-width: 12rem; padding: .2rem .35rem; background: #fffaf0; color: var(--ink); border: 1px solid #c9b48a; border-radius: 5px; font-size: .82rem; }
+.pip-qty .pip-qty-lbl { font-size: .72rem; color: var(--text-muted); margin: 0 .15rem 0 .1rem; text-transform: none; }
+.pip-qty input.pip-unit-qty { -moz-appearance: textfield; appearance: textfield; }
+.pip-qty input.pip-unit-qty::-webkit-outer-spin-button,
+.pip-qty input.pip-unit-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ==========================================================================
+   PIP boards as folios of the same chart as the map: vellum, gilt rules,
+   enamel for the powers, Cinzel capitals and vermilion rubrics.
+   ========================================================================== */
+:root {
+  --pip-vellum:   #f5ead0;
+  --pip-vellum-2: #ecdcb8;
+  --pip-leaf:     #fbf4e2;
+  --pip-ink:      #2a1a0e;
+  --pip-ink-soft: #5e4a33;
+  --pip-gilt:     #c79a3a;
+  --pip-gilt-d:   #7a5418;
+  --pip-gilt-l:   #f2d98e;
+  --pip-rubric:   #8e2a1c;
+  --pip-lapis:    #1f3a56;
+  --pip-caps:     'Cinzel', 'EB Garamond', Georgia, serif;
+  /* a calfskin grain, drawn once */
+  --pip-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The folio: vellum with grain and a darkened edge, a gilt rule inside */
+#pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
+#pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
+#pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section {
+  position: relative;
+  background-color: var(--pip-vellum);
+  background-image:
+    radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(122, 84, 24, .16) 100%),
+    var(--pip-grain);
+  border: 1px solid #b48a46;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 4px var(--pip-vellum), inset 0 0 0 5px rgba(199, 154, 58, .75),
+              0 1px 2px rgba(42, 26, 14, .12), 0 6px 18px -10px rgba(42, 26, 14, .35);
+  padding: 1rem 1.1rem;
+  color: var(--pip-ink);
+}
+#pip-edicts-section { padding: .9rem 1rem; }
+.pip-board-head { border-bottom: 1px solid rgba(199, 154, 58, .55); box-shadow: 0 1px 0 rgba(255, 250, 235, .7); }
+.pip-board-head strong {
+  font-family: var(--pip-caps); font-weight: 700; font-size: 1.08rem;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--pip-rubric);
+}
+.pip-board-head strong::before { content: '❧ '; color: var(--pip-gilt); }
+.pip-board-head .text-muted { font-style: italic; color: var(--pip-ink-soft); }
+.pip-board-head .btn-ghost { background: transparent; border-color: rgba(122, 84, 24, .45); color: var(--pip-ink-soft); font-family: var(--pip-caps); font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; }
+.pip-board-head .btn-ghost:hover { border-color: var(--pip-rubric); color: var(--pip-rubric); }
+
+/* Tabs: the folio's headings, gilt underline on the open one */
+.pip-tabbar { border-bottom: 1px solid #b48a46; box-shadow: 0 1px 0 rgba(255, 250, 235, .8); gap: .1rem; }
+.pip-tab {
+  font-family: var(--pip-caps); font-weight: 600; font-size: .8rem; letter-spacing: .05em;
+  color: var(--pip-ink-soft); padding: .65rem .95rem .55rem; border-bottom: 3px solid transparent;
+}
+.pip-tab:hover { color: var(--pip-rubric); border-bottom-color: rgba(199, 154, 58, .55); }
+.pip-tab.active { color: var(--pip-rubric); background: linear-gradient(to bottom, transparent, rgba(199, 154, 58, .12)); border-bottom-color: var(--pip-gilt); font-weight: 700; }
+
+/* Power swatches: small enamel roundels in a gilt ring */
+.pip-swatch {
+  border-radius: 50%; border: none;
+  box-shadow: 0 0 0 1.5px var(--pip-gilt), 0 0 0 2.5px rgba(42, 26, 14, .55), 0 1px 2px rgba(0, 0, 0, .3);
+  background-image: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .6), transparent 48%),
+                    radial-gradient(circle, transparent 55%, rgba(0, 0, 0, .28)) !important;
+  margin: 0 .2rem;
+}
+
+/* Cards inside a folio: a lighter leaf with a gilt hairline */
+.pip-vp-card, .pip-minor-col, .pip-rel-col, .pip-abbey, .pip-dungeon-col {
+  background: var(--pip-leaf) !important;
+  border: 1px solid #d3b97f !important;
+  border-radius: 3px !important;
+  box-shadow: inset 0 0 0 2px var(--pip-leaf), inset 0 0 0 3px rgba(199, 154, 58, .35), 0 1px 3px rgba(42, 26, 14, .12);
+}
+
+/* Small buttons on the folios: gilt-edged studs */
+.pip-minor-inf, .pip-stem-btn, .pip-reform-btn, .pip-vp-add, .pip-norman-btn, .pip-madj,
+.pip-patr-btn, .pip-caliph-act, .pip-caliph-cmt, .pip-award-btn, .pip-silk-btn, .pip-abbey-btn,
+.pip-minor-resolve, .pip-rel-schism button, #pip-rel-schism-btn {
+  background: linear-gradient(to bottom, #fffaf0, #f0e2c0) !important;
+  border: 1px solid #b48a46 !important; color: var(--pip-ink) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 1px 2px rgba(42, 26, 14, .15);
+}
+.pip-minor-inf:not(:disabled):hover, .pip-stem-btn:not(:disabled):hover, .pip-reform-btn:not(:disabled):hover,
+.pip-vp-add:hover, .pip-norman-btn:not(:disabled):hover, .pip-patr-btn:hover, .pip-award-btn:hover,
+.pip-silk-btn:hover, .pip-abbey-btn:not(:disabled):hover, .pip-minor-resolve:hover, #pip-rel-schism-btn:hover {
+  background: linear-gradient(to bottom, var(--pip-gilt-l), var(--pip-gilt)) !important; border-color: var(--pip-gilt-d) !important;
+}
+
+/* ── Victory points: a ledger leaf per power, the total in gilt capitals ── */
+.pip-vp-card { position: relative; padding-top: .65rem !important; overflow: hidden; }
+.pip-vp-head { font-family: var(--pip-caps); letter-spacing: .04em; }
+.pip-vp-head strong, .pip-vp-head b { font-family: var(--pip-caps); font-weight: 700; }
+.pip-vp-total {
+  font-family: var(--pip-caps) !important; font-weight: 700 !important; color: var(--pip-rubric) !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8), 0 0 1px rgba(122, 84, 24, .4);
+}
+.pip-vp-cardsrow, .pip-vp-hand { color: var(--pip-ink-soft); }
+
+/* ── Minor powers: an enamel banner over each leaf ────────────────────── */
+.pip-minor-head {
+  font-family: var(--pip-caps); font-weight: 700 !important; letter-spacing: .05em;
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, .35), transparent 55%, rgba(0, 0, 0, .18)) !important;
+  border-bottom: 2px solid var(--pip-gilt); text-shadow: 0 1px 0 rgba(255, 255, 255, .35);
+}
+.pip-minor-control { background: rgba(199, 154, 58, .08) !important; border-bottom-color: rgba(199, 154, 58, .4) !important; }
+.pip-minor-tag.act { background: #2f6b3a; color: #f4ead2; }
+.pip-minor-tag.deact { background: #8e2a1c; color: #f4ead2; }
+.pip-minor-val { font-family: var(--pip-caps); }
+.pip-minor-tienote { color: var(--pip-ink-soft); font-style: italic; }
+.pip-rel-grouphead { font-family: var(--pip-caps); letter-spacing: .08em; color: var(--pip-rubric) !important; }
+.pip-rel-badge { border: 1px solid rgba(42, 26, 14, .4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); font-family: var(--pip-caps); letter-spacing: .03em; }
+
+/* ── Diplomacy: enamel banners for the powers, seals for the costs ────── */
+.pip-dip-rowh {
+  font-family: var(--pip-caps); letter-spacing: .08em;
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, .3), transparent 55%, rgba(0, 0, 0, .2)) !important;
+  border: 1px solid rgba(42, 26, 14, .45); border-right: 3px solid var(--pip-gilt);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .15);
+}
+.pip-dip-colh-in { font-family: var(--pip-caps); letter-spacing: .1em; color: var(--pip-ink); }
+.pip-dip-cell {
+  border-radius: 50% !important; width: 40px !important; height: 40px !important;
+  font-family: var(--pip-caps); border: 1px solid rgba(42, 26, 14, .45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 2px rgba(42, 26, 14, .25);
+}
+.pip-dip-cell.num { background: radial-gradient(circle at 38% 32%, #fffaf0, #e9d8b0) !important; color: var(--pip-ink) !important; font-size: .9rem !important; box-shadow: 0 0 0 2px var(--pip-leaf), 0 0 0 3px rgba(199, 154, 58, .7), 0 1px 2px rgba(42, 26, 14, .25); }
+.pip-dip-cell.na { background: repeating-linear-gradient(45deg, #e2d4b2 0 4px, #d6c6a0 4px 8px) !important; color: #8a7a5a !important; border-color: rgba(42, 26, 14, .2) !important; box-shadow: none; }
+.pip-dip-cell.war { background: radial-gradient(circle at 38% 32%, #d65a46, #8e2a1c 70%) !important; color: #fbecd0 !important; font-size: .54rem !important; letter-spacing: .02em; }
+.pip-dip-cell.allied { background: radial-gradient(circle at 38% 32%, #4fae78, #1f6b42 70%) !important; color: #fbecd0 !important; font-size: .54rem !important; letter-spacing: .02em; }
+.pip-dip-cell:hover { outline: 2px solid var(--pip-gilt) !important; outline-offset: 1px !important; }
+
+/* ── Loyalty: a track of five enamel plaques, the marker a gilt boss ──── */
+.pip-stem-colh { font-family: var(--pip-caps); letter-spacing: .04em; color: var(--pip-ink-soft) !important; }
+.pip-stem-lbl strong, .pip-reform-name strong, .pip-patr-name strong { font-family: var(--pip-caps); font-weight: 700; letter-spacing: .03em; }
+.pip-stem-cell {
+  border-radius: 3px !important; opacity: .55 !important; border: 1px solid rgba(42, 26, 14, .2);
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, .35), transparent 60%, rgba(0, 0, 0, .1)) !important;
+  color: transparent !important; position: relative;
+}
+.pip-stem-cell.active { opacity: 1 !important; outline: none !important; border-color: var(--pip-gilt-d); box-shadow: 0 0 0 2px var(--pip-gilt), 0 2px 5px rgba(42, 26, 14, .35) !important; }
+.pip-stem-cell.active::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6d8, var(--pip-gilt) 55%, var(--pip-gilt-d));
+  box-shadow: 0 0 0 1.5px #2a1a0e, 0 1px 2px rgba(0, 0, 0, .45);
+}
+.pip-arch {
+  border-radius: 3px !important; border: 1px solid rgba(42, 26, 14, .55) !important;
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, .25), transparent 55%, rgba(0, 0, 0, .2)) !important;
+  font-family: var(--pip-caps); letter-spacing: .03em; box-shadow: 0 1px 2px rgba(42, 26, 14, .25);
+}
+.pip-arch.committed { outline: 2px solid var(--pip-gilt) !important; outline-offset: 1px; }
+.pip-patr-dot { box-shadow: 0 0 0 1.5px var(--pip-gilt), 0 0 0 2.5px rgba(42, 26, 14, .5); }
+.pip-patr-eff { color: var(--pip-ink-soft); }
+
+/* ── Reforms: the steps as gilt-ringed roundels, the prize a gilt seal ─ */
+.pip-reform-box {
+  border-radius: 50% !important; width: 32px !important; height: 32px !important;
+  font-family: var(--pip-caps); background: radial-gradient(circle at 38% 32%, #fffaf0, #eadab4) !important;
+  border: 1px solid rgba(42, 26, 14, .35) !important; color: var(--pip-ink-soft) !important;
+}
+.pip-reform-box.prize { background: radial-gradient(circle at 38% 32%, #fff3c8, #e2bd62) !important; border-color: var(--pip-gilt-d) !important; }
+.pip-reform-box.active {
+  background: radial-gradient(circle at 38% 32%, #a27ac8, #5b2f86 70%) !important; color: #fbecd0 !important;
+  outline: none !important; box-shadow: 0 0 0 2px var(--pip-gilt), 0 2px 4px rgba(42, 26, 14, .4); border-color: #2a1a0e !important;
+}
+.pip-reform-box.prize.active { background: radial-gradient(circle at 38% 32%, #f8d878, #a8761c 70%) !important; }
+.pip-reform-prize { color: var(--pip-ink-soft); font-style: italic; }
+.pip-reform-prize.won { color: var(--pip-gilt-d); font-style: normal; }
+
+/* ── Abbeys: charters, each sealed in wax once founded ────────────────── */
+.pip-abbey { padding: .65rem .7rem .6rem 2.4rem !important; position: relative; }
+.pip-abbey::before {
+  content: '✠'; position: absolute; left: .55rem; top: .6rem; width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: .78rem; color: #f4ead2;
+  background: radial-gradient(circle at 35% 30%, #b06a5e, #6e1d12 70%); box-shadow: 0 0 0 1px rgba(42, 26, 14, .6), 0 1px 2px rgba(0, 0, 0, .35);
+  opacity: .35; filter: grayscale(.6);
+}
+.pip-abbey.on::before { opacity: 1; filter: none; }
+.pip-abbey.on { box-shadow: inset 0 0 0 2px var(--pip-leaf), inset 0 0 0 3px var(--pip-gilt), 0 1px 3px rgba(42, 26, 14, .15) !important; }
+.pip-abbey-head strong { font-family: var(--pip-caps); font-weight: 700; letter-spacing: .03em; }
+.pip-abbey-region { background: rgba(199, 154, 58, .18) !important; color: var(--pip-gilt-d) !important; font-family: var(--pip-caps); letter-spacing: .04em; }
+
+/* ── Trade: routes as ruled lines of boxes ─────────────────────────────── */
+.pip-route-label { font-family: var(--pip-caps); letter-spacing: .03em; }
+.pip-trade-box { border-radius: 3px; }
+.pip-trade-box.empty { background: rgba(255, 250, 235, .55); border-color: rgba(122, 84, 24, .35) !important; color: rgba(122, 84, 24, .5) !important; }
+.pip-trade-box.printed { background: radial-gradient(circle at 38% 32%, #6a6f7a, #3a3f48) !important; border-color: #2a1a0e !important; box-shadow: 0 0 0 1.5px var(--pip-gilt); }
+.pip-trade-box.filled { box-shadow: 0 0 0 1.5px var(--pip-gilt), 0 1px 3px rgba(0, 0, 0, .35) !important; }
+.pip-supply-title, .pip-silk-head, .pip-award-row strong { font-family: var(--pip-caps); letter-spacing: .04em; color: var(--pip-rubric); }
+
+/* ── Norman Conquests: a stitched band, its stages as gilt roundels ───── */
+.pip-norman-steps { position: relative; padding-left: .3rem; }
+.pip-norman-steps::before { content: ''; position: absolute; left: 1.32rem; top: .9rem; bottom: .9rem; width: 2px; background: repeating-linear-gradient(to bottom, var(--pip-gilt) 0 6px, transparent 6px 10px); }
+.pip-norman-n {
+  position: relative; z-index: 1; font-family: var(--pip-caps); font-weight: 700;
+  background: radial-gradient(circle at 38% 32%, #fffaf0, #eadab4) !important; color: var(--pip-ink) !important;
+  box-shadow: 0 0 0 1.5px var(--pip-gilt), 0 0 0 2.5px rgba(42, 26, 14, .45);
+}
+.pip-norman-step.past .pip-norman-n { background: radial-gradient(circle at 38% 32%, #f8d878, #a8761c 70%) !important; color: #2a1a0e !important; }
+.pip-norman-step.cur { background: rgba(0, 144, 207, .08) !important; border-color: rgba(0, 144, 207, .45) !important; }
+.pip-norman-step.cur .pip-norman-n { background: radial-gradient(circle at 38% 32%, #6cc6ef, #00639a 70%) !important; color: #fff !important; }
+.pip-norman-txt strong, .pip-norman-step strong { font-family: var(--pip-caps); letter-spacing: .03em; }
+.pip-norman-cur strong { font-family: var(--pip-caps); color: var(--pip-rubric); }
+
+/* ── Edict: the order of play as a rubricated list ─────────────────────── */
+#pip-edicts-section .pip-board-head strong, #pip-edicts-section strong:first-child { font-family: var(--pip-caps); }
+.pip-edict-line { border-bottom: 1px dotted rgba(122, 84, 24, .3); border-radius: 0; padding: .3rem .35rem; }
+.pip-edict-line.current { background: linear-gradient(to right, rgba(199, 154, 58, .22), transparent) !important; box-shadow: inset 3px 0 0 var(--pip-gilt); }
+.pip-edict-chip { border: 1px solid #c9a24e; background: var(--pip-leaf); border-radius: 999px; padding: .12rem .55rem; font-family: var(--pip-caps); font-size: .72rem; letter-spacing: .03em; }
+.pip-edict-chip.done { background: linear-gradient(to bottom, var(--pip-gilt-l), #e2bd62); }
+.pip-edict-b { font-family: var(--pip-caps); letter-spacing: .04em; }
+/* folio refinements */
+.pip-supply-title .text-muted { font-family: var(--sans, 'Source Sans 3', sans-serif); letter-spacing: 0; text-transform: none; font-style: italic; color: var(--pip-ink-soft); }
+.pip-silk-head strong { font-family: var(--pip-caps); letter-spacing: .03em; color: var(--pip-rubric); }
+.pip-silk-head { font-family: inherit; color: inherit; }
+.pip-route-label { flex-basis: 170px !important; letter-spacing: .01em; }
+.pip-swatch.pip-swatch-none { background-image: repeating-linear-gradient(45deg, #8a8070 0 3px, #5a5244 3px 6px) !important; }
+.pip-dip-rowh { letter-spacing: .02em !important; font-size: .74rem !important; padding: .25rem .55rem !important; }
+.pip-dip-corner { width: 108px !important; }
+.pip-stem-lbl { flex-basis: 205px !important; }
+#pip-stems-body-inner, .pip-reforms, #pip-trade-routes { overflow-x: auto; }
+.pip-stem-row, .pip-reform-row { min-width: max-content; }
+@media (max-width: 760px) {
+  .pip-stem-lbl { flex-basis: 128px !important; }
+  .pip-stem-cell, .pip-stem-colh { width: 52px !important; }
+  .pip-reform-name { flex-basis: 120px !important; }
+  .pip-route-label { flex-basis: 120px !important; }
+}
+@media (max-width: 760px) { .pip-stem-colh { font-size: .52rem !important; letter-spacing: 0 !important; } }
