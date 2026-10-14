@@ -41,7 +41,7 @@ fixed_label_boxes = [c['label'] for c in G['cities'] if c['region'] and c['label
 shapes = {c['id']: shrink(c['shape'], 3) for c in G['cities']}
 ports = [p for c in G['cities'] for p in c['ports']]
 vb = [float(v) for v in G['vb'].split()]
-bounds = [vb[0] + 20, vb[1] + 20, vb[0] + vb[2] - 20, vb[1] + vb[3] - 20]
+bounds = [vb[0] + 56, vb[1] + 56, vb[0] + vb[2] - 56, vb[1] + vb[3] - 56]
 
 # candidate centres for a banner of size w x h around a token of half-size r
 def candidates(c):
