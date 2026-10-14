@@ -40,8 +40,19 @@
   const GOLD      = '#9a6a12';
   const SERIF     = "'EB Garamond', Garamond, Georgia, serif";
   const SANS      = "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif";
-  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=1';
-  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=1';
+  const CAPS      = "'Cinzel', 'EB Garamond', Georgia, serif";
+  const proj = ([lon, lat]) => [(lon - 20) * 82, (44 - lat) * 110];
+  // The lands outside the Empire, in the Latin of the eleventh century:
+  // [name, lon, lat, font size, rotation]
+  const LANDS = [
+    ['FRANCIA', 1.0, 45.3, 40], ['HISPANIA', -4.0, 40.3, 40], ['ANGLIA', -2.1, 52.98, 22],
+    ['SCOTIA', -4.2, 56.7, 22], ['HIBERNIA', -7.2, 53.3, 22], ['DANIA', 9.15, 56.3, 22, -75],
+    ['POLONIA', 19.4, 51.25, 34], ['HUNGARIA', 21.2, 46.35, 30], ['RUSSIA', 28.5, 54.0, 40],
+    ['BULGARIA', 23.9, 44.0, 24], ['SYRIA', 38.6, 34.6, 28, -70], ['AEGYPTUS', 27.2, 29.75, 30],
+    ['LIBYA', 17.5, 30.1, 34], ['AFRICA', 4.5, 33.0, 40], ['MAURETANIA', -4.5, 33.2, 30],
+  ];
+  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=2';
+  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=2';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -255,35 +266,49 @@
       x: vx, y: vy, width: vw, height: vh, preserveAspectRatio: 'none', 'pointer-events': 'none',
     }, root);
 
-    // ── 1) the sea: names in vector (crisp at any zoom) ──────────────────────
+    // ── 1) the lands beyond the Empire, named in Latin as the scribes did ───
+    const decoG = svg('g', { class: 'pip-lands', 'pointer-events': 'none' }, root);
+    LANDS.forEach(([name, lon, lat, size, rot]) => {
+      const [x, y] = proj([lon, lat]);
+      const t = svg('text', {
+        x, y, 'text-anchor': 'middle', fill: '#6a4626', 'fill-opacity': 0.5,
+        'font-family': CAPS, 'font-size': size || 34, 'font-weight': 600, 'letter-spacing': (size || 34) * 0.42,
+        transform: rot ? `rotate(${rot} ${x} ${y})` : '',
+      }, decoG);
+      t.textContent = name;
+    });
+
+    // ── 2) the sea: names in vector (crisp at any zoom) ──────────────────────
     const seaG = svg('g', { class: 'pip-seas' }, root);
     (def.seas || []).forEach(s => {
       if (!s.label) return;
       const t = svg('text', {
         x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
-        fill: '#ffffff', 'fill-opacity': 0.94, stroke: 'rgba(30,62,98,.6)', 'stroke-width': 3, 'paint-order': 'stroke',
-        'font-family': SERIF, 'font-size': 27, 'font-style': 'italic', 'font-weight': 500, 'letter-spacing': 5,
+        fill: '#efe2c2', 'fill-opacity': 0.92, stroke: 'rgba(14,26,40,.7)', 'stroke-width': 3, 'paint-order': 'stroke',
+        'font-family': CAPS, 'font-size': 25, 'font-weight': 600, 'letter-spacing': 6,
         'pointer-events': 'none',
       }, seaG);
       t.textContent = s.name.toUpperCase();
     });
 
-    // ── 2) HRE stem-duchy / kingdom regions: painted in the image; here only
-    // the name and an invisible hover target with its title.
+    // ── 3) the eight territories of the Empire: painted in the image; here
+    // the name under its arms, and an invisible hover target with its title.
     const regionG = svg('g', { class: 'pip-regions' }, root);
     (def.regions || []).forEach(rg => {
       if (!rg.points) return;
       const poly = svg('polygon', { points: rg.points, fill: 'transparent', stroke: 'none' }, regionG);
       svg('title', {}, poly).textContent = rg.name;
-      if (rg.label) {
-        const t = svg('text', {
-          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: _shade(rg.color, 0.38),
-          stroke: HALO, 'stroke-width': 6, 'stroke-opacity': 0.9, 'paint-order': 'stroke', 'stroke-linejoin': 'round',
-          'font-family': SERIF, 'font-size': 26, 'font-weight': 700, 'letter-spacing': 6,
-          'pointer-events': 'none',
-        }, regionG);
-        t.textContent = rg.name.toUpperCase();
-      }
+      if (!rg.label) return;
+      const [lx, ly] = rg.label;
+      if (rg.arms) _drawArms(regionG, rg.id, rg.arms[0], rg.arms[1], 0.8);
+      const t = svg('text', {
+        x: lx, y: ly + 9, 'text-anchor': 'middle', fill: _shade(rg.color, 0.42),
+        transform: rg.labelAngle ? `rotate(${rg.labelAngle} ${lx} ${ly})` : '',
+        stroke: '#f3e6c6', 'stroke-width': 6, 'stroke-opacity': 0.85, 'paint-order': 'stroke', 'stroke-linejoin': 'round',
+        'font-family': CAPS, 'font-size': 24, 'font-weight': 700, 'letter-spacing': 3,
+        'pointer-events': 'none',
+      }, regionG);
+      t.textContent = rg.name.toUpperCase();
     });
 
     // ── 4) Edges (under cities). Dashed = pass. ──────────────────────────────
@@ -507,6 +532,7 @@
     // 6) The board's furniture: compass rose, cartouche, frame.
     const furn = svg('g', { class: 'pip-furniture', 'pointer-events': 'none' }, root);
     _drawCompassRose(furn, -1190, 560, 104);   // open water off the Balearics
+    _drawLongship(furn, -1560, -1290, 0.9);     // the North Sea, off Northumbria
     _drawCartouche(furn, vx + vw * 0.79, vy + vh * 0.085);
     _drawFrame(furn, vx, vy, vw, vh);
     // Markers stay above the furniture
@@ -540,18 +566,186 @@
   }
 
   // ── Board furniture ─────────────────────────────────────────────────────────
+  // An Ottonian frame: a dark border, gilt rules and a vermilion band strung
+  // with pearls, as round the pages of the Reichenau books.
   function _drawFrame(g, x, y, w, h) {
     const f = svg('g', { fill: 'none' }, g);
-    // Outer board edge (dark), then a gilt line and a fine inner rule
-    svg('rect', { x: x + 9, y: y + 9, width: w - 18, height: h - 18, stroke: '#2b2116', 'stroke-width': 18 }, f);
-    svg('rect', { x: x + 19, y: y + 19, width: w - 38, height: h - 38, stroke: '#b88a2e', 'stroke-width': 3 }, f);
-    svg('rect', { x: x + 26, y: y + 26, width: w - 52, height: h - 52, stroke: '#2b2116', 'stroke-width': 1.2 }, f);
-    // corner fleurons
-    [[x + 26, y + 26, 0], [x + w - 26, y + 26, 90], [x + w - 26, y + h - 26, 180], [x + 26, y + h - 26, 270]].forEach(([cx, cy, rot]) => {
-      const c = svg('g', { transform: `translate(${cx},${cy}) rotate(${rot})` }, f);
-      svg('path', { d: 'M 0 0 L 46 0 M 0 0 L 0 46', stroke: '#b88a2e', 'stroke-width': 3 }, c);
-      svg('rect', { x: 8, y: 8, width: 16, height: 16, transform: 'rotate(45 16 16)', fill: '#b88a2e', stroke: '#2b2116', 'stroke-width': 1.2 }, c);
+    svg('rect', { x: x + 11, y: y + 11, width: w - 22, height: h - 22, stroke: '#24170d', 'stroke-width': 22 }, f);
+    svg('rect', { x: x + 24.5, y: y + 24.5, width: w - 49, height: h - 49, stroke: '#c79a3a', 'stroke-width': 3 }, f);
+    svg('rect', { x: x + 34, y: y + 34, width: w - 68, height: h - 68, stroke: '#8e2a1c', 'stroke-width': 14 }, f);
+    svg('rect', { x: x + 42.5, y: y + 42.5, width: w - 85, height: h - 85, stroke: '#c79a3a', 'stroke-width': 2.2 }, f);
+    svg('rect', { x: x + 46, y: y + 46, width: w - 92, height: h - 92, stroke: '#24170d', 'stroke-width': 1.2 }, f);
+    // pearls, one path for the lot
+    const r = 2.6, step = 17, d = [];
+    const run = (x0, y0, x1, y1) => {
+      const L = Math.hypot(x1 - x0, y1 - y0), n = Math.floor(L / step);
+      for (let i = 0; i <= n; i++) {
+        const px = x0 + (x1 - x0) * i / n, py = y0 + (y1 - y0) * i / n;
+        d.push(`M ${(px - r).toFixed(1)} ${py.toFixed(1)} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`);
+      }
+    };
+    const i0 = 34 + 26;
+    run(x + i0, y + 34, x + w - i0, y + 34); run(x + i0, y + h - 34, x + w - i0, y + h - 34);
+    run(x + 34, y + i0, x + 34, y + h - i0); run(x + w - 34, y + i0, x + w - 34, y + h - i0);
+    svg('path', { d: d.join(' '), fill: '#f4ead2', stroke: 'none' }, f);
+    // gilt corner bosses with a cross
+    [[x + 34, y + 34], [x + w - 34, y + 34], [x + w - 34, y + h - 34], [x + 34, y + h - 34]].forEach(([cx, cy]) => {
+      svg('rect', { x: cx - 16, y: cy - 16, width: 32, height: 32, fill: '#c79a3a', stroke: '#24170d', 'stroke-width': 1.6 }, f);
+      svg('rect', { x: cx - 10, y: cy - 10, width: 20, height: 20, fill: '#8e2a1c', stroke: '#24170d', 'stroke-width': 1 }, f);
+      svg('path', { d: `M ${cx} ${cy - 7} V ${cy + 7} M ${cx - 7} ${cy} H ${cx + 7}`, stroke: '#f0d48a', 'stroke-width': 2.6 }, f);
     });
+  }
+
+  // ── Arms of the eight territories, drawn from simple pieces ───────────────
+  // Heraldry proper begins in the 1130s, so these are the arms the lands came
+  // to bear, not seals of 1053: a convention, as on any historical map.
+  const _ARMS_SHIELD = 'M -30 -36 H 30 V -4 C 30 20 15 32 0 40 C -15 32 -30 20 -30 -4 Z';
+  const _OR = '#d9a62a', _ARGENT = '#f4efe2', _GULES = '#b8312a', _AZURE = '#2f5aa8', _SABLE = '#1e1a16', _VERT = '#2f7d4c', _PURPURE = '#6d3f8f';
+  let _armsSeq = 0;
+  function _beast(g, col) {
+    const L = svg('g', { fill: col, stroke: col, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    return {
+      L,
+      limb: (d, w) => svg('path', { d, fill: 'none', 'stroke-width': w }, L),
+      shape: (d) => svg('path', { d, 'stroke-width': 1.5 }, L),
+      paw: (x, y, a, r = 5.5) => {
+        svg('circle', { cx: x, cy: y, r, 'stroke-width': 0 }, L);
+        for (let i = -1; i <= 1; i++) {
+          const an = (a + i * 30) * Math.PI / 180;
+          svg('path', { d: `M ${x + Math.cos(an) * r * 0.75} ${y + Math.sin(an) * r * 0.75} l ${Math.cos(an) * r * 1.1} ${Math.sin(an) * r * 1.1}`, fill: 'none', 'stroke-width': 2 }, L);
+        }
+      },
+      tuft: (x, y, k) => svg('path', { d: `M ${x} ${y} q ${-2 * k} ${-6 * k} ${3 * k} ${-9 * k} q ${-k} ${4 * k} ${3 * k} ${5 * k} q ${2 * k} ${-4 * k} ${5 * k} ${-3 * k} q ${-3 * k} ${3 * k} ${-k} ${7 * k} z`, 'stroke-width': 1 }, L),
+    };
+  }
+  // A lion rampant to dexter, in a 100 x 100 box
+  function _lionRampant(g, col, ink, doubleTail) {
+    const b = _beast(g, col);
+    b.limb('M 66 72 C 92 70 94 50 82 40 C 72 32 80 20 88 18', 7); b.tuft(86, 22, 1.4);
+    if (doubleTail) { b.limb('M 66 72 C 84 60 82 48 74 42 C 66 36 70 26 76 24', 6); b.tuft(74, 28, 1.2); }
+    b.limb('M 60 66 C 66 74 64 84 70 92', 13);
+    b.limb('M 50 70 C 42 78 34 80 30 90', 12);
+    b.shape('M 28 30 C 36 22 52 24 56 36 C 58 44 56 50 60 56 C 68 64 68 76 58 78 C 48 80 44 72 42 64 C 40 56 34 52 30 46 C 26 40 24 34 28 30 Z');
+    b.limb('M 34 36 C 26 32 22 26 16 22', 10);
+    b.limb('M 38 48 C 30 50 24 52 18 50', 9);
+    b.paw(15, 21, 215); b.paw(17, 50, 185); b.paw(71, 93, 20); b.paw(29, 91, 160);
+    b.shape('M 22 18 L 20 8 L 27 12 L 28 2 L 34 9 L 39 1 L 41 10 L 48 6 L 46 15 L 54 15 L 49 21 L 56 26 L 47 27 L 49 35 L 41 31 L 37 38 L 33 30 L 26 33 L 26 26 Z');
+    b.shape('M 30 13 C 24 10 16 11 12 15 L 19 17 L 12 21 C 16 25 24 26 31 24 Z');
+    svg('circle', { cx: 25, cy: 14.5, r: 1.6, fill: ink }, g);
+    svg('path', { d: 'M 13 18.6 l -6 1.4 l 5 1.8 z', fill: _GULES }, g);
+  }
+  // A lion passant to dexter, in a 100 x 60 box
+  function _lionPassant(g, col, ink) {
+    const b = _beast(g, col);
+    b.limb('M 80 26 C 96 20 96 6 88 2 C 82 0 84 -6 90 -8', 6); b.tuft(90, -6, 1);
+    b.shape('M 26 20 C 40 12 66 16 80 22 C 88 26 86 40 76 42 C 62 44 44 42 32 42 C 22 40 18 26 26 20 Z');
+    b.limb('M 74 38 L 78 52', 9); b.limb('M 64 40 L 62 53', 9); b.limb('M 36 40 L 34 53', 9);
+    b.limb('M 30 30 C 22 32 16 34 10 30', 8);
+    b.paw(79, 54, 60, 4.6); b.paw(62, 55, 90, 4.6); b.paw(34, 55, 100, 4.6); b.paw(9, 29, 200, 4.6);
+    b.shape('M 12 14 L 12 4 L 19 8 L 22 -1 L 27 7 L 33 2 L 34 11 L 41 10 L 37 17 L 43 22 L 35 24 L 34 32 L 27 28 L 21 33 L 18 25 L 12 24 Z');
+    b.shape('M 20 11 C 14 8 6 9 2 13 L 9 15 L 2 19 C 6 23 14 24 21 22 Z');
+    svg('circle', { cx: 15, cy: 12.5, r: 1.5, fill: ink }, g);
+    svg('path', { d: 'M 3 16.6 l -6 1.4 l 5 1.8 z', fill: _GULES }, g);
+  }
+  function _drawArms(parent, id, x, y, s) {
+    const g = svg('g', { class: 'pip-arms', transform: `translate(${x},${y}) scale(${s})`, 'pointer-events': 'none' }, parent);
+    const cid = `pip-arms-clip-${++_armsSeq}`;
+    svg('path', { d: _ARMS_SHIELD }, svg('clipPath', { id: cid }, svg('defs', {}, g)));
+    svg('path', { d: _ARMS_SHIELD, transform: 'translate(2.5,3)', fill: 'rgba(40,24,10,.35)' }, g);
+    const f = svg('g', { 'clip-path': `url(#${cid})` }, g);
+    const field = (c) => svg('rect', { x: -32, y: -38, width: 64, height: 80, fill: c }, f);
+    if (id === 'bavaria') {                       // lozengy argent and azure
+      field(_ARGENT);
+      const d = [];
+      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
+        const cx = i * 15, cy = j * 20;
+        d.push(`M ${cx} ${cy - 10} L ${cx + 7.5} ${cy} L ${cx} ${cy + 10} L ${cx - 7.5} ${cy} Z`);
+      }
+      svg('path', { d: d.join(' '), fill: _AZURE, transform: 'rotate(-28)' }, f);
+    } else if (id === 'franconia') {              // the rake: per fess dancetty gules and argent
+      field(_ARGENT);
+      svg('path', { d: 'M -32 -38 H 32 V 4 L 24 4 L 18 -12 L 12 4 L 6 4 L 0 -12 L -6 4 L -12 4 L -18 -12 L -24 4 L -32 4 Z', fill: _GULES }, f);
+    } else if (id === 'saxony') {                 // barry or and sable, a crancelin vert
+      for (let i = 0; i < 10; i++) svg('rect', { x: -32, y: -36 + i * 7.6, width: 64, height: 7.6, fill: i % 2 ? _SABLE : _OR }, f);
+      const cr = svg('g', { fill: _VERT, stroke: '#15381f', 'stroke-width': 0.8 }, f);
+      svg('path', { d: 'M -34 -30 C -10 -14 10 4 34 26 L 34 34 C 10 12 -10 -6 -34 -22 Z' }, cr);
+      for (let t = 0; t < 6; t++) {
+        const px = -24 + t * 10.5, py = -21 + t * 9.2 - t * t * 0.15;
+        svg('path', { d: `M ${px} ${py} l -3 -7 l 3 2 l 3 -6 l 3 6 l 3 -2 l -3 7 Z`, transform: `rotate(40 ${px} ${py})` }, cr);
+      }
+    } else if (id === 'lotharingia') {            // the double cross of Lorraine
+      field(_PURPURE);
+      const c = svg('g', { fill: _OR, stroke: '#5a3a08', 'stroke-width': 0.8 }, f);
+      svg('path', { d: 'M -4 -28 H 4 V -18 H 12 V -11 H 4 V -4 H 18 V 3 H 4 V 30 H -4 V 3 H -18 V -4 H -4 V -11 H -12 V -18 H -4 Z' }, c);
+    } else if (id === 'swabia') {                 // or, three lions passant sable
+      field(_OR);
+      [[-19, -30, 0.38], [-19, -8, 0.38], [-15, 13, 0.3]].forEach(([tx, ty, sc]) =>
+        _lionPassant(svg('g', { transform: `translate(${tx},${ty}) scale(${sc})` }, f), _SABLE, _OR));
+    } else if (id === 'bohemia') {                // gules, a lion argent with two tails
+      field(_GULES);
+      _lionRampant(svg('g', { transform: 'translate(-27,-30) scale(0.5)' }, f), _ARGENT, _GULES, true);
+    } else if (id === 'burgundy') {               // azure, billetty and a lion or
+      field(_AZURE);
+      const d = [];
+      for (let j = 0; j < 9; j++) for (let i = 0; i < 7; i++) if (!((i + j) % 2)) d.push(`M ${-28 + i * 9} ${-33 + j * 8.5} h 3.4 v 5.4 h -3.4 Z`);
+      svg('path', { d: d.join(' '), fill: _OR }, f);
+      _lionRampant(svg('g', { transform: 'translate(-27,-30) scale(0.5)' }, f), _OR, _AZURE, false);
+    } else if (id === 'italy') {                  // the crown of the Lombard kings
+      field(_VERT);
+      const c = svg('g', { fill: _OR, stroke: '#6b4a10', 'stroke-width': 1, transform: 'scale(1.05)' }, f);
+      svg('path', { d: 'M -20 10 L -20 -2 L -14 -12 L -10 -2 L -4 -16 L 0 -4 L 4 -16 L 10 -2 L 14 -12 L 20 -2 L 20 10 Z' }, c);
+      svg('rect', { x: -21, y: 4, width: 42, height: 9, rx: 1.5 }, c);
+      [[-14, -12], [-4, -16], [4, -16], [14, -12]].forEach(([cx, cy]) => svg('circle', { cx, cy, r: 2.2 }, c));
+      [-14, 0, 14].forEach(cx => svg('circle', { cx: cx * 1.05, cy: 8.9, r: 2.7, fill: _GULES }, f));
+    }
+    svg('path', { d: _ARMS_SHIELD, fill: 'none', stroke: '#2a1a0e', 'stroke-width': 2.4 }, g);
+    svg('path', { d: 'M -26 -32 H 6 C -8 -24 -20 -10 -26 6 Z', fill: 'rgba(255,255,255,.10)' }, g);
+  }
+
+  // A Norman ship as the Bayeux embroiderers stitched it, c. 1070: striped
+  // sail, strakes in their wools, shields along the gunwale, a dragon prow.
+  function _drawLongship(parent, x, y, s) {
+    const g = svg('g', { transform: `translate(${x},${y}) scale(${s})`, 'pointer-events': 'none' }, parent);
+    const INKS = '#2a1a0e';
+    // the sea under her, in the tapestry's stitched waves
+    const wv = svg('g', { fill: 'none', stroke: '#d9c99c', 'stroke-width': 2.2, 'stroke-linecap': 'round', opacity: 0.8 }, g);
+    for (let i = -6; i <= 5; i++) svg('path', { d: `M ${i * 22} 30 q 6 -8 12 0 q 5 6 10 0` }, wv);
+    // sail: square, striped, bellied by the wind
+    const sail = svg('g', { stroke: INKS, 'stroke-width': 1.6 }, g);
+    const stripes = ['#a8382a', '#d9a62a', '#2f6e4a', '#d9a62a', '#a8382a', '#d9a62a', '#2f6e4a'];
+    const sx0 = -50, sx1 = 54, top = -112, bot = -26;
+    stripes.forEach((c, i) => {
+      const a = sx0 + (sx1 - sx0) * i / stripes.length, b = sx0 + (sx1 - sx0) * (i + 1) / stripes.length;
+      const bel = (u) => 10 * Math.sin(Math.PI * (u - sx0) / (sx1 - sx0));
+      svg('path', { d: `M ${a} ${top} L ${b} ${top} L ${b + bel(b) * 0.4} ${bot + bel(b)} L ${a + bel(a) * 0.4} ${bot + bel(a)} Z`, fill: c, 'stroke-width': 0.8 }, sail);
+    });
+    svg('path', { d: `M ${sx0} ${top} L ${sx1} ${top} L ${sx1} ${bot} Q 2 ${bot + 16} ${sx0} ${bot} Z`, fill: 'none' }, sail);
+    // mast, yard, stays
+    svg('path', { d: 'M 2 -6 V -124 M -60 -112 H 64 M 2 -124 L 92 -26 M 2 -124 L -86 -22', stroke: INKS, 'stroke-width': 2.2, fill: 'none' }, g);
+    svg('path', { d: 'M 2 -124 L 92 -26 M 2 -124 L -86 -22', stroke: INKS, 'stroke-width': 1, fill: 'none' }, g);
+    // hull, in coloured strakes
+    const hull = 'M -96 -38 C -92 -14 -80 14 -54 20 L 54 20 C 80 14 92 -14 98 -40 L 86 -10 C 60 -4 -60 -4 -84 -10 Z';
+    const clip = 'pip-ship-clip';
+    svg('path', { d: hull }, svg('clipPath', { id: clip }, svg('defs', {}, g)));
+    const hg = svg('g', { 'clip-path': `url(#${clip})` }, g);
+    ['#3b2a1a', '#a8382a', '#d9a62a', '#2f6e4a', '#3b2a1a'].forEach((c, i) =>
+      svg('rect', { x: -110, y: -12 + i * 7, width: 220, height: 7.2, fill: c }, hg));
+    svg('path', { d: hull, fill: 'none', stroke: INKS, 'stroke-width': 2.2 }, g);
+    // shields along the gunwale
+    for (let i = 0; i < 9; i++) {
+      const cx = -56 + i * 14;
+      svg('circle', { cx, cy: -9, r: 6.5, fill: i % 2 ? '#d9a62a' : '#a8382a', stroke: INKS, 'stroke-width': 1.3 }, g);
+      svg('circle', { cx, cy: -9, r: 1.6, fill: INKS }, g);
+    }
+    // dragon at the prow, curl at the stern
+    svg('path', { d: 'M 98 -40 C 104 -52 112 -62 108 -70 C 116 -70 124 -66 126 -60 L 118 -60 C 120 -56 116 -54 112 -56 C 106 -52 104 -46 102 -38 Z', fill: '#3b2a1a', stroke: INKS, 'stroke-width': 1.4 }, g);
+    svg('circle', { cx: 113, cy: -65, r: 1.4, fill: '#f0d48a' }, g);
+    svg('path', { d: 'M 110 -70 l 2 -8 l 3 7', fill: '#3b2a1a', stroke: INKS, 'stroke-width': 1 }, g);
+    svg('path', { d: 'M -96 -38 C -100 -52 -96 -62 -86 -62 C -78 -62 -78 -52 -86 -52', fill: 'none', stroke: '#3b2a1a', 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
+    // steering oar
+    svg('path', { d: 'M -78 -16 L -94 26', stroke: INKS, 'stroke-width': 3, 'stroke-linecap': 'round' }, g);
+    svg('path', { d: 'M -96 22 l -4 12 l 8 -2 z', fill: '#3b2a1a', stroke: INKS, 'stroke-width': 1 }, g);
+    return g;
   }
 
   // A compass rose in the manner of the portolan charts.
@@ -580,20 +774,26 @@
       point(a, R * 0.88, R * 0.13, i === 0 ? '#8a1f15' : INK, i === 0 ? '#d9534a' : '#efe4c8');
     }
     svg('circle', { r: R * 0.075, fill: '#b88a2e', stroke: INK, 'stroke-width': 1.2 }, rose);
-    svg('text', { x: 0, y: -R * 1.1, 'text-anchor': 'middle', fill: '#8a1f15', stroke: HALO, 'stroke-width': 4, 'paint-order': 'stroke', 'font-family': SERIF, 'font-size': R * 0.26, 'font-weight': 600 }, rose).textContent = 'N';
+    svg('text', { x: 0, y: -R * 1.1, 'text-anchor': 'middle', fill: '#8a1f15', stroke: HALO, 'stroke-width': 4, 'paint-order': 'stroke', 'font-family': CAPS, 'font-size': R * 0.26, 'font-weight': 700 }, rose).textContent = 'N';
   }
 
-  // Title cartouche in the empty north-east corner.
+  // Title panel in the empty north-east, in the manner of an illuminated
+  // incipit: vermilion ground, gilt rules and capitals.
   function _drawCartouche(g, cx, cy) {
     const c = svg('g', { transform: `translate(${cx},${cy})` }, g);
-    const W = 600, H = 186;
-    svg('rect', { x: -W / 2 + 7, y: -H / 2 + 9, width: W, height: H, rx: 6, fill: 'rgba(40,28,10,.25)' }, c);
-    svg('rect', { x: -W / 2, y: -H / 2, width: W, height: H, rx: 6, fill: '#f6efdc', stroke: INK, 'stroke-width': 3.5 }, c);
-    svg('rect', { x: -W / 2 + 10, y: -H / 2 + 10, width: W - 20, height: H - 20, rx: 3, fill: 'none', stroke: '#b88a2e', 'stroke-width': 2 }, c);
-    svg('rect', { x: -W / 2 + 10, y: -H / 2 + 10, width: W - 20, height: 44, fill: INK }, c);
-    svg('text', { x: 0, y: -H / 2 + 41, 'text-anchor': 'middle', fill: '#e3c98a', 'font-family': SANS, 'font-size': 18, 'font-weight': 700, 'letter-spacing': 8 }, c).textContent = 'ANNO DOMINI MLIII – MXCIX';
-    svg('text', { x: 0, y: 30, 'text-anchor': 'middle', fill: INK, 'font-family': SERIF, 'font-size': 60, 'font-weight': 500, 'letter-spacing': 2 }, c).textContent = 'Primus Inter Pares';
-    svg('text', { x: 0, y: H / 2 - 26, 'text-anchor': 'middle', fill: '#7a2618', 'font-family': SERIF, 'font-size': 26, 'font-style': 'italic' }, c).textContent = 'Europe, Byzantium and the Levant';
+    const W = 620, H = 196;
+    svg('rect', { x: -W / 2 + 7, y: -H / 2 + 9, width: W, height: H, rx: 4, fill: 'rgba(30,18,6,.35)' }, c);
+    svg('rect', { x: -W / 2, y: -H / 2, width: W, height: H, rx: 4, fill: '#24170d' }, c);
+    svg('rect', { x: -W / 2 + 7, y: -H / 2 + 7, width: W - 14, height: H - 14, fill: '#8e2a1c', stroke: '#c79a3a', 'stroke-width': 2.6 }, c);
+    svg('rect', { x: -W / 2 + 16, y: -H / 2 + 16, width: W - 32, height: H - 32, fill: 'none', stroke: '#c79a3a', 'stroke-width': 1.2 }, c);
+    const d = [];
+    for (let x = -W / 2 + 30; x <= W / 2 - 30; x += 16) {
+      [-H / 2 + 11.5, H / 2 - 11.5].forEach(y => d.push(`M ${x - 2} ${y} a 2 2 0 1 0 4 0 a 2 2 0 1 0 -4 0`));
+    }
+    svg('path', { d: d.join(' '), fill: '#f4ead2' }, c);
+    svg('text', { x: 0, y: -H / 2 + 50, 'text-anchor': 'middle', fill: '#f0d48a', 'font-family': CAPS, 'font-size': 19, 'font-weight': 700, 'letter-spacing': 7 }, c).textContent = 'ANNO DOMINI MLIII · MXCIX';
+    svg('text', { x: 0, y: 26, 'text-anchor': 'middle', fill: '#f6e7bf', stroke: '#3a1208', 'stroke-width': 1.4, 'paint-order': 'stroke', 'font-family': CAPS, 'font-size': 54, 'font-weight': 700, 'letter-spacing': 3 }, c).textContent = 'Primus Inter Pares';
+    svg('text', { x: 0, y: H / 2 - 34, 'text-anchor': 'middle', fill: '#f0d48a', 'font-family': SERIF, 'font-size': 25, 'font-style': 'italic' }, c).textContent = 'Europa, Byzantium et Oriens';
   }
 
   // viewBox-based pan & zoom: mouse drag + wheel, one-finger drag + pinch on
