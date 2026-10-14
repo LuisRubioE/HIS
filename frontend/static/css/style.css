@@ -116,7 +116,76 @@
   --zone-german:  rgba(160, 116, 79, 0.10);
   --zone-english: rgba(230, 126, 34, 0.10);
   --zone-french:  rgba(41, 128, 185, 0.09);
+
+  /* form fields */
+  --field: #fffefa; --placeholder: #a39780;
 }
+
+/* ------------------------------------------------------------ dark pages -- */
+/* The same book read by lamplight: the page goes to dark leather, the ink to
+   bone, red and gold brighten so they still lead the eye. Set on <html> by
+   /static/js/theme.js from the member's choice (Profile > Appearance). */
+:root[data-theme="dark"] {
+  --paper:        #16120e;
+  --paper-deep:   #1e1913;
+  --vellum:       #241d16;
+  --ink:          #ece2cc;
+  --ink-soft:     #cbbd9f;
+  --ink-faint:    #9d8f75;
+
+  --night:        #0e0b08;
+  --night-2:      #19140f;
+
+  --rubric:       #e0574a;
+  --rubric-deep:  #c4463a;
+  --rubric-wash:  rgba(224, 87, 74, 0.15);
+  --leaf-ink:     #d9b25a;
+  --leaf-wash:    rgba(217, 178, 90, 0.14);
+
+  --ok:           #82c48d;
+  --ok-wash:      rgba(130, 196, 141, 0.14);
+  --warn:         #e6a650;
+  --warn-wash:    rgba(230, 166, 80, 0.15);
+  --info:         #82b4e3;
+  --info-wash:    rgba(130, 180, 227, 0.14);
+
+  --line:         rgba(236, 226, 204, 0.12);
+  --line-strong:  rgba(236, 226, 204, 0.26);
+  --lift-1: 0 1px 1px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --lift-2: 0 2px 4px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.45);
+
+  --bg-dark:      var(--paper);
+  --bg-card:      var(--vellum);
+  --bg-card2:     var(--paper-deep);
+  --surface:      var(--vellum);
+  --border:       #3b3127;
+  --border-light: #54463a;
+  --gold:         var(--leaf-ink);
+  --gold-light:   var(--leaf-ink);
+  --gold-dark:    #c9a04a;
+  --red:          var(--rubric);
+  --red-light:    #ef7a6e;
+  --danger:       #ef6b5f;
+  --error:        #ef6b5f;
+  --warning:      var(--warn);
+  --text:         var(--ink);
+  --text-muted:   var(--ink-faint);
+  --muted:        var(--ink-faint);
+  --text-dark:    var(--ink-faint);
+  --shadow:       var(--lift-1);
+  --hre:          #ece2cc;
+  --field:        #1a1510;
+  --placeholder:  #7d705a;
+}
+
+/* Profile > Appearance: three choices side by side */
+.theme-choice { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.theme-choice-opt { position: relative; cursor: pointer; }
+.theme-choice-opt input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.theme-choice-opt span { display: block; padding: .45rem 1.1rem; font-size: .9rem; color: var(--ink-soft); }
+.theme-choice-opt + .theme-choice-opt span { border-left: 1px solid var(--border); }
+.theme-choice-opt input:checked + span { background: var(--ink); color: var(--paper); font-weight: 600; }
+.theme-choice-opt input:focus-visible + span { outline: 2px solid var(--rubric); outline-offset: -2px; }
 
 /* ---------------------------------------------------------------- reset -- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -658,7 +727,7 @@ label {
 }
 input, select, textarea {
   width: 100%;
-  background: #fffefa;
+  background: var(--field);
   border: 1px solid var(--border-light);
   border-radius: var(--r-sm);
   color: var(--ink);
@@ -668,7 +737,7 @@ input, select, textarea {
   line-height: 1.35;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-input::placeholder, textarea::placeholder { color: #a39780; }
+input::placeholder, textarea::placeholder { color: var(--placeholder); }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-faint); }
 input:focus, select:focus, textarea:focus {
   outline: none;
@@ -692,7 +761,7 @@ select {
   cursor: pointer;
 }
 select[multiple] { background-image: none; padding-right: 0.75rem; }
-select option { background: #fffefa; color: var(--ink); }
+select option { background: var(--field); color: var(--ink); }
 textarea { min-height: 5rem; resize: vertical; }
 input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 

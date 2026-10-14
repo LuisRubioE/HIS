@@ -240,6 +240,8 @@ def update_my_profile(
         current_user.bio = data.bio
     if "birth_date" in data.model_fields_set:
         current_user.birth_date = data.birth_date
+    if "theme_pref" in data.model_fields_set and data.theme_pref:
+        current_user.theme_pref = data.theme_pref
     if "city_id" in data.model_fields_set:
         current_user.city_id = data.city_id
         if data.city_id:

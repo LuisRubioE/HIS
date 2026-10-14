@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator, computed_field, model_validator
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime, date
 from .models import UserRole, GameStatus, TournamentStatus, Faction, VictoryType, GameType, TournamentType
 from .models import GAME_FACTIONS, GAME_PLAYER_COUNT
@@ -151,6 +151,7 @@ class UserPublic(BaseModel):
     timezone:     Optional[str]   = None
     timezone_iana: Optional[str]  = None
     bio:          Optional[str]   = None
+    theme_pref:   str             = "auto"
 
     @computed_field
     @property
@@ -200,6 +201,7 @@ class ProfileSelfUpdate(BaseModel):
     bio:        Optional[str] = Field(None, max_length=2000)
     birth_date: Optional[date] = None
     city_id:    Optional[int] = None
+    theme_pref: Optional[Literal["auto", "light", "dark"]] = None
 
 
 # --- Registration ---

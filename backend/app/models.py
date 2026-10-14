@@ -156,6 +156,10 @@ class User(Base):
 
     push_castle_enabled = Column(Boolean, default=False, nullable=False)
 
+    # Colour scheme for the hub and CASTLE: "auto" follows the device,
+    # "light" or "dark" pin it. Boards and maps keep their parchment either way.
+    theme_pref = Column(String(8), default="auto", nullable=False, server_default="auto")
+
     # Bumped to revoke all outstanding JWTs for this user (logout-everywhere /
     # password change). Tokens carry the version they were issued under and are
     # rejected when it no longer matches.
