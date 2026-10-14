@@ -33,115 +33,21 @@
   };
 
   // ── Palette ────────────────────────────────────────────────────────────────
-  const LAND      = '#e6d9b3';
-  const SEA       = '#6f9cc4';
-  const SHELF     = '#a9cae4';
-  const COAST     = '#24323f';
   const INK       = '#1d1710';
   const ROAD      = '#241c13';
   const PASS      = '#7a2618';
   const HALO      = '#f6efdc';
-  const RIVER     = '#4f80ad';
   const GOLD      = '#9a6a12';
   const SERIF     = "'EB Garamond', Garamond, Georgia, serif";
   const SANS      = "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif";
-  const TEX_LAND  = '/castle/static/img/pip-land.webp';
-  const TEX_SEA   = '/castle/static/img/pip-sea.webp';
-
-  // ── Geography (lon, lat), projected like the cities: x=(lon-20)*82, y=(44-lat)*110
-  const proj = ([lon, lat]) => [(lon - 20) * 82, (44 - lat) * 110];
-  const RIVERS = [
-    [[8.5,48.0],[9.9,48.4],[11.4,48.75],[12.1,49.0],[13.4,48.57],[14.3,48.3],[16.37,48.2],[17.1,48.1],[18.8,47.8],[19.05,47.5],[18.9,46.4],[18.9,45.9],[20.3,45.2],[21.4,44.75],[22.6,44.6],[23.4,43.8],[24.9,43.65],[26.0,43.85],[27.6,44.1],[28.0,44.9],[28.3,45.4],[29.5,45.25],[29.7,45.2]], // Danube
-    [[9.6,47.55],[8.6,47.6],[7.6,47.57],[7.75,48.6],[8.45,49.5],[8.27,50.0],[7.6,50.35],[7.0,50.95],[6.6,51.5],[6.1,51.85],[5.0,51.9],[4.1,51.95]], // Rhine
-    [[6.6,46.4],[6.1,46.2],[5.7,45.95],[4.83,45.76],[4.82,45.0],[4.75,44.2],[4.65,43.6]], // Rhône
-    [[7.2,44.9],[7.7,45.05],[8.6,45.1],[9.7,45.1],[10.8,45.0],[11.8,44.95],[12.5,44.95]], // Po
-    [[4.1,48.3],[3.2,48.4],[2.4,48.8],[1.6,49.1],[0.9,49.35],[0.1,49.45]], // Seine
-    [[4.0,46.0],[3.1,46.9],[2.4,47.3],[1.5,47.5],[0.7,47.4],[-0.5,47.4],[-2.1,47.25]], // Loire
-    [[-1.9,51.7],[-1.2,51.6],[-0.3,51.45],[0.7,51.5]], // Thames
-    [[15.5,50.4],[14.4,50.6],[13.7,51.05],[12.6,51.85],[11.6,52.2],[11.0,53.0],[10.0,53.55],[8.9,53.9]], // Elbe
-    [[17.7,49.85],[17.9,50.7],[17.0,51.1],[16.0,51.8],[14.6,52.4],[14.4,53.1],[14.3,53.75]], // Oder
-    [[19.0,49.8],[19.9,50.05],[21.6,50.7],[21.4,51.6],[21.0,52.25],[19.1,52.9],[18.6,53.4],[18.8,54.35]], // Vistula
-    [[30.8,51.6],[30.5,50.45],[31.5,49.6],[33.5,49.0],[35.0,48.45],[35.1,47.8],[34.4,47.4],[33.5,46.8],[32.6,46.6],[31.9,46.6]], // Dnieper
-    [[23.5,49.4],[25.0,49.0],[26.5,48.5],[28.0,48.0],[29.0,47.3],[29.8,46.6],[30.2,46.2]], // Dniester
-    [[24.0,42.2],[24.75,42.15],[25.6,41.95],[26.55,41.7],[26.3,41.2],[26.05,40.75]], // Hebrus
-    [[21.4,41.9],[21.9,41.4],[22.6,40.6]], // Axios
-    [[12.2,43.0],[12.4,42.4],[12.48,41.9],[12.25,41.72]], // Tiber
-    [[31.25,29.6],[31.25,30.05],[31.1,30.5],[30.6,31.0],[30.4,31.47]], // Nile, Rosetta branch
-    [[31.1,30.5],[31.4,31.0],[31.8,31.47]], // Nile, Damietta branch
-    [[38.8,39.6],[38.5,38.4],[38.0,37.0],[38.3,36.3],[39.0,35.95],[40.1,35.3],[41.0,34.45],[42.0,34.3],[43.3,33.4],[44.3,32.5]], // Euphrates
-    [[40.2,38.0],[41.0,37.5],[42.2,37.3],[43.1,36.35],[43.6,35.2],[44.4,33.3]], // Tigris
-    [[-3.6,42.9],[-2.5,42.5],[-1.3,41.9],[0.0,41.4],[0.6,41.0],[0.85,40.7]], // Ebro
-  ];
-  const RANGES = [
-    { snow: true, pts: [[5.8,44.2],[6.6,45.0],[7.0,45.8],[7.9,46.0],[8.7,46.5],[9.8,46.5],[10.8,46.8],[12.0,46.9],[13.0,47.1],[14.5,47.3],[15.8,47.6]] }, // Alps
-    { snow: true, pts: [[-1.6,43.1],[-0.6,42.85],[0.6,42.7],[1.6,42.55],[2.8,42.45]] }, // Pyrenees
-    { pts: [[8.8,44.5],[10.0,44.3],[11.2,44.0],[12.2,43.6],[13.0,42.9],[13.8,42.2],[14.6,41.5],[15.4,40.9],[16.0,40.2],[16.2,39.3]] }, // Apennines
-    { pts: [[17.5,48.9],[19.0,49.4],[20.5,49.3],[22.0,49.0],[23.5,48.3],[24.8,47.7],[25.6,46.8],[25.9,45.9],[25.0,45.5],[23.5,45.4],[22.5,45.2]] }, // Carpathians
-    { pts: [[14.5,45.6],[15.6,45.0],[16.6,44.3],[17.6,43.7],[18.6,43.1],[19.6,42.6],[20.3,42.0]] }, // Dinarides
-    { pts: [[22.6,43.3],[23.8,43.0],[25.0,42.85],[26.2,42.75],[27.3,42.7]] }, // Haemus
-    { pts: [[23.5,41.8],[24.5,41.6],[25.5,41.5]] }, // Rhodope
-    { pts: [[20.8,40.4],[21.2,39.6],[21.6,38.9]] }, // Pindus
-    { pts: [[29.5,37.0],[31.0,37.0],[32.5,36.9],[34.0,37.2],[35.5,37.6],[37.0,38.0],[38.5,38.3]] }, // Taurus
-    { pts: [[32.5,41.2],[34.5,40.9],[36.5,40.6],[38.5,40.5],[40.5,40.7],[41.8,41.0]] }, // Pontic
-    { snow: true, pts: [[37.5,44.6],[39.5,43.8],[41.0,43.3],[42.5,42.9],[44.0,42.6]] }, // Caucasus
-    { pts: [[35.8,33.6],[36.1,34.2],[36.4,34.7]] }, // Lebanon
-    { pts: [[12.5,50.3],[13.8,50.7],[15.0,50.8],[16.4,50.4],[17.0,50.0]] }, // Ore & Sudetes
-    { pts: [[12.4,49.6],[13.4,48.9],[14.4,48.6]] }, // Bohemian Forest
-    { pts: [[7.0,47.9],[7.2,48.4],[7.3,48.9]] }, // Vosges
-    { pts: [[5.8,46.3],[6.5,46.8],[7.3,47.3]] }, // Jura
-    { pts: [[41.5,40.0],[43.0,39.7],[44.2,39.6]] }, // Armenian highlands
-  ];
+  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=1';
+  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=1';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
     for (const k in attrs) n.setAttribute(k, attrs[k]);
     if (parent) parent.appendChild(n);
     return n;
-  }
-
-  // Deterministic jitter, so the board looks the same every time.
-  function _rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-
-  // --- polygon geometry ---
-  function _parsePoly(str) {
-    return str.trim().split(/\s+/).map(p => { const [x, y] = p.split(',').map(Number); return { x, y }; });
-  }
-  function _closestOnSeg(p, a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
-    let t = L ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
-    t = Math.max(0, Math.min(1, t));
-    return { x: a.x + t * dx, y: a.y + t * dy };
-  }
-  function _closestOnPoly(p, poly) {
-    let best = null, bd = Infinity;
-    for (let i = 0; i < poly.length; i++) {
-      const c = _closestOnSeg(p, poly[i], poly[(i + 1) % poly.length]);
-      const d = Math.hypot(p.x - c.x, p.y - c.y);
-      if (d < bd) { bd = d; best = c; }
-    }
-    return best;
-  }
-  function _inPoly(p, poly) {
-    let inside = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const a = poly[i], b = poly[j];
-      if (((a.y > p.y) !== (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)) inside = !inside;
-    }
-    return inside;
-  }
-  function _segDist(p, a, b) { const c = _closestOnSeg(p, a, b); return Math.hypot(p.x - c.x, p.y - c.y); }
-
-  // Smooth a polyline into a cubic path (Catmull–Rom).
-  function _smoothPath(pts) {
-    if (pts.length < 3) return 'M ' + pts.map(p => p.join(' ')).join(' L ');
-    let d = `M ${pts[0][0]} ${pts[0][1]}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += ` C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-    }
-    return d;
   }
 
   function _shade(hex, k) {
@@ -338,178 +244,42 @@
     (def.seas || []).forEach(s => {
       if (s.label) locById[s.id] = { id: s.id, name: s.name, x: s.label[0], y: s.label[1], isSea: true };
     });
-    const waterPolys = (def.waters || []).filter(w => w.points).map(w => _parsePoly(w.points));
-    const islandPolys = (def.islands || []).filter(w => w.points).map(w => _parsePoly(w.points));
-    const onWater = (p) => waterPolys.some(w => _inPoly(p, w)) && !islandPolys.some(w => _inPoly(p, w));
 
-    // ── definitions: textures, gradients, masks ──────────────────────────────
-    const defs = svg('defs', {}, root);
-    const landPat = svg('pattern', { id: 'pip-tex-land', width: 640, height: 640, patternUnits: 'userSpaceOnUse' }, defs);
-    svg('image', { href: TEX_LAND, width: 640, height: 640, preserveAspectRatio: 'none' }, landPat);
-    const seaPat = svg('pattern', { id: 'pip-tex-sea', width: 900, height: 900, patternUnits: 'userSpaceOnUse' }, defs);
-    svg('image', { href: TEX_SEA, width: 900, height: 900, preserveAspectRatio: 'none' }, seaPat);
-    const wp = svg('pattern', { id: 'pip-waves', width: 72, height: 40, patternUnits: 'userSpaceOnUse' }, defs);
-    const wv = { fill: 'none', stroke: '#e8f1f8', 'stroke-width': 1.4, 'stroke-linecap': 'round', opacity: 0.22 };
-    svg('path', { ...wv, d: 'M 4 14 q 7 -7 14 0 q 7 7 14 0' }, wp);
-    svg('path', { ...wv, d: 'M 40 34 q 7 -7 14 0 q 7 7 14 0' }, wp);
-    const vig = svg('radialGradient', { id: 'pip-vignette', cx: '50%', cy: '50%', r: '72%' }, defs);
-    svg('stop', { offset: '62%', 'stop-color': '#3a2608', 'stop-opacity': 0 }, vig);
-    svg('stop', { offset: '100%', 'stop-color': '#3a2608', 'stop-opacity': 0.28 }, vig);
-    const landMask = svg('mask', { id: 'pip-land-mask', maskUnits: 'userSpaceOnUse', x: vx - vw, y: vy - vh, width: vw * 3, height: vh * 3 }, defs);
-    svg('rect', { x: vx - vw, y: vy - vh, width: vw * 3, height: vh * 3, fill: '#fff' }, landMask);
-    (def.waters || []).forEach(w => { if (w.points) svg('polygon', { points: w.points, fill: '#000' }, landMask); });
-    (def.islands || []).forEach(w => { if (w.points) svg('polygon', { points: w.points, fill: '#fff' }, landMask); });
-    const waterClip = svg('clipPath', { id: 'pip-water-clip' }, defs);
-    (def.waters || []).forEach(w => { if (w.points) svg('polygon', { points: w.points }, waterClip); });
+    // ── 0) the painted map: one baked image ─────────────────────────────────
+    // Coasts, relief, rivers, sea depths, sea dividers and the HRE regions are
+    // baked from real elevation and coastline data (scripts/pip_bake_board.py)
+    // into a single picture, instead of thousands of SVG nodes.
+    const small = (container.clientWidth || 0) < 900 || (window.devicePixelRatio || 1) * (container.clientWidth || 0) < 1400;
+    const mapImg = svg('image', {
+      class: 'pip-map', href: small ? MAP_IMG_SM : MAP_IMG,
+      x: vx, y: vy, width: vw, height: vh, preserveAspectRatio: 'none', 'pointer-events': 'none',
+    }, root);
 
-    // ── 0) the land: painted texture, political wash, vignette ───────────────
-    const landG = svg('g', { class: 'pip-land', 'pointer-events': 'none' }, root);
-    svg('rect', { x: vx, y: vy, width: vw, height: vh, fill: LAND }, landG);
-    svg('rect', { x: vx, y: vy, width: vw, height: vh, fill: 'url(#pip-tex-land)' }, landG);
-    // Each power's printed home territory, washed in its colour like a painted
-    // board: soft discs around every city, kept to the land.
-    const washG = svg('g', { mask: 'url(#pip-land-mask)', opacity: 0.42 }, landG);
-    const gradFor = {};
-    const washGrad = (key) => {
-      if (gradFor[key]) return gradFor[key];
-      const col = def.powers[key] || DEFAULT_POWER_COLOR;
-      const id = `pip-wash-${key}`;
-      const gr = svg('radialGradient', { id }, defs);
-      svg('stop', { offset: '0%', 'stop-color': col, 'stop-opacity': 0.75 }, gr);
-      svg('stop', { offset: '55%', 'stop-color': col, 'stop-opacity': 0.42 }, gr);
-      svg('stop', { offset: '100%', 'stop-color': col, 'stop-opacity': 0 }, gr);
-      return (gradFor[key] = id);
-    };
-    (def.cities || []).forEach(c => {
-      if (HOLDING_BOXES[c.id] || (c.shape === 'region')) return;
-      const keys = (c.colors || []).filter(k => k !== 'grey');
-      keys.forEach((k, i) => {
-        svg('circle', { cx: c.x + (keys.length > 1 ? (i ? 22 : -22) : 0), cy: c.y, r: keys.length > 1 ? 130 : 150, fill: `url(#${washGrad(k)})`, opacity: keys.length > 1 ? 0.7 : 1 }, washG);
-      });
-    });
-
-    // ── 1) relief: rivers, then mountain ranges and mountain passes ──────────
-    const reliefG = svg('g', { class: 'pip-relief', 'pointer-events': 'none' }, root);
-    RIVERS.forEach(rv => {
-      const d = _smoothPath(rv.map(proj));
-      svg('path', { d, fill: 'none', stroke: '#eef4f8', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.55 }, reliefG);
-      svg('path', { d, fill: 'none', stroke: RIVER, 'stroke-width': 3.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, reliefG);
-    });
-    const cityPts = (def.cities || []).map(c => ({ x: c.x, y: c.y }));
-    const edgeSegs = [];
-    (def.edges || []).forEach(e => {
-      const a = byId[e.from], b = byId[e.to]; if (!a || !b) return;
-      const pts = [[a.x, a.y], ...(e.via || []), [b.x, b.y]];
-      for (let i = 0; i < pts.length - 1; i++) edgeSegs.push([{ x: pts[i][0], y: pts[i][1] }, { x: pts[i + 1][0], y: pts[i + 1][1] }]);
-    });
-    const peaks = [];
-    const clearOf = (p, cityGap, edgeGap) =>
-      !cityPts.some(c => Math.hypot(c.x - p.x, c.y - p.y) < cityGap) &&
-      !edgeSegs.some(([a, b]) => _segDist(p, a, b) < edgeGap) &&
-      !peaks.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 11) &&
-      !onWater(p);
-    const rnd = _rng(1053);
-    // Each range is laid as a chain: a spine of tall peaks with a lower,
-    // staggered row on either side, so it reads as a ridge, not a scatter.
-    RANGES.forEach(rg => {
-      const pts = rg.pts.map(proj);
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
-        const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.round(L / 19));
-        const nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
-        for (let k = 0; k < n; k++) {
-          [[0, 1], [-15, 0.72], [15, 0.72]].forEach(([band, scale], bi) => {
-            if (bi && rnd() < 0.35) return;
-            const t = (k + (bi ? 0.5 : 0) + (rnd() - 0.5) * 0.5) / n, off = band + (rnd() - 0.5) * 8;
-            const p = { x: x1 + (x2 - x1) * t + nx * off, y: y1 + (y2 - y1) * t + ny * off, s: (26 + rnd() * 16) * scale, snow: !!rg.snow && !bi };
-            if (clearOf(p, 40, 12)) peaks.push(p);
-          });
-        }
-      }
-    });
-    // Painted peaks, back to front: a lit western face, a shaded eastern
-    // face with a ridge line, a snow cap on the high ranges.
-    peaks.sort((a, b) => a.y - b.y).forEach(p => {
-      const s = p.s, w = s * 0.82, k = (s % 7) / 7;   // slight asymmetry per peak
-      const tx = (k - 0.5) * w * 0.35;
-      const g = svg('g', { transform: `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})` }, reliefG);
-      svg('ellipse', { cx: w * 0.25, cy: 1.5, rx: w * 1.2, ry: s * 0.14, fill: 'rgba(70,50,20,.22)' }, g);
-      svg('polygon', { points: `${-w},0 ${tx},${-s} ${tx * 0.4 + w * 0.12},0`, fill: '#e3d3a8' }, g);
-      svg('polygon', { points: `${tx},${-s} ${w},0 ${tx * 0.4 + w * 0.12},0`, fill: '#a3845a' }, g);
-      svg('path', { d: `M ${tx} ${-s} L ${tx * 0.4 + w * 0.12} 0`, stroke: 'rgba(92,69,39,.55)', 'stroke-width': 0.9, fill: 'none' }, g);
-      if (p.snow) svg('polygon', { points: `${tx - w * 0.3},${-s * 0.66} ${tx},${-s} ${tx + w * 0.3},${-s * 0.66} ${tx + w * 0.08},${-s * 0.58} ${tx - w * 0.1},${-s * 0.7}`, fill: '#fbf8f0' }, g);
-      svg('polyline', { points: `${-w},0 ${tx},${-s} ${w},0`, fill: 'none', stroke: '#5c4527', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, g);
-    });
-
-    // ── 2) the sea ───────────────────────────────────────────────────────────
+    // ── 1) the sea: names in vector (crisp at any zoom) ──────────────────────
     const seaG = svg('g', { class: 'pip-seas' }, root);
-    (def.waters || []).forEach(w => {
-      if (!w.points) return;
-      const poly = svg('polygon', { points: w.points, fill: SEA, stroke: 'none' }, seaG);
-      svg('title', {}, poly).textContent = w.id;
-    });
-    const seaPaint = svg('g', { 'clip-path': 'url(#pip-water-clip)', 'pointer-events': 'none' }, seaG);
-    svg('rect', { x: vx - vw, y: vy - vh, width: vw * 3, height: vh * 3, fill: 'url(#pip-tex-sea)', opacity: 0.85 }, seaPaint);
-    svg('rect', { x: vx - vw, y: vy - vh, width: vw * 3, height: vh * 3, fill: 'url(#pip-waves)' }, seaPaint);
-    // Continental shelf: a lit band along every shore, then engraved ripples
-    const coasts = [...(def.waters || []), ...(def.islands || [])].filter(x => x.points);
-    coasts.forEach(c => svg('polygon', { points: c.points, fill: 'none', stroke: SHELF, 'stroke-width': 64, opacity: 0.35, 'stroke-linejoin': 'round' }, seaPaint));
-    coasts.forEach(c => svg('polygon', { points: c.points, fill: 'none', stroke: SHELF, 'stroke-width': 30, opacity: 0.45, 'stroke-linejoin': 'round' }, seaPaint));
-    [[52, 0.35], [36, 0.45], [20, 0.6]].forEach(([w, op]) => {
-      coasts.forEach(c => svg('polygon', { points: c.points, fill: 'none', stroke: '#f2f7fb', 'stroke-width': w, opacity: op * 0.5, 'stroke-linejoin': 'round', 'stroke-dasharray': '1 0' }, seaPaint));
-      coasts.forEach(c => svg('polygon', { points: c.points, fill: 'none', stroke: 'rgba(140,182,214,.0)', 'stroke-width': w - 3, 'stroke-linejoin': 'round' }, seaPaint));
-    });
-    // Coastline: dark ink with a pale surf line just inside the water
-    coasts.forEach(c => svg('polygon', { points: c.points, fill: 'none', stroke: '#eaf3f9', 'stroke-width': 7, opacity: 0.85, 'stroke-linejoin': 'round' }, seaPaint));
-    (def.waters || []).forEach(w => {
-      if (w.points) svg('polygon', { points: w.points, fill: 'none', stroke: COAST, 'stroke-width': 2.8, 'stroke-linejoin': 'round', 'pointer-events': 'none' }, seaG);
-    });
-    // 2b) Dividers between adjacent seas (white dashed), coast-to-coast.
-    (def.seaDivisions || []).forEach(b => {
-      if (!b.points) return;
-      const ln = svg('polyline', {
-        points: b.points, fill: 'none', stroke: 'rgba(255,255,255,.85)',
-        'stroke-width': 3.6, 'stroke-linecap': 'round', 'stroke-dasharray': '14 9',
-      }, seaG);
-      if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
-    });
-    // 2c) Islands — land over the water AND over the dividers.
-    (def.islands || []).forEach(is => {
-      if (!is.points) return;
-      svg('polygon', { points: is.points, fill: 'url(#pip-tex-land)', stroke: COAST, 'stroke-width': 2.4, 'stroke-linejoin': 'round' }, seaG);
-    });
-    // Islands carry their owners' wash too
-    const islWash = svg('g', { 'pointer-events': 'none', opacity: 0.42 }, seaG);
-    const islClip = svg('clipPath', { id: 'pip-island-clip' }, defs);
-    (def.islands || []).forEach(is => { if (is.points) svg('polygon', { points: is.points }, islClip); });
-    islWash.setAttribute('clip-path', 'url(#pip-island-clip)');
-    washG.querySelectorAll('circle').forEach(c => islWash.appendChild(c.cloneNode()));
-    // 2d) Sea names: spaced white capitals, the board's sea lettering.
     (def.seas || []).forEach(s => {
       if (!s.label) return;
       const t = svg('text', {
         x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
-        fill: '#ffffff', 'fill-opacity': 0.92, stroke: 'rgba(36,71,107,.55)', 'stroke-width': 3, 'paint-order': 'stroke',
+        fill: '#ffffff', 'fill-opacity': 0.94, stroke: 'rgba(30,62,98,.6)', 'stroke-width': 3, 'paint-order': 'stroke',
         'font-family': SERIF, 'font-size': 27, 'font-style': 'italic', 'font-weight': 500, 'letter-spacing': 5,
         'pointer-events': 'none',
       }, seaG);
       t.textContent = s.name.toUpperCase();
     });
 
-    // ── 3) HRE stem-duchy / kingdom regions ──────────────────────────────────
+    // ── 2) HRE stem-duchy / kingdom regions: painted in the image; here only
+    // the name and an invisible hover target with its title.
     const regionG = svg('g', { class: 'pip-regions' }, root);
     (def.regions || []).forEach(rg => {
       if (!rg.points) return;
-      const poly = svg('polygon', {
-        points: rg.points, fill: rg.color, 'fill-opacity': 0.07,
-        stroke: _shade(rg.color, 0.7), 'stroke-opacity': 0.9, 'stroke-width': 3, 'stroke-dasharray': '12 5 3 5', 'stroke-linejoin': 'round',
-      }, regionG);
+      const poly = svg('polygon', { points: rg.points, fill: 'transparent', stroke: 'none' }, regionG);
       svg('title', {}, poly).textContent = rg.name;
       if (rg.label) {
         const t = svg('text', {
-          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: _shade(rg.color, 0.45),
-          stroke: HALO, 'stroke-width': 5, 'paint-order': 'stroke', 'stroke-linejoin': 'round',
-          'font-family': SERIF, 'font-size': 24, 'font-weight': 600, 'letter-spacing': 6,
+          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: _shade(rg.color, 0.38),
+          stroke: HALO, 'stroke-width': 6, 'stroke-opacity': 0.9, 'paint-order': 'stroke', 'stroke-linejoin': 'round',
+          'font-family': SERIF, 'font-size': 26, 'font-weight': 700, 'letter-spacing': 6,
           'pointer-events': 'none',
         }, regionG);
         t.textContent = rg.name.toUpperCase();
@@ -734,10 +504,9 @@
       t.textContent = ar.label;
     });
 
-    // 6) The board's furniture: vignette, compass rose, cartouche, frame.
+    // 6) The board's furniture: compass rose, cartouche, frame.
     const furn = svg('g', { class: 'pip-furniture', 'pointer-events': 'none' }, root);
-    svg('rect', { x: vx, y: vy, width: vw, height: vh, fill: 'url(#pip-vignette)' }, furn);
-    _drawCompassRose(furn, vx + vw * 0.085, vy + vh * 0.835, 150);
+    _drawCompassRose(furn, -1190, 560, 104);   // open water off the Balearics
     _drawCartouche(furn, vx + vw * 0.79, vy + vh * 0.085);
     _drawFrame(furn, vx, vy, vw, vh);
     // Markers stay above the furniture
@@ -749,6 +518,17 @@
 
     const ctrl = _enablePanZoom(root, vb);
     _activeCleanup = ctrl.cleanup;
+    // The light image serves the whole-board view; the full one is fetched
+    // the first time the player zooms in.
+    if (small && typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(() => {
+        const w = Number((root.getAttribute('viewBox') || '').split(/\s+/)[2]);
+        if (w && w < vw / 1.4) { mapImg.setAttribute('href', MAP_IMG); mo.disconnect(); }
+      });
+      mo.observe(root, { attributes: true, attributeFilter: ['viewBox'] });
+      const prev = _activeCleanup;
+      _activeCleanup = () => { mo.disconnect(); if (prev) prev(); };
+    }
     _addZoomControls(container, root, ctrl);
     return {
       root,
