@@ -391,10 +391,10 @@
     { "id": "oradea", "name": "Oradea", "x":    110, "y":   -320, "shape": "space"    , "colors": ["hungary"] },
     { "id": "cluj", "name": "Cluj", "x":    205, "y":   -275, "shape": "space"    , "colors": ["hungary"] },
     { "id": "dristra", "name": "Dristra", "x":    620, "y":    -30, "shape": "space"    , "colors": ["byzantium"] },
-    { "id": "crusade", "name": "Crusade", "x":   1738, "y":   1375, "shape": "region"   , "colors": ["grey"] },
-    { "id": "foreign_war_1", "name": "Foreign War 1", "x":   1738, "y":   1560, "shape": "region"   , "colors": ["grey"] },
-    { "id": "foreign_war_2", "name": "Foreign War 2", "x":   1738, "y":   1700, "shape": "region"   , "colors": ["grey"] },
-    { "id": "turn_track", "name": "Turn Track", "x":   1738, "y":   1850, "shape": "region"   , "colors": ["grey"] }
+    { "id": "crusade", "name": "Crusade", "x":   1520, "y":   1195, "shape": "region"   , "colors": ["grey"] },
+    { "id": "foreign_war_1", "name": "Foreign War 1", "x":   1780, "y":   1180, "shape": "region"   , "colors": ["grey"] },
+    { "id": "foreign_war_2", "name": "Foreign War 2", "x":   1520, "y":   1350, "shape": "region"   , "colors": ["grey"] },
+    { "id": "turn_track", "name": "Turn Track", "x":   1780, "y":   1350, "shape": "region"   , "colors": ["grey"] }
   ],
   "edges": [
     { "from": "alexandria"          , "to": "damietta"            , "via": [[890, 1420]] },
