@@ -695,7 +695,7 @@ td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-p
   cursor: pointer;
 }
 .pip-zoom-controls button:hover { background: rgba(48, 40, 31, .95); }
-.pip-city-label { paint-order: stroke; stroke: #14110d; stroke-width: 3px; }
+.pip-city-label { paint-order: stroke; }
 .pip-legend {
   display: flex;
   flex-direction: column;
@@ -1300,10 +1300,10 @@ td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-p
 .pip-board-head strong::before { content: '❧ '; color: var(--rubric); }
 
 /* The map stays a dark board, framed on the page */
-#pip-board-canvas { border-radius: 4px; overflow: hidden; background: #14110d; border: 6px solid #2a231b; box-shadow: inset 0 0 0 1px rgba(217,178,90,.35), var(--lift-2); }
-.pip-city-label { stroke: #14110d; }
-.pip-zoom-controls button { background: rgba(23,19,15,.85); border-color: rgba(217,178,90,.4); color: #efe5cf; }
-.pip-zoom-controls button:hover { background: rgba(48,40,31,.95); }
+#pip-board-canvas { border-radius: 3px; overflow: hidden; background: #efe2c2; border: 1px solid #c9b993; box-shadow: var(--lift-2); }
+.pip-zoom-controls { top: .9rem; right: .9rem; }
+.pip-zoom-controls button { background: rgba(255,252,245,.92); border-color: #c9b993; color: var(--ink); font-family: var(--serif); font-size: 1.2rem; box-shadow: var(--lift-1); }
+.pip-zoom-controls button:hover { background: #fff; border-color: var(--ink); }
 .pip-control-bar input, .pip-power-select, .pip-add-unit select, .pip-add-unit input { background: #fffefa; color: var(--ink); border-color: var(--border-light); }
 .pip-city-panel, .pip-keys-panel { background: var(--paper); border-color: var(--border); }
 .pip-panel-chip, .pip-unit-chip, .pip-keys-item { background: var(--vellum); border-color: var(--border); color: var(--ink); }

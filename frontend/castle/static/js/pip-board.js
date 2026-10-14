@@ -1,11 +1,15 @@
 /*
- * PIP board renderer — schematic, vector (SVG) map for Primus Inter Pares.
+ * PIP board renderer — vector (SVG) map for Primus Inter Pares.
  *
- * Pure static rendering for now: cities (circle = space, square = key,
- * 8-point star = fortress), single or dual (top/bottom) power colors, solid
- * or dashed (pass) edges, ports onto sea zones, and sea-zone areas. The
- * interactive layer (placing/moving control & pieces, persisted per game) is
- * a later phase — this just draws the board from a definition object.
+ * Drawn as a medieval sea chart, in the family of the portolans: parchment
+ * land, inked water with engraved ripple lines running parallel to every
+ * coast, roads in sepia, names in Garamond with a paper halo, a compass rose
+ * and a title cartouche in the empty corners, and a graduated border.
+ *
+ * The board's meaning is untouched: cities (circle = space, square = key,
+ * 8-point star = fortress), single or dual (top/bottom) power colours, solid
+ * or dashed (pass) edges, ports onto sea zones, sea zones and regions, and the
+ * interactive layer (city / sea clicks, markers, pan & zoom) are as before.
  *
  * Exposes window.PipBoard.render(container, def).
  */
@@ -19,14 +23,28 @@
   // Off-map "holding" boxes where units are parked (Crusade, Foreign Wars).
   // Each: label, box size, and the grid used to lay pieces out inside it.
   const HOLDING_BOXES = {
-    crusade:       { label: 'CRUSADE',       w: 250, h: 150, fill: 'rgba(123,77,150,.10)', stroke: 'rgba(180,150,210,.7)', ink: 'rgba(205,178,228,.95)', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
-    foreign_war_1: { label: 'FOREIGN WAR 1', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
-    foreign_war_2: { label: 'FOREIGN WAR 2', w: 230, h: 120, fill: 'rgba(180,90,70,.10)',  stroke: 'rgba(214,140,120,.7)', ink: 'rgba(235,180,165,.95)', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
-    turn_track:    { label: 'TURN TRACK',    w: 250, h: 120, fill: 'rgba(70,130,180,.12)', stroke: 'rgba(120,170,210,.75)', ink: 'rgba(170,205,235,.95)', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
+    crusade:       { label: 'Crusade',       w: 250, h: 150, ink: '#5b3d7a', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
+    foreign_war_1: { label: 'Foreign War I', w: 230, h: 120, ink: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    foreign_war_2: { label: 'Foreign War II', w: 230, h: 120, ink: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
+    turn_track:    { label: 'Turn Track',    w: 250, h: 120, ink: '#24507a', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
   };
-  const SEA_FILL = 'rgba(70,130,180,.16)';
-  const COAST_STROKE = 'rgba(120,170,210,.7)';
-  const PAGE_BG = '#14110d';
+
+  // The chart's palette: parchment, sea-ink, sepia.
+  const LAND       = '#efe2c2';   // parchment (the land is the chart itself)
+  const LAND_EDGE  = '#e2d0a6';
+  const SEA_FILL   = '#b7d0cf';   // inked water
+  const SEA_DEEP   = '#9cbcbe';
+  const SEA_LINE   = '#5f8487';   // engraved ripple lines
+  const COAST      = '#4a3a24';   // coastline ink
+  const INK        = '#2a2116';   // lettering
+  const SEPIA      = '#6e5a3e';   // roads
+  const PASS       = '#9a5a0c';   // mountain passes
+  const HALO       = '#f4ead3';   // paper halo behind names
+  const SEA_INK    = '#2f5558';   // sea names
+  const GOLD       = '#9a6a12';
+  const PAGE_BG    = LAND;        // islands are land
+  const SERIF      = "'EB Garamond', Garamond, Georgia, serif";
+  const SANS       = "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif";
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -86,13 +104,15 @@
     // off-map units are parked.
     const box = HOLDING_BOXES[city.id];
     if (box) {
+      // Drawn as a small cartouche: a paper panel with a double ink rule.
       const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
       node.dataset.cityId = city.id;
       const w = box.w, h = box.h;
-      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 10,
-        fill: box.fill, stroke: box.stroke, 'stroke-width': 2.5, 'stroke-dasharray': '8 6' }, node);
-      svg('text', { x: 0, y: -h / 2 + 22, 'text-anchor': 'middle', fill: box.ink,
-        'font-size': 20, 'font-weight': 800, 'letter-spacing': 3 }, node).textContent = box.label;
+      svg('rect', { x: -w / 2 + 4, y: -h / 2 + 5, width: w, height: h, rx: 6, fill: 'rgba(60,40,15,.18)' }, node);
+      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 6, fill: '#f8f0dc', stroke: COAST, 'stroke-width': 2.2 }, node);
+      svg('rect', { x: -w / 2 + 6, y: -h / 2 + 6, width: w - 12, height: h - 12, rx: 3, fill: 'none', stroke: box.ink, 'stroke-width': 1.2, opacity: 0.7 }, node);
+      svg('text', { x: 0, y: -h / 2 + 27, 'text-anchor': 'middle', fill: box.ink,
+        'font-family': SERIF, 'font-size': 21, 'font-weight': 600, 'letter-spacing': 2.5 }, node).textContent = box.label.toUpperCase();
       return node;
     }
     const shape = city.shape || 'space';
@@ -104,11 +124,17 @@
     const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
     node.dataset.cityId = city.id;
 
+    // A soft cast shadow under every token, so pieces sit on the chart.
+    const shadow = make();
+    shadow.setAttribute('transform', 'translate(2.5,3.5)');
+    shadow.setAttribute('fill', 'rgba(60,40,15,.28)');
+    node.appendChild(shadow);
+
     if (colors.length === 1) {
       const fill = make();
       fill.setAttribute('fill', colors[0]);
-      fill.setAttribute('stroke', '#1a1a1a');
-      fill.setAttribute('stroke-width', '2');
+      fill.setAttribute('stroke', COAST);
+      fill.setAttribute('stroke-width', '2.4');
       node.appendChild(fill);
     } else {
       // Dual color: clip two stacked rects (top / bottom) to the shape outline.
@@ -120,9 +146,17 @@
       svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: colors[1], 'clip-path': `url(#${clipId})` }, node);
       const outline = make();
       outline.setAttribute('fill', 'none');
-      outline.setAttribute('stroke', '#1a1a1a');
-      outline.setAttribute('stroke-width', '2');
+      outline.setAttribute('stroke', COAST);
+      outline.setAttribute('stroke-width', '2.4');
       node.appendChild(outline);
+    }
+    // Inner highlight ring: the lustre of a lacquered counter.
+    if (!isRegion) {
+      const ring = shapeGeom(shape, r - 4.5).make();
+      ring.setAttribute('fill', 'none');
+      ring.setAttribute('stroke', 'rgba(255,255,255,.55)');
+      ring.setAttribute('stroke-width', '1.4');
+      node.appendChild(ring);
     }
 
     // Ports: an anchor sitting just offshore in the relevant sea (toward that
@@ -144,9 +178,10 @@
       }
       portPys.push(py);
       const anc = svg('g', {
-        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#cfe6f5',
-        'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#1f3f5a',
+        'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }, node);
+      svg('circle', { r: 12.5, fill: 'rgba(244,234,211,.85)', stroke: 'rgba(31,63,90,.55)', 'stroke-width': 1.2 }, anc);
       svg('circle', { cx: 0, cy: -8.5, r: 2.6 }, anc);
       svg('line', { x1: 0, y1: -6, x2: 0, y2: 8.5 }, anc);
       svg('line', { x1: -6, y1: -3.5, x2: 6, y2: -3.5 }, anc);
@@ -160,7 +195,7 @@
     // moved above when a port sits below (so the port marker never overlaps it).
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
-    const labelY = isRegion ? 5 : (portBelow && !portAbove ? -(r + 8) : r + 18);
+    const labelY = isRegion ? 6 : (portBelow && !portAbove ? -(r + 9) : r + 20);
     // Per-city label nudges (labelDx / labelDy / labelAnchor) let crowded clusters
     // move their names off neighbouring cities. Absolute offsets from the centre.
     const lx = (city.labelDx != null) ? city.labelDx : 0;
@@ -169,15 +204,115 @@
     // of letter-spacing), so a glance at the map tells a capital from a key.
     const isCapital = !!city.capital;
     const label = svg('text', {
-      x: lx, y: ly, 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
-      fill: isRegion ? '#ffffff' : (isCapital ? '#ffffff' : '#e8e8e8'),
-      'font-size': isRegion ? 14 : 13,
-      'font-weight': (isRegion || isCapital) ? 700 : 600,
+      x: lx, y: ly + (isRegion ? 1 : 1), 'text-anchor': city.labelAnchor || 'middle', class: 'pip-city-label',
+      fill: isRegion ? '#ffffff' : INK,
+      stroke: isRegion ? 'rgba(42,33,22,.55)' : HALO, 'stroke-width': isRegion ? 3 : 4.5,
+      'stroke-linejoin': 'round', 'paint-order': 'stroke',
+      'font-family': SERIF,
+      'font-size': isRegion ? 18 : (isCapital ? 18.5 : 17.5),
+      'font-weight': (isRegion || isCapital) ? 600 : 500,
     }, node);
-    if (isCapital) label.setAttribute('letter-spacing', 1);
+    if (isCapital) label.setAttribute('letter-spacing', 1.6);
     label.textContent = isCapital ? city.name.toUpperCase() : city.name;
     svg('title', {}, node).textContent = isCapital ? `${city.name} (capital)` : city.name;
     return node;
+  }
+
+  // Darken a #rrggbb colour (k < 1) — region names in a deeper ink of their tint.
+  function _shade(hex, k) {
+    const c = (hex || '#888888').replace('#', '');
+    const ch = i => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0');
+    return `#${ch(0)}${ch(2)}${ch(4)}`;
+  }
+
+  // The chart itself: parchment with a vignette, sea gradient and wave
+  // pattern definitions, a graduated border, a compass rose and a cartouche.
+  function _drawChartGround(root, x, y, w, h) {
+    const defs = svg('defs', {}, root);
+    const sea = svg('radialGradient', { id: 'pip-sea-grad', cx: '50%', cy: '50%', r: '75%' }, defs);
+    svg('stop', { offset: '0%', 'stop-color': SEA_DEEP }, sea);
+    svg('stop', { offset: '100%', 'stop-color': SEA_FILL }, sea);
+    const vig = svg('radialGradient', { id: 'pip-vignette', cx: '50%', cy: '48%', r: '70%' }, defs);
+    svg('stop', { offset: '60%', 'stop-color': '#000', 'stop-opacity': 0 }, vig);
+    svg('stop', { offset: '100%', 'stop-color': '#5a3c12', 'stop-opacity': 0.22 }, vig);
+    // Engraved waves: two staggered arcs per tile
+    const wp = svg('pattern', { id: 'pip-waves', width: 64, height: 34, patternUnits: 'userSpaceOnUse' }, defs);
+    const wv = { fill: 'none', stroke: SEA_LINE, 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: 0.45 };
+    svg('path', { ...wv, d: 'M 4 12 q 6 -6 12 0 q 6 6 12 0' }, wp);
+    svg('path', { ...wv, d: 'M 36 29 q 6 -6 12 0 q 6 6 12 0' }, wp);
+
+    const ground = svg('g', { class: 'pip-ground', 'pointer-events': 'none' }, root);
+    // Parchment beyond the frame too, so panning never reveals a void
+    svg('rect', { x: x - w, y: y - h, width: w * 3, height: h * 3, fill: LAND }, ground);
+    svg('rect', { x, y, width: w, height: h, fill: 'url(#pip-vignette)' }, ground);
+
+    _drawCompassRose(ground, x + w * 0.085, y + h * 0.84, 150);
+    _drawCartouche(ground, x + w * 0.79, y + h * 0.085);
+    // Graduated border: a double rule with alternating tick blocks
+    const f = svg('g', { fill: 'none' }, root);
+    f.setAttribute('pointer-events', 'none');
+    f.setAttribute('class', 'pip-frame');
+    const m = 14, t = 16;
+    svg('rect', { x: x + m, y: y + m, width: w - 2 * m, height: h - 2 * m, stroke: COAST, 'stroke-width': 3 }, f);
+    svg('rect', { x: x + m + t, y: y + m + t, width: w - 2 * (m + t), height: h - 2 * (m + t), stroke: COAST, 'stroke-width': 1.4 }, f);
+    const step = 96;
+    for (let i = 0, px = x + m + t; px < x + w - m - t; i++, px += step) {
+      if (i % 2) continue;
+      const len = Math.min(step, x + w - m - t - px);
+      svg('rect', { x: px, y: y + m + 1.5, width: len, height: t - 3, fill: COAST, opacity: 0.85 }, f);
+      svg('rect', { x: px, y: y + h - m - t + 1.5, width: len, height: t - 3, fill: COAST, opacity: 0.85 }, f);
+    }
+    for (let i = 0, py = y + m + t; py < y + h - m - t; i++, py += step) {
+      if (i % 2) continue;
+      const len = Math.min(step, y + h - m - t - py);
+      svg('rect', { x: x + m + 1.5, y: py, width: t - 3, height: len, fill: COAST, opacity: 0.85 }, f);
+      svg('rect', { x: x + w - m - t + 1.5, y: py, width: t - 3, height: len, fill: COAST, opacity: 0.85 }, f);
+    }
+    return defs;
+  }
+
+  // A sixteen-point compass rose with rhumb lines, after the portolan charts.
+  function _drawCompassRose(g, cx, cy, R) {
+    const rose = svg('g', { transform: `translate(${cx},${cy})`, opacity: 0.92 }, g);
+    // Rhumb lines radiating across the chart, very faint
+    for (let i = 0; i < 16; i++) {
+      const a = Math.PI * i / 8;
+      svg('line', { x1: 0, y1: 0, x2: Math.cos(a) * R * 9, y2: Math.sin(a) * R * 9,
+        stroke: i % 2 ? '#8a6a3a' : '#a3241c', 'stroke-width': 1.1, opacity: i % 2 ? 0.08 : 0.11 }, rose);
+    }
+    svg('circle', { r: R * 0.98, fill: 'rgba(248,240,220,.7)', stroke: COAST, 'stroke-width': 1.6 }, rose);
+    svg('circle', { r: R * 0.86, fill: 'none', stroke: COAST, 'stroke-width': 0.8 }, rose);
+    const point = (a, len, wid, dark, light) => {
+      const ca = Math.cos(a), sa = Math.sin(a), cp = Math.cos(a + Math.PI / 2), sp = Math.sin(a + Math.PI / 2);
+      const tip = [ca * len, sa * len], l = [cp * wid, sp * wid], r = [-cp * wid, -sp * wid];
+      svg('polygon', { points: `0,0 ${tip.join(',')} ${l.join(',')}`, fill: dark, stroke: COAST, 'stroke-width': 0.8 }, rose);
+      svg('polygon', { points: `0,0 ${tip.join(',')} ${r.join(',')}`, fill: light, stroke: COAST, 'stroke-width': 0.8 }, rose);
+    };
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI / 2 + Math.PI * i / 8;
+      if (i % 4 === 2) point(a, R * 0.62, R * 0.07, '#7d5c17', '#e3c98a');
+      if (i % 2 === 1) point(a, R * 0.42, R * 0.05, '#6e5a3e', '#efe2c2');
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = -Math.PI / 2 + Math.PI * i / 2;
+      point(a, R * 0.95, R * 0.12, i === 0 ? '#a3241c' : '#2a2116', i === 0 ? '#e0614f' : '#e8dcc0');
+    }
+    svg('circle', { r: R * 0.07, fill: '#b88a2e', stroke: COAST, 'stroke-width': 1 }, rose);
+    svg('text', { x: 0, y: -R * 1.08, 'text-anchor': 'middle', fill: '#a3241c', 'font-family': SERIF, 'font-size': R * 0.24, 'font-weight': 600 }, rose).textContent = 'N';
+  }
+
+  // Title cartouche in the empty north-east corner.
+  function _drawCartouche(g, cx, cy) {
+    const c = svg('g', { transform: `translate(${cx},${cy})` }, g);
+    const W = 560, H = 172;
+    svg('rect', { x: -W / 2 + 6, y: -H / 2 + 8, width: W, height: H, rx: 10, fill: 'rgba(60,40,15,.16)' }, c);
+    svg('rect', { x: -W / 2, y: -H / 2, width: W, height: H, rx: 10, fill: '#f8f0dc', stroke: COAST, 'stroke-width': 3 }, c);
+    svg('rect', { x: -W / 2 + 10, y: -H / 2 + 10, width: W - 20, height: H - 20, rx: 5, fill: 'none', stroke: '#b88a2e', 'stroke-width': 1.6 }, c);
+    // scroll ends
+    [-1, 1].forEach(sd => svg('path', { d: `M ${sd * (W / 2 - 2)} ${-H / 2 + 30} q ${sd * 34} ${H / 2 - 30} 0 ${H - 60}`, fill: 'none', stroke: COAST, 'stroke-width': 2.4 }, c));
+    svg('text', { x: 0, y: -H / 2 + 50, 'text-anchor': 'middle', fill: '#a3241c', 'font-family': SANS, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 7 }, c).textContent = 'ANNO DOMINI MLIII – MXCIX';
+    svg('text', { x: 0, y: 18, 'text-anchor': 'middle', fill: INK, 'font-family': SERIF, 'font-size': 58, 'font-weight': 500, 'letter-spacing': 2 }, c).textContent = 'Primus Inter Pares';
+    svg('text', { x: 0, y: H / 2 - 30, 'text-anchor': 'middle', fill: '#6e5a3e', 'font-family': SERIF, 'font-size': 26, 'font-style': 'italic' }, c).textContent = 'Europe, Byzantium and the Levant';
   }
 
   let _activeCleanup = null;   // tear down the previous board's window listeners
@@ -189,8 +324,10 @@
     const vb = def.viewBox || '0 0 1200 800';
     const root = svg('svg', {
       class: 'pip-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
-      width: '100%', style: 'display:block;background:#14110d;border-radius:4px;cursor:grab',
+      width: '100%', style: `display:block;background:${LAND};border-radius:2px;cursor:grab`,
     }, container);
+    const [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    _drawChartGround(root, vx, vy, vw, vh);
 
     const byId = Object.fromEntries((def.cities || []).map(c => [c.id, c]));
     // Marker locations also include sea zones (positioned at their label) so
@@ -200,19 +337,40 @@
       if (s.label) locById[s.id] = { id: s.id, name: s.name, x: s.label[0], y: s.label[1], isSea: true };
     });
 
-    // 1) Water bodies — one continuous coastline each (water fill + coast line).
+    // 1) Water bodies — one continuous coastline each. Water is inked, and
+    //    engraved ripple lines run parallel to every coast (mainland and
+    //    islands), clipped to the water so they never spill onto land.
     const seaG = svg('g', { class: 'pip-seas' }, root);
+    const defs = root.querySelector('defs');
+    const waterClip = svg('clipPath', { id: 'pip-water-clip' }, defs);
+    (def.waters || []).forEach(w => { if (w.points) svg('polygon', { points: w.points }, waterClip); });
     (def.waters || []).forEach(w => {
       if (!w.points) return;
-      const poly = svg('polygon', { points: w.points, fill: SEA_FILL, stroke: COAST_STROKE, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, seaG);
+      const poly = svg('polygon', { points: w.points, fill: 'url(#pip-sea-grad)', stroke: 'none' }, seaG);
       svg('title', {}, poly).textContent = w.id;
     });
-    // 1b) Dividers between adjacent seas (white dashed straits), coast-to-coast.
+    // Wave hatching over open water
+    const waveG = svg('g', { 'clip-path': 'url(#pip-water-clip)', 'pointer-events': 'none' }, seaG);
+    svg('rect', { x: vx - vw, y: vy - vh, width: vw * 3, height: vh * 3, fill: 'url(#pip-waves)' }, waveG);
+    // Coastal ripples: widest first, each line laid then overpainted with water
+    const rippleG = svg('g', { 'clip-path': 'url(#pip-water-clip)', 'pointer-events': 'none', fill: 'none', 'stroke-linejoin': 'round' }, seaG);
+    const coasts = [...(def.waters || []), ...(def.islands || [])].filter(x => x.points);
+    [[46, 0.28], [32, 0.4], [18, 0.6]].forEach(([w, op]) => {
+      coasts.forEach(c => svg('polygon', { points: c.points, stroke: SEA_LINE, 'stroke-width': w, opacity: op }, rippleG));
+      coasts.forEach(c => svg('polygon', { points: c.points, stroke: SEA_FILL, 'stroke-width': w - 3.2 }, rippleG));
+    });
+    // Shallow band hugging the shore
+    coasts.forEach(c => svg('polygon', { points: c.points, stroke: '#c3d6d3', 'stroke-width': 9, opacity: 0.9 }, rippleG));
+    // Coastline ink
+    (def.waters || []).forEach(w => {
+      if (w.points) svg('polygon', { points: w.points, fill: 'none', stroke: COAST, 'stroke-width': 2.6, 'stroke-linejoin': 'round', 'pointer-events': 'none' }, seaG);
+    });
+    // 1b) Dividers between adjacent seas: a fine dotted rhumb, coast-to-coast.
     (def.seaDivisions || []).forEach(b => {
       if (!b.points) return;
       const ln = svg('polyline', {
-        points: b.points, fill: 'none', stroke: 'rgba(235,242,255,.92)',
-        'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '4 7',
+        points: b.points, fill: 'none', stroke: '#2f5558',
+        'stroke-width': 3.4, 'stroke-linecap': 'round', 'stroke-dasharray': '0.1 11', opacity: 0.85,
       }, seaG);
       if (b.between) svg('title', {}, ln).textContent = `${b.between[0]} | ${b.between[1]}`;
     });
@@ -220,14 +378,16 @@
     //     crosses an island is visually interrupted there.
     (def.islands || []).forEach(is => {
       if (!is.points) return;
-      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST_STROKE, 'stroke-width': 2, 'stroke-linejoin': 'round' }, seaG);
+      svg('polygon', { points: is.points, fill: PAGE_BG, stroke: COAST, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, seaG);
     });
-    // 1d) Sea name labels.
+    // 1d) Sea name labels: italic Garamond, spaced like an engraver's lettering.
     (def.seas || []).forEach(s => {
       if (!s.label) return;
       const t = svg('text', {
         x: s.label[0], y: s.label[1], 'text-anchor': 'middle',
-        fill: 'rgba(150,190,230,.85)', 'font-size': 16, 'font-style': 'italic', 'font-weight': 600,
+        fill: SEA_INK, stroke: 'rgba(196,214,212,.85)', 'stroke-width': 4, 'paint-order': 'stroke',
+        'font-family': SERIF, 'font-size': 29, 'font-style': 'italic', 'font-weight': 500, 'letter-spacing': 2.6,
+        'pointer-events': 'none',
       }, seaG);
       t.textContent = s.name;
     });
@@ -237,14 +397,16 @@
     (def.regions || []).forEach(rg => {
       if (!rg.points) return;
       const poly = svg('polygon', {
-        points: rg.points, fill: rg.color, 'fill-opacity': 0.14,
-        stroke: rg.color, 'stroke-opacity': 0.5, 'stroke-width': 2, 'stroke-linejoin': 'round',
+        points: rg.points, fill: rg.color, 'fill-opacity': 0.13,
+        stroke: rg.color, 'stroke-opacity': 0.75, 'stroke-width': 2.4, 'stroke-dasharray': '10 5 2 5', 'stroke-linejoin': 'round',
       }, regionG);
       svg('title', {}, poly).textContent = rg.name;
       if (rg.label) {
         const t = svg('text', {
-          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: rg.color,
-          'fill-opacity': 0.85, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 2,
+          x: rg.label[0], y: rg.label[1], 'text-anchor': 'middle', fill: _shade(rg.color, 0.55),
+          stroke: HALO, 'stroke-width': 4, 'paint-order': 'stroke',
+          'font-family': SERIF, 'font-size': 25, 'font-weight': 600, 'letter-spacing': 6,
+          'pointer-events': 'none',
         }, regionG);
         t.textContent = rg.name.toUpperCase();
       }
@@ -256,8 +418,8 @@
       const a = byId[e.from], b = byId[e.to];
       if (!a || !b) return;
       const isPass = e.type === 'pass';
-      const stroke = isPass ? '#caa45a' : '#6b7280';
-      const sw = isPass ? 3 : 3.5;
+      const stroke = isPass ? PASS : SEPIA;
+      const sw = isPass ? 3.2 : 3;
       let ln;
       if (e.via && e.via.length) {
         // route through waypoints (used to keep land links off the sea)
@@ -266,7 +428,8 @@
       } else {
         ln = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': sw, 'stroke-linecap': 'round' }, edgeG);
       }
-      if (isPass) ln.setAttribute('stroke-dasharray', '9 7');
+      if (isPass) ln.setAttribute('stroke-dasharray', '10 7');
+      else ln.setAttribute('opacity', '0.85');
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });
 
@@ -456,9 +619,11 @@
     (def.cpArrows || []).forEach(ar => {
       const pts = ar.points;
       if (!pts || pts.length < 2) return;
-      const col = '#e8c14f';
+      const col = GOLD;
+      svg('polyline', { points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: HALO,
+        'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.8 }, cpG);
       svg('polyline', { points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: col,
-        'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.92 }, cpG);
+        'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': '16 8' }, cpG);
       [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]].forEach(([tip, from]) => {
         const dx = tip[0] - from[0], dy = tip[1] - from[1], L = Math.hypot(dx, dy) || 1;
         const ux = dx / L, uy = dy / L, s = 22, w = 13;
@@ -467,10 +632,14 @@
         svg('polygon', { points: `${tip[0]},${tip[1]} ${b1} ${b2}`, fill: col }, cpG);
       });
       const mid = pts[Math.floor(pts.length / 2)];
-      svg('rect', { x: mid[0] - 32, y: mid[1] - 16, width: 64, height: 32, rx: 6, fill: '#15100a', stroke: col, 'stroke-width': 2 }, cpG);
-      const t = svg('text', { x: mid[0], y: mid[1] + 7, 'text-anchor': 'middle', fill: col, 'font-size': 19, 'font-weight': 800 }, cpG);
+      svg('rect', { x: mid[0] - 38, y: mid[1] - 18, width: 76, height: 36, rx: 5, fill: '#f8f0dc', stroke: col, 'stroke-width': 2.4 }, cpG);
+      const t = svg('text', { x: mid[0], y: mid[1] + 7.5, 'text-anchor': 'middle', fill: '#6e4a0c', 'font-family': SERIF, 'font-size': 22, 'font-weight': 600 }, cpG);
       t.textContent = ar.label;
     });
+
+    // The graduated border sits over the water and the roads at the edges
+    const frame = root.querySelector('.pip-frame');
+    if (frame) root.appendChild(frame);
 
     const ctrl = _enablePanZoom(root, vb);
     _activeCleanup = ctrl.cleanup;
