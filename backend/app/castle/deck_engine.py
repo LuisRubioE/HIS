@@ -1160,11 +1160,15 @@ _HAND_SIZES_BY_GAME = {
     "vq": {"ottoman": 4, "spain": 6, "england": 4, "france": 4, "hre": 4, "protestant": 4},
     "tm": {"muslim": 4, "portugal": 5, "spain": 6, "france": 4},
     "ie": {"germany": 3, "uk": 3, "france": 3, "austria": 3, "russia": 3, "ottoman": 4},
-    # PIP turn-1 hand = cards from keys + ruler bonus cards:
+    # PIP turn-1 hand = cards from keys + ruler bonus cards, from the starting
+    # board (initialMarkers in pip-board.json):
     #   seljuk 0 keys(1)+Tughril(+4)=5 · byzantium 7 keys(5)+Theodora(0)=5
-    #   hre 11 keys(6)+Agnes(0)=6 · normandy 1 key(2)+William II(+3)=5
+    #   hre 10 keys(5)+Agnes(0)=5 · normandy 1 key(2)+William II(+3)=5
     #   papacy 2 keys(2)+Leo IX(0)=2. Dealt when turn 0 ends (not at turn 0).
-    "pip": {"seljuk": 5, "byzantium": 5, "hre": 6, "normandy": 5, "papacy": 2},
+    # The HRE's ten keys are Prague, Regensburg, Magdeburg, Mainz, Strasbourg,
+    # Cologne, Aachen, Lyon, Milan and Florence. The deal itself recomputes from
+    # the live markers when they are on the server (see _pip_resolve_civitate).
+    "pip": {"seljuk": 5, "byzantium": 5, "hre": 5, "normandy": 5, "papacy": 2},
 }
 
 # Back-compat aliases (other modules may still import these names)
@@ -1402,7 +1406,13 @@ def _pip_resolve_civitate(
     })
 
     # The deal: hands + home cards for Turn 1 (Normandy keeps its two pre-game
-    # cards on top). Reuses the same helpers as the normal turn advance.
+    # cards on top). Reuses the same helpers as the normal turn advance. Hand
+    # sizes come from the same formula as every later turn (keys + ruler +
+    # card markers) once the board's markers are on the server, so the deal
+    # always matches the "Cards next turn" forecast; before that, the turn-1
+    # table above (worked out from the starting board) stands.
+    if (game.game_variables or {}).get("pip_markers"):
+        _pip_recompute_hand_sizes(db, game)
     _deal_home_cards(db, game, turn, user_id, user_name)
     _auto_draw_for_players(db, game, turn, user_id, user_name)
     db.flush()

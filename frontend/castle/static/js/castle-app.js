@@ -79,17 +79,93 @@ function _pendingGameIdFromUrl() {
 }
 
 async function _openInitialScreen() {
-  const pending = _pendingGameIdFromUrl();
-  if (pending != null) {
-    currentGameId = pending;
-    _backScreen = 'games';
-    // Strip the deep-link from the address bar so a future reload of /castle/
-    // doesn't re-trigger the navigation if the game has since been deleted.
-    history.replaceState(null, '', '/castle/');
-    await navigateTo('game');
-    return;
+  // Open whatever the address names: /castle/games/{id} (also what push
+  // notifications link to), /castle/all, /castle/manifest, /castle/new,
+  // /castle/admin — or My Games.
+  await _routeFromLocation({ replace: true });
+}
+
+// ── Routing ───────────────────────────────────────────────────────────────────
+// Every screen has its own address, so a table can be bookmarked, shared or
+// opened in a new tab, and back / forward move between screens.
+const SCREEN_PATHS = {
+  'games':     '/castle/',
+  'all-games': '/castle/all',
+  'manifest':  '/castle/manifest',
+  'new-game':  '/castle/new',
+  'admin':     '/castle/admin',
+};
+const SCREEN_TITLES = {
+  'games': 'My Games', 'all-games': 'All Games', 'manifest': 'Card Manifest',
+  'new-game': 'New Game', 'admin': 'Admin',
+};
+// How many in-app entries sit behind the current one (survives a reload).
+let _routeDepth = history.state?.castle ? (history.state.depth || 0) : 0;
+
+function _screenPath(screen) {
+  if (screen === 'game') return currentGameId != null ? `/castle/games/${currentGameId}` : '/castle/';
+  return SCREEN_PATHS[screen] || '/castle/';
+}
+
+function _syncUrl(path, { replace = false } = {}) {
+  if (location.pathname + location.search === path) return false;
+  if (replace) {
+    history.replaceState({ castle: true, depth: _routeDepth }, '', path);
+  } else {
+    _routeDepth += 1;
+    history.pushState({ castle: true, depth: _routeDepth }, '', path);
   }
-  navigateTo('games');
+  return true;
+}
+
+function _setTitle(label) {
+  document.title = label ? `${label} · CASTLE` : 'CASTLE · hereistand.app';
+}
+
+// Open the game the address names. A different table starts clean (seat and
+// observer status are worked out again by loadGameDetail).
+function _enterGame(id, backScreen) {
+  if (String(currentGameId) !== String(id) || !currentGame) {
+    activeFaction = null;
+    isObserver    = false;
+  }
+  currentGameId = id;
+  if (backScreen) _backScreen = backScreen;
+}
+
+async function _routeFromLocation(opts = {}) {
+  const gameId = _pendingGameIdFromUrl();
+  if (gameId != null) {
+    _enterGame(gameId);
+    // ?game=NN / #game=NN are legacy spellings: settle on the canonical path.
+    return navigateTo('game', { ...opts, replace: true });
+  }
+  const path = location.pathname.replace(/\/+$/, '') || '/castle';
+  let screen = Object.keys(SCREEN_PATHS).find(k => SCREEN_PATHS[k].replace(/\/+$/, '') === path) || 'games';
+  if (screen === 'admin' && currentUser?.role !== 'admin') screen = 'games';
+  const known = Object.values(SCREEN_PATHS).some(p => p.replace(/\/+$/, '') === path);
+  return navigateTo(screen, { ...opts, replace: opts.replace || !known });
+}
+
+window.addEventListener('popstate', (e) => {
+  if (!currentUser) return;
+  _routeDepth = e.state?.depth || 0;
+  _routeFromLocation({ fromPop: true });
+});
+
+// Nav entries are real links: a plain click routes in place, a modified or
+// middle click opens a new tab as the browser would.
+function _isPlainClick(e) {
+  return !(e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+}
+function _onNavClick(screen) {
+  return (e) => {
+    if (!_isPlainClick(e)) return;
+    e.preventDefault();
+    qs('#castle-nav')?.classList.remove('open');
+    qs('#castle-burger')?.setAttribute('aria-expanded', 'false');
+    navigateTo(screen);
+  };
 }
 
 async function _boot() {
@@ -129,12 +205,22 @@ qs('#logout-btn').addEventListener('click', async () => {
 });
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-qs('#nav-games').addEventListener('click',     () => navigateTo('games'));
-qs('#nav-all-games').addEventListener('click', () => navigateTo('all-games'));
-qs('#nav-manifest').addEventListener('click',  () => navigateTo('manifest'));
-qs('#nav-new-game').addEventListener('click',  () => navigateTo('new-game'));
-qs('#nav-admin').addEventListener('click',     () => navigateTo('admin'));
-qs('#back-to-games').addEventListener('click', () => navigateTo(_backScreen));
+qs('#nav-games').addEventListener('click',     _onNavClick('games'));
+qs('#nav-all-games').addEventListener('click', _onNavClick('all-games'));
+qs('#nav-manifest').addEventListener('click',  _onNavClick('manifest'));
+qs('#nav-new-game').addEventListener('click',  _onNavClick('new-game'));
+qs('#nav-admin').addEventListener('click',     _onNavClick('admin'));
+qs('#castle-brand')?.addEventListener('click', _onNavClick('games'));
+qs('#castle-burger')?.addEventListener('click', () => {
+  const open = qs('#castle-nav').classList.toggle('open');
+  qs('#castle-burger').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+// Back: step back through history when we came from inside CASTLE, otherwise
+// (a shared link opened cold) go to the list this table belongs to.
+qs('#back-to-games').addEventListener('click', () => {
+  if (_routeDepth > 0) history.back();
+  else navigateTo(_backScreen);
+});
 qs('#refresh-game-btn').addEventListener('click', async () => {
   const btn = qs('#refresh-game-btn');
   btn.disabled = true;
@@ -148,11 +234,18 @@ qs('#refresh-game-btn').addEventListener('click', async () => {
 
 const ALL_SCREENS = ['games', 'all-games', 'manifest', 'game', 'new-game', 'admin'];
 
-async function navigateTo(screen) {
+async function navigateTo(screen, opts = {}) {
+  const wasHidden = qs(`#screen-${screen}`)?.hidden !== false;
+  // A table lights up the list it was opened from.
+  const navScreen = screen === 'game' ? _backScreen : screen;
   ['games', 'all-games', 'manifest', 'new-game', 'admin'].forEach(s =>
-    qs(`#nav-${s}`)?.classList.toggle('active', s === screen)
+    qs(`#nav-${s}`)?.classList.toggle('active', s === navScreen)
   );
   ALL_SCREENS.forEach(s => { qs(`#screen-${s}`).hidden = (s !== screen); });
+  document.body.dataset.screen = screen;
+  const moved = opts.fromPop ? false : _syncUrl(_screenPath(screen), opts);
+  if (moved || wasHidden || opts.fromPop) window.scrollTo(0, 0);
+  _setTitle(screen === 'game' ? (currentGame && String(currentGame.id) === String(currentGameId) ? currentGame.name : 'Table') : SCREEN_TITLES[screen]);
   if (screen === 'games')     await loadGamesList();
   if (screen === 'all-games') await loadAllGamesList();
   if (screen === 'manifest')  await loadCardManifest();
@@ -255,7 +348,21 @@ function _buildMyGameRow(g) {
     _backScreen   = 'games';
     navigateTo('game');
   });
+  _linkRow(row, g.id);
   return row;
+}
+
+// The table name is a real link to /castle/games/{id}: middle-click, "open in
+// new tab" and "copy link" work, while a plain click is left to the row.
+function _linkRow(row, id) {
+  const name = row.querySelector('.game-name');
+  if (!name) return;
+  const a = document.createElement('a');
+  a.className = 'game-row-link';
+  a.href = `/castle/games/${id}`;
+  a.innerHTML = name.innerHTML;
+  a.addEventListener('click', (e) => { if (_isPlainClick(e)) e.preventDefault(); else e.stopPropagation(); });
+  name.replaceChildren(a);
 }
 
 // ── All Games list ─────────────────────────────────────────────────────────────
@@ -369,13 +476,15 @@ function _buildAllGameRow(g, mineSection) {
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
       ${playerChips}${modLine}
     </div>`;
-  row.addEventListener('click', () => {
+  row.addEventListener('click', (e) => {
+    if (e.target.closest('a.game-row-link') && !_isPlainClick(e)) return;
     currentGameId = g.id;
     activeFaction = null;
     isObserver    = !myPlayers.length;
     _backScreen   = 'all-games';
     navigateTo('game');
   });
+  _linkRow(row, g.id);
   return row;
 }
 
@@ -813,6 +922,15 @@ async function loadGameDetail(gameId, opts = {}) {
   // edit in one game could otherwise bleed into (and be saved onto) another.
   const switching = currentGame && String(currentGame.id) !== String(gameId);
   if (switching) { _pipResetSessionState(); _syncToken = null; }
+  // PIP card alignments for the lists and log lines that carry only a name;
+  // when they arrive, redraw the log so its cards get their chips.
+  if (!_pipAlignMap) {
+    const lp = _pipLoadAlignMap();
+    if (lp) lp.then(() => {
+      if (currentGame && currentGame.game_type_code === 'pip' && currentGameId)
+        CastleAPI.getLog(currentGameId).then(renderLog).catch(() => {});
+    });
+  }
   // A quiet reload (auto-refresh) keeps the current page on screen until the
   // fresh one replaces it — no "Loading…" flash, and the scroll position stays.
   const quiet = !!opts.quiet && !switching;
@@ -892,6 +1010,7 @@ async function loadGameDetail(gameId, opts = {}) {
     }
 
     qs('#game-detail-title').textContent = game.name;
+    if (!qs('#screen-game').hidden) _setTitle(game.name);
     // Tag the game screen with its type so per-game CSS overrides apply
     // (e.g. PIP repaints the shared 'hre' faction code red — see castle.css).
     const _screenGame = qs('#screen-game');
@@ -1427,8 +1546,8 @@ function renderPlayers(game) {
     const isMe = p.faction === activeFaction;
     const handStr = p.faction === 'moderator' ? '—'
       : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>`
-        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#ffd700">${p.hand_treasures}T</span>` : '')
-        + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#7ec0ee">${p.hand_naval}N</span>` : '')
+        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#7a5c00">${p.hand_treasures}T</span>` : '')
+        + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#2a6f9e">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     const rulerCell = showRulers
       ? `<td class="text-sm">${_renderRulerCell(rulers, p.faction, game)}</td>`
@@ -1983,7 +2102,7 @@ function renderHand(cards, game) {
             const allLootTargets = isResource && selfHasLoot
               ? [faction, ...lootTargets] : lootTargets;
             row.innerHTML = `
-              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
+              <div class="pile-card-name" style="cursor:pointer" title="Click to expand">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${c.card_type || 'event'}">${c.card_type || '?'}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id || '')}</span> <span class="text-muted text-xs pile-card-toggle">▸</span></div>
               <div class="pile-card-detail" style="display:none">
                 ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
                 <div class="flex gap-sm flex-wrap" style="margin-top:.4rem">
@@ -2909,7 +3028,7 @@ function _pipRenderTradeSupply(game) {
       const badge = deleted ? 'removed' : (onRoute ? `on ${_pipRouteName(placedAt)}` : (isBonus ? 'Silk Road bonus' : (numeric ? (now ? '' : `T${when}`) : String(when))));
       const actBtn = (!numeric && !isBonus && !deleted) ? `<button class="pip-good-act" data-p="${esc(p)}" data-g="${esc(good)}" title="${now ? 'Deactivate' : 'Activate'} ${esc(String(when))}">${now ? '✓' : '▶'}</button>` : '';
       // Permanently delete a good (e.g. destroyed by an event) — or restore it.
-      const delBtn = `<button class="pip-good-del" data-p="${esc(p)}" data-g="${esc(good)}" title="${deleted ? 'Restore this good' : 'Permanently delete this good'}">${deleted ? '↩' : '🗑'}</button>`;
+      const delBtn = `<button class="pip-good-del" data-p="${esc(p)}" data-g="${esc(good)}" title="${deleted ? 'Restore this good' : 'Permanently delete this good'}" aria-label="${deleted ? 'Restore' : 'Delete'} ${esc(_pipGoodName(good))}">${deleted ? '↩' : '<svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M2 2 L8 8 M8 2 L2 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'}</button>`;
       const cls = deleted ? ' deleted' : (onRoute ? ' onroute' : (clickable ? ' clickable' : ' future'));
       const chipStyle = `background:${esc(col)};color:${ink}${deleted ? ';opacity:.45;text-decoration:line-through' : ''}`;
       return `<span class="pip-good-chip${cls}" data-p="${esc(p)}" data-g="${esc(good)}" style="${chipStyle}" title="${esc(_pipGoodName(good))}${badge ? ' · ' + esc(badge) : ''}${clickable ? ' — click to add to a route' : (onRoute ? ' — already placed (click the box on the route to remove)' : '')}"><span class="pip-good-ico">${_pipGoodIcon(good)}</span> ${esc(_pipGoodName(good))}${badge ? ` <span class="pip-good-badge">${esc(badge)}</span>` : ''}${actBtn}${delBtn}</span>`;
@@ -3308,7 +3427,8 @@ function _pipPushVp() {
     const t = _pipTotalVp(p); vp[p] = t;
     const pl = currentGame.players.find(x => x.faction === p);
     if (pl && pl.current_vp !== t) {
-      deltas.push(`${_pipPowerLabel(p)} ${pl.current_vp ?? 0}→${t}`);
+      const was = pl.current_vp ?? 0, diff = t - was;
+      deltas.push(`${_pipPowerLabel(p)} ${was} → ${t} (${diff > 0 ? '+' : '−'}${Math.abs(diff)})`);
       pl.current_vp = t;   // optimistic — keeps repeated _pipPushVp calls consistent
     }
   });
@@ -3336,7 +3456,7 @@ function _pipExcomAdj(d) {
   _pipVp.excom = Math.max(0, Math.min(12, _pipVp.excom + d));
   if (_pipVp.excom === before) return;   // clamped at 0/12 — no change to log
   _pipSaveVp(); _pipRenderVp(); _pipPushVp();
-  _pipLogVp(`Papacy excommunications: ${d > 0 ? '+1' : '−1'} → ${_pipVp.excom} / 12`);
+  _pipLogVp(`Papacy excommunications ${d > 0 ? 'rise' : 'fall'} ${before} → ${_pipVp.excom} (of 12)`);
 }
 function _pipVpAddItem(power, label, vp) {
   (_pipVp.store[power] = _pipVp.store[power] || []).push({ label, vp });
@@ -3363,7 +3483,7 @@ function _pipPickDiscardCard(faction) {
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10001;display:flex;align-items:center;justify-content:center';
     const bx = el('div', 'card'); bx.style.cssText = 'min-width:300px;max-width:92vw;max-height:80vh;overflow:auto;padding:1rem';
     bx.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">${esc(_pipPowerLabel(faction))} — pick the card to discard</div>`
-      + (cards.length ? cards.map(i => `<button class="btn-secondary pip-ctp" data-id="${i.id}" data-cp="${i.card.ops_value}" data-name="${esc(i.card.name)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(i.card.name)} <span class="text-muted text-xs">(${i.card.ops_value} CP · ${esc(i.card.card_natural_id || '')})</span></button>`).join('') : '<p class="text-muted text-sm">Hand is empty.</p>')
+      + (cards.length ? cards.map(i => `<button class="btn-secondary pip-ctp" data-id="${i.id}" data-cp="${i.card.ops_value}" data-name="${esc(i.card.name)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(i.card.name)}${_pipAlignFor(i.card)} <span class="text-muted text-xs">(${i.card.ops_value} CP · ${esc(i.card.card_natural_id || '')})</span></button>`).join('') : '<p class="text-muted text-sm">Hand is empty.</p>')
       + `<div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-ctp-none">Take part, no discard</button> <button class="btn-ghost btn-sm pip-ctp-cancel">Cancel</button></div>`;
     ov.appendChild(bx); document.body.appendChild(ov);
     const done = v => { ov.remove(); resolve(v); };
@@ -3516,7 +3636,8 @@ function _pipMinorInfl(minorKey, p, d) {
   if (st.infl[p] === before) return;   // clamped at 0/6 — no change to log
   _pipSaveMinors(); _pipRenderMinors();
   const m = PIP_MINORS.find(x => x.key === minorKey);
-  _pipLogMinors(`${_pipPowerLabel(p)} influence on ${m ? m.name : minorKey}: ${d > 0 ? '+1' : '−1'} → ${st.infl[p]}`);
+  // Spell out both ends: "+1 → 3" read as a jump from 1 to 3.
+  _pipLogMinors(`${_pipPowerLabel(p)} influence on ${m ? m.name : minorKey} ${d > 0 ? 'rises' : 'falls'} ${before} → ${st.infl[p]}`);
 }
 function _pipMinorSetControl(minorKey, val) {
   const st = _pipMinors[minorKey], m = PIP_MINORS.find(x => x.key === minorKey);
@@ -3815,7 +3936,7 @@ const _pipDiploLabel = (k) => PIP_DIPLO_LABELS[k] || _pipPowerLabel(k);
 const PIP_DIPLO_COST = {
   'seljuk:byzantium': '2', 'seljuk:hre': '2', 'seljuk:normandy': '2', 'seljuk:papacy': '2', 'seljuk:crusade': 'na',
   'seljuk:fatimids': '3', 'seljuk:hungary': 'na', 'seljuk:poland': 'na', 'seljuk:venice': '3', 'seljuk:kievan_rus': 'na',
-  'byzantium:hre': '4', 'byzantium:normandy': '2', 'byzantium:papacy': 'na', 'byzantium:crusade': 'na',
+  'byzantium:hre': '4', 'byzantium:normandy': '2', 'byzantium:papacy': '3', 'byzantium:crusade': 'na',
   'byzantium:fatimids': '1', 'byzantium:hungary': '1', 'byzantium:poland': 'na', 'byzantium:venice': '3', 'byzantium:kievan_rus': '3',
   'hre:normandy': '2', 'hre:papacy': '2', 'hre:crusade': 'na',
   'hre:fatimids': 'na', 'hre:hungary': '1', 'hre:poland': '1', 'hre:venice': 'na', 'hre:kievan_rus': 'na',
@@ -4243,7 +4364,7 @@ function _pipRenderStems() {
   html += `<div class="pip-stem-row"><div class="pip-stem-lbl"><strong>Papal States</strong> <span class="text-muted text-xs">Ravenna</span></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-track" style="visibility:hidden"></div><div class="pip-stem-btn-sp"></div><div class="pip-stem-arch">${_pipArchChip('ravenna')}</div></div>`;
   html += `<div class="text-muted text-xs" style="margin:.35rem 0 .1rem">Archbishop commit: stem sees → +1 influence · Burgundy / Italy / Ravenna → spend 2 CP.</div>`;
   // ── Patriarchs (Pentarchy) ──
-  html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:#cdd3dc">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
+  html += `<div class="text-muted text-xs" style="margin:.6rem 0 .2rem;font-weight:700;color:var(--ink-soft)">Patriarchs (Pentarchy) — commit to extend an impulse</div>`;
   const _popeKey = (typeof _rulersForGame === 'function' && currentGame ? (_rulersForGame(currentGame) || {}).papacy : null);
   const _pp = _popeKey ? _pipPopePowers(_popeKey) : { committed: '', passive: '' };
   const _popeNm = (_rulerLookup(_popeKey) || {}).name || 'the Pope';
@@ -4453,43 +4574,96 @@ function _pipLogMarker(text) {
 }
 const _pipCityName = (id) => _pipLocById(id)?.name || id;
 
+// A picked unit is found again by reference, falling back to its identity, so a
+// board refresh between picking and dropping never moves the wrong stack.
+function _pipResolvePick(p) {
+  let i = p.ref ? _pipMarkers.indexOf(p.ref) : -1;
+  if (i < 0 && p.key) i = _pipMarkers.findIndex(m => _pipUnitKey(m) === p.key);
+  if (i < 0 && Number.isInteger(p.idx) && _pipMarkers[p.idx] && (!p.key || _pipUnitKey(_pipMarkers[p.idx]) === p.key)) i = p.idx;
+  return i;
+}
+const _pipUnitKey = (m) => [m.city, m.kind, m.power, m.ttype || '', m.name || '', m.loanedTo || ''].join('|');
+function _pipPick(idx, count) {
+  const m = _pipMarkers[idx];
+  return { idx, count, ref: m, key: m ? _pipUnitKey(m) : null };
+}
+const _pipIsCountUnit = (m) => !!m && (m.kind === 'troops' || m.kind === 'ship');
+
+// Drop the picked-up units on a place. A count below the full stack splits it:
+// the rest stays behind. One journal line says what moved and what stayed.
+function _pipExecuteMove(cityId) {
+  const isSea = !!_pipSeaById(cityId);
+  let picks = (_pipMoving || []).map(p => {
+    const i = _pipResolvePick(p);
+    return i >= 0 ? { mk: _pipMarkers[i], count: p.count } : null;
+  }).filter(Boolean);
+  if (!picks.length) { _pipMoving = null; _pipRenderCityPanel(_pipSelectedCity); return; }
+  if (isSea) {
+    const eligible = picks.filter(p => _pipCanBeAtSea(p.mk));
+    if (!eligible.length) { _pipMoving = null; _pipRenderCityPanel(_pipSelectedCity); alert('Only ships and naval leaders can move to a sea zone.'); return; }
+    if (eligible.length < picks.length) alert('Only the naval units were moved to the sea — land units can\'t sit at sea.');
+    picks = eligible;
+  }
+  const fromCity = picks[0].mk.city;
+  if (cityId === fromCity) { _pipMoving = null; _pipRenderCityPanel(cityId); return; }
+  // Describe what moves (and what stays) before the split changes the counts.
+  const moved = [], stay = [];
+  picks.forEach(({ mk, count: qty }) => {
+    const n = (_pipIsCountUnit(mk) && qty != null) ? qty : mk.count;
+    moved.push(_pipUnitLabel(_pipIsCountUnit(mk) ? { ...mk, count: n } : mk));
+    if (_pipIsCountUnit(mk) && n < (mk.count || 0)) stay.push(_pipUnitLabel({ ...mk, count: (mk.count || 0) - n }));
+  });
+  picks.forEach(({ mk, count: qty }) => {
+    const full = mk.count || 0;
+    if (_pipIsCountUnit(mk) && qty != null && qty < full) {
+      mk.count = full - qty;                                    // remainder stays
+      _pipMarkers.push({ ...mk, city: cityId, count: qty });    // split-off stack moves
+    } else {
+      mk.city = cityId;                                         // whole unit
+    }
+  });
+  _pipCommitMarkers();   // consolidates at the destination
+  _pipLogMarker(`⤳ ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}: ${moved.join(', ')}`
+    + (stay.length ? ` (${stay.join(', ')} stay in ${_pipCityName(fromCity)})` : ''));
+  _pipMoving = null;
+  _pipSelectedCity = cityId;
+  _pipRenderCityPanel(cityId);
+}
+
+// Where a set of units can go from here: the places joined to it by a road or
+// a pass; for naval units the seas of its ports (or, at sea, the ports on that
+// sea and the seas beside it); and the off-map boxes. Anything else can still
+// be reached by clicking the map.
+function _pipMoveDestinations(fromId, naval) {
+  const def = _pipBoardDef || {};
+  const out = new Map();
+  const add = (id, group) => { if (id && id !== fromId && _pipLocById(id) && !out.has(id)) out.set(id, group); };
+  const fromSea = _pipSeaById(fromId);
+  if (fromSea) {
+    (def.cities || []).forEach(c => { if ((c.ports || []).some(p => p.sea === fromId)) add(c.id, 'port'); });
+    (def.seaDivisions || []).forEach(d => {
+      const bt = d.between || [];
+      if (bt.includes(fromId)) bt.forEach(s => add(s, 'sea'));
+    });
+  } else {
+    (def.edges || []).forEach(e => {
+      if (e.from === fromId) add(e.to, e.type === 'pass' ? 'pass' : 'road');
+      else if (e.to === fromId) add(e.from, e.type === 'pass' ? 'pass' : 'road');
+    });
+    if (naval) {
+      const c = _pipCityById(fromId);
+      ((c && c.ports) || []).forEach(p => add(p.sea, 'sea'));
+    }
+    if (!naval) _PIP_HOLDING_BOXES.filter(b => b !== 'turn_track').forEach(b => add(b, 'box'));
+  }
+  return [...out.entries()].map(([id, group]) => ({ id, group, name: _pipCityName(id) }))
+    .sort((a, b) => (a.group === 'box') - (b.group === 'box') || a.name.localeCompare(b.name));
+}
+
 function _pipOnCityClick(cityId, focus) {
   const isSea = !!_pipSeaById(cityId);
-  // move mode: units were picked up — drop them on the clicked city. A pickup
-  // whose count is below the full stack splits it, leaving the remainder behind.
-  if (_pipMoving && _pipMoving.length) {
-    let picks = _pipMoving.map(p => ({ mk: _pipMarkers[p.idx], count: p.count })).filter(p => p.mk);
-    if (isSea) {
-      const eligible = picks.filter(p => _pipCanBeAtSea(p.mk));
-      if (!eligible.length) { _pipMoving = null; _pipRenderCityPanel(_pipSelectedCity); alert('Only ships and naval leaders can move to a sea zone.'); return; }
-      if (eligible.length < picks.length) alert('Only the naval units were moved to the sea — land units can\'t sit at sea.');
-      picks = eligible;
-    }
-    const fromCity = picks.length ? picks[0].mk.city : null;
-    // Describe WHAT is moving before the split mutates the stack counts, so the
-    // log names each unit (e.g. "2R Byzantium, Rob. Guiscard 1/10") not just "2 units".
-    const movedDesc = picks.map(({ mk, count: qty }) => {
-      const isCount = (mk.kind === 'troops' || mk.kind === 'ship');
-      const n = (isCount && qty != null) ? qty : mk.count;
-      return _pipUnitLabel(isCount && n != null ? { ...mk, count: n } : mk);
-    }).join(', ');
-    picks.forEach(({ mk, count: qty }) => {
-      const full = mk.count || 0;
-      if ((mk.kind === 'troops' || mk.kind === 'ship') && qty != null && qty < full) {
-        mk.count = full - qty;                                    // remainder stays
-        _pipMarkers.push({ ...mk, city: cityId, count: qty });    // split-off stack moves
-      } else {
-        mk.city = cityId;                                         // whole unit
-      }
-    });
-    _pipCommitMarkers();   // consolidates at the destination
-    if (picks.length && cityId !== fromCity)
-      _pipLogMarker(`⤳ ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}: ${movedDesc}`);
-    _pipMoving = null;
-    _pipSelectedCity = cityId;
-    _pipRenderCityPanel(cityId);
-    return;
-  }
+  // move mode: units were picked up — drop them on the clicked city.
+  if (_pipMoving && _pipMoving.length) { _pipExecuteMove(cityId); return; }
   _pipSelectedCity = cityId;
   // Sea zones have no control — show the naval-units panel, skip the control bar.
   if (isSea) {
@@ -4604,10 +4778,13 @@ function _pipRenderCityPanel(cityId) {
   idxd.filter(o => o.m.kind !== 'control').forEach(o => {
     const m = o.m, cat = _pipMoveCat(m);   // land / naval → movable; status markers → null
     const isCount = m.kind === 'troops' || m.kind === 'ship';
-    const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Select to move (set how many below)" style="margin-right:.3rem;vertical-align:middle" />` : '';
+    const pick = (_pipMoving || []).find(p => _pipResolvePick(p) === o.i);
+    const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Add to the move"${pick ? ' checked' : ''} style="margin-right:.3rem;vertical-align:middle" />` : '';
     // Flexible-count stacks: −/＋ build/disband (＋ obeys the force pool).
     const adj = isCount ? `<button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="-1" title="Disband one">−</button><button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="1" title="Build one (from the force pool)">＋</button>` : '';
-    const qty = isCount ? `<input type="number" class="pip-unit-qty" data-idx="${o.i}" min="${m.kind === 'ship' ? 2 : 1}" step="${m.kind === 'ship' ? 2 : 1}" max="${m.count || 1}" value="${m.count || 1}" title="How many to move${m.kind === 'ship' ? ' (SQ, in 2s)' : ''}" style="display:none;width:3.2rem;margin:0 .2rem" />` : '';
+    // When picked, a count stack shows how many of it move: − n ＋ of N.
+    const qty = (isCount && pick) ? `<span class="pip-qty" title="How many move${m.kind === 'ship' ? ' (SQ, in 2s)' : ''}"><span class="pip-qty-lbl">move</span>
+        <button class="pip-qty-b" data-idx="${o.i}" data-d="-1" aria-label="Move fewer">−</button><input type="number" class="pip-unit-qty" data-idx="${o.i}" min="${m.kind === 'ship' ? 2 : 1}" step="${m.kind === 'ship' ? 2 : 1}" max="${m.count || 1}" value="${pick.count ?? m.count ?? 1}" /><button class="pip-qty-b" data-idx="${o.i}" data-d="1" aria-label="Move more">＋</button><span class="pip-qty-of">of ${m.count}</span></span>` : '';
     const loan = m.kind === 'ship'
       ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`
       : '';
@@ -4623,14 +4800,43 @@ function _pipRenderCityPanel(cityId) {
       : '';
     // Status markers (fortification / unrest / plunder / madrasa / cathedral /
     // plague) are place-or-remove only — no move button.
-    const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="Move the whole unit">⤳</button>` : '';
+    const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="${isCount ? 'Move some or all of this stack' : 'Move this unit'}">⤳</button>` : '';
     const label = (m.kind === 'leader' && m.excom)
       ? `<span style="color:#e54640;font-weight:600" title="Excommunicated — command halved">${esc(_pipUnitLabel(m))}</span>`
       : esc(_pipUnitLabel(m));
-    html += `<span class="pip-unit-chip">${sel}${unitSwatch(m)}${label}${adj}${loan}${capt}${excom}${side}${qty}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
+    // While a stack is being moved, its build/disband buttons step aside so the
+    // only − ＋ on it are the ones choosing how many move.
+    html += pick
+      ? `<span class="pip-unit-chip picked">${sel}${unitSwatch(m)}${label}${qty}</span>`
+      : `<span class="pip-unit-chip">${sel}${unitSwatch(m)}${label}${adj}${loan}${capt}${excom}${side}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
   });
   html += '</div>';
-  html += `<div id="pip-move-sel-bar" style="display:none;margin:.2rem 0"><button class="btn-secondary btn-sm" id="pip-move-selected">Move selected →</button></div>`;
+  const picks = (_pipMoving || []).map(p => ({ p, i: _pipResolvePick(p) })).filter(x => x.i >= 0 && _pipMarkers[x.i].city === cityId);
+  if (picks.length) {
+    const naval = picks.every(x => _pipMoveCat(_pipMarkers[x.i]) === 'naval');
+    const what = picks.map(({ p, i }) => {
+      const m = _pipMarkers[i];
+      if (!_pipIsCountUnit(m)) return esc(_pipUnitLabel(m));
+      const n = p.count ?? m.count, rest = (m.count || 0) - n;
+      return `<strong>${esc(_pipUnitLabel({ ...m, count: n }))}</strong>${rest > 0 ? ` <span class="text-muted">(${rest} stay)</span>` : ''}`;
+    }).join(' + ');
+    const dests = _pipMoveDestinations(cityId, naval);
+    const glabel = { road: 'by road', pass: 'by pass', sea: 'sea', port: 'port', box: 'off-map box' };
+    const groups = ['road', 'pass', 'port', 'sea', 'box'].map(g => {
+      const list = dests.filter(d => d.group === g);
+      return list.length ? `<optgroup label="${glabel[g]}">${list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    html += `<div class="pip-move-bar" id="pip-move-bar">
+      <div class="pip-move-what">⤳ Moving ${what}</div>
+      <div class="pip-move-to">
+        <label for="pip-move-dest">to</label>
+        <select id="pip-move-dest"><option value="">choose a destination…</option>${groups}</select>
+        <button class="btn-primary btn-sm" id="pip-move-go" disabled>Move</button>
+        <span class="text-muted text-xs">or click it on the map</span>
+        <a href="#" id="pip-move-cancel" class="text-xs">cancel</a>
+      </div>
+    </div>`;
+  }
   // add-unit form — a sea zone only holds naval units (added by moving them there).
   if (!isSea) html += `<div class="pip-add-unit">
     <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
@@ -4640,45 +4846,44 @@ function _pipRenderCityPanel(cityId) {
     <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button>
     <div id="pip-au-pool" class="text-muted text-xs" style="flex-basis:100%;margin-top:.2rem"></div></div>`;
   else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
-  const movingCount = _pipMoving ? _pipMoving.length : 0;
-  if (movingCount) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${movingCount} unit(s) — click a city (or a Crusade / Foreign War / Turn Track box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  // Units picked elsewhere and carried here by clicking: say so.
+  const carried = (_pipMoving || []).filter(p => { const i = _pipResolvePick(p); return i >= 0 && _pipMarkers[i].city !== cityId; });
+  if (carried.length && !picks.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${carried.length} unit(s) — click a city (or a Crusade / Foreign War box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
   panel.innerHTML = html;
   panel.classList.remove('hidden');
   qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
-  // Multi-select move: same-category selection; each selected count stack shows
-  // a "how many" input (default = full) so it can be split on the move.
-  const selBoxes = () => Array.from(panel.querySelectorAll('.pip-unit-sel'));
-  const refreshSel = () => {
-    const checked = selBoxes().filter(b => b.checked);
-    const cats = new Set(checked.map(b => b.dataset.cat));
-    selBoxes().forEach(b => {
-      b.disabled = cats.size > 0 && !cats.has(b.dataset.cat);
-      const qtyEl = panel.querySelector(`.pip-unit-qty[data-idx="${b.dataset.idx}"]`);
-      if (qtyEl) qtyEl.style.display = b.checked ? '' : 'none';
-    });
-    const bar = qs('#pip-move-sel-bar', panel);
-    if (bar) bar.style.display = checked.length ? '' : 'none';
-    const btn = qs('#pip-move-selected', panel);
-    if (btn) btn.textContent = `Move ${checked.length} selected →`;
-  };
-  selBoxes().forEach(b => b.addEventListener('change', refreshSel));
-  qs('#pip-move-selected', panel)?.addEventListener('click', () => {
-    const checked = selBoxes().filter(b => b.checked);
-    if (!checked.length) return;
-    _pipMoving = checked.map(b => {
+  // Picking: the checkbox adds a unit to the move (one category at a time:
+  // land or naval); ⤳ starts a move with just that unit. A picked count stack
+  // shows − n ＋ of N; the move bar offers the connected places, or the map.
+  const cats = new Set((_pipMoving || []).map(p => { const i = _pipResolvePick(p); return i >= 0 ? _pipMoveCat(_pipMarkers[i]) : null; }).filter(Boolean));
+  panel.querySelectorAll('.pip-unit-sel').forEach(b => {
+    if (cats.size && !cats.has(b.dataset.cat) && !b.checked) b.disabled = true;
+    b.addEventListener('change', () => {
       const idx = +b.dataset.idx, m = _pipMarkers[idx];
-      let count = null;
-      if (m && (m.kind === 'troops' || m.kind === 'ship')) {
-        const qtyEl = panel.querySelector(`.pip-unit-qty[data-idx="${idx}"]`);
-        let v = parseInt(qtyEl?.value, 10) || (m.count || 1);
-        if (m.kind === 'ship' && v % 2) v -= 1;   // move whole ships (even SQ)
-        count = Math.max(m.kind === 'ship' ? 2 : 1, Math.min(m.count || 1, v));
-      }
-      return { idx, count };
+      const rest = (_pipMoving || []).filter(p => _pipResolvePick(p) !== idx);
+      _pipMoving = b.checked ? [...rest, _pipPick(idx, _pipIsCountUnit(m) ? m.count : null)] : rest;
+      if (!_pipMoving.length) _pipMoving = null;
+      _pipRenderCityPanel(cityId);
     });
-    _pipRenderCityPanel(cityId);
   });
-  refreshSel();
+  const setQty = (idx, v) => {
+    const m = _pipMarkers[idx], p = (_pipMoving || []).find(x => _pipResolvePick(x) === idx);
+    if (!m || !p) return;
+    const step = m.kind === 'ship' ? 2 : 1;
+    v = Math.round((parseInt(v, 10) || step) / step) * step;
+    p.count = Math.max(step, Math.min(m.count || step, v));
+    _pipRenderCityPanel(cityId);
+    panel.querySelector(`.pip-unit-qty[data-idx="${idx}"]`)?.focus();
+  };
+  panel.querySelectorAll('.pip-qty-b').forEach(b => b.addEventListener('click', () => {
+    const idx = +b.dataset.idx, m = _pipMarkers[idx], p = (_pipMoving || []).find(x => _pipResolvePick(x) === idx);
+    if (!m || !p) return;
+    setQty(idx, (p.count ?? m.count) + (+b.dataset.d) * (m.kind === 'ship' ? 2 : 1));
+  }));
+  panel.querySelectorAll('.pip-unit-qty').forEach(inp => inp.addEventListener('change', () => setQty(+inp.dataset.idx, inp.value)));
+  const destEl = qs('#pip-move-dest', panel), goEl = qs('#pip-move-go', panel);
+  destEl?.addEventListener('change', () => { if (goEl) goEl.disabled = !destEl.value; });
+  goEl?.addEventListener('click', () => { if (destEl && destEl.value) _pipExecuteMove(destEl.value); });
   panel.querySelectorAll('.pip-unit-adj').forEach(b => b.addEventListener('click', () => _pipUnitAdjust(+b.dataset.idx, +b.dataset.d)));
   panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
     const removed = _pipMarkers[+b.dataset.idx];
@@ -4687,8 +4892,9 @@ function _pipRenderCityPanel(cityId) {
   }));
   panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
     const idx = +b.dataset.idx, m = _pipMarkers[idx];
-    _pipMoving = [{ idx, count: (m && (m.kind === 'troops' || m.kind === 'ship')) ? (m.count || 0) : null }];
+    _pipMoving = [_pipPick(idx, _pipIsCountUnit(m) ? (m.count || 0) : null)];
     _pipRenderCityPanel(cityId);
+    qs('#pip-move-dest', panel)?.focus();
   }));
   panel.querySelectorAll('.pip-unit-loan').forEach(b => b.addEventListener('click', async () => {
     const mk = _pipMarkers[+b.dataset.idx];
@@ -5061,7 +5267,7 @@ function buildHandCard(inst, game) {
   if (inst.state && _PIP_COMMITTED_LABEL[inst.state]) {
     const div = el('div', 'hand-card'); div.dataset.instId = inst.id; div.style.opacity = '.7';
     div.innerHTML = `<div class="hand-card-header">
-        <strong class="hand-card-title">${esc(c.name)}</strong>
+        <strong class="hand-card-title">${esc(c.name)}</strong>${_pipAlignFor(c)}
         <span class="badge badge-${esc(cardType)}">${esc(cardType)}</span>
         <span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.6rem">committed · ${_PIP_COMMITTED_LABEL[inst.state]}</span>
         <span class="hand-card-ops">${c.ops_value} ops</span>
@@ -5355,7 +5561,7 @@ async function openGiveModal(inst, game, notes = '') {
 
   box.innerHTML = `
     <div class="overlay-header">
-      <h3>Give "${esc(c.name)}"</h3>
+      <h3>Give "${esc(c.name)}"${_pipAlignFor(c)}</h3>
       <button class="btn-ghost btn-sm" id="close-give">✕</button>
     </div>
     <p class="text-muted text-sm" style="margin-bottom:.75rem">Give this specific card to:</p>
@@ -5416,7 +5622,7 @@ function renderActiveEvents(events) {
       }).join('');
 
       div.innerHTML = `
-        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
+        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>
           <span class="badge" style="background:var(--accent);color:#fff;font-size:.65rem;margin-left:.4rem">ELECTION IN PROGRESS</span>
         </div>
         <div style="margin:.4rem 0">${statusRows}</div>
@@ -5445,7 +5651,7 @@ function renderActiveEvents(events) {
       const targetBadge = tgt
         ? `<span class="badge" style="background:var(--accent2,#7b5ea7);color:#fff;font-size:.62rem;margin-left:.4rem">▶ ${esc(tgt.toUpperCase())}</span>` : '';
       div.innerHTML = `
-        <div class="active-event-name">${esc(c.name)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
+        <div class="active-event-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span>${targetBadge}</div>
         ${c.description ? `<div class="active-event-desc">${esc(c.description)}</div>` : ''}
         ${!isObserver ? `<div class="active-event-actions">
           ${showDiscard ? `<button class="btn-secondary btn-sm resolve-discard" data-id="${inst.id}">→ Discard</button>` : ''}
@@ -5521,7 +5727,7 @@ function openNostraPreviewModal(previewCards, faction) {
     row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
     row.innerHTML = `
       <div style="flex:1">
-        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+        <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
         ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
       </div>
       <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep this one →</button>`;
@@ -5572,7 +5778,7 @@ function showNostraPreviewPanel(previewCards, faction) {
     row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap';
     row.innerHTML = `
       <div style="flex:1">
-        <div class="pile-card-name">${esc(c.name)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
+        <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${esc(ctype)}">${esc(ctype)}</span> <span class="text-muted text-xs">${c.ops_value} ops</span></div>
         ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
       </div>
       <button class="btn-primary btn-sm nostra-keep-btn" data-id="${inst.id}" style="flex-shrink:0">Keep →</button>`;
@@ -5636,7 +5842,7 @@ async function openPolishSubmitModal(faction) {
     row.style.cssText = 'display:flex;align-items:flex-start;gap:.75rem;flex-wrap:wrap;cursor:pointer';
     row.innerHTML = `
       <div style="flex:1">
-        <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
+        <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${c.ops_value} ops</span> <span class="badge badge-${c.card_type || 'event'}">${c.card_type || 'event'}</span></div>
         ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
       </div>
       <button class="btn-primary btn-sm polish-pick-btn" data-id="${inst.id}" style="flex-shrink:0">Commit this card</button>`;
@@ -6413,7 +6619,7 @@ function renderInfoPanel(game, deckState) {
             for (const inst of cards) {
               const c = inst.card;
               const row = el('div', 'pile-card');
-              row.innerHTML = `<div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+              row.innerHTML = `<div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
                 ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}`;
               listEl.appendChild(row);
             }
@@ -6577,7 +6783,7 @@ function renderInfoPanel(game, deckState) {
                 const row = el('div', 'pile-card');
                 row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
                 row.innerHTML = `<div style="flex:1">
-                  <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                  <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
                   ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
                 </div>
                 <div class="flex gap-sm" style="flex-shrink:0">
@@ -6676,7 +6882,7 @@ function renderInfoPanel(game, deckState) {
                 const row = el('div', 'pile-card');
                 row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap';
                 row.innerHTML = `<div style="flex:1">
-                  <div class="pile-card-name">${esc(c.name)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
+                  <div class="pile-card-name">${esc(c.name)}${_pipAlignFor(c)} <span class="text-muted text-xs">${c.ops_value}ops</span> <span class="text-muted text-xs" style="font-family:monospace">${esc(c.card_natural_id)}</span></div>
                   ${c.description ? `<div class="pile-card-desc text-xs">${esc(c.description)}</div>` : ''}
                 </div>
                 <button class="btn-ghost btn-sm mod-loot-discard-btn" data-id="${inst.id}" style="flex-shrink:0">Discard</button>`;
@@ -6873,7 +7079,7 @@ function openPileModal(title, cards, adminActions = [], playerActions = [], high
       ? ' <span title="Played as event this turn" style="font-size:.85em">⚡</span>'
       : '';
     div.innerHTML = `
-      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">${esc(c.name)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span>${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}</div>
+      <div class="pile-card-name" style="${hasDetail ? 'cursor:pointer' : ''}">${esc(c.name)}${_pipAlignFor(c)} <span class="badge badge-${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}">${esc(c.card_type || (c.is_home_card ? 'home' : 'event'))}</span>${eventTag} <span class="text-muted text-xs">${esc(c.card_natural_id)}</span> <span class="text-muted text-xs">${c.ops_value}ops</span>${hasDetail ? ' <span class="text-muted text-xs pile-card-toggle">▸</span>' : ''}</div>
       ${hasDetail ? `<div class="pile-card-detail" style="display:none">
         ${c.description ? `<div class="pile-card-desc">${esc(c.description)}</div>` : ''}
         ${hasActions ? `<div class="flex gap-sm flex-wrap" style="margin-top:.35rem">
@@ -7621,7 +7827,8 @@ const ACTION_EMOJI = {
 const actionEmoji = t => ACTION_EMOJI[t] || '•';
 const factionTag = name => !name ? '' : (name === 'moderator' ? '[MOD]' : `[${name.toUpperCase()}]`);
 
-function formatLogEntry(e) {
+function formatLogEntry(e) { return _pipTagCardsInLog(e, _formatLogEntryText(e)); }
+function _formatLogEntryText(e) {
   const d = e.action_data || {};
   const f  = factionTag;
   const note = s => s ? `<div class="log-note">${esc(s)}</div>` : '';
@@ -8998,7 +9205,7 @@ async function _pipOpenMacCommit(game, faction) {
   const overlay = el('div', 'modal-overlay');
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
   const box = el('div', 'card'); box.style.cssText = 'min-width:320px;max-width:92vw;padding:1rem';
-  const opts = cards.map(i => `<option value="${i.id}">${esc(i.card.name)} — ${esc(i.card.card_natural_id || '')} (${i.card.ops_value ?? '?'} CP)</option>`).join('');
+  const opts = cards.map(i => `<option value="${i.id}">${esc(i.card.name)} — ${esc(i.card.card_natural_id || '')} (${i.card.ops_value ?? '?'} CP)${esc(_pipAlignTxt(i.card))}</option>`).join('');
   box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Clash of Emperors — ${_facLabel(faction)} discards</div>
     <p class="text-muted text-xs" style="margin-bottom:.5rem">Secret &amp; simultaneous. Total = die + 2× the card's CP; highest wins. Not a Home Card.</p>
     <select id="pip-mac-card" style="width:100%">${opts}</select>
@@ -9232,10 +9439,55 @@ function _pipAlignTag(alignedFaction) {
   if (!alignedFaction) return '';
   return ` <span class="faction-${esc(alignedFaction)} text-xs" style="font-weight:700" title="Aligned to ${esc(alignedFaction)}">⚑ ${esc(alignedFaction.toUpperCase())}</span>`;
 }
+// Alignment of any card, whatever the list it comes from: the card's own
+// fields first, then the PIP card table (loaded once) by code or by name, for
+// lists and log lines that only carry a code or a name.
+let _pipAlignMap = null, _pipAlignLoading = null;
+function _pipLoadAlignMap() {
+  if (_pipAlignMap || _pipAlignLoading || typeof CastleAPI === 'undefined') return _pipAlignLoading;
+  _pipAlignLoading = CastleAPI.listCards('pip').then(cards => {
+    const byNid = {}, byName = {};
+    (cards || []).forEach(c => {
+      const a = _pipCardAligned({ game_type_code: 'pip' }, c);
+      if (!a) return;
+      if (c.card_natural_id) byNid[c.card_natural_id] = a;
+      if (c.name) byName[c.name] = a;
+    });
+    _pipAlignMap = { byNid, byName };
+  }).catch(() => { _pipAlignLoading = null; });
+  return _pipAlignLoading;
+}
+function _pipAlignOf(c) {
+  if (!c || !currentGame || currentGame.game_type_code !== 'pip') return null;
+  const own = _pipCardAligned(currentGame, c);
+  if (own || c.is_home_card || c.card_type === 'home') return own;
+  if (!_pipAlignMap) return null;
+  return _pipAlignMap.byNid[c.card_natural_id] || _pipAlignMap.byName[c.name || c.card_name] || null;
+}
+const _pipAlignFor = (c) => _pipAlignTag(_pipAlignOf(c));
+// Plain-text form for <option> lists, which can't hold markup.
+const _pipAlignTxt = (c) => { const a = _pipAlignOf(c); return a ? ` · ⚑ ${a.toUpperCase()}` : ''; };
+// Log lines name a card by its name; put the chip right after it.
+function _pipTagCardsInLog(e, html) {
+  if (!html || !currentGame || currentGame.game_type_code !== 'pip' || !_pipAlignMap) return html;
+  const d = e.action_data || {};
+  const names = [d.card_name, ...(Array.isArray(d.card_names) ? d.card_names : [])].filter(Boolean);
+  names.forEach((nm, i) => {
+    const a = (i === 0 && d.card_natural_id && _pipAlignMap.byNid[d.card_natural_id]) || _pipAlignMap.byName[nm];
+    if (!a) return;
+    const enc = esc(nm), at = html.indexOf(enc);
+    if (at < 0 || html.slice(at + enc.length, at + enc.length + 80).includes('⚑')) return;
+    const tagEnd = html.indexOf('</strong>', at);
+    const cut = (tagEnd >= 0 && tagEnd === at + enc.length) ? tagEnd + 9 : at + enc.length;
+    html = html.slice(0, cut) + _pipAlignTag(a) + html.slice(cut);
+  });
+  return html;
+}
 function _pipEdictCardTag(s) {
   if (!s.card_name) return '<span class="text-muted">— hidden —</span>';
   const cp = s.is_cancel ? 'cancel' : `${s.cp != null ? s.cp : (s.card_ops_value ?? '?')} CP`;
-  return `${esc(s.card_name)} <span class="text-muted text-xs">(${esc(s.card_natural_id || '')} · ${cp})</span>${_pipAlignTag(_pipNormFaction(s.aligned_faction))}`;
+  const al = _pipNormFaction(s.aligned_faction) || _pipAlignOf({ card_natural_id: s.card_natural_id, name: s.card_name });
+  return `${esc(s.card_name)} <span class="text-muted text-xs">(${esc(s.card_natural_id || '')} · ${cp})</span>${_pipAlignTag(al)}`;
 }
 async function renderPipEdicts(game) {
   const section = qs('#pip-edicts-section');
@@ -9405,7 +9657,7 @@ async function _pipOpenEdictSubmit(game, phase, faction) {
   const box = el('div', 'card'); box.style.cssText = 'min-width:320px;max-width:92vw;padding:1rem';
   const opts = cards.map(i => {
     const c = i.card;
-    return `<option value="${i.id}">${esc(c.name)} — ${esc(c.card_natural_id || '')} (${c.ops_value ?? '?'} CP)</option>`;
+    return `<option value="${i.id}">${esc(c.name)} — ${esc(c.card_natural_id || '')} (${c.ops_value ?? '?'} CP)${esc(_pipAlignTxt(c))}</option>`;
   }).join('');
   box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Edict for ${_facLabel(faction)}</div>
     <p class="text-muted text-xs" style="margin-bottom:.5rem">Any card may be played as an edict. It stays secret until everyone has committed. A card that isn't playable is simply discarded when resolved.</p>
@@ -9526,9 +9778,9 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
     }
   }
   return `
-    <div class="active-event" style="border-color:#7ec0ee">
+    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
-        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
+        <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
       </div>
       <div style="margin:.4rem 0">${statusRows}</div>
       ${action}
@@ -9617,9 +9869,9 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     : '';
 
   return `
-    <div class="active-event" style="border-color:#7ec0ee">
+    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
-        <span class="badge" style="background:#1a2a3a;color:#7ec0ee;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
+        <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
       </div>
       ${rows}
       ${minorLine}
@@ -9666,7 +9918,7 @@ async function openHeadlinesSubmitModal(game, phase) {
     const c = i.card;
     const cp = c.ops_value_headline != null ? `${c.ops_value} / ${c.ops_value_headline}hl` : `${c.ops_value} CP`;
     const sel = (preselected && i.id === preselected) ? ' selected' : '';
-    return `<option value="${i.id}"${sel}>${esc(c.name)} — ${esc(_cardTypeOf(c))} (${cp})</option>`;
+    return `<option value="${i.id}"${sel}>${esc(c.name)} — ${esc(_cardTypeOf(c))} (${cp})${esc(_pipAlignTxt(c))}</option>`;
   }).join('');
   const preHeadline = isReplacing ? mySub.headline_card_instance_id : null;
   const preSupport  = isReplacing ? mySub.support_card_instance_id  : null;
@@ -10067,6 +10319,8 @@ function showApp() {
   qs('#screen-auth').hidden = true;
   qs('#app-shell').hidden   = false;
   qs('#user-display').textContent = currentUser.display_name;
+  const _av = qs('#user-avatar');
+  if (_av) _av.textContent = (currentUser.display_name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
 }
 function showScreen(id) {
