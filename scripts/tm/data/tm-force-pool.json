@@ -1,0 +1,32 @@
+{
+ "_source": "Unofficial Vassal module TM 4.1, 'Forces' board, faces read from each counter's two images. Draft: to be validated against the printed counter sheets.",
+ "_format": "power -> type -> list of [front, back, count]. Infantry counters are regular on one face and militia on the other with the same value.",
+ "castile":     {"infantry": [[1,1,14],[2,2,6],[4,4,3],[6,6,2]], "cavalry": [[1,2,5]], "military_order": [[1,null,4]]},
+ "aragon":      {"infantry": [[1,1,8],[2,2,4],[4,4,3],[6,6,1]], "cavalry": [[2,1,3],[4,1,1]], "siege_artillery": [[2,1,1]], "ottoman_venetian_war": [[1,null,1]]},
+ "portugal":    {"infantry": [[1,1,10],[2,2,4],[4,4,3],[6,6,1]], "cavalry": [[2,1,3],[4,1,1]]},
+ "beltranejos": {"infantry": [[1,1,9],[2,2,6],[4,4,1]], "cavalry": [[1,2,2],[1,4,1]]},
+ "france":      {"infantry": [[1,1,12],[2,2,6],[4,4,3],[6,6,2]], "cavalry": [[2,1,4],[4,1,1]], "siege_artillery": [[2,1,2]]},
+ "catalonia":   {"infantry": [[1,1,6],[2,2,4],[4,4,1],[6,6,1]], "cavalry": [[2,1,2],[4,1,1]]},
+ "north_africa":{"infantry": [[1,1,12],[2,2,6],[4,4,2],[6,6,1]], "cavalry": [[1,2,3],[1,4,1]]},
+ "nasrid":      {"infantry": [[1,1,6],[2,2,4],[4,4,2],[6,6,1]], "cavalry": [[2,1,4],[4,1,1]]},
+ "ottoman":     {"regular": [[1,null,8]], "ottoman_venetian_war": [[1,null,3]]},
+ "papacy":      {"regular": [[2,1,6]]},
+ "navarre":     {"regular": [[2,1,3]]},
+ "venice":      {"regular": [[2,1,4]], "ottoman_venetian_war": [[1,null,1]]},
+ "genoa":       {"regular": [[2,1,4]]},
+ "florence":    {"regular": [[2,1,4]]},
+ "naples":      {"regular": [[2,1,4]]},
+ "independent": {"regular": [[2,1,24],[5,1,5]]},
+ "guanche":     {"regular": [[1,null,6],[2,2,6]]},
+ "morisco":     {"regular": [[1,null,2],[1,2,4]]},
+ "unknown":     {"regular": [[2,1,6]]},
+ "naval": {
+   "north_africa": 7, "nasrid": 1, "portugal": 6, "beltranejos": 1, "spain": 6, "france": 4,
+   "catalonia": 1, "genoa": 2, "papacy": 1, "venice": 2, "naples": 1, "florence": 1,
+   "ragusa": 1, "tunis_djerba_corsair": 1,
+   "ottoman_venetian_war": {"venice": 1, "spain": 1, "ottoman": 3}
+ },
+ "naos_unverified": {"france C0P0": 1, "spain C0P1": 2, "north_africa C0P2": 1, "north_africa C1P1": 3,
+                     "spain C1P2": 3, "north_africa C1P3": 1, "portugal C2P0": 1, "spain C2P1": 2,
+                     "columbus C3P0": 1, "vasco_da_gama C3P0": 1}
+}
