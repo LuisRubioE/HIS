@@ -5000,9 +5000,11 @@
    "alboran"
   ],
   "Tangier": [
-   "cadiz"
+   "cadiz",
+   "alboran"
   ],
   "Ceuta": [
+   "cadiz",
    "alboran"
   ]
  },
@@ -5989,7 +5991,8 @@
    "port": "Gibraltar",
    "shared": [
     "Gibraltar",
-    "Tangier"
+    "Tangier",
+    "Ceuta"
    ]
   },
   {
@@ -6000,6 +6003,7 @@
    "port": "Gibraltar",
    "shared": [
     "Gibraltar",
+    "Tangier",
     "Ceuta"
    ]
   }
