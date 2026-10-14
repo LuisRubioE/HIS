@@ -34,8 +34,6 @@
 
   // ── Palette ────────────────────────────────────────────────────────────────
   const INK       = '#1d1710';
-  const ROAD      = '#241c13';
-  const PASS      = '#7a2618';
   const HALO      = '#f6efdc';
   const GOLD      = '#9a6a12';
   const SERIF     = "'EB Garamond', Garamond, Georgia, serif";
@@ -75,28 +73,6 @@
   // Geometry for a shape centered at (0,0). Returns { make, cover } where make
   // builds the outline element (also reused as a clip path) and cover is the
   // half-extent used to size the dual-color clip rects.
-  function shapeGeom(shape, r) {
-    if (shape === 'region') {
-      const w = 132, h = 66;
-      return { make: () => svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 9 }), cover: Math.max(w, h) / 2 };
-    }
-    if (shape === 'key') {
-      const s = r * 1.7;
-      return { make: () => svg('rect', { x: -s / 2, y: -s / 2, width: s, height: s, rx: 2 }), cover: s / 2 };
-    }
-    if (shape === 'fortress') {
-      const outer = r * 1.5, inner = r * 0.62, pts = [];
-      for (let i = 0; i < 16; i++) {
-        const rad = (i % 2 === 0) ? outer : inner;
-        const a = (Math.PI / 8) * i - Math.PI / 2;
-        pts.push(`${(Math.cos(a) * rad).toFixed(2)},${(Math.sin(a) * rad).toFixed(2)}`);
-      }
-      return { make: () => svg('polygon', { points: pts.join(' ') }), cover: outer };
-    }
-    // default: space (circle)
-    return { make: () => svg('circle', { r }), cover: r };
-  }
-
   // Banner behind a city name: estimated now, re-fitted once the fonts load.
   const _banners = [];
   function _fitBanner(b) {
@@ -108,67 +84,120 @@
     } catch (_) { /* not laid out yet */ }
   }
 
+  // Enamel and gold, as on an Ottonian book cover: each power's colour is a
+  // field of enamel with a light catching its upper left, set in gilt.
+  const _GILT = '#c79a3a', _GILT_D = '#7a5418', _GILT_L = '#f2d98e', _PEARL = '#f7ecd0';
+  function _mix(hex, k, to) {
+    const c = (hex || '#888888').replace('#', ''), t = to.replace('#', '');
+    const ch = i => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - k) + parseInt(t.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0');
+    return `#${ch(0)}${ch(2)}${ch(4)}`;
+  }
+  function _defsOf(g) {
+    const root = g.ownerSVGElement || g;
+    if (!root._pipDefs) { root._pipDefs = svg('defs', {}, root); root._pipGrads = {}; }
+    return root;
+  }
+  function _enamel(g, hex) {
+    const root = _defsOf(g), key = 'e' + hex.replace('#', '');
+    if (!root._pipGrads[key]) {
+      const gr = svg('radialGradient', { id: `pip-enamel-${key}`, cx: '38%', cy: '32%', r: '75%' }, root._pipDefs);
+      svg('stop', { offset: '0%', 'stop-color': _mix(hex, 0.45, '#ffffff') }, gr);
+      svg('stop', { offset: '45%', 'stop-color': hex }, gr);
+      svg('stop', { offset: '100%', 'stop-color': _mix(hex, 0.38, '#1d1206') }, gr);
+      root._pipGrads[key] = `url(#pip-enamel-${key})`;
+    }
+    return root._pipGrads[key];
+  }
+  function _gilt(g) {
+    const root = _defsOf(g);
+    if (!root._pipGrads.gilt) {
+      const gr = svg('linearGradient', { id: 'pip-gilt', x1: '0', y1: '0', x2: '1', y2: '1' }, root._pipDefs);
+      svg('stop', { offset: '0%', 'stop-color': _GILT_L }, gr);
+      svg('stop', { offset: '50%', 'stop-color': _GILT }, gr);
+      svg('stop', { offset: '100%', 'stop-color': _GILT_D }, gr);
+      root._pipGrads.gilt = 'url(#pip-gilt)';
+    }
+    return root._pipGrads.gilt;
+  }
+  function _pearls(pts, r) {
+    return pts.map(([x, y]) => `M ${(x - r).toFixed(1)} ${y.toFixed(1)} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`).join(' ');
+  }
+
   function renderCity(g, city, def) {
     const r = 22;
     const box = HOLDING_BOXES[city.id];
     if (box) {
-      // A framed box as printed on the board, with a coloured title band.
+      // A vellum panel with a gilt rule and a coloured title band.
       const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
       node.dataset.cityId = city.id;
       const w = box.w, h = box.h;
-      svg('rect', { x: -w / 2 + 5, y: -h / 2 + 6, width: w, height: h, rx: 4, fill: 'rgba(40,28,10,.30)' }, node);
-      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 4, fill: '#f6efdc', stroke: INK, 'stroke-width': 3 }, node);
-      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: 34, rx: 4, fill: box.band }, node);
-      svg('rect', { x: -w / 2, y: -h / 2 + 30, width: w, height: 4, fill: box.band }, node);
-      svg('text', { x: 0, y: -h / 2 + 24, 'text-anchor': 'middle', fill: '#fff',
-        'font-family': SERIF, 'font-size': 20, 'font-weight': 600, 'letter-spacing': 3 }, node).textContent = box.label.toUpperCase();
+      svg('rect', { x: -w / 2 + 5, y: -h / 2 + 6, width: w, height: h, rx: 3, fill: 'rgba(30,18,6,.35)' }, node);
+      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: 3, fill: '#f1e3c0', stroke: '#2a1a0e', 'stroke-width': 3 }, node);
+      svg('rect', { x: -w / 2 + 5, y: -h / 2 + 5, width: w - 10, height: h - 10, rx: 2, fill: 'none', stroke: _GILT, 'stroke-width': 1.6 }, node);
+      svg('rect', { x: -w / 2, y: -h / 2, width: w, height: 34, rx: 3, fill: box.band, stroke: '#2a1a0e', 'stroke-width': 3 }, node);
+      svg('text', { x: 0, y: -h / 2 + 23, 'text-anchor': 'middle', fill: '#f6e7bf',
+        'font-family': CAPS, 'font-size': 17, 'font-weight': 700, 'letter-spacing': 3 }, node).textContent = box.label.toUpperCase();
       return node;
     }
     const shape = city.shape || 'space';
     const isRegion = shape === 'region';
     const colors = (city.colors && city.colors.length ? city.colors : ['grey'])
       .map(c => def.powers[c] || DEFAULT_POWER_COLOR);
-    const { make, cover } = shapeGeom(shape, r);
 
     const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
     node.dataset.cityId = city.id;
+    const gilt = _gilt(g);
 
-    // Cast shadow: the counter sits on the board.
-    const shadow = make();
-    shadow.setAttribute('transform', 'translate(3,4)');
-    shadow.setAttribute('fill', 'rgba(35,24,8,.35)');
-    node.appendChild(shadow);
-
-    if (colors.length === 1) {
-      const fill = make();
-      fill.setAttribute('fill', colors[0]);
-      fill.setAttribute('stroke', INK);
-      fill.setAttribute('stroke-width', '3');
-      node.appendChild(fill);
+    // The piece's outline at a given inset, and where its pearls sit.
+    let outline, cover, pearls = [], pr = 1.7;
+    if (isRegion) {
+      const w = 132, h = 66;
+      outline = (k) => svg('rect', { x: -w / 2 + k, y: -h / 2 + k, width: w - 2 * k, height: h - 2 * k, rx: Math.max(2, 8 - k) });
+      cover = w / 2;
+      pearls = [[-w / 2 + 4, -h / 2 + 4], [w / 2 - 4, -h / 2 + 4], [w / 2 - 4, h / 2 - 4], [-w / 2 + 4, h / 2 - 4]]; pr = 2.6;
+    } else if (shape === 'key') {
+      const S2 = r * 0.95;                            // half side: a touch larger, it is a key city
+      outline = (k) => svg('rect', { x: -S2 + k, y: -S2 + k, width: 2 * (S2 - k), height: 2 * (S2 - k), rx: k ? 1 : 2.5 });
+      cover = S2;
+      pearls = [[-S2 + 3.4, -S2 + 3.4], [S2 - 3.4, -S2 + 3.4], [S2 - 3.4, S2 - 3.4], [-S2 + 3.4, S2 - 3.4],
+                [0, -S2 + 3.4], [S2 - 3.4, 0], [0, S2 - 3.4], [-S2 + 3.4, 0]]; pr = 1.9;
+    } else if (shape === 'fortress') {
+      const star = (ro, ri) => {
+        const pts = [];
+        for (let i = 0; i < 16; i++) {
+          const rad = i % 2 === 0 ? ro : ri, an = (Math.PI / 8) * i - Math.PI / 2;
+          pts.push(`${(Math.cos(an) * rad).toFixed(2)},${(Math.sin(an) * rad).toFixed(2)}`);
+        }
+        return svg('polygon', { points: pts.join(' ') });
+      };
+      outline = (k) => star(r * 1.5 - k * 1.5, r * 0.66 - k * 0.55);
+      cover = r * 1.5;
     } else {
-      // Dual color: clip two stacked rects (top / bottom) to the shape outline.
+      outline = (k) => svg('circle', { r: r - k });
+      cover = r;
+      for (let i = 0; i < 12; i++) { const an = Math.PI * i / 6; pearls.push([Math.cos(an) * (r - 2.6), Math.sin(an) * (r - 2.6)]); }
+    }
+    const inset = isRegion ? 6 : (shape === 'fortress' ? 5 : 5);
+
+    // cast shadow, the gilt setting, then the enamel
+    const sh = outline(0); sh.setAttribute('transform', 'translate(2.5,3.5)'); sh.setAttribute('fill', 'rgba(30,18,6,.4)'); node.appendChild(sh);
+    const set = outline(0); set.setAttribute('fill', gilt); set.setAttribute('stroke', '#2a1a0e'); set.setAttribute('stroke-width', '2.2'); node.appendChild(set);
+    if (colors.length === 1) {
+      const f = outline(inset); f.setAttribute('fill', _enamel(g, colors[0]));
+      f.setAttribute('stroke', 'rgba(40,24,8,.75)'); f.setAttribute('stroke-width', '1.2'); node.appendChild(f);
+    } else {
+      // two powers share it: the enamel is parted per fess, with a gilt line
       const clipId = `pipclip-${city.id}`;
-      const defs = svg('defs', {}, node);
-      const clip = svg('clipPath', { id: clipId }, defs);
-      clip.appendChild(make());
-      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: colors[0], 'clip-path': `url(#${clipId})` }, node);
-      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: colors[1], 'clip-path': `url(#${clipId})` }, node);
-      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: 'rgba(29,23,16,.45)', 'stroke-width': 1.2, 'clip-path': `url(#${clipId})` }, node);
-      const outline = make();
-      outline.setAttribute('fill', 'none');
-      outline.setAttribute('stroke', INK);
-      outline.setAttribute('stroke-width', '3');
-      node.appendChild(outline);
+      const clip = svg('clipPath', { id: clipId }, svg('defs', {}, node));
+      clip.appendChild(outline(inset));
+      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: _enamel(g, colors[0]), 'clip-path': `url(#${clipId})` }, node);
+      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: _enamel(g, colors[1]), 'clip-path': `url(#${clipId})` }, node);
+      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: _GILT, 'stroke-width': 2, 'clip-path': `url(#${clipId})` }, node);
+      const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); node.appendChild(o);
     }
-    if (!isRegion) {
-      // Bevel: a light ring inside the outline and a soft top-left gleam.
-      const ring = shapeGeom(shape, r - 5).make();
-      ring.setAttribute('fill', 'none');
-      ring.setAttribute('stroke', 'rgba(255,255,255,.6)');
-      ring.setAttribute('stroke-width', '1.6');
-      node.appendChild(ring);
-      if (shape === 'space') svg('ellipse', { cx: -6, cy: -8, rx: 8, ry: 5, fill: 'rgba(255,255,255,.28)', transform: 'rotate(-30 -6 -8)' }, node);
-    }
+    if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, node);
+    if (shape === 'fortress') svg('circle', { r: 4.6, fill: gilt, stroke: '#2a1a0e', 'stroke-width': 1.2 }, node);
+    if (!isRegion) svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, node);
 
     // Ports: an anchor sitting just offshore in the relevant sea (toward that
     // sea's label). No connector line — proximity ties it to the city.
@@ -189,10 +218,10 @@
       }
       portPys.push(py);
       const anc = svg('g', {
-        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#ffffff',
+        class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#f3e7c8',
         'stroke-width': 2.1, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }, node);
-      svg('circle', { r: 13, fill: '#24476b', stroke: '#f6efdc', 'stroke-width': 1.6 }, anc);
+      svg('circle', { r: 13, fill: '#1f3a56', stroke: _GILT, 'stroke-width': 2 }, anc);
       svg('circle', { cx: 0, cy: -6.5, r: 2.2 }, anc);
       svg('line', { x1: 0, y1: -4.3, x2: 0, y2: 7 }, anc);
       svg('line', { x1: -5, y1: -2.3, x2: 5, y2: -2.3 }, anc);
@@ -215,19 +244,19 @@
     if (!isRegion) {
       // City banner: a small cartouche; capitals get a dark banner in spaced capitals.
       const name = isCapital ? city.name.toUpperCase() : city.name;
-      const estW = name.length * fs * (isCapital ? 0.66 : 0.5) + 12;
+      const estW = name.length * fs * (isCapital ? 0.74 : 0.5) + 12;
       const x0 = anchor === 'middle' ? lx - estW / 2 : (anchor === 'end' ? lx - estW : lx - 6);
       rect = svg('rect', { x: x0, y: ly - fs * 0.82, width: estW, height: fs * 1.18, rx: 2.5,
-        fill: isCapital ? INK : 'rgba(250,245,231,.94)', stroke: isCapital ? '#b88a2e' : 'rgba(29,23,16,.55)', 'stroke-width': isCapital ? 1.6 : 1 }, labelG);
+        fill: isCapital ? '#8e2a1c' : 'rgba(243,231,200,.95)', stroke: isCapital ? _GILT : 'rgba(70,46,24,.7)', 'stroke-width': isCapital ? 1.6 : 1 }, labelG);
     }
     const label = svg('text', {
       x: lx, y: ly, 'text-anchor': anchor, class: 'pip-city-label',
       fill: isRegion ? '#ffffff' : (isCapital ? '#f3dfa5' : INK),
-      'font-family': SERIF, 'font-size': fs,
-      'font-weight': (isRegion || isCapital) ? 600 : 500,
+      'font-family': isCapital ? CAPS : SERIF, 'font-size': isCapital ? 14 : fs,
+      'font-weight': isCapital ? 700 : (isRegion ? 600 : 500),
     }, labelG);
     if (isRegion) { label.setAttribute('stroke', 'rgba(29,23,16,.6)'); label.setAttribute('stroke-width', 3); label.setAttribute('paint-order', 'stroke'); }
-    if (isCapital) label.setAttribute('letter-spacing', 1.8);
+    if (isCapital) label.setAttribute('letter-spacing', 1.4);
     label.textContent = isCapital ? city.name.toUpperCase() : city.name;
     if (rect) _banners.push({ rect, text: label });
     svg('title', {}, node).textContent = isCapital ? `${city.name} (capital)` : city.name;
@@ -318,10 +347,19 @@
       if (!a || !b) return;
       const isPass = e.type === 'pass';
       const pts = [[a.x, a.y], ...(e.via || []), [b.x, b.y]].map(p => `${p[0]},${p[1]}`).join(' ');
-      // light casing so the line reads over any wash or texture
-      svg('polyline', { points: pts, fill: 'none', stroke: HALO, 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.7, 'pointer-events': 'none' }, edgeG);
-      const ln = svg('polyline', { points: pts, fill: 'none', stroke: isPass ? PASS : ROAD, 'stroke-width': isPass ? 3.6 : 3.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, edgeG);
-      if (isPass) ln.setAttribute('stroke-dasharray', '11 7');
+      // A road is a continuous ink line with a gilt core; a pass is broken,
+      // vermilion over ink. Both sit on a pale casing so they read over any
+      // wash, relief or sea.
+      const base = { points: pts, fill: 'none', 'stroke-linejoin': 'round', 'pointer-events': 'none' };
+      svg('polyline', { ...base, stroke: '#f3e6c6', 'stroke-width': 10, 'stroke-linecap': 'round', opacity: 0.55 }, edgeG);
+      let ln;
+      if (isPass) {
+        svg('polyline', { ...base, stroke: '#2a1a0e', 'stroke-width': 7, 'stroke-linecap': 'butt', 'stroke-dasharray': '15 8' }, edgeG);
+        ln = svg('polyline', { ...base, 'pointer-events': 'stroke', stroke: '#c0392b', 'stroke-width': 3.4, 'stroke-linecap': 'butt', 'stroke-dasharray': '15 8' }, edgeG);
+      } else {
+        svg('polyline', { ...base, stroke: '#2a1a0e', 'stroke-width': 6.4, 'stroke-linecap': 'round' }, edgeG);
+        ln = svg('polyline', { ...base, 'pointer-events': 'stroke', stroke: '#e3c477', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, edgeG);
+      }
       svg('title', {}, ln).textContent = isPass ? `${a.name} ↔ ${b.name} (pass)` : `${a.name} ↔ ${b.name}`;
     });
 
