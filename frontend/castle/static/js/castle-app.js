@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=35';
+import { CastleAPI, onMutation } from './castle-api.js?v=36';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1543,7 +1543,7 @@ function renderPlayers(game) {
     const isMe = p.faction === activeFaction;
     const handStr = p.faction === 'moderator' ? '—'
       : `<span title="HC">${p.hand_hc ?? 0}HC</span> + <span title="Regular">${p.hand_regular ?? 0}</span>`
-        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:#7a5c00">${p.hand_treasures}T</span>` : '')
+        + ((p.hand_treasures ?? 0) > 0 ? ` + <span title="Treasures" style="color:var(--leaf-ink)">${p.hand_treasures}T</span>` : '')
         + ((p.hand_naval ?? 0) > 0 ? ` + <span title="Naval resources" style="color:#2a6f9e">${p.hand_naval}N</span>` : '')
         + ((p.hand_caravan ?? 0) > 0 ? ` + <span title="Caravan resources" style="color:#deb887">${p.hand_caravan}C</span>` : '');
     const rulerCell = showRulers
@@ -9775,7 +9775,7 @@ function _renderHeadlinesPending(phase, meFac, isMod) {
     }
   }
   return `
-    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
+    <div class="active-event" style="border-color:var(--line-strong);border-left-color:var(--steel);background:var(--steel-wash)">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
         <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">SUBMISSION PHASE</span>
       </div>
@@ -9866,7 +9866,7 @@ function _renderHeadlinesRevealed(phase, meFac, isMod) {
     : '';
 
   return `
-    <div class="active-event" style="border-color:#b7cbe0;border-left-color:#24507a;background:#e3ecf4">
+    <div class="active-event" style="border-color:var(--line-strong);border-left-color:var(--steel);background:var(--steel-wash)">
       <div class="active-event-name">📰 Headlines — Turn ${phase.turn_number}
         <span class="badge" style="background:#24507a;color:#fff;font-size:.65rem;margin-left:.4rem">RESOLVING</span>
       </div>
@@ -10319,6 +10319,22 @@ function showApp() {
   const _av = qs('#user-avatar');
   if (_av) _av.textContent = (currentUser.display_name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   if (currentUser.role === 'admin') qs('#nav-admin').hidden = false;
+  // the colour scheme lives on the account, shared with the hub
+  if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
+  const pick = qs('#castle-theme');
+  if (pick && window.HISTheme) {
+    pick.value = HISTheme.get();
+    pick.closest('.theme-pick')?.setAttribute('data-pref', pick.value);
+    if (!pick.dataset.wired) {
+      pick.dataset.wired = '1';
+      pick.addEventListener('change', async () => {
+        HISTheme.set(pick.value);
+        pick.closest('.theme-pick')?.setAttribute('data-pref', pick.value);
+        try { await CastleAPI.setTheme(pick.value); currentUser.theme_pref = pick.value; }
+        catch (err) { console.warn('theme not saved to account:', err.message); }
+      });
+    }
+  }
 }
 function showScreen(id) {
   qs('#screen-auth').hidden = (id !== 'auth');

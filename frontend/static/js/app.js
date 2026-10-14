@@ -797,6 +797,7 @@ async function checkAuth() {
 
   updateNav();
   if (currentUser) {
+    if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
     refreshNavIndicators();
     _startNavPoll();
     if (!currentUser.city) _autoFillCityFromIP();   // fire-and-forget
@@ -820,6 +821,7 @@ async function handleLogin(e) {
     });
     setToken(data.access_token);
     currentUser = await API.auth.me();
+    if (window.HISTheme) HISTheme.sync(currentUser.theme_pref);
     updateNav();
     refreshNavIndicators();
     _startNavPoll();
@@ -1275,6 +1277,20 @@ async function loadProfile() {
         </div>
 
         <div class="card" style="margin-top:1rem">
+          <h3 style="margin-bottom:0.5rem">Appearance</h3>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
+            Light or dark pages, here and in CASTLE. Auto follows your device. Boards and maps keep their parchment.
+          </p>
+          <div class="theme-choice" role="radiogroup" aria-label="Colour scheme">
+            ${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `
+              <label class="theme-choice-opt"><input type="radio" name="profile-theme" value="${v}"
+                ${(window.HISTheme ? HISTheme.get() : 'auto') === v ? 'checked' : ''} onchange="setThemeFromProfile(this.value)">
+                <span>${t}</span></label>`).join('')}
+          </div>
+          <div id="profile-theme-result" style="margin-top:0.6rem;font-size:0.85rem;color:var(--text-muted)"></div>
+        </div>
+
+        <div class="card" style="margin-top:1rem">
           <h3 style="margin-bottom:0.5rem">Browser notifications</h3>
           <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1rem">
             Get a push notification on this device when something happens in a CASTLE game you're part of.
@@ -1304,6 +1320,17 @@ async function loadProfile() {
 
   // Load nearest-cities picker asynchronously
   _loadCityPicker(cityVal, tzVal, tzIanaVal);
+}
+
+async function setThemeFromProfile(pref) {
+  if (window.HISTheme) HISTheme.set(pref);
+  const out = el("profile-theme-result");
+  try {
+    currentUser = await API.users.updateMyProfile({ theme_pref: pref });
+    if (out) out.textContent = "Saved. It applies on every device you sign in on.";
+  } catch (err) {
+    if (out) out.textContent = "Applied on this device; could not save to your account (" + err.message + ").";
+  }
 }
 
 async function _loadCityPicker(savedCity, savedTz, savedTzIana) {

@@ -53,7 +53,26 @@ def castle_me(current_user: his_models.User = Depends(get_castle_user)):
         "email": current_user.email,
         "display_name": current_user.display_name,
         "role": current_user.role,
+        "theme_pref": current_user.theme_pref or "auto",
     }
+
+
+class ThemeIn(BaseModel):
+    theme_pref: str
+
+
+@router.put("/me/theme")
+def castle_set_theme(
+    data: ThemeIn,
+    current_user: his_models.User = Depends(get_castle_user),
+    db: Session = Depends(get_db),
+):
+    """Save the player's colour scheme (auto / light / dark), shared with the hub."""
+    if data.theme_pref not in ("auto", "light", "dark"):
+        raise HTTPException(status_code=422, detail="theme_pref must be auto, light or dark")
+    current_user.theme_pref = data.theme_pref
+    db.commit()
+    return {"theme_pref": current_user.theme_pref}
 
 
 @router.get("/users", response_model=List[CastleUserOut])

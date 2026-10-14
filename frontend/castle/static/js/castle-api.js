@@ -50,6 +50,7 @@ const CastleAPI = {
   // the server and corrupt a game they aren't part of.
   readOnly: false,
   async me() { return _request('GET', '/me'); },
+  async setTheme(theme_pref) { return _request('PUT', '/me/theme', { theme_pref }); },
   async login(email, password) {
     const res = await fetch('/api/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

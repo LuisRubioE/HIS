@@ -199,6 +199,16 @@ def _migrate_schema():
                     conn.commit()
                     logger.info("Added token_version column to users.")
 
+            # Add theme_pref column if missing (light / dark / auto colour scheme)
+            if "theme_pref" not in col_map:
+                with engine.connect() as conn:
+                    conn.execute(text(
+                        "ALTER TABLE users ADD COLUMN theme_pref "
+                        "VARCHAR(8) NOT NULL DEFAULT 'auto'"
+                    ))
+                    conn.commit()
+                    logger.info("Added theme_pref column to users.")
+
     # Add turn_ended / victory_type / audit columns to games if missing
     if inspector.has_table("games"):
         game_cols = {c["name"] for c in inspector.get_columns("games")}
