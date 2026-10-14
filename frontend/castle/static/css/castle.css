@@ -1628,3 +1628,14 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
   .pip-route-label { flex-basis: 120px !important; }
 }
 @media (max-width: 760px) { .pip-stem-colh { font-size: .52rem !important; letter-spacing: 0 !important; } }
+
+/* Delete a good: a small round ✕ in the chip's own colours, red on hover */
+.pip-good-del {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-left: .1rem; padding: 0; flex: 0 0 auto;
+  border: none; border-radius: 50%; cursor: pointer; line-height: 1; font-size: .7rem;
+  background: rgba(0, 0, 0, .22); color: inherit; opacity: .8;
+  transition: background .12s, color .12s, opacity .12s;
+}
+.pip-good-del:hover, .pip-good-del:focus-visible { background: #8e2a1c; color: #fff; opacity: 1; outline: none; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); }
+.pip-good-del svg { display: block; }
