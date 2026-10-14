@@ -587,7 +587,6 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-slots { display: flex; flex-direction: column; gap: .5rem; margin: .75rem 0; }
 .faction-slot { display: grid; grid-template-columns: 120px 1fr auto; gap: .5rem; align-items: center; }
 .faction-label { font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
-.faction-label.faction-hre { justify-self: start; }
 .user-search-result {
   background: var(--vellum); border: 1px solid var(--border); border-radius: var(--radius);
   position: absolute; z-index: 50; max-height: 200px; overflow-y: auto;
@@ -596,6 +595,17 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .user-search-item { padding: .48rem .72rem; cursor: pointer; font-size: .86rem; }
 .user-search-item:hover { background: var(--paper-deep); }
 .user-search-wrap { position: relative; }
+
+/* The seats of a table on its card: one per line, in three columns */
+.game-roster {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: .6rem; row-gap: .18rem; align-items: baseline;
+  width: 100%; padding-left: .1rem; font-size: .76rem;
+}
+.game-roster .roster-faction { font-size: .68rem; font-weight: 700; letter-spacing: .04em; }
+.game-roster .roster-name { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-roster .roster-vp { color: var(--accent2); font-size: .7rem; font-variant-numeric: tabular-nums; text-align: right; }
+.game-roster .roster-mod { color: var(--ink-faint); font-weight: 600; }
 
 /* ------------------------------------------------------------- factions -- */
 /* The games' colours, deepened to a readable ink on paper, with a dot. */
@@ -607,7 +617,7 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-spain      { color: #8a6d00; --fdot: #f2d43a; }
 .faction-england    { color: #b8302a; --fdot: #e54640; }
 .faction-france     { color: #006a9e; --fdot: #0090cf; }
-.faction-hre        { color: #1d1a17; background: #fff; border: 1px solid #1d1a17; border-radius: 3px; padding: 0 4px; --fdot: #1d1a17; }
+.faction-hre        { color: #1d1a17; --fdot: #1d1a17; }
 .faction-protestant { color: #a8590a; --fdot: #f7941d; }
 .faction-moderator  { color: var(--ink-faint); }
 .faction-muslim     { color: #007a3b; --fdot: #009d4c; }
@@ -620,13 +630,13 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-byzantium  { color: #8a6d00; --fdot: #f2d43a; }
 .faction-normandy   { color: #006a9e; --fdot: #0090cf; }
 .faction-papacy     { color: #6b3d85; --fdot: #7b4d96; }
-.gtype-pip .faction-hre { color: #b8302a; background: none; border: none; border-radius: 0; padding: 0; --fdot: #e54640; }
+.gtype-pip .faction-hre { color: #b8302a; --fdot: #e54640; }
 /* The dot, on faction names set as plain text (tables, labels, the journal) */
 td > .faction-ottoman::before, td > .faction-spain::before, td > .faction-england::before, td > .faction-france::before,
 td > .faction-protestant::before, td > .faction-muslim::before, td > .faction-portugal::before, td > .faction-germany::before,
 td > .faction-uk::before, td > .faction-austria::before, td > .faction-russia::before, td > .faction-seljuk::before,
 td > .faction-byzantium::before, td > .faction-normandy::before, td > .faction-papacy::before,
-.gtype-pip td > .faction-hre::before {
+td > .faction-hre::before {
   content: '';
   display: inline-block;
   width: 9px; height: 9px;

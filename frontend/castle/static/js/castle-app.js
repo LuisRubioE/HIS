@@ -447,16 +447,15 @@ function _buildAllGameRow(g, mineSection) {
     youBadge = `<span class="badge badge-you">YOU · ${esc(seats)}</span>`;
   }
 
-  const playerChips = sorted.map(p =>
-    `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem">
-      <span class="faction-${esc(p.faction || '')}" style="font-weight:700;font-size:.7rem">${esc((p.faction || '?').toUpperCase())}</span>
-      <span class="text-muted">${esc(p.user_display_name || '—')}</span>
-      <span style="color:var(--accent2);font-size:.68rem">${p.current_vp} VP</span>
-    </span>`
-  ).join('<span class="text-muted" style="font-size:.65rem;margin:0 .2rem">·</span>');
+  // One seat per line: faction, player and VP line up in three columns.
+  const playerRows = sorted.map(p => `
+    <span class="roster-faction faction-${esc(p.faction || '')}">${esc((p.faction || '?').toUpperCase())}</span>
+    <span class="roster-name">${esc(p.user_display_name || '—')}</span>
+    <span class="roster-vp">${p.current_vp} VP</span>`).join('');
 
   const modLine = mod
-    ? `<span style="font-size:.7rem;color:var(--text-muted);margin-left:.5rem">MOD: ${esc(mod.user_display_name || '—')}</span>`
+    ? `<span class="roster-faction roster-mod">MOD</span>
+       <span class="roster-name roster-mod">${esc(mod.user_display_name || '—')}</span><span></span>`
     : '';
 
   const row = el('div', `game-row gtype-${g.game_type_code}`);
@@ -473,9 +472,7 @@ function _buildAllGameRow(g, mineSection) {
       <span class="game-meta">${nonModCount} players</span>
       <span class="game-meta text-muted" style="margin-left:auto;font-size:.7rem">${timeAgo(g.last_activity_at)}</span>
     </div>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-left:.1rem">
-      ${playerChips}${modLine}
-    </div>`;
+    <div class="game-roster">${playerRows}${modLine}</div>`;
   row.addEventListener('click', (e) => {
     if (e.target.closest('a.game-row-link') && !_isPlainClick(e)) return;
     currentGameId = g.id;
