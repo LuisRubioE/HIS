@@ -111,9 +111,10 @@ def polygon(mask):
 
 # ---------------------------------------------------------------- anchors
 anchors = [p for p in json.load(open(anj)) if p[2] >= 0.8]
-# the two large anchors of the Strait of Gibraltar serve two ports each,
-# joined to them by white dashed arcs
-STRAIT = [(1066, 2013, ['Gibraltar', 'Tangier']), (1371, 2099, ['Gibraltar', 'Ceuta'])]
+# the two large anchors of the Strait of Gibraltar, joined by white dashed
+# arcs, are shared: Gibraltar, Tangier and Ceuta each reach both seas
+STRAIT_PORTS = ['Gibraltar', 'Tangier', 'Ceuta']
+STRAIT = [(1066, 2013, STRAIT_PORTS), (1371, 2099, STRAIT_PORTS)]
 # anchors whose nearest space is not the port they belong to (checked by eye)
 OVERRIDE = json.load(open(sys.argv[6])) if len(sys.argv) > 6 else {}
 named = labels > 0
