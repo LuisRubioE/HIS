@@ -77,6 +77,109 @@
   --serif: 'EB Garamond', Garamond, Georgia, serif;
   --sans:  'Source Sans 3', 'Source Sans Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font:  var(--sans);
+
+  /* The faction colours in ink deep enough to be read on paper */
+  --fi-green: #007a3b; --fi-yellow: #8a6d00; --fi-red: #b8302a; --fi-blue: #006a9e; --fi-black: #1d1a17;
+  --fi-orange: #a8590a; --fi-garnet: #8c2453; --fi-grey: #555555; --fi-russia: #3d3a36; --fi-purple: #6b3d85;
+
+  /* fields, card faces, toggle tracks */
+  --field: #fffefa; --placeholder: #a39780; --card-face: linear-gradient(180deg, #fffdf7, #fbf6ea); --track: #d9cfba;
+}
+
+/* ------------------------------------------------------------ dark pages -- */
+/* The same book read by lamplight: the page goes to dark leather, the ink to
+   bone, red and gold brighten so they still lead the eye. Set on <html> by
+   /static/js/theme.js from the player's choice. */
+:root[data-theme="dark"] {
+  --paper:      #16120e;
+  --paper-deep: #1e1913;
+  --vellum:     #241d16;
+  --ink:        #ece2cc;
+  --ink-soft:   #cbbd9f;
+  --ink-faint:  #9d8f75;
+
+  --night:      #0e0b08;
+  --night-2:    #19140f;
+
+  --rubric:      #e0574a;
+  --rubric-deep: #c4463a;
+  --rubric-wash: rgba(224, 87, 74, 0.15);
+  --leaf-ink:    #d9b25a;
+  --leaf-wash:   rgba(217, 178, 90, 0.14);
+  --steel:       #82b4e3;
+  --steel-wash:  rgba(130, 180, 227, 0.14);
+  --ok:          #82c48d;
+  --ok-wash:     rgba(130, 196, 141, 0.14);
+  --warn-ink:    #e6a650;
+  --warn-wash:   rgba(230, 166, 80, 0.15);
+
+  --line:        rgba(236, 226, 204, 0.12);
+  --line-strong: rgba(236, 226, 204, 0.24);
+  --lift-1: 0 1px 1px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.25);
+  --lift-2: 0 2px 4px rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.45);
+  --border:     #3b3127;
+  --border-light: #54463a;
+
+  --fi-green: #4fcf88; --fi-yellow: #e8c84a; --fi-red: #ff7c70; --fi-blue: #5dbdf0; --fi-black: #ece2cc;
+  --fi-orange: #f5a64c; --fi-garnet: #e47ca8; --fi-grey: #b9b9b9; --fi-russia: #e6e0d2; --fi-purple: #c69de2;
+  --field: #1a1510; --placeholder: #7d705a; --card-face: linear-gradient(180deg, #2a221a, #241d16); --track: #4a3f33;
+  --pip-rubric: #e46a55; --pip-ink-soft: #c2b08f; --event-ink: #e0a85a;
+  --bg:         var(--paper);
+  --bg-card:    var(--vellum);
+  --bg-panel:   var(--vellum);
+  --bg-hover:   var(--paper-deep);
+  --accent:     var(--rubric);
+  --accent2:    var(--leaf-ink);
+  --accent3:    var(--steel);
+  --text:       var(--ink);
+  --text-muted: var(--ink-faint);
+  --success:    var(--ok);
+  --warning:    var(--warn-ink);
+}
+
+/* Boards keep their parchment by lamplight too: inside them the paper
+   tokens are the daylight ones. */
+:root[data-theme="dark"] :is(#pip-board-section, .pip-city-panel, .pip-keys-panel,
+  #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
+  #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
+  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, .theme-keep-light) {
+  --paper:      #f6f1e6;
+  --paper-deep: #eee6d5;
+  --vellum:     #fffcf5;
+  --ink:        #211c16;
+  --ink-soft:   #4f463a;
+  --ink-faint:  #776b5a;
+  --rubric:      #a3241c;
+  --rubric-deep: #7f1a14;
+  --rubric-wash: #f7e7e3;
+  --leaf-ink:    #7d5c17;
+  --leaf-wash:   #f5ead0;
+  --steel:       #24507a;
+  --steel-wash:  #e3ecf4;
+  --ok:          #2f6b3a;
+  --ok-wash:     #e5efe0;
+  --warn-ink:    #9a5a0c;
+  --warn-wash:   #f8ebd4;
+  --line:        rgba(33, 28, 22, 0.13);
+  --line-strong: rgba(33, 28, 22, 0.26);
+  --border:     #ddd1b8;
+  --border-light: #c9b993;
+  --fi-green: #007a3b; --fi-yellow: #8a6d00; --fi-red: #b8302a; --fi-blue: #006a9e; --fi-black: #1d1a17;
+  --fi-orange: #a8590a; --fi-garnet: #8c2453; --fi-grey: #555555; --fi-russia: #3d3a36; --fi-purple: #6b3d85;
+  --field: #fffefa; --placeholder: #a39780; --card-face: linear-gradient(180deg, #fffdf7, #fbf6ea); --track: #d9cfba;
+  --pip-rubric: #8e2a1c; --pip-ink-soft: #5e4a33;
+  --bg:         var(--paper);
+  --bg-card:    var(--vellum);
+  --bg-panel:   var(--vellum);
+  --bg-hover:   var(--paper-deep);
+  --accent:     var(--rubric);
+  --accent2:    var(--leaf-ink);
+  --accent3:    var(--steel);
+  --text:       var(--ink);
+  --text-muted: var(--ink-faint);
+  --success:    var(--ok);
+  --warning:    var(--warn-ink);
+  color: var(--ink);
 }
 
 /* ---------------------------------------------------------------- reset -- */
@@ -176,6 +279,16 @@ code { font-size: .88em; background: var(--paper-deep); padding: .05em .3em; bor
 }
 #user-info .btn-ghost { color: var(--on-night); border-color: rgba(239,229,207,.3); background: transparent; }
 #user-info .btn-ghost:hover { border-color: var(--on-night); background: rgba(239,229,207,.06); color: #fff; }
+/* Colour scheme picker in the masthead: a sun, a moon or a half disc, and a quiet select */
+.theme-pick { display: inline-flex; align-items: center; gap: .3rem; color: var(--on-night); border: 1px solid rgba(239,229,207,.3);
+  border-radius: var(--radius); padding: .18rem .45rem; font-size: .78rem; cursor: pointer; }
+.theme-pick:hover { border-color: var(--on-night); }
+.theme-pick select { background: transparent; color: inherit; border: 0; font: inherit; cursor: pointer; padding: 0; outline-offset: 2px; }
+.theme-pick select option { color: #211c16; background: #fffcf5; }
+.theme-pick-icon { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid currentColor;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.theme-pick[data-pref="light"] .theme-pick-icon { background: transparent; box-shadow: 0 0 0 2px rgba(239,229,207,.18); }
+.theme-pick[data-pref="dark"] .theme-pick-icon { background: currentColor; }
 #castle-push-toggle { font-size: 1.05rem; line-height: 1; padding: .3rem .45rem; }
 .user-chip { display: inline-flex; align-items: center; gap: .5rem; }
 .user-chip strong { color: var(--on-night); font-weight: 600; white-space: nowrap; }
@@ -276,7 +389,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   border: 1px solid var(--line-strong);
   padding: .48rem .95rem; font-size: .86rem; font-weight: 600;
 }
-.btn-secondary:hover:not(:disabled) { border-color: var(--ink); background: #fff; }
+.btn-secondary:hover:not(:disabled) { border-color: var(--ink); background: var(--vellum); }
 .btn-sm { padding: .32rem .7rem; font-size: .79rem; }
 .btn-ghost {
   background: transparent; color: var(--ink-soft);
@@ -296,7 +409,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------------------------------------------------------------- forms -- */
 input, select, textarea {
-  background: #fffefa;
+  background: var(--field);
   border: 1px solid var(--border-light);
   border-radius: 3px;
   color: var(--ink);
@@ -306,10 +419,10 @@ input, select, textarea {
   outline: none;
   transition: border-color .15s, box-shadow .15s;
 }
-input::placeholder, textarea::placeholder { color: #a39780; }
+input::placeholder, textarea::placeholder { color: var(--placeholder); }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-faint); }
 input:focus, select:focus, textarea:focus { border-color: var(--rubric); box-shadow: 0 0 0 3px rgba(163,36,28,.12); }
-select option { background: #fffefa; color: var(--ink); }
+select option { background: var(--field); color: var(--ink); }
 input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--rubric); }
 input[type="file"] { background: var(--paper-deep); padding: .4rem; }
 textarea { resize: vertical; min-height: 4rem; }
@@ -341,6 +454,14 @@ textarea { resize: vertical; min-height: 4rem; }
 .badge-objective { background: #ece6f6;            color: #5b3f8a; }
 .badge-passed    { background: var(--ok-wash);     color: var(--ok); }
 .badge-you       { background: var(--ink); color: var(--paper); }
+:root[data-theme="dark"] .badge-response  { background: rgba(160, 145, 230, .16); color: #b9adf0; }
+:root[data-theme="dark"] .badge-treasure  { background: rgba(232, 200, 74, .14);  color: #e8c84a; }
+:root[data-theme="dark"] .badge-caravan   { background: rgba(214, 160, 110, .15); color: #ddb08a; }
+:root[data-theme="dark"] .badge-naval,
+:root[data-theme="dark"] .badge-cp        { color: var(--steel); }
+:root[data-theme="dark"] .badge-objective { background: rgba(180, 150, 230, .15); color: #c4a8ec; }
+:root[data-theme="dark"] .badge-active, :root[data-theme="dark"] .badge-setup, :root[data-theme="dark"] .badge-completed,
+:root[data-theme="dark"] .badge-home, :root[data-theme="dark"] .badge-mandatory { border-color: var(--line-strong); }
 
 /* ------------------------------------------------------------ games list -- */
 /* Tables are laid out as plates in a grid; the group titles span the row. */
@@ -471,7 +592,7 @@ textarea { resize: vertical; min-height: 4rem; }
   position: relative;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: linear-gradient(180deg, #fffdf7, #fbf6ea);
+  background: var(--card-face);
   padding: .95rem 1rem .9rem;
   margin-bottom: .65rem;
   box-shadow: var(--lift-1);
@@ -522,7 +643,7 @@ tr:hover td { background: rgba(184,138,46,.06); }
   color: var(--ink); font: inherit; width: 4rem; text-align: center; padding: .15rem .3rem;
   transition: border-color .15s;
 }
-.editable-num:focus { border-color: var(--rubric); background: #fff; outline: none; }
+.editable-num:focus { border-color: var(--rubric); background: var(--field); outline: none; }
 
 /* Dice */
 .dice-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
@@ -613,24 +734,24 @@ tr:hover td { background: rgba(184,138,46,.06); }
 .faction-protestant, .faction-muslim, .faction-portugal, .faction-germany, .faction-uk,
 .faction-austria, .faction-russia, .faction-seljuk, .faction-byzantium, .faction-normandy,
 .faction-papacy { font-weight: 700; }
-.faction-ottoman    { color: #007a3b; --fdot: #009d4c; }
-.faction-spain      { color: #8a6d00; --fdot: #f2d43a; }
-.faction-england    { color: #b8302a; --fdot: #e54640; }
-.faction-france     { color: #006a9e; --fdot: #0090cf; }
-.faction-hre        { color: #1d1a17; --fdot: #1d1a17; }
-.faction-protestant { color: #a8590a; --fdot: #f7941d; }
+.faction-ottoman    { color: var(--fi-green);  --fdot: #009d4c; }
+.faction-spain      { color: var(--fi-yellow); --fdot: #f2d43a; }
+.faction-england    { color: var(--fi-red);    --fdot: #e54640; }
+.faction-france     { color: var(--fi-blue);   --fdot: #0090cf; }
+.faction-hre        { color: var(--fi-black);  --fdot: var(--fi-black); }
+.faction-protestant { color: var(--fi-orange); --fdot: #f7941d; }
 .faction-moderator  { color: var(--ink-faint); }
-.faction-muslim     { color: #007a3b; --fdot: #009d4c; }
-.faction-portugal   { color: #8c2453; --fdot: #992d5f; }
-.faction-germany    { color: #555555; --fdot: #808080; }
-.faction-uk         { color: #b8302a; --fdot: #e54640; }
-.faction-austria    { color: #8a6d00; --fdot: #f2d43a; }
-.faction-russia     { color: #3d3a36; --fdot: #ffffff; }
-.faction-seljuk     { color: #007a3b; --fdot: #009d4c; }
-.faction-byzantium  { color: #8a6d00; --fdot: #f2d43a; }
-.faction-normandy   { color: #006a9e; --fdot: #0090cf; }
-.faction-papacy     { color: #6b3d85; --fdot: #7b4d96; }
-.gtype-pip .faction-hre { color: #b8302a; --fdot: #e54640; }
+.faction-muslim     { color: var(--fi-green);  --fdot: #009d4c; }
+.faction-portugal   { color: var(--fi-garnet); --fdot: #992d5f; }
+.faction-germany    { color: var(--fi-grey);   --fdot: #808080; }
+.faction-uk         { color: var(--fi-red);    --fdot: #e54640; }
+.faction-austria    { color: var(--fi-yellow); --fdot: #f2d43a; }
+.faction-russia     { color: var(--fi-russia); --fdot: #ffffff; }
+.faction-seljuk     { color: var(--fi-green);  --fdot: #009d4c; }
+.faction-byzantium  { color: var(--fi-yellow); --fdot: #f2d43a; }
+.faction-normandy   { color: var(--fi-blue);   --fdot: #0090cf; }
+.faction-papacy     { color: var(--fi-purple); --fdot: #7b4d96; }
+.gtype-pip .faction-hre { color: var(--fi-red); --fdot: #e54640; }
 /* The dot, on faction names set as plain text (tables, labels, the journal) */
 td > .faction-ottoman::before, td > .faction-spain::before, td > .faction-england::before, td > .faction-france::before,
 td > .faction-protestant::before, td > .faction-muslim::before, td > .faction-portugal::before, td > .faction-germany::before,
@@ -789,7 +910,7 @@ td > .faction-hre::before {
   padding: .75rem .95rem;
   margin-bottom: .55rem;
 }
-.active-event-name { font-family: var(--serif); font-weight: 600; color: #7a4a06; font-size: 1.15rem; }
+.active-event-name { font-family: var(--serif); font-weight: 600; color: var(--event-ink, #7a4a06); font-size: 1.15rem; }
 .active-event-desc { color: var(--ink-soft); font-size: .84rem; margin: .3rem 0 .55rem; }
 .active-event-actions { display: flex; gap: .4rem; }
 
@@ -797,7 +918,7 @@ td > .faction-hre::before {
 .toggle-wrap { display: flex; align-items: center; gap: .6rem; }
 .toggle { position: relative; display: inline-block; width: 36px; height: 20px; }
 .toggle input { opacity: 0; width: 0; height: 0; }
-.toggle-slider { position: absolute; inset: 0; background: #d9cfba; border-radius: 10px; cursor: pointer; transition: background .2s; }
+.toggle-slider { position: absolute; inset: 0; background: var(--track); border-radius: 10px; cursor: pointer; transition: background .2s; }
 .toggle-slider:before { content: ""; position: absolute; height: 14px; width: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .toggle input:checked + .toggle-slider { background: var(--ok); }
 .toggle input:checked + .toggle-slider:before { transform: translateX(16px); }
@@ -891,8 +1012,8 @@ td > .faction-hre::before {
 .diplo-compose textarea {
   font-family: inherit; font-size: .87rem;
   padding: .3rem .45rem;
-  background: #fffefa;
-  border: 1px solid rgba(33,28,22,0.15);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
   border-radius: 3px; color: inherit;
 }
 .diplo-compose-row {
@@ -901,15 +1022,15 @@ td > .faction-hre::before {
 }
 .diplo-compose-row select {
   font-family: inherit; font-size: .85rem; padding: .2rem .35rem;
-  background: #fffefa;
-  border: 1px solid rgba(33,28,22,0.15);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
   border-radius: 3px; color: inherit;
   width: auto;
   max-width: 7rem;
 }
 .diplo-compose-row select option {
-  background: #fffcf5;
-  color: #211c16;
+  background: var(--field);
+  color: var(--ink);
 }
 /* ── End-round button: deliberately oversized so players don't forget ── */
 .diplo-end-round-row {
@@ -1314,7 +1435,7 @@ td > .faction-hre::before {
 .pip-zoom-controls { top: .9rem; right: .9rem; }
 .pip-zoom-controls button { background: rgba(255,252,245,.92); border-color: #c9b993; color: var(--ink); font-family: var(--serif); font-size: 1.2rem; box-shadow: var(--lift-1); }
 .pip-zoom-controls button:hover { background: #fff; border-color: var(--ink); }
-.pip-control-bar input, .pip-power-select, .pip-add-unit select, .pip-add-unit input { background: #fffefa; color: var(--ink); border-color: var(--border-light); }
+.pip-control-bar input, .pip-power-select, .pip-add-unit select, .pip-add-unit input { background: var(--field); color: var(--ink); border-color: var(--border-light); }
 .pip-city-panel, .pip-keys-panel { background: var(--paper); border-color: var(--border); }
 .pip-panel-chip, .pip-unit-chip, .pip-keys-item { background: var(--vellum); border-color: var(--border); color: var(--ink); }
 .pip-keys-item:hover { background: var(--leaf-wash); border-color: var(--leaf); }

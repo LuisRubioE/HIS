@@ -105,6 +105,7 @@ class CastleMeOut(BaseModel):
     email: str
     display_name: str
     role: str
+    theme_pref: str = "auto"
 
 
 class CastleUserOut(BaseModel):
