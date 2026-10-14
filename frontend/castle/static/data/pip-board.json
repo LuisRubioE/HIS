@@ -243,7 +243,7 @@
   "cities": [
     { "id": "alexandria", "name": "Alexandria", "x":    813, "y":   1408, "shape": "fortress" , "colors": ["fatimids"], "ports": [{ "sea": "eastern_sea" }] },
     { "id": "damietta", "name": "Damietta", "x":    968, "y":   1384, "shape": "space"    , "colors": ["fatimids"], "ports": [{ "sea": "eastern_sea" }] },
-    { "id": "fustat", "name": "Cairo", "x":    921, "y":   1539, "shape": "key"      , "colors": ["fatimids"] },
+    { "id": "fustat", "name": "Cairo", "x":    921, "y":   1539, "shape": "key"      , "colors": ["fatimids"], "labelDx": -50, "labelDy": 6, "labelAnchor": "middle" },
     { "id": "ascalon", "name": "Ascalon", "x":   1193, "y":   1357, "shape": "space"    , "colors": ["fatimids"], "ports": [{ "sea": "eastern_sea" }] },
     { "id": "jerusalem", "name": "Jerusalem", "x":   1251, "y":   1343, "shape": "key"      , "colors": ["grey"], "labelDx": 22, "labelDy": 43, "labelAnchor": "middle" },
     { "id": "acre", "name": "Acre", "x":   1236, "y":   1219, "shape": "fortress" , "colors": ["seljuk"], "ports": [{ "sea": "eastern_sea" }], "labelDx": -22, "labelDy": 52, "labelAnchor": "middle" },
@@ -260,7 +260,7 @@
     { "id": "manzikert", "name": "Manzikert", "x":   1848, "y":    534, "shape": "space"    , "colors": ["seljuk", "byzantium"] },
     { "id": "melitene", "name": "Melitene", "x":   1502, "y":    621, "shape": "space"    , "colors": ["byzantium"] },
     { "id": "caesarea", "name": "Caesarea", "x":   1270, "y":    580, "shape": "space"    , "colors": ["byzantium"] },
-    { "id": "ani", "name": "Ani", "x":   1933, "y":    384, "shape": "key"      , "colors": ["grey"] },
+    { "id": "ani", "name": "Ani", "x":   1933, "y":    384, "shape": "key"      , "colors": ["grey"], "labelDx": -22, "labelDy": 43, "labelAnchor": "middle" },
     { "id": "koloneia", "name": "Koloneia", "x":   1510, "y":    408, "shape": "space"    , "colors": ["byzantium"], "labelDx": -63, "labelDy": 6, "labelAnchor": "middle" },
     { "id": "trebizond", "name": "Trebizond", "x":   1617, "y":    330, "shape": "key"      , "colors": ["byzantium"], "ports": [{ "sea": "hospitable_sea" }], "labelDx": 22, "labelDy": 43, "labelAnchor": "middle" },
     { "id": "sinope", "name": "Sinope", "x":   1242, "y":    217, "shape": "space"    , "colors": ["seljuk", "byzantium"], "ports": [{ "sea": "hospitable_sea" }] },
