@@ -22,6 +22,20 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+  // A counter's art. Every file is also held by an Image() so redraws find it
+  // in memory, and an image whose load fails (a redraw can cancel it half way,
+  // and some browsers then keep showing it as broken) is asked for again.
+  const _held = new Map();
+  function art(attrs, parent) {
+    if (!_held.has(attrs.href)) { const i = new Image(); i.src = attrs.href; _held.set(attrs.href, i); }
+    const im = svg('image', attrs, parent);
+    let tries = 0;
+    im.addEventListener('error', () => {
+      if (++tries > 3) return;
+      setTimeout(() => im.setAttribute('href', `${attrs.href}${attrs.href.includes('?') ? '&' : '?'}r=${tries}`), 250 * tries);
+    });
+    return im;
+  }
 
   // Everything a counter can stand on, with the point its stack grows from.
   function places(def) {
@@ -142,20 +156,20 @@
         flat.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;
           const x = p.x - a.w / 2 + (i - (flat.length - 1) / 2) * 40, y = p.y - a.h / 2;
-          svg('image', { href: a.src, x, y, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+          art({ href: a.src, x, y, width: a.w, height: a.h, class: 'tm-ctr' }, g);
         });
         // land units fan up and to the right from the space's corner
         const bx = p.kind === 'space' ? p.x + p.r * 0.35 : p.x, by0 = p.kind === 'space' ? p.y - p.r * 0.55 : p.y;
         const step = land.length > 8 ? 9 : 13;
         land.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;
-          svg('image', { href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+          art({ href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
         });
         // ships fan down and to the left
         ships.forEach((m, i) => {
           const a = artOf(def, m); if (!a) return;
           const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
-          svg('image', { href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+          art({ href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
         });
         const n = land.length + ships.length;
         svg('title', {}, g).textContent = `${p.name}: ${n} counter${n === 1 ? '' : 's'}`;
@@ -238,21 +252,27 @@
           const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
           const x = b.x - (perRow - 1) * st / 2 + c * st - w / 2;
           const y = b.y - (rows - 1) * size * 0.32 + r * size * 0.64 - h / 2;
-          const im = svg('image', { href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived && !m.solid ? ' tm-derived' : '') }, layer);
+          const im = art({ href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived && !m.solid ? ' tm-derived' : '') }, layer);
           if (m.title) svg('title', {}, im).textContent = m.title;
           if (!m.derived) im.addEventListener('click', (ev) => { ev.stopPropagation(); if (!moved && opts.onPieceClick) opts.onPieceClick(m); });
           if (picked && m === picked) svg('rect', { x: x - 5, y: y - 5, width: w + 10, height: h + 10, rx: 8, class: 'tm-sel', fill: 'none' }, sel);
         });
       });
     }
-    let last = opts.markers || [];
+    let last = opts.markers || [], lastKey = null;
+    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.space, m.face, m.power, m.shape, m.title]));
     draw(last);
     const ctrl = window.PipBoard.enablePanZoom(root, vb);
     container._tmCleanup = ctrl.cleanup;
     window.PipBoard.addZoomControls(container, root, ctrl);
     return {
       root,
-      setMarkers: (list) => { last = list; draw(list); },
+      setMarkers: (list) => {   // the same pieces again: leave the drawing as it is
+        const k = keyOf(list);
+        // (read-only boards only: clickable pieces must carry the current objects)
+        if (!opts.onPieceClick && k === lastKey && list.length === last.length) { last = list; return; }
+        lastKey = k; last = list; draw(list);
+      },
       select: (m) => { picked = m || null; draw(last); },
       highlight: (ids) => {
         sel.querySelectorAll('.tm-target').forEach(e => e.remove());

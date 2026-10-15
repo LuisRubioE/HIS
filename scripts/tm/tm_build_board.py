@@ -699,9 +699,7 @@ DCOLS = ['north_africa', 'portugal', 'spain', 'france', 'beltranejos', 'cataloni
 DCOLX = [577, 673, 770, 867, 964, 1060, 1156, 1252, 1348, 1445, 1542, 1638]
 DROWS = [('nasrid', 1143, 0), ('north_africa', 1240, 1), ('portugal', 1338, 2), ('spain', 1436, 3), ('france', 1533, 4)]
 COLNAME = {'north_africa': 'Fez', 'spain': 'Aragon/Castile'}
-wed_slots = []
-for n, (x, y) in enumerate([(69, 104)] + [(r[1], r[2]) for r in json.load(open(os.path.join(DATA, 'tm-panel-regions.json')))['WeddingVP'][1:]]):
-    wed_slots.append(bx(f'vp.{n}', f'Victory Track {n}', x, y, 104 if n else 120, 108 if n else 80, accept='track'))
+wed_slots = []   # the Victory Track down the left edge is cropped off: VP live on their own tab
 for key, x in (('hre', 500), ('portugal', 747), ('england', 992)):
     wed_slots.append(bx(f'wed.ally.{key}', {'hre': 'Dynastic alliance: Holy Roman Empire', 'portugal': 'Dynastic alliance: Portugal', 'england': 'Dynastic alliance: England'}[key], x, 232, 136, 136))
 for key, x in (('isabella', 512), ('john', 674), ('joanna', 838), ('maria', 1000), ('catherine', 1160)):
@@ -719,10 +717,12 @@ for ri, (row, y, k) in enumerate(DROWS):
         wed_slots.append(bx(f'dip.{row}.{col}', f'{POWERS[row]["name"] if row != "north_africa" else "Fez"} – {COLNAME.get(col, POWERS[col]["name"])}', x, y, 94, 93, accept='diplomacy', row=row, col=col))
 for i, (x, y) in enumerate(((490, 1508), (617, 1508), (490, 1656), (617, 1656)), 1):
     wed_slots.append(bx(f'treaty.{i}', f'Treaty box {i}', x, y, 108, 108, accept='treaty'))
+WED_CROP = (400, 0, 1752, 1770)   # the board without its Victory Track and the bare paper below
+for b in wed_slots: b['x'] -= WED_CROP[0]; b['y'] -= WED_CROP[1]
 
 panels = [
     {'id': 'minors', 'name': 'Minor Powers', 'image': save_board('Minor powers_Diplomacy table-01.jpg', 'minor-powers'), 'slots': minor_slots},
-    {'id': 'weddings', 'name': 'Weddings · Diplomacy · VP', 'image': save_board('Wedding table_vptrack.jpg', 'weddings'), 'slots': wed_slots},
+    {'id': 'weddings', 'name': 'Weddings · Diplomacy', 'image': save_board('Wedding table_vptrack.jpg', 'weddings', box=WED_CROP), 'slots': wed_slots},
 ]
 for pnl in panels:
     pnl['viewBox'] = f"0 0 {pnl['image']['w']} {pnl['image']['h']}"
