@@ -830,6 +830,8 @@ td > .faction-hre::before {
 .pip-cities .pip-city:hover { filter: drop-shadow(0 0 5px rgba(255, 236, 160, .95)) drop-shadow(0 0 12px rgba(255, 220, 120, .6)) brightness(1.08); }
 .pip-sea-hit { stroke: transparent; stroke-width: 5; transition: fill .12s, stroke .12s; }
 .pip-sea-hit:hover { fill: rgba(255, 245, 210, .16); stroke: rgba(255, 236, 160, .85); stroke-dasharray: 14 8; }
+.pip-sea-area { stroke: none; }
+.pip-sea-area:hover { fill: rgba(255, 244, 214, .15); stroke: rgba(255, 228, 150, .85); stroke-width: 5; stroke-dasharray: none; }
 .pip-legend {
   display: flex;
   flex-direction: column;
@@ -1865,3 +1867,9 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-vbox:hover, .tm-vbox.active { border-color: var(--rubric); }
 .tm-vbox-name { font-weight: 600; font-size: .8rem; }
 .tm-vbox-ctrs img { margin-right: 2px; }
+
+/* PIP: the place panel and the off-board boxes share the TM map's look */
+.pip-find { position: relative; flex: 0 1 190px; min-width: 120px; }
+.pip-find input { padding: .2rem .45rem; font-size: .82rem; }
+.pip-chip { vertical-align: middle; margin-right: 2px; overflow: visible; }
+.tm-vbox-ctrs .pip-chip { margin-right: 1px; }

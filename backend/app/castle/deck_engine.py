@@ -5579,6 +5579,26 @@ def _log_cards_recap(
     })
 
 
+def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
+                      user_id: Optional[int], user_name: str) -> None:
+    """Empty the Turn Track box of the PIP / TM board state into the pool."""
+    key, where = {"pip": ("pip_markers", "city"), "tm": ("tm_markers", "space")}.get(game.game_type_code, (None, None))
+    if not key:
+        return
+    gv = dict(game.game_variables or {})
+    markers = gv.get(key)
+    if not isinstance(markers, list):
+        return
+    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track")]
+    if len(kept) == len(markers):
+        return
+    gv[key] = kept
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    _log(db, game.id, turn, user_id, user_name, "turn_track_cleared", {"removed": len(markers) - len(kept)})
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
@@ -5637,6 +5657,11 @@ def _advance_turn(
     for p in game.players:
         if p.status == "confirmed":
             p.passed_current_turn = False
+
+    # PIP and TM boards: what waits on the Turn Track (naval units and leaders
+    # eliminated last turn, naos home from a voyage) goes back to the pool —
+    # off the board, ready to be built or brought back in.
+    _clear_turn_track(db, game, new_turn, user_id, user_name)
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
