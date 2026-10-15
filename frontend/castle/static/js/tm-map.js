@@ -241,16 +241,6 @@ function derivedMarkers() {
   return out;
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
-// The ally marker under the Pope's portrait on the map follows the Papacy's
-// Control box on the Minor Powers board; it is set there, never on the map.
-function papalAlly() {
-  const m = S.markers.find(x => x.kind === 'piece' && x.space === 'mp.papacy.ctl' && /^hex_/.test(x.type));
-  return m ? m.type.slice(4) : null;
-}
-function papalMarker() {
-  const p = papalAlly();
-  return p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : [];
-}
 function draw() {
   S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker()));
   drawBoards();
@@ -421,7 +411,7 @@ function renderPanel() {
   if (place === 'pope') {
     const ally = papalAlly();
     h += `<div class="tm-row"><span class="tm-lbl">Ally of the Papacy</span>${ally ? ctrImg({ kind: 'control', power: ally, shape: 'hex' }, 30) + ' <strong>' + ESC(powerName(ally)) + '</strong>' : '<strong>none</strong>'}
-      <span class="text-muted text-xs" style="margin-left:auto">follows the Papacy's Control box on the Minor Powers board; change it there</span></div>`;
+      <span class="text-muted text-xs" style="margin-left:auto">set on the Minor Powers tab (the Papacy's Control)</span></div>`;
   }
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
@@ -463,7 +453,7 @@ function renderPanel() {
     const def0 = buildPower(place);
     const bk = S.def.boxes.find(b => b.id === place)?.kind;
     if (place === 'pope') {
-      // nothing to add here: the ally is set on the Minor Powers board
+      // nothing to add here: the ally is set on the Minor Powers tab
     } else if (bk === 'noble' || bk === 'depot') {
       const opts = addablePieces(null);
       h += `<details class="tm-add"><summary>Add a piece…</summary>
@@ -756,24 +746,26 @@ function renderBoxes() {
   host.querySelectorAll('[data-box]').forEach(b => b.addEventListener('click', () => onPlaceClick(b.dataset.box)));
 }
 
-// ── the other boards: minor powers, weddings / diplomacy / VP, player cards ─
-// Their pieces live in tm_markers like everything else ({kind:'piece', type,
-// space: <box>, face?}); fortresses waiting on a card are the same 'status'
-// markers the map uses. Some pieces are drawn from other state and never
-// stored (one master datum, several views):
-//   · the VP markers on the Victory Track — the VP computed from the map and
-//     the VP markers on each card (22.3);
-//   · the square control markers left on each card — the keys held on the map;
-//   · Gibraltar +1 card, the Peace of Alcaçovas and the Treaty of Barcelona —
-//     their toggles; the −1 card of a foreign war — units in its war box.
+// ── the other boards, in tabs like PIP's ─────────────────────────────────
+// Map | Minor Powers | Weddings · Diplomacy | Victory Points. The section nodes
+// are MOVED into the tab panels, so the map keeps its pan and zoom.
+// One master datum, several views:
+//   · game_variables.tm_minors: influence and the resolved flag of each minor,
+//     and the control of every minor but the Papacy, whose ally is papacy_ally
+//     (the server deals the Papal Bull from it). The graphic Minor Powers board,
+//     the Allied pieces on the Diplomatic Status Display and the hex under the
+//     Pope's portrait are drawn from them;
+//   · game_variables.tm_vp: what sat on the power cards (VP markers, card
+//     markers, fortresses still to place, the corsair track, the card boxes);
+//   · the VP markers on the Victory Track: the VP from the map plus tm_vp.
 const PLAYERS = ['muslim', 'portugal', 'spain', 'france'];
 const PLAYER_LABEL = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' };
 const MAIN_POWER = { muslim: 'north_africa', portugal: 'portugal', spain: 'spain', france: 'france' };
 const MAIN_HOME_KEYS = { muslim: ['marrakech', 'fez', 'tangier', 'tlemcen', 'algiers'], portugal: ['ceuta', 'coimbra', 'oporto', 'lisbon'],
   france: ['bordeaux', 'orleans', 'lyon', 'marseille'], spain: [] };
-const SQ_BOXES = { muslim: 7, spain: 15, france: 8, portugal: 7 };
+const SQ_BOXES = { muslim: 7, spain: 15, france: 8, portugal: 7 };   // square boxes on each card, the last one Autowin
 const MINORS = ['papacy', 'navarre', 'venice', 'genoa', 'florence', 'naples'];
-// Activate lines in priority order, the Deactivate power, and which Muslim
+// Activate lines in priority order, the Deactivate player, and which Muslim
 // power a Muslim win activates (Diplomatic Influence Table).
 const MINOR_LINES = {
   papacy: { act: ['spain', 'france', 'portugal'], deact: 'muslim' },
@@ -791,7 +783,7 @@ const BRIDES = { isabella: ['afonso', 'manuel'], john: ['margaret'], joanna: ['p
 const DEATH = { isabella: { 3: [1, 1], 4: [1, 1], 5: [1, 5], 6: [1, 5] }, afonso: { 3: [1, 1], 4: [1, 5], 5: [1, 5], 6: [1, 5] },
   john: { 4: [1, 4], 5: [1, 4], 6: [1, 5] }, philip: { 4: [1, 1], 5: [1, 1], 6: [1, 4] }, arthur: { 4: [1, 4], 5: [1, 4], 6: [1, 5] } };
 
-let _board = 'minors', _sel = null, _slot = null, _boardShown = null;
+let _sel = null, _slot = null;
 function turnNow() { return S.game.current_turn || 1; }
 function inPlay(sp) { return !(sp.berber && turnNow() < 4); }
 function playerOf(power) { return power ? (SPANISH.has(power) ? 'spain' : (S.def.powers[power]?.player || null)) : null; }
@@ -809,122 +801,321 @@ function where(id) {
   const ps = slotOf(id); if (ps) return `${ps[0].name}: ${ps[1].name}`;
   return placeName(id);
 }
+function inkOn(hex) {
+  const c = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!c) return '#111';
+  const n = parseInt(c[1], 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return l > 150 ? '#1b140c' : '#fff8ec';
+}
+function pswatch(p) { return `<span class="pip-swatch" style="background:${S.def.powers[MAIN_POWER[p] || p]?.color || '#888'}"></span>`; }
+function modal(html) {
+  const ov = document.createElement('div'); ov.className = 'modal-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  const box = document.createElement('div'); box.className = 'card';
+  box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
+  box.innerHTML = html; ov.appendChild(box); document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  box.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', close));
+  return [box, close];
+}
+async function serverRoll(sides, count, comment) {
+  const r = await S.ctx.api.rollDice(S.game.id, sides, count, comment, S.ctx.faction());
+  return r.results;
+}
 
-// Base VP from the map, special and bonus VP from the markers on each card,
-// the corsair track for the Muslim player (22.3).
-function computeVP() {
-  const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, cards: 0, corsairs: 0, spaces: [], markers: [] }]));
-  const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
-  S.def.spaces.forEach(sp => {
-    if ((sp.type !== 'key' && sp.type !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
-    const who = controllerOf(sp.id), pl = playerOf(who);
-    if (!pl) return;
-    const two = sp.type === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (sp.home === who || sp.home2 === who);
-    out[pl].base += two ? 2 : 1;
-    out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
+// ── tabs ──────────────────────────────────────────────────────────────────
+const TABS = [
+  { id: 'map', label: '🗺 Map', sections: ['tm-board-section'] },
+  { id: 'minors', label: 'Minor Powers', sections: ['tm-minors-section'] },
+  { id: 'diplo', label: 'Weddings · Diplomacy', sections: ['tm-diplo-section'] },
+  { id: 'vp', label: 'Victory Points', sections: ['tm-vp-section'] },
+];
+let _tab = 'map';
+function buildTabs() {
+  const host = document.getElementById('tm-tabs');
+  if (!host || host._built) return;
+  host._built = true;
+  const bar = document.createElement('div'); bar.className = 'pip-tabbar';
+  const panels = document.createElement('div'); panels.className = 'pip-tabpanels';
+  TABS.forEach(t => {
+    const btn = document.createElement('button'); btn.className = 'pip-tab'; btn.dataset.tab = t.id; btn.textContent = t.label;
+    btn.addEventListener('click', () => showTab(t.id));
+    bar.appendChild(btn);
+    const panel = document.createElement('div'); panel.className = 'pip-tabpanel'; panel.dataset.tab = t.id;
+    t.sections.forEach(id => { const s = document.getElementById(id); if (s) { panel.appendChild(s); s.hidden = false; } });
+    panels.appendChild(panel);
   });
-  S.markers.forEach(m => {
-    if (m.kind !== 'piece') return;
-    const c = /^card\.(\w+)\.vp$/.exec(m.space || '');
-    const v = pieceDef(m.type).value;
-    if (c && out[c[1]] && typeof v === 'number') { out[c[1]].cards += v; out[c[1]].markers.push(`${pieceDef(m.type).name}`); }
-    const k = /^card\.muslim\.cors\.(\d+)$/.exec(m.space || '');
-    if (k && m.type === 'corsairs') out.muslim.corsairs = +k[1];
+  host.append(bar, panels);
+}
+function showTab(name) {
+  const host = document.getElementById('tm-tabs'); if (!host) return;
+  _tab = name;
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = p.dataset.tab === name ? '' : 'none'; });
+  host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  if (S) renderTab();
+}
+function renderTab() {
+  if (_tab === 'minors') renderMinors();
+  else if (_tab === 'diplo') renderDiplo();
+  else if (_tab === 'vp') renderVp();
+}
+
+// ── game_variables beside tm_markers: same three-way-merge save ──────────
+const VARS = { minors: 'tm_minors', vp: 'tm_vp' };
+function syncVars() {
+  const gv = S.game.game_variables || {};
+  Object.entries(VARS).forEach(([k, key]) => {
+    const st = S.vars[k];
+    if (!st.dirty && !st.saving) { st.cur = (k === 'minors' ? minorsFrom : vpFrom)(gv[key]); st.base = J(gv[key] ?? null); }
   });
-  PLAYERS.forEach(p => { out[p].total = out[p].base + out[p].cards + out[p].corsairs; });
+}
+function persistVar(k, label) {
+  if (!S || S.ctx.readOnly()) return;
+  const st = S.vars[k], key = VARS[k];
+  st.dirty = true;
+  if (label) S.ctx.log(label);
+  S.queue = (S.queue || Promise.resolve()).then(async () => {
+    const mine = J(st.cur), base = J(st.base);
+    if (same(mine, base)) { st.dirty = false; return; }
+    st.saving++;
+    st.base = mine;
+    try {
+      await S.ctx.api.updateVariables(S.game.id, { game_variables: { [key]: mine }, base: { [key]: base } }, S.ctx.faction());
+    } catch (e) {
+      st.base = base;
+      S.ctx.notify(`${key} not saved: ` + e.message);
+    } finally {
+      st.saving--;
+      if (same(J(st.cur), st.base)) st.dirty = false;
+    }
+  });
+}
+
+// ── Minor Powers (PIP's panel; 21.5–21.7) ─────────────────────────────────
+function minorsFrom(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  MINORS.forEach(m => {
+    const src = s[m] || {}, init = {}, infl = {};
+    PLAYERS.forEach(p => {
+      init[p] = INFL_START[m][p] || 0;
+      const v = src.infl && src.infl[p];
+      infl[p] = Number.isInteger(v) ? Math.max(0, Math.min(6, v)) : init[p];
+    });
+    out[m] = { infl, resolved: !!src.resolved, init };
+    if (m !== 'papacy') out[m].control = typeof src.control === 'string' && S.def.powers[src.control] ? src.control : null;
+  });
   return out;
 }
-function derivedBoardPieces(vp) {
-  const out = [];
-  PLAYERS.forEach(p => out.push({ kind: 'piece', type: 'vpm_' + p, space: 'vp.' + Math.max(0, Math.min(48, vp[p].total)), derived: true,
-    title: `${PLAYER_LABEL[p]}: ${vp[p].total} VP (map ${vp[p].base} + card markers ${vp[p].cards}${p === 'muslim' ? ` + corsairs ${vp[p].corsairs}` : ''})` }));
-  const held = {};
-  S.def.spaces.forEach(sp => {
-    if (sp.type !== 'key' || !inPlay(sp)) return;
-    const pl = playerOf(controllerOf(sp.id));
-    if (pl && !MAIN_HOME_KEYS[pl].includes(sp.id)) held[pl] = (held[pl] || 0) + 1;
+// The Papacy's ally is game_variables.papacy_ally (a player, or 'none').
+function papacyAllyPlayer() { const a = (S.game.game_variables || {}).papacy_ally; return PLAYERS.includes(a) ? a : null; }
+function papalAlly() { const p = papacyAllyPlayer(); return p ? MAIN_POWER[p] : null; }
+function papalMarker() {
+  const p = papalAlly();
+  return p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : [];
+}
+function minorControl(m) { return m === 'papacy' ? papalAlly() : S.vars.minors.cur[m].control; }
+function ctrlPowerOf(m, pl) { return pl === 'muslim' ? (MINOR_LINES[m].muslim || 'north_africa') : MAIN_POWER[pl]; }
+function ctrlLabel(power) {
+  if (!power) return 'NONE';
+  const pl = playerOf(power);
+  return pl === 'muslim' ? `Muslim (${powerName(power)})` : PLAYER_LABEL[pl] || powerName(power);
+}
+function popes() { return (S.ctx.popes && S.ctx.popes()) || {}; }
+function currentPope() {
+  const key = (S.game.game_variables || {}).current_pope || 'paul_ii';
+  return Object.assign({ key, name: key, affinities: [] }, popes()[key] || {});
+}
+function popeAffinity(pope) {
+  const aff = {};
+  (pope.affinities || []).forEach(a => { if (typeof a.value === 'number') aff[a.faction] = (aff[a.faction] || 0) + a.value; });
+  return aff;
+}
+function popeLine(pope) {
+  const a = (pope.affinities || []).map(x => `${PLAYER_LABEL[x.faction] || x.faction} ${ESC(String(x.value))}${x.neutral ? ' (neutral)' : ''}`).join(', ');
+  return `Pope: <strong>${ESC(pope.name)}</strong>${a ? ` · affinity ${a}` : ''}`;
+}
+function minorPieces() {
+  const out = [], M = S.vars.minors.cur;
+  MINORS.forEach(m => {
+    const st = M[m];
+    PLAYERS.forEach(p => out.push({ kind: 'piece', type: `infl_${m}_${p}`, space: st.resolved ? `mp.${m}.res` : `mp.${m}.${st.infl[p]}`,
+      derived: true, solid: true, title: `${PLAYER_LABEL[p]}: ${st.resolved ? 'resolved this turn' : 'influence ' + st.infl[p]}` }));
+    const c = minorControl(m);
+    if (c && S.def.pieces['hex_' + c]) out.push({ kind: 'piece', type: 'hex_' + c, space: `mp.${m}.ctl`, derived: true, solid: true, title: `Allied to ${powerName(c)}` });
   });
-  PLAYERS.forEach(pl => {
-    const main = MAIN_POWER[pl];
-    MAIN_HOME_KEYS[pl].forEach(k => {
-      const sp = spaceOf(k);
-      if (!inPlay(sp)) out.push({ kind: 'control', power: main, shape: 'hex', space: `card.${pl}.home.${k}`, derived: true, title: `${sp.name}: not in play before Turn 4` });
-      else if (controllerOf(k) !== main) out.push({ kind: 'control', power: main, shape: 'square', space: `card.${pl}.home.${k}`, derived: true, title: `${sp.name} is not held: its square waits here` });
-    });
-    const N = SQ_BOXES[pl], left = Math.max(0, N - (held[pl] || 0));
-    for (let i = 0; i < left; i++) out.push({ kind: 'control', power: main, shape: 'square', space: `card.${pl}.sq.${N - i}`, derived: true,
-      title: `${left} square marker${left === 1 ? '' : 's'} still on the card (${held[pl] || 0} other keys held on the map)` });
+  return out;
+}
+function minorTieNote() {
+  const rows = MINORS.map(m => `<div><strong>${ESC(powerName(m))}</strong>: ${MINOR_LINES[m].act.map(p => PLAYER_LABEL[p]).join(', ')} → ${PLAYER_LABEL[MINOR_LINES[m].deact]}</div>`).join('');
+  return `<div class="pip-minor-tienote text-xs text-muted" style="margin-top:.6rem;line-height:1.5">
+    <div style="font-weight:700;margin-bottom:.15rem">Tie priority (highest first; the last one can only deactivate):</div>${rows}</div>`;
+}
+function renderMinors() {
+  const wrap = document.getElementById('tm-minors-body');
+  if (!wrap || !S) return;
+  const M = S.vars.minors.cur, ro = S.ctx.readOnly(), pope = currentPope();
+  wrap.innerHTML = '<div class="pip-minors-grid">' + MINORS.map(m => {
+    const st = M[m], L = MINOR_LINES[m], color = S.def.powers[m]?.color || '#888';
+    const rows = PLAYERS.map(p => {
+      const canAct = L.act.includes(p), inf = st.infl[p];
+      const tag = `<span class="pip-minor-tag ${canAct ? 'act' : 'deact'}" title="${canAct ? 'Can activate' : 'Can only deactivate'}">${canAct ? 'ACT' : 'DE'}</span>`;
+      const nm = `<span class="tm-minor-pl">${PLAYER_LABEL[p]}</span>`;
+      if (st.resolved) return `<div class="pip-minor-maj resolved">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">—</span></div>`;
+      return `<div class="pip-minor-maj">${pswatch(p)}${tag}${nm}
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || ro ? 'disabled' : ''}>−</button>
+        <span class="pip-minor-val">${inf}</span>
+        <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="1" ${inf >= 6 || ro ? 'disabled' : ''}>＋</button></div>`;
+    }).join('');
+    const ctrl = minorControl(m), ctrlPl = playerOf(ctrl);
+    const choices = m === 'papacy'
+      ? L.act.concat(pope.key === 'alexander_vi' || ctrlPl === 'muslim' ? ['muslim'] : [])
+      : L.act;
+    const opts = '<option value="">NONE</option>' + choices.map(p => {
+      const pw = m === 'papacy' ? MAIN_POWER[p] : ctrlPowerOf(m, p);
+      return `<option value="${p}" ${ctrlPl === p ? 'selected' : ''}>${ESC(m === 'papacy' && p === 'muslim' ? 'Muslim (Alexander VI)' : ctrlLabel(pw))}</option>`;
+    }).join('');
+    const ctrlSw = ctrl ? `<span class="pip-swatch" style="background:${S.def.powers[ctrl]?.color || '#888'}"></span>` : '<span class="pip-swatch pip-swatch-none"></span>';
+    return `<div class="pip-minor-col">
+      <div class="pip-minor-head" style="background:${color};color:${inkOn(color)}"><strong>${ESC(powerName(m))}</strong></div>
+      ${m === 'papacy' ? `<div class="pip-minor-note text-xs text-muted">${popeLine(pope)}</div>` : ''}
+      ${st.resolved ? '<div class="pip-minor-resolved">Resolved this turn</div>' : ''}
+      <div class="pip-minor-control">
+        <span class="pip-minor-control-lbl">Control</span>${ctrlSw}
+        <select class="pip-minor-control-sel" data-m="${m}" ${ro ? 'disabled' : ''}>${opts}</select>
+      </div>
+      <div class="pip-minor-majs">${rows}</div>
+      <button class="pip-minor-resolve" data-m="${m}" ${st.resolved || ro ? 'disabled' : ''}>Resolve</button>
+    </div>`;
+  }).join('') + '</div>' + minorTieNote();
+  wrap.querySelectorAll('.pip-minor-inf').forEach(b => b.addEventListener('click', () => { if (!b.disabled) minorInfl(b.dataset.m, b.dataset.p, +b.dataset.d); }));
+  wrap.querySelectorAll('.pip-minor-resolve').forEach(b => b.addEventListener('click', () => { if (!b.disabled) openResolve(b.dataset.m); }));
+  wrap.querySelectorAll('.pip-minor-control-sel').forEach(s => s.addEventListener('change', () => {
+    const m = s.dataset.m;
+    if (setMinorControl(m, s.value)) S.ctx.log(`🤝 ${powerName(m)} control set to ${ctrlLabel(minorControl(m))} (manual)`);
+  }));
+  // the printed board, drawn from the same state (read only)
+  const cv = document.getElementById('tm-minors-canvas');
+  if (cv && (!S.mctrl || !cv.firstChild)) S.mctrl = window.TmBoard.renderPanel(cv, panelOf('minors'), S.def, { markers: [] });
+  if (S.mctrl) S.mctrl.setMarkers(minorPieces());
+}
+function minorInfl(m, p, d) {
+  const st = S.vars.minors.cur[m];
+  if (st.resolved) return;
+  const before = st.infl[p];
+  st.infl[p] = Math.max(0, Math.min(6, before + d));
+  if (st.infl[p] === before) return;
+  persistVar('minors', `🤝 ${PLAYER_LABEL[p]} influence on ${powerName(m)} ${d > 0 ? 'rises' : 'falls'} ${before} → ${st.infl[p]}`);
+  renderMinors(); draw();
+}
+// Set who controls a minor: pl is a player or '' for none. Returns true when it changed.
+function setMinorControl(m, pl) {
+  if (m === 'papacy') {
+    const v = PLAYERS.includes(pl) ? pl : 'none';
+    if ((papacyAllyPlayer() || 'none') === v) return false;
+    const gv = S.game.game_variables = S.game.game_variables || {};
+    const base = gv.papacy_ally ?? null;
+    gv.papacy_ally = v;
+    if (!S.ctx.readOnly()) {
+      S.queue = (S.queue || Promise.resolve()).then(() =>
+        S.ctx.api.updateVariables(S.game.id, { game_variables: { papacy_ally: v }, base: { papacy_ally: base } }, S.ctx.faction())
+          .catch(e => S.ctx.notify('Papacy ally not saved: ' + e.message)));
+    }
+  } else {
+    const st = S.vars.minors.cur[m], pw = PLAYERS.includes(pl) ? ctrlPowerOf(m, pl) : null;
+    if (st.control === pw) return false;
+    st.control = pw;
+    persistVar('minors');
+  }
+  renderMinors(); draw();
+  return true;
+}
+function openResolve(m) {
+  const st = S.vars.minors.cur[m], name = powerName(m), pope = currentPope();
+  let h = `<div class="section-title" style="margin-bottom:.5rem">Resolve ${ESC(name)}: what calls for it?</div>`;
+  if (m === 'papacy') {
+    h += `<button class="btn-primary tm-mr" data-mode="pope" style="display:block;width:100%;text-align:left;margin:.2rem 0">A new Pope: ${ESC(pope.name)} <span class="text-xs" style="opacity:.8">(his affinity is added)</span></button>
+      <button class="btn-secondary tm-mr" data-mode="curia" style="display:block;width:100%;text-align:left;margin:.2rem 0">Roman Curia, option 1 <span class="text-muted text-xs">(no affinity; the markers go back to their starting boxes)</span></button>
+      <button class="btn-secondary tm-mr" data-mode="all" style="display:block;width:100%;text-align:left;margin:.2rem 0">Another Papal resolution <span class="text-muted text-xs">(no affinity)</span></button>
+      <div class="text-muted text-xs" style="margin-top:.3rem">Every player rolls for the Papacy, whatever their influence (21.6, 21.7).</div>`;
+  } else {
+    h += `<button class="btn-primary tm-mr" data-mode="all" style="display:block;width:100%;text-align:left;margin:.2rem 0 .5rem">Nobody: all compete <span style="opacity:.85">(war declared on it, Fez home card)</span> <span class="text-xs" style="opacity:.75">· default</span></button>
+      <div class="text-muted text-xs" style="margin:.1rem 0 .3rem">…or an event played by one player (only those at its level of influence or higher roll; alone at the top, it wins outright):</div>
+      ${PLAYERS.map(p => `<button class="btn-secondary tm-mr" data-mode="event" data-p="${p}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${pswatch(p)} ${PLAYER_LABEL[p]} <span class="text-muted text-xs">(influence ${st.infl[p]})</span></button>`).join('')}`;
+  }
+  h += `<div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button></div>`;
+  const [box, close] = modal(h);
+  box.querySelectorAll('.tm-mr').forEach(b => b.addEventListener('click', () => { close(); openAdjust(m, b.dataset.mode, b.dataset.p || null); }));
+}
+// Manual modifiers before the roll; a new Pope's affinity comes filled in.
+function openAdjust(m, mode, resolver) {
+  const st = S.vars.minors.cur[m], pope = currentPope();
+  const pre = mode === 'pope' ? popeAffinity(pope) : {};
+  const who = mode === 'event' ? `an event played by <strong>${PLAYER_LABEL[resolver]}</strong>` : mode === 'pope' ? `a new Pope, <strong>${ESC(pope.name)}</strong>`
+    : mode === 'curia' ? '<strong>the Roman Curia</strong>' : '<strong>nobody</strong> (all compete)';
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling: ${ESC(powerName(m))}</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Called by ${who}. Each roll is d6 + influence + the modifier below${mode === 'pope' ? ' (the Pope\'s affinity is filled in)' : ''}.</div>
+    ${PLAYERS.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${pswatch(p)}<span style="flex:1">${PLAYER_LABEL[p]} <span class="text-muted text-xs">(influence ${st.infl[p]})</span></span><input type="number" class="pip-madj" data-p="${p}" value="${pre[p] || 0}" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm tm-roll">Roll →</button></div>`);
+  box.querySelector('.tm-roll').addEventListener('click', () => {
+    const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
+    close();
+    resolveMinor(m, mode, resolver, adj).catch(e => alert('Not resolved: ' + e.message));
+  });
+}
+async function resolveMinor(m, mode, resolver, adj) {
+  const L = MINOR_LINES[m], st = S.vars.minors.cur[m], name = powerName(m);
+  if (st.resolved) return;
+  const order = [...L.act, L.deact];   // also the tie priority
+  let comps = order.slice(), winner = null, detail;
+  if (mode === 'event' && m !== 'papacy') {
+    comps = order.filter(p => st.infl[p] >= st.infl[resolver]);
+    if (comps.length === 1) { winner = resolver; detail = `${PLAYER_LABEL[resolver]} has the highest influence (${st.infl[resolver]}): wins outright`; }
+  }
+  if (!winner) {
+    const dice = await serverRoll(6, comps.length, `Diplomatic status of ${name}: ${comps.map(p => PLAYER_LABEL[p]).join(', ')}`);
+    const tot = {};
+    comps.forEach((p, i) => { tot[p] = dice[i] + st.infl[p] + (adj[p] || 0); });
+    const best = Math.max(...comps.map(p => tot[p]));
+    const topped = comps.filter(p => tot[p] === best);
+    winner = order.find(p => topped.includes(p));
+    detail = comps.map((p, i) => `${PLAYER_LABEL[p]} ${dice[i]}+${st.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${tot[p]}`).join(' · ')
+      + (topped.length > 1 ? ` (tie → ${PLAYER_LABEL[winner]})` : '');
+  }
+  const activates = L.act.includes(winner);
+  if (mode === 'curia') { st.infl = J(st.init); st.resolved = false; }   // 21.7: back to the starting boxes
+  else st.resolved = true;
+  persistVar('minors');
+  setMinorControl(m, activates ? winner : '');
+  const ctrl = ctrlLabel(minorControl(m));
+  const why = mode === 'event' ? `event played by ${PLAYER_LABEL[resolver]}` : mode === 'pope' ? `new Pope ${currentPope().name}` : mode === 'curia' ? 'Roman Curia' : 'all compete';
+  S.ctx.log(`🤝 ${name} resolved (${why}): ${detail}. ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}. Control → ${ctrl}.`);
+  renderMinors(); draw();
+  alert(`${name}: ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.\n\n${detail}`);
+}
+
+// ── Weddings · Diplomacy · Victory Track (the printed board) ─────────────
+function diploPieces(vp) {
+  const out = [];
+  PLAYERS.forEach(p => out.push({ kind: 'piece', type: 'vpm_' + p, space: 'vp.' + Math.max(0, Math.min(48, vp[p].total)), derived: true, solid: true,
+    title: `${PLAYER_LABEL[p]}: ${vp[p].total} VP` }));
+  MINORS.forEach(m => {
+    const c = minorControl(m);
+    if (c && slotOf(`dip.${c}.${m}`)) out.push({ kind: 'piece', type: 'allied', space: `dip.${c}.${m}`, derived: true, solid: true, title: `${powerName(m)} allied to ${powerName(c)} (Minor Powers tab)` });
   });
   const gv = S.game.game_variables || {};
-  if (gv.gibraltar_controlled_by_nasrids) out.push({ kind: 'piece', type: 'card_plus', space: 'card.muslim.gibraltar', derived: true, title: 'Gibraltar held by the Nasrids (toggle)' });
-  if (gv.treaty_barcelona) out.push({ kind: 'piece', type: 'barcelona', space: 'card.france.italy.barcelona', derived: true, title: 'Treaty of Barcelona (toggle)' });
   if (gv.peace_alcacovas) {
     const free = [1, 2, 3, 4].map(i => 'treaty.' + i).find(id => !S.markers.some(m => m.space === id)) || 'treaty.1';
     out.push({ kind: 'piece', type: 'alcacovas', space: free, derived: true, title: 'Peace of Alcaçovas in force (toggle)' });
   }
-  const busy = (id) => S.markers.some(m => m.space === id);
-  if (busy('war_burgundy') || busy('war_brittany')) out.push({ kind: 'piece', type: 'card_minus', space: 'card.france.foreign_war', derived: true, title: 'A French foreign war is under way' });
-  if (busy('tribal_insurrection')) out.push({ kind: 'piece', type: 'card_minus', space: 'card.portugal.foreign_war', derived: true, title: 'Tribal insurrection under way' });
   return out;
 }
-let _vpPushed = '';
-function pushVP(vp) {
-  if (!S || S.ctx.readOnly()) return;
-  const players = S.game.players || [];
-  const want = {}, changes = [];
-  PLAYERS.forEach(p => {
-    const pl = players.find(x => x.faction === p);
-    if (pl && pl.current_vp !== vp[p].total) { want[p] = vp[p].total; changes.push(`${PLAYER_LABEL[p]} ${pl.current_vp ?? 0} → ${vp[p].total}`); pl.current_vp = vp[p].total; }
-  });
-  const key = JSON.stringify(want);
-  if (!changes.length || key === _vpPushed) return;
-  _vpPushed = key;
-  S.ctx.api.updateVariables(S.game.id, { vp: want, vp_absolute: true }, S.ctx.faction()).catch(() => {});
-}
-function drawBoards() {
-  if (!S || !S.def.panels) return;
-  const vp = computeVP();
-  const sum = document.getElementById('tm-vp-sum');
-  if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip" title="${ESC(`map ${vp[p].base} + card markers ${vp[p].cards}${p === 'muslim' ? ` + corsairs ${vp[p].corsairs}` : ''}`)}">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
-  if (S.pctrl) S.pctrl.setMarkers(S.markers.concat(derivedBoardPieces(vp)));
-  pushVP(vp);
-}
-
-// Boards start with the 1470 pieces. A table that switched the map on before
-// the boards existed gets them once, placed by its moderator (one writer, so
-// two browsers never add them twice); a unique piece found twice is tidied.
-function ensureBoardPieces() {
-  if (S.ctx.readOnly()) return;
-  let changed = null;
-  if (!S.markers.some(m => m.kind === 'piece') && S.ctx.canEnable()) {
-    const add = S.def.initialMarkers.filter(m => m.kind === 'piece' || (m.kind === 'status' && /^card\./.test(m.space || '')));
-    S.markers.push(...J(add));
-    changed = `🗺 Boards set up with the 1470 pieces (${add.length})`;
-  }
-  const seen = new Set(), before = S.markers.length;
-  S.markers = S.markers.filter(m => {
-    if (m.kind !== 'piece' || !UNIQUE_GROUPS.has(pieceDef(m.type).group)) return true;
-    if (seen.has(m.type)) return false;
-    seen.add(m.type); return true;
-  });
-  if (S.markers.length < before) changed = changed || `🧹 Boards: ${before - S.markers.length} duplicate piece${before - S.markers.length === 1 ? '' : 's'} removed`;
-  if (changed) persist(changed);
-}
-function renderBoards(force) {
-  const host = document.getElementById('tm-boards');
-  if (!host || !S.def.panels) return;
-  host.hidden = false;
-  ensureBoardPieces();
-  const tabs = document.getElementById('tm-board-tabs');
-  tabs.innerHTML = S.def.panels.map(p => `<button class="tm-tab ${p.id === _board ? 'active' : ''}" data-panel="${p.id}">${ESC(p.name)}</button>`).join('');
-  tabs.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => { _board = b.dataset.panel; _sel = null; _slot = null; renderBoards(true); }));
-  if (force || _boardShown !== _board || !S.pctrl) {
-    _boardShown = _board;
-    S.pctrl = window.TmBoard.renderPanel(document.getElementById('tm-panel-canvas'), panelOf(_board), S.def,
-      { markers: [], onSlotClick, onPieceClick });
-  }
+function renderDiplo() {
+  const cv = document.getElementById('tm-panel-canvas');
+  if (!cv || !S) return;
+  if (!S.pctrl || !cv.firstChild) S.pctrl = window.TmBoard.renderPanel(cv, panelOf('weddings'), S.def, { markers: [], onSlotClick, onPieceClick });
   S.pctrl.select(_sel);
-  drawBoards();
+  S.pctrl.setMarkers(S.markers.concat(diploPieces(computeVP())));
   renderBoardSide();
 }
 function onPieceClick(m) {
@@ -940,8 +1131,7 @@ function onSlotClick(id) {
     if (_sel.space !== id) movePiece(_sel, id);
     _sel = null; _slot = id;
   } else _slot = id;
-  S.pctrl.select(_sel);
-  renderBoardSide(); drawBoards();
+  renderDiplo();
 }
 function movePiece(m, to) {
   const from = m.space; m.space = to;
@@ -952,24 +1142,24 @@ const UNIQUE_GROUPS = new Set(['influence', 'noble', 'royal', 'track', 'control'
 function addablePieces(slot) {
   const used = new Set(S.markers.filter(m => m.kind === 'piece').map(m => m.type));
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
-    if (pc.group === 'track') return false;
+    if (pc.group === 'track' || pc.group === 'influence' || pc.group === 'control') return false;   // drawn from other state
     if (UNIQUE_GROUPS.has(pc.group) && used.has(t)) return false;
-    if (slot?.accept === 'influence') return pc.group === 'influence' && t.startsWith(`infl_${slot.minor}_`);
-    if (slot?.accept && slot.accept !== 'fortress') return pc.group === slot.accept;
+    if (slot?.accept) return pc.group === slot.accept;
     return true;
   }).sort((a, b) => a[1].name.localeCompare(b[1].name));
 }
-// The next box along a track (loyalty, influence, corsairs), offered first.
+// The next box along a track (noble loyalty), offered first.
 function nextOnTrack(space) {
-  const k = /^((?:noble|mp)\.\w+\.|card\.muslim\.cors\.)(start|\d+)$/.exec(space || '');
+  const k = /^(noble\.\w+\.)(start|\d+)$/.exec(space || '');
   if (!k) return null;
   const nx = k[1] + (k[2] === 'start' ? 0 : +k[2] + 1);
-  return (slotOf(nx) || S.def.boxes.some(b => b.id === nx)) ? nx : null;
+  return S.def.boxes.some(b => b.id === nx) ? nx : null;
 }
 function allDestinations(exclude) {
   const want = nextOnTrack(exclude);
-  const groups = S.def.panels.map(p => [p.name, p.slots.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
-  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Minor Powers board
+  const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept !== 'track').map(b => [b.id, b.name])]);
+  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
+  groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
   return groups.map(([g, os]) => `<optgroup label="${ESC(g)}">${os.map(([v, n]) => `<option value="${v}"${v === want ? ' selected' : ''}>${ESC(n)}</option>`).join('')}</optgroup>`).join('');
 }
@@ -977,21 +1167,17 @@ function boardImg(m, h = 40) {
   const a = S.ctrl.artOf(m);
   return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : '';
 }
-
 function renderBoardSide() {
   const box = document.getElementById('tm-board-side');
   if (!box) return;
   const ro = S.ctx.readOnly();
-  const panel = panelOf(_board);
   let h = '';
   if (_sel && S.markers.includes(_sel)) {
-    const pc = _sel.kind === 'piece' ? pieceDef(_sel.type) : {};
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
-      ${typeof pc.value === 'number' ? `<span class="text-muted text-xs">${pc.value} VP when on a card</span>` : ''}
       <span class="text-muted text-xs">in ${ESC(where(_sel.space))}</span></div>`;
     if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space)}</select>
         <button class="btn-primary btn-sm" data-bact="move">Move</button>
-        ${pc.back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
+        ${pieceDef(_sel.type).back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
         <button class="btn-ghost btn-sm" data-bact="remove" title="Off the boards (back to the box)">✕ Remove</button>
         <button class="btn-ghost btn-sm" data-bact="cancel">Cancel</button>
         <span class="text-muted text-xs">…or click a box on the board</span></div>`;
@@ -999,44 +1185,18 @@ function renderBoardSide() {
     const [, b] = slotOf(_slot);
     const here = S.markers.filter(m => m.space === _slot);
     h += `<div class="tm-row"><span class="tm-lbl">${ESC(b.name)}</span>${here.length ? here.map(m => `<button class="tm-piece-btn" data-pick="${S.markers.indexOf(m)}" title="Select ${ESC(pieceName(m))}">${boardImg(m, 34)}</button>`).join('') : '<span class="text-muted text-xs">empty</span>'}</div>`;
-    if (!ro) {
+    if (!ro && b.accept !== 'track') {
       const opts = addablePieces(b);
       if (opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a piece</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
         <button class="btn-secondary btn-sm" data-bact="add">Add</button></div>`;
     }
-  } else h += `<div class="tm-row text-muted text-xs">Click a piece to pick it up, then a box to put it down; click an empty box to add a piece. Pieces drawn faded follow the map or a toggle.</div>`;
-  // board tools
-  if (panel.id === 'minors' && !ro) h += minorTools();
-  if (panel.id === 'weddings' && !ro) h += weddingTools();
-  if (panel.player) h += cardSummary(panel.player);
+  } else h += `<div class="tm-row text-muted text-xs">Click a piece to pick it up, then a box to put it down; click an empty box to add a piece. The Victory Track follows the Victory Points tab, the minors' Allied pieces follow the Minor Powers tab.</div>`;
+  if (!ro) h += weddingTools();
   h += `<div id="tm-b-msg" class="tm-msg"></div>`;
   box.innerHTML = h;
   wireBoardSide(box);
 }
 function bmsg(t) { const e = document.getElementById('tm-b-msg'); if (e) e.innerHTML = t || ''; }
-
-function cardSummary(pl) {
-  const vp = computeVP()[pl];
-  return `<div class="tm-row"><span class="tm-lbl">${PLAYER_LABEL[pl]} VP</span><strong>${vp.total}</strong>
-    <span class="text-muted text-xs">= map ${vp.base} (${ESC(vp.spaces.join(', ') || 'none')}) + card markers ${vp.cards}${vp.markers.length ? ` (${ESC(vp.markers.join(', '))})` : ''}${pl === 'muslim' ? ` + corsairs ${vp.corsairs}` : ''}</span></div>`;
-}
-function inflLevel(minor, pl) {
-  const m = S.markers.find(x => x.kind === 'piece' && x.type === `infl_${minor}_${pl}`);
-  if (!m) return null;
-  const k = /^mp\.\w+\.(\d|res)$/.exec(m.space || '');
-  return !k ? null : k[1] === 'res' ? 'res' : +k[1];
-}
-function minorTools() {
-  return `<div class="tm-tool"><div class="tm-tool-head">Resolve diplomatic status (21.6)</div>
-    <div class="tm-row"><select id="tm-r-minor">${MINORS.map(m => `<option value="${m}">${ESC(powerName(m))}</option>`).join('')}</select>
-      <select id="tm-r-why"><option value="all">War declared on it / Fez home card / Papal resolution: all compete</option>
-        <option value="event">Event played by…</option></select>
-      <select id="tm-r-actor">${PLAYERS.map(p => `<option value="${p}">${PLAYER_LABEL[p]}</option>`).join('')}</select>
-      <label class="text-xs"><input type="checkbox" id="tm-r-curia"> Roman Curia (back to start)</label>
-      <button class="btn-primary btn-sm" data-bact="resolve">Resolve</button></div>
-    <div class="tm-row"><span class="text-xs text-muted">New pope: add each player's affinity</span>${PLAYERS.map(p => `<label class="text-xs">${PLAYER_LABEL[p]} <input type="number" class="tm-r-aff" data-p="${p}" value="0" style="width:3.2rem"></label>`).join('')}
-      <button class="btn-ghost btn-sm" data-bact="winter" style="margin-left:auto" title="18.10: markers in Resolved this turn go back to their default boxes">Winter reset (18.10)</button></div></div>`;
-}
 function weddingTools() {
   const royals = Object.keys(S.def.pieces).filter(t => t.startsWith('royal_')).map(t => [t.slice(6), pieceDef(t).name]);
   return `<div class="tm-tool"><div class="tm-tool-head">Arrange a marriage (2D6 + dowry ≥ 9: wedding, 1 VP)</div>
@@ -1048,61 +1208,6 @@ function weddingTools() {
     <div class="tm-row"><span class="tm-lbl">Death table</span><select id="tm-w-royal">${Object.keys(DEATH).map(k => `<option value="${k}">${ESC(pieceDef('royal_' + k).name)}</option>`).join('')}</select>
       <button class="btn-secondary btn-sm" data-bact="death">Roll for turn ${turnNow()}</button></div></div>`;
 }
-async function serverRoll(sides, count, comment) {
-  const r = await S.ctx.api.rollDice(S.game.id, sides, count, comment, S.ctx.faction());
-  return r.results;
-}
-async function resolveMinor() {
-  const minor = document.getElementById('tm-r-minor').value, why = document.getElementById('tm-r-why').value;
-  const actor = document.getElementById('tm-r-actor').value, curia = document.getElementById('tm-r-curia').checked;
-  const aff = {}; document.querySelectorAll('.tm-r-aff').forEach(i => { aff[i.dataset.p] = +i.value || 0; });
-  const L = MINOR_LINES[minor], all = [...L.act, L.deact];
-  const lv = Object.fromEntries(all.map(p => [p, inflLevel(minor, p)]));
-  if (all.every(p => lv[p] === 'res')) return bmsg(`${powerName(minor)} has already been resolved this turn (its markers are in Resolved this turn).`);
-  const level = (p) => (typeof lv[p] === 'number' ? lv[p] : 0);
-  let comps = all, winner = null, rolls = {};
-  if (why === 'event' && minor !== 'papacy') {
-    comps = all.filter(p => level(p) >= level(actor));
-    if (!comps.includes(actor)) comps.push(actor);
-    if (comps.length === 1) winner = actor;   // strictly highest: wins outright
-  }
-  if (!winner) {
-    const res = await serverRoll(6, comps.length, `Diplomatic status of ${powerName(minor)}: ${comps.map(p => PLAYER_LABEL[p]).join(', ')}`);
-    comps.forEach((p, i) => { rolls[p] = { die: res[i], total: res[i] + level(p) + (aff[p] || 0) }; });
-    const best = Math.max(...comps.map(p => rolls[p].total));
-    const tied = comps.filter(p => rolls[p].total === best);
-    winner = tied.sort((a, b) => (L.act.indexOf(a) < 0 ? 99 : L.act.indexOf(a)) - (L.act.indexOf(b) < 0 ? 99 : L.act.indexOf(b)))[0];
-  }
-  // 4–5: activate for the winner or deactivate
-  const activates = L.act.includes(winner);
-  const ally = activates ? (winner === 'muslim' ? L.muslim : MAIN_POWER[winner]) : null;
-  S.markers = S.markers.filter(m => !(m.kind === 'piece' && m.space === `mp.${minor}.ctl`));
-  S.markers = S.markers.filter(m => !(m.kind === 'piece' && m.type === 'allied' && m.face !== 'back' && (m.space || '').startsWith('dip.') && m.space.endsWith('.' + minor)));
-  if (ally) {
-    S.markers.push({ kind: 'piece', type: 'hex_' + ally, space: `mp.${minor}.ctl` });
-    const row = ally === 'spain' ? 'spain' : ally;
-    if (slotOf(`dip.${row}.${minor}`)) S.markers.push({ kind: 'piece', type: 'allied', space: `dip.${row}.${minor}` });
-  }
-  // 6: reset influence
-  all.forEach(p => {
-    const m = S.markers.find(x => x.kind === 'piece' && x.type === `infl_${minor}_${p}`);
-    if (m) m.space = curia ? `mp.${minor}.${INFL_START[minor][p] || 0}` : `mp.${minor}.res`;
-  });
-  const detail = Object.keys(rolls).length ? ' · ' + comps.map(p => `${PLAYER_LABEL[p]} ${rolls[p].die}+${level(p)}${aff[p] ? '+' + aff[p] : ''}=${rolls[p].total}`).join(', ') : ' (highest influence: wins outright)';
-  const outcome = activates ? `allied to ${powerName(ally)}` : 'deactivated';
-  persist(`🕊 ${powerName(minor)}: ${PLAYER_LABEL[winner]} wins the diplomatic status, ${outcome}${detail}`);
-  bmsg(`<strong>${PLAYER_LABEL[winner]}</strong> wins: ${ESC(powerName(minor))} ${outcome}.${ESC(detail)}`);
-  drawBoards();
-}
-function winterReset() {
-  let n = 0;
-  MINORS.forEach(minor => Object.keys(S.def.pieces).filter(t => t.startsWith(`infl_${minor}_`)).forEach(t => {
-    const m = S.markers.find(x => x.kind === 'piece' && x.type === t);
-    if (m && m.space === `mp.${minor}.res`) { const pl = t.split('_').pop(); m.space = `mp.${minor}.${INFL_START[minor][pl] || 0}`; n++; }
-  }));
-  if (n) persist(`❄ Diplomacy reset (18.10): ${n} influence marker${n === 1 ? '' : 's'} back to their default boxes`);
-  bmsg(n ? `${n} marker${n === 1 ? '' : 's'} reset.` : 'Nothing in Resolved this turn.');
-}
 async function weddingRoll() {
   const bride = document.getElementById('tm-w-bride').value, suitor = document.getElementById('tm-w-suitor').value;
   const cp = +document.getElementById('tm-w-cp').value, other = +document.getElementById('tm-w-drm').value || 0;
@@ -1110,7 +1215,7 @@ async function weddingRoll() {
   const [a, b] = await serverRoll(6, 2, `Royal wedding: ${pieceDef('royal_' + bride).name} and ${pieceDef('royal_' + suitor).name} (dowry ${cp} CP)`);
   const total = a + b + dowry + other, ok = total >= 9;
   S.ctx.log(`💍 ${pieceDef('royal_' + bride).name} and ${pieceDef('royal_' + suitor).name}: ${a}+${b} +${dowry} dowry${other ? ` ${other > 0 ? '+' : ''}${other}` : ''} = ${total}: ${ok ? 'successful wedding (1 VP)' : 'marriage postponed'}`);
-  bmsg(`${a}+${b} +${dowry}${other ? ` ${other > 0 ? '+' : ''}${other}` : ''} = <strong>${total}</strong>: ${ok ? 'successful wedding, 1 VP (put a Wedding VP marker on the Spanish card)' : 'marriage postponed'}.`);
+  bmsg(`${a}+${b} +${dowry}${other ? ` ${other > 0 ? '+' : ''}${other}` : ''} = <strong>${total}</strong>: ${ok ? 'successful wedding, 1 VP (add "Successful wedding" to Spain on the Victory Points tab)' : 'marriage postponed'}.`);
 }
 async function deathRoll() {
   const k = document.getElementById('tm-w-royal').value, t = turnNow();
@@ -1129,35 +1234,266 @@ function wireBoardSide(box) {
     try {
       if (act === 'cancel') _sel = null;
       else if (act === 'move') { const to = document.getElementById('tm-b-dest').value; if (to) movePiece(_sel, to); _sel = null; }
-      else if (act === 'flip') { _sel.face = _sel.face === 'back' ? undefined : 'back'; if (!_sel.face) delete _sel.face; persist(`⇄ ${pieceName(_sel)} (${where(_sel.space)})`); }
+      else if (act === 'flip') { if (_sel.face === 'back') delete _sel.face; else _sel.face = 'back'; persist(`⇄ ${pieceName(_sel)} (${where(_sel.space)})`); }
       else if (act === 'remove') { const m = _sel; S.markers = S.markers.filter(x => x !== m); _sel = null; persist(`✕ ${pieceName(m)} taken off (${where(m.space)})`); }
       else if (act === 'add') {
         const t = document.getElementById('tm-b-add').value;
         if (t) { const m = { kind: 'piece', type: t, space: _slot }; S.markers.push(m); persist(`＋ ${pieceName(m)} → ${where(_slot)}`); }
       }
-      else if (act === 'resolve') await resolveMinor();
-      else if (act === 'winter') winterReset();
-      else if (act === 'wed') await weddingRoll();
-      else if (act === 'death') await deathRoll();
+      else if (act === 'wed') { await weddingRoll(); return; }
+      else if (act === 'death') { await deathRoll(); return; }
     } catch (e) { bmsg('Not done: ' + ESC(e.message)); return; }
-    if (!['resolve', 'wed', 'death', 'winter'].includes(act)) { S.pctrl.select(_sel); renderBoardSide(); }
-    drawBoards(); renderPanel(); renderBoxes();
+    renderDiplo(); renderPanel(); renderBoxes();
   }));
+}
+
+// ── Victory Points (PIP's VP cards; 22.3) ─────────────────────────────────
+// Base VP from the map; the VP markers each player holds, the corsair track
+// for the Muslim player. Card markers, fortresses and the card boxes are kept
+// here too: they are what the power cards held.
+const CARD_FLAGS = {
+  muslim: [['university', 'University']],
+  spain: [['university', 'University'], ['tech', 'Maritime technology']],
+  france: [['university', 'University'], ['north_sea', 'North Sea trade'], ['etaples', 'Treaty of Étaples'], ['senlis', 'Treaty of Senlis']],
+  portugal: [['university', 'University'], ['tech', 'Maritime technology']],
+};
+const VP_START = {
+  store: { muslim: [{ type: 'vp_granada', label: 'Granada', vp: 1 }, { type: 'vp_anfa_m', label: 'Anfa (Muslim)', vp: 1 }],
+    portugal: [], spain: [], france: [{ type: 'vp_roussillon_f', label: 'Roussillon (France)', vp: 1 }] },
+  cards: { muslim: [], portugal: [], spain: [], france: [{ sign: 1, note: '1470 setup' }] },
+  forts: { muslim: 2, portugal: 2, spain: 2, france: 2 },
+  corsairs: 0, flags: {},
+};
+function vpFrom(raw) {
+  const s = raw && typeof raw === 'object' ? raw : J(VP_START);
+  const out = { store: {}, cards: {}, forts: {}, corsairs: Math.max(0, Math.min(12, Number(s.corsairs) || 0)), flags: {} };
+  PLAYERS.forEach(p => {
+    out.store[p] = (s.store?.[p] || []).map(x => ({ type: x.type || null, label: String(x.label || ''), vp: Number(x.vp) || 0 }));
+    out.cards[p] = (s.cards?.[p] || []).map(m => ({ sign: Number(m.sign) < 0 ? -1 : 1, note: String(m.note || '') }));
+    out.forts[p] = Number.isInteger(s.forts?.[p]) ? s.forts[p] : 2;
+    out.flags[p] = Object.assign({}, s.flags?.[p] || {});
+  });
+  return out;
+}
+function vpLabel(t) { return (pieceDef(t).name || t).replace(/\s*\(-?\d+ VP\)$/, ''); }
+function vpTypesFor(pl) {
+  const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
+  return Object.entries(S.def.pieces).filter(([t, pc]) => {
+    if (pc.group !== 'vp') return false;
+    if (t.startsWith('noble_vp_')) return pl === 'france';
+    if (t.startsWith('vp_captive_')) return true;   // whose VP it is depends on who took the leader
+    const k = /\((Muslim|Spain|France|Portugal)\)/.exec(pc.name);
+    return !k || k[1] === tag;
+  }).map(([t, pc]) => ({ type: t, label: vpLabel(t), vp: pc.value })).sort((a, b) => a.label.localeCompare(b.label));
+}
+function computeVP() {
+  const V = S.vars.vp.cur;
+  const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0 }]));
+  const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
+  S.def.spaces.forEach(sp => {
+    if ((sp.type !== 'key' && sp.type !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
+    const who = controllerOf(sp.id), pl = playerOf(who);
+    if (!pl) return;
+    const two = sp.type === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (sp.home === who || sp.home2 === who);
+    out[pl].base += two ? 2 : 1;
+    out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
+  });
+  PLAYERS.forEach(p => {
+    out[p].items = (V.store[p] || []).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+    out[p].corsairs = p === 'muslim' ? V.corsairs : 0;
+    out[p].total = out[p].base + out[p].items + out[p].corsairs;
+  });
+  return out;
+}
+// Keys held beyond a player's own home keys: one square leaves the card for
+// each; the last box of the row is Autowin.
+function keysBeyondHome(pl) {
+  let n = 0;
+  S.def.spaces.forEach(sp => {
+    if (sp.type !== 'key' || !inPlay(sp)) return;
+    if (playerOf(controllerOf(sp.id)) === pl && !MAIN_HOME_KEYS[pl].includes(sp.id)) n++;
+  });
+  return n;
+}
+function derivedCardMarkers(pl) {
+  const gv = S.game.game_variables || {}, busy = (id) => S.markers.some(m => m.space === id), out = [];
+  if (pl === 'muslim' && gv.gibraltar_controlled_by_nasrids) out.push({ sign: 1, note: 'Gibraltar held by the Nasrids (toggle)' });
+  if (pl === 'france' && (busy('war_burgundy') || busy('war_brittany'))) out.push({ sign: -1, note: 'A foreign war is under way (off-board box)' });
+  if (pl === 'portugal' && busy('tribal_insurrection')) out.push({ sign: -1, note: 'Tribal insurrection under way (off-board box)' });
+  return out;
+}
+let _vpPushed = '';
+function pushVP(vp) {
+  if (!S || S.ctx.readOnly()) return;
+  const players = S.game.players || [];
+  const want = {};
+  PLAYERS.forEach(p => {
+    const pl = players.find(x => x.faction === p);
+    if (pl && pl.current_vp !== vp[p].total) { want[p] = vp[p].total; pl.current_vp = vp[p].total; }
+  });
+  const key = JSON.stringify(want);
+  if (!Object.keys(want).length || key === _vpPushed) return;
+  _vpPushed = key;
+  S.ctx.api.updateVariables(S.game.id, { vp: want, vp_absolute: true }, S.ctx.faction()).catch(() => {});
+}
+function vpLog(t) { return `⭐ ${t}`; }
+function renderVp() {
+  const wrap = document.getElementById('tm-vp-body');
+  if (!wrap || !S) return;
+  const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
+  const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
+  wrap.innerHTML = '<div class="pip-vp-grid">' + PLAYERS.map(p => {
+    const v = vp[p];
+    let lines = `<div class="pip-vp-line" title="${ESC(v.spaces.join(', ') || 'none')}"><span>Keys &amp; strategic spaces <span class="text-muted text-xs">(from the map)</span></span><span>${v.base}</span></div>`;
+    if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
+    (V.store[p] || []).forEach((it, i) => {
+      const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';
+      lines += `<div class="pip-vp-line item"><span>${img}${ESC(it.label)} <button class="pip-vp-del" data-p="${p}" data-i="${i}" title="Remove" ${ro ? 'disabled' : ''}>✕</button></span><span><input class="pip-vp-amt" data-p="${p}" data-i="${i}" type="number" value="${it.vp}" ${ro ? 'disabled' : ''} /></span></div>`;
+    });
+    const cm = V.cards[p] || [], dm = derivedCardMarkers(p), all = cm.concat(dm);
+    const net = all.reduce((t, m) => t + m.sign, 0);
+    const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${ro ? 'disabled' : ''} /><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${ro ? 'disabled' : ''}>✕</button></div>`).join('')
+      + dm.map(m => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><span class="text-xs text-muted" style="font-style:italic">${ESC(m.note)}</span></div>`).join('');
+    const kb = keysBeyondHome(p), N = SQ_BOXES[p];
+    const notHeld = MAIN_HOME_KEYS[p].filter(k => inPlay(spaceOf(k)) && controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
+    const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
+      + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
+    return `<div class="pip-vp-card">
+      <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
+      <div class="pip-vp-lines">${lines}</div>
+      ${ro ? '' : `<button class="pip-vp-add" data-p="${p}">＋ Add VP</button>`}
+      <div class="pip-vp-cardsrow">
+        <span>Card markers <span class="text-muted text-xs">(net ${fmt(net)})</span></span>
+        ${ro ? '' : `<span><button class="pip-vp-cm" data-p="${p}" data-d="1">＋1</button> <button class="pip-vp-cm" data-p="${p}" data-d="-1">−1</button></span>`}
+      </div>
+      <div class="pip-cm-list">${cmRows || '<span class="text-muted text-xs">no card markers</span>'}</div>
+      <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
+        <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
+      <div class="tm-vp-flags">${flags}</div>
+      <div class="pip-vp-hand text-xs text-muted">Keys beyond the home keys: ${kb} of ${N} (all ${N}: automatic victory).${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
+    </div>`;
+  }).join('') + '</div>';
+  const sum = document.getElementById('tm-vp-sum');
+  if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
+  if (ro) return;
+  const redo = (label) => { persistVar('vp', label ? vpLog(label) : null); renderVp(); draw(); };
+  wrap.querySelectorAll('[data-cors]').forEach(b => b.addEventListener('click', () => {
+    const was = V.corsairs; V.corsairs = Math.max(0, Math.min(12, was + +b.dataset.cors));
+    if (V.corsairs !== was) redo(`Muslim corsairs ${was} → ${V.corsairs} VP`);
+  }));
+  wrap.querySelectorAll('.pip-vp-del').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p, it = V.store[p][+b.dataset.i]; if (!it) return;
+    V.store[p].splice(+b.dataset.i, 1); redo(`${PLAYER_LABEL[p]} −(${it.vp}) VP removed: ${it.label}`);
+  }));
+  wrap.querySelectorAll('.pip-vp-amt').forEach(inp => inp.addEventListener('change', () => {
+    const p = inp.dataset.p, it = V.store[p][+inp.dataset.i]; if (!it) return;
+    const was = it.vp; it.vp = parseInt(inp.value, 10) || 0;
+    if (it.vp !== was) redo(`${PLAYER_LABEL[p]}: ${it.label} ${was} → ${it.vp} VP`);
+  }));
+  wrap.querySelectorAll('.pip-vp-add').forEach(b => b.addEventListener('click', () => openVpPicker(b.dataset.p)));
+  wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p, d = +b.dataset.d;
+    V.cards[p].push({ sign: d, note: '' }); redo(`${PLAYER_LABEL[p]} added a ${d < 0 ? '−1' : '+1'} card marker`);
+  }));
+  wrap.querySelectorAll('.pip-cm-del').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p, m = V.cards[p][+b.dataset.i]; if (!m) return;
+    V.cards[p].splice(+b.dataset.i, 1); redo(`${PLAYER_LABEL[p]} removed a ${m.sign < 0 ? '−1' : '+1'} card marker${m.note ? ` (${m.note})` : ''}`);
+  }));
+  wrap.querySelectorAll('.pip-cm-note').forEach(inp => inp.addEventListener('change', () => {
+    const m = V.cards[inp.dataset.p][+inp.dataset.i]; if (!m) return;
+    m.note = inp.value; persistVar('vp');   // no re-render: keep the focus
+  }));
+  wrap.querySelectorAll('[data-fort]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.p, was = V.forts[p]; V.forts[p] = Math.max(0, was + +b.dataset.fort);
+    if (V.forts[p] !== was) redo(`${PLAYER_LABEL[p]}: fortresses still to place ${was} → ${V.forts[p]}`);
+  }));
+  wrap.querySelectorAll('[data-flag]').forEach(c => c.addEventListener('change', () => {
+    const p = c.dataset.p, k = c.dataset.flag, nm = (CARD_FLAGS[p].find(f => f[0] === k) || [k, k])[1];
+    V.flags[p] = Object.assign({}, V.flags[p], { [k]: c.checked });
+    if (!c.checked) delete V.flags[p][k];
+    redo(`${PLAYER_LABEL[p]} card: ${nm} ${c.checked ? 'marked' : 'cleared'}`);
+  }));
+}
+function openVpPicker(p) {
+  const types = vpTypesFor(p);
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.5rem">Add VP → ${PLAYER_LABEL[p]}</div>
+    <div>${types.map((t, i) => `<button class="btn-primary tm-vpp" data-i="${i}" style="display:flex;align-items:center;gap:.45rem;width:100%;text-align:left;margin:.2rem 0">${boardImg({ kind: 'piece', type: t.type }, 26)}<span>${ESC(t.label)}</span> <span class="text-xs" style="opacity:.8;margin-left:auto">(${t.vp > 0 ? '+' : ''}${t.vp} VP)</span></button>`).join('')}</div>
+    <div class="tm-row" style="margin-top:.4rem"><span class="tm-lbl">Other</span><input id="tm-vpp-lbl" type="text" placeholder="what for…" style="flex:1;min-width:8rem"><input id="tm-vpp-n" type="number" value="1" style="width:4rem"><button class="btn-secondary btn-sm tm-vpp-own">Add</button></div>
+    <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button></div>`);
+  const add = (it) => {
+    close();
+    S.vars.vp.cur.store[p].push(it);
+    persistVar('vp', vpLog(`${PLAYER_LABEL[p]} ${it.vp >= 0 ? '+' : ''}${it.vp} VP: ${it.label}`));
+    renderVp(); draw();
+  };
+  box.querySelectorAll('.tm-vpp').forEach(b => b.addEventListener('click', () => { const t = types[+b.dataset.i]; add({ type: t.type, label: t.label, vp: t.vp }); }));
+  box.querySelector('.tm-vpp-own').addEventListener('click', () => {
+    const label = box.querySelector('#tm-vpp-lbl').value.trim(), n = parseInt(box.querySelector('#tm-vpp-n').value, 10) || 0;
+    if (label && n) add({ type: null, label, vp: n });
+  });
+}
+
+// What the boards draw from the map state, and what the map draws from them.
+function drawBoards() {
+  if (!S || !S.vars) return;
+  const vp = computeVP();
+  pushVP(vp);
+  if (S.pctrl && _tab === 'diplo') S.pctrl.setMarkers(S.markers.concat(diploPieces(vp)));
+  if (S.mctrl && _tab === 'minors') S.mctrl.setMarkers(minorPieces());
+  const sum = document.getElementById('tm-vp-sum');
+  if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
+}
+
+// Boards start with the 1470 pieces. A table that switched the map on before
+// the boards existed gets them once, placed by its moderator (one writer, so
+// two browsers never add them twice). Pieces now drawn from tm_minors / tm_vp
+// (influence, minors' control and Allied pieces, whatever sat on a power
+// card) are taken off; a leader in a card's dungeon moves to that dungeon box.
+function legacyPiece(m) {
+  const sp = m.space || '';
+  if (m.kind === 'piece' && (/^infl_/.test(m.type) || /^mp\./.test(sp))) return true;
+  if (m.kind === 'piece' && m.type === 'allied' && m.face !== 'back' && new RegExp(`^dip\\.\\w+\\.(${MINORS.join('|')})$`).test(sp)) return true;
+  return /^card\./.test(sp) && !/^card\.\w+\.dungeon$/.test(sp);
+}
+function ensureBoardPieces() {
+  if (S.ctx.readOnly()) return;
+  let changed = null;
+  if (!S.markers.some(m => m.kind === 'piece') && S.ctx.canEnable()) {
+    const add = S.def.initialMarkers.filter(m => m.kind === 'piece');
+    S.markers.push(...J(add));
+    changed = `🗺 Boards set up with the 1470 pieces (${add.length})`;
+  }
+  const before = S.markers.length;
+  S.markers.forEach(m => { const d = /^card\.(\w+)\.dungeon$/.exec(m.space || ''); if (d) m.space = 'dungeon.' + d[1]; });
+  S.markers = S.markers.filter(m => !legacyPiece(m));
+  const seen = new Set();
+  S.markers = S.markers.filter(m => {
+    if (m.kind !== 'piece' || !UNIQUE_GROUPS.has(pieceDef(m.type).group)) return true;
+    if (seen.has(m.type)) return false;
+    seen.add(m.type); return true;
+  });
+  if (S.markers.length < before) changed = changed || `🧹 Boards tidied: ${before - S.markers.length} piece${before - S.markers.length === 1 ? '' : 's'} now drawn from the Minor Powers and Victory Points tabs`;
+  if (changed) persist(changed);
 }
 
 // ── entry point ───────────────────────────────────────────────────────────
 // ctx: { api, faction(), readOnly(), canEnable(), log(text), notify(text) }
 export async function renderTmMap(game, ctx) {
   const section = document.getElementById('tm-board-section');
-  if (!section) return;
+  const host = document.getElementById('tm-tabs');
+  if (!section || !host) return;
   if (!game || game.game_type_code !== 'tm' || typeof window.TmBoard === 'undefined') {
-    section.hidden = true; S = null; return;
+    host.hidden = true; S = null; return;
   }
+  buildTabs();
+  const bar = host.querySelector('.pip-tabbar');
   const gv = game.game_variables || {};
   if (!gv.tm_board) {
-    // beta: off until the table switches it on
-    section.hidden = !ctx.canEnable();
-    if (!section.hidden) {
+    // beta: off until the table switches it on; only the Map tab, with the switch
+    host.hidden = !ctx.canEnable();
+    bar.hidden = true;
+    showTab('map');
+    if (!host.hidden) {
       document.getElementById('tm-board-body').hidden = true;
       const off = document.getElementById('tm-board-off');
       off.hidden = false;
@@ -1172,14 +1508,15 @@ export async function renderTmMap(game, ctx) {
     S = null;
     return;
   }
-  section.hidden = false;
+  host.hidden = false; bar.hidden = false;
   document.getElementById('tm-board-off').hidden = true;
   document.getElementById('tm-board-body').hidden = false;
   const def = await loadDef();
   const server = gv.tm_markers || def.initialMarkers;
   if (!S || S.game.id !== game.id) {
     S = { def, game, ctx, markers: J(server), base: J(gv.tm_markers || null), dirty: false, saving: 0, place: null };
-    _moving = null; _sel = null; _slot = null; _boardShown = null; S.pctrl = null;
+    S.vars = Object.fromEntries(Object.keys(VARS).map(k => [k, { cur: null, base: null, dirty: false, saving: 0 }]));
+    _moving = null; _sel = null; _slot = null; S.pctrl = null; S.mctrl = null;
     S.ctrl = window.TmBoard.render(document.getElementById('tm-board-canvas'), def, { markers: [], onPlaceClick });
   } else {
     S.game = game; S.ctx = ctx;
@@ -1187,21 +1524,25 @@ export async function renderTmMap(game, ctx) {
       S.markers = J(server); S.base = J(gv.tm_markers || null);
     }
   }
+  syncVars();
+  ensureBoardPieces();
+  showTab(_tab);
   draw();
   renderPanel(); renderBoxes();
-  renderBoards(false);
 }
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=6', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=7', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
   return _def;
 }
 // The auto-refresh waits while a move is half-made or a save is out.
-export function tmBusy() { return !!(S && (_moving || S.saving || S.dirty)); }
+export function tmBusy() {
+  return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
+}
 // exposed for tests
-export const _tm = { solve, get state() { return S; },
+export const _tm = { solve, get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };

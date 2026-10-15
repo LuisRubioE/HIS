@@ -197,9 +197,8 @@
   // ── the other boards: a picture, its boxes, and the pieces in them ───────
   // renderPanel(container, panel, def, opts) → { setMarkers, select, root }
   //   opts.onSlotClick(slotId), opts.onPieceClick(marker)
-  let _panelCleanup = null;
   function renderPanel(container, panel, def, opts = {}) {
-    if (_panelCleanup) { _panelCleanup(); _panelCleanup = null; }
+    if (container._tmCleanup) { container._tmCleanup(); container._tmCleanup = null; }
     container.innerHTML = '';
     container.style.position = 'relative';
     const vb = panel.viewBox, [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
@@ -239,7 +238,7 @@
           const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
           const x = b.x - (perRow - 1) * st / 2 + c * st - w / 2;
           const y = b.y - (rows - 1) * size * 0.32 + r * size * 0.64 - h / 2;
-          const im = svg('image', { href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived ? ' tm-derived' : '') }, layer);
+          const im = svg('image', { href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived && !m.solid ? ' tm-derived' : '') }, layer);
           if (m.title) svg('title', {}, im).textContent = m.title;
           if (!m.derived) im.addEventListener('click', (ev) => { ev.stopPropagation(); if (!moved && opts.onPieceClick) opts.onPieceClick(m); });
           if (picked && m === picked) svg('rect', { x: x - 5, y: y - 5, width: w + 10, height: h + 10, rx: 8, class: 'tm-sel', fill: 'none' }, sel);
@@ -249,7 +248,7 @@
     let last = opts.markers || [];
     draw(last);
     const ctrl = window.PipBoard.enablePanZoom(root, vb);
-    _panelCleanup = ctrl.cleanup;
+    container._tmCleanup = ctrl.cleanup;
     window.PipBoard.addZoomControls(container, root, ctrl);
     return {
       root,
