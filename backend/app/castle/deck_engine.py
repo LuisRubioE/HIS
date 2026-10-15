@@ -497,12 +497,216 @@ def _add_new_turn_cards(
         }, card_instance_id=inst.id)
 
 
+# ── TM: the Card Draw Phase (8.3, 20.2, 20.3, 20.6, 20.7, 21.7) ────────────
+# The server makes the Aragonese and French rolls itself, logs them, and deals
+# the extra cards they win. Control of the spaces comes from the TM map
+# (game_variables.tm_markers; the 1470 setup before the map is switched on),
+# the spaces' home powers from the board data the map is drawn with.
+_TM_BOARD_DEF = None
+_TM_SPANISH = {"castile", "aragon", "spain"}
+_TM_ARAGON_KINGDOMS = [  # (kingdom, turns, required space, lowest roll)
+    ("Valencia", "all", "valencia", 4), ("Catalonia", "all", "barcelona", 3),
+    ("Mallorca", "odd", "mallorca", 6), ("Sardinia", "odd", "cagliari", 5),
+    ("Sicily", "even", "palermo", 4), ("Roussillon", "even", "perpignan", 6),
+]
+_TM_NOBLES = [  # (house, name, required space)
+    ("armagnac", "Armagnac", "auch"), ("orleans", "Orléans", "orleans"), ("anjou", "Anjou", "poitiers"),
+    ("bourbon", "Bourbon", "lyon"), ("navarre", "Foix-Navarre", "pamplona"), ("alencon", "Alençon", None),
+]
+_TM_NA_KEYS = ("marrakech", "fez", "tangier", "tlemcen")   # Algiers stays independent until the Regency
+_TM_PT_KEYS = ("ceuta", "coimbra", "oporto", "lisbon")
+
+
+def _tm_board_def() -> dict:
+    global _TM_BOARD_DEF
+    if _TM_BOARD_DEF is None:
+        import json, os
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "castle", "static", "data", "tm-board.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            _TM_BOARD_DEF = {"spaces": {sp["id"]: sp for sp in d.get("spaces", [])},
+                             "powers": d.get("powers", {}), "initial": d.get("initialMarkers", [])}
+        except Exception:
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": []}
+    return _TM_BOARD_DEF
+
+
+class _TmBoard:
+    """Who holds what on the TM map, read the way the map reads it."""
+
+    def __init__(self, game: models.CastleGame, turn: int):
+        d = _tm_board_def()
+        self.gv = game.game_variables or {}
+        self.turn = turn
+        self.spaces, self.powers = d["spaces"], d["powers"]
+        on = bool(self.gv.get("tm_board")) and isinstance(self.gv.get("tm_markers"), list)
+        self.on = on
+        ms = [m for m in (self.gv.get("tm_markers") if on else d["initial"]) if isinstance(m, dict)]
+        if not any(m.get("kind") == "piece" for m in ms):
+            ms = ms + [m for m in d["initial"] if isinstance(m, dict) and m.get("kind") == "piece"]
+        self.markers = ms
+        self.ctrl = {m.get("space"): m.get("power") for m in ms if m.get("kind") == "control"}
+        minors = self.gv.get("tm_minors") or {}
+        self.navarre_ally = ((minors.get("navarre") or {}).get("control")) if isinstance(minors, dict) else None
+
+    def controller(self, sid):
+        sp = self.spaces.get(sid)
+        p = self.ctrl.get(sid) or (sp or {}).get("home")
+        if p in _TM_SPANISH and sp:
+            hs = (sp.get("home"), sp.get("home2"))
+            return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"
+        return p
+
+    def player_of(self, power):
+        if power in _TM_SPANISH:
+            return "spain"
+        return (self.powers.get(power) or {}).get("player")
+
+    def held_by(self, player, sid):
+        return self.player_of(self.controller(sid)) == player
+
+    def in_play(self, sid):
+        sp = self.spaces.get(sid) or {}
+        return not (sp.get("berber") and self.turn < 4)
+
+    def busy(self, box):
+        return any(m.get("space") == box for m in self.markers)
+
+    def french_holds(self, sid):
+        c = self.controller(sid)
+        return c == "france" or (sid == "pamplona" and c == "navarre" and self.navarre_ally == "france")
+
+    def noble_level(self, house):
+        if house == "navarre" and self.navarre_ally == "france":
+            return 5
+        import re
+        for m in self.markers:
+            if m.get("kind") == "piece" and m.get("type") == "noble_" + house:
+                k = re.match(r"^noble\.\w+\.(\d)$", m.get("space") or "")
+                return int(k.group(1)) if k else 0
+        return 0
+
+    def loyal_houses(self):
+        return sum(1 for h, _, _ in _TM_NOBLES if h != "navarre" and self.noble_level(h) >= 5)
+
+
+def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
+    """The checks a power makes in the Card Draw Phase: dicts with name,
+    eligible, auto (no roll) and lo/hi (the winning range on one die)."""
+    out = []
+    if faction == "spain":
+        for name, turns, sid, lo in _TM_ARAGON_KINGDOMS:
+            if turns == "all" or (turns == "odd") == (turn % 2 == 1):
+                out.append({"name": name, "eligible": b.controller(sid) in _TM_SPANISH, "lo": lo, "hi": 6})
+    elif faction == "france":
+        for h, name, sid in _TM_NOBLES:
+            lv = b.noble_level(h)
+            out.append({"name": f"House of {name}", "eligible": lv > 0 and (sid is None or b.french_holds(sid)), "lo": 1, "hi": lv})
+        held = b.french_holds("perpignan")
+        if b.loyal_houses() < 3:
+            out.append({"name": "Perpignan", "eligible": held, "auto": True})
+        else:
+            out.append({"name": "Perpignan", "eligible": held, "lo": 1, "hi": 2})
+    return out
+
+
+def _tm_card_markers(b: _TmBoard, faction: str) -> int:
+    """+1/−1 Card markers: those on the player card (tm_vp) and those the
+    rules draw from the board."""
+    n = 0
+    vp = b.gv.get("tm_vp") or {}
+    for m in ((vp.get("cards") or {}).get(faction) or []) if isinstance(vp, dict) else []:
+        if isinstance(m, dict):
+            n += -1 if (m.get("sign") or 0) < 0 else 1
+    lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and not b.held_by(who, k))
+    if faction == "muslim":
+        if b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
+            n += 1
+        if lost(_TM_NA_KEYS, "muslim") >= 2:
+            n -= 1
+        if b.held_by("muslim", "rome") or b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
+            n += 1
+    elif faction == "portugal":
+        if lost(_TM_PT_KEYS, "portugal") >= 2:
+            n -= 1
+        if b.busy("tribal_insurrection"):
+            n -= 1
+    elif faction == "france":
+        if b.busy("war_burgundy") or b.busy("war_brittany"):
+            n -= 1
+    return n
+
+
+def _tm_card_draw(db: Session, game: models.CastleGame, turn: int,
+                  user_id: Optional[int], user_name: str, initial: bool = False) -> dict:
+    """Run TM's Card Draw Phase for ``turn`` just before the deal. With the
+    map on, every hand size is computed here (Charisma, Aragon's kingdom card,
+    Perpignan, Card markers); the setup's hand sizes stand on Turn 1. The
+    Aragonese and French rolls are made and logged, and their cards returned
+    as extras to deal. With the map off after Turn 1 nothing is known about
+    the board, so the hand sizes stand and no rolls are made."""
+    b = _TmBoard(game, turn)
+    if not initial and not b.on:
+        return {}
+    players = {p.faction: p for p in game.players if p.status == "confirmed" and p.faction != "moderator"}
+    if not initial:
+        for fac, pl in players.items():
+            eff = _effective_ruler(game, fac) or {}
+            base = int(eff.get("bonus_cards") or 0)
+            if fac == "spain":
+                base += 1                                   # the Kingdom of Aragon's own card
+            base += sum(1 for c in _tm_card_checks(b, fac, turn) if c.get("auto") and c["eligible"])
+            base += _tm_card_markers(b, fac)
+            pl.cards_next_turn = max(0, base)
+    extra = {}
+    for fac in ("spain", "france"):
+        if fac not in players:
+            continue
+        rolls, n = [], 0
+        for c in _tm_card_checks(b, fac, turn):
+            if c.get("auto") or not c["eligible"]:
+                continue
+            die = random.randint(1, 6)
+            ok = c["lo"] <= die <= c["hi"]
+            n += 1 if ok else 0
+            rolls.append({"name": c["name"], "die": die, "need": f"{c['lo']}" if c["lo"] == c["hi"] else f"{c['lo']}-{c['hi']}", "ok": ok})
+        extra[fac] = n
+        _log(db, game.id, turn, user_id, user_name, "tm_card_draw_rolls",
+             {"faction": fac, "turn": turn, "rolls": rolls, "cards": n})
+    db.flush()
+    return extra
+
+
+def _tm_clear_card_markers(db: Session, game: models.CastleGame, turn: int,
+                           user_id: Optional[int], user_name: str) -> None:
+    """8.3: once the cards are dealt, the Card markers that are not permanent
+    come off the player cards (the Victory Points tab)."""
+    gv = dict(game.game_variables or {})
+    tvp = gv.get("tm_vp")
+    if not (isinstance(tvp, dict) and isinstance(tvp.get("cards"), dict)):
+        return
+    gone = 0
+    for fac, lst in list(tvp["cards"].items()):
+        if isinstance(lst, list):
+            keep = [m for m in lst if isinstance(m, dict) and m.get("perm")]
+            gone += len(lst) - len(keep)
+            tvp["cards"][fac] = keep
+    if gone:
+        gv["tm_vp"] = tvp
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        _log(db, game.id, turn, user_id, user_name, "tm_card_markers_cleared", {"removed": gone})
+
+
 def _auto_draw_for_players(
     db: Session, game: models.CastleGame, turn: int,
-    user_id: Optional[int], user_name: str,
+    user_id: Optional[int], user_name: str, extra: Optional[dict] = None,
 ) -> dict:
     """Draw exactly cards_next_turn NEW cards from main deck for each non-moderator player.
     Cards already held from the previous turn are kept; new cards are added on top.
+    ``extra`` adds cards per faction on top (TM: the Card Draw rolls).
 
     Returns {faction: n_drawn} for players who drew at least one card."""
     players = [
@@ -511,7 +715,7 @@ def _auto_draw_for_players(
     ]
     drawn_counts = {}
     for player in players:
-        n = player.cards_next_turn
+        n = player.cards_next_turn + int((extra or {}).get(player.faction) or 0)
         # Draw only when there are cards to draw — but STILL evaluate the auto-pass
         # below for a player dealt 0 (e.g. a PIP Papacy with hand size 0), otherwise
         # it never gets auto-passed and stalls End Turn.
@@ -1265,8 +1469,10 @@ def _tm_initial_setup(
     # deck size is correct and they can't be drawn by mistake).
     _tm_place_starts_active_cards(db, game, turn, user_id, user_name)
 
-    # Deal initial main-deck hands (cards_next_turn each).
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    # Deal initial main-deck hands (cards_next_turn each), plus the cards the
+    # Aragonese kingdoms and the French noble houses grant (rolled here).
+    extra = _tm_card_draw(db, game, turn, user_id, user_name, initial=True)
+    _auto_draw_for_players(db, game, turn, user_id, user_name, extra=extra)
 
     # Deal one random 2-CP starting resource to each player. Muslim gets a
     # caravan; everyone else gets a naval.
@@ -5682,22 +5888,6 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
-        # 8.3: once the cards are dealt, the +1/−1 Card markers that are not
-        # permanent come off the player cards (the Victory Points tab).
-        tvp = gv_tm.get("tm_vp")
-        if isinstance(tvp, dict) and isinstance(tvp.get("cards"), dict):
-            gone = 0
-            for fac, lst in list(tvp["cards"].items()):
-                if isinstance(lst, list):
-                    keep = [m for m in lst if isinstance(m, dict) and m.get("perm")]
-                    gone += len(lst) - len(keep)
-                    tvp["cards"][fac] = keep
-            if gone:
-                gv_tm["tm_vp"] = tvp
-                game.game_variables = gv_tm
-                from sqlalchemy.orm.attributes import flag_modified
-                flag_modified(game, "game_variables")
-                _log(db, game.id, new_turn, user_id, user_name, "tm_card_markers_cleared", {"removed": gone})
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
@@ -5863,7 +6053,10 @@ def _advance_turn(
             _handle_selim_ii(db, game, new_turn, user_id, user_name)
         if game.game_type_code == "ie":
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
-        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+        tm_extra = _tm_card_draw(db, game, new_turn, user_id, user_name) if game.game_type_code == "tm" else None
+        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
+        if game.game_type_code == "tm":
+            _tm_clear_card_markers(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;

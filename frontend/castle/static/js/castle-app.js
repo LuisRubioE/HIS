@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=8';
+import { renderTmMap, tmBusy } from './tm-map.js?v=9';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8387,6 +8387,10 @@ function _formatLogEntryText(e) {
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
     case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
+    case 'tm_card_draw_rolls': {
+      const rr = (d.rolls || []).map(r => `${esc(r.name)} ${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`).join(', ');
+      return `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} ${rr ? `rolls ${rr}` : 'has nothing to roll'} → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`;
+    }
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
