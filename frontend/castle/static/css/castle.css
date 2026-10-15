@@ -1887,6 +1887,13 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-vp-flags { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .74rem; }
 .tm-vp-flag { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
 .tm-vp-flag input { width: auto; margin: 0; }
+.tm-cm-perm { display: inline-flex; align-items: center; gap: .15rem; font-size: .66rem; color: var(--pip-ink-soft); white-space: nowrap; cursor: pointer; }
+.tm-cm-perm input { width: auto; margin: 0; }
+.tm-hand { border-top: 1px dashed rgba(33,28,22,.12); padding-top: .2rem; display: flex; flex-direction: column; gap: .2rem; }
+.tm-hand .pip-vp-cardsrow { border-top: none; padding-top: 0; }
+.tm-hand .pip-vp-cardsrow strong { font-size: 1rem; color: var(--pip-rubric); }
+.tm-draw-head { font-weight: 700; color: var(--pip-ink-soft); margin-top: .15rem; }
+.tm-draw { align-self: stretch; }
 #tm-tabs .pip-tabpanel > section, #tm-tabs .pip-tabpanel > div { margin-top: .6rem; }
 .tm-panel-svg { max-height: 82vh; }
 .tm-derived { opacity: .8; pointer-events: none; }

@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=7';
+import { renderTmMap, tmBusy } from './tm-map.js?v=8';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -908,6 +908,7 @@ function _tmCtx(game) {
     notify: (t) => console.warn(t),
     reload: () => loadGameDetail(currentGameId),
     popes: () => TM_POPES,
+    ruler: (f) => _effectiveRuler(currentGame || game, f),
   };
 }
 let _quietReloadTimer = null;
@@ -8386,6 +8387,7 @@ function _formatLogEntryText(e) {
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
     case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
+    case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;

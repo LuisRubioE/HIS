@@ -5682,6 +5682,22 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
+        # 8.3: once the cards are dealt, the +1/−1 Card markers that are not
+        # permanent come off the player cards (the Victory Points tab).
+        tvp = gv_tm.get("tm_vp")
+        if isinstance(tvp, dict) and isinstance(tvp.get("cards"), dict):
+            gone = 0
+            for fac, lst in list(tvp["cards"].items()):
+                if isinstance(lst, list):
+                    keep = [m for m in lst if isinstance(m, dict) and m.get("perm")]
+                    gone += len(lst) - len(keep)
+                    tvp["cards"][fac] = keep
+            if gone:
+                gv_tm["tm_vp"] = tvp
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_card_markers_cleared", {"removed": gone})
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
