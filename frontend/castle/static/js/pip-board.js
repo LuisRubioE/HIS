@@ -26,9 +26,6 @@
   // Off-map "holding" boxes where units are parked (Crusade, Foreign Wars).
   // Each: label, box size, and the grid used to lay pieces out inside it.
   const HOLDING_BOXES = {
-    crusade:       { label: 'Crusade',        w: 250, h: 150, band: '#5b3d7a', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
-    foreign_war_1: { label: 'Foreign War I',  w: 230, h: 120, band: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
-    foreign_war_2: { label: 'Foreign War II', w: 230, h: 120, band: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
     turn_track:    { label: 'Turn Track',     w: 250, h: 120, band: '#24507a', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
   };
 
@@ -390,8 +387,32 @@
     svg('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = txt;
   }
 
+  // One counter of the force pool: a value (1, 2, 4, 6) of regulars,
+  // mercenaries or cavalry. Regulars are plain enamel; mercenaries carry an
+  // ivory baldric and a broken gilt rule (hired swords); cavalry have rounded
+  // corners and a gilt frame. The value stands large in the lower right.
+  function _drawTroopCounter(g, m, col) {
+    const ink = _ink(col), t = m.ttype;
+    const W = 34;
+    _chit(g, 'sq', W, W, col, { r: t === 'C' ? 9 : 4, rim: t === 'C' ? _gilt(g) : undefined, rimW: t === 'C' ? 1.8 : undefined });
+    if (t === 'M') {   // an ivory baldric across the lower-left corner, and a broken gilt rule
+      const e = W / 2 - 1.6;
+      svg('path', { d: `M ${-e} 3 L ${-e} 9.5 L ${-9.5} ${e} L ${-3} ${e} Z`, fill: '#f2e6c4', opacity: 0.92 }, g);
+      svg('path', { d: `M ${-e} 3 L ${-3} ${e} M ${-e} 9.5 L ${-9.5} ${e}`, stroke: '#1d1308', 'stroke-width': 0.6, opacity: 0.5 }, g);
+      svg('rect', { x: -W / 2 + 3.4, y: -W / 2 + 3.4, width: W - 6.8, height: W - 6.8, rx: 2.6, fill: 'none', stroke: _GILT_L, 'stroke-width': 1, 'stroke-dasharray': '2.4 1.8' }, g);
+    }
+    const icon = { R: 'regular', M: 'mercenary', C: 'cavalry' }[t] || 'regular';
+    _ICONS[icon](svg('g', { transform: 'translate(-5,-5) scale(0.68)' }, g), ink, col);
+    const v = String(m.count);
+    const dark = ink === '#1d1308';   // light enamel: dark figure on a pale halo; dark enamel: pale figure on a dark one
+    svg('text', { x: 9, y: 13.6, 'text-anchor': 'middle', 'font-size': v.length > 1 ? 14 : 18, 'font-weight': 700, fill: ink,
+      stroke: dark ? _mix(col, 0.6, '#ffffff') : _mix(col, 0.55, '#1d1206'), 'stroke-width': 2.4, 'paint-order': 'stroke', 'font-family': CAPS }, g).textContent = v;
+    svg('text', { x: 11, y: -8.5, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 800, fill: ink, 'font-family': SANS, opacity: 0.8 }, g).textContent = t;
+  }
+
   function _drawCounter(g, m, col, powers) {
     const ink = _ink(col);
+    if (m.kind === 'troops' && m.denom) { _drawTroopCounter(g, m, col); return; }
     if (m.kind === 'troops') {
       _chit(g, 'sq', 34, 34, col);
       const icon = { R: 'regular', M: 'mercenary', C: 'cavalry' }[m.ttype] || 'regular';
@@ -602,9 +623,14 @@
     // 3c) Sea zones: a transparent clickable hit area at each label (kept under
     // the cities layer so it never blocks a city click) so naval units can be
     // moved onto the open sea.
+    // The whole sea zone is the target (its area read off the art, see
+    // scripts/pip/pip_sea_areas.py); a circle at the label where none is known.
     (def.seas || []).forEach(s => {
       if (!s.label) return;
-      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent', class: 'pip-sea-hit' }, seaG);
+      const areas = (def.seaAreas || {})[s.id];
+      const hit = areas && areas.length
+        ? svg('path', { d: areas.map(p => 'M' + p.map(q => q.join(',')).join('L') + 'Z').join(''), fill: 'transparent', class: 'pip-sea-hit pip-sea-area' }, seaG)
+        : svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent', class: 'pip-sea-hit' }, seaG);
       svg('title', {}, hit).textContent = s.name;
       hit.style.cursor = 'pointer';
       hit.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(s.id); });
@@ -657,6 +683,16 @@
       svg('title', {}, g).textContent = `${city.name} — ${_markerLabel(m)}`;
       g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(city.id); });
     }
+    // A troop stack the table has broken into counters (m.denoms, worked out
+    // against the force pool by castle-app) is drawn one counter at a time.
+    function _expandDenoms(ms) {
+      const out = [];
+      ms.forEach(m => {
+        if (m.kind === 'troops' && Array.isArray(m.denoms) && m.denoms.length) m.denoms.forEach(v => out.push({ ...m, count: v, denom: true }));
+        else out.push(m);
+      });
+      return out;
+    }
     function drawMarkers(list) {
       markersG.innerHTML = '';
       const byCity = {};
@@ -666,17 +702,18 @@
         const hbox = HOLDING_BOXES[cid];
         if (hbox) {                              // lay out in a grid inside the box
           const cols = hbox.cols, dx = hbox.dx, dy = hbox.dy, x0 = city.x - hbox.mx, y0 = city.y - hbox.my;
-          ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
+          _expandDenoms(ms).forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
           return;
         }
         // land markers stack up/right at the city; ships/naval leaders at the
         // port; status badges sit in a row below the city.
-        const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
+        const land = _expandDenoms(ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]));
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
         const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
         // fanned up and to the right, so every counter keeps its corner (and
         // its count) in view under the one above it
-        land.forEach((m, i) => _placeMarker(city, m, city.x + i * 11, city.y - i * 10));
+        const st = land.length > 8 ? 7 : 11;
+        land.forEach((m, i) => _placeMarker(city, m, city.x + i * st, city.y - i * (st - 1)));
         if (naval.length) {
           const [opx, opy] = _firstPortOffset(city);
           naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 11, city.y + opy - i * 10));
@@ -1068,5 +1105,19 @@
   function _renderLegend() { /* legend removed — kept as no-op for back-compat */ }
 
   // pan/zoom and the zoom buttons are shared with the Tanto Monta board
-  window.PipBoard = { render, enablePanZoom: _enablePanZoom, addZoomControls: _addZoomControls };
+  // One counter as a small inline SVG (panels, off-board boxes).
+  function chip(m, powers, h = 30) {
+    const col = m.kind === 'antipope' ? (powers[m.power] || ANTIPOPE_COLOR) : (powers[m.power] || DEFAULT_POWER_COLOR);
+    const wide = m.kind === 'ship';
+    const vb = wide ? '-28 -20 58 42' : '-25 -25 52 52';
+    const root = document.createElementNS(SVGNS, 'svg');
+    root.setAttribute('viewBox', vb);
+    root.setAttribute('height', h); root.setAttribute('width', Math.round(h * (wide ? 58 / 42 : 1)));
+    root.setAttribute('class', 'pip-chip');
+    const g = svg('g', {}, root);
+    if (m.kind === 'fortification') _fortressGlyph(g, 20, '#8f8a82'); else _drawCounter(g, m, col, powers);
+    return root.outerHTML;
+  }
+
+  window.PipBoard = { render, chip, enablePanZoom: _enablePanZoom, addZoomControls: _addZoomControls };
 })();

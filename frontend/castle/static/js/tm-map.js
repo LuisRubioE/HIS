@@ -317,6 +317,11 @@ function itemName(it) {
   const n = naoOf(it.id);
   return `nao C${n?.crew}·P${n?.piracy}`;
 }
+// Naos and naval leaders eliminated wait on the Turn Track (back to the pool
+// at the next turn); from the Turn Track itself ✕ returns them to the pool.
+function toTurnTrack(it, place) {
+  return place !== 'turn_track' && (it.kind === 'nao' || (it.kind === 'leader' && !!leaderOf(it.id)?.naval));
+}
 function picksHere() { return _moving && _moving.from === S.place ? _moving.picks : []; }
 function findPick(key) { return picksHere().find(p => (p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id) === key); }
 function pickKey(p) { return p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id; }
@@ -371,7 +376,7 @@ function renderPanel() {
           : `no counters for that split; can move ${splitOptions(place, cls).join(', ') || 'none'}`}</span>`;
     } else if (!ro) {
       h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
-        <button class="btn-ghost btn-sm" data-act="minus" title="Remove one (back to the pool)">−1</button>
+        <button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
         <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
         ${naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
     }
@@ -389,7 +394,7 @@ function renderPanel() {
     h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
     if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
       ${m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
-      <button class="btn-ghost btn-sm" data-act="delitem" title="Off the map">✕</button></span>`;
+      <button class="btn-ghost btn-sm" data-act="delitem" title="${toTurnTrack(it, place) ? 'Eliminated: to the Turn Track' : place === 'turn_track' ? 'Back to the pool' : 'Off the map'}">✕</button></span>`;
     h += `</div>`;
   });
   // status markers
@@ -550,7 +555,13 @@ function wirePanel(box) {
     else if (act === 'go') { err = finishMove(dest.value); if (!err) S.place = dest.value; }
     else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
     else if (act === 'qdec' || act === 'qinc') { const pk = findPick('u:' + cls); if (pk) return setQty(cls, pk.n + (act === 'qinc' ? 1 : -1)); }
-    else if (act === 'minus') err = setStrength(place, cls, sum(stackAt(place, cls)) - 1);
+    else if (act === 'minus') {
+      // a naval squadron lost goes to the Turn Track, back to the pool next turn
+      if (clsParts(cls).unit === 'ns' && place !== 'turn_track') {
+        err = shiftUnits(place, cls, 1, 'turn_track');
+        if (!err) persist(`⚓ ${placeName(place)}: 1 ${powerName(clsParts(cls).power)} squadron eliminated → Turn Track`);
+      } else err = setStrength(place, cls, sum(stackAt(place, cls)) - 1);
+    }
     else if (act === 'plus') err = setStrength(place, cls, sum(stackAt(place, cls)) + 1);
     else if (act === 'flipns') {
       const { power, face } = clsParts(cls);
@@ -565,8 +576,13 @@ function wirePanel(box) {
     }
     else if (act === 'delitem') {
       const [kind, id] = item.split(':');
-      S.markers = S.markers.filter(x => !(x.kind === kind && x.id === id));
-      persist(`✕ ${placeName(place)}: ${itemName({ kind, id })} taken off the map`);
+      if (toTurnTrack({ kind, id }, place)) {
+        S.markers.find(x => x.kind === kind && x.id === id).space = 'turn_track';
+        persist(`⚓ ${placeName(place)}: ${itemName({ kind, id })} eliminated → Turn Track`);
+      } else {
+        S.markers = S.markers.filter(x => !(x.kind === kind && x.id === id));
+        persist(`✕ ${placeName(place)}: ${itemName({ kind, id })} ${place === 'turn_track' ? 'back to the pool' : 'taken off the map'}`);
+      }
     }
     else if (act === 'delstatus') {
       const type = b.closest('[data-status]').dataset.status;
@@ -742,7 +758,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=3', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=4', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

@@ -8,7 +8,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=53" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=56" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#120f0c" />
 </head>
@@ -190,21 +190,18 @@
         <div id="pip-board-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
             <strong>Map</strong>
-            <span class="text-muted text-xs">— drag to pan · scroll to zoom · click a city</span>
-            <button id="pip-markers-toggle" class="btn-ghost btn-sm" style="margin-left:auto">Markers: On</button>
-            <button id="pip-board-toggle" class="btn-ghost btn-sm">Hide</button>
-          </div>
-          <div id="pip-control-bar" class="pip-control-bar">
-            <div class="user-search-wrap" style="position:relative;flex:0 1 200px;min-width:130px">
-              <input id="pip-city-search" type="text" placeholder="City…" autocomplete="off" />
+            <span class="text-muted text-xs">— drag to pan · scroll to zoom · click a city, sea or box</span>
+            <div class="user-search-wrap pip-find" style="margin-left:auto">
+              <input id="pip-city-search" type="text" placeholder="Find a city…" autocomplete="off" />
               <div id="pip-city-results" class="user-search-result hidden"></div>
             </div>
-            <select id="pip-power-select" class="pip-power-select" title="Controlling power"></select>
-            <button id="pip-set-control" class="btn-secondary btn-sm">Set control</button>
-            <span id="pip-control-msg" class="text-muted text-xs"></span>
+            <button id="pip-markers-toggle" class="btn-ghost btn-sm">Markers: On</button>
+            <button id="pip-board-toggle" class="btn-ghost btn-sm">Hide</button>
           </div>
-          <div id="pip-city-panel" class="pip-city-panel hidden"></div>
+          <div id="pip-city-panel" class="pip-city-panel tm-place-panel hidden"></div>
           <div id="pip-board-canvas"></div>
+          <div class="tm-boxes-head text-xs text-muted">Off-board boxes</div>
+          <div id="pip-boxes" class="tm-boxes"></div>
           <div id="pip-keys-panel" class="pip-keys-panel"></div>
         </div>
 
@@ -489,9 +486,9 @@
 
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script src="/castle/static/js/pip-board.js?v=25"></script>
+<script src="/castle/static/js/pip-board.js?v=28"></script>
 <script src="/castle/static/js/tm-board.js?v=2"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=283"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=285"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

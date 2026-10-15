@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=3';
+import { renderTmMap, tmBusy } from './tm-map.js?v=4';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -2645,6 +2645,116 @@ const _pipPlunderCap   = (p) => (p in PIP_FORCE_POOL.plunder) ? PIP_FORCE_POOL.p
 const _pipPlunderOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'plunder' && m.power === p).length;
 const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 
+// ── PIP counter mix: the physical counters behind each troop stack ─────────
+// Regulars and mercenaries come in 6, 4, 2 and 1; cavalry in 4, 2 and 1. A
+// stack stays one number (its strength) in pip_markers; the table works out,
+// over all of a power's stacks of that type at once, which counters make it,
+// using as few as possible, and refuses a build or a split that the pool
+// cannot make (as with the real counters).
+// The mix scales with the power's land force limit L (R+M+C combined):
+//   regulars      6 × ⌊L/12⌋ (≥1), 4 × ⌈L/12⌉, 2 × ⌈L/6⌉, 1 × ⌈L/2⌉
+//   mercenaries   the same on ⌈L/2⌉   (the majors except the Seljuks)
+//   cavalry       4 × ⌈c/8⌉, 2 × ⌈c/6⌉, 1 × ⌈c/2⌉ with c = ⌈L/2⌉ (Seljuks)
+// Plenty of 1s: the opening deployment alone garrisons fifteen Byzantine and
+// eleven Imperial spaces with odd strengths. The force limit, not the
+// counters, is what normally binds; the counters bind on fine splits.
+const PIP_DENOMS = { R: [6, 4, 2, 1], M: [6, 4, 2, 1], C: [4, 2, 1] };
+function _pipCounterMix(power, ttype) {
+  const L = _pipLandCap(power);
+  if (!isFinite(L)) return null;
+  if (ttype === 'C') { const c = Math.ceil(L / 2); return { 4: Math.ceil(c / 8), 2: Math.ceil(c / 6), 1: Math.ceil(c / 2) }; }
+  const n = ttype === 'M' ? Math.ceil(L / 2) : L;
+  return { 6: Math.max(1, Math.floor(n / 12)), 4: Math.ceil(n / 12), 2: Math.ceil(n / 6), 1: Math.ceil(n / 2) };
+}
+// Counters for several stack strengths from one mix, fewest counters in all:
+// returns [[values…] per total] or null when the mix can't make them.
+function _pipFitCounters(totals, mix, denoms) {
+  const avail0 = denoms.map(d => mix ? (mix[d] || 0) : 99);
+  const memo = new Map();
+  const order = totals.map((t, i) => i).sort((a, b) => totals[b] - totals[a]);
+  function choices(t, av) {
+    const out = [];
+    (function rec(k, rem, cur) {
+      if (k === denoms.length) { if (rem === 0) out.push(cur.slice()); return; }
+      const d = denoms[k];
+      for (let c = Math.min(av[k], Math.floor(rem / d)); c >= 0; c--) { cur.push(c); rec(k + 1, rem - c * d, cur); cur.pop(); }
+    })(0, t, []);
+    return out;
+  }
+  function go(j, av) {
+    if (j === order.length) return { cost: 0, picks: [] };
+    const key = j + '|' + av.join(',');
+    if (memo.has(key)) return memo.get(key);
+    let best = null;
+    for (const o of choices(totals[order[j]], av)) {
+      const sub = go(j + 1, av.map((a, k) => a - o[k]));
+      if (!sub) continue;
+      const cost = o.reduce((x, c) => x + c, 0) + sub.cost;
+      if (!best || cost < best.cost) best = { cost, picks: [o, ...sub.picks] };
+    }
+    memo.set(key, best);
+    return best;
+  }
+  const res = go(0, avail0);
+  if (!res) return null;
+  const out = new Array(totals.length);
+  order.forEach((i, j) => { out[i] = []; res.picks[j].forEach((c, k) => { for (let n = 0; n < c; n++) out[i].push(denoms[k]); }); });
+  return out;
+}
+// Counters for every troop stack in `list`: Map(marker → [values]).
+const _pipDenomCache = new Map();
+function _pipDenoms(list) {
+  const groups = {};
+  (list || []).forEach(m => { if (m && m.kind === 'troops' && (m.count || 0) > 0) (groups[`${m.power}|${m.ttype}`] = groups[`${m.power}|${m.ttype}`] || []).push(m); });
+  const out = new Map();
+  Object.entries(groups).forEach(([g, ms]) => {
+    const [power, ttype] = g.split('|');
+    const totals = ms.map(m => m.count);
+    const key = g + ':' + totals.join(',');
+    let fit = _pipDenomCache.get(key);
+    if (fit === undefined) {
+      fit = _pipFitCounters(totals, _pipCounterMix(power, ttype), PIP_DENOMS[ttype] || PIP_DENOMS.R);
+      if (_pipDenomCache.size > 400) _pipDenomCache.clear();
+      _pipDenomCache.set(key, fit);
+    }
+    ms.forEach((m, i) => out.set(m, fit ? fit[i] : null));
+  });
+  return out;
+}
+// The marker list as the board draws it: troop stacks carry their counters.
+function _pipAnnotate(list) {
+  const d = _pipDenoms(list);
+  return (list || []).map(m => (d.has(m) && d.get(m)) ? { ...m, denoms: d.get(m) } : m);
+}
+// Power/type groups whose stacks the counter mix can no longer make.
+function _pipUnfit(list) {
+  const d = _pipDenoms(list), bad = new Set();
+  d.forEach((v, m) => { if (!v) bad.add(`${_pipPowerLabel(m.power)} ${_PIP_TTYPE_LABEL[m.ttype] || m.ttype}`); });
+  return [...bad];
+}
+const _PIP_TTYPE_LABEL = { R: 'regulars', M: 'mercenaries', C: 'cavalry' };
+// Counters of a mix not in use on the map (for the pool hint).
+function _pipCountersLeft(power, ttype) {
+  const mix = _pipCounterMix(power, ttype); if (!mix) return null;
+  const used = {};
+  _pipDenoms(_pipMarkers).forEach((v, m) => { if (m.power === power && m.ttype === ttype && v) v.forEach(x => { used[x] = (used[x] || 0) + 1; }); });
+  return (PIP_DENOMS[ttype] || PIP_DENOMS.R).map(d => `${d}×${Math.max(0, (mix[d] || 0) - (used[d] || 0))}`).join(' ');
+}
+
+// ── Off-board boxes (under the map, as on the TM map) ─────────────────────
+// The Crusade, and one box per Foreign War card (PIP Card Manifest): units
+// committed to a war sit on its card. The old numbered boxes are listed only
+// while something is still in them.
+const _PIP_OFFBOARD = [
+  { id: 'crusade',       name: 'Crusade',                   power: 'papacy' },
+  { id: 'fw_karakhanid', name: 'Karakhanid War',            power: 'seljuk' },
+  { id: 'fw_pechenegs',  name: 'War against the Pechenegs', power: 'byzantium' },
+  { id: 'fw_georgia',    name: 'War of Georgia',            power: 'seljuk' },
+  { id: 'fw_nizari',     name: 'Nizari Revolts',            power: 'seljuk' },
+];
+const _PIP_OLD_BOXES = [{ id: 'foreign_war_1', name: 'Foreign War I (old box)' }, { id: 'foreign_war_2', name: 'Foreign War II (old box)' }];
+const _pipOffboardById = (id) => _PIP_OFFBOARD.find(b => b.id === id) || _PIP_OLD_BOXES.find(b => b.id === id);
+
 // Merge troop/ship stacks of the same kind at the same place into one flexible
 // count; drop empties. Leaders, status and control markers pass through.
 function _pipConsolidateMarkers(list) {
@@ -4499,10 +4609,12 @@ async function renderPipBoard(game) {
     _pipAdoptBase('markers', game);
     _pipMarkersDirty = false;
     _pipCtrl = PipBoard.render(canvas, _pipBoardDef, {
-      markers: _pipMarkers,
+      markers: _pipAnnotate(_pipMarkers),
       showMarkers: _pipMarkersVisible,
       onCityClick: _pipOnCityClick,
     });
+    const _drawRaw = _pipCtrl.setMarkers;
+    _pipCtrl.setMarkers = (list) => { _drawRaw(_pipAnnotate(list)); _pipRenderBoxes(); };
     _pipRenderedGameId = game.id;
     // Persist the collapse so the server copy is clean too (only when it changed).
     if (serverMarkers && JSON.stringify(_pipMarkers) !== JSON.stringify(serverMarkers)) _pipSaveMarkers();
@@ -4520,19 +4632,20 @@ async function renderPipBoard(game) {
   }
   _pipRenderedTurn = game.current_turn;
   _pipRenderKeysPanel();
+  _pipRenderBoxes();
 }
 
 // Persist the marker state to the shared game (silent: no action-log entry).
 function _pipSaveMarkers() { _pipPersist('markers').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 const _pipCityById = (id) => (_pipBoardDef?.cities || []).find(c => c.id === id);
 const _pipSeaById = (id) => (_pipBoardDef?.seas || []).find(s => s.id === id);
-const _pipLocById = (id) => _pipCityById(id) || _pipSeaById(id);
+const _pipLocById = (id) => _pipCityById(id) || _pipSeaById(id) || _pipOffboardById(id);
 // Ships and naval leaders may sit at sea; land units and non-naval leaders can't.
 const _pipCanBeAtSea = (m) => m.kind === 'ship' || m.kind === 'naval_leader'
   || (m.kind === 'leader' && m.naval != null);
-// Off-map holding boxes (Crusade + the two Foreign War boxes): no controller,
-// units are only parked there.
-const _PIP_HOLDING_BOXES = ['crusade', 'foreign_war_1', 'foreign_war_2', 'turn_track'];
+// Holding boxes: the Turn Track on the map, and the off-board boxes (Crusade,
+// Foreign Wars): no controller, units are only parked there.
+const _PIP_HOLDING_BOXES = ['turn_track', ..._PIP_OFFBOARD.map(b => b.id), ..._PIP_OLD_BOXES.map(b => b.id)];
 const _pipIsHoldingBox = (id) => _PIP_HOLDING_BOXES.includes(id);
 
 // Apply the control-marker rules. Returns a human-readable status string.
@@ -4629,6 +4742,7 @@ function _pipExecuteMove(cityId) {
   }
   const fromCity = picks[0].mk.city;
   if (cityId === fromCity) { _pipMoving = null; _pipRenderCityPanel(cityId); return; }
+  const before = JSON.parse(JSON.stringify(_pipMarkers));
   // Describe what moves (and what stays) before the split changes the counts.
   const moved = [], stay = [];
   picks.forEach(({ mk, count: qty }) => {
@@ -4645,6 +4759,12 @@ function _pipExecuteMove(cityId) {
       mk.city = cityId;                                         // whole unit
     }
   });
+  const bad = _pipNewlyUnfit(before, _pipConsolidateMarkers(_pipMarkers));
+  if (bad.length) {   // as at the table: no small counters left to split with
+    _pipMarkers = before; _pipMoving = null; _pipRenderCityPanel(fromCity);
+    alert(`No counters left to make that split (${bad.join(', ')}). Move a different amount.`);
+    return;
+  }
   _pipCommitMarkers();   // consolidates at the destination
   _pipLogMarker(`⤳ ${_pipCityName(fromCity)} → ${_pipCityName(cityId)}: ${moved.join(', ')}`
     + (stay.length ? ` (${stay.join(', ')} stay in ${_pipCityName(fromCity)})` : ''));
@@ -4677,43 +4797,39 @@ function _pipMoveDestinations(fromId, naval) {
       const c = _pipCityById(fromId);
       ((c && c.ports) || []).forEach(p => add(p.sea, 'sea'));
     }
-    if (!naval) _PIP_HOLDING_BOXES.filter(b => b !== 'turn_track').forEach(b => add(b, 'box'));
+    if (!naval) _PIP_OFFBOARD.forEach(b => add(b.id, 'box'));
   }
   return [...out.entries()].map(([id, group]) => ({ id, group, name: _pipCityName(id) }))
     .sort((a, b) => (a.group === 'box') - (b.group === 'box') || a.name.localeCompare(b.name));
 }
 
 function _pipOnCityClick(cityId, focus) {
-  const isSea = !!_pipSeaById(cityId);
-  // move mode: units were picked up — drop them on the clicked city.
+  // move mode: units were picked up — drop them on the clicked place.
   if (_pipMoving && _pipMoving.length) { _pipExecuteMove(cityId); return; }
   _pipSelectedCity = cityId;
-  // Sea zones have no control — show the naval-units panel, skip the control bar.
-  if (isSea) {
-    const sel = qs('#pip-power-select'); if (sel) sel.disabled = true;
-    const setBtn = qs('#pip-set-control'); if (setBtn) setBtn.disabled = true;
-    if (focus) _pipCtrl?.focusCity(cityId);
-    _pipRenderCityPanel(cityId);
-    return;
-  }
-  const city = _pipCityById(cityId);
   const inp = qs('#pip-city-search');
-  if (inp && city) inp.value = city.name;
+  if (inp && _pipCityById(cityId)) inp.value = _pipCityById(cityId).name;
   qs('#pip-city-results')?.classList.add('hidden');
-  // special regions (Mesopotamia, France) have fixed control — no picker
-  const fixed = city && city.shape === 'region';
-  const sel = qs('#pip-power-select');
-  if (sel) {
-    const opts = _pipPowerOptions(city);   // majors + Independent + this city's minor powers
-    sel.innerHTML = opts.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
-    const cur = _pipCurrentControl(cityId);
-    sel.value = opts.includes(cur) ? cur : 'grey';
-    sel.disabled = fixed;
-  }
-  const setBtn = qs('#pip-set-control');
-  if (setBtn) setBtn.disabled = fixed;
   if (focus) _pipCtrl?.focusCity(cityId);   // centre the map (only when zoomed in)
   _pipRenderCityPanel(cityId);
+  _pipRenderBoxes();
+}
+
+// The off-board boxes under the map, with what sits in each.
+function _pipRenderBoxes() {
+  const host = qs('#pip-boxes');
+  if (!host || !_pipBoardDef || typeof PipBoard === 'undefined' || !PipBoard.chip) return;
+  const P = _pipBoardDef.powers;
+  const counters = _pipDenoms(_pipMarkers);
+  const boxes = [..._PIP_OFFBOARD, ..._PIP_OLD_BOXES.filter(b => _pipMarkers.some(m => m.city === b.id))];
+  host.innerHTML = boxes.map(b => {
+    const chips = _pipMarkers.filter(m => m.city === b.id).flatMap(m => (m.kind === 'troops' && counters.get(m))
+      ? counters.get(m).map(v => ({ ...m, count: v, denom: true })) : [m]).map(m => PipBoard.chip(m, P, 28)).join('');
+    return `<button class="tm-vbox ${_pipSelectedCity === b.id ? 'active' : ''}" data-box="${esc(b.id)}">
+      <span class="tm-vbox-name">${b.power ? `<span class="tm-swatch" style="background:${esc(P[b.power] || '#888')}"></span> ` : ''}${esc(b.name)}</span>
+      <span class="tm-vbox-ctrs">${chips || '<span class="text-muted text-xs">empty</span>'}</span></button>`;
+  }).join('');
+  host.querySelectorAll('[data-box]').forEach(x => x.addEventListener('click', () => _pipOnCityClick(x.dataset.box)));
 }
 
 function _pipCommitMarkers() {
@@ -4768,6 +4884,21 @@ function _pipUnitAdjust(idx, delta) {
     const room = isShip ? _pipShipRoom(m.power) : _pipLandRoom(m.power);
     if (room < step) { alert(`${_pipPowerLabel(m.power)} is at its ${isShip ? `ship force limit (${_pipShipCap(m.power)} ships = ${_pipShipCapSQ(m.power)} SQ)` : `land force limit (${_pipLandCap(m.power)})`}.`); return; }
   }
+  if (m.kind === 'troops' && (m.count || 0) + delta > 0) {
+    const next = _pipMarkers.map(x => x === m ? { ...x, count: (x.count || 0) + delta } : x);
+    const bad = _pipNewlyUnfit(_pipMarkers, next);
+    if (bad.length) { alert(`No counters left to ${delta > 0 ? 'build one more' : 'take one off'}: ${bad.join(', ')}.`); return; }
+  }
+  // A ship lost waits on the Turn Track (back to the pool next turn).
+  if (isShip && delta < 0 && city !== 'turn_track') {
+    const lost = { ...m, city: 'turn_track', count: step }; delete lost.loanedTo;
+    m.count = Math.max(0, (m.count || 0) - step);
+    if (m.count === 0) _pipMarkers.splice(idx, 1);
+    _pipMarkers.push(lost);
+    _pipCommitMarkers(); _pipRenderCityPanel(city);
+    _pipLogMarker(`⚓ ${_pipCityName(city)}: 1 ${_pipPowerLabel(m.power)} ship (2 SQ) eliminated → Turn Track`);
+    return;
+  }
   m.count = Math.max(0, (m.count || 0) + delta * step);
   const now = m.count;
   if (m.count === 0) _pipMarkers.splice(idx, 1);
@@ -4779,62 +4910,79 @@ function _pipRenderCityPanel(cityId) {
   if (!panel) return;
   const city = _pipLocById(cityId);
   if (!city) { panel.classList.add('hidden'); return; }
-  const isSea = !!city.isSea;
-  const baseCols = isSea ? 'sea zone' : (city.colors || ['grey']).map(_pipPowerLabel).join(' / ');
-  const swatchC = (c) => `<span class="pip-swatch" style="background:${esc(c)}"></span>`;
-  const swatch = (p) => swatchC(_pipBoardDef.powers[p] || '#888');
-  const unitSwatch = (m) => m.kind === 'antipope'
-    ? swatchC(_pipBoardDef.powers[m.power] || _PIP_ANTIPOPE_COLOR)
-    : swatch(m.power);
+  const P = _pipBoardDef.powers;
+  const isSea = !!_pipSeaById(cityId);
+  const isBox = _pipIsHoldingBox(cityId);
+  const chip = (m, h = 30) => PipBoard.chip(m, P, h);
+  const sw = (p) => `<span class="tm-swatch" style="background:${esc(P[p] || '#888')}"></span>`;
+  const counters = _pipDenoms(_pipMarkers);
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
-  const controlM = idxd.find(o => o.m.kind === 'control');
-  const controller = _pipCurrentControl(cityId);
-  let html = `<div class="pip-panel-head"><strong>${esc(city.name)}</strong>
-    <span class="text-muted text-xs">${isSea ? '🌊 sea zone' : `${esc(city.shape)} · ${esc(baseCols)}`}</span>
-    <button class="btn-ghost btn-sm" id="pip-panel-close" style="margin-left:auto;padding:0 .4rem">✕</button></div>`;
-  html += '<div class="pip-panel-markers">';
-  if (!isSea && !_pipIsHoldingBox(city.id)) {
-    html += `<span class="pip-panel-chip">${swatch(controller)}${controlM
-      ? `${esc(_pipPowerLabel(controller))} control${controlM.m.shape === 'square' ? ' (key)' : ''}`
-      : `controlled by ${esc(_pipPowerLabel(controller))}`}</span>`;
-  }
-  idxd.filter(o => o.m.kind !== 'control').forEach(o => {
-    const m = o.m, cat = _pipMoveCat(m);   // land / naval → movable; status markers → null
-    const isCount = m.kind === 'troops' || m.kind === 'ship';
-    const pick = (_pipMoving || []).find(p => _pipResolvePick(p) === o.i);
-    const sel = cat ? `<input type="checkbox" class="pip-unit-sel" data-idx="${o.i}" data-cat="${cat}" title="Add to the move"${pick ? ' checked' : ''} style="margin-right:.3rem;vertical-align:middle" />` : '';
-    // Flexible-count stacks: −/＋ build/disband (＋ obeys the force pool).
-    const adj = isCount ? `<button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="-1" title="Disband one">−</button><button class="pip-unit-adj btn-xs" data-idx="${o.i}" data-d="1" title="Build one (from the force pool)">＋</button>` : '';
-    // When picked, a count stack shows how many of it move: − n ＋ of N.
-    const qty = (isCount && pick) ? `<span class="pip-qty" title="How many move${m.kind === 'ship' ? ' (SQ, in 2s)' : ''}"><span class="pip-qty-lbl">move</span>
-        <button class="pip-qty-b" data-idx="${o.i}" data-d="-1" aria-label="Move fewer">−</button><input type="number" class="pip-unit-qty" data-idx="${o.i}" min="${m.kind === 'ship' ? 2 : 1}" step="${m.kind === 'ship' ? 2 : 1}" max="${m.count || 1}" value="${pick.count ?? m.count ?? 1}" /><button class="pip-qty-b" data-idx="${o.i}" data-d="1" aria-label="Move more">＋</button><span class="pip-qty-of">of ${m.count}</span></span>` : '';
-    const loan = m.kind === 'ship'
-      ? `<button class="pip-unit-loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`
-      : '';
-    const capt = m.kind === 'leader' ? `<button class="pip-unit-capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>` : '';
-    // Excommunicate toggle for Catholic-power leaders (command halved while excommunicated).
-    const excom = _pipLeaderExcommunicable(m)
-      ? `<button class="pip-unit-excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`
-      : '';
-    // Change side — only the three German-Civil-War leaders, only between the
-    // HRE and the Papacy.
-    const side = _pipIsGcwDefector(m)
-      ? `<button class="pip-unit-side" data-idx="${o.i}" title="${m.power === 'hre' ? 'Defect to the Papacy' : 'Return to the HRE'}">↔</button>`
-      : '';
-    // Status markers (fortification / unrest / plunder / madrasa / cathedral /
-    // plague) are place-or-remove only — no move button.
-    const move = cat ? `<button class="pip-unit-move" data-idx="${o.i}" title="${isCount ? 'Move some or all of this stack' : 'Move this unit'}">⤳</button>` : '';
-    const label = (m.kind === 'leader' && m.excom)
-      ? `<span style="color:#e54640;font-weight:600" title="Excommunicated — command halved">${esc(_pipUnitLabel(m))}</span>`
-      : esc(_pipUnitLabel(m));
-    // While a stack is being moved, its build/disband buttons step aside so the
-    // only − ＋ on it are the ones choosing how many move.
-    html += pick
-      ? `<span class="pip-unit-chip picked">${sel}${unitSwatch(m)}${label}${qty}</span>`
-      : `<span class="pip-unit-chip">${sel}${unitSwatch(m)}${label}${adj}${loan}${capt}${excom}${side}${move}<button class="pip-unit-del" data-idx="${o.i}" title="Remove">✕</button></span>`;
-  });
-  html += '</div>';
   const picks = (_pipMoving || []).map(p => ({ p, i: _pipResolvePick(p) })).filter(x => x.i >= 0 && _pipMarkers[x.i].city === cityId);
+  const cat = picks.length ? _pipMoveCat(_pipMarkers[picks[0].i]) : null;
+  const pickOf = (i) => picks.find(x => x.i === i);
+
+  let h = `<div class="tm-panel-head"><strong>${esc(city.name)}</strong>
+    <span class="text-muted text-xs">${isSea ? 'sea zone' : isBox ? 'off-board box' : `${esc(city.shape || 'space')} · ${(city.colors || ['grey']).map(c => esc(_pipPowerLabel(c))).join(' / ')} home`}</span>
+    <button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
+
+  // control: who holds it, and a picker that places the right marker
+  if (!isSea && !isBox) {
+    const cm = idxd.find(o => o.m.kind === 'control');
+    const who = _pipCurrentControl(cityId);
+    h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${cm ? chip(cm.m, 28) : sw(who)} <strong>${esc(_pipPowerLabel(who))}</strong>
+      <span class="text-muted text-xs">${cm ? (cm.m.shape === 'square' ? 'square marker' : 'hex marker') : 'home colour, no marker'}</span>`;
+    h += city.shape === 'region'
+      ? `<span class="text-muted text-xs" style="margin-left:auto">fixed control</span>`
+      : `<select id="pip-ctl-power" style="margin-left:auto" title="Change who controls ${esc(city.name)}">${_pipPowerOptions(city).map(p =>
+          `<option value="${esc(p)}"${p === who ? ' selected' : ''}>${esc(_pipPowerLabel(p))}${(city.colors || [])[0] === p ? ' (home)' : ''}</option>`).join('')}</select>`;
+    h += `</div>`;
+  }
+
+  // what is here: stacks, leaders, status markers
+  idxd.filter(o => o.m.kind !== 'control').forEach(o => {
+    const m = o.m, mcat = _pipMoveCat(m), isCount = _pipIsCountUnit(m);
+    const pk = pickOf(o.i);
+    const off = cat && mcat !== cat;
+    const vals = m.kind === 'troops' ? counters.get(m) : null;
+    const chips = vals ? vals.map(v => chip({ ...m, count: v, denom: true }, 36)).join('') : chip(m, m.kind === 'ship' ? 30 : 36);
+    const label = m.kind === 'troops' ? `${_pipPowerLabel(m.power)} ${_PIP_TTYPE_LABEL[m.ttype] || m.ttype}`
+      : m.kind === 'ship' ? `${_pipPowerLabel(m.power)} ships${m.loanedTo ? ` → ${_pipPowerLabel(m.loanedTo)}` : ''}`
+      : (m.kind === 'leader' || m.kind === 'naval_leader' || m.kind === 'antipope') ? _pipUnitLabel(m)
+      : (_PIP_STATUS_LABEL[m.kind] || m.kind) + (m.power ? ` · ${_pipPowerLabel(m.power)}` : '');
+    h += `<div class="tm-row ${pk ? 'picked' : ''}">`;
+    if (mcat) h += `<input type="checkbox" class="tm-pick pip-pick" data-idx="${o.i}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
+    h += `<span class="tm-lbl">${m.kind === 'leader' && m.excom ? `<span style="color:#c0392b" title="Excommunicated: command halved">${esc(label)}</span>` : esc(label)}</span><span class="tm-ctrs">${chips}</span>`;
+    if (isCount) h += ` <strong>${m.count}</strong>${m.kind === 'ship' ? ' <span class="text-muted text-xs">SQ</span>' : ''}${vals && vals.length > 1 ? ` <span class="text-muted text-xs">(${vals.join('+')})</span>` : ''}${m.kind === 'troops' && !vals ? ' <span class="tm-warn text-xs" title="The counter mix cannot make these stacks">⚠ counters</span>' : ''}`;
+    if (pk && isCount) {
+      const step = m.kind === 'ship' ? 2 : 1, n = pk.p.count ?? m.count;
+      h += `<span class="tm-acts"><span class="text-muted text-xs">move</span>
+        <button class="btn-ghost btn-sm pip-q" data-idx="${o.i}" data-d="-1" aria-label="Move fewer">−</button>
+        <input type="number" class="tm-qn pip-qn" data-idx="${o.i}" min="${step}" step="${step}" max="${m.count}" value="${n}">
+        <button class="btn-ghost btn-sm pip-q" data-idx="${o.i}" data-d="1" aria-label="Move more">＋</button>
+        <span class="text-muted text-xs">of ${m.count}</span></span>`;
+      if (m.kind === 'troops') {
+        const pv = _pipSplitPreview(m, n);
+        h += `<span class="tm-split text-xs ${pv ? 'text-muted' : 'tm-warn'}">${pv
+          ? (pv[0].length ? `${pv[0].join('+')} stay · ` : '') + `${pv[1].join('+')} go`
+          : `no counters for that split; can move ${_pipSplitAmounts(m).join(', ') || 'none'}`}</span>`;
+      }
+    } else if (!pk) {
+      const b = [];
+      if (mcat) b.push(`<button class="btn-secondary btn-sm pip-act" data-act="move" data-idx="${o.i}" title="${isCount ? 'Move some or all of this stack' : 'Move'}">⤳ Move</button>`);
+      if (isCount) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="minus" data-idx="${o.i}" title="${m.kind === 'ship' && cityId !== 'turn_track' ? 'One ship eliminated: to the Turn Track' : 'Disband one'}">−1</button>`,
+        `<button class="btn-ghost btn-sm pip-act" data-act="plus" data-idx="${o.i}" title="Build one (from the force pool)">＋1</button>`);
+      if (m.kind === 'ship') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return the loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`);
+      if (m.kind === 'leader') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>`);
+      if (_pipLeaderExcommunicable(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`);
+      if (_pipIsGcwDefector(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="side" data-idx="${o.i}" title="${m.power === 'hre' ? 'Defect to the Papacy' : 'Return to the HRE'}">↔</button>`);
+      const toTrack = mcat === 'naval' && cityId !== 'turn_track';
+      b.push(`<button class="btn-ghost btn-sm pip-act" data-act="del" data-idx="${o.i}" title="${toTrack ? 'Eliminated: to the Turn Track' : cityId === 'turn_track' ? 'Back to the pool' : 'Remove'}">✕</button>`);
+      h += `<span class="tm-acts">${b.join('')}</span>`;
+    }
+    h += `</div>`;
+  });
+
+  // the move bar: what goes, and where
   if (picks.length) {
     const naval = picks.every(x => _pipMoveCat(_pipMarkers[x.i]) === 'naval');
     const what = picks.map(({ p, i }) => {
@@ -4844,51 +4992,50 @@ function _pipRenderCityPanel(cityId) {
       return `<strong>${esc(_pipUnitLabel({ ...m, count: n }))}</strong>${rest > 0 ? ` <span class="text-muted">(${rest} stay)</span>` : ''}`;
     }).join(' + ');
     const dests = _pipMoveDestinations(cityId, naval);
-    const glabel = { road: 'by road', pass: 'by pass', sea: 'sea', port: 'port', box: 'off-map box' };
+    const glabel = { road: 'by road', pass: 'by pass', sea: 'sea', port: 'port', box: 'off-board box' };
     const groups = ['road', 'pass', 'port', 'sea', 'box'].map(g => {
       const list = dests.filter(d => d.group === g);
       return list.length ? `<optgroup label="${glabel[g]}">${list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</optgroup>` : '';
     }).join('');
-    html += `<div class="pip-move-bar" id="pip-move-bar">
-      <div class="pip-move-what">⤳ Moving ${what}</div>
-      <div class="pip-move-to">
-        <label for="pip-move-dest">to</label>
+    h += `<div class="tm-move-bar" id="pip-move-bar"><div class="tm-move-what">⤳ Moving ${what}</div>
+      <div class="tm-move-to"><label for="pip-move-dest">to</label>
         <select id="pip-move-dest"><option value="">choose a destination…</option>${groups}</select>
         <button class="btn-primary btn-sm" id="pip-move-go" disabled>Move</button>
         <span class="text-muted text-xs">or click it on the map</span>
-        <a href="#" id="pip-move-cancel" class="text-xs">cancel</a>
-      </div>
-    </div>`;
+        <a href="#" id="pip-move-cancel" class="text-xs">cancel</a></div></div>`;
   }
-  // add-unit form — a sea zone only holds naval units (added by moving them there).
-  if (!isSea) html += `<div class="pip-add-unit">
-    <select id="pip-au-kind"><option value="R">Regular</option><option value="M">Mercenary</option><option value="C">Cavalry</option><option value="ship">Ship</option><option value="leader">Leader</option><option value="fortification">Fortification (★)</option><option value="unrest">Unrest</option><option value="plunder">Plunder</option><option value="madrasa">Madrasa</option><option value="cathedral">Cathedral</option><option value="plague">Plague</option></select>
-    <input type="number" id="pip-au-count" min="1" max="50" value="1" title="How many (troops / ships)" style="width:3.6rem" />
-    <select id="pip-au-power"></select>
-    <select id="pip-au-leader" style="display:none;min-width:150px"></select>
-    <button class="btn-secondary btn-sm" id="pip-au-add">＋ Add</button>
-    <div id="pip-au-pool" class="text-muted text-xs" style="flex-basis:100%;margin-top:.2rem"></div></div>`;
-  else if (!idxd.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
-  // Units picked elsewhere and carried here by clicking: say so.
+
+  // add: units (and ships) by power, leaders by power, markers
+  if (!isSea && !picks.length) {
+    h += `<details class="tm-add" id="pip-add"${_pipAddOpen ? ' open' : ''}><summary>Add…</summary>
+      <div class="tm-row"><span class="tm-lbl">Units</span><select id="pip-au-power"></select><select id="pip-au-kind"></select>
+        <input type="number" id="pip-au-count" min="1" max="50" value="1" style="width:4.2rem">
+        <button class="btn-secondary btn-sm" id="pip-au-add">Add</button></div>
+      <div class="tm-row"><span class="tm-lbl">Leader</span><select id="pip-al-power"></select><select id="pip-al-leader" style="min-width:150px"></select>
+        <button class="btn-secondary btn-sm" id="pip-al-add">Add</button></div>
+      <div class="tm-row"><span class="tm-lbl">Marker</span><select id="pip-am-kind">${['fortification', 'unrest', 'madrasa', 'cathedral', 'plague', 'plunder'].map(k =>
+        `<option value="${k}">${esc(_PIP_STATUS_LABEL[k])}</option>`).join('')}</select><select id="pip-am-power"></select>
+        <button class="btn-secondary btn-sm" id="pip-am-add">Add</button></div>
+      <div id="pip-au-pool" class="text-muted text-xs"></div></details>`;
+  } else if (isSea && !idxd.length && !picks.length) {
+    h += `<p class="text-muted text-xs" style="margin:.3rem 0 0">No naval units here. Move a ship or naval leader onto this sea from a coastal port.</p>`;
+  }
   const carried = (_pipMoving || []).filter(p => { const i = _pipResolvePick(p); return i >= 0 && _pipMarkers[i].city !== cityId; });
-  if (carried.length && !picks.length) html += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${carried.length} unit(s) — click a city (or a Crusade / Foreign War box) to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
-  panel.innerHTML = html;
+  if (carried.length && !picks.length) h += `<p class="text-muted text-xs" style="margin:.3rem 0 0">Moving ${carried.length} unit(s): click a city or an off-board box to drop them. <a href="#" id="pip-move-cancel">cancel</a></p>`;
+  h += `<div id="pip-msg" class="tm-msg"></div>`;
+  panel.innerHTML = h;
   panel.classList.remove('hidden');
-  qs('#pip-panel-close', panel).addEventListener('click', () => panel.classList.add('hidden'));
-  // Picking: the checkbox adds a unit to the move (one category at a time:
-  // land or naval); ⤳ starts a move with just that unit. A picked count stack
-  // shows − n ＋ of N; the move bar offers the connected places, or the map.
-  const cats = new Set((_pipMoving || []).map(p => { const i = _pipResolvePick(p); return i >= 0 ? _pipMoveCat(_pipMarkers[i]) : null; }).filter(Boolean));
-  panel.querySelectorAll('.pip-unit-sel').forEach(b => {
-    if (cats.size && !cats.has(b.dataset.cat) && !b.checked) b.disabled = true;
-    b.addEventListener('change', () => {
-      const idx = +b.dataset.idx, m = _pipMarkers[idx];
-      const rest = (_pipMoving || []).filter(p => _pipResolvePick(p) !== idx);
-      _pipMoving = b.checked ? [...rest, _pipPick(idx, _pipIsCountUnit(m) ? m.count : null)] : rest;
-      if (!_pipMoving.length) _pipMoving = null;
-      _pipRenderCityPanel(cityId);
-    });
-  });
+
+  // ── wiring ──
+  panel.querySelector('[data-act="close"]').addEventListener('click', () => { _pipMoving = null; _pipSelectedCity = null; panel.classList.add('hidden'); _pipRenderBoxes(); });
+  qs('#pip-ctl-power', panel)?.addEventListener('change', (e) => { _pipAssignControl(cityId, e.target.value); _pipRenderCityPanel(cityId); });
+  panel.querySelectorAll('.pip-pick').forEach(b => b.addEventListener('change', () => {
+    const idx = +b.dataset.idx, m = _pipMarkers[idx];
+    const rest = (_pipMoving || []).filter(p => _pipResolvePick(p) !== idx);
+    _pipMoving = b.checked ? [...rest, _pipPick(idx, _pipIsCountUnit(m) ? m.count : null)] : rest;
+    if (!_pipMoving.length) _pipMoving = null;
+    _pipRenderCityPanel(cityId);
+  }));
   const setQty = (idx, v) => {
     const m = _pipMarkers[idx], p = (_pipMoving || []).find(x => _pipResolvePick(x) === idx);
     if (!m || !p) return;
@@ -4896,150 +5043,169 @@ function _pipRenderCityPanel(cityId) {
     v = Math.round((parseInt(v, 10) || step) / step) * step;
     p.count = Math.max(step, Math.min(m.count || step, v));
     _pipRenderCityPanel(cityId);
-    panel.querySelector(`.pip-unit-qty[data-idx="${idx}"]`)?.focus();
+    panel.querySelector(`.pip-qn[data-idx="${idx}"]`)?.focus();
   };
-  panel.querySelectorAll('.pip-qty-b').forEach(b => b.addEventListener('click', () => {
+  panel.querySelectorAll('.pip-q').forEach(b => b.addEventListener('click', () => {
     const idx = +b.dataset.idx, m = _pipMarkers[idx], p = (_pipMoving || []).find(x => _pipResolvePick(x) === idx);
-    if (!m || !p) return;
-    setQty(idx, (p.count ?? m.count) + (+b.dataset.d) * (m.kind === 'ship' ? 2 : 1));
+    if (m && p) setQty(idx, (p.count ?? m.count) + (+b.dataset.d) * (m.kind === 'ship' ? 2 : 1));
   }));
-  panel.querySelectorAll('.pip-unit-qty').forEach(inp => inp.addEventListener('change', () => setQty(+inp.dataset.idx, inp.value)));
+  panel.querySelectorAll('.pip-qn').forEach(inp => inp.addEventListener('change', () => setQty(+inp.dataset.idx, inp.value)));
   const destEl = qs('#pip-move-dest', panel), goEl = qs('#pip-move-go', panel);
   destEl?.addEventListener('change', () => { if (goEl) goEl.disabled = !destEl.value; });
   goEl?.addEventListener('click', () => { if (destEl && destEl.value) _pipExecuteMove(destEl.value); });
-  panel.querySelectorAll('.pip-unit-adj').forEach(b => b.addEventListener('click', () => _pipUnitAdjust(+b.dataset.idx, +b.dataset.d)));
-  panel.querySelectorAll('.pip-unit-del').forEach(b => b.addEventListener('click', () => {
-    const removed = _pipMarkers[+b.dataset.idx];
-    _pipMarkers.splice(+b.dataset.idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
-    if (removed) _pipLogMarker(`➖ ${_pipCityName(cityId)}: removed ${_pipUnitLabel(removed)}`);
-  }));
-  panel.querySelectorAll('.pip-unit-move').forEach(b => b.addEventListener('click', () => {
-    const idx = +b.dataset.idx, m = _pipMarkers[idx];
-    _pipMoving = [_pipPick(idx, _pipIsCountUnit(m) ? (m.count || 0) : null)];
-    _pipRenderCityPanel(cityId);
-    qs('#pip-move-dest', panel)?.focus();
-  }));
-  panel.querySelectorAll('.pip-unit-loan').forEach(b => b.addEventListener('click', async () => {
-    const mk = _pipMarkers[+b.dataset.idx];
-    if (!mk || mk.kind !== 'ship') return;
-    if (mk.loanedTo) {
-      const prev = mk.loanedTo; delete mk.loanedTo;
+  panel.querySelectorAll('#pip-move-cancel').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); _pipMoving = null; _pipRenderCityPanel(cityId); }));
+  panel.querySelectorAll('.pip-act').forEach(b => b.addEventListener('click', async () => {
+    const idx = +b.dataset.idx, m = _pipMarkers[idx], act = b.dataset.act;
+    if (!m) return;
+    if (act === 'move') { _pipMoving = [_pipPick(idx, _pipIsCountUnit(m) ? (m.count || 0) : null)]; _pipRenderCityPanel(cityId); qs('#pip-move-dest', panel)?.focus(); }
+    else if (act === 'minus' || act === 'plus') _pipUnitAdjust(idx, act === 'plus' ? 1 : -1);
+    else if (act === 'del') {
+      if (_pipMoveCat(m) === 'naval' && cityId !== 'turn_track') {   // ships and naval leaders lost: to the Turn Track
+        m.city = 'turn_track'; delete m.loanedTo;
+        _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+        _pipLogMarker(`⚓ ${_pipCityName(cityId)}: ${_pipUnitLabel(m)} eliminated → Turn Track`);
+      } else {
+        _pipMarkers.splice(idx, 1); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+        _pipLogMarker(`➖ ${_pipCityName(cityId)}: ${cityId === 'turn_track' ? 'back to the pool:' : 'removed'} ${_pipUnitLabel(m)}`);
+      }
+    } else if (act === 'loan') {
+      if (m.loanedTo) {
+        const prev = m.loanedTo; delete m.loanedTo;
+        _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+        _pipLogMarker(`↩ ${_pipCityName(cityId)}: ${_pipUnitLabel(m)} loan returned (was ${_pipPowerLabel(prev)})`);
+      } else {
+        const to = await _pipOpenLoanPicker(m.power);
+        if (!to) return;
+        m.loanedTo = to;
+        _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+        _pipLogMarker(`🤝 ${_pipCityName(cityId)}: ${_pipUnitLabel(m)} loaned to ${_pipPowerLabel(to)}`);
+      }
+    } else if (act === 'capture') _pipCaptureLeader(idx, cityId);
+    else if (act === 'excom') {
+      m.excom = !m.excom;
       _pipCommitMarkers(); _pipRenderCityPanel(cityId);
-      _pipLogMarker(`↩ ${_pipCityName(cityId)}: ${_pipUnitLabel(mk)} loan returned (was ${_pipPowerLabel(prev)})`);
-    } else {
-      const to = await _pipOpenLoanPicker(mk.power);
-      if (!to) return;
-      mk.loanedTo = to;
+      _pipLogMarker(m.excom
+        ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated: command ${m.lead} → ${_pipLeaderCommand(m)}`
+        : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted, command restored to ${m.lead}`);
+    } else if (act === 'side') {
+      const from = m.power, to = m.power === 'hre' ? 'papacy' : 'hre';
+      m.power = to;
+      if (to === 'papacy' && m.excom) delete m.excom;   // defecting to the Pope lifts it
       _pipCommitMarkers(); _pipRenderCityPanel(cityId);
-      _pipLogMarker(`🤝 ${_pipCityName(cityId)}: ${_pipUnitLabel(mk)} loaned to ${_pipPowerLabel(to)}`);
+      _pipLogMarker(`↔ ${_pipCityName(cityId)}: ${m.name} changed side, ${_pipPowerLabel(from)} → ${_pipPowerLabel(to)}`);
     }
   }));
-  panel.querySelectorAll('.pip-unit-capture').forEach(b => b.addEventListener('click', () => _pipCaptureLeader(+b.dataset.idx, cityId)));
-  panel.querySelectorAll('.pip-unit-excom').forEach(b => b.addEventListener('click', () => {
-    const m = _pipMarkers[+b.dataset.idx];
-    if (!m || m.kind !== 'leader') return;
-    m.excom = !m.excom;
-    _pipCommitMarkers(); _pipRenderCityPanel(cityId);
-    _pipLogMarker(m.excom
-      ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated — command ${m.lead} → ${_pipLeaderCommand(m)}`
-      : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted — command restored to ${m.lead}`);
-  }));
-  panel.querySelectorAll('.pip-unit-side').forEach(b => b.addEventListener('click', () => {
-    const m = _pipMarkers[+b.dataset.idx];
-    if (!_pipIsGcwDefector(m)) return;
-    const from = m.power, to = m.power === 'hre' ? 'papacy' : 'hre';
-    m.power = to;
-    // Defecting to the Papacy lifts any excommunication the leader carried.
-    if (to === 'papacy' && m.excom) delete m.excom;
-    _pipCommitMarkers(); _pipRenderCityPanel(cityId);
-    _pipLogMarker(`↔ ${_pipCityName(cityId)}: ${m.name} changed side — ${_pipPowerLabel(from)} → ${_pipPowerLabel(to)}`);
-  }));
-  qs('#pip-move-cancel', panel)?.addEventListener('click', (e) => { e.preventDefault(); _pipMoving = null; _pipRenderCityPanel(cityId); });
-  const kindEl = qs('#pip-au-kind', panel);
-  if (kindEl) {   // the add-unit form is absent on sea-zone panels
-  const powerEl = qs('#pip-au-power', panel);
-  const leaderEl = qs('#pip-au-leader', panel);
-  const countEl = qs('#pip-au-count', panel);
+  const addBox = qs('#pip-add', panel);
+  if (addBox) {
+    addBox.addEventListener('toggle', () => { _pipAddOpen = addBox.open; });
+    _pipWireAddForm(panel, cityId);
+  }
+}
+
+// The Add… form of the place panel.
+let _pipAddOpen = false;
+function _pipWireAddForm(panel, cityId) {
+  const P = _pipBoardDef.powers;
   const curTurn = currentGame ? currentGame.current_turn : 1;
-  const fillPowers = () => {
-    const k = kindEl.value, prev = powerEl.value;
-    let powers = _pipPowersForKind(k);
-    // Leaders: only list powers that actually have a leader available right now
-    // (not already on the map). Powers with none (e.g. Fatimids) drop out.
-    if (k === 'leader') powers = powers.filter(p => _pipLeaderOptions(p, curTurn, currentGame).length > 0);
-    powerEl.innerHTML = powers.map(p => `<option value="${esc(p)}">${esc(_pipPowerLabel(p))}</option>`).join('');
-    // Default to the power that controls this city, when it's a valid choice for
-    // the kind (e.g. Seljuk-controlled + Cavalry → Seljuk; but Seljuk + Mercenary
-    // → not Seljuk, since Seljuks have no mercenaries). Only for actual units —
-    // a plunder marker belongs to the raider, not the controller. Else prev/first.
-    const isUnit = ['R', 'M', 'C', 'ship', 'leader'].includes(k);
-    const ctrl = isUnit ? _pipCurrentControl(cityId) : null;
-    if (ctrl && powers.includes(ctrl)) powerEl.value = ctrl;
-    else if (powers.includes(prev)) powerEl.value = prev;
-    powerEl.style.display = powers.length ? '' : 'none';   // hidden for no-power markers
+  const ctrl = _pipCityById(cityId) ? _pipCurrentControl(cityId) : (_pipOffboardById(cityId)?.power || null);
+  const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+  const pickDefault = (list) => list.includes(ctrl) ? ctrl : list[0];
+  // units: the power first, then what that power raises
+  const uPow = qs('#pip-au-power', panel), uKind = qs('#pip-au-kind', panel), uN = qs('#pip-au-count', panel), pool = qs('#pip-au-pool', panel);
+  const unitPowers = _pipPowersForKind('R');
+  uPow.innerHTML = unitPowers.map(p => opt(p, _pipPowerLabel(p), p === pickDefault(unitPowers))).join('');
+  const kindsOf = (p) => [['R', 'Regulars'], ['M', 'Mercenaries'], ['C', 'Cavalry'], ['ship', 'Ships (SQ)']].filter(([k]) => _pipPowersForKind(k).includes(p));
+  const hint = () => {
+    const p = uPow.value, k = uKind.value;
+    if (k === 'ship') pool.textContent = `${_pipPowerLabel(p)} ships: ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)`;
+    else pool.textContent = `${_pipPowerLabel(p)} land: ${_pipLandOnMap(p)}/${_pipLandCap(p)}` + (_pipCounterMix(p, k) ? ` · ${_PIP_TTYPE_LABEL[k]} counters left (value×count): ${_pipCountersLeft(p, k)}` : '');
   };
-  const fillLeaders = () => {
-    const opts = _pipLeaderOptions(powerEl.value, curTurn, currentGame);
-    leaderEl.innerHTML = opts.length
-      ? opts.map((L, i) => `<option value="${i}" data-name="${esc(L.name)}" data-br="${L.br ?? ''}" data-cr="${L.cr ?? ''}" data-naval="${L.naval ?? ''}">${esc(L.label || L.name)}</option>`).join('')
-      : `<option value="">— no leaders available —</option>`;
+  const fillKinds = () => {
+    uKind.innerHTML = kindsOf(uPow.value).map(([k, t]) => opt(k, t)).join('');
+    syncN(); hint();
   };
-  const updatePool = () => {
-    const p = powerEl.value, k = kindEl.value, el = qs('#pip-au-pool', panel);
-    if (!el) return;
-    if (k === 'plunder') {
-      el.textContent = (p in PIP_FORCE_POOL.plunder) ? `${_pipPowerLabel(p)} plunder — ${_pipPlunderOnMap(p)}/${_pipPlunderCap(p)}` : '';
-    } else if (k === 'ship') {
-      el.textContent = (p in PIP_FORCE_POOL.ships) ? `${_pipPowerLabel(p)} ships — ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)` : '';
-    } else if (k === 'R' || k === 'M' || k === 'C') {
-      el.textContent = (p in PIP_FORCE_POOL.land) ? `${_pipPowerLabel(p)} land — ${_pipLandOnMap(p)}/${_pipLandCap(p)}` : '';
-    } else el.textContent = '';
+  const syncN = () => {
+    if (uKind.value === 'ship') { uN.step = 2; uN.min = 2; if (+uN.value % 2 || +uN.value < 2) uN.value = 2; }
+    else { uN.step = 1; uN.min = 1; }
   };
-  const sync = () => {
-    const k = kindEl.value, isLeader = k === 'leader', isTroop = (k === 'R' || k === 'M' || k === 'C');
-    countEl.style.display = (isTroop || k === 'ship') ? '' : 'none';   // number of troops/ships
-    if (k === 'ship') { countEl.step = 2; countEl.min = 2; if (+countEl.value % 2 || +countEl.value < 2) countEl.value = 2; }
-    else { countEl.step = 1; countEl.min = 1; }
-    leaderEl.style.display = isLeader ? '' : 'none';
-    fillPowers();
-    if (isLeader) fillLeaders();
-    updatePool();
-  };
-  kindEl.addEventListener('change', sync);
-  powerEl.addEventListener('change', () => { if (kindEl.value === 'leader') fillLeaders(); updatePool(); });
-  sync();
+  uPow.addEventListener('change', fillKinds);
+  uKind.addEventListener('change', () => { syncN(); hint(); });
+  fillKinds();
   qs('#pip-au-add', panel).addEventListener('click', () => {
-    const k = kindEl.value, power = powerEl.value;
-    const needsPower = _pipPowersForKind(k).length > 0;
-    if (needsPower && !power) return;
+    const power = uPow.value, k = uKind.value;
     let m;
-    if (k === 'leader') {
-      const opt = leaderEl.selectedOptions[0];
-      if (!opt || !opt.dataset.name) return;
-      m = { city: cityId, kind: 'leader', power, name: opt.dataset.name };
-      if (opt.dataset.br !== '') m.mil = +opt.dataset.br;
-      if (opt.dataset.cr !== '') m.lead = +opt.dataset.cr;
-      if (opt.dataset.naval !== '') m.naval = +opt.dataset.naval;
-    } else if (k === 'ship') {
-      let n = Math.max(2, parseInt(countEl.value, 10) || 2);
+    if (k === 'ship') {
+      let n = Math.max(2, parseInt(uN.value, 10) || 2);
       if (n % 2) n++;   // ships come in even SQ (2 per ship)
       const room = _pipShipRoom(power);
-      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more SQ — pool is ${_pipShipCap(power)} ships (${_pipShipCapSQ(power)} SQ).`); return; }
+      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more SQ: the pool is ${_pipShipCap(power)} ships (${_pipShipCapSQ(power)} SQ).`); return; }
       m = { city: cityId, kind: 'ship', power, count: n, unit: 'SQ' };
-    } else if (k === 'plunder') {
-      if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
-      m = { city: cityId, kind: 'plunder', power };
-    } else if (_PIP_STATUS_KINDS.includes(k)) {
-      m = { city: cityId, kind: k };   // unrest / madrasa / cathedral / plague — no power
     } else {
-      const n = Math.max(1, parseInt(countEl.value, 10) || 1), room = _pipLandRoom(power);
-      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more land unit(s) — force pool is ${_pipLandCap(power)}.`); return; }
+      const n = Math.max(1, parseInt(uN.value, 10) || 1), room = _pipLandRoom(power);
+      if (n > room) { alert(`${_pipPowerLabel(power)} can build only ${Math.max(0, room)} more land unit(s): the force limit is ${_pipLandCap(power)}.`); return; }
       m = { city: cityId, kind: 'troops', power, ttype: k, count: n };
+      const bad = _pipNewlyUnfit(_pipMarkers, _pipConsolidateMarkers([..._pipMarkers, m]));
+      if (bad.length) { alert(`No counters left to make that: ${bad.join(', ')}. Try a different amount.`); return; }
     }
     _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
     _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
   });
-  }
+  // leaders: the power, then one of its leaders not yet on the map
+  const lPow = qs('#pip-al-power', panel), lSel = qs('#pip-al-leader', panel);
+  const lPowers = _pipPowersForKind('leader').filter(p => _pipLeaderOptions(p, curTurn, currentGame).length > 0);
+  lPow.innerHTML = lPowers.length ? lPowers.map(p => opt(p, _pipPowerLabel(p), p === pickDefault(lPowers))).join('') : opt('', '(none available)');
+  const fillL = () => {
+    const opts = lPow.value ? _pipLeaderOptions(lPow.value, curTurn, currentGame) : [];
+    lSel.innerHTML = opts.length
+      ? opts.map((L, i) => `<option value="${i}" data-name="${esc(L.name)}" data-br="${L.br ?? ''}" data-cr="${L.cr ?? ''}" data-naval="${L.naval ?? ''}">${esc(L.label || L.name)}</option>`).join('')
+      : `<option value="">(no leaders available)</option>`;
+  };
+  lPow.addEventListener('change', fillL); fillL();
+  qs('#pip-al-add', panel).addEventListener('click', () => {
+    const o = lSel.selectedOptions[0];
+    if (!o || !o.dataset.name) return;
+    const m = { city: cityId, kind: 'leader', power: lPow.value, name: o.dataset.name };
+    if (o.dataset.br !== '') m.mil = +o.dataset.br;
+    if (o.dataset.cr !== '') m.lead = +o.dataset.cr;
+    if (o.dataset.naval !== '') m.naval = +o.dataset.naval;
+    _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
+  });
+  // markers: plunder belongs to the raider; the others to nobody
+  const mKind = qs('#pip-am-kind', panel), mPow = qs('#pip-am-power', panel);
+  const syncM = () => {
+    const ps = mKind.value === 'plunder' ? _pipPowersForKind('plunder') : [];
+    mPow.innerHTML = ps.map(p => opt(p, _pipPowerLabel(p))).join('');
+    mPow.style.display = ps.length ? '' : 'none';
+  };
+  mKind.addEventListener('change', syncM); syncM();
+  qs('#pip-am-add', panel).addEventListener('click', () => {
+    const k = mKind.value;
+    let m;
+    if (k === 'plunder') {
+      const power = mPow.value;
+      if (_pipPlunderRoom(power) < 1) { alert(`${_pipPowerLabel(power)} is at its plunder limit (${_pipPlunderCap(power)} marker${_pipPlunderCap(power) === 1 ? '' : 's'}).`); return; }
+      m = { city: cityId, kind: 'plunder', power };
+    } else m = { city: cityId, kind: k };
+    _pipMarkers.push(m); _pipCommitMarkers(); _pipRenderCityPanel(cityId);
+    _pipLogMarker(`➕ ${_pipCityName(cityId)}: added ${_pipUnitLabel(m)}`);
+  });
+}
+// How a troop stack would be re-made to send n away: [stay values, go values], or null.
+function _pipSplitPreview(m, n) {
+  const stay = { ...m, count: m.count - n }, away = { ...m, city: '__away__', count: n };
+  const list = _pipMarkers.filter(x => x !== m).concat(stay.count > 0 ? [stay, away] : [away]);
+  const d = _pipDenoms(list);
+  const a = d.get(away), b = stay.count > 0 ? d.get(stay) : [];
+  return a && b ? [b, a] : null;
+}
+function _pipSplitAmounts(m) {
+  return [...Array(m.count || 0).keys()].map(i => i + 1).filter(k => _pipSplitPreview(m, k));
+}
+// Groups the counter mix can make before but not after a change.
+function _pipNewlyUnfit(before, after) {
+  const was = new Set(_pipUnfit(before));
+  return _pipUnfit(after).filter(g => !was.has(g));
 }
 
 // Autowin key threshold and cards/VP table (indexed by key count) per power.
@@ -8191,6 +8357,7 @@ function _formatLogEntryText(e) {
       const actor = d.faction ? f(d.faction) : '[MOD]';
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
+    case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
     case 'hre_preference_revealed':return `[HRE] revealed religious preference: ${d.preference}`;
     case 'board_treasures_dealt':  return `${f(d.faction)} received ${d.count} board treasure(s) (not revealed)`;
