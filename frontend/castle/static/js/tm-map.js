@@ -126,18 +126,6 @@ function remake(cls, plan) {
   }));
   return next;
 }
-// The strengths a class could reach at a place given the pool (for hints).
-function reachable(cls, place, max = 20) {
-  const out = [];
-  for (let n = 1; n <= max; n++) {
-    const saved = S.markers;
-    const next = remake(cls, [{ place, total: n }]);
-    if (next) out.push(n);
-    S.markers = saved;
-  }
-  return out;
-}
-
 // ── places, adjacency ─────────────────────────────────────────────────────
 function placeName(id) {
   const p = S.ctrl?.place(id);
@@ -189,20 +177,33 @@ function persist(label) {
 }
 
 // ── actions ───────────────────────────────────────────────────────────────
-function moveUnits(from, cls, n, to) {
-  const src = stackAt(from, cls), T = sum(src);
+// Split n off the class stack at `from` and add them to the stack at `to`. The
+// counters on both sides are re-made from those stacks plus the pool, so a 6
+// can leave a 4 behind and send a 2. Returns an error text, or null with
+// S.markers updated; the caller saves.
+function shiftUnits(from, cls, n, to) {
+  const T = sum(stackAt(from, cls));
   if (n < 1 || n > T) return 'Nothing to move.';
-  const dest = stackAt(to, cls), D = sum(dest);
-  const plan = [{ place: from, total: T - n }, { place: to, total: D + n }];
-  const next = remake(cls, plan);
+  const D = sum(stackAt(to, cls));
+  const next = remake(cls, [{ place: from, total: T - n }, { place: to, total: D + n }]);
   if (!next) {
-    return `There are no counters to make that split (${n} out of ${T}): the pool has run out of the small denominations. `
-      + `Possible amounts: ${[...Array(T).keys()].map(i => i + 1).filter(k => remake(cls, [{ place: from, total: T - k }, { place: to, total: D + k }])).join(', ') || 'none'}.`;
+    return `${clsLabel(cls)}: the pool has no counters left to split ${n} off ${T}. `
+      + `Amounts that can move: ${splitOptions(from, cls).join(', ') || 'none'}.`;
   }
   S.markers = next;
-  const stays = T - n ? ` (${clsShort(cls, T - n)} stay)` : '';
-  persist(`⤳ ${placeName(from)} → ${placeName(to)}: ${clsShort(cls, n)}${stays}`);
   return null;
+}
+// How the stack at `from` would be re-made to send n away: [stay values, go values], or null.
+function splitPreview(from, cls, n) {
+  const T = sum(stackAt(from, cls));
+  const next = remake(cls, [{ place: from, total: T - n }, { place: '__away__', total: n }]);
+  if (!next) return null;
+  const vals = (p) => next.filter(m => m.kind === 'unit' && m.space === p && clsOf(m) === cls).map(m => m.v).sort((a, b) => b - a);
+  return [vals(from), vals('__away__')];
+}
+function splitOptions(from, cls) {
+  const T = sum(stackAt(from, cls));
+  return [...Array(T).keys()].map(i => i + 1).filter(k => splitPreview(from, cls, k));
 }
 function setStrength(place, cls, total, verb) {
   const T = sum(stackAt(place, cls));
@@ -213,22 +214,54 @@ function setStrength(place, cls, total, verb) {
   persist(`${d > 0 ? '＋' : '✕'} ${placeName(place)}: ${verb || (d > 0 ? 'added' : 'removed')} ${clsShort(cls, Math.abs(d))} (now ${total})`);
   return null;
 }
-function moveItem(pred, to, text) {
-  const m = S.markers.find(pred); if (!m) return;
-  const from = m.space; m.space = to;
-  persist(`⤳ ${placeName(from)} → ${placeName(to)}: ${text}`);
+
+// ── political control ─────────────────────────────────────────────────────
+// With no marker a space is held by its home power (the bottom colour of a
+// split space, 2.4). A marker takes the shape of its space: square on a key,
+// triangle on a strategic space, hex anywhere else.
+const SHAPE_OF = { key: 'square', strategic: 'triangle' };
+const TYPE_LABEL = { key: 'key', strategic: 'strategic space', fortified: 'fortified space', simple: 'simple space' };
+function spaceOf(id) { return S.def.spaces.find(s => s.id === id); }
+function powerName(p) { return S.def.powers[p]?.name || p; }
+function controlMarker(place) { return S.markers.find(m => m.kind === 'control' && m.space === place); }
+function controllerOf(place) { return controlMarker(place)?.power || spaceOf(place)?.home || null; }
+function controlChoices(sp) {
+  return [...new Set([sp.home, sp.home2, ...Object.keys(S.def.control)].filter(Boolean))];
 }
-function setControl(place, power, shape) {
+function setController(place, power) {
+  const sp = spaceOf(place); if (!sp || !power) return;
+  const before = controllerOf(place);
   S.markers = S.markers.filter(m => !(m.kind === 'control' && m.space === place));
-  if (power) S.markers.push({ kind: 'control', space: place, power, shape });
-  persist(power ? `🏳 ${placeName(place)}: ${S.def.powers[power].name} control (${shape})` : `🏳 ${placeName(place)}: control marker removed`);
+  // Every key held by a major power carries that power's square (2.2), its
+  // home keys included; elsewhere the home power needs no marker.
+  const major = !!S.def.powers[power]?.player;
+  const needs = !!S.def.control[power] && (power !== sp.home || (sp.type === 'key' && major));
+  if (needs) S.markers.push({ kind: 'control', space: place, power, shape: SHAPE_OF[sp.type] || 'hex' });
+  persist(`🏳 ${placeName(place)}: ${powerName(power)} control${power === sp.home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
 }
 
 // ── the place panel ───────────────────────────────────────────────────────
-let _moving = null;   // { from, cls?, n?, item? } while choosing a destination
+// _moving: { from, picks: [{ cls, n } | { item: { kind, id } }] } while units
+// are picked for a move. As in PIP, tick several stacks and leaders to move
+// them together, and choose how many of a stack go.
+let _moving = null;
 function leaderOf(id) { return S.def.leaders.find(l => l.id === id); }
 function naoOf(id) { return S.def.naos.find(n => n.id === id); }
 function ctrImg(m, h = 34) { const a = S.ctrl.artOf(m); return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : ''; }
+function swatch(p) { return `<span class="tm-swatch" style="background:${S.def.powers[p]?.color || '#888'}"></span>`; }
+function pickCat(p) {
+  if (p.cls) return clsParts(p.cls).unit === 'ns' ? 'naval' : 'land';
+  if (p.item.kind === 'nao') return 'naval';
+  return leaderOf(p.item.id)?.naval ? 'naval' : 'land';
+}
+function itemName(it) {
+  if (it.kind === 'leader') return leaderOf(it.id)?.name || it.id;
+  const n = naoOf(it.id);
+  return `nao C${n?.crew}·P${n?.piracy}`;
+}
+function picksHere() { return _moving && _moving.from === S.place ? _moving.picks : []; }
+function findPick(key) { return picksHere().find(p => (p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id) === key); }
+function pickKey(p) { return p.cls ? 'u:' + p.cls : 'i:' + p.item.kind + ':' + p.item.id; }
 
 function renderPanel() {
   const box = document.getElementById('tm-place-panel');
@@ -238,60 +271,64 @@ function renderPanel() {
   S.ctrl?.select(place);
   const ro = S.ctx.readOnly();
   const here = S.markers.filter(m => m.space === place);
-  const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))];
-  const sp = S.def.spaces.find(s => s.id === place);
-  const ctl = here.find(m => m.kind === 'control');
+  const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort();
+  const sp = spaceOf(place);
+  const picks = picksHere();
+  const cat = picks.length ? pickCat(picks[0]) : null;
   let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
+  if (sp) h += ` <span class="text-muted text-xs">${TYPE_LABEL[sp.type] || ''} · ${ESC(powerName(sp.home))}${sp.home2 ? ' / ' + ESC(powerName(sp.home2)) : ''} home</span>`;
   if (sp?.ports?.length) h += ` <span class="text-muted text-xs">⚓ ${sp.ports.map(z => ESC(placeName(z))).join(' · ')}${sp.riverPort ? ' (while you hold Jerez)' : ''}</span>`;
   h += `<button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
 
-  if (_moving) {
-    const naval = _moving.naval;
-    const opts = neighbours(_moving.from, naval);
-    const groups = {};
-    opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
-    const all = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
-      ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== _moving.from).sort((a, b) => a.name.localeCompare(b.name));
-    h += `<div class="tm-move-bar"><span>Move <strong>${ESC(_moving.text)}</strong> to</span>
-      <select id="tm-move-dest">${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
-        `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
-      <optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup></select>
-      <button class="btn-primary btn-sm" data-act="go">Move</button><button class="btn-ghost btn-sm" data-act="cancel">Cancel</button>
-      <span class="text-muted text-xs">…or click the destination on the map</span></div>`;
-    S.ctrl?.targets(opts.map(o => o.id));
-  } else S.ctrl?.targets([]);
-
-  // control
+  // control: who holds it, and a picker that sets the right marker
   if (sp) {
-    h += `<div class="tm-row"><span class="tm-lbl">Control</span>${ctl ? ctrImg(ctl, 30) + ' ' + ESC(S.def.powers[ctl.power]?.name) + ` <span class="text-muted text-xs">${ctl.shape}</span>` : '<span class="text-muted">printed (no marker)</span>'}`;
-    if (!ro) h += ` <select id="tm-ctl-power"><option value="">— none —</option>${Object.keys(S.def.control).map(p =>
-      `<option value="${p}" ${ctl?.power === p ? 'selected' : ''}>${ESC(S.def.powers[p].name)}</option>`).join('')}</select>
-      <select id="tm-ctl-shape">${['square', 'triangle', 'hex'].map(s => `<option ${ctl?.shape === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <button class="btn-secondary btn-sm" data-act="ctl">Set</button>`;
+    const ctl = controlMarker(place), who = controllerOf(place);
+    h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${ctl ? ctrImg(ctl, 30) : swatch(who)} <strong>${ESC(powerName(who))}</strong>
+      <span class="text-muted text-xs">${ctl ? `${ctl.shape} marker` : 'home space, no marker'}</span>`;
+    if (!ro) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
+      `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${p === sp.home ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
   }
 
   // unit stacks
-  classes.sort().forEach(cls => {
+  classes.forEach(cls => {
     const ms = stackAt(place, cls).sort((a, b) => b.v - a.v), T = sum(ms);
     const naval = clsParts(cls).unit === 'ns';
-    h += `<div class="tm-row tm-stack-row" data-cls="${cls}"><span class="tm-lbl">${ESC(clsLabel(cls))}</span>
-      <span class="tm-ctrs">${ms.map(m => ctrImg(m)).join('')}</span>
+    const pk = findPick('u:' + cls);
+    const off = cat && cat !== (naval ? 'naval' : 'land');
+    h += `<div class="tm-row tm-stack-row ${pk ? 'picked' : ''}" data-cls="${cls}">`;
+    if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="u:${cls}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
+    h += `<span class="tm-lbl">${ESC(clsLabel(cls))}</span><span class="tm-ctrs">${ms.map(m => ctrImg(m)).join('')}</span>
       <strong>${T}</strong> <span class="text-muted text-xs">(${ms.map(m => m.v).join('+')})</span>`;
-    if (!ro) h += `<span class="tm-acts"><input type="number" class="tm-n" min="1" max="${T}" value="${T}">
-      <button class="btn-secondary btn-sm" data-act="move" ${naval ? 'data-naval="1"' : ''}>Move</button>
-      <button class="btn-ghost btn-sm" data-act="minus" title="Remove one (back to the pool)">−1</button>
-      <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
-      ${naval && cat(ms[0].ctype).faces.length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Squadron ⇄ corsair">⇄</button>` : ''}</span>`;
+    if (!ro && pk) {
+      const pv = splitPreview(place, cls, pk.n);
+      h += `<span class="tm-acts tm-qty"><span class="text-muted text-xs">move</span>
+        <button class="btn-ghost btn-sm" data-act="qdec" aria-label="Move fewer">−</button>
+        <input type="number" class="tm-qn" min="1" max="${T}" value="${pk.n}">
+        <button class="btn-ghost btn-sm" data-act="qinc" aria-label="Move more">＋</button>
+        <span class="text-muted text-xs">of ${T}</span></span>
+        <span class="tm-split text-xs ${pv ? 'text-muted' : 'tm-warn'}">${pv
+          ? (pv[0].length ? `${pv[0].join('+')} stay · ` : '') + `${pv[1].join('+')} go`
+          : `no counters for that split; can move ${splitOptions(place, cls).join(', ') || 'none'}`}</span>`;
+    } else if (!ro) {
+      h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
+        <button class="btn-ghost btn-sm" data-act="minus" title="Remove one (back to the pool)">−1</button>
+        <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
+        ${naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
+    }
     h += `</div>`;
   });
 
   // leaders and naos
   here.filter(m => m.kind === 'leader' || m.kind === 'nao').forEach(m => {
-    const L = m.kind === 'leader' ? leaderOf(m.id) : naoOf(m.id);
-    const name = m.kind === 'leader' ? L?.name : `Nao C${L?.crew}·P${L?.piracy}${m.damaged ? ' (damaged)' : ''}`;
-    h += `<div class="tm-row" data-item="${m.kind}:${m.id}">${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
-    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">Move</button>
+    const it = { kind: m.kind, id: m.id }, key = 'i:' + m.kind + ':' + m.id;
+    const pk = findPick(key);
+    const off = cat && cat !== pickCat({ item: it });
+    const name = m.kind === 'leader' ? leaderOf(m.id)?.name : itemName(it) + (m.damaged ? ' (damaged)' : '');
+    h += `<div class="tm-row ${pk ? 'picked' : ''}" data-item="${m.kind}:${m.id}">`;
+    if (!ro) h += `<input type="checkbox" class="tm-pick" data-key="${key}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
+    h += `${ctrImg(m, 38)} <span>${ESC(name)}</span>`;
+    if (!ro && !pk) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="moveitem">⤳ Move</button>
       ${m.kind === 'nao' ? `<button class="btn-ghost btn-sm" data-act="damage">${m.damaged ? 'Repair' : 'Damage'}</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="delitem" title="Off the map">✕</button></span>`;
     h += `</div>`;
@@ -304,8 +341,32 @@ function renderPanel() {
     h += `</div>`;
   });
 
+  // the move bar: what goes, and where
+  if (picks.length) {
+    const naval = cat === 'naval';
+    const opts = neighbours(place, naval);
+    const groups = {};
+    opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
+    const all = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
+      ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== place && !opts.some(o => o.id === p.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const what = picks.map(p => {
+      if (!p.cls) return ESC(itemName(p.item));
+      const rest = sum(stackAt(place, p.cls)) - p.n;
+      return `<strong>${ESC(clsShort(p.cls, p.n))}</strong>${rest > 0 ? ` <span class="text-muted">(${rest} stay)</span>` : ''}`;
+    }).join(' + ');
+    h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${what}</div>
+      <div class="tm-move-to"><label for="tm-move-dest">to</label>
+      <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
+        `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
+      <optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup></select>
+      <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
+      <span class="text-muted text-xs">or click it on the map</span>
+      <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
+    S.ctrl?.targets(opts.map(o => o.id));
+  } else S.ctrl?.targets([]);
+
   // add
-  if (!ro) {
+  if (!ro && !picks.length) {
     const pw = Object.entries(S.def.powers);
     const offMap = (list, kind) => list.filter(x => !S.markers.some(m => m.kind === kind && m.id === x.id));
     h += `<details class="tm-add"><summary>Add…</summary>
@@ -315,10 +376,10 @@ function renderPanel() {
         <input type="number" id="tm-add-n" min="1" value="1" style="width:4.2rem">
         <button class="btn-secondary btn-sm" data-act="add">Add</button></div>
       <div class="tm-row"><span class="tm-lbl">Leader</span><select id="tm-add-leader">${offMap(S.def.leaders, 'leader').map(l =>
-        `<option value="${l.id}">${ESC(l.name)} · ${ESC(S.def.powers[l.power]?.name)}</option>`).join('')}</select>
+        `<option value="${l.id}">${ESC(l.name)} · ${ESC(powerName(l.power))}</option>`).join('')}</select>
         <button class="btn-secondary btn-sm" data-act="addleader">Add</button></div>
       <div class="tm-row"><span class="tm-lbl">Nao</span><select id="tm-add-nao">${offMap(S.def.naos, 'nao').map(n =>
-        `<option value="${n.id}">${ESC(S.def.powers[n.power]?.name)} C${n.crew}·P${n.piracy}${n.id.match(/columbus|vasco/) ? ' (' + n.id.replace(/_/g, ' ') + ')' : ''}</option>`).join('')}</select>
+        `<option value="${n.id}">${ESC(powerName(n.power))} C${n.crew}·P${n.piracy}${n.id.match(/columbus|vasco/) ? ' (' + n.id.replace(/_/g, ' ') + ')' : ''}</option>`).join('')}</select>
         <button class="btn-secondary btn-sm" data-act="addnao">Add</button></div>
       <div class="tm-row"><span class="tm-lbl">Marker</span><select id="tm-add-status">${STATUS.map(([k, n]) => `<option value="${k}">${ESC(n)}</option>`).join('')}</select>
         <button class="btn-secondary btn-sm" data-act="addstatus">Add</button></div>
@@ -346,34 +407,49 @@ function msg(t) { const e = document.getElementById('tm-msg'); if (e) e.textCont
 
 function wirePanel(box) {
   const place = S.place;
+  const setQty = (cls, v) => {
+    const pk = findPick('u:' + cls); if (!pk) return;
+    const T = sum(stackAt(place, cls));
+    pk.n = Math.max(1, Math.min(T, parseInt(v, 10) || 1));
+    renderPanel();
+    box.querySelector(`.tm-stack-row[data-cls="${cls}"] .tm-qn`)?.focus();
+  };
+  box.querySelectorAll('.tm-pick').forEach(cb => cb.addEventListener('change', () => {
+    const key = cb.dataset.key;
+    const rest = picksHere().filter(p => pickKey(p) !== key);
+    let picks = rest;
+    if (cb.checked) {
+      if (key.startsWith('u:')) { const cls = key.slice(2); picks = [...rest, { cls, n: sum(stackAt(place, cls)) }]; }
+      else { const [, kind, id] = key.split(':'); picks = [...rest, { item: { kind, id } }]; }
+    }
+    _moving = picks.length ? { from: place, picks } : null;
+    renderPanel();
+  }));
+  box.querySelectorAll('.tm-qn').forEach(inp => inp.addEventListener('change', () => setQty(inp.closest('.tm-stack-row').dataset.cls, inp.value)));
+  const dest = box.querySelector('#tm-move-dest'), go = box.querySelector('[data-act="go"]');
+  dest?.addEventListener('change', () => { if (go) go.disabled = !dest.value; });
+  box.querySelector('#tm-ctl-power')?.addEventListener('change', (e) => { setController(place, e.target.value); renderPanel(); });
   box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => {
     const act = b.dataset.act;
+    if (act === 'go' && b.disabled) return;
+    ev.preventDefault();
     const row = b.closest('.tm-stack-row'), cls = row?.dataset.cls;
     const item = b.closest('[data-item]')?.dataset.item;
     let err = null;
     if (act === 'close') { S.place = null; _moving = null; }
     else if (act === 'cancel') { _moving = null; }
-    else if (act === 'go') { err = finishMove(document.getElementById('tm-move-dest').value); }
-    else if (act === 'ctl') { setControl(place, document.getElementById('tm-ctl-power').value, document.getElementById('tm-ctl-shape').value); }
-    else if (act === 'move') {
-      const n = +row.querySelector('.tm-n').value || 0;
-      _moving = { from: place, cls, n, naval: !!b.dataset.naval, text: clsShort(cls, n) };
-    }
+    else if (act === 'go') { err = finishMove(dest.value); if (!err) S.place = dest.value; }
+    else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
+    else if (act === 'qdec' || act === 'qinc') { const pk = findPick('u:' + cls); if (pk) return setQty(cls, pk.n + (act === 'qinc' ? 1 : -1)); }
     else if (act === 'minus') err = setStrength(place, cls, sum(stackAt(place, cls)) - 1);
     else if (act === 'plus') err = setStrength(place, cls, sum(stackAt(place, cls)) + 1);
     else if (act === 'flipns') {
       const { power, face } = clsParts(cls);
       const to = face === 'C' ? 'S' : 'C';
-      const ms = stackAt(place, cls);
-      const n = Math.min(ms.length, +row.querySelector('.tm-n').value || ms.length);
-      ms.slice(0, n).forEach(m => { m.face = to; });
-      persist(`⇄ ${placeName(place)}: ${n} ${S.def.powers[power].name} ${FACE_LABEL[face]} → ${FACE_LABEL[to]}`);
+      const m = stackAt(place, cls)[0];
+      if (m) { m.face = to; persist(`⇄ ${placeName(place)}: 1 ${powerName(power)} ${FACE_LABEL[face].replace(/s$/, '')} → ${FACE_LABEL[to].replace(/s$/, '')}`); }
     }
-    else if (act === 'moveitem') {
-      const [kind, id] = item.split(':');
-      const L = kind === 'leader' ? leaderOf(id) : naoOf(id);
-      _moving = { from: place, item: { kind, id }, naval: kind === 'nao' || (kind === 'leader' && L?.naval), text: kind === 'leader' ? L.name : 'nao' };
-    }
+    else if (act === 'moveitem') { const [kind, id] = item.split(':'); _moving = { from: place, picks: [{ item: { kind, id } }] }; }
     else if (act === 'damage') {
       const [, id] = item.split(':'); const m = S.markers.find(x => x.kind === 'nao' && x.id === id);
       m.damaged = !m.damaged; persist(`⚓ ${placeName(place)}: nao ${m.damaged ? 'damaged' : 'repaired'}`);
@@ -381,7 +457,7 @@ function wirePanel(box) {
     else if (act === 'delitem') {
       const [kind, id] = item.split(':');
       S.markers = S.markers.filter(x => !(x.kind === kind && x.id === id));
-      persist(`✕ ${placeName(place)}: ${kind === 'leader' ? leaderOf(id).name : 'nao'} taken off the map`);
+      persist(`✕ ${placeName(place)}: ${itemName({ kind, id })} taken off the map`);
     }
     else if (act === 'delstatus') {
       const type = b.closest('[data-status]').dataset.status;
@@ -398,7 +474,7 @@ function wirePanel(box) {
     }
     else if (act === 'addnao') {
       const id = document.getElementById('tm-add-nao').value;
-      if (id) { S.markers.push({ kind: 'nao', space: place, id }); persist(`＋ ${placeName(place)}: nao C${naoOf(id).crew}·P${naoOf(id).piracy}`); }
+      if (id) { S.markers.push({ kind: 'nao', space: place, id }); persist(`＋ ${placeName(place)}: ${itemName({ kind: 'nao', id })}`); }
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
@@ -426,23 +502,33 @@ function wirePanel(box) {
   }
 }
 
+// Carry out the picked move to `to`: stacks first (they may be refused for
+// want of counters, and then nothing moves), leaders and naos after.
 function finishMove(to) {
-  const mv = _moving; _moving = null;
+  const mv = _moving;
   if (!mv || !to || to === mv.from) return null;
-  if (mv.item) {
-    const { kind, id } = mv.item;
-    moveItem(m => m.kind === kind && m.id === id, to, mv.text);
-    return null;
-  }
-  const naval = clsParts(mv.cls).unit === 'ns';
+  const naval = pickCat(mv.picks[0]) === 'naval';
   if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';
-  return moveUnits(mv.from, mv.cls, mv.n, to);
+  const saved = S.markers, parts = [];
+  for (const p of mv.picks.filter(p => p.cls)) {
+    const rest = sum(stackAt(mv.from, p.cls)) - p.n;
+    const err = shiftUnits(mv.from, p.cls, p.n, to);
+    if (err) { S.markers = saved; return err; }
+    parts.push(clsShort(p.cls, p.n) + (rest > 0 ? ` (${rest} stay)` : ''));
+  }
+  mv.picks.filter(p => p.item).forEach(p => {
+    const m = S.markers.find(x => x.kind === p.item.kind && x.id === p.item.id && x.space === mv.from);
+    if (m) { m.space = to; parts.push(itemName(p.item)); }
+  });
+  _moving = null;
+  if (parts.length) persist(`⤳ ${placeName(mv.from)} → ${placeName(to)}: ${parts.join(' + ')}`);
+  return null;
 }
 
 function onPlaceClick(id) {
   if (_moving && id !== _moving.from) {
     const err = finishMove(id);
-    S.place = err ? S.place : id;
+    if (!err) S.place = id;
     renderPanel(); renderBoxes();
     if (err) msg(err);
     return;
@@ -512,7 +598,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=1', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=2', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

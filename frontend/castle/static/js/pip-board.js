@@ -604,7 +604,8 @@
     // moved onto the open sea.
     (def.seas || []).forEach(s => {
       if (!s.label) return;
-      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent' }, seaG);
+      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent', class: 'pip-sea-hit' }, seaG);
+      svg('title', {}, hit).textContent = s.name;
       hit.style.cursor = 'pointer';
       hit.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(s.id); });
     });
