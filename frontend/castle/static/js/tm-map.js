@@ -279,11 +279,12 @@ function setController(place, power) {
   const before = controllerOf(place);
   const marker = SPANISH.has(power) ? 'spain' : power;
   S.markers = S.markers.filter(m => !(m.kind === 'control' && m.space === place));
-  // Every key held by a major power carries that power's square (2.2), its
-  // home keys included; elsewhere the home power needs no marker.
+  // Every key and every strategic space held by a major power carries that
+  // power's square or triangle, its home spaces included; elsewhere the home
+  // power needs no marker.
   const major = !!S.def.powers[power]?.player;
   const home = isHomeOf(sp, power);
-  const needs = !!S.def.control[marker] && (!home || (sp.type === 'key' && major));
+  const needs = !!S.def.control[marker] && (!home || (!!SHAPE_OF[sp.type] && major));
   if (needs) S.markers.push({ kind: 'control', space: place, power: marker, shape: SHAPE_OF[sp.type] || 'hex' });
   persist(`🏳 ${placeName(place)}: ${powerName(power)} control${home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
 }
@@ -1733,9 +1734,27 @@ function legacyPiece(m) {
   if (m.kind === 'piece' && m.type === 'allied' && m.face !== 'back' && new RegExp(`^dip\\.\\w+\\.(${MINORS.join('|')})$`).test(sp)) return true;
   return /^card\./.test(sp) && !/^card\.\w+\.dungeon$/.test(sp);
 }
+// The square or triangle every key and strategic space held by a major power
+// carries (home spaces included), for boards set up before that was the rule.
+function missingControlMarkers() {
+  const have = new Set(S.markers.filter(m => m.kind === 'control').map(m => m.space));
+  const out = [];
+  S.def.spaces.forEach(sp => {
+    if (!SHAPE_OF[sp.type] || have.has(sp.id) || !inPlay(sp)) return;
+    const who = controllerOf(sp.id), marker = SPANISH.has(who) ? 'spain' : who;
+    if (who && S.def.powers[who]?.player && S.def.control[marker]?.[SHAPE_OF[sp.type]])
+      out.push({ kind: 'control', space: sp.id, power: marker, shape: SHAPE_OF[sp.type] });
+  });
+  return out;
+}
 function ensureBoardPieces() {
   if (S.ctx.readOnly()) return;
   let changed = null;
+  const missing = missingControlMarkers();
+  if (missing.length && S.ctx.canEnable()) {
+    S.markers.push(...missing);
+    changed = `🗺 ${missing.length} square / triangle control marker${missing.length === 1 ? '' : 's'} placed on spaces their power holds`;
+  }
   if (!S.markers.some(m => m.kind === 'piece') && S.ctx.canEnable()) {
     const add = S.def.initialMarkers.filter(m => m.kind === 'piece');
     S.markers.push(...J(add));
@@ -1811,7 +1830,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=9', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=10', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
