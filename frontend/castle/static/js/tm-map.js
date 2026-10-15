@@ -994,7 +994,9 @@ function renderMinors() {
     const m = s.dataset.m;
     if (setMinorControl(m, s.value)) S.ctx.log(`🤝 ${powerName(m)} control set to ${ctrlLabel(minorControl(m))} (manual)`);
   }));
-  // the printed board, drawn from the same state (read only)
+  // the printed board, drawn from the same state (read only); the control
+  // hexes are fetched up front so a change of ally never waits on a download
+  Object.keys(S.def.pieces).filter(t => t.startsWith('hex_')).forEach(t => { const a = S.ctrl.artOf({ kind: 'piece', type: t }); if (a && !S._pre?.[t]) { (S._pre = S._pre || {})[t] = new Image(); S._pre[t].src = a.src; } });
   const cv = document.getElementById('tm-minors-canvas');
   if (cv && (!S.mctrl || !cv.firstChild)) S.mctrl = window.TmBoard.renderPanel(cv, panelOf('minors'), S.def, { markers: [] });
   if (S.mctrl) S.mctrl.setMarkers(minorPieces());

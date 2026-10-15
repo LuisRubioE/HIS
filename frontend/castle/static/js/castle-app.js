@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=9';
+import { renderTmMap, tmBusy } from './tm-map.js?v=10';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
