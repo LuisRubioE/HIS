@@ -2724,18 +2724,28 @@ function _pipCounterFit(list) {
     const key = power + ':' + stacks.map(x => x.type + x.t).join(',');
     let fit = _pipDenomCache.get(key);
     if (fit === undefined) {
-      fit = kinds ? _pipFitCounters(stacks, kinds) : stacks.map(x => [{ k: '?', v: x.t }]);
+      fit = kinds ? _pipFitCounters(stacks, kinds) : null;
+      // More stacks than the counters can make (e.g. a game set up before the
+      // mix): still draw counters, each stack on its own with no stock limit,
+      // and flag them as beyond the mix.
+      if (!fit) fit = stacks.map(st => { const f = _pipFitCounters([st], (kinds || [{ id: '6', values: [6], types: [st.type] }, { id: '4', values: [4], types: [st.type] }, { id: '2', values: [2], types: [st.type] }, { id: '1', values: [1], types: [st.type] }]).map(k => ({ ...k, n: 99 }))); return f ? Object.assign(f[0], { over: true }) : Object.assign([{ k: '?', v: st.t }], { over: true }); });
       if (_pipDenomCache.size > 400) _pipDenomCache.clear();
       _pipDenomCache.set(key, fit);
     }
-    ms.forEach((m, i) => out.set(m, fit ? fit[i] : null));
+    ms.forEach((m, i) => out.set(m, fit[i]));
   });
   return out;
+}
+// Stacks whose counters go beyond the power's counter mix.
+function _pipOverMix(list) {
+  const over = new Set();
+  _pipCounterFit(list).forEach((c, m) => { if (c && c.over) over.add(m); });
+  return over;
 }
 // The values only: Map(marker → [6, 2, 1] | null).
 function _pipDenoms(list) {
   const out = new Map();
-  _pipCounterFit(list).forEach((c, m) => out.set(m, c ? c.map(x => x.v) : null));
+  _pipCounterFit(list).forEach((c, m) => out.set(m, c.map(x => x.v)));
   return out;
 }
 // The marker list as the board draws it: troop stacks carry their counters.
@@ -2746,7 +2756,7 @@ function _pipAnnotate(list) {
 // Powers whose stacks the counters can no longer make.
 function _pipUnfit(list) {
   const bad = new Set();
-  _pipDenoms(list).forEach((v, m) => { if (!v) bad.add(`${_pipPowerLabel(m.power)} land units`); });
+  _pipOverMix(list).forEach(m => bad.add(`${_pipPowerLabel(m.power)} land units`));
   return [...bad];
 }
 const _PIP_TTYPE_LABEL = { R: 'regulars', M: 'mercenaries', C: 'cavalry' };
@@ -2754,7 +2764,7 @@ const _PIP_TTYPE_LABEL = { R: 'regulars', M: 'mercenaries', C: 'cavalry' };
 function _pipCountersLeft(power) {
   const kinds = _pipCounterKinds(power); if (!kinds) return null;
   const used = {};
-  _pipCounterFit(_pipMarkers).forEach((c, m) => { if (m.power === power && c) c.forEach(x => { used[x.k] = (used[x.k] || 0) + 1; }); });
+  _pipCounterFit(_pipMarkers).forEach((c, m) => { if (m.power === power && !c.over) c.forEach(x => { used[x.k] = (used[x.k] || 0) + 1; }); });
   return kinds.map(k => `${k.id}×${Math.max(0, k.n - (used[k.id] || 0))}`).join(' ');
 }
 
@@ -4932,7 +4942,7 @@ function _pipRenderCityPanel(cityId) {
   const isBox = _pipIsHoldingBox(cityId);
   const chip = (m, h = 30) => PipBoard.chip(m, P, h);
   const sw = (p) => `<span class="tm-swatch" style="background:${esc(P[p] || '#888')}"></span>`;
-  const counters = _pipDenoms(_pipMarkers);
+  const counters = _pipDenoms(_pipMarkers), overMix = _pipOverMix(_pipMarkers);
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
   const picks = (_pipMoving || []).map(p => ({ p, i: _pipResolvePick(p) })).filter(x => x.i >= 0 && _pipMarkers[x.i].city === cityId);
   const cat = picks.length ? _pipMoveCat(_pipMarkers[picks[0].i]) : null;
@@ -4969,7 +4979,7 @@ function _pipRenderCityPanel(cityId) {
     h += `<div class="tm-row ${pk ? 'picked' : ''}">`;
     if (mcat) h += `<input type="checkbox" class="tm-pick pip-pick" data-idx="${o.i}" ${pk ? 'checked' : ''} ${off ? 'disabled' : ''} title="Add to the move">`;
     h += `<span class="tm-lbl">${m.kind === 'leader' && m.excom ? `<span style="color:#c0392b" title="Excommunicated: command halved">${esc(label)}</span>` : esc(label)}</span><span class="tm-ctrs">${chips}</span>`;
-    if (isCount) h += ` <strong>${m.count}</strong>${m.kind === 'ship' ? ' <span class="text-muted text-xs">SQ</span>' : ''}${vals && vals.length > 1 ? ` <span class="text-muted text-xs">(${vals.join('+')})</span>` : ''}${m.kind === 'troops' && !vals ? ' <span class="tm-warn text-xs" title="The counter mix cannot make these stacks">⚠ counters</span>' : ''}`;
+    if (isCount) h += ` <strong>${m.count}</strong>${m.kind === 'ship' ? ' <span class="text-muted text-xs">SQ</span>' : ''}${vals && vals.length > 1 ? ` <span class="text-muted text-xs">(${vals.join('+')})</span>` : ''}${overMix.has(m) ? ` <span class="tm-warn text-xs" title="${esc(_pipPowerLabel(m.power))} has more stacks on the map than its counters can make (${esc(_pipCountersLeft(m.power) || '')} free). The table still works; builds and splits that need counters it lacks are refused.">⚠ beyond ${esc(_pipPowerLabel(m.power))}'s counters</span>` : ''}`;
     if (pk && isCount) {
       const step = m.kind === 'ship' ? 2 : 1, n = pk.p.count ?? m.count;
       h += `<span class="tm-acts"><span class="text-muted text-xs">move</span>
