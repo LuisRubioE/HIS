@@ -33,6 +33,7 @@
     });
     def.seas.forEach(z => { if (z.label) out[z.id] = { id: z.id, name: z.name, x: z.label[0], y: z.label[1] - 90, r: 60, kind: 'sea' }; });
     def.boxes.forEach(b => { out[b.id] = { id: b.id, name: b.name, x: b.x, y: b.y, r: 50, kind: 'box', w: b.w, h: b.h }; });
+    (def.settlements || []).forEach(t => { out[t.id] = { id: t.id, name: t.name, x: t.x, y: t.y, r: t.r, kind: 'settlement' }; });
     return out;
   }
 
@@ -96,8 +97,16 @@
     }));
     def.boxes.forEach(b => {
       const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
+      r.dataset.place = b.id;
+      r.dataset.place = b.id;
       svg('title', {}, r).textContent = b.name;
       r.addEventListener('click', () => click(b.id));
+    });
+    (def.settlements || []).forEach(st => {
+      const c = svg('circle', { cx: st.x, cy: st.y, r: st.r + 6, class: 'tm-hit tm-hit-space' }, hits);
+      c.dataset.place = st.id;
+      svg('title', {}, c).textContent = `${st.name} (settlement, Ocean Zone ${st.ocean})`;
+      c.addEventListener('click', () => click(st.id));
     });
     def.spaces.forEach(s => {
       const t = s.box
@@ -154,7 +163,7 @@
       sel.querySelectorAll('.' + cls).forEach(e => e.remove());
       (ids || []).forEach(id => {
         const p = P[id]; if (!p) return;
-        svg('circle', { cx: p.x, cy: p.kind === 'space' ? p.y : p.y + 90, r: (p.r || 60) + 18, class: cls }, sel);
+        svg('circle', { cx: p.x, cy: (p.kind === 'space' || p.kind === 'settlement') ? p.y : p.y + 90, r: (p.r || 60) + 18, class: cls }, sel);
       });
     }
 

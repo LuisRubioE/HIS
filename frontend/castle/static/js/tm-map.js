@@ -27,10 +27,12 @@ const UNIT_LABEL = { inf: 'infantry', cav: 'cavalry', art: 'siege artillery', re
 const FACE_LABEL = { R: 'regulars', M: 'militia', S: 'squadrons', C: 'corsairs' };
 const FACE_SHORT = { R: 'R', M: 'M', S: 'NS', C: 'corsair' };
 const UNIT_SHORT = { cav: 'C', art: 'A', reg: 'R', order: 'MO' };
-const STATUS = [['fortress', 'Fortress'], ['unrest', 'Unrest'], ['plague', 'Plague'], ['mesta', 'Mesta'],
-  ['settlement_portugal', 'Settlement (Portugal)'], ['settlement_spain', 'Settlement (Spain)'],
-  ['settlement_france', 'Settlement (France)'], ['settlement_muslim', 'Settlement (Muslim)'],
-  ['resource_caravan', 'Caravan resource'], ['resource_naval', 'Naval resource']];
+// Markers a player places by hand. Settlement and resource markers are not
+// among them: the map draws those from the Settlements & Caravans panel.
+const STATUS = [['fortress', 'Fortress'], ['unrest', 'Unrest'], ['plague', 'Plague'], ['mesta', 'Mesta']];
+const STATUS_LABEL = Object.fromEntries([...STATUS, ['settlement_portugal', 'Portuguese settlement'], ['settlement_spain', 'Spanish settlement'],
+  ['settlement_france', 'French settlement'], ['settlement_muslim', 'Muslim settlement'],
+  ['resource_caravan', 'Caravan resource'], ['resource_naval', 'Naval resource']]);
 
 let S = null;   // { def, game, ctx, markers, base, dirty, ctrl, place, saving, queue }
 
@@ -157,7 +159,7 @@ function neighbours(id, naval) {
 function persist(label) {
   if (!S || S.ctx.readOnly()) return;
   S.dirty = true;
-  S.ctrl && S.ctrl.setMarkers(S.markers);
+  draw();
   if (label) S.ctx.log(label);
   S.queue = (S.queue || Promise.resolve()).then(async () => {
     const gid = S.game.id, mine = J(S.markers), base = J(S.base);
@@ -215,6 +217,32 @@ function setStrength(place, cls, total, verb) {
   return null;
 }
 
+// ── settlements and caravans: the server's colonies are the master ────────
+// game_variables.colonies (owner, resource) is what the Settlements & Caravans
+// panel edits; the map only shows it: the owner's settlement marker on each
+// settlement circle, a resource marker where one waits to be collected.
+const CARAVAN_BOX = { fez: 'fez_caravan', marrakech: 'marrakech_caravan', tlemcen: 'tlemcen_caravan' };
+const FACTIONS = ['muslim', 'portugal', 'spain', 'france'];
+const FACTION_POWER = { muslim: 'north_africa', portugal: 'portugal', spain: 'spain', france: 'france' };
+function colonies() { return (S.game.game_variables || {}).colonies || {}; }
+function colonyAt(place) {
+  if (S.def.settlements.some(t => t.id === place)) return [place, colonies()[place]];
+  const name = Object.keys(CARAVAN_BOX).find(k => CARAVAN_BOX[k] === place);
+  return name ? [name, colonies()[name]] : null;
+}
+function derivedMarkers() {
+  const out = [];
+  Object.entries(colonies()).forEach(([name, c]) => {
+    const where = c.type === 'caravan' ? CARAVAN_BOX[name] : name;
+    if (!where) return;
+    if (c.type !== 'caravan' && FACTIONS.includes(c.owner)) out.push({ kind: 'status', space: where, type: 'settlement_' + c.owner });
+    if (c.resource_id != null) out.push({ kind: 'status', space: where, type: c.type === 'caravan' ? 'resource_caravan' : 'resource_naval' });
+  });
+  return out;
+}
+function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
+function draw() { S.ctrl && S.ctrl.setMarkers(S.markers.concat(derivedMarkers())); }
+
 // ── political control ─────────────────────────────────────────────────────
 // With no marker a space is held by its home power (the bottom colour of a
 // split space, 2.4). A marker takes the shape of its space: square on a key,
@@ -224,20 +252,46 @@ const TYPE_LABEL = { key: 'key', strategic: 'strategic space', fortified: 'forti
 function spaceOf(id) { return S.def.spaces.find(s => s.id === id); }
 function powerName(p) { return S.def.powers[p]?.name || p; }
 function controlMarker(place) { return S.markers.find(m => m.kind === 'control' && m.space === place); }
-function controllerOf(place) { return controlMarker(place)?.power || spaceOf(place)?.home || null; }
-function controlChoices(sp) {
-  return [...new Set([sp.home, sp.home2, ...Object.keys(S.def.control)].filter(Boolean))];
+// Castile and Aragon have no control markers of their own, only Spain's. A
+// Spanish-held space reads as Castile on a Castilian home space, Aragon on an
+// Aragonese one, and Spain anywhere else.
+const SPANISH = new Set(['castile', 'aragon', 'spain']);
+function spanishSide(sp) {
+  const hs = [sp.home, sp.home2];
+  return hs.includes('castile') ? 'castile' : hs.includes('aragon') ? 'aragon' : 'spain';
 }
+function controllerOf(place) {
+  const sp = spaceOf(place);
+  const p = controlMarker(place)?.power || sp?.home || null;
+  return p && sp && SPANISH.has(p) ? spanishSide(sp) : p;
+}
+function controlChoices(sp) {
+  const ps = [sp.home, sp.home2, ...Object.keys(S.def.control)].filter(Boolean)
+    .map(p => SPANISH.has(p) ? spanishSide(sp) : p);
+  return [...new Set(ps)];
+}
+function isHomeOf(sp, power) { return power === sp.home || (SPANISH.has(power) && SPANISH.has(sp.home)); }
 function setController(place, power) {
   const sp = spaceOf(place); if (!sp || !power) return;
   const before = controllerOf(place);
+  const marker = SPANISH.has(power) ? 'spain' : power;
   S.markers = S.markers.filter(m => !(m.kind === 'control' && m.space === place));
   // Every key held by a major power carries that power's square (2.2), its
   // home keys included; elsewhere the home power needs no marker.
   const major = !!S.def.powers[power]?.player;
-  const needs = !!S.def.control[power] && (power !== sp.home || (sp.type === 'key' && major));
-  if (needs) S.markers.push({ kind: 'control', space: place, power, shape: SHAPE_OF[sp.type] || 'hex' });
-  persist(`🏳 ${placeName(place)}: ${powerName(power)} control${power === sp.home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
+  const home = isHomeOf(sp, power);
+  const needs = !!S.def.control[marker] && (!home || (sp.type === 'key' && major));
+  if (needs) S.markers.push({ kind: 'control', space: place, power: marker, shape: SHAPE_OF[sp.type] || 'hex' });
+  persist(`🏳 ${placeName(place)}: ${powerName(power)} control${home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
+}
+// Whose troops a space builds by default: its controller's (Spain builds
+// Castilian outside Aragon's home spaces); off-board boxes their own power's.
+function buildPower(place) {
+  const sp = spaceOf(place);
+  if (!sp) return S.def.virtualBoxes.find(b => b.id === place)?.power || null;
+  const who = controllerOf(place);
+  if (who === 'spain') return 'castile';
+  return Object.values(S.def.catalog).some(c => c.power === who) ? who : sp.home;
 }
 
 // ── the place panel ───────────────────────────────────────────────────────
@@ -246,6 +300,10 @@ function setController(place, power) {
 // them together, and choose how many of a stack go.
 let _moving = null;
 function leaderOf(id) { return S.def.leaders.find(l => l.id === id); }
+// Columbus's and Vasco da Gama's naos are built by name, never at random
+let _naoPower = null;   // the navy last chosen in the Built Naos box
+const NAMED_NAOS = { columbus: 'Columbus', vasco_da_gama: 'Vasco da Gama' };
+function naosOffMap(power) { return S.def.naos.filter(n => n.power === power && !S.markers.some(m => m.kind === 'nao' && m.id === n.id)); }
 function naoOf(id) { return S.def.naos.find(n => n.id === id); }
 function ctrImg(m, h = 34) { const a = S.ctrl.artOf(m); return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : ''; }
 function swatch(p) { return `<span class="tm-swatch" style="background:${S.def.powers[p]?.color || '#888'}"></span>`; }
@@ -269,6 +327,7 @@ function renderPanel() {
   const place = S.place;
   if (!place) { box.classList.add('hidden'); box.innerHTML = ''; S.ctrl?.select(null); return; }
   S.ctrl?.select(place);
+  if (colonyAtId(place)) { S.ctrl?.targets([]); return renderColonyPanel(box, place); }
   const ro = S.ctx.readOnly();
   const here = S.markers.filter(m => m.space === place);
   const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort();
@@ -286,7 +345,7 @@ function renderPanel() {
     h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${ctl ? ctrImg(ctl, 30) : swatch(who)} <strong>${ESC(powerName(who))}</strong>
       <span class="text-muted text-xs">${ctl ? `${ctl.shape} marker` : 'home space, no marker'}</span>`;
     if (!ro) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
-      `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${p === sp.home ? ' (home)' : ''}</option>`).join('')}</select>`;
+      `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${isHomeOf(sp, p) ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
   }
 
@@ -336,7 +395,7 @@ function renderPanel() {
   // status markers
   here.filter(m => m.kind === 'status' || m.kind === 'mesta').forEach(m => {
     const type = m.type || 'mesta';
-    h += `<div class="tm-row" data-status="${type}">${ctrImg(m, 30)} <span>${ESC((STATUS.find(s => s[0] === type) || [, type])[1])}</span>`;
+    h += `<div class="tm-row" data-status="${type}">${ctrImg(m, 30)} <span>${ESC(STATUS_LABEL[type] || type)}</span>`;
     if (!ro) h += `<button class="btn-ghost btn-sm" data-act="delstatus" style="margin-left:auto">✕</button>`;
     h += `</div>`;
   });
@@ -365,25 +424,35 @@ function renderPanel() {
     S.ctrl?.targets(opts.map(o => o.id));
   } else S.ctrl?.targets([]);
 
-  // add
+  // add: naos only in the Built Naos box, and nothing else there
   if (!ro && !picks.length) {
-    const pw = Object.entries(S.def.powers);
-    const offMap = (list, kind) => list.filter(x => !S.markers.some(m => m.kind === kind && m.id === x.id));
-    h += `<details class="tm-add"><summary>Add…</summary>
-      <div class="tm-row"><span class="tm-lbl">Units</span>
-        <select id="tm-add-power">${pw.map(([k, p]) => `<option value="${k}">${ESC(p.name)}</option>`).join('')}</select>
-        <select id="tm-add-unit"></select>
-        <input type="number" id="tm-add-n" min="1" value="1" style="width:4.2rem">
-        <button class="btn-secondary btn-sm" data-act="add">Add</button></div>
-      <div class="tm-row"><span class="tm-lbl">Leader</span><select id="tm-add-leader">${offMap(S.def.leaders, 'leader').map(l =>
-        `<option value="${l.id}">${ESC(l.name)} · ${ESC(powerName(l.power))}</option>`).join('')}</select>
-        <button class="btn-secondary btn-sm" data-act="addleader">Add</button></div>
-      <div class="tm-row"><span class="tm-lbl">Nao</span><select id="tm-add-nao">${offMap(S.def.naos, 'nao').map(n =>
-        `<option value="${n.id}">${ESC(powerName(n.power))} C${n.crew}·P${n.piracy}${n.id.match(/columbus|vasco/) ? ' (' + n.id.replace(/_/g, ' ') + ')' : ''}</option>`).join('')}</select>
-        <button class="btn-secondary btn-sm" data-act="addnao">Add</button></div>
-      <div class="tm-row"><span class="tm-lbl">Marker</span><select id="tm-add-status">${STATUS.map(([k, n]) => `<option value="${k}">${ESC(n)}</option>`).join('')}</select>
-        <button class="btn-secondary btn-sm" data-act="addstatus">Add</button></div>
-      <div id="tm-add-hint" class="text-muted text-xs"></div></details>`;
+    const opt = (k, n, sel) => `<option value="${k}" ${sel ? 'selected' : ''}>${ESC(n)}</option>`;
+    const def0 = buildPower(place);
+    if (place === 'built_naos') {
+      const navies = [...new Set(S.def.naos.map(n => n.power))];
+      const np0 = navies.includes(_naoPower) ? _naoPower : navies[0];
+      h += `<details class="tm-add" open><summary>Build a nao</summary>
+        <div class="tm-row"><span class="tm-lbl">Nao</span><select id="tm-add-naopower">${navies.map(p => opt(p, powerName(p), p === np0)).join('')}</select>
+          <button class="btn-secondary btn-sm" data-act="addnao" data-nao="random">Add random nao</button>
+          <span id="tm-nao-named"></span></div>
+        <div id="tm-add-hint" class="text-muted text-xs"></div></details>`;
+    } else {
+      const withLeaders = [...new Set(S.def.leaders.map(l => l.power))];
+      const pw = Object.keys(S.def.powers).filter(p => Object.values(S.def.catalog).some(c => c.power === p));
+      h += `<details class="tm-add"><summary>Add…</summary>
+        <div class="tm-row"><span class="tm-lbl">Units</span>
+          <select id="tm-add-power">${pw.map(p => opt(p, powerName(p), p === def0)).join('')}</select>
+          <select id="tm-add-unit"></select>
+          <input type="number" id="tm-add-n" min="1" value="1" style="width:4.2rem">
+          <button class="btn-secondary btn-sm" data-act="add">Add</button></div>
+        <div class="tm-row"><span class="tm-lbl">Leader</span>
+          <select id="tm-add-lpower">${withLeaders.map(p => opt(p, powerName(p), p === def0)).join('')}</select>
+          <select id="tm-add-leader"></select>
+          <button class="btn-secondary btn-sm" data-act="addleader">Add</button></div>
+        <div class="tm-row"><span class="tm-lbl">Marker</span><select id="tm-add-status">${STATUS.map(([k, n]) => opt(k, n)).join('')}</select>
+          <button class="btn-secondary btn-sm" data-act="addstatus">Add</button></div>
+        <div id="tm-add-hint" class="text-muted text-xs"></div></details>`;
+    }
   }
   h += `<div id="tm-msg" class="tm-msg"></div>`;
   box.innerHTML = h;
@@ -391,10 +460,49 @@ function renderPanel() {
   wirePanel(box);
 }
 
+// A settlement circle or caravan box: who holds it and whether a resource
+// waits there, straight from the Settlements & Caravans panel; changing the
+// owner here changes it there.
+const FACTION_NAME = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' };
+function renderColonyPanel(box, place) {
+  const ro = S.ctx.readOnly();
+  const [name, c] = colonyAt(place);
+  const st = S.def.settlements.find(t => t.id === place);
+  const caravan = !st;
+  let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>
+    <span class="text-muted text-xs">${caravan ? 'caravan' : `settlement · Ocean Zone ${st.ocean}`}</span>
+    <button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
+  if (!c) h += `<div class="tm-row text-muted">No record in Settlements &amp; Caravans yet (they are set up when the game starts).</div>`;
+  else {
+    const own = FACTIONS.includes(c.owner) ? c.owner : 'none';
+    const mark = own === 'none' ? '' : caravan ? swatch(FACTION_POWER[own]) : ctrImg({ kind: 'status', type: 'settlement_' + own }, 30);
+    h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${mark} <strong>${own === 'none' ? 'nobody' : FACTION_NAME[own]}</strong>`;
+    if (!ro && !caravan) h += `<select id="tm-col-owner" style="margin-left:auto">${['none', ...FACTIONS].map(f =>
+      `<option value="${f}" ${f === own ? 'selected' : ''}>${f === 'none' ? '— nobody —' : FACTION_NAME[f]}</option>`).join('')}</select>`;
+    h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
+      ? ctrImg({ kind: 'status', type: caravan ? 'resource_caravan' : 'resource_naval' }, 30) + ' waiting to be collected'
+      : '<span class="text-muted">none</span>'}<span class="text-muted text-xs" style="margin-left:auto">collected from Settlements &amp; Caravans</span></div>`;
+  }
+  h += `<div id="tm-msg" class="tm-msg"></div>`;
+  box.innerHTML = h;
+  box.classList.remove('hidden');
+  box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('#tm-col-owner')?.addEventListener('change', async (e) => {
+    try { await S.ctx.api.tmSetColonyOwner(S.game.id, name, e.target.value, S.ctx.faction()); S.ctx.reload(); }
+    catch (err) { msg('Not saved: ' + err.message); }
+  });
+}
+
 function unitOptions(power) {
   const opts = [];
   const seen = new Set();
+  // Castile and Aragon put to sea in Spain's (joint) naval squadrons
+  const navy = (power === 'castile' || power === 'aragon') ? 'spain' : null;
   Object.entries(S.def.catalog).forEach(([, c]) => {
+    if (navy && c.power === navy && c.unit === 'ns') {
+      c.faces.forEach(f => { const k = `${navy}|ns|${f.face}`; if (!seen.has(k)) { seen.add(k); opts.push([k, FACE_LABEL[f.face] + ' (Spain)']); } });
+      return;
+    }
     if (c.power !== power) return;
     if (c.unit === 'inf') { ['R', 'M'].forEach(f => { const k = `${power}|inf|${f}`; if (!seen.has(k)) { seen.add(k); opts.push([k, FACE_LABEL[f]]); } }); }
     else if (c.unit === 'ns') c.faces.forEach(f => { const k = `${power}|ns|${f.face}`; if (!seen.has(k)) { seen.add(k); opts.push([k, FACE_LABEL[f.face]]); } });
@@ -431,6 +539,7 @@ function wirePanel(box) {
   box.querySelector('#tm-ctl-power')?.addEventListener('change', (e) => { setController(place, e.target.value); renderPanel(); });
   box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => {
     const act = b.dataset.act;
+    if (act === 'addnao' && b.dataset.nao !== 'random') return;   // Columbus / Vasco da Gama: wired below
     if (act === 'go' && b.disabled) return;
     ev.preventDefault();
     const row = b.closest('.tm-stack-row'), cls = row?.dataset.cls;
@@ -473,8 +582,17 @@ function wirePanel(box) {
       if (id) { S.markers.push({ kind: 'leader', space: place, id }); persist(`＋ ${placeName(place)}: ${leaderOf(id).name}`); }
     }
     else if (act === 'addnao') {
-      const id = document.getElementById('tm-add-nao').value;
-      if (id) { S.markers.push({ kind: 'nao', space: place, id }); persist(`＋ ${placeName(place)}: ${itemName({ kind: 'nao', id })}`); }
+      const power = document.getElementById('tm-add-naopower').value;
+      let id = b.dataset.nao;
+      if (id === 'random') {
+        const free = naosOffMap(power).filter(n => !NAMED_NAOS[n.id]);
+        if (!free.length) err = `${powerName(power)} has no naos left to build.`;
+        else id = free[Math.floor(Math.random() * free.length)].id;
+      }
+      if (!err && id) {
+        S.markers.push({ kind: 'nao', space: place, id });
+        persist(`⚓ ${placeName(place)}: ${powerName(power)} builds ${NAMED_NAOS[id] ? NAMED_NAOS[id] + "'s nao" : 'a nao'} (${itemName({ kind: 'nao', id })})`);
+      }
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
@@ -485,6 +603,30 @@ function wirePanel(box) {
     renderPanel(); renderBoxes();
     if (err) msg(err);
   }));
+  const lp = document.getElementById('tm-add-lpower'), ls = document.getElementById('tm-add-leader');
+  if (lp && ls) {
+    const fillL = () => {
+      const free = S.def.leaders.filter(l => l.power === lp.value && !S.markers.some(m => m.kind === 'leader' && m.id === l.id));
+      ls.innerHTML = free.length ? free.map(l => `<option value="${l.id}">${ESC(l.name)}</option>`).join('') : '<option value="">(all on the map)</option>';
+    };
+    lp.addEventListener('change', fillL); fillL();
+  }
+  const np = document.getElementById('tm-add-naopower'), nn = document.getElementById('tm-nao-named');
+  if (np && nn) {
+    const fillN = () => {
+      const named = naosOffMap(np.value).filter(n => NAMED_NAOS[n.id]);
+      nn.innerHTML = named.map(n => `<button class="btn-ghost btn-sm" data-act="addnao" data-nao="${n.id}">${ESC(NAMED_NAOS[n.id])}</button>`).join(' ');
+      nn.querySelectorAll('[data-act]').forEach(x => x.addEventListener('click', () => addNamed(x.dataset.nao)));
+      const left = naosOffMap(np.value).filter(n => !NAMED_NAOS[n.id]).length;
+      const hint = document.getElementById('tm-add-hint'); if (hint) hint.textContent = `${powerName(np.value)}: ${left} nao${left === 1 ? '' : 's'} left for a random build.`;
+    };
+    const addNamed = (id) => {
+      S.markers.push({ kind: 'nao', space: place, id });
+      persist(`⚓ ${placeName(place)}: ${powerName(np.value)} builds ${NAMED_NAOS[id]}'s nao (${itemName({ kind: 'nao', id })})`);
+      renderPanel(); renderBoxes();
+    };
+    np.addEventListener('change', () => { _naoPower = np.value; fillN(); }); fillN();
+  }
   const pw = document.getElementById('tm-add-power'), un = document.getElementById('tm-add-unit');
   if (pw && un) {
     const fill = () => {
@@ -509,6 +651,8 @@ function finishMove(to) {
   if (!mv || !to || to === mv.from) return null;
   const naval = pickCat(mv.picks[0]) === 'naval';
   if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';
+  if (to === 'built_naos' && mv.picks.some(p => p.item?.kind !== 'nao')) return 'Only naos go in the Built Naos box.';
+  if (colonyAtId(to)) return 'Settlements hold markers only; set their owner in the settlement panel.';
   const saved = S.markers, parts = [];
   for (const p of mv.picks.filter(p => p.cls)) {
     const rest = sum(stackAt(mv.from, p.cls)) - p.n;
@@ -585,20 +729,20 @@ export async function renderTmMap(game, ctx) {
   if (!S || S.game.id !== game.id) {
     S = { def, game, ctx, markers: J(server), base: J(gv.tm_markers || null), dirty: false, saving: 0, place: null };
     _moving = null;
-    S.ctrl = window.TmBoard.render(document.getElementById('tm-board-canvas'), def, { markers: S.markers, onPlaceClick });
+    S.ctrl = window.TmBoard.render(document.getElementById('tm-board-canvas'), def, { markers: [], onPlaceClick });
   } else {
     S.game = game; S.ctx = ctx;
     if (!S.dirty && !S.saving && !same(server, S.markers)) {
       S.markers = J(server); S.base = J(gv.tm_markers || null);
-      S.ctrl.setMarkers(S.markers);
     }
   }
+  draw();
   renderPanel(); renderBoxes();
 }
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=2', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=3', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

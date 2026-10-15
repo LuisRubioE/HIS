@@ -209,6 +209,9 @@ LEADERS = [  # (id, name, power, image, naval)
     ('bencomo', 'Bencomo', 'guanche', 'Bencomo.png', False),
 ]
 CONTROL = {  # power -> {square, triangle, hex}
+    # Castile and Aragon share one Spanish marker (power 'spain'); the castile
+    # and aragon entries stay so older saves still draw.
+    'spain': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
     'castile': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
     'aragon': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
     'portugal': ('PRT Control 1.png', 'PRT Triangulo 1.png', 'PRT hex 1.png'),
@@ -384,6 +387,27 @@ for z in vassal['zones']:
         for r in z['regions']:
             ocean_points.setdefault(z['name'], []).append({'name': r['name'].strip(), 'x': r['x'], 'y': r['y']})
 
+# Settlements of the exploration map: ids are the server's colony names (the
+# Settlements & Caravans panel), so the map shows their owner and resource.
+SETTLEMENT_OCEAN = {
+    'cape_verde': 1, 'elmina': 1, 'guinea': 1, 'sao_tome': 2, 'congo': 2, 'luanda': 2,
+    'angola': 3, 'cape_town': 3, 'ascension': 3, 'mozambique': 4, 'madagascar': 4, 'mombasa': 4,
+    'goa': 5, 'hormuz': 5, 'colombo': 5, 'macao': 6, 'timor': 6, 'malacca': 6,
+    'cuba': 7, 'hispaniola': 7, 'panama': 7, 'porto_seguro': 8, 'salvador_bahia': 8, 'cumana': 8,
+}
+SETTLEMENT_NAME = {'elmina': 'Elmina', 'mombasa': 'Mombasa', 'sao_tome': 'São Tomé', 'salvador_bahia': 'Salvador de Bahía',
+                   'cumana': 'Cumaná', 'cape_town': 'Cape Town', 'cape_verde': 'Cape Verde', 'porto_seguro': 'Porto Seguro',
+                   'goa': 'Goa', 'ascension': 'Ascensión'}
+MODULE_NAME = {'elmina': 'Elimina', 'mombasa': 'Bombasa', 'salvador_bahia': 'Salvador de Bahia', 'goa': 'goa'}
+pts = {r['name'].strip(): r for zs in ocean_points.values() for r in zs}
+settlements = []
+for cid, oc in SETTLEMENT_OCEAN.items():
+    nm = MODULE_NAME.get(cid) or ' '.join(w.capitalize() for w in cid.split('_'))
+    r = pts.get(nm) or reg.get(nm)
+    if not r: raise SystemExit('no position for settlement ' + cid)
+    x, y = (r['x'], r['y']) if isinstance(r, dict) else r
+    settlements.append({'id': cid, 'name': SETTLEMENT_NAME.get(cid, nm), 'x': x, 'y': y, 'r': 58, 'ocean': oc})
+
 # ---------------------------------------------------------------- 1470 setup
 # Scenario Book (final), 1470 scenario. Land strengths are made into counters
 # from the pool, largest first. R regular, M militia, C cavalry, A siege
@@ -496,7 +520,7 @@ for where, power, spec, leads in SETUP:
         raise SystemExit('unknown place ' + where)
     for tok in spec.split():
         if tok in ('SCM', 'TCM', 'HCM'):
-            markers0.append({'kind': 'control', 'space': where, 'power': power,
+            markers0.append({'kind': 'control', 'space': where, 'power': 'spain' if power in ('castile', 'aragon') else power,
                              'shape': {'SCM': 'square', 'TCM': 'triangle', 'HCM': 'hex'}[tok]})
         elif tok == 'MESTA':
             markers0.append({'kind': 'mesta', 'space': where})
@@ -537,7 +561,7 @@ board = {
                'seas, ports and connections read off the art (scripts/tm); 1470 setup from the final Scenario Book.',
     'viewBox': f'0 0 {W} {H}', 'image': {'full': 'tm-board.webp', 'small': 'tm-board-sm.webp'},
     'powers': POWERS, 'spaces': spaces, 'edges': edges, 'seas': sea_list, 'seaAdjacency': adjacency,
-    'boxes': boxes, 'virtualBoxes': virtual_boxes, 'oceanPoints': ocean_points,
+    'boxes': boxes, 'virtualBoxes': virtual_boxes, 'oceanPoints': ocean_points, 'settlements': settlements,
     'catalog': catalog, 'leaders': leaders, 'naos': naos, 'control': control, 'markers': markers,
     'initialMarkers': markers0,
 }
