@@ -5663,6 +5663,26 @@ def _advance_turn(
     # off the board, ready to be built or brought back in.
     _clear_turn_track(db, game, new_turn, user_id, user_name)
 
+    # TM Winter (18.10): the minors resolved this turn go back to their
+    # starting influence (game_variables.tm_minors, the Minor Powers tab).
+    if game.game_type_code == "tm":
+        gv_tm = dict(game.game_variables or {})
+        tmin = gv_tm.get("tm_minors")
+        if isinstance(tmin, dict):
+            reset = []
+            for mk, mv in tmin.items():
+                if isinstance(mv, dict) and mv.get("resolved"):
+                    if isinstance(mv.get("init"), dict):
+                        mv["infl"] = dict(mv["init"])
+                    mv["resolved"] = False
+                    reset.append(mk)
+            if reset:
+                gv_tm["tm_minors"] = tmin
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
+
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
     if game.game_type_code == "pip":
@@ -5701,8 +5721,10 @@ def _advance_turn(
                 flag_modified(game, "game_variables")
 
         # Minor powers resolved this turn return to their starting positions.
-        minors = gv_st.get("pip_minors")
-        if isinstance(minors, dict):
+        for mkey in ("pip_minors",):
+            minors = gv_st.get(mkey)
+            if not isinstance(minors, dict):
+                continue
             mtouched = False
             for mv in minors.values():
                 if isinstance(mv, dict) and mv.get("resolved"):
@@ -5711,7 +5733,7 @@ def _advance_turn(
                     mv["resolved"] = False
                     mtouched = True
             if mtouched:
-                gv_st["pip_minors"] = minors
+                gv_st[mkey] = minors
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")

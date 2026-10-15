@@ -375,6 +375,8 @@ boxes = [
     {'id': 'built_naos', 'name': 'Built Naos', 'x': reg['Built naos 2'][0], 'y': reg['Built naos 2'][1], 'w': 330, 'h': 140},
     {'id': 'overseas_voyages', 'name': 'Overseas Voyages', 'x': reg['Overseas Voyages'][0], 'y': reg['Overseas Voyages'][1], 'w': 130, 'h': 130},
     {'id': 'pope', 'name': 'Papal Curia', 'x': reg['POPE'][0], 'y': reg['POPE'][1], 'w': 150, 'h': 150},
+    # the printed "Djerba 1" box beside Tunis (read off the art; the module has no region for it)
+    {'id': 'djerba', 'name': 'Djerba corsair box', 'x': 4022, 'y': 2570, 'w': 183, 'h': 91},
 ]
 # Off-board boxes: the cards that sit on the map in the printed game
 virtual_boxes = [
@@ -383,8 +385,8 @@ virtual_boxes = [
     {'id': 'war_brittany', 'name': 'War in Brittany (Mad War)', 'power': 'france'},
     {'id': 'tribal_insurrection', 'name': 'Tribal Insurrection', 'power': 'portugal'},
     {'id': 'ottoman_venetian_war', 'name': 'Ottoman-Venetian War', 'power': None},
-    {'id': 'djerba', 'name': 'Djerba corsair box', 'power': 'tunis'},
-]
+] + [{'id': f'dungeon.{pl}', 'name': f'Dungeon ({nm})', 'power': None} for pl, nm in
+      (('muslim', 'Muslim'), ('portugal', 'Portugal'), ('spain', 'Spain'), ('france', 'France'))]
 # Exploration map: ocean zones (from the module's region points)
 ocean_points = {}
 for z in vassal['zones']:
@@ -718,51 +720,10 @@ for ri, (row, y, k) in enumerate(DROWS):
 for i, (x, y) in enumerate(((490, 1508), (617, 1508), (490, 1656), (617, 1656)), 1):
     wed_slots.append(bx(f'treaty.{i}', f'Treaty box {i}', x, y, 108, 108, accept='treaty'))
 
-def card_slots(pl, ox, oy, extra):
-    out = []
-    for i, (x, y) in enumerate(extra.pop('forts')):
-        out.append(bx(f'card.{pl}.fort{i + 1}', f'Fortress {i + 1}', x - ox, y - oy, 118, 108, accept='fortress'))
-    for key, (nm, x, y, w, h) in extra.items():
-        out.append(bx(f'card.{pl}.{key}' if key != 'england_garrison' else key, nm, x - ox, y - oy, w, h))
-    return out
-cards = {
-    'muslim': (0, 0, {'forts': [(500, 210), (640, 210)],
-        'dungeon': ('Dungeon', 950, 200, 450, 105), 'university': ('University', 508, 378, 118, 120),
-        'gibraltar': ('Gibraltar (+1 card)', 645, 378, 118, 120), 'warehouse': ('Warehouse', 950, 378, 450, 120),
-        'vp': ('VP markers', 1540, 1200, 450, 350),
-        **{f'home.{k}': (f'Home key: {nm}', x, 550, 100, 96) for k, nm, x in (('marrakech', 'Marrakech', 507), ('fez', 'Fez', 610), ('tangier', 'Tangier', 714), ('tlemcen', 'Tlemcen', 818), ('algiers', 'Algiers', 920))},
-        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 7 else 'Autowin'), 497 + (i - 1) * 103, 725, 100, 96) for i in range(1, 8)},
-        **{f'cors.{i}': ('Corsairs: ' + (f'{i} VP' if i else 'start'), 318 + i * 103 if i else 318, 883, 100, 96) for i in range(0, 13)}}),
-    'spain': (1784, 0, {'forts': [(2291, 354), (2431, 354)],
-        'dungeon': ('Dungeon', 2733, 352, 445, 120), 'university': ('University', 2293, 530, 120, 125),
-        'tech': ('Maritime technology', 2431, 530, 120, 125), 'warehouse': ('Warehouse', 2733, 530, 445, 125),
-        'nasrid.5': ('Nasrid resistance: Turn 5', 2287, 712, 100, 104), 'nasrid.6': ('Nasrid resistance: Turn 6', 2389, 712, 100, 104), 'nasrid.7': ('Nasrid resistance: Turn 7', 2495, 712, 100, 104),
-        'vp': ('VP markers', 3325, 1197, 450, 355),
-        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 15 else 'Autowin'), 1902 + (i - 1) * 103, 903, 100, 96) for i in range(1, 16)}}),
-    'france': (0, 1632, {'forts': [(506, 1834), (646, 1834)],
-        'dungeon': ('Dungeon', 950, 1832, 450, 125), 'university': ('University', 508, 2016, 120, 130),
-        'foreign_war': ('Foreign wars (−1 card): Burgundy, Brittany', 647, 2016, 120, 130), 'warehouse': ('Warehouse', 950, 2016, 450, 130),
-        'north_sea': ('North Sea trade', 662, 2185, 435, 130), 'england_garrison': ('Garrison against England', 1037, 2237, 275, 245),
-        'italy.etaples': ('Treaty of Étaples', 1025, 2495, 125, 125), 'italy.barcelona': ('Treaty of Barcelona', 1312, 2495, 125, 125), 'italy.senlis': ('Treaty of Senlis', 1610, 2495, 125, 125),
-        'vp': ('VP markers', 1538, 2838, 455, 345),
-        **{f'home.{k}': (f'Home key: {nm}', x, 2353, 100, 96) for k, nm, x in (('bordeaux', 'Bordeaux', 509), ('orleans', 'Orléans', 610), ('lyon', 'Lyon', 712), ('marseille', 'Marseille', 815))},
-        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 8 else 'Autowin'), 91 + (i - 1) * 103, 2539, 100, 96) for i in range(1, 9)}}),
-    'portugal': (1784, 1632, {'forts': [(2291, 1829), (2431, 1829)],
-        'dungeon': ('Dungeon', 2730, 1828, 450, 125), 'university': ('University', 2291, 2010, 120, 130),
-        'tech': ('Maritime technology', 2431, 2010, 120, 130), 'warehouse': ('Warehouse', 2730, 2010, 450, 130),
-        'foreign_war': ('Foreign war (−1 card): Tribal insurrection', 2803, 2183, 125, 125),
-        'vp': ('VP markers', 2727, 2515, 1605, 130),
-        **{f'home.{k}': (f'Home key: {nm}', x, 2183, 100, 96) for k, nm, x in (('ceuta', 'Ceuta', 2288), ('coimbra', 'Coimbra', 2390), ('oporto', 'Oporto', 2492), ('lisbon', 'Lisbon', 2595))},
-        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 7 else 'Autowin'), 2281 + (i - 1) * 103, 2355, 100, 96) for i in range(1, 8)}}),
-}
-PANEL_NAME = {'muslim': 'Muslim', 'spain': 'Spain', 'france': 'France', 'portugal': 'Portugal'}
 panels = [
     {'id': 'minors', 'name': 'Minor Powers', 'image': save_board('Minor powers_Diplomacy table-01.jpg', 'minor-powers'), 'slots': minor_slots},
     {'id': 'weddings', 'name': 'Weddings · Diplomacy · VP', 'image': save_board('Wedding table_vptrack.jpg', 'weddings'), 'slots': wed_slots},
 ]
-for pl, (ox, oy, extra) in cards.items():
-    img = save_board('powercards.jpg', 'card-' + pl, box=(ox, oy, ox + 1784, oy + 1631))
-    panels.append({'id': 'card.' + pl, 'name': PANEL_NAME[pl] + ' card', 'player': pl, 'image': img, 'slots': card_slots(pl, ox, oy, dict(extra))})
 for pnl in panels:
     pnl['viewBox'] = f"0 0 {pnl['image']['w']} {pnl['image']['h']}"
 
@@ -788,23 +749,18 @@ for r, y in enumerate((267, 388, 508, 629, 749, 869, 986)):
 # --- the 1470 pieces (Scenario Book)
 INFL_START = {'papacy': {'portugal': 1}, 'navarre': {'spain': 1}, 'venice': {'muslim': 1, 'france': 2},
               'genoa': {'portugal': 2}, 'florence': {'france': 1, 'muslim': 2}, 'naples': {'portugal': 1, 'spain': 3}}
-for m, d in INFL.items():
-    for pl in d:
-        markers0.append({'kind': 'piece', 'type': f'infl_{m}_{pl}', 'space': f'mp.{m}.{INFL_START[m].get(pl, 0)}'})
-markers0.append({'kind': 'piece', 'type': 'hex_france', 'space': 'mp.papacy.ctl'})            # Papacy allied to France
+# The influence markers, the minors' control and their Allied pieces are drawn
+# from game_variables.tm_minors (and papacy_ally), not stored as pieces.
 for row, col, face in (('north_africa', 'portugal', 'atwar'), ('portugal', 'spain', 'atwar'), ('portugal', 'france', 'allied'),
-                       ('spain', 'france', 'atwar'), ('france', 'papacy', 'allied')):
+                       ('spain', 'france', 'atwar')):
     m = {'kind': 'piece', 'type': 'allied', 'space': f'dip.{row}.{col}'}
     if face == 'atwar': m['face'] = 'back'
     markers0.append(m)
 for h, lvl, vp in (('bourbon', 'start', True), ('orleans', 1, True), ('navarre', 'start', False), ('alencon', 'start', True), ('anjou', 1, True), ('armagnac', 2, True)):
     markers0.append({'kind': 'piece', 'type': 'noble_' + h, 'space': f'noble.{h}.{lvl}'})
     if vp: markers0.append({'kind': 'piece', 'type': 'noble_vp_' + h, 'space': f'noble.{h}.5'})
-for pl in ('muslim', 'spain', 'france', 'portugal'):
-    for i in (1, 2): markers0.append({'kind': 'status', 'type': 'fortress', 'space': f'card.{pl}.fort{i}'})
-markers0.append({'kind': 'piece', 'type': 'corsairs', 'space': 'card.muslim.cors.0'})
-for pl, t in (('muslim', 'vp_granada'), ('muslim', 'vp_anfa_m'), ('france', 'vp_roussillon_f'), ('france', 'card_plus')):
-    markers0.append({'kind': 'piece', 'type': t, 'space': f'card.{pl}.vp'})
+# What sat on the power cards (VP markers, card markers, fortresses, corsairs)
+# lives in game_variables.tm_vp: the Victory Points tab.
 
 # the setup's control markers must match the shape of their space
 SHAPE_OF = {'key': 'square', 'strategic': 'triangle'}

@@ -1379,6 +1379,8 @@ td > .faction-hre::before {
    tracks, VP card-marker inputs, control bar). The map canvas itself stays
    pannable/zoomable so an observer can still explore the board. */
 #screen-game.observer-ro #pip-vp-body,
+#screen-game.observer-ro #tm-minors-body,
+#screen-game.observer-ro #tm-vp-body,
 #screen-game.observer-ro #pip-city-panel,
 #screen-game.observer-ro #pip-control-bar,
 #screen-game.observer-ro #pip-keys-panel,
@@ -1421,7 +1423,7 @@ td > .faction-hre::before {
 .pip-minor-resolved { background: var(--paper-deep); color: var(--ink-soft); }
 
 /* Every board is a framed sheet with a serif heading */
-#pip-board-section, #pip-trade-section,
+#pip-board-section, #pip-trade-section, #tm-minors-section, #tm-diplo-section, #tm-vp-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
 #pip-abbeys-section, #pip-norman-section {
@@ -1557,6 +1559,7 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 }
 
 /* The folio: vellum with grain and a darkened edge, a gilt rule inside */
+#tm-minors-section, #tm-diplo-section, #tm-vp-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
 #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section {
@@ -1789,7 +1792,7 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
   --pip-gilt-d:   #d9b25a;
   --pip-rubric:   #e8735e;
 }
-:root[data-theme="dark"] :is(#pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
+:root[data-theme="dark"] :is(#tm-minors-section, #tm-diplo-section, #tm-vp-section, #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
   #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
   #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section) {
   background-image: radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0, 0, 0, .38) 100%), var(--pip-grain);
@@ -1874,15 +1877,17 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .pip-chip { vertical-align: middle; margin-right: 2px; overflow: visible; }
 .tm-vbox-ctrs .pip-chip { margin-right: 1px; }
 
-/* TM boards: minor powers, weddings / diplomacy / VP, player cards */
-.tm-boards { margin-top: .8rem; }
-.tm-boards-head { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: .35rem; }
-.tm-boards-head strong { font-family: var(--serif); font-size: 1.1rem; }
+/* TM boards in tabs: Minor Powers, Weddings · Diplomacy, Victory Points (PIP's folios) */
 .tm-vp-sum { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; font-size: .82rem; }
 .tm-vp-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); }
-.tm-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
-.tm-tab { padding: .25rem .65rem; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: .82rem; cursor: pointer; }
-.tm-tab.active { background: var(--rubric); border-color: var(--rubric); color: #fff8ec; }
+.tm-minor-pl { flex: 1; min-width: 0; font-size: .8rem; white-space: nowrap; }
+#tm-minors-body .pip-minors-grid { grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); }
+#tm-minors-body .pip-minor-val { margin-left: 0; }
+.tm-panel-canvas { margin-top: .4rem; border-radius: 3px; overflow: hidden; border: 1px solid #c9b993; }
+.tm-vp-flags { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .74rem; }
+.tm-vp-flag { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
+.tm-vp-flag input { width: auto; margin: 0; }
+#tm-tabs .pip-tabpanel > section, #tm-tabs .pip-tabpanel > div { margin-top: .6rem; }
 .tm-panel-svg { max-height: 82vh; }
 .tm-derived { opacity: .8; pointer-events: none; }
 .tm-tool { border-top: 1px dashed var(--line); margin-top: .35rem; padding-top: .3rem; }
