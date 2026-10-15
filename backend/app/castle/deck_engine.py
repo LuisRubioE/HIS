@@ -5896,6 +5896,36 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
+        # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
+        # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
+        # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.
+        ended = new_turn - 1
+        if ended >= 5 and not gv_tm.get("nasrids_surrender"):
+            nres = [int(x) for x in (gv_tm.get("tm_nasrid_resistance") or []) if str(x).isdigit()]
+            if ended not in nres:
+                gv_tm["tm_nasrid_resistance"] = nres + [ended]
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+        # 18.9: the alliances between major powers are over (their Allied
+        # markers come off the Diplomacy Chart); wars, and alliances with
+        # minors, stay.
+        majors = {"nasrid", "north_africa", "portugal", "spain", "france"}
+        tmm = gv_tm.get("tm_markers")
+        if isinstance(tmm, list):
+            def _major_alliance(m):
+                if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied" and m.get("face") != "back"):
+                    return False
+                parts = (m.get("space") or "").split(".")
+                return len(parts) == 3 and parts[0] == "dip" and parts[1] in majors and parts[2] in majors
+            kept = [m for m in tmm if not _major_alliance(m)]
+            if len(kept) != len(tmm):
+                gv_tm["tm_markers"] = kept
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": len(tmm) - len(kept)})
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.

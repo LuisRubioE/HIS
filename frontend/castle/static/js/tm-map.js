@@ -828,7 +828,7 @@ const TABS = [
   { id: 'map', label: '🗺 Map', sections: ['tm-board-section'] },
   { id: 'minors', label: 'Minor Powers', sections: ['tm-minors-section'] },
   { id: 'diplo', label: 'Weddings · Diplomacy', sections: ['tm-diplo-section'] },
-  { id: 'vp', label: 'Victory Points', sections: ['tm-vp-section'] },
+  { id: 'vp', label: 'Power Boards & VP', sections: ['tm-vp-section'] },
 ];
 let _tab = 'map';
 function buildTabs() {
@@ -861,12 +861,13 @@ function renderTab() {
 }
 
 // ── game_variables beside tm_markers: same three-way-merge save ──────────
-const VARS = { minors: 'tm_minors', vp: 'tm_vp' };
+const VARS = { minors: 'tm_minors', vp: 'tm_vp', wed: 'tm_weddings' };
 function syncVars() {
   const gv = S.game.game_variables || {};
+  const from = { minors: minorsFrom, vp: vpFrom, wed: wedFrom };
   Object.entries(VARS).forEach(([k, key]) => {
     const st = S.vars[k];
-    if (!st.dirty && !st.saving) { st.cur = (k === 'minors' ? minorsFrom : vpFrom)(gv[key]); st.base = J(gv[key] ?? null); }
+    if (!st.dirty && !st.saving) { st.cur = from[k](gv[key]); st.base = J(gv[key] ?? null); }
   });
 }
 function persistVar(k, label) {
@@ -1111,11 +1112,65 @@ async function resolveMinor(m, mode, resolver, adj, pope) {
   alert(`${name}: ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.\n\n${detail}`);
 }
 
-// ── Weddings · Diplomacy · Victory Track (the printed board) ─────────────
-function diploPieces(vp) {
-  const out = [];
-  PLAYERS.forEach(p => out.push({ kind: 'piece', type: 'vpm_' + p, space: 'vp.' + Math.max(0, Math.min(48, vp[p].total)), derived: true, solid: true,
-    title: `${PLAYER_LABEL[p]}: ${vp[p].total} VP` }));
+// ── Weddings · Diplomacy (the printed board) ─────────────────────────────
+// Royal weddings (19) live in game_variables.tm_weddings: the dowry invested
+// in each child, who married whom, who died, the turns France was isolated.
+// The royals in their boxes, the couples in the dowry boxes and the Dynastic
+// Alliance markers are all drawn from it. On the Diplomacy Chart a click on a
+// box adds or takes away an Allied / At War marker; a minor's alliance comes
+// from the Minor Powers tab.
+const ROYAL_TURN = { isabella: 3, john: 4, joanna: 4, maria: 5, catherine: 5, afonso: 3, manuel: 4, margaret: 4, philip: 4, arthur: 5, henry: 5 };
+const SUITOR_HOUSE = { afonso: 'portugal', manuel: 'portugal', margaret: 'hre', philip: 'hre', arthur: 'england', henry: 'england' };
+const HOUSE_NAME = { portugal: 'Portugal', hre: 'the Holy Roman Empire', england: 'England' };
+function wedFrom(raw) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const ok = (k) => Object.prototype.hasOwnProperty.call(ROYAL_TURN, k);
+  const dowry = {}, married = {};
+  Object.entries(s.dowry || {}).forEach(([b, n]) => { if (BRIDES[b]) dowry[b] = Math.max(0, Math.min(5, Number(n) || 0)); });
+  Object.entries(s.married || {}).forEach(([b, x]) => { if (BRIDES[b] && ok(x)) married[b] = x; });
+  return { dowry, married, dead: (s.dead || []).filter(ok), deathTurns: (s.deathTurns || []).map(Number), isolated: (s.isolated || []).map(Number) };
+}
+function W() { return S.vars.wed.cur; }
+const royalName = (k) => pieceDef('royal_' + k).name || k;
+function royalAlive(k) {
+  const t = turnNow();
+  return ROYAL_TURN[k] <= t && !W().dead.includes(k) && !(DEATH[k] && t >= 7);
+}
+function brideOf(suitor) { return Object.keys(W().married).find(b => W().married[b] === suitor) || null; }
+// The suitor a child must marry now: the first of hers still alive (19);
+// Manuel I waits under Isabella while she lives, under Maria once she is dead.
+function suitorOf(bride) {
+  const list = bride === 'maria' ? (royalAlive('isabella') || !ROYAL_TURN.isabella ? [] : ['manuel']) : BRIDES[bride];
+  const first = list.find(x => royalAlive(x));
+  if (!first) return null;
+  const other = brideOf(first);
+  return other && other !== bride ? null : first;
+}
+function marriageOn(bride) { const x = W().married[bride]; return x && royalAlive(bride) && royalAlive(x) ? x : null; }
+function alliedHouses() {
+  const out = new Set();
+  Object.keys(BRIDES).forEach(b => { const x = marriageOn(b); if (x) out.add(SUITOR_HOUSE[x]); });
+  return out;
+}
+function wedPieces() {
+  const out = [], w = W(), placed = new Set();
+  const put = (k, space, title) => { out.push({ kind: 'piece', type: 'royal_' + k, space, derived: true, solid: true, title }); placed.add(k); };
+  Object.keys(BRIDES).forEach(b => {
+    if (!royalAlive(b)) return;
+    const x = marriageOn(b), sx = suitorOf(b), cp = w.dowry[b] || 0;
+    if (x) { put(b, `wed.bride.${b}`, `${royalName(b)}, married`); put(x, `wed.married.${b}`, `Married to ${royalName(b)}`); }
+    else if (cp > 0 && sx) { put(b, `wed.dowry.${cp}`, `Dowry ${cp} CP`); put(sx, `wed.dowry.${cp}`, `Dowry ${cp} CP`); }
+    else put(b, `wed.bride.${b}`, royalName(b));
+  });
+  Object.keys(SUITOR_HOUSE).forEach(k => {
+    if (placed.has(k) || !royalAlive(k) || brideOf(k)) return;
+    put(k, k === 'manuel' && !royalAlive('isabella') ? 'wed.suitor.manuel_m' : `wed.suitor.${k}`, `Suitor: ${royalName(k)}`);
+  });
+  alliedHouses().forEach(h => out.push({ kind: 'control', power: 'spain', shape: 'square', space: `wed.ally.${h}`, derived: true, solid: true, title: `Dynastic alliance with ${HOUSE_NAME[h]}` }));
+  return out;
+}
+function diploPieces() {
+  const out = wedPieces();
   MINORS.forEach(m => {
     const c = minorControl(m);
     if (c && slotOf(`dip.${c}.${m}`)) out.push({ kind: 'piece', type: 'allied', space: `dip.${c}.${m}`, derived: true, solid: true, title: `${powerName(m)} allied to ${powerName(c)} (Minor Powers tab)` });
@@ -1132,11 +1187,12 @@ function renderDiplo() {
   if (!cv || !S) return;
   if (!S.pctrl || !cv.firstChild) S.pctrl = window.TmBoard.renderPanel(cv, panelOf('weddings'), S.def, { markers: [], onSlotClick, onPieceClick });
   S.pctrl.select(_sel);
-  S.pctrl.setMarkers(S.markers.concat(diploPieces(computeVP())));
+  S.pctrl.setMarkers(S.markers.concat(diploPieces()));
   renderBoardSide();
 }
 function onPieceClick(m) {
   if (!S.markers.includes(m)) return;
+  if (/^dip\./.test(m.space || '')) return onSlotClick(m.space);   // the Diplomacy Chart works box by box
   if (_sel && _sel !== m && _sel.space !== m.space) return onSlotClick(m.space);   // dropping onto a box that holds pieces
   _sel = _sel === m ? null : m;
   _slot = m.space;
@@ -1144,11 +1200,13 @@ function onPieceClick(m) {
   renderBoardSide();
 }
 function onSlotClick(id) {
-  if (_sel && S.markers.includes(_sel)) {
+  if (_sel && S.markers.includes(_sel) && !/^dip\./.test(id)) {
     if (_sel.space !== id) movePiece(_sel, id);
     _sel = null; _slot = id;
-  } else _slot = id;
+  } else { _sel = null; _slot = id; }
+  _bnote = '';
   renderDiplo();
+  document.getElementById('tm-board-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function movePiece(m, to) {
   const from = m.space; m.space = to;
@@ -1159,7 +1217,7 @@ const UNIQUE_GROUPS = new Set(['influence', 'noble', 'royal', 'track', 'control'
 function addablePieces(slot) {
   const used = new Set(S.markers.filter(m => m.kind === 'piece').map(m => m.type));
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
-    if (pc.group === 'track' || pc.group === 'influence' || pc.group === 'control') return false;   // drawn from other state
+    if (['track', 'influence', 'control', 'royal'].includes(pc.group)) return false;   // drawn from other state
     if (UNIQUE_GROUPS.has(pc.group) && used.has(t)) return false;
     if (slot?.accept) return pc.group === slot.accept;
     return true;
@@ -1174,7 +1232,7 @@ function nextOnTrack(space) {
 }
 function allDestinations(exclude) {
   const want = nextOnTrack(exclude);
-  const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept !== 'track').map(b => [b.id, b.name])]);
+  const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept === 'treaty').map(b => [b.id, b.name])]);
   groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
   groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
@@ -1184,70 +1242,125 @@ function boardImg(m, h = 40) {
   const a = S.ctrl.artOf(m);
   return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : '';
 }
+function dipCell(id) {
+  const [, b] = slotOf(id), ro = S.ctx.readOnly();
+  const derived = diploPieces().find(m => m.space === id && m.type === 'allied');
+  const here = S.markers.find(m => m.space === id && m.kind === 'piece' && m.type === 'allied');
+  let h = `<div class="tm-row"><span class="tm-lbl">${ESC(b.name)}</span>`;
+  if (here) {
+    const war = here.face === 'back';
+    h += `${boardImg(here, 34)} <strong>${war ? 'At war' : 'Allied'}</strong>`;
+    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipflip">${war ? '🤝 Make it an alliance' : '⚔ Make it war'}</button>
+      <button class="btn-ghost btn-sm" data-bact="dipdel">✕ Remove</button></span>`;
+  } else if (derived) {
+    h += `${boardImg(derived, 34)} <strong>Allied</strong> <span class="text-muted text-xs">set on the Minor Powers tab (its Control)</span>`;
+    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War instead</button></span>`;
+  } else {
+    h += `<span class="text-muted text-xs">nothing here</span>`;
+    if (!ro) h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-bact="dipadd" data-face="">🤝 Alliance</button>
+      <button class="btn-secondary btn-sm" data-bact="dipadd" data-face="back">⚔ War</button></span>`;
+  }
+  return h + `</div>`;
+}
 function renderBoardSide() {
   const box = document.getElementById('tm-board-side');
   if (!box) return;
   const ro = S.ctx.readOnly();
   let h = '';
-  if (_sel && S.markers.includes(_sel)) {
+  if (_slot && /^dip\./.test(_slot) && slotOf(_slot)) h += dipCell(_slot);
+  else if (_sel && S.markers.includes(_sel)) {
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
       <span class="text-muted text-xs">in ${ESC(where(_sel.space))}</span></div>`;
     if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space)}</select>
         <button class="btn-primary btn-sm" data-bact="move">Move</button>
         ${pieceDef(_sel.type).back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
         <button class="btn-ghost btn-sm" data-bact="remove" title="Off the boards (back to the box)">✕ Remove</button>
-        <button class="btn-ghost btn-sm" data-bact="cancel">Cancel</button>
-        <span class="text-muted text-xs">…or click a box on the board</span></div>`;
-  } else if (_slot && slotOf(_slot)) {
+        <button class="btn-ghost btn-sm" data-bact="cancel">Cancel</button></div>`;
+  } else if (_slot && slotOf(_slot) && slotOf(_slot)[1].accept === 'treaty') {
     const [, b] = slotOf(_slot);
     const here = S.markers.filter(m => m.space === _slot);
     h += `<div class="tm-row"><span class="tm-lbl">${ESC(b.name)}</span>${here.length ? here.map(m => `<button class="tm-piece-btn" data-pick="${S.markers.indexOf(m)}" title="Select ${ESC(pieceName(m))}">${boardImg(m, 34)}</button>`).join('') : '<span class="text-muted text-xs">empty</span>'}</div>`;
-    if (!ro && b.accept !== 'track') {
-      const opts = addablePieces(b);
-      if (opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a piece</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
-        <button class="btn-secondary btn-sm" data-bact="add">Add</button></div>`;
-    }
-  } else h += `<div class="tm-row text-muted text-xs">Click a piece to pick it up, then a box to put it down; click an empty box to add a piece. The Victory Track follows the Victory Points tab, the minors' Allied pieces follow the Minor Powers tab.</div>`;
-  if (!ro) h += weddingTools();
-  h += `<div id="tm-b-msg" class="tm-msg"></div>`;
+    const opts = addablePieces(b);
+    if (!ro && opts.length) h += `<div class="tm-row"><span class="tm-lbl">Add a treaty</span><select id="tm-b-add">${opts.map(([t, pc]) => `<option value="${t}">${ESC(pc.name)}</option>`).join('')}</select>
+      <button class="btn-secondary btn-sm" data-bact="add">Add</button></div>`;
+  } else h += `<div class="tm-row text-muted text-xs">Click a box of the Diplomacy Chart to add or take away an alliance or a war; click a Treaty box for its treaties. The royals move by themselves with the weddings below.</div>`;
+  h += weddingTools(ro);
+  h += `<div id="tm-b-msg" class="tm-msg">${_bnote}</div>`;
   box.innerHTML = h;
   wireBoardSide(box);
 }
-function bmsg(t) { const e = document.getElementById('tm-b-msg'); if (e) e.innerHTML = t || ''; }
-function weddingTools() {
-  const royals = Object.keys(S.def.pieces).filter(t => t.startsWith('royal_')).map(t => [t.slice(6), pieceDef(t).name]);
-  return `<div class="tm-tool"><div class="tm-tool-head">Arrange a marriage (2D6 + dowry ≥ 9: wedding, 1 VP)</div>
-    <div class="tm-row"><select id="tm-w-bride">${Object.keys(BRIDES).map(b => `<option value="${b}">${ESC(pieceDef('royal_' + b).name)}</option>`).join('')}</select>
-      <select id="tm-w-suitor">${royals.filter(([k]) => !BRIDES[k]).map(([k, n]) => `<option value="${k}">${ESC(n)}</option>`).join('')}</select>
-      <label class="text-xs">dowry <select id="tm-w-cp">${[1, 2, 3, 4, 5].map(c => `<option value="${c}">${c} CP</option>`).join('')}</select></label>
-      <label class="text-xs">other drm <input type="number" id="tm-w-drm" value="0" style="width:3.2rem"></label>
-      <button class="btn-primary btn-sm" data-bact="wed">Roll</button></div>
-    <div class="tm-row"><span class="tm-lbl">Death table</span><select id="tm-w-royal">${Object.keys(DEATH).map(k => `<option value="${k}">${ESC(pieceDef('royal_' + k).name)}</option>`).join('')}</select>
-      <button class="btn-secondary btn-sm" data-bact="death">Roll for turn ${turnNow()}</button></div></div>`;
+let _bnote = '';   // the last roll's result, kept across redraws of the side panel
+function bmsg(t) { _bnote = t || ''; const e = document.getElementById('tm-b-msg'); if (e) e.innerHTML = _bnote; }
+function dowryMod(bride, cp) { return cp <= 0 ? 0 : bride === 'john' ? 4 : cp - 1; }   // the heir takes the full +4 for a single CP
+function weddingTools(ro) {
+  const w = W(), t = turnNow(), gv = S.game.game_variables || {};
+  const rows = Object.keys(BRIDES).map(b => {
+    const nm = `<strong>${ESC(royalName(b))}</strong>`;
+    if (ROYAL_TURN[b] > t) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">arrives on Turn ${ROYAL_TURN[b]}</span></div>`;
+    if (!royalAlive(b)) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">✝ dead</span></div>`;
+    const x = marriageOn(b);
+    if (x) return `<div class="tm-row"><span class="tm-lbl">${nm}</span>💍 married to <strong>${ESC(royalName(x))}</strong> <span class="text-muted text-xs">(alliance with ${HOUSE_NAME[SUITOR_HOUSE[x]]})</span></div>`;
+    const sx = suitorOf(b), cp = w.dowry[b] || 0;
+    if (!sx) return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span class="text-muted text-xs">no suitor available</span></div>`;
+    const alc = b === 'isabella' && sx === 'afonso' && gv.peace_alcacovas;
+    return `<div class="tm-row"><span class="tm-lbl">${nm}</span><span>and ${ESC(royalName(sx))}</span>
+      <span class="tm-acts"><span class="text-xs">dowry</span>
+        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="-1" ${cp <= 0 ? 'disabled' : ''}>−</button>`}
+        <strong>${cp} CP</strong>
+        ${ro ? '' : `<button class="pip-minor-inf" data-bact="dowry" data-b="${b}" data-d="1" ${cp >= 5 || (b === 'john' && cp >= 1) ? 'disabled' : ''}>＋</button>`}
+        <span class="text-muted text-xs">(+${dowryMod(b, cp)})</span>
+        ${ro ? '' : alc ? `<button class="btn-primary btn-sm" data-bact="alcacovas">Alcaçovas: married now (1 VP)</button>`
+          : `<button class="btn-primary btn-sm" data-bact="wed" data-b="${b}" ${cp < 1 ? 'disabled title="Promote the marriage first (at least 1 CP of dowry)"' : ''}>🎲 Resolve</button>`}</span></div>`;
+  }).join('');
+  const atRisk = Object.keys(DEATH).filter(k => royalAlive(k) && DEATH[k][t]);
+  const deathDone = w.deathTurns.includes(t);
+  const houses = alliedHouses(), all3 = houses.size === 3;
+  return `<div class="tm-tool"><div class="tm-tool-head">Royal weddings (19): 2D6 + dowry, 9 or more marries them (1 VP to Spain)</div>${rows}
+    <div class="tm-row"><span class="tm-lbl">Death table, Turn ${t}</span>${atRisk.length
+      ? `<span class="text-xs">${atRisk.map(k => `${ESC(royalName(k))} (${DEATH[k][t][0] === DEATH[k][t][1] ? DEATH[k][t][0] : DEATH[k][t].join('–')})`).join(', ')}</span>
+         ${ro ? '' : `<button class="btn-secondary btn-sm" data-bact="death" ${deathDone ? 'disabled' : ''}>${deathDone ? 'rolled this turn' : '🎲 Roll for them'}</button>`}`
+      : '<span class="text-muted text-xs">nobody at risk this turn</span>'}</div>
+    <div class="tm-row"><span class="tm-lbl">France isolated (19.2)</span><span class="text-xs">${houses.size} of 3 dynastic alliances${houses.size ? ` (${[...houses].map(h => HOUSE_NAME[h]).join(', ')})` : ''}</span>
+      ${all3 && !ro ? `<button class="btn-secondary btn-sm" data-bact="isolated" ${w.isolated.includes(t) ? 'disabled' : ''}>${w.isolated.includes(t) ? 'awarded this turn' : '+1 VP to Spain'}</button>` : ''}</div></div>`;
 }
-async function weddingRoll() {
-  const bride = document.getElementById('tm-w-bride').value, suitor = document.getElementById('tm-w-suitor').value;
-  const cp = +document.getElementById('tm-w-cp').value, other = +document.getElementById('tm-w-drm').value || 0;
-  const dowry = bride === 'john' ? 4 : cp - 1;   // the heir takes the full +4 for a single CP
-  const [a, b] = await serverRoll(6, 2, `Royal wedding: ${pieceDef('royal_' + bride).name} and ${pieceDef('royal_' + suitor).name} (dowry ${cp} CP)`);
-  const total = a + b + dowry + other, ok = total >= 9;
-  S.ctx.log(`💍 ${pieceDef('royal_' + bride).name} and ${pieceDef('royal_' + suitor).name}: ${a}+${b} +${dowry} dowry${other ? ` ${other > 0 ? '+' : ''}${other}` : ''} = ${total}: ${ok ? 'successful wedding (1 VP)' : 'marriage postponed'}`);
-  bmsg(`${a}+${b} +${dowry}${other ? ` ${other > 0 ? '+' : ''}${other}` : ''} = <strong>${total}</strong>: ${ok ? 'successful wedding, 1 VP (add "Successful wedding" to Spain on the Victory Points tab)' : 'marriage postponed'}.`);
+function spainVp(type, label) {
+  S.vars.vp.cur.store.spain.push({ type, label, vp: pieceDef(type).value || 1 });
+  persistVar('vp');
+}
+function marry(b, x, why) {
+  W().married[b] = x; delete W().dowry[b];
+  spainVp('vp_wedding', `Wedding: ${royalName(b)} and ${royalName(x)}`);
+  persistVar('wed');
+}
+async function weddingRoll(b) {
+  const w = W(), x = suitorOf(b), cp = w.dowry[b] || 0;
+  if (!x || cp < 1) return;
+  const mod = dowryMod(b, cp);
+  const [d1, d2] = await serverRoll(6, 2, `Royal wedding: ${royalName(b)} and ${royalName(x)} (dowry ${cp} CP, +${mod})`);
+  const total = d1 + d2 + mod, ok = total >= 9;
+  if (ok) marry(b, x);
+  S.ctx.log(`💍 ${royalName(b)} and ${royalName(x)}: ${d1}+${d2} +${mod} dowry = ${total}: ${ok ? `married; 1 VP to Spain, dynastic alliance with ${HOUSE_NAME[SUITOR_HOUSE[x]]}` : 'marriage postponed (the dowry stays)'}`);
+  bmsg(`${d1}+${d2} +${mod} = <strong>${total}</strong>: ${ok ? 'married, 1 VP to Spain.' : 'marriage postponed; the dowry stays.'}`);
 }
 async function deathRoll() {
-  const k = document.getElementById('tm-w-royal').value, t = turnNow();
-  if (t >= 7) return bmsg(`${pieceDef('royal_' + k).name} is dead by Turn 7.`);
-  const r = DEATH[k][t];
-  if (!r) return bmsg(`${pieceDef('royal_' + k).name} does not roll on Turn ${t}.`);
-  const [d] = await serverRoll(6, 1, `Death table: ${pieceDef('royal_' + k).name}, Turn ${t}`);
-  const dies = d >= r[0] && d <= r[1];
-  S.ctx.log(`☠ ${pieceDef('royal_' + k).name} (Turn ${t}, dies on ${r[0] === r[1] ? r[0] : r[0] + '–' + r[1]}): rolled ${d}: ${dies ? 'dies' : 'lives'}`);
-  bmsg(`Rolled ${d}: ${pieceDef('royal_' + k).name} <strong>${dies ? 'dies' : 'lives'}</strong>.`);
+  const w = W(), t = turnNow();
+  const atRisk = Object.keys(DEATH).filter(k => royalAlive(k) && DEATH[k][t]);
+  if (!atRisk.length || w.deathTurns.includes(t)) return;
+  const dice = await serverRoll(6, atRisk.length, `Death table, Turn ${t}: ${atRisk.map(royalName).join(', ')}`);
+  const res = atRisk.map((k, i) => { const r = DEATH[k][t], dies = dice[i] >= r[0] && dice[i] <= r[1]; return { k, d: dice[i], dies }; });
+  // a postponed wedding loses its dowry when either of its royals dies
+  const couple = Object.fromEntries(Object.keys(w.dowry).map(b => [b, suitorOf(b)]));
+  res.filter(r => r.dies).forEach(r => w.dead.push(r.k));
+  Object.entries(couple).forEach(([b, x]) => { if (w.dead.includes(b) || w.dead.includes(x)) delete w.dowry[b]; });
+  w.deathTurns.push(t);
+  persistVar('wed', `☠ Death table, Turn ${t}: ${res.map(r => `${royalName(r.k)} ${r.d} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')}`);
+  bmsg(res.map(r => `${ESC(royalName(r.k))}: ${r.d}, <strong>${r.dies ? 'dies' : 'lives'}</strong>`).join(' · '));
 }
 function wireBoardSide(box) {
   box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { _sel = S.markers[+b.dataset.pick]; S.pctrl.select(_sel); renderBoardSide(); }));
   box.querySelectorAll('[data-bact]').forEach(b => b.addEventListener('click', async () => {
     const act = b.dataset.bact;
+    if (b.disabled) return;
     try {
       if (act === 'cancel') _sel = null;
       else if (act === 'move') { const to = document.getElementById('tm-b-dest').value; if (to) movePiece(_sel, to); _sel = null; }
@@ -1257,10 +1370,34 @@ function wireBoardSide(box) {
         const t = document.getElementById('tm-b-add').value;
         if (t) { const m = { kind: 'piece', type: t, space: _slot }; S.markers.push(m); persist(`＋ ${pieceName(m)} → ${where(_slot)}`); }
       }
-      else if (act === 'wed') { await weddingRoll(); return; }
-      else if (act === 'death') { await deathRoll(); return; }
+      else if (act === 'dipadd') {
+        const m = { kind: 'piece', type: 'allied', space: _slot }; if (b.dataset.face) m.face = 'back';
+        S.markers.push(m); persist(`${m.face ? '⚔ War' : '🤝 Alliance'}: ${slotOf(_slot)[1].name}`);
+      }
+      else if (act === 'dipflip') {
+        const m = S.markers.find(x => x.space === _slot && x.type === 'allied');
+        if (m) { if (m.face === 'back') delete m.face; else m.face = 'back'; persist(`${m.face ? '⚔ War' : '🤝 Alliance'}: ${slotOf(_slot)[1].name}`); }
+      }
+      else if (act === 'dipdel') {
+        const m = S.markers.find(x => x.space === _slot && x.type === 'allied');
+        if (m) { S.markers = S.markers.filter(x => x !== m); persist(`✕ ${m.face === 'back' ? 'War' : 'Alliance'} ended: ${slotOf(_slot)[1].name}`); }
+      }
+      else if (act === 'dowry') {
+        const w = W(), br = b.dataset.b, was = w.dowry[br] || 0;
+        w.dowry[br] = Math.max(0, Math.min(br === 'john' ? 1 : 5, was + +b.dataset.d));
+        if (!w.dowry[br]) delete w.dowry[br];
+        persistVar('wed', `💍 Promote Marriage: ${royalName(br)} and ${royalName(suitorOf(br))}, dowry ${was} → ${w.dowry[br] || 0} CP`);
+      }
+      else if (act === 'wed') await weddingRoll(b.dataset.b);
+      else if (act === 'alcacovas') { marry('isabella', 'afonso'); S.ctx.log('💍 Peace of Alcaçovas: Isabella of Asturias and Afonso of Portugal married at once; 1 VP to Spain'); }
+      else if (act === 'death') await deathRoll();
+      else if (act === 'isolated') {
+        W().isolated.push(turnNow()); persistVar('wed');
+        spainVp('vp_isolated_france', `France isolated (Turn ${turnNow()})`);
+        S.ctx.log(`💍 France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${turnNow()})`);
+      }
     } catch (e) { bmsg('Not done: ' + ESC(e.message)); return; }
-    renderDiplo(); renderPanel(); renderBoxes();
+    renderDiplo(); renderPanel(); renderBoxes(); draw();
   }));
 }
 
@@ -1298,6 +1435,7 @@ function vpTypesFor(pl) {
   const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
     if (pc.group !== 'vp') return false;
+    if (t === 'vp_nasrid_res') return false;   // the server adds it each Victory Phase
     if (t.startsWith('noble_vp_')) return pl === 'france';
     // a Leader Captive marker is the capturer's, and each player wins it once
     if (t.startsWith('vp_captive_') && (S.vars.vp.cur.store[pl] || []).some(x => x.type === t)) return false;
@@ -1307,7 +1445,7 @@ function vpTypesFor(pl) {
 }
 function computeVP() {
   const V = S.vars.vp.cur;
-  const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0 }]));
+  const out = Object.fromEntries(PLAYERS.map(p => [p, { base: 0, spaces: [], items: 0, corsairs: 0, home: [], keys: [], strat: [] }]));
   const blocked = new Set(S.markers.filter(m => m.kind === 'status' && (m.type === 'unrest' || m.type === 'plague')).map(m => m.space));
   S.def.spaces.forEach(sp => {
     if ((sp.type !== 'key' && sp.type !== 'strategic') || !inPlay(sp) || blocked.has(sp.id)) return;
@@ -1316,13 +1454,21 @@ function computeVP() {
     const two = sp.type === 'key' && ['france', 'north_africa', 'portugal'].includes(who) && (sp.home === who || sp.home2 === who);
     out[pl].base += two ? 2 : 1;
     out[pl].spaces.push(sp.name + (two ? ' ×2' : ''));
+    (two ? out[pl].home : sp.type === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
+  const nres = ((S.game.game_variables || {}).tm_nasrid_resistance || []).length;   // −1 per Victory Phase (server)
   PLAYERS.forEach(p => {
     out[p].items = (V.store[p] || []).reduce((t, x) => t + (Number(x.vp) || 0), 0);
     out[p].corsairs = p === 'muslim' ? V.corsairs : 0;
-    out[p].total = out[p].base + out[p].items + out[p].corsairs;
+    out[p].nasrid = p === 'spain' ? -nres : 0;
+    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid;
   });
   return out;
+}
+// The main power's home keys a player must hold for the automatic victory
+// (22.2): Algiers counts once it is North African (after the Algiers Regency).
+function requiredHomeKeys(pl) {
+  return MAIN_HOME_KEYS[pl].filter(k => inPlay(spaceOf(k)) && (k !== 'algiers' || controllerOf(k) === 'north_africa'));
 }
 // Keys held beyond a player's own home keys: one square leaves the card for
 // each; the last box of the row is Autowin.
@@ -1457,7 +1603,15 @@ function renderVp() {
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
   wrap.innerHTML = '<div class="pip-vp-grid">' + PLAYERS.map(p => {
     const v = vp[p];
-    let lines = `<div class="pip-vp-line" title="${ESC(v.spaces.join(', ') || 'none')}"><span>Keys &amp; strategic spaces <span class="text-muted text-xs">(from the map)</span></span><span>${v.base}</span></div>`;
+    const req = requiredHomeKeys(p), heldHome = req.filter(k => controllerOf(k) === MAIN_POWER[p]);
+    const line = (label, list, each, extra = '') => `<div class="pip-vp-line" title="${ESC(list.join(', ') || 'none')}"><span>${label}${extra}</span><span>${list.length * each}</span></div>`;
+    let lines = p === 'spain' ? '' : line(`Home keys <span class="text-muted text-xs">(2 VP each)</span>`, v.home, 2, ` <span class="text-muted text-xs">${heldHome.length}/${req.length}, all needed for the autowin</span>`);
+    lines += line(`${p === 'spain' ? 'Keys' : 'Other keys'} <span class="text-muted text-xs">(1 VP each)</span>`, v.keys, 1, ` <span class="text-muted text-xs">${v.keys.length}</span>`);
+    lines += line(`Strategic spaces <span class="text-muted text-xs">(1 VP each)</span>`, v.strat, 1, ` <span class="text-muted text-xs">${v.strat.length}</span>`);
+    if (p === 'spain') {
+      const t5 = ((S.game.game_variables || {}).tm_nasrid_resistance || []);
+      lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}</span></span><span>${v.nasrid}</span></div>`;
+    }
     if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {
       const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';
@@ -1468,7 +1622,10 @@ function renderVp() {
     const cmRows = cm.map((m, i) => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><input class="pip-cm-note" data-p="${p}" data-i="${i}" type="text" placeholder="reason (optional)…" value="${ESC(m.note)}" ${ro ? 'disabled' : ''} /><label class="tm-cm-perm" title="Permanent: stays on the card after the deal (the others go when the cards are dealt)"><input type="checkbox" class="tm-perm" data-p="${p}" data-i="${i}" ${m.perm ? 'checked' : ''} ${ro ? 'disabled' : ''}> perm.</label><button class="pip-cm-del" data-p="${p}" data-i="${i}" title="Remove this marker" ${ro ? 'disabled' : ''}>✕</button></div>`).join('')
       + dm.map(m => `<div class="pip-cm-row ${m.sign < 0 ? 'minus' : 'plus'}"><span class="pip-cm-sign">${m.sign < 0 ? '−1' : '+1'}</span><span class="text-xs text-muted" style="font-style:italic">${ESC(m.note)}</span></div>`).join('');
     const kb = keysBeyondHome(p), N = SQ_BOXES[p];
-    const notHeld = MAIN_HOME_KEYS[p].filter(k => inPlay(spaceOf(k)) && controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
+    const notHeld = req.filter(k => controllerOf(k) !== MAIN_POWER[p]).map(k => spaceOf(k).name);
+    const inBox = (id) => S.markers.filter(m => m.space === id);
+    const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
+    const garrison = p === 'france' ? inBox('england_garrison') : [];
     const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
       + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
     return `<div class="pip-vp-card">
@@ -1484,7 +1641,8 @@ function renderVp() {
         <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
       ${handBlock(p)}
-      <div class="pip-vp-hand text-xs text-muted">Keys beyond the home keys: ${kb} of ${N} (all ${N}: automatic victory).${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
+      <div class="pip-vp-hand text-xs text-muted"><strong>Automatic victory (22.2):</strong> ${kb + (p === 'spain' ? 0 : heldHome.length)} of ${N + (p === 'spain' ? 0 : req.length)} keys${p === 'spain' ? '' : `, every home key among them`}.${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
+      <div class="pip-vp-hand text-xs text-muted">Dungeon: ${dungeon.length ? ESC(dungeon.join(', ')) : 'empty'}${p === 'france' ? ` · Garrison against England: ${garrison.length ? `${garrison.length} counter${garrison.length === 1 ? '' : 's'}` : 'empty'}` : ''} <span class="text-muted">(off-board boxes, Map tab)</span></div>
     </div>`;
   }).join('') + '</div>';
   const sum = document.getElementById('tm-vp-sum');
@@ -1571,6 +1729,7 @@ function drawBoards() {
 function legacyPiece(m) {
   const sp = m.space || '';
   if (m.kind === 'piece' && (/^infl_/.test(m.type) || /^mp\./.test(sp))) return true;
+  if (m.kind === 'piece' && (/^(royal|vpm)_/.test(m.type) || /^(vp|wed)\./.test(sp))) return true;   // royals and the Victory Track: drawn now
   if (m.kind === 'piece' && m.type === 'allied' && m.face !== 'back' && new RegExp(`^dip\\.\\w+\\.(${MINORS.join('|')})$`).test(sp)) return true;
   return /^card\./.test(sp) && !/^card\.\w+\.dungeon$/.test(sp);
 }
@@ -1652,7 +1811,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=8', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=9', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
