@@ -387,27 +387,127 @@
     svg('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = txt;
   }
 
-  // One counter of the force pool: a value (1, 2, 4, 6) of regulars,
-  // mercenaries or cavalry. Regulars are plain enamel; mercenaries carry an
-  // ivory baldric and a broken gilt rule (hired swords); cavalry have rounded
-  // corners and a gilt frame. The value stands large in the lower right.
-  function _drawTroopCounter(g, m, col) {
-    const ink = _ink(col), t = m.ttype;
-    const W = 34;
-    _chit(g, 'sq', W, W, col, { r: t === 'C' ? 9 : 4, rim: t === 'C' ? _gilt(g) : undefined, rimW: t === 'C' ? 1.8 : undefined });
-    if (t === 'M') {   // an ivory baldric across the lower-left corner, and a broken gilt rule
-      const e = W / 2 - 1.6;
-      svg('path', { d: `M ${-e} 3 L ${-e} 9.5 L ${-9.5} ${e} L ${-3} ${e} Z`, fill: '#f2e6c4', opacity: 0.92 }, g);
-      svg('path', { d: `M ${-e} 3 L ${-3} ${e} M ${-e} 9.5 L ${-9.5} ${e}`, stroke: '#1d1308', 'stroke-width': 0.6, opacity: 0.5 }, g);
-      svg('rect', { x: -W / 2 + 3.4, y: -W / 2 + 3.4, width: W - 6.8, height: W - 6.8, rx: 2.6, fill: 'none', stroke: _GILT_L, 'stroke-width': 1, 'stroke-dasharray': '2.4 1.8' }, g);
+  // One counter of the force pool, round like Here I Stand's and Tanto Monta's:
+  // the power's colour as sky over a ploughed field, a soldier of the 1060s and
+  // the value beside him. Regulars stand in colour with spear and kite shield;
+  // mercenaries are black silhouettes with the Dane axe (hired swords, no
+  // colours of their own, as TM draws its militia); cavalry ride. The higher
+  // the value the finer the counter: kite shield from 2, pennant and gilt rim
+  // from 4, cloak, crest and banner and a beaded rim at 6. Minor powers'
+  // counters are 1 on one face and 2 or 4 on the other: never a 6.
+  const _SKIN = '#e6c09a', _MAIL = '#9da6ae', _STEEL = '#c9d0d6', _WOOD = '#6b4423', _HOSE = '#4a3a2c', _HORSE = '#7a4a26', _SIL = '#15100a';
+  function _armyField(g, col, R) {
+    const root = _defsOf(g), key = 'af' + col.replace('#', '');
+    if (!root._pipGrads[key]) {
+      const sky = svg('linearGradient', { id: `pip-${key}-s`, x1: 0, y1: 0, x2: 0, y2: 1 }, root._pipDefs);
+      svg('stop', { offset: '0%', 'stop-color': _mix(col, 0.55, '#fff8e6') }, sky);
+      svg('stop', { offset: '100%', 'stop-color': _mix(col, 0.18, '#fff8e6') }, sky);
+      const cp = svg('clipPath', { id: `pip-${key}-c` }, root._pipDefs);
+      svg('circle', { r: R - 1.5 }, cp);
+      root._pipGrads[key] = key;
     }
-    const icon = { R: 'regular', M: 'mercenary', C: 'cavalry' }[t] || 'regular';
-    _ICONS[icon](svg('g', { transform: 'translate(-5,-5) scale(0.68)' }, g), ink, col);
-    const v = String(m.count);
-    const dark = ink === '#1d1308';   // light enamel: dark figure on a pale halo; dark enamel: pale figure on a dark one
-    svg('text', { x: 9, y: 13.6, 'text-anchor': 'middle', 'font-size': v.length > 1 ? 14 : 18, 'font-weight': 700, fill: ink,
-      stroke: dark ? _mix(col, 0.6, '#ffffff') : _mix(col, 0.55, '#1d1206'), 'stroke-width': 2.4, 'paint-order': 'stroke', 'font-family': CAPS }, g).textContent = v;
-    svg('text', { x: 11, y: -8.5, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 800, fill: ink, 'font-family': SANS, opacity: 0.8 }, g).textContent = t;
+    const f = svg('g', { 'clip-path': `url(#pip-${key}-c)` }, g);
+    svg('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, fill: `url(#pip-${key}-s)` }, f);
+    // far hills, then the field with its furrows
+    svg('path', { d: `M ${-R} 3 Q -10 -1.5 -3 1.6 Q 4 -2.2 10 1 Q 14 -0.6 ${R} 1.2 V ${R} H ${-R} Z`, fill: _mix(col, 0.35, '#8a7a55'), opacity: 0.55 }, f);
+    svg('path', { d: `M ${-R} 4.2 Q 0 2.6 ${R} 4.6 V ${R} H ${-R} Z`, fill: _mix(col, 0.42, '#5a4524') }, f);
+    svg('path', { d: `M ${-R} 7.5 Q 0 6 ${R} 8 M ${-R} 10.8 Q 0 9.4 ${R} 11.4 M ${-R} 14 Q 0 12.8 ${R} 14.8`, stroke: _mix(col, 0.6, '#2a1d0c'), 'stroke-width': 0.6, fill: 'none', opacity: 0.6 }, f);
+    return f;
+  }
+  // A foot soldier, feet at y≈12, facing right. pal: colours; v: the value.
+  function _footman(g, pal, v, axe) {
+    const S = pal.sil, k = S ? _SIL : '#1d1308', sw = S ? 0.35 : 0.45, ln = S ? 'rgba(255,248,225,.35)' : k;
+    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: ln, 'stroke-width': sw, 'stroke-linejoin': 'round' }, extra), g);
+    const c = (x) => S ? _SIL : x;
+    if (v >= 6) P('M -3.3 -5.6 Q -6.6 0.5 -5.6 7.6 L 3.6 7.4 Q 4.6 0.5 3.3 -5.6 Z', c(pal.cloak));   // cloak
+    // weapon behind the body: spear, or the long Dane axe
+    svg('path', { d: axe ? 'M 4.1 -12.6 L 3.3 12' : 'M 5.3 -14.2 L 4.2 12', stroke: c(_WOOD), 'stroke-width': 1.05, 'stroke-linecap': 'round' }, g);
+    if (axe) P('M 4.2 -12.8 Q 8.8 -14.6 9.2 -10 Q 8.9 -7.2 4.1 -9 Z', c(_STEEL));
+    else P('M 5.6 -18 L 4.4 -14 L 6.4 -13.8 Z', c(_STEEL));
+    if (v >= 6) P('M 5.25 -14 H 11.6 L 10 -11.7 L 11.6 -9.4 H 5.05 Z', c(pal.flag), { 'stroke-width': S ? sw : 0.5 });   // gonfanon
+    else if (v >= 4) P('M 5.2 -13.4 L 10.2 -11.9 L 5.05 -10.4 Z', c(pal.flag));                                          // pennant
+    // legs and shoes
+    P('M -2.3 4 L -2.9 11.4 L -0.9 11.4 L -0.3 4.6 Z M 0.5 4 L 1.3 11.4 L 3.3 11.4 L 2.4 4 Z', c(_HOSE));
+    P('M -3.4 11 H -0.6 V 12.3 H -3.6 Z M 1 11 H 4.2 L 4 12.3 H 1 Z', c('#2b1e12'));
+    // hauberk to the knees, the tunic showing at the hem
+    P('M -3.7 -5.3 Q 0 -6.5 3.7 -5.3 L 4.3 5.3 Q 0 6.5 -4.3 5.3 Z', c(_MAIL));
+    if (!S) {
+      svg('path', { d: 'M -3 -3 H 3 M -3.3 -0.5 H 3.4 M -3.6 2 H 3.7', stroke: '#6f7880', 'stroke-width': 0.35, 'stroke-dasharray': '0.6 0.5' }, g);
+      P('M -4.2 3.8 Q 0 5 4.2 3.8 L 4.3 5.3 Q 0 6.5 -4.3 5.3 Z', pal.tunic);
+    }
+    // the arm on the haft, head and conical helmet with its nasal
+    svg('path', { d: 'M 2.6 -4.6 L 4.6 -0.6', stroke: c(_MAIL), 'stroke-width': 1.7, 'stroke-linecap': 'round' }, g);
+    svg('circle', { cx: 4.4, cy: 0, r: 0.85, fill: c(_SKIN) }, g);
+    svg('circle', { cx: 0.2, cy: -8.3, r: 2.4, fill: c(_SKIN), stroke: ln, 'stroke-width': sw }, g);
+    P('M -2.6 -8.2 Q -2.4 -12.6 0.3 -13.5 Q 2.8 -12.6 2.8 -8.2 Z', c(_STEEL));
+    if (!S) svg('path', { d: 'M 1.2 -8.4 L 1.35 -6.3', stroke: '#59626a', 'stroke-width': 0.7 }, g);
+    if (v >= 6) svg('path', { d: 'M 0.3 -13.5 Q 1.6 -15.6 4 -15', stroke: S ? _SIL : _GILT_L, 'stroke-width': 1.1, fill: 'none', 'stroke-linecap': 'round' }, g);   // crest
+    // shield: round at 1 (and for the axemen), kite from 2
+    if (axe || v < 2) {
+      svg('circle', { cx: -4.3, cy: -0.6, r: 3.7, fill: c(pal.shield), stroke: ln, 'stroke-width': sw }, g);
+      if (!S) { svg('circle', { cx: -4.3, cy: -0.6, r: 3.7, fill: 'none', stroke: pal.mark, 'stroke-width': 0.6, 'stroke-dasharray': '1.2 0.9' }, g); }
+      svg('circle', { cx: -4.3, cy: -0.6, r: 0.9, fill: c(_STEEL), stroke: ln, 'stroke-width': sw }, g);
+    } else {
+      P('M -7 -5.2 Q -3.8 -6.2 -1.4 -4.8 Q -1.2 2.2 -4.4 8.8 Q -7.8 2.2 -7 -5.2 Z', pal.shield);
+      if (!S) {
+        svg('path', { d: 'M -4.3 -5.4 Q -4.2 2 -4.4 8.4 M -6.9 -1.4 Q -4.2 -2.2 -1.4 -1.4', stroke: pal.mark, 'stroke-width': 0.8, fill: 'none' }, g);
+        svg('circle', { cx: -4.3, cy: -1.7, r: 0.75, fill: _GILT_L, stroke: k, 'stroke-width': 0.3 }, g);
+      }
+    }
+  }
+  // A horseman, the horse at a canter, couched lance and kite shield.
+  function _horseman(g, pal, v) {
+    const k = '#1d1308';
+    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: k, 'stroke-width': 0.45, 'stroke-linejoin': 'round' }, extra), g);
+    // tail and legs
+    svg('path', { d: 'M -10.4 -0.6 Q -13.4 1.6 -12.8 6.4', stroke: '#3a2412', 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }, g);
+    svg('path', { d: 'M -8.2 2.4 L -9.4 7.2 L -8.4 11.6 M -6.4 2.6 L -5.6 7 L -6.6 11.6 M 3.2 2.4 L 5.8 6.2 L 7.6 5.6 M 4.6 2 L 4.4 7 L 3.2 11.6', stroke: _HORSE, 'stroke-width': 1.45, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    svg('path', { d: 'M -9.2 11.8 h 1.6 M -7.4 11.8 h 1.6 M 2.4 11.8 h 1.6 M 7.2 5.2 l 1.1 1.1', stroke: '#22160c', 'stroke-width': 1.2, 'stroke-linecap': 'round' }, g);
+    // body, neck and head
+    P('M -10.4 0.4 Q -10.4 -3.4 -5.6 -3.4 L 1.6 -3.4 Q 4.6 -3.6 6.2 -7.4 L 7.8 -10 Q 9.4 -10.6 10 -9 L 10.8 -6.6 Q 10.6 -5.4 9.3 -5.8 L 7.8 -5.4 Q 6.6 -1.2 5.2 1.2 Q 4 3.2 0 3.2 L -6.2 3.2 Q -10 3.2 -10.4 0.4 Z', _HORSE);
+    svg('path', { d: 'M 6.3 -7.6 Q 7.2 -9.6 8.6 -10.2', stroke: '#3a2412', 'stroke-width': 1, fill: 'none' }, g);   // mane
+    svg('circle', { cx: 9, cy: -8.2, r: 0.4, fill: k }, g);
+    if (v >= 4) {   // caparison in the power's colours, a gilt hem
+      P('M -9.6 -3.2 L 3.2 -3.2 Q 5.2 0.6 4.6 4.8 L -10 4.8 Q -11.2 0.8 -9.6 -3.2 Z', pal.cloak);
+      svg('path', { d: 'M -10 4.8 L 4.6 4.8', stroke: _GILT_L, 'stroke-width': 0.8 }, g);
+    }
+    // saddle, rider's leg, hauberk, head and helmet
+    P('M -4.8 -3.6 Q -2.4 -5 0 -3.6 L -0.4 -2.4 L -4.4 -2.4 Z', '#4a2c14');
+    svg('path', { d: 'M -2.4 -3.4 L -1.6 1.6 L 0.4 2.4', stroke: _MAIL, 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    P('M -4.6 -3 Q -5 -7.4 -4 -10.4 L -0.6 -10.4 Q 0.2 -7.4 -0.2 -3 Z', _MAIL);
+    svg('circle', { cx: -2.3, cy: -12.4, r: 1.95, fill: _SKIN, stroke: k, 'stroke-width': 0.4 }, g);
+    P('M -4.4 -12.2 Q -4.2 -15.8 -2.1 -16.6 Q -0.1 -15.8 0 -12.2 Z', _STEEL);
+    // the couched lance, its pennant
+    svg('path', { d: 'M -7.6 -5 L 12.4 -13.6', stroke: _WOOD, 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
+    P('M 12.2 -13.5 L 15 -14.9 L 13.1 -12.1 Z', _STEEL);
+    if (v >= 2) P('M 9.6 -12.4 L 12.6 -15.8 L 10.8 -11.8 Z', pal.flag);
+    if (v >= 4) P('M 7 -11.2 L 11.4 -16.6 L 11.8 -14 L 8.4 -10.6 Z', pal.flag);
+    // kite shield on the near side
+    P('M -6 -10 Q -3.2 -10.8 -1.6 -9.6 Q -1.6 -4.6 -3.8 -1.2 Q -6.4 -4.6 -6 -10 Z', pal.shield);
+    svg('path', { d: 'M -3.8 -10.2 Q -3.8 -5.6 -3.8 -1.6', stroke: pal.mark, 'stroke-width': 0.7 }, g);
+  }
+  function _drawTroopCounter(g, m, col) {
+    const t = m.ttype, v = Number(m.count) || 1, R = 18;
+    svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
+    svg('circle', { r: R, fill: '#1d1308' }, g);                 // the board's thickness
+    _armyField(g, col, R);
+    const dark = _mix(col, 0.45, '#1d1206');
+    const pal = { sil: t === 'M', tunic: col, cloak: dark, flag: col, shield: col, mark: _ink(col) === '#1d1308' ? '#1d1308' : '#f7ecd0' };
+    if (t === 'C') _horseman(svg('g', { transform: 'translate(-7.6,1.8) scale(0.82)' }, g), pal, v);
+    else _footman(svg('g', { transform: 'translate(-6.4,0.4) scale(1.06)' }, g), pal, v, t === 'M');
+    // the rim: ivory at 1, a double rule at 2, gilt at 4, gilt with pearls at 6
+    if (v >= 4) {
+      svg('circle', { r: R - 1.2, fill: 'none', stroke: _gilt(g), 'stroke-width': v >= 6 ? 2.4 : 1.8 }, g);
+      if (v >= 6) svg('circle', { r: R - 1.2, fill: 'none', stroke: _PEARL, 'stroke-width': 1.1, 'stroke-dasharray': '0.01 2.6', 'stroke-linecap': 'round' }, g);
+    } else {
+      svg('circle', { r: R - 1.4, fill: 'none', stroke: 'rgba(255,248,225,.7)', 'stroke-width': 0.9 }, g);
+      if (v >= 2) svg('circle', { r: R - 3, fill: 'none', stroke: 'rgba(255,248,225,.5)', 'stroke-width': 0.6 }, g);
+    }
+    // the value: dark on a pale halo, gilt from 4
+    const gold = v >= 4;
+    svg('text', { x: 9.6, y: 10.8, 'text-anchor': 'middle', 'font-size': v >= 6 ? 18 : 16, 'font-weight': 700, 'font-family': CAPS,
+      fill: gold ? _gilt(g) : '#1d1308', stroke: gold ? '#1d1308' : '#fff8e6', 'stroke-width': gold ? 1.2 : 2.2, 'paint-order': 'stroke' }, g).textContent = String(v);
+    if (t === 'M') svg('text', { x: -12.4, y: -6.6, 'text-anchor': 'middle', 'font-size': 4.6, 'font-weight': 800, fill: '#1d1308', opacity: 0.75, 'font-family': SANS }, g).textContent = 'M';
   }
 
   function _drawCounter(g, m, col, powers) {

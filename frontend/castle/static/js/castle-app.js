@@ -2660,11 +2660,12 @@ const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 // to the power's land force limit and makes the opening deployment (fifteen
 // Byzantine and eleven Imperial garrisons of 1) with room to spare.
 const PIP_MAJOR_MIX = {   // 6s, 4s, 2s, 1s
-  byzantium: [2, 1, 5, 20], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
+  // Byzantium starts with many garrisons and few big counters: keeping them all costs
+  byzantium: [1, 1, 4, 16], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
 };
 function _pipCounterKinds(power) {
   if (power === 'seljuk') return [
-    { id: '6', values: [6], n: 2, types: ['R'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
+    { id: '6', values: [6], n: 2, types: ['R', 'M'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
     { id: '2', values: [2], n: 4, types: ['R', 'C'] }, { id: '1', values: [1], n: 8, types: ['R', 'C'] }];
   if (PIP_MAJOR_MIX[power]) {
     const [a, b, c, d] = PIP_MAJOR_MIX[power];
