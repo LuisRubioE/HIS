@@ -1873,3 +1873,19 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .pip-find input { padding: .2rem .45rem; font-size: .82rem; }
 .pip-chip { vertical-align: middle; margin-right: 2px; overflow: visible; }
 .tm-vbox-ctrs .pip-chip { margin-right: 1px; }
+
+/* TM boards: minor powers, weddings / diplomacy / VP, player cards */
+.tm-boards { margin-top: .8rem; }
+.tm-boards-head { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: .35rem; }
+.tm-boards-head strong { font-family: var(--serif); font-size: 1.1rem; }
+.tm-vp-sum { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; font-size: .82rem; }
+.tm-vp-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); }
+.tm-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
+.tm-tab { padding: .25rem .65rem; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: .82rem; cursor: pointer; }
+.tm-tab.active { background: var(--rubric); border-color: var(--rubric); color: #fff8ec; }
+.tm-panel-svg { max-height: 82vh; }
+.tm-derived { opacity: .8; pointer-events: none; }
+.tm-tool { border-top: 1px dashed var(--line); margin-top: .35rem; padding-top: .3rem; }
+.tm-tool-head { font-weight: 700; font-size: .84rem; color: var(--ink-soft); }
+.tm-piece-btn { padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; width: auto; }
+.tm-piece-btn:hover { border-color: var(--rubric); }

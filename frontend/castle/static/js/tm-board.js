@@ -62,6 +62,10 @@
       return f ? { src: ART + f, w: 76, h: 76 } : null;
     }
     if (m.kind === 'mesta') return { src: ART + def.markers.mesta, w: 76, h: 76 };
+    if (m.kind === 'piece') {
+      const pc = (def.pieces || {})[m.type]; if (!pc) return null;
+      return { src: ART + (m.face === 'back' && pc.back ? pc.back : pc.img), w: 76, h: 76 };
+    }
     return null;
   }
 
@@ -163,7 +167,8 @@
       sel.querySelectorAll('.' + cls).forEach(e => e.remove());
       (ids || []).forEach(id => {
         const p = P[id]; if (!p) return;
-        svg('circle', { cx: p.x, cy: (p.kind === 'space' || p.kind === 'settlement') ? p.y : p.y + 90, r: (p.r || 60) + 18, class: cls }, sel);
+        if (p.kind === 'box') svg('rect', { x: p.x - p.w / 2 - 8, y: p.y - p.h / 2 - 8, width: p.w + 16, height: p.h + 16, rx: 12, class: cls }, sel);
+        else svg('circle', { cx: p.x, cy: p.kind === 'sea' ? p.y + 90 : p.y, r: (p.r || 60) + 18, class: cls }, sel);
       });
     }
 
@@ -189,5 +194,73 @@
     };
   }
 
-  window.TmBoard = { render, places, artOf };
+  // ── the other boards: a picture, its boxes, and the pieces in them ───────
+  // renderPanel(container, panel, def, opts) → { setMarkers, select, root }
+  //   opts.onSlotClick(slotId), opts.onPieceClick(marker)
+  let _panelCleanup = null;
+  function renderPanel(container, panel, def, opts = {}) {
+    if (_panelCleanup) { _panelCleanup(); _panelCleanup = null; }
+    container.innerHTML = '';
+    container.style.position = 'relative';
+    const vb = panel.viewBox, [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    const root = svg('svg', { class: 'pip-board-svg tm-board-svg tm-panel-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
+      width: '100%', style: 'display:block;background:#efe4c8;cursor:grab' }, container);
+    svg('image', { href: IMG + panel.image.file, x: vx, y: vy, width: vw, height: vh, preserveAspectRatio: 'none', 'pointer-events': 'none' }, root);
+    let down = null, moved = false;
+    root.addEventListener('mousedown', e => { down = [e.clientX, e.clientY]; moved = false; });
+    root.addEventListener('mousemove', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) moved = true; });
+    const slots = {};
+    const hits = svg('g', { class: 'tm-hits' }, root);
+    panel.slots.forEach(b => {
+      slots[b.id] = b;
+      const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
+      r.dataset.slot = b.id;
+      svg('title', {}, r).textContent = b.name;
+      r.addEventListener('click', () => { if (!moved && opts.onSlotClick) opts.onSlotClick(b.id); });
+    });
+    const layer = svg('g', { class: 'tm-markers' }, root);
+    const sel = svg('g', { class: 'tm-selection', 'pointer-events': 'none' }, root);
+    let picked = null;
+    function draw(list) {
+      layer.innerHTML = ''; sel.innerHTML = '';
+      const by = {};
+      (list || []).forEach(m => { if (slots[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      Object.entries(by).forEach(([sid, ms]) => {
+        const b = slots[sid];
+        const size = Math.max(54, Math.min(108, Math.min(b.w, b.h) * 0.84));
+        const n = ms.length;
+        const step = n > 1 ? Math.min(size * 1.04, (b.w - size) / (n - 1)) : 0;
+        const rows = step < size * 0.34 && n > 2 ? 2 : 1;          // crowded: two rows
+        const perRow = Math.ceil(n / rows);
+        const st = perRow > 1 ? Math.min(size * 1.04, (b.w - size) / (perRow - 1)) : 0;
+        ms.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const r = Math.floor(i / perRow), c = i % perRow;
+          const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
+          const x = b.x - (perRow - 1) * st / 2 + c * st - w / 2;
+          const y = b.y - (rows - 1) * size * 0.32 + r * size * 0.64 - h / 2;
+          const im = svg('image', { href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived ? ' tm-derived' : '') }, layer);
+          if (m.title) svg('title', {}, im).textContent = m.title;
+          if (!m.derived) im.addEventListener('click', (ev) => { ev.stopPropagation(); if (!moved && opts.onPieceClick) opts.onPieceClick(m); });
+          if (picked && m === picked) svg('rect', { x: x - 5, y: y - 5, width: w + 10, height: h + 10, rx: 8, class: 'tm-sel', fill: 'none' }, sel);
+        });
+      });
+    }
+    let last = opts.markers || [];
+    draw(last);
+    const ctrl = window.PipBoard.enablePanZoom(root, vb);
+    _panelCleanup = ctrl.cleanup;
+    window.PipBoard.addZoomControls(container, root, ctrl);
+    return {
+      root,
+      setMarkers: (list) => { last = list; draw(list); },
+      select: (m) => { picked = m || null; draw(last); },
+      highlight: (ids) => {
+        sel.querySelectorAll('.tm-target').forEach(e => e.remove());
+        (ids || []).forEach(id => { const b = slots[id]; if (b) svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 10, class: 'tm-target' }, sel); });
+      },
+    };
+  }
+
+  window.TmBoard = { render, renderPanel, places, artOf };
 })();
