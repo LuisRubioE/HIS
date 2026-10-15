@@ -1818,3 +1818,37 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 /* the inherited pre-folio panels (turn 1, flags, minors) by lamplight */
 :root[data-theme="dark"] .pip-dip-cell.num { color: var(--pip-ink) !important; }
 :root[data-theme="dark"] .pip-minor-resolved { color: var(--ink-faint); }
+
+/* ==========================================================================
+   Tanto Monta map (beta)
+   ========================================================================== */
+.tm-board-section { border: 1px solid var(--border); border-radius: 8px; padding: .6rem; background: var(--bg-card); }
+#tm-board-canvas { border-radius: 3px; overflow: hidden; border: 1px solid #c9b993; box-shadow: var(--lift-2); background: #d9c9a3; }
+.tm-board-svg { max-height: 76vh; }
+.tm-hit { fill: transparent; stroke: none; cursor: pointer; }
+.tm-hit-space:hover, .tm-hit-box:hover { fill: rgba(255, 245, 200, .18); stroke: rgba(255, 236, 160, .9); stroke-width: 6; }
+.tm-hit-sea:hover { fill: rgba(255, 255, 255, .06); }
+.tm-ctr { filter: drop-shadow(2px 3px 2px rgba(20, 12, 4, .55)); cursor: pointer; }
+.tm-sel { fill: none; stroke: #ffe28a; stroke-width: 10; stroke-dasharray: 22 12; }
+.tm-target { fill: rgba(120, 220, 120, .16); stroke: #3ec46d; stroke-width: 7; }
+.tm-place-panel { position: relative; }
+.tm-panel-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+.tm-panel-head strong { font-family: var(--serif); font-size: 1.15rem; }
+.tm-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; padding: .25rem 0; border-top: 1px solid var(--line); font-size: .86rem; }
+.tm-lbl { min-width: 9.5rem; font-weight: 600; color: var(--ink-soft); }
+.tm-ctrs img { margin-right: 2px; filter: drop-shadow(1px 1px 1px rgba(0,0,0,.35)); }
+.tm-acts { display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; }
+.tm-acts .tm-n { width: 3.6rem; padding: .2rem .35rem; }
+.tm-row select, .tm-row input { width: auto; padding: .2rem .4rem; font-size: .82rem; }
+.tm-move-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .45rem .55rem; margin-bottom: .35rem;
+  background: var(--steel-wash); border: 1px solid var(--steel); border-radius: 6px; }
+.tm-move-bar select { width: auto; max-width: 15rem; }
+.tm-add summary { cursor: pointer; font-weight: 600; padding: .3rem 0; color: var(--rubric); }
+.tm-msg { color: var(--rubric); font-size: .84rem; margin-top: .3rem; }
+.tm-boxes-head { margin: .55rem 0 .25rem; text-transform: uppercase; letter-spacing: .08em; }
+.tm-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .45rem; }
+.tm-vbox { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; text-align: left; cursor: pointer;
+  background: var(--vellum); border: 1px solid var(--border); border-radius: 6px; padding: .4rem .5rem; color: var(--ink); font: inherit; }
+.tm-vbox:hover, .tm-vbox.active { border-color: var(--rubric); }
+.tm-vbox-name { font-weight: 600; font-size: .8rem; }
+.tm-vbox-ctrs img { margin-right: 2px; }

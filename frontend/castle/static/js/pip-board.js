@@ -1066,5 +1066,6 @@
 
   function _renderLegend() { /* legend removed — kept as no-op for back-compat */ }
 
-  window.PipBoard = { render };
+  // pan/zoom and the zoom buttons are shared with the Tanto Monta board
+  window.PipBoard = { render, enablePanZoom: _enablePanZoom, addZoomControls: _addZoomControls };
 })();

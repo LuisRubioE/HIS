@@ -1,0 +1,184 @@
+/* Tanto Monta board for CASTLE.
+ *
+ * The printed map already carries every space, line, port and name, so this
+ * draws no geography: the board art is one picture, with invisible click
+ * targets over its spaces, seas and boxes, and the game's own counter art
+ * stacked on top. Pan and zoom are the PIP board's.
+ *
+ * window.TmBoard.render(container, def, opts) → { setMarkers, focus, place }
+ *   opts.markers   the tm_markers list
+ *   opts.onPlaceClick(placeId)
+ */
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const ART = '/castle/static/img/tm/';
+  const IMG = '/castle/static/img/';
+  let _cleanup = null;
+
+  function svg(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  // Everything a counter can stand on, with the point its stack grows from.
+  function places(def) {
+    const out = {};
+    def.spaces.forEach(s => {
+      out[s.id] = s.box
+        ? { id: s.id, name: s.name, x: (s.box[0] + s.box[2]) / 2, y: s.box[3] - 70, r: 70, kind: 'space' }
+        : { id: s.id, name: s.name, x: s.x, y: s.y, r: s.r, kind: 'space' };
+    });
+    def.seas.forEach(z => { if (z.label) out[z.id] = { id: z.id, name: z.name, x: z.label[0], y: z.label[1] - 90, r: 60, kind: 'sea' }; });
+    def.boxes.forEach(b => { out[b.id] = { id: b.id, name: b.name, x: b.x, y: b.y, r: 50, kind: 'box', w: b.w, h: b.h }; });
+    return out;
+  }
+
+  // How one marker looks: its art file and drawn size (board units).
+  function artOf(def, m) {
+    if (m.kind === 'unit') {
+      const c = def.catalog[m.ctype]; if (!c) return null;
+      const f = c.faces.find(f => (m.face ? f.face === m.face : f.v === m.v)) || c.faces.find(f => f.v === m.v) || c.faces[0];
+      return { src: ART + f.img, w: c.unit === 'ns' ? 132 : 84, h: c.unit === 'ns' ? 66 : 84 };
+    }
+    if (m.kind === 'leader') {
+      const l = def.leaders.find(l => l.id === m.id); if (!l) return null;
+      return { src: ART + l.img, w: 88, h: 80 };
+    }
+    if (m.kind === 'nao') {
+      const n = def.naos.find(n => n.id === m.id); if (!n) return null;
+      return { src: ART + (m.damaged ? n.img_d : n.img), w: 84, h: 84 };
+    }
+    if (m.kind === 'control') {
+      const set = def.control[m.power] || {};
+      const f = set[m.shape] || set.square || set.hex;
+      return f ? { src: ART + f, w: 92, h: m.shape === 'hex' ? 104 : 92 } : null;
+    }
+    if (m.kind === 'status') {
+      const f = def.markers[m.type];
+      return f ? { src: ART + f, w: 76, h: 76 } : null;
+    }
+    if (m.kind === 'mesta') return { src: ART + def.markers.mesta, w: 76, h: 76 };
+    return null;
+  }
+
+  // Draw order inside a stack: control under everything, then units by owner,
+  // leaders on top; ships fan from the other side.
+  const ORDER = { control: 0, status: 1, mesta: 1, unit: 2, nao: 3, leader: 4 };
+
+  function render(container, def, opts = {}) {
+    if (_cleanup) { _cleanup(); _cleanup = null; }
+    container.innerHTML = '';
+    container.style.position = 'relative';
+    const vb = def.viewBox;
+    const [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    const root = svg('svg', { class: 'pip-board-svg tm-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
+      width: '100%', style: 'display:block;background:#d9c9a3;cursor:grab' }, container);
+    const P = places(def);
+
+    const small = (container.clientWidth || 0) * (window.devicePixelRatio || 1) < 1800;
+    const map = svg('image', { href: IMG + (small ? def.image.small : def.image.full), x: vx, y: vy, width: vw, height: vh,
+      preserveAspectRatio: 'none', 'pointer-events': 'none' }, root);
+
+    let down = null, moved = false;
+    root.addEventListener('mousedown', e => { down = [e.clientX, e.clientY]; moved = false; });
+    root.addEventListener('mousemove', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) moved = true; });
+    const click = (id) => { if (!moved && opts.onPlaceClick) opts.onPlaceClick(id); };
+
+    // click targets: seas under spaces, boxes, spaces on top
+    const hits = svg('g', { class: 'tm-hits' }, root);
+    def.seas.forEach(z => z.polygons.forEach(poly => {
+      const p = svg('polygon', { points: poly.map(q => q.join(',')).join(' '), class: 'tm-hit tm-hit-sea' }, hits);
+      svg('title', {}, p).textContent = z.name;
+      p.addEventListener('click', () => click(z.id));
+    }));
+    def.boxes.forEach(b => {
+      const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
+      svg('title', {}, r).textContent = b.name;
+      r.addEventListener('click', () => click(b.id));
+    });
+    def.spaces.forEach(s => {
+      const t = s.box
+        ? svg('rect', { x: s.box[0], y: s.box[1], width: s.box[2] - s.box[0], height: s.box[3] - s.box[1], rx: 12, class: 'tm-hit tm-hit-space' }, hits)
+        : svg('circle', { cx: s.x, cy: s.y, r: s.r + 6, class: 'tm-hit tm-hit-space' }, hits);
+      t.dataset.place = s.id;
+      svg('title', {}, t).textContent = s.name;
+      t.addEventListener('click', () => click(s.id));
+    });
+
+    const layer = svg('g', { class: 'tm-markers' }, root);
+    const sel = svg('g', { class: 'tm-selection', 'pointer-events': 'none' }, root);
+
+    function drawMarkers(list) {
+      layer.innerHTML = '';
+      const by = {};
+      (list || []).forEach(m => { if (P[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      Object.entries(by).forEach(([pid, ms]) => {
+        const p = P[pid];
+        const isShip = m => m.kind === 'nao' || (m.kind === 'unit' && def.catalog[m.ctype]?.unit === 'ns');
+        const sorted = ms.slice().sort((a, b) => (ORDER[a.kind] - ORDER[b.kind])
+          || String(a.ctype || a.id || '').localeCompare(String(b.ctype || b.id || '')) || (b.v || 0) - (a.v || 0));
+        const flat = sorted.filter(m => m.kind === 'control' || m.kind === 'status' || m.kind === 'mesta');
+        const land = sorted.filter(m => !flat.includes(m) && !isShip(m));
+        const ships = sorted.filter(isShip);
+        const g = svg('g', { class: 'tm-stack' }, layer);
+        g.addEventListener('click', () => click(pid));
+        // control and status markers sit on the space, side by side
+        flat.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const x = p.x - a.w / 2 + (i - (flat.length - 1) / 2) * 40, y = p.y - a.h / 2;
+          svg('image', { href: a.src, x, y, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        // land units fan up and to the right from the space's corner
+        const bx = p.kind === 'space' ? p.x + p.r * 0.35 : p.x, by0 = p.kind === 'space' ? p.y - p.r * 0.55 : p.y;
+        const step = land.length > 8 ? 9 : 13;
+        land.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          svg('image', { href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        // ships fan down and to the left
+        ships.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
+          svg('image', { href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        const n = land.length + ships.length;
+        svg('title', {}, g).textContent = `${p.name}: ${n} counter${n === 1 ? '' : 's'}`;
+      });
+    }
+    drawMarkers(opts.markers || []);
+
+    function highlight(ids, cls) {
+      sel.querySelectorAll('.' + cls).forEach(e => e.remove());
+      (ids || []).forEach(id => {
+        const p = P[id]; if (!p) return;
+        svg('circle', { cx: p.x, cy: p.kind === 'space' ? p.y : p.y + 90, r: (p.r || 60) + 18, class: cls }, sel);
+      });
+    }
+
+    const ctrl = window.PipBoard.enablePanZoom(root, vb);
+    _cleanup = ctrl.cleanup;
+    if (small && typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(() => {
+        const w = Number((root.getAttribute('viewBox') || '').split(/\s+/)[2]);
+        if (w && w < vw / 1.5) { map.setAttribute('href', IMG + def.image.full); mo.disconnect(); }
+      });
+      mo.observe(root, { attributes: true, attributeFilter: ['viewBox'] });
+      const prev = _cleanup; _cleanup = () => { mo.disconnect(); prev && prev(); };
+    }
+    window.PipBoard.addZoomControls(container, root, ctrl);
+    return {
+      root,
+      setMarkers: drawMarkers,
+      select: (id) => highlight(id ? [id] : [], 'tm-sel'),
+      targets: (ids) => highlight(ids, 'tm-target'),
+      focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
+      place: (id) => P[id],
+      artOf: (m) => artOf(def, m),
+    };
+  }
+
+  window.TmBoard = { render, places, artOf };
+})();
