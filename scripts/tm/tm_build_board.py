@@ -302,7 +302,7 @@ for rec in spaces:
 # Space type, read off the token shapes by eye: square key, triangle strategic,
 # 8-point star fortified, circle simple. A control marker takes the shape of its
 # space: square on a key, triangle on a strategic space, hex anywhere else.
-KEYS = '''paris oporto coimbra lisbon toro segovia toledo plasencia seville valladolid zaragoza valencia barcelona
+KEYS = '''oporto coimbra lisbon toro segovia toledo plasencia seville valladolid zaragoza valencia barcelona
   malaga granada almeria gibraltar pamplona orleans metz lyon marseille bordeaux milan venice genoa florence
   ragusa rome naples ceuta tangier tlemcen fez marrakech algiers tunis'''.split()
 STRATEGIC = '''evora faro trujillo jerez calatrava vitoria vic ampurias zahara loja saint_jean_pied_de_port la_rochelle
@@ -342,8 +342,12 @@ for p, ids in HOME_BY_ID.items():
 for t in (KEYS, STRATEGIC, FORTIFIED):
     for i in t:
         if i not in sid.values(): raise SystemExit('unknown space in type lists: ' + i)
+# The eight Berber (light green) spaces of the Sultanate of Tlemcen enter play
+# on Turn 4; before then they are ignored as if they did not exist (2.4).
+BERBER = set('oran tlemcen bejaia mascara setif bone constantine algiers'.split())
 for rec in spaces:
     i = rec['id']
+    if i in BERBER: rec['berber'] = True
     rec['type'] = 'key' if i in KEYS else 'strategic' if i in STRATEGIC else 'fortified' if i in FORTIFIED else 'simple'
     h = home_of.get(i) or (HOME_BY_ZONE.get(rec['zone']), None)
     if not h[0]: raise SystemExit('no home power for ' + i)
@@ -542,6 +546,266 @@ for where, power, spec, leads in SETUP:
     for lid in leads:
         markers0.append({'kind': 'leader', 'space': where, 'id': lid})
 
+# ---------------------------------------------------------------- boards
+# The other boards of the game, each its own picture with its boxes, and the
+# pieces that sit on them (art from the module). A piece is one more entry in
+# tm_markers: {kind:'piece', type, space: <box id>, face?}. Some pieces are
+# not stored but drawn from other state (the VP markers on the Victory Track
+# from the computed VP, the square markers left on a Player Card from the
+# keys held on the map, treaties from their toggles): see tm-map.js.
+OUT_PAN = os.path.join(OUT_IMG, 'tm-boards')
+os.makedirs(OUT_PAN, exist_ok=True)
+
+def save_board(src, name, box=None, width=None):
+    im = Image.open(os.path.join(IMG, src)).convert('RGB')
+    if box: im = im.crop(box)
+    w, h = im.size
+    if width and w > width: im = im.resize((width, round(h * width / w)), Image.LANCZOS)
+    im.save(os.path.join(OUT_PAN, name + '.webp'), 'WEBP', quality=80, method=5)
+    return {'file': 'tm-boards/' + name + '.webp', 'w': w, 'h': h}
+
+pieces = {}
+def piece(t, name, img, back=None, value=None, group='marker', size=96, power=None):
+    if t in pieces: raise SystemExit('duplicate piece ' + t)
+    rec = {'name': name, 'img': save_art(img, 'piece_' + t, size), 'group': group}
+    if back: rec['back'] = save_art(back, 'piece_' + t + '_b', size)
+    if value is not None: rec['value'] = value
+    if power: rec['power'] = power
+    pieces[t] = rec
+
+# influence on the minor powers (one marker per player and minor)
+INFL = {
+    'papacy':   {'france': '47 papacy.png', 'spain': '46 spn p.png', 'portugal': '45 port.png', 'muslim': '44 mus.png'},
+    'navarre':  {'muslim': '48 n mus.png', 'spain': '50 n spn.png', 'portugal': '49 n prt.png', 'france': 'navarre french.png'},
+    'venice':   {'france': '37 venice f.png', 'spain': '36 vn spn.png', 'portugal': '35 prt.png', 'muslim': '34 vn mus.png'},
+    'genoa':    {'france': '184 frn g.png', 'spain': '183 spn g.png', 'muslim': '38 mus g.png', 'portugal': '182 prt g.png'},
+    'florence': {'portugal': '42 prt f.png', 'spain': '41 flr spn.png', 'france': '40 flr fr.png', 'muslim': '43 mus fl.png'},
+    'naples':   {'muslim': '39 nap mus.png', 'france': '187 frn n.png', 'spain': '186 spn n.png', 'portugal': '185 prt n.png'},
+}
+PLAYER_NAME = {'muslim': 'Muslim', 'spain': 'Spanish', 'portugal': 'Portuguese', 'france': 'French'}
+for mn, d in INFL.items():
+    for pl, img in d.items():
+        piece(f'infl_{mn}_{pl}', f'{PLAYER_NAME[pl]} influence on {POWERS[mn]["name"]}', img, group='influence', power=pl)
+# allied-minor hex control markers
+for p in ('spain', 'france', 'portugal', 'north_africa', 'nasrid'):
+    piece('hex_' + p, POWERS[p]['name'] + ' control (hex)', CONTROL[p][2], group='control', power=p)
+# diplomacy
+piece('allied', 'Allied / At war', '9 allied.png', back='17 at war.png', group='diplomacy')
+piece('war_at_sea', 'War at sea', '11 war at sea.png', group='diplomacy')
+piece('alcacovas', 'Peace of Alcaçovas in force', '16 alcacovas 1 vp.png', back='10 alcacovas t2.png', group='treaty')
+piece('alcacovas_x', 'Alcaçovas: Spain no settlements', '15 alcacovas X.png', group='treaty')
+piece('alcacovas_x_canary', 'Alcaçovas: Portugal no Canaries', 'alcacovas X canary is.png', group='treaty')
+piece('tordesillas', 'Treaty of Tordesillas in force', '14 tordesillas in force.png', group='treaty')
+piece('tordesillas_x', 'Tordesillas line', '13 Tordesillas X.png', group='treaty')
+piece('barcelona', 'Treaty of Barcelona', '7 barna.png', group='treaty')
+piece('etaples', 'Treaty of Étaples', '6 etaples.png', group='treaty')
+piece('senlis', 'Treaty of Senlis', '9 senlis.png', group='treaty')
+# French noble houses: loyalty and the 1 VP for first reaching 5
+NOBLES = [('bourbon', 'Bourbon', '56 Borbon.png', '116 Borbon vp.png'), ('orleans', 'Orléans', '61 orleans.png', '113 orleans vp.png'),
+          ('alencon', 'Alençon', '57 Alecon.png', '114 alencon vp.png'), ('anjou', 'Anjou', '58 anjou.png', '115 anjou vp.png'),
+          ('armagnac', 'Armagnac', '59 armagnac.png', '117 armañac 1vp.png'), ('navarre', 'Foix-Navarre', '60 Foix navarre.png', None)]
+for h, nm, img, vpimg in NOBLES:
+    piece('noble_' + h, f'{nm} loyalty', img, group='noble')
+    if vpimg: piece('noble_vp_' + h, f'{nm} 1 VP', vpimg, value=1, group='vp')
+# VP markers (special and bonus), with their value
+VPS = [  # (type, name, image, value)
+    ('granada', 'Granada', '17 Granada.png', 1), ('anfa_m', 'Anfa (Muslim)', '16 anfa Muslim.png', 1), ('anfa_p', 'Anfa (Portugal)', '16 anfa Portugal 2PV.png', 2),
+    ('gibraltar', 'Gibraltar', '19 gibraltar.png', 1), ('otranto', 'Otranto', '20 otranto.png', 2), ('zahara', 'Zahara', '21 zahara.png', 1),
+    ('tunis', 'Tunis', '18 tunis.png', 1), ('oran_m', 'Oran (Muslim)', '44 oran muslim.png', 1), ('oran_s', 'Oran (Spain)', '44 oran spanish.png', 1),
+    ('bejaia_m', 'Béjaïa (Muslim)', '43 bejaia muslim.png', 1), ('bejaia_s', 'Béjaïa (Spain)', '43 bejaia spanish.png', 1),
+    ('naples_s', 'Naples (Spain)', '64 Naples  Spanish.png', 1), ('naples_f', 'Naples (France)', '64 Naples  French.png', 1),
+    ('milan_f', 'Milan (France)', '62 mi.png', 1), ('metz_f', 'Metz (France)', '63 metx.png', 1),
+    ('roussillon_s', 'Roussillon (Spain)', '65 rosellon Spanish.png', 1), ('roussillon_f', 'Roussillon (France)', '65 rosellon french.png', 1),
+    ('ragusa_s', 'Ragusa (Spain)', 'Ragusa SPN.png', 1), ('ragusa_f', 'Ragusa (France)', 'Ragusa FRN.png', 1), ('ragusa_p', 'Ragusa (Portugal)', 'Ragusa PRT.png', 1), ('ragusa_m', 'Ragusa (Muslim)', 'Ragusa MSL.png', 1),
+    ('allah', 'Allah is Great (Rome)', '22 alah.png', 5), ('alhambra', 'Alhambra', '163 Alhambra 1 vp.png', 1),
+    ('alcacovas_1', 'Alcaçovas 1 VP', '175 alca 1vp.png', 1), ('alcacovas_3', 'Alcaçovas 3 VP', '176 alca prt.png', 3),
+    ('atlantic_3', 'Atlantic Supremacy', '181 atl su.png', 3), ('barcelona_vp', 'Barcelona', 'Barcelona.png', 1),
+    ('beltr_res', 'Beltranejos resistance', '172 bel res.png', 1), ('beltr_f', 'Beltranejos support (France)', '171 b frn.png', 2), ('beltr_p', 'Beltranejos support (Portugal)', '170 vbel po.png', 2),
+    ('boabdil', 'Boabdil liberated', '135 boad l 1 vp.png', 1), ('borgia', 'Borgia', '101 borgia.png', 1),
+    ('burgundy_war', 'Burgundy War', '149 bw.png', 1), ('brittany_war', 'Brittany War', '150 brtw.png', 1),
+    ('canaries', 'Canaries conquest', '47 canar con.png', 1), ('gran_canaria', 'Gran Canaria', '49 gc.png', 1), ('tenerife', 'Tenerife', '48 tene.png', 1),
+    ('consolidation', 'Consolidation of Power', '98 consol.png', 2), ('headline', 'Headline Event', '133 h l1.png', 1),
+    ('henry', 'Henry the Navigator', '173 henry.png', 1), ('isolated_france', 'Isolated France', '143 ifr.png', 1), ('italy_master', 'Lord of Italy', '118 italy m.png', 1),
+    ('jews', 'Jews expelled', '153 jews.png', 1), ('joanna', 'Joanna', '12 joanna.png', 1),
+    ('captive_f', 'Leader captured (France)', '131 fff.png', 1), ('captive_p', 'Leader captured (Portugal)', '130 ppp.png', 1),
+    ('captive_s', 'Leader captured (Spain)', '129 sss.png', 1), ('captive_m', 'Leader captured (Muslim)', '128 mmm.png', 1),
+    ('lorenzo', 'Lorenzo', '151 lorezo.png', 1), ('master_3', 'Master of the Atlantic 3', '179 master 3.png', 3),
+    ('master_2', 'Master of the Atlantic 2', 'master 2.png', 2), ('master_1', 'Master of the Atlantic 1', '180 master 1.png', 1),
+    ('nasrid_res', 'Nasrid resistance', '142 ns res.png', -1), ('disaster_1', 'Natural disaster 1', '156 dis 1.png', 1), ('disaster_2', 'Natural disaster 2', '15 nat 2.png', 2),
+    ('voyages_1', 'Overseas voyages', '12 overse.png', 1), ('voyages_s', 'Overseas voyages (Spain)', '168 over spn.png', 2), ('voyages_p', 'Overseas voyages (Portugal)', '169 over port.png', 2),
+    ('piracy_s', 'Piracy (Spain)', '82 piracy sp.png', 1), ('piracy_f', 'Piracy (France)', '87 pir fr.png', 1), ('piracy_m', 'Piracy (Muslim)', '90 musl.png', 1), ('piracy_p', 'Piracy (Portugal)', '79 prt pr 1.png', 1),
+    ('settlements_p', 'Portuguese settlements', '139 portuguese settlements.png', 1), ('reconquista', 'Reconquista', '136 Reconquista.png', 1),
+    ('remences', 'Remences', '152 rem.png', 1), ('renaissance', 'Renaissance', 'renacimiento.png', 1), ('spanish_forts', 'Spanish forts', '134 spanis f.png', 1),
+    ('spice_1', 'Spice trade 1', '132 spice t.png', 1), ('spice_2', 'Spice trade 2', '50 spice trade.png', 2), ('tordesillas_vp', 'Tordesillas', '155 torde.png', 2),
+    ('tribal', 'Tribal insurrection', 'tribal.png', 1), ('tv_s', 'Ottoman-Venetian War (Spain)', 'tv war spn.png', 1),
+    ('tv_c', 'Ottoman-Venetian War', 'tv war common.png', 1), ('tv_m', 'Ottoman-Venetian War (Muslim)', 'tv war mus.png', 2),
+    ('univ_m1', 'University 1 (Muslim)', 'univ1m.png', 1), ('univ_s1', 'University 1 (Spain)', 'univ 1s.png', 1), ('univ_f1', 'University 1 (France)', 'univ 1f.png', 1), ('univ_p1', 'University 1 (Portugal)', 'univ1p.png', 1),
+    ('univ_m3', 'University 3 (Muslim)', 'univ 3m.png', 3), ('univ_s3', 'University 3 (Spain)', 'univ 3s.png', 3), ('univ_f3', 'University 3 (France)', 'univ 3f.png', 3), ('univ_p3', 'University 3 (Portugal)', 'univ 3p.png', 3),
+    ('wako', 'Wako pirates', '159 wakko.png', 1), ('wedding', 'Successful wedding', '145 wedding 1.png', 1),
+]
+for t, nm, img, v in VPS:
+    piece('vp_' + t, f'{nm} ({v:+d} VP)'.replace('+', ''), img, value=v, group='vp')
+# Victory Track markers (drawn from the computed VP)
+for pl, img in (('muslim', 'Victory Marker M.png'), ('france', 'VP MArker F.png'), ('portugal', 'VP Marker P.png'), ('spain', 'VP Marker S.png')):
+    piece('vpm_' + pl, {'muslim': 'Muslim', 'france': 'France', 'portugal': 'Portugal', 'spain': 'Spain'}[pl] + ' VP', img, group='track', power=pl)
+# the Catholic Monarchs' children and their suitors
+ROYALS = [('isabella', 'Isabella of Asturias', '32 isabella of asturias.png'), ('john', 'John of Asturias', '31 jonh prince.png'),
+          ('joanna', 'Joanna of Castile', '30 joanna.png'), ('maria', 'Maria of Aragon', '26 Maria.png'), ('catherine', 'Catherine of Aragon', '25 Catalina.png'),
+          ('afonso', 'Afonso of Portugal', '24 Alfonso of Port.png'), ('manuel', 'Manuel I', '23 Manuel I.png'), ('margaret', 'Margaret of Austria', '19 Margaret of Austria.png'),
+          ('philip', 'Philip the Handsome', '20 philip el hermoso.png'), ('arthur', 'Arthur of Wales', '21 arturo de gales.png'), ('henry', 'Henry VIII', '22 Enrriquito VIII.png')]
+for t, nm, img in ROYALS:
+    piece('royal_' + t, nm, img, group='royal')
+# other markers
+for t, nm, img, back in [('card_plus', '+1 Card', '27 1 more card.png', None), ('card_minus', '−1 Card', '34 1 card less.png', None),
+                         ('admin_1', 'Administration −1', '33 admin rat -1.png', None), ('admin_2', 'Administration −2', '33 adm rat -2.png', None),
+                         ('north_sea', 'North Sea trade', '55 North sea.png', None), ('beltr_active', 'Beltranejos active', '96 beltranj ac.png', None),
+                         ('moriscos_active', 'Moriscos active', '95 moriscos a.png', None), ('corsairs', 'Corsairs VP marker', '62 corsairs marker.png', None),
+                         ('turn', 'Turn', 'Turn.png', None),
+                         ('univ_rise_f', 'Rise of universities (France)', '72 rise frn.png', None), ('univ_rise_s', 'Rise of universities (Spain)', '74 rise ps.png', None),
+                         ('univ_rise_p', 'Rise of universities (Portugal)', '76 portug uni.png', None), ('univ_rise_m', 'Rise of universities (Muslim)', '78 uni m.png', None),
+                         ('mtech_p', 'Maritime technology (Portugal)', '28 M tech prt.png', None), ('mtech_s', 'Maritime technology (Spain)', '29 m tech spn.png', None),
+                         ('maximilian_played', 'Maximilian played', '69 maxim pl.png', None), ('sagres_played', 'Sagres played', '65 sagres.png', None),
+                         ('voyages_played', 'Overseas voyages played', '67 overseas.png', None), ('ruler_ill', 'Ruler ill', '66 ruler.png', None),
+                         ('alhama', 'Alhama', '93 Alhama.png', None), ('boabdil_lib', 'Boabdil liberated', '92 boabdil liberated.png', None),
+                         ('moriscos_up', 'Morisco uprising', '91 m uprising.png', None), ('pilot', 'Experienced pilot', '94 experien.png', None),
+                         ('pirate_s', 'Pirate (Spain)', '52 p spn.png', None), ('pirate_p', 'Pirate (Portugal)', '54 p port.png', None),
+                         ('pirate_f', 'Pirate (France)', '51 france.png', None), ('pirate_m', 'Pirate (Muslim)', '53 p muslim.png', None)]:
+    piece(t, nm, img, back=back)
+for pl, img in (('beltranejos', '37 beltra.png'), ('france', '3 captured frn.png'), ('nasrid', '36 captured Nasrid.png'), ('north_africa', 'capt N Afr.png'),
+                ('portugal', 'capt port.png'), ('catalonia', '35 principality capt.png'), ('spain', '8 spain captured.png')):
+    piece('captured_' + pl, f'Captured ({POWERS[pl]["name"]})', img)
+for pl, img in (('beltranejos', '2 loan beltranejos.png'), ('france', '6 france loan.png'), ('nasrid', '3 loan Nasrid.png'), ('north_africa', '8 loan N African.png'),
+                ('catalonia', '4 loan principality.png'), ('portugal', '7 loan portugal.png'), ('spain', '5 loan spain.png')):
+    piece('loan_' + pl, f'Loan ({POWERS[pl]["name"]})', img)
+
+# --- the boards and their boxes (coordinates in the board picture, read off the art)
+def bx(id_, name, x, y, w, h, **kw):
+    r = {'id': id_, 'name': name, 'x': x, 'y': y, 'w': w, 'h': h}; r.update(kw); return r
+
+MINORS = ['papacy', 'navarre', 'venice', 'genoa', 'florence', 'naples']
+MCOL = dict(zip(MINORS, [315, 490, 666, 842, 1018, 1195]))
+MROW = [(450, 687), (687, 801), (801, 917), (917, 1034), (1034, 1151), (1151, 1267), (1267, 1383)]
+minor_slots = []
+for m in MINORS:
+    x = MCOL[m]; nm = POWERS[m]['name']
+    minor_slots.append(bx(f'mp.{m}.ctl', f'{nm}: control', x, 404, 150, 150, accept='control'))
+    for lvl, (y0, y1) in enumerate(MROW):
+        minor_slots.append(bx(f'mp.{m}.{lvl}', f'{nm}: {"start" if lvl == 0 else "level " + str(lvl)}', x, (y0 + y1) // 2, 172, y1 - y0 - 4, accept='influence', minor=m, level=lvl))
+    minor_slots.append(bx(f'mp.{m}.res', f'{nm}: resolved this turn', x, 1606, 172, 160, accept='influence', minor=m))
+
+DCOLS = ['north_africa', 'portugal', 'spain', 'france', 'beltranejos', 'catalonia', 'papacy', 'navarre', 'venice', 'genoa', 'florence', 'naples']
+DCOLX = [577, 673, 770, 867, 964, 1060, 1156, 1252, 1348, 1445, 1542, 1638]
+DROWS = [('nasrid', 1143, 0), ('north_africa', 1240, 1), ('portugal', 1338, 2), ('spain', 1436, 3), ('france', 1533, 4)]
+COLNAME = {'north_africa': 'Fez', 'spain': 'Aragon/Castile'}
+wed_slots = []
+for n, (x, y) in enumerate([(69, 104)] + [(r[1], r[2]) for r in json.load(open(os.path.join(DATA, 'tm-panel-regions.json')))['WeddingVP'][1:]]):
+    wed_slots.append(bx(f'vp.{n}', f'Victory Track {n}', x, y, 104 if n else 120, 108 if n else 80, accept='track'))
+for key, x in (('hre', 500), ('portugal', 747), ('england', 992)):
+    wed_slots.append(bx(f'wed.ally.{key}', {'hre': 'Dynastic alliance: Holy Roman Empire', 'portugal': 'Dynastic alliance: Portugal', 'england': 'Dynastic alliance: England'}[key], x, 232, 136, 136))
+for key, x in (('isabella', 512), ('john', 674), ('joanna', 838), ('maria', 1000), ('catherine', 1160)):
+    nm = dict((r[0], r[1]) for r in ROYALS)[key]
+    wed_slots.append(bx(f'wed.bride.{key}', nm, x, 455, 104, 88, accept='royal'))
+    wed_slots.append(bx(f'wed.married.{key}', f'{nm}: married', x, 555, 104, 96, accept='royal'))
+for key, x, y in (('afonso', 512, 715), ('manuel', 512, 815), ('margaret', 674, 715), ('philip', 838, 715), ('manuel_m', 1000, 715), ('arthur', 1160, 715), ('henry', 1160, 815)):
+    nm = dict((r[0], r[1]) for r in ROYALS)[key.replace('_m', '')]
+    wed_slots.append(bx(f'wed.suitor.{key}', f'Suitor: {nm}', x, y, 104, 96, accept='royal'))
+for cp, y in zip(range(1, 6), (475, 563, 651, 740, 829)):
+    wed_slots.append(bx(f'wed.dowry.{cp}', f'Dowry {cp} CP (+{cp - 1} drm)', 1536, y, 330, 82, accept='royal'))
+for ri, (row, y, k) in enumerate(DROWS):
+    for ci, (col, x) in enumerate(zip(DCOLS, DCOLX)):
+        if ci < k: continue
+        wed_slots.append(bx(f'dip.{row}.{col}', f'{POWERS[row]["name"] if row != "north_africa" else "Fez"} – {COLNAME.get(col, POWERS[col]["name"])}', x, y, 94, 93, accept='diplomacy', row=row, col=col))
+for i, (x, y) in enumerate(((490, 1508), (617, 1508), (490, 1656), (617, 1656)), 1):
+    wed_slots.append(bx(f'treaty.{i}', f'Treaty box {i}', x, y, 108, 108, accept='treaty'))
+
+def card_slots(pl, ox, oy, extra):
+    out = []
+    for i, (x, y) in enumerate(extra.pop('forts')):
+        out.append(bx(f'card.{pl}.fort{i + 1}', f'Fortress {i + 1}', x - ox, y - oy, 118, 108, accept='fortress'))
+    for key, (nm, x, y, w, h) in extra.items():
+        out.append(bx(f'card.{pl}.{key}' if key != 'england_garrison' else key, nm, x - ox, y - oy, w, h))
+    return out
+cards = {
+    'muslim': (0, 0, {'forts': [(500, 210), (640, 210)],
+        'dungeon': ('Dungeon', 950, 200, 450, 105), 'university': ('University', 508, 378, 118, 120),
+        'gibraltar': ('Gibraltar (+1 card)', 645, 378, 118, 120), 'warehouse': ('Warehouse', 950, 378, 450, 120),
+        'vp': ('VP markers', 1540, 1200, 450, 350),
+        **{f'home.{k}': (f'Home key: {nm}', x, 550, 100, 96) for k, nm, x in (('marrakech', 'Marrakech', 507), ('fez', 'Fez', 610), ('tangier', 'Tangier', 714), ('tlemcen', 'Tlemcen', 818), ('algiers', 'Algiers', 920))},
+        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 7 else 'Autowin'), 497 + (i - 1) * 103, 725, 100, 96) for i in range(1, 8)},
+        **{f'cors.{i}': ('Corsairs: ' + (f'{i} VP' if i else 'start'), 318 + i * 103 if i else 318, 883, 100, 96) for i in range(0, 13)}}),
+    'spain': (1784, 0, {'forts': [(2291, 354), (2431, 354)],
+        'dungeon': ('Dungeon', 2733, 352, 445, 120), 'university': ('University', 2293, 530, 120, 125),
+        'tech': ('Maritime technology', 2431, 530, 120, 125), 'warehouse': ('Warehouse', 2733, 530, 445, 125),
+        'nasrid.5': ('Nasrid resistance: Turn 5', 2287, 712, 100, 104), 'nasrid.6': ('Nasrid resistance: Turn 6', 2389, 712, 100, 104), 'nasrid.7': ('Nasrid resistance: Turn 7', 2495, 712, 100, 104),
+        'vp': ('VP markers', 3325, 1197, 450, 355),
+        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 15 else 'Autowin'), 1902 + (i - 1) * 103, 903, 100, 96) for i in range(1, 16)}}),
+    'france': (0, 1632, {'forts': [(506, 1834), (646, 1834)],
+        'dungeon': ('Dungeon', 950, 1832, 450, 125), 'university': ('University', 508, 2016, 120, 130),
+        'foreign_war': ('Foreign wars (−1 card): Burgundy, Brittany', 647, 2016, 120, 130), 'warehouse': ('Warehouse', 950, 2016, 450, 130),
+        'north_sea': ('North Sea trade', 662, 2185, 435, 130), 'england_garrison': ('Garrison against England', 1037, 2237, 275, 245),
+        'italy.etaples': ('Treaty of Étaples', 1025, 2495, 125, 125), 'italy.barcelona': ('Treaty of Barcelona', 1312, 2495, 125, 125), 'italy.senlis': ('Treaty of Senlis', 1610, 2495, 125, 125),
+        'vp': ('VP markers', 1538, 2838, 455, 345),
+        **{f'home.{k}': (f'Home key: {nm}', x, 2353, 100, 96) for k, nm, x in (('bordeaux', 'Bordeaux', 509), ('orleans', 'Orléans', 610), ('lyon', 'Lyon', 712), ('marseille', 'Marseille', 815))},
+        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 8 else 'Autowin'), 91 + (i - 1) * 103, 2539, 100, 96) for i in range(1, 9)}}),
+    'portugal': (1784, 1632, {'forts': [(2291, 1829), (2431, 1829)],
+        'dungeon': ('Dungeon', 2730, 1828, 450, 125), 'university': ('University', 2291, 2010, 120, 130),
+        'tech': ('Maritime technology', 2431, 2010, 120, 130), 'warehouse': ('Warehouse', 2730, 2010, 450, 130),
+        'foreign_war': ('Foreign war (−1 card): Tribal insurrection', 2803, 2183, 125, 125),
+        'vp': ('VP markers', 2727, 2515, 1605, 130),
+        **{f'home.{k}': (f'Home key: {nm}', x, 2183, 100, 96) for k, nm, x in (('ceuta', 'Ceuta', 2288), ('coimbra', 'Coimbra', 2390), ('oporto', 'Oporto', 2492), ('lisbon', 'Lisbon', 2595))},
+        **{f'sq.{i}': ('Square markers: ' + (f'{i} VP' if i < 7 else 'Autowin'), 2281 + (i - 1) * 103, 2355, 100, 96) for i in range(1, 8)}}),
+}
+PANEL_NAME = {'muslim': 'Muslim', 'spain': 'Spain', 'france': 'France', 'portugal': 'Portugal'}
+panels = [
+    {'id': 'minors', 'name': 'Minor Powers', 'image': save_board('Minor powers_Diplomacy table-01.jpg', 'minor-powers'), 'slots': minor_slots},
+    {'id': 'weddings', 'name': 'Weddings · Diplomacy · VP', 'image': save_board('Wedding table_vptrack.jpg', 'weddings'), 'slots': wed_slots},
+]
+for pl, (ox, oy, extra) in cards.items():
+    img = save_board('powercards.jpg', 'card-' + pl, box=(ox, oy, ox + 1784, oy + 1631))
+    panels.append({'id': 'card.' + pl, 'name': PANEL_NAME[pl] + ' card', 'player': pl, 'image': img, 'slots': card_slots(pl, ox, oy, dict(extra))})
+for pnl in panels:
+    pnl['viewBox'] = f"0 0 {pnl['image']['w']} {pnl['image']['h']}"
+
+# --- boxes on the main map: the French noble houses and the VP depot
+NOBLE_ROWS = {'bourbon': (135, 4072, [4175, 4280, 4385, 4490, 4595, 4700]), 'orleans': (260, 4072, [4175, 4280, 4385, 4490, 4595, 4700]),
+              'alencon': (135, 4826, [4932, 5037, 5142, 5247, 5352, 5455]), 'anjou': (258, 4826, [4932, 5037, 5142, 5247, 5352, 5455]),
+              'armagnac': (383, 4826, [4932, 5037, 5142, 5247, 5352, 5455])}
+NOBLE_NAME = dict((h, nm) for h, nm, _, _ in NOBLES)
+for h, (y, sx, xs) in NOBLE_ROWS.items():
+    boxes.append({'id': f'noble.{h}.start', 'name': f'{NOBLE_NAME[h]}: start', 'x': sx, 'y': y, 'w': 96, 'h': 98, 'kind': 'noble'})
+    for lvl, x in enumerate(xs):
+        boxes.append({'id': f'noble.{h}.{lvl}', 'name': f'{NOBLE_NAME[h]}: loyalty {lvl}', 'x': x, 'y': y, 'w': 102, 'h': 98, 'kind': 'noble'})
+# Foix-Navarre: the map prints "3 Political / 5 Military"; the rules (20.7) say
+# a French assault on Pamplona makes it level 3 and a diplomatic alliance with
+# Navarre level 5, the other way round. The boxes follow the rules.
+boxes.append({'id': 'noble.navarre.start', 'name': 'Foix-Navarre: start', 'x': 4492, 'y': 383, 'w': 96, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 (Pamplona taken by assault; printed "Political")', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 (alliance with Navarre; printed "Military")', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+for r, y in enumerate((267, 388, 508, 629, 749, 869, 986)):
+    for c, x in enumerate((174, 291, 407)):
+        boxes.append({'id': f'depot.{r * 3 + c + 1}', 'name': f'VP depot {r * 3 + c + 1}', 'x': x, 'y': y, 'w': 113, 'h': 116, 'kind': 'depot'})
+
+# --- the 1470 pieces (Scenario Book)
+INFL_START = {'papacy': {'portugal': 1}, 'navarre': {'spain': 1}, 'venice': {'muslim': 1, 'france': 2},
+              'genoa': {'portugal': 2}, 'florence': {'france': 1, 'muslim': 2}, 'naples': {'portugal': 1, 'spain': 3}}
+for m, d in INFL.items():
+    for pl in d:
+        markers0.append({'kind': 'piece', 'type': f'infl_{m}_{pl}', 'space': f'mp.{m}.{INFL_START[m].get(pl, 0)}'})
+markers0.append({'kind': 'piece', 'type': 'hex_france', 'space': 'mp.papacy.ctl'})            # Papacy allied to France
+for row, col, face in (('north_africa', 'portugal', 'atwar'), ('portugal', 'spain', 'atwar'), ('portugal', 'france', 'allied'),
+                       ('spain', 'france', 'atwar'), ('france', 'papacy', 'allied')):
+    m = {'kind': 'piece', 'type': 'allied', 'space': f'dip.{row}.{col}'}
+    if face == 'atwar': m['face'] = 'back'
+    markers0.append(m)
+for h, lvl, vp in (('bourbon', 'start', True), ('orleans', 1, True), ('navarre', 'start', False), ('alencon', 'start', True), ('anjou', 1, True), ('armagnac', 2, True)):
+    markers0.append({'kind': 'piece', 'type': 'noble_' + h, 'space': f'noble.{h}.{lvl}'})
+    if vp: markers0.append({'kind': 'piece', 'type': 'noble_vp_' + h, 'space': f'noble.{h}.5'})
+for pl in ('muslim', 'spain', 'france', 'portugal'):
+    for i in (1, 2): markers0.append({'kind': 'status', 'type': 'fortress', 'space': f'card.{pl}.fort{i}'})
+markers0.append({'kind': 'piece', 'type': 'corsairs', 'space': 'card.muslim.cors.0'})
+for pl, t in (('muslim', 'vp_granada'), ('muslim', 'vp_anfa_m'), ('france', 'vp_roussillon_f'), ('france', 'card_plus')):
+    markers0.append({'kind': 'piece', 'type': t, 'space': f'card.{pl}.vp'})
+
 # the setup's control markers must match the shape of their space
 SHAPE_OF = {'key': 'square', 'strategic': 'triangle'}
 by_id = {r['id']: r for r in spaces}
@@ -563,6 +827,7 @@ board = {
     'viewBox': f'0 0 {W} {H}', 'image': {'full': 'tm-board.webp', 'small': 'tm-board-sm.webp'},
     'powers': POWERS, 'spaces': spaces, 'edges': edges, 'seas': sea_list, 'seaAdjacency': adjacency,
     'boxes': boxes, 'virtualBoxes': virtual_boxes, 'oceanPoints': ocean_points, 'settlements': settlements,
+    'pieces': pieces, 'panels': panels,
     'catalog': catalog, 'leaders': leaders, 'naos': naos, 'control': control, 'markers': markers,
     'initialMarkers': markers0,
 }
