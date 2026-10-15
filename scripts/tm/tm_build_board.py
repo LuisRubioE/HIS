@@ -181,8 +181,8 @@ LEADERS = [  # (id, name, power, image, naval)
     ('duke_alba', 'Duke of Alba', 'castile', 'Duke Alba.png', False),
     ('john_ii', 'John II', 'aragon', 'John II.png', False),
     ('bernat', 'Bernat', 'aragon', 'Bernat.png', True),
-    ('maximilian', 'Maximilian', 'castile', 'Maximilian.png', False),
-    ('borgia', 'Borgia', 'papacy', 'Borgia.png', False),
+    ('maximilian', 'Maximilian', 'independent', 'Maximilian.png', False),
+    ('borgia', 'Borgia', 'independent', 'Borgia.png', False),
     ('alfonso_v', 'Afonso V', 'portugal', 'Alfonso V.png', False),
     ('joao_ii', 'João II', 'portugal', 'Joao II.png', False),
     ('manuel_i', 'Manuel I', 'portugal', 'Manuel I.png', False),
@@ -295,6 +295,57 @@ for n, s in sorted(conn['spaces'].items(), key=lambda kv: sid[kv[0]]):
 # Seville is a river port of the Gulf of Cadiz while its holder controls Jerez (16.8)
 for rec in spaces:
     if rec['id'] == 'seville': rec['ports'] = ['cadiz']; rec['riverPort'] = 'jerez'
+
+# Space type, read off the token shapes by eye: square key, triangle strategic,
+# 8-point star fortified, circle simple. A control marker takes the shape of its
+# space: square on a key, triangle on a strategic space, hex anywhere else.
+KEYS = '''paris oporto coimbra lisbon toro segovia toledo plasencia seville valladolid zaragoza valencia barcelona
+  malaga granada almeria gibraltar pamplona orleans metz lyon marseille bordeaux milan venice genoa florence
+  ragusa rome naples ceuta tangier tlemcen fez marrakech algiers tunis'''.split()
+STRATEGIC = '''evora faro trujillo jerez calatrava vitoria vic ampurias zahara loja saint_jean_pied_de_port la_rochelle
+  auch avignon modena nice ravenna gaeta garigliano cerignola cagliari palermo messina mallorca tetouan tefza
+  agadir constantine taoro galdar'''.split()
+FORTIFIED = '''braganza guarda castelo_branco sagres sanabria leon arevalo avila cordoba burgos fuenterrabia calatayud
+  villena cartagena lerida gerona setenil baza alhama perpignan poitiers bourges limoges bayonne zara bastia
+  l_aquila atella otranto asilah badis alcacer_quibir melilla oran anfa mazagan bejaia benahoare acentejo
+  lanzarote anaza la_gomera telde'''.split()
+# Home power by colour. Split spaces (2.4): the bottom colour is the power that
+# holds the space when no marker is on it; the top colour is a second home power.
+SPLIT = {  # bottom (default holder), top
+    'beltranejos/castile': 'tui sanabria toro arevalo toledo plasencia trujillo jerez burgos villena atienza',
+    'catalonia/aragon': 'lerida puigcerda vic ampurias barcelona',
+    'castile/nasrid': 'zahara gibraltar',
+    'naples/independent': 'l_aquila pescara gaeta garigliano cerignola bari naples atella taranto otranto seminara',
+    'independent/north_africa': 'algiers',
+}
+HOME_BY_ID = {
+    'castile': 'corunna laredo vizcaya fuenterrabia leon segovia avila talavera valladolid vitoria guadalajara '
+               'calatrava cordoba seville palos cartagena',
+    'aragon': 'calatayud zaragoza teruel valencia denia jaca gerona palamos tarragona mallorca sasari cagliari '
+              'palermo etna messina syracuse',
+    'navarre': 'pamplona saint_jean_pied_de_port tudela',
+    'independent': 'ceret perpignan metz milan trento turin pavia modena lucca ferrara nice siena',
+    'venice': 'verona venice trieste zara', 'genoa': 'genoa bastia', 'florence': 'pisa florence',
+    'papacy': 'ravenna ancona rome', 'ragusa': 'ragusa', 'tunis': 'tunis',
+}
+HOME_BY_ZONE = {'Portugal': 'portugal', 'Ceuta': 'portugal', 'Al-Andalus': 'nasrid', 'France': 'france',
+                'North Africa': 'north_africa', 'Canarias': 'guanche'}
+home_of = {}
+for pair, ids in SPLIT.items():
+    lo, hi = pair.split('/')
+    for i in ids.split(): home_of[i] = (lo, hi)
+for p, ids in HOME_BY_ID.items():
+    for i in ids.split(): home_of.setdefault(i, (p, None))
+for t in (KEYS, STRATEGIC, FORTIFIED):
+    for i in t:
+        if i not in sid.values(): raise SystemExit('unknown space in type lists: ' + i)
+for rec in spaces:
+    i = rec['id']
+    rec['type'] = 'key' if i in KEYS else 'strategic' if i in STRATEGIC else 'fortified' if i in FORTIFIED else 'simple'
+    h = home_of.get(i) or (HOME_BY_ZONE.get(rec['zone']), None)
+    if not h[0]: raise SystemExit('no home power for ' + i)
+    rec['home'] = h[0]
+    if h[1]: rec['home2'] = h[1]
 edges = [{'a': sid[e['a']], 'b': sid[e['b']], 'kind': e['kind']} for e in conn['connections']]
 
 sea_list = []
@@ -465,6 +516,15 @@ for where, power, spec, leads in SETUP:
                 markers0.append(m)
     for lid in leads:
         markers0.append({'kind': 'leader', 'space': where, 'id': lid})
+
+# the setup's control markers must match the shape of their space
+SHAPE_OF = {'key': 'square', 'strategic': 'triangle'}
+by_id = {r['id']: r for r in spaces}
+for m in markers0:
+    if m['kind'] == 'control' and m['space'] in by_id:
+        want = SHAPE_OF.get(by_id[m['space']]['type'], 'hex')
+        if m['shape'] != want:
+            print('setup marker shape differs:', m['space'], by_id[m['space']]['type'], m['power'], m['shape'], '->', want)
 
 # ---------------------------------------------------------------- images
 src = Image.open(os.path.join(IMG, 'map.jpg')).convert('RGB')
