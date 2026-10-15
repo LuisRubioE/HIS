@@ -391,7 +391,8 @@
   // the power's colour as sky over a ploughed field, a soldier of the 1060s and
   // the value beside him. Regulars stand in colour with spear and kite shield;
   // mercenaries are black silhouettes with the Dane axe (hired swords, no
-  // colours of their own, as TM draws its militia); cavalry ride. The higher
+  // colours of their own, as TM draws its militia); cavalry, the Seljuks'
+  // alone, ride as black silhouettes too. The higher
   // the value the finer the counter: kite shield from 2, pennant and gilt rim
   // from 4, cloak, crest and banner and a beaded rim at 6. Minor powers'
   // counters are 1 on one face and 2 or 4 on the other: never a 6.
@@ -455,36 +456,42 @@
       }
     }
   }
-  // A horseman, the horse at a canter, couched lance and kite shield.
+  // A horseman, the horse at a canter, couched lance and kite shield: a black
+  // silhouette, like the mercenaries (only the Seljuks field cavalry).
   function _horseman(g, pal, v) {
-    const k = '#1d1308';
-    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: k, 'stroke-width': 0.45, 'stroke-linejoin': 'round' }, extra), g);
+    const S = pal.sil, k = S ? _SIL : '#1d1308', ln = S ? 'rgba(255,248,225,.35)' : k, sw = S ? 0.35 : 0.45;
+    const c = (x) => S ? _SIL : x;
+    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: ln, 'stroke-width': sw, 'stroke-linejoin': 'round' }, extra), g);
     // tail and legs
-    svg('path', { d: 'M -10.4 -0.6 Q -13.4 1.6 -12.8 6.4', stroke: '#3a2412', 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }, g);
-    svg('path', { d: 'M -8.2 2.4 L -9.4 7.2 L -8.4 11.6 M -6.4 2.6 L -5.6 7 L -6.6 11.6 M 3.2 2.4 L 5.8 6.2 L 7.6 5.6 M 4.6 2 L 4.4 7 L 3.2 11.6', stroke: _HORSE, 'stroke-width': 1.45, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-    svg('path', { d: 'M -9.2 11.8 h 1.6 M -7.4 11.8 h 1.6 M 2.4 11.8 h 1.6 M 7.2 5.2 l 1.1 1.1', stroke: '#22160c', 'stroke-width': 1.2, 'stroke-linecap': 'round' }, g);
+    svg('path', { d: 'M -10.4 -0.6 Q -13.4 1.6 -12.8 6.4', stroke: c('#3a2412'), 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }, g);
+    svg('path', { d: 'M -8.2 2.4 L -9.4 7.2 L -8.4 11.6 M -6.4 2.6 L -5.6 7 L -6.6 11.6 M 3.2 2.4 L 5.8 6.2 L 7.6 5.6 M 4.6 2 L 4.4 7 L 3.2 11.6', stroke: c(_HORSE), 'stroke-width': 1.45, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    svg('path', { d: 'M -9.2 11.8 h 1.6 M -7.4 11.8 h 1.6 M 2.4 11.8 h 1.6 M 7.2 5.2 l 1.1 1.1', stroke: c('#22160c'), 'stroke-width': 1.2, 'stroke-linecap': 'round' }, g);
     // body, neck and head
-    P('M -10.4 0.4 Q -10.4 -3.4 -5.6 -3.4 L 1.6 -3.4 Q 4.6 -3.6 6.2 -7.4 L 7.8 -10 Q 9.4 -10.6 10 -9 L 10.8 -6.6 Q 10.6 -5.4 9.3 -5.8 L 7.8 -5.4 Q 6.6 -1.2 5.2 1.2 Q 4 3.2 0 3.2 L -6.2 3.2 Q -10 3.2 -10.4 0.4 Z', _HORSE);
-    svg('path', { d: 'M 6.3 -7.6 Q 7.2 -9.6 8.6 -10.2', stroke: '#3a2412', 'stroke-width': 1, fill: 'none' }, g);   // mane
-    svg('circle', { cx: 9, cy: -8.2, r: 0.4, fill: k }, g);
-    if (v >= 4) {   // caparison in the power's colours, a gilt hem
-      P('M -9.6 -3.2 L 3.2 -3.2 Q 5.2 0.6 4.6 4.8 L -10 4.8 Q -11.2 0.8 -9.6 -3.2 Z', pal.cloak);
+    P('M -10.4 0.4 Q -10.4 -3.4 -5.6 -3.4 L 1.6 -3.4 Q 4.6 -3.6 6.2 -7.4 L 7.8 -10 Q 9.4 -10.6 10 -9 L 10.8 -6.6 Q 10.6 -5.4 9.3 -5.8 L 7.8 -5.4 Q 6.6 -1.2 5.2 1.2 Q 4 3.2 0 3.2 L -6.2 3.2 Q -10 3.2 -10.4 0.4 Z', c(_HORSE));
+    if (!S) {
+      svg('path', { d: 'M 6.3 -7.6 Q 7.2 -9.6 8.6 -10.2', stroke: '#3a2412', 'stroke-width': 1, fill: 'none' }, g);   // mane
+      svg('circle', { cx: 9, cy: -8.2, r: 0.4, fill: k }, g);
+    }
+    if (v >= 4) {   // a caparison, its hem catching the light
+      P('M -9.6 -3.2 L 3.2 -3.2 Q 5.2 0.6 4.6 4.8 L -10 4.8 Q -11.2 0.8 -9.6 -3.2 Z', c(pal.cloak));
       svg('path', { d: 'M -10 4.8 L 4.6 4.8', stroke: _GILT_L, 'stroke-width': 0.8 }, g);
     }
     // saddle, rider's leg, hauberk, head and helmet
-    P('M -4.8 -3.6 Q -2.4 -5 0 -3.6 L -0.4 -2.4 L -4.4 -2.4 Z', '#4a2c14');
-    svg('path', { d: 'M -2.4 -3.4 L -1.6 1.6 L 0.4 2.4', stroke: _MAIL, 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-    P('M -4.6 -3 Q -5 -7.4 -4 -10.4 L -0.6 -10.4 Q 0.2 -7.4 -0.2 -3 Z', _MAIL);
-    svg('circle', { cx: -2.3, cy: -12.4, r: 1.95, fill: _SKIN, stroke: k, 'stroke-width': 0.4 }, g);
-    P('M -4.4 -12.2 Q -4.2 -15.8 -2.1 -16.6 Q -0.1 -15.8 0 -12.2 Z', _STEEL);
-    // the couched lance, its pennant
-    svg('path', { d: 'M -7.6 -5 L 12.4 -13.6', stroke: _WOOD, 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
-    P('M 12.2 -13.5 L 15 -14.9 L 13.1 -12.1 Z', _STEEL);
-    if (v >= 2) P('M 9.6 -12.4 L 12.6 -15.8 L 10.8 -11.8 Z', pal.flag);
-    if (v >= 4) P('M 7 -11.2 L 11.4 -16.6 L 11.8 -14 L 8.4 -10.6 Z', pal.flag);
-    // kite shield on the near side
-    P('M -6 -10 Q -3.2 -10.8 -1.6 -9.6 Q -1.6 -4.6 -3.8 -1.2 Q -6.4 -4.6 -6 -10 Z', pal.shield);
-    svg('path', { d: 'M -3.8 -10.2 Q -3.8 -5.6 -3.8 -1.6', stroke: pal.mark, 'stroke-width': 0.7 }, g);
+    P('M -4.8 -3.6 Q -2.4 -5 0 -3.6 L -0.4 -2.4 L -4.4 -2.4 Z', c('#4a2c14'));
+    svg('path', { d: 'M -2.4 -3.4 L -1.6 1.6 L 0.4 2.4', stroke: c(_MAIL), 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    P('M -4.6 -3 Q -5 -7.4 -4 -10.4 L -0.6 -10.4 Q 0.2 -7.4 -0.2 -3 Z', c(_MAIL));
+    svg('circle', { cx: -2.3, cy: -12.4, r: 1.95, fill: c(_SKIN), stroke: ln, 'stroke-width': sw }, g);
+    P('M -4.4 -12.2 Q -4.2 -15.8 -2.1 -16.6 Q -0.1 -15.8 0 -12.2 Z', c(_STEEL));
+    if (v >= 4) svg('path', { d: 'M -2.1 -16.6 Q -0.6 -18.6 1.8 -18', stroke: S ? _SIL : _GILT_L, 'stroke-width': 1.1, fill: 'none', 'stroke-linecap': 'round' }, g);   // crest
+    // the couched lance, its pennants
+    svg('path', { d: 'M -7.6 -5 L 12.4 -13.6', stroke: c(_WOOD), 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
+    P('M 12.2 -13.5 L 15 -14.9 L 13.1 -12.1 Z', c(_STEEL));
+    if (v >= 2) P('M 9.6 -12.4 L 12.6 -15.8 L 10.8 -11.8 Z', c(pal.flag));
+    if (v >= 4) P('M 7 -11.2 L 11.4 -16.6 L 11.8 -14 L 8.4 -10.6 Z', c(pal.flag));
+    // the shield on the near side: round at 1, kite from 2
+    if (v < 2) svg('circle', { cx: -3.8, cy: -6.4, r: 2.9, fill: c(pal.shield), stroke: ln, 'stroke-width': sw }, g);
+    else P('M -6 -10 Q -3.2 -10.8 -1.6 -9.6 Q -1.6 -4.6 -3.8 -1.2 Q -6.4 -4.6 -6 -10 Z', c(pal.shield));
+    if (!S) svg('path', { d: 'M -3.8 -10.2 Q -3.8 -5.6 -3.8 -1.6', stroke: pal.mark, 'stroke-width': 0.7 }, g);
   }
   function _drawTroopCounter(g, m, col) {
     const t = m.ttype, v = Number(m.count) || 1, R = 18;
@@ -492,7 +499,7 @@
     svg('circle', { r: R, fill: '#1d1308' }, g);                 // the board's thickness
     _armyField(g, col, R);
     const dark = _mix(col, 0.45, '#1d1206');
-    const pal = { sil: t === 'M', tunic: col, cloak: dark, flag: col, shield: col, mark: _ink(col) === '#1d1308' ? '#1d1308' : '#f7ecd0' };
+    const pal = { sil: t === 'M' || t === 'C', tunic: col, cloak: dark, flag: col, shield: col, mark: _ink(col) === '#1d1308' ? '#1d1308' : '#f7ecd0' };
     if (t === 'C') _horseman(svg('g', { transform: 'translate(-7.6,1.8) scale(0.82)' }, g), pal, v);
     else _footman(svg('g', { transform: 'translate(-6.4,0.4) scale(1.06)' }, g), pal, v, t === 'M');
     // the rim: ivory at 1, a double rule at 2, gilt at 4, gilt with pearls at 6

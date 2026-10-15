@@ -1462,6 +1462,14 @@ def _tm_initial_setup(
 
     gv = dict(game.game_variables or {})
     gv.setdefault("papacy_ally", "france")
+    # Every new game plays on the map: switched on from the start with the
+    # 1470 deployment (counters, control markers and board pieces).
+    if not gv.get("tm_board"):
+        import copy
+        initial = _tm_board_def()["initial"]
+        if initial:
+            gv["tm_board"] = True
+            gv["tm_markers"] = copy.deepcopy(initial)
     game.game_variables = gv
     db.flush()
 
