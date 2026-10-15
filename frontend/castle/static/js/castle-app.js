@@ -2665,7 +2665,7 @@ const PIP_MAJOR_MIX = {   // 6s, 4s, 2s, 1s
 };
 function _pipCounterKinds(power) {
   if (power === 'seljuk') return [
-    { id: '6', values: [6], n: 2, types: ['R', 'M'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
+    { id: '6', values: [6], n: 2, types: ['R', 'C'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
     { id: '2', values: [2], n: 4, types: ['R', 'C'] }, { id: '1', values: [1], n: 8, types: ['R', 'C'] }];
   if (PIP_MAJOR_MIX[power]) {
     const [a, b, c, d] = PIP_MAJOR_MIX[power];
