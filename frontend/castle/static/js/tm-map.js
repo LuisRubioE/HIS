@@ -1277,12 +1277,11 @@ const VP_START = {
     portugal: [], spain: [], france: [{ type: 'vp_roussillon_f', label: 'Roussillon (France)', vp: 1 }] },
   cards: { muslim: [], portugal: [], spain: [], france: [] },   // France's setup +1 is the Perpignan card, computed below
   forts: { muslim: 2, portugal: 2, spain: 2, france: 2 },
-  corsairs: 0, flags: {}, draws: {},
+  corsairs: 0, flags: {},
 };
 function vpFrom(raw) {
   const s = raw && typeof raw === 'object' ? raw : J(VP_START);
-  const out = { store: {}, cards: {}, forts: {}, corsairs: Math.max(0, Math.min(12, Number(s.corsairs) || 0)), flags: {},
-    draws: s.draws && typeof s.draws === 'object' ? J(s.draws) : {} };
+  const out = { store: {}, cards: {}, forts: {}, corsairs: Math.max(0, Math.min(12, Number(s.corsairs) || 0)), flags: {} };
   PLAYERS.forEach(p => {
     out.store[p] = (s.store?.[p] || []).map(x => ({ type: x.type || null, label: String(x.label || ''), vp: Number(x.vp) || 0 }));
     out.cards[p] = (s.cards?.[p] || []).filter(m => m.note !== '1470 setup')
@@ -1408,11 +1407,7 @@ function handFor(pl, t) {
   if (pl === 'spain') lines.push(['Kingdom of Aragon', t === 1 ? 2 : 1]);
   const checks = drawChecks(pl, t);
   checks.filter(c => c.auto && c.eligible).forEach(c => lines.push([`${c.name} (${c.why})`, 1]));
-  if (checks.some(c => c.eligible && !c.auto)) {
-    const r = S.vars.vp.cur.draws?.[t]?.[pl];
-    if (r) lines.push([`Card Draw rolls (Turn ${t})`, r.cards]);
-    else pending = true;
-  }
+  pending = checks.some(c => c.eligible && !c.auto);   // rolled by the server just before the deal
   (S.vars.vp.cur.cards[pl] || []).concat(derivedCardMarkers(pl)).forEach(m => lines.push([(m.sign < 0 ? '−1 card: ' : '+1 card: ') + (m.note || 'marker'), m.sign]));
   return { lines, pending, total: Math.max(0, lines.reduce((n, l) => n + l[1], 0)) };
 }
@@ -1430,52 +1425,13 @@ function pushHand() {
   _handPushed = key;
   S.ctx.api.updateVariables(S.game.id, { hand_sizes: want }, S.ctx.faction()).catch(() => {});
 }
-// Roll for the Card Draw Phase of turn t. Rolled at the end of a turn they feed
-// next turn's hand; rolled late (the phase is past, e.g. Turn 1) the cards are
-// drawn into the hand at once.
-async function rollDraw(pl, t, late) {
-  const V = S.vars.vp.cur;
-  if (V.draws?.[t]?.[pl]) return;
-  const checks = drawChecks(pl, t).filter(c => c.eligible && !c.auto);
-  const dice = checks.length ? await serverRoll(6, checks.length, `Card Draw, Turn ${t}: ${PLAYER_LABEL[pl]} rolls for ${checks.map(c => c.name).join(', ')}`) : [];
-  const rolls = {}; let n = 0;
-  checks.forEach((c, i) => { rolls[c.k] = dice[i]; if (c.hit(dice[i])) n++; });
-  V.draws = V.draws || {};
-  V.draws[t] = Object.assign({}, V.draws[t], { [pl]: { rolls, cards: n, late: !!late } });
-  Object.keys(V.draws).filter(k => +k < t - 2).forEach(k => delete V.draws[k]);
-  const detail = checks.map((c, i) => `${c.name} ${dice[i]} (${c.need}) ${c.hit(dice[i]) ? '✓' : '✗'}`).join(', ');
-  persistVar('vp', `🎴 Card Draw, Turn ${t}: ${PLAYER_LABEL[pl]}: ${detail || 'nothing to roll'} → ${n} extra card${n === 1 ? '' : 's'}${late ? ' (drawn now)' : ' (in next turn\'s hand)'}`);
-  if (late) {
-    let got = 0;
-    try { for (let i = 0; i < n; i++) { await S.ctx.api.drawCard(S.game.id, 'main', pl); got++; } }
-    catch (e) { alert(`Drew ${got} of ${n} card(s) for ${PLAYER_LABEL[pl]}: ${e.message}\nDraw the rest from the hand panel.`); }
-    if (got) S.ctx.reload();
-  }
-  renderVp(); draw();
-}
 function handBlock(p) {
-  const t = turnNow() + 1, h = handFor(p, t), ro = S.ctx.readOnly(), V = S.vars.vp.cur;
-  const rollRows = (tt) => {
-    const checks = drawChecks(p, tt).filter(c => !c.auto), r = V.draws?.[tt]?.[p];
-    return checks.map(c => {
-      const die = r && r.rolls[c.k];
-      const res = !c.eligible ? `<span class="text-muted">${c.off}</span>` : die ? `${die} ${c.hit(die) ? '✓' : '✗'}` : '—';
-      return `<div class="pip-vp-line item"><span>${ESC(c.name)} <span class="text-muted text-xs">(${ESC(c.why)}; ${ESC(c.need)})</span></span><span>${res}</span></div>`;
-    }).join('');
-  };
-  const eligible = (tt) => drawChecks(p, tt).some(c => c.eligible && !c.auto);
-  let rolls = '';
-  if (p === 'spain' || p === 'france') {
-    const t0 = turnNow(), r0 = V.draws?.[t0]?.[p];
-    rolls += `<div class="tm-draw-head text-xs">Rolls for Turn ${t}${V.draws?.[t]?.[p] ? '' : ' <span class="text-muted">· at the end of this turn, after Winter</span>'}</div><div class="pip-vp-lines">${rollRows(t)}</div>`;
-    if (!V.draws?.[t]?.[p] && eligible(t) && !ro) rolls += `<button class="pip-vp-add tm-draw" data-p="${p}" data-t="${t}">🎲 Roll the Card Draw for Turn ${t}</button>`;
-    if (!r0 && eligible(t0) && !ro) rolls += `<button class="pip-vp-add tm-draw" data-p="${p}" data-t="${t0}" data-late="1" title="This turn's Card Draw Phase is past: the cards are drawn into the hand now">🎲 Turn ${t0} was never rolled: roll now (cards straight into the hand)</button>`;
-    if (V.draws?.[t]?.[p] && S.ctx.canEnable() && !ro) rolls += `<button class="pip-vp-del tm-draw-clear" data-p="${p}" data-t="${t}" title="Moderator: clear these rolls">↺ clear the rolls</button>`;
-  }
-  return `<div class="tm-hand"><div class="pip-vp-cardsrow"><span>Cards next turn <span class="text-muted text-xs">(Turn ${t}, from the deck)</span></span><strong>${h.total}</strong></div>
+  const t = turnNow() + 1, h = handFor(p, t);
+  const checks = drawChecks(p, t).filter(c => !c.auto);
+  const rows = checks.map(c => `<div class="pip-vp-line item"><span>${ESC(c.name)} <span class="text-muted text-xs">(${ESC(c.why)})</span></span><span>${c.eligible ? ESC(c.need) : `<span class="text-muted">${c.off}</span>`}</span></div>`).join('');
+  return `<div class="tm-hand"><div class="pip-vp-cardsrow"><span>Cards next turn <span class="text-muted text-xs">(Turn ${t}, from the deck)</span></span><strong>${h.total}${h.pending ? ' + rolls' : ''}</strong></div>
     <div class="pip-vp-lines">${h.lines.map(([l, n]) => `<div class="pip-vp-line item"><span>${ESC(l)}</span><span>${n >= 0 ? '+' : '−'}${Math.abs(n)}</span></div>`).join('')}</div>
-    ${h.pending ? `<div class="tm-warn text-xs">⚠ The ${p === 'spain' ? 'Aragonese kingdoms' : 'noble houses'} still have to roll for Turn ${t}: roll before the turn advances.</div>` : ''}
-    ${rolls}</div>`;
+    ${checks.length ? `<div class="tm-draw-head text-xs">Rolled by the server just before the deal (one card each)</div><div class="pip-vp-lines">${rows}</div>` : ''}</div>`;
 }
 let _vpPushed = '';
 function pushVP(vp) {
@@ -1546,7 +1502,7 @@ function renderVp() {
     const was = it.vp; it.vp = parseInt(inp.value, 10) || 0;
     if (it.vp !== was) redo(`${PLAYER_LABEL[p]}: ${it.label} ${was} → ${it.vp} VP`);
   }));
-  wrap.querySelectorAll('.pip-vp-add:not(.tm-draw)').forEach(b => b.addEventListener('click', () => openVpPicker(b.dataset.p)));
+  wrap.querySelectorAll('.pip-vp-add').forEach(b => b.addEventListener('click', () => openVpPicker(b.dataset.p)));
   wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => {
     const p = b.dataset.p, d = +b.dataset.d;
     V.cards[p].push({ sign: d, note: '', perm: false }); redo(`${PLAYER_LABEL[p]} added a ${d < 0 ? '−1' : '+1'} card marker`);
@@ -1562,14 +1518,6 @@ function renderVp() {
   wrap.querySelectorAll('.tm-perm').forEach(c => c.addEventListener('change', () => {
     const m = V.cards[c.dataset.p][+c.dataset.i]; if (!m) return;
     m.perm = c.checked; redo(null);
-  }));
-  wrap.querySelectorAll('.tm-draw').forEach(b => b.addEventListener('click', () => {
-    b.disabled = true;
-    rollDraw(b.dataset.p, +b.dataset.t, !!b.dataset.late).catch(e => { alert('Not rolled: ' + e.message); renderVp(); });
-  }));
-  wrap.querySelectorAll('.tm-draw-clear').forEach(b => b.addEventListener('click', () => {
-    const t = b.dataset.t, p = b.dataset.p;
-    if (V.draws?.[t]) { delete V.draws[t][p]; redo(`Card Draw rolls for Turn ${t} cleared (${PLAYER_LABEL[p]})`); }
   }));
   wrap.querySelectorAll('[data-fort]').forEach(b => b.addEventListener('click', () => {
     const p = b.dataset.p, was = V.forts[p]; V.forts[p] = Math.max(0, was + +b.dataset.fort);

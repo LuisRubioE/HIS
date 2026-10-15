@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=8';
+import { renderTmMap, tmBusy } from './tm-map.js?v=9';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -2660,11 +2660,12 @@ const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 // to the power's land force limit and makes the opening deployment (fifteen
 // Byzantine and eleven Imperial garrisons of 1) with room to spare.
 const PIP_MAJOR_MIX = {   // 6s, 4s, 2s, 1s
-  byzantium: [2, 1, 5, 20], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
+  // Byzantium starts with many garrisons and few big counters: keeping them all costs
+  byzantium: [1, 1, 4, 16], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
 };
 function _pipCounterKinds(power) {
   if (power === 'seljuk') return [
-    { id: '6', values: [6], n: 2, types: ['R'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
+    { id: '6', values: [6], n: 2, types: ['R', 'M'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
     { id: '2', values: [2], n: 4, types: ['R', 'C'] }, { id: '1', values: [1], n: 8, types: ['R', 'C'] }];
   if (PIP_MAJOR_MIX[power]) {
     const [a, b, c, d] = PIP_MAJOR_MIX[power];
@@ -8387,6 +8388,10 @@ function _formatLogEntryText(e) {
       return `${actor} ${parts.length ? parts.join(' · ') : 'variables updated'}`;
     }
     case 'turn_track_cleared':     return `⏳ New turn: ${d.removed} piece${d.removed === 1 ? '' : 's'} on the Turn Track went back to the pool`;
+    case 'tm_card_draw_rolls': {
+      const rr = (d.rolls || []).map(r => `${esc(r.name)} ${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`).join(', ');
+      return `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} ${rr ? `rolls ${rr}` : 'has nothing to roll'} → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`;
+    }
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
     case 'hre_preference_set':     return '[HRE] set their religious preference (secret)';
