@@ -1,0 +1,2444 @@
+{
+ "_source": "map.jpg (TM final board). Land connections read by two detectors and checked by eye against the art; see scripts/tm/README.md",
+ "_kinds": {
+  "road": "solid line, 1 CP",
+  "pass": "dashed line, 2 CP (rule 2.4)"
+ },
+ "special": {
+  "Gibraltar-Tangier,Ceuta-Gibraltar": "strait passes: land move only if mover controls/is friendly with origin or destination; Muslim one-way rule if he controls Gibraltar (2.4, 20.1)",
+  "Jerez-Sevilla": "also the inland waterway: Seville is a port of the Gulf of Cadiz while its holder controls Jerez (16.8)"
+ },
+ "spaces": {
+  "A Coruña": {
+   "x": 1602,
+   "y": 323,
+   "r": 66,
+   "zone": "España"
+  },
+  "Acentejo": {
+   "x": 1968,
+   "y": 2827,
+   "r": 76,
+   "zone": "Canarias"
+  },
+  "Agadir": {
+   "x": 248,
+   "y": 3396,
+   "r": 60,
+   "zone": "North Africa"
+  },
+  "Albox": {
+   "x": 2100,
+   "y": 1951,
+   "r": 64,
+   "zone": "Al-Andalus"
+  },
+  "Albret": {
+   "x": 2951,
+   "y": 484,
+   "r": 60,
+   "zone": "France"
+  },
+  "Alcacer Quibir": {
+   "x": 992,
+   "y": 2548,
+   "r": 76,
+   "zone": "North Africa"
+  },
+  "Algiers": {
+   "x": 3088,
+   "y": 2246,
+   "r": 70,
+   "zone": "North Africa"
+  },
+  "Alhama": {
+   "x": 1643,
+   "y": 1833,
+   "r": 78,
+   "zone": "Al-Andalus"
+  },
+  "Almeria": {
+   "x": 1991,
+   "y": 2116,
+   "r": 72,
+   "zone": "Al-Andalus"
+  },
+  "Ancona": {
+   "x": 4668,
+   "y": 1328,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Anfa": {
+   "x": 578,
+   "y": 2722,
+   "r": 78,
+   "zone": "North Africa"
+  },
+  "Arevalo": {
+   "x": 1747,
+   "y": 971,
+   "r": 76,
+   "zone": "España"
+  },
+  "Asilah": {
+   "x": 895,
+   "y": 2324,
+   "r": 76,
+   "zone": "North Africa"
+  },
+  "Atella": {
+   "x": 5003,
+   "y": 1983,
+   "r": 80,
+   "zone": "Italy"
+  },
+  "Atienza": {
+   "x": 2227,
+   "y": 1033,
+   "r": 64,
+   "zone": "España"
+  },
+  "Auch": {
+   "x": 3078,
+   "y": 639,
+   "r": 50,
+   "zone": "France"
+  },
+  "Avignon": {
+   "x": 3592,
+   "y": 942,
+   "r": 50,
+   "zone": "France"
+  },
+  "Avila": {
+   "x": 1582,
+   "y": 1117,
+   "r": 76,
+   "zone": "España"
+  },
+  "Añaza": {
+   "x": 1920,
+   "y": 3106,
+   "r": 64,
+   "zone": "Canarias"
+  },
+  "Badis": {
+   "x": 1535,
+   "y": 2371,
+   "r": 80,
+   "zone": "North Africa"
+  },
+  "Barcelona": {
+   "x": 3008,
+   "y": 1329,
+   "r": 70,
+   "zone": "España"
+  },
+  "Bari": {
+   "x": 5188,
+   "y": 1746,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Bastia": {
+   "x": 3969,
+   "y": 1323,
+   "r": 78,
+   "zone": "Italy"
+  },
+  "Bayonne": {
+   "x": 2741,
+   "y": 540,
+   "r": 70,
+   "zone": "France"
+  },
+  "Baza": {
+   "x": 2137,
+   "y": 1687,
+   "r": 76,
+   "zone": "Al-Andalus"
+  },
+  "Beja": {
+   "x": 896,
+   "y": 1354,
+   "r": 66,
+   "zone": "Portugal"
+  },
+  "Bejaia": {
+   "x": 3376,
+   "y": 2227,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Benahoare": {
+   "x": 1646,
+   "y": 2823,
+   "r": 76,
+   "zone": "Canarias"
+  },
+  "Bone": {
+   "x": 3862,
+   "y": 2278,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Bourdeaux": {
+   "x": 2821,
+   "y": 371,
+   "r": 64,
+   "zone": "France"
+  },
+  "Bourges": {
+   "x": 3642,
+   "y": 334,
+   "r": 74,
+   "zone": "France"
+  },
+  "Braga": {
+   "x": 1464,
+   "y": 662,
+   "r": 64,
+   "zone": "Portugal"
+  },
+  "Braganza": {
+   "x": 1599,
+   "y": 775,
+   "r": 78,
+   "zone": "Portugal"
+  },
+  "Burgos": {
+   "x": 2119,
+   "y": 786,
+   "r": 78,
+   "zone": "España"
+  },
+  "Cagliari": {
+   "x": 3850,
+   "y": 1805,
+   "r": 56,
+   "zone": "Sardinia"
+  },
+  "Calatayud": {
+   "x": 2247,
+   "y": 1246,
+   "r": 78,
+   "zone": "España"
+  },
+  "Calatrava": {
+   "x": 1866,
+   "y": 1486,
+   "r": 56,
+   "zone": "España"
+  },
+  "Carigliano": {
+   "x": 4840,
+   "y": 1709,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Cartagena": {
+   "x": 2406,
+   "y": 1918,
+   "r": 78,
+   "zone": "España"
+  },
+  "Castelo Branco": {
+   "x": 1258,
+   "y": 1139,
+   "r": 76,
+   "zone": "Portugal"
+  },
+  "Ceret": {
+   "x": 3136,
+   "y": 883,
+   "r": 64,
+   "zone": "Ros"
+  },
+  "Cerignola": {
+   "x": 5012,
+   "y": 1796,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Ceuta": {
+   "x": 1274,
+   "y": 2182,
+   "r": 76,
+   "zone": "Ceuta"
+  },
+  "Chefchaouen": {
+   "x": 1281,
+   "y": 2582,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Coimbra": {
+   "x": 1241,
+   "y": 886,
+   "r": 72,
+   "zone": "Portugal"
+  },
+  "Constantine": {
+   "x": 3706,
+   "y": 2486,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Cordoba": {
+   "x": 1606,
+   "y": 1503,
+   "r": 76,
+   "zone": "España"
+  },
+  "Denia": {
+   "x": 2570,
+   "y": 1751,
+   "r": 66,
+   "zone": "España"
+  },
+  "Dijon": {
+   "x": 3478,
+   "y": 468,
+   "r": 62,
+   "zone": "France"
+  },
+  "El Hierro": {
+   "x": 1570,
+   "y": 3390,
+   "r": 64,
+   "zone": "Canarias"
+  },
+  "Empuries": {
+   "x": 3232,
+   "y": 1079,
+   "r": 46,
+   "zone": "España"
+  },
+  "Etna": {
+   "x": 4555,
+   "y": 2303,
+   "r": 64,
+   "zone": "Sicily"
+  },
+  "Evora": {
+   "x": 1056,
+   "y": 1255,
+   "r": 56,
+   "zone": "Portugal"
+  },
+  "Faro": {
+   "x": 829,
+   "y": 1531,
+   "r": 58,
+   "zone": "Portugal"
+  },
+  "Ferrara": {
+   "x": 4438,
+   "y": 1014,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Fez": {
+   "x": 1083,
+   "y": 2841,
+   "r": 72,
+   "zone": "North Africa"
+  },
+  "Florence": {
+   "x": 4335,
+   "y": 1292,
+   "r": 72,
+   "zone": "Italy"
+  },
+  "Fuerteventura": {
+   "x": 2363,
+   "y": 3046,
+   "r": 64,
+   "zone": "Canarias"
+  },
+  "Gaeta": {
+   "x": 4634,
+   "y": 1775,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Galdar": {
+   "x": 1912,
+   "y": 3331,
+   "r": 56,
+   "zone": "Canarias"
+  },
+  "Genoa": {
+   "x": 4021,
+   "y": 949,
+   "r": 74,
+   "zone": "Italy"
+  },
+  "Gibraltar": {
+   "x": 1254,
+   "y": 1988,
+   "r": 74,
+   "zone": "Al-Andalus"
+  },
+  "Girona": {
+   "x": 3014,
+   "y": 1096,
+   "r": 76,
+   "zone": "España"
+  },
+  "Granada": {
+   "x": 1840,
+   "y": 1986,
+   "r": 74,
+   "zone": "Al-Andalus"
+  },
+  "Grenoble": {
+   "x": 3820,
+   "y": 812,
+   "r": 58,
+   "zone": "France"
+  },
+  "Guadalajara": {
+   "x": 2056,
+   "y": 1380,
+   "r": 64,
+   "zone": "España"
+  },
+  "Guadix": {
+   "x": 1947,
+   "y": 1807,
+   "r": 64,
+   "zone": "Al-Andalus"
+  },
+  "Guarda": {
+   "x": 1440,
+   "y": 970,
+   "r": 76,
+   "zone": "Portugal"
+  },
+  "Hondarribia": {
+   "x": 2544,
+   "y": 629,
+   "r": 78,
+   "zone": "España"
+  },
+  "Jaca": {
+   "x": 2674,
+   "y": 948,
+   "r": 64,
+   "zone": "España"
+  },
+  "Jerez": {
+   "x": 1150,
+   "y": 1666,
+   "r": 60,
+   "zone": "España"
+  },
+  "LAquila": {
+   "x": 4702,
+   "y": 1539,
+   "r": 78,
+   "zone": "Italy"
+  },
+  "La Gomera": {
+   "x": 1649,
+   "y": 3216,
+   "r": 76,
+   "zone": "Canarias"
+  },
+  "La Laguna": {
+   "x": 2052,
+   "y": 2983,
+   "r": 64,
+   "zone": "Canarias"
+  },
+  "La Rochelle": {
+   "x": 2836,
+   "y": 193,
+   "r": 50,
+   "zone": "France"
+  },
+  "Lanzarote": {
+   "x": 2349,
+   "y": 2845,
+   "r": 76,
+   "zone": "Canarias"
+  },
+  "Laredo": {
+   "x": 2115,
+   "y": 583,
+   "r": 66,
+   "zone": "España"
+  },
+  "Leon": {
+   "x": 1915,
+   "y": 618,
+   "r": 76,
+   "zone": "España"
+  },
+  "Limoges": {
+   "x": 3238,
+   "y": 469,
+   "r": 74,
+   "zone": "France"
+  },
+  "Lisbon": {
+   "x": 875,
+   "y": 1055,
+   "r": 76,
+   "zone": "Portugal"
+  },
+  "Lleida": {
+   "x": 2657,
+   "y": 1133,
+   "r": 74,
+   "zone": "España"
+  },
+  "Loja": {
+   "x": 1804,
+   "y": 1678,
+   "r": 60,
+   "zone": "Al-Andalus"
+  },
+  "Lucca": {
+   "x": 4242,
+   "y": 939,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Lyon": {
+   "x": 3624,
+   "y": 618,
+   "r": 66,
+   "zone": "France"
+  },
+  "Majjouja": {
+   "x": 1922,
+   "y": 2502,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Malaga": {
+   "x": 1589,
+   "y": 2018,
+   "r": 74,
+   "zone": "Al-Andalus"
+  },
+  "Mallorca": {
+   "x": 2911,
+   "y": 1620,
+   "r": 56,
+   "zone": "Mallorca"
+  },
+  "Marrakesh": {
+   "x": 724,
+   "y": 3360,
+   "r": 74,
+   "zone": "North Africa"
+  },
+  "Marseille": {
+   "x": 3610,
+   "y": 1143,
+   "r": 64,
+   "zone": "France"
+  },
+  "Mascara": {
+   "x": 2886,
+   "y": 2424,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Mazagan": {
+   "x": 442,
+   "y": 2914,
+   "r": 78,
+   "zone": "North Africa"
+  },
+  "Meknes": {
+   "x": 800,
+   "y": 2937,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Melilla": {
+   "x": 2149,
+   "y": 2354,
+   "r": 78,
+   "zone": "North Africa"
+  },
+  "Messina": {
+   "x": 4829,
+   "y": 2220,
+   "r": 56,
+   "zone": "Sicily"
+  },
+  "Metz": {
+   "x": 3919,
+   "y": 186,
+   "r": 72,
+   "zone": "France"
+  },
+  "Milan": {
+   "x": 4117,
+   "y": 535,
+   "r": 72,
+   "zone": "Italy"
+  },
+  "Modena": {
+   "x": 4415,
+   "y": 836,
+   "r": 58,
+   "zone": "Italy"
+  },
+  "Nancy": {
+   "x": 3843,
+   "y": 473,
+   "r": 62,
+   "zone": "France"
+  },
+  "Naples": {
+   "x": 4764,
+   "y": 1937,
+   "r": 74,
+   "zone": "Italy"
+  },
+  "Narbonne": {
+   "x": 3420,
+   "y": 1112,
+   "r": 64,
+   "zone": "France"
+  },
+  "Nice": {
+   "x": 3823,
+   "y": 1086,
+   "r": 60,
+   "zone": "Italy"
+  },
+  "Oporto": {
+   "x": 1274,
+   "y": 656,
+   "r": 76,
+   "zone": "Portugal"
+  },
+  "Oran": {
+   "x": 2651,
+   "y": 2317,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Orleans": {
+   "x": 3318,
+   "y": 229,
+   "r": 66,
+   "zone": "France"
+  },
+  "Otranto": {
+   "x": 5342,
+   "y": 1982,
+   "r": 80,
+   "zone": "Italy"
+  },
+  "Palamos": {
+   "x": 3192,
+   "y": 1263,
+   "r": 64,
+   "zone": "España"
+  },
+  "Palermo": {
+   "x": 4403,
+   "y": 2171,
+   "r": 58,
+   "zone": "Sicily"
+  },
+  "Palos": {
+   "x": 1005,
+   "y": 1610,
+   "r": 64,
+   "zone": "España"
+  },
+  "Pamplona": {
+   "x": 2561,
+   "y": 808,
+   "r": 74,
+   "zone": "Navarre"
+  },
+  "Paris": {
+   "x": 3590,
+   "y": 100,
+   "r": 70,
+   "zone": "France"
+  },
+  "Pavia": {
+   "x": 4230,
+   "y": 725,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Perpinya": {
+   "x": 3348,
+   "y": 903,
+   "r": 80,
+   "zone": "Ros"
+  },
+  "Pescara": {
+   "x": 4953,
+   "y": 1547,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Pisa": {
+   "x": 4220,
+   "y": 1135,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Plasencia": {
+   "x": 1264,
+   "y": 1331,
+   "r": 74,
+   "zone": "España"
+  },
+  "Poitiers": {
+   "x": 3105,
+   "y": 238,
+   "r": 74,
+   "zone": "France"
+  },
+  "Puigcerda": {
+   "x": 2860,
+   "y": 946,
+   "r": 60,
+   "zone": "España"
+  },
+  "Ragusa": {
+   "x": 5228,
+   "y": 1274,
+   "r": 72,
+   "zone": "Italy"
+  },
+  "Ravenna": {
+   "x": 4550,
+   "y": 1160,
+   "r": 60,
+   "zone": "Italy"
+  },
+  "Real de Las Palmas": {
+   "x": 2161,
+   "y": 3141,
+   "r": 64,
+   "zone": "Canarias"
+  },
+  "Rodez": {
+   "x": 3337,
+   "y": 684,
+   "r": 62,
+   "zone": "France"
+  },
+  "Rome": {
+   "x": 4450,
+   "y": 1659,
+   "r": 74,
+   "zone": "Italy"
+  },
+  "Safi": {
+   "x": 344,
+   "y": 3126,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Sagres": {
+   "x": 691,
+   "y": 1418,
+   "r": 76,
+   "zone": "Portugal"
+  },
+  "Sale": {
+   "x": 744,
+   "y": 2527,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Sanabria": {
+   "x": 1678,
+   "y": 567,
+   "r": 78,
+   "zone": "España"
+  },
+  "Sant Jean": {
+   "x": 2805,
+   "y": 721,
+   "r": 64,
+   "zone": "Navarre"
+  },
+  "Santarem": {
+   "x": 1073,
+   "y": 1034,
+   "r": 64,
+   "zone": "Portugal"
+  },
+  "Sasari": {
+   "x": 3871,
+   "y": 1576,
+   "r": 64,
+   "zone": "Sardinia"
+  },
+  "Segovia": {
+   "x": 1897,
+   "y": 1148,
+   "r": 74,
+   "zone": "España"
+  },
+  "Seminara": {
+   "x": 4984,
+   "y": 2158,
+   "r": 66,
+   "zone": "Italy"
+  },
+  "Setenil": {
+   "x": 1506,
+   "y": 1692,
+   "r": 76,
+   "zone": "Al-Andalus"
+  },
+  "Setif": {
+   "x": 3460,
+   "y": 2409,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Sevilla": {
+   "x": 1333,
+   "y": 1537,
+   "r": 72,
+   "zone": "España"
+  },
+  "Siena": {
+   "x": 4449,
+   "y": 1458,
+   "r": 68,
+   "zone": "Italy"
+  },
+  "Sohail": {
+   "x": 1419,
+   "y": 1918,
+   "r": 64,
+   "zone": "Al-Andalus"
+  },
+  "Syracuse": {
+   "x": 4747,
+   "y": 2453,
+   "r": 64,
+   "zone": "Sicily"
+  },
+  "Talavera": {
+   "x": 1483,
+   "y": 1307,
+   "r": 64,
+   "zone": "España"
+  },
+  "Tangier": {
+   "x": 1053,
+   "y": 2164,
+   "r": 76,
+   "zone": "North Africa"
+  },
+  "Taoro": {
+   "x": 1812,
+   "y": 2932,
+   "r": 56,
+   "zone": "Canarias"
+  },
+  "Taranto": {
+   "x": 5165,
+   "y": 1911,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Tarragona": {
+   "x": 2754,
+   "y": 1371,
+   "r": 66,
+   "zone": "España"
+  },
+  "Taza": {
+   "x": 1620,
+   "y": 2566,
+   "r": 64,
+   "zone": "North Africa"
+  },
+  "Tefza": {
+   "x": 943,
+   "y": 3241,
+   "r": 56,
+   "zone": "North Africa"
+  },
+  "Telde": {
+   "x": 2105,
+   "y": 3379,
+   "r": 76,
+   "zone": "Canarias"
+  },
+  "Teruel": {
+   "x": 2430,
+   "y": 1372,
+   "r": 64,
+   "zone": "España"
+  },
+  "Tetouan": {
+   "x": 1161,
+   "y": 2344,
+   "r": 56,
+   "zone": "North Africa"
+  },
+  "Tlemcen": {
+   "x": 2414,
+   "y": 2479,
+   "r": 36,
+   "zone": "North Africa"
+  },
+  "Toledo": {
+   "x": 1712,
+   "y": 1305,
+   "r": 72,
+   "zone": "España"
+  },
+  "Toro": {
+   "x": 1835,
+   "y": 803,
+   "r": 74,
+   "zone": "España"
+  },
+  "Toulouse": {
+   "x": 2976,
+   "y": 801,
+   "r": 68,
+   "zone": "France"
+  },
+  "Trento": {
+   "x": 4340,
+   "y": 592,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Trieste": {
+   "x": 4818,
+   "y": 969,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Trujillo": {
+   "x": 1129,
+   "y": 1461,
+   "r": 60,
+   "zone": "España"
+  },
+  "Tudela": {
+   "x": 2468,
+   "y": 988,
+   "r": 66,
+   "zone": "Navarre"
+  },
+  "Tui": {
+   "x": 1437,
+   "y": 497,
+   "r": 64,
+   "zone": "España"
+  },
+  "Tunis": {
+   "x": 4054,
+   "y": 2432,
+   "r": 74,
+   "zone": "North Africa"
+  },
+  "Turin": {
+   "x": 4016,
+   "y": 759,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Valencia": {
+   "x": 2571,
+   "y": 1515,
+   "r": 74,
+   "zone": "España"
+  },
+  "Valladolid": {
+   "x": 2027,
+   "y": 977,
+   "r": 72,
+   "zone": "España"
+  },
+  "Venice": {
+   "x": 4645,
+   "y": 832,
+   "r": 72,
+   "zone": "Italy"
+  },
+  "Verona": {
+   "x": 4543,
+   "y": 633,
+   "r": 64,
+   "zone": "Italy"
+  },
+  "Vic": {
+   "x": 2847,
+   "y": 1182,
+   "r": 50,
+   "zone": "España"
+  },
+  "Villena": {
+   "x": 2323,
+   "y": 1577,
+   "r": 76,
+   "zone": "España"
+  },
+  "Vitoria": {
+   "x": 2341,
+   "y": 857,
+   "r": 58,
+   "zone": "España"
+  },
+  "Vizcaya": {
+   "x": 2319,
+   "y": 640,
+   "r": 66,
+   "zone": "España"
+  },
+  "Zahara": {
+   "x": 1326,
+   "y": 1754,
+   "r": 72,
+   "zone": "Al-Andalus"
+  },
+  "Zara": {
+   "x": 5027,
+   "y": 1126,
+   "r": 76,
+   "zone": "Italy"
+  },
+  "Zaragoza": {
+   "x": 2439,
+   "y": 1152,
+   "r": 74,
+   "zone": "España"
+  }
+ },
+ "connections": [
+  {
+   "a": "A Coruña",
+   "b": "Laredo",
+   "kind": "road"
+  },
+  {
+   "a": "A Coruña",
+   "b": "Leon",
+   "kind": "road"
+  },
+  {
+   "a": "A Coruña",
+   "b": "Sanabria",
+   "kind": "road"
+  },
+  {
+   "a": "Acentejo",
+   "b": "La Laguna",
+   "kind": "road"
+  },
+  {
+   "a": "Acentejo",
+   "b": "Taoro",
+   "kind": "road"
+  },
+  {
+   "a": "Agadir",
+   "b": "Safi",
+   "kind": "road"
+  },
+  {
+   "a": "Albox",
+   "b": "Almeria",
+   "kind": "road"
+  },
+  {
+   "a": "Albox",
+   "b": "Baza",
+   "kind": "road"
+  },
+  {
+   "a": "Albox",
+   "b": "Cartagena",
+   "kind": "road"
+  },
+  {
+   "a": "Albox",
+   "b": "Guadix",
+   "kind": "road"
+  },
+  {
+   "a": "Albret",
+   "b": "Auch",
+   "kind": "road"
+  },
+  {
+   "a": "Albret",
+   "b": "Bayonne",
+   "kind": "road"
+  },
+  {
+   "a": "Albret",
+   "b": "Bourdeaux",
+   "kind": "road"
+  },
+  {
+   "a": "Alcacer Quibir",
+   "b": "Asilah",
+   "kind": "road"
+  },
+  {
+   "a": "Alcacer Quibir",
+   "b": "Fez",
+   "kind": "road"
+  },
+  {
+   "a": "Alcacer Quibir",
+   "b": "Sale",
+   "kind": "road"
+  },
+  {
+   "a": "Alcacer Quibir",
+   "b": "Tetouan",
+   "kind": "road"
+  },
+  {
+   "a": "Algiers",
+   "b": "Mascara",
+   "kind": "road"
+  },
+  {
+   "a": "Algiers",
+   "b": "Setif",
+   "kind": "road"
+  },
+  {
+   "a": "Alhama",
+   "b": "Granada",
+   "kind": "road"
+  },
+  {
+   "a": "Alhama",
+   "b": "Loja",
+   "kind": "road"
+  },
+  {
+   "a": "Alhama",
+   "b": "Malaga",
+   "kind": "road"
+  },
+  {
+   "a": "Alhama",
+   "b": "Setenil",
+   "kind": "road"
+  },
+  {
+   "a": "Almeria",
+   "b": "Granada",
+   "kind": "road"
+  },
+  {
+   "a": "Ancona",
+   "b": "LAquila",
+   "kind": "road"
+  },
+  {
+   "a": "Ancona",
+   "b": "Pescara",
+   "kind": "road"
+  },
+  {
+   "a": "Ancona",
+   "b": "Ravenna",
+   "kind": "road"
+  },
+  {
+   "a": "Ancona",
+   "b": "Rome",
+   "kind": "road"
+  },
+  {
+   "a": "Anfa",
+   "b": "Mazagan",
+   "kind": "road"
+  },
+  {
+   "a": "Anfa",
+   "b": "Meknes",
+   "kind": "road"
+  },
+  {
+   "a": "Anfa",
+   "b": "Sale",
+   "kind": "road"
+  },
+  {
+   "a": "Arevalo",
+   "b": "Avila",
+   "kind": "road"
+  },
+  {
+   "a": "Arevalo",
+   "b": "Guarda",
+   "kind": "road"
+  },
+  {
+   "a": "Arevalo",
+   "b": "Segovia",
+   "kind": "road"
+  },
+  {
+   "a": "Arevalo",
+   "b": "Toro",
+   "kind": "road"
+  },
+  {
+   "a": "Arevalo",
+   "b": "Valladolid",
+   "kind": "road"
+  },
+  {
+   "a": "Asilah",
+   "b": "Sale",
+   "kind": "road"
+  },
+  {
+   "a": "Asilah",
+   "b": "Tangier",
+   "kind": "road"
+  },
+  {
+   "a": "Atella",
+   "b": "Cerignola",
+   "kind": "road"
+  },
+  {
+   "a": "Atella",
+   "b": "Naples",
+   "kind": "road"
+  },
+  {
+   "a": "Atella",
+   "b": "Seminara",
+   "kind": "road"
+  },
+  {
+   "a": "Atella",
+   "b": "Taranto",
+   "kind": "road"
+  },
+  {
+   "a": "Atienza",
+   "b": "Calatayud",
+   "kind": "pass"
+  },
+  {
+   "a": "Atienza",
+   "b": "Vitoria",
+   "kind": "road"
+  },
+  {
+   "a": "Auch",
+   "b": "Bayonne",
+   "kind": "road"
+  },
+  {
+   "a": "Auch",
+   "b": "Limoges",
+   "kind": "road"
+  },
+  {
+   "a": "Auch",
+   "b": "Sant Jean",
+   "kind": "road"
+  },
+  {
+   "a": "Auch",
+   "b": "Toulouse",
+   "kind": "road"
+  },
+  {
+   "a": "Avignon",
+   "b": "Lyon",
+   "kind": "road"
+  },
+  {
+   "a": "Avignon",
+   "b": "Marseille",
+   "kind": "road"
+  },
+  {
+   "a": "Avignon",
+   "b": "Narbonne",
+   "kind": "road"
+  },
+  {
+   "a": "Avila",
+   "b": "Guarda",
+   "kind": "road"
+  },
+  {
+   "a": "Avila",
+   "b": "Plasencia",
+   "kind": "road"
+  },
+  {
+   "a": "Avila",
+   "b": "Segovia",
+   "kind": "road"
+  },
+  {
+   "a": "Avila",
+   "b": "Toledo",
+   "kind": "road"
+  },
+  {
+   "a": "Añaza",
+   "b": "La Laguna",
+   "kind": "road"
+  },
+  {
+   "a": "Añaza",
+   "b": "Taoro",
+   "kind": "road"
+  },
+  {
+   "a": "Badis",
+   "b": "Ceuta",
+   "kind": "road"
+  },
+  {
+   "a": "Badis",
+   "b": "Taza",
+   "kind": "road"
+  },
+  {
+   "a": "Badis",
+   "b": "Tetouan",
+   "kind": "road"
+  },
+  {
+   "a": "Barcelona",
+   "b": "Palamos",
+   "kind": "road"
+  },
+  {
+   "a": "Barcelona",
+   "b": "Tarragona",
+   "kind": "road"
+  },
+  {
+   "a": "Barcelona",
+   "b": "Vic",
+   "kind": "road"
+  },
+  {
+   "a": "Bari",
+   "b": "Cerignola",
+   "kind": "road"
+  },
+  {
+   "a": "Bari",
+   "b": "Otranto",
+   "kind": "road"
+  },
+  {
+   "a": "Bari",
+   "b": "Pescara",
+   "kind": "road"
+  },
+  {
+   "a": "Bari",
+   "b": "Taranto",
+   "kind": "road"
+  },
+  {
+   "a": "Bastia",
+   "b": "Sasari",
+   "kind": "pass"
+  },
+  {
+   "a": "Bayonne",
+   "b": "Bourdeaux",
+   "kind": "road"
+  },
+  {
+   "a": "Bayonne",
+   "b": "Hondarribia",
+   "kind": "road"
+  },
+  {
+   "a": "Baza",
+   "b": "Calatrava",
+   "kind": "pass"
+  },
+  {
+   "a": "Baza",
+   "b": "Guadix",
+   "kind": "road"
+  },
+  {
+   "a": "Baza",
+   "b": "Loja",
+   "kind": "road"
+  },
+  {
+   "a": "Baza",
+   "b": "Villena",
+   "kind": "pass"
+  },
+  {
+   "a": "Beja",
+   "b": "Evora",
+   "kind": "road"
+  },
+  {
+   "a": "Beja",
+   "b": "Sagres",
+   "kind": "road"
+  },
+  {
+   "a": "Beja",
+   "b": "Santarem",
+   "kind": "road"
+  },
+  {
+   "a": "Bejaia",
+   "b": "Constantine",
+   "kind": "road"
+  },
+  {
+   "a": "Bejaia",
+   "b": "Setif",
+   "kind": "road"
+  },
+  {
+   "a": "Benahoare",
+   "b": "La Gomera",
+   "kind": "road"
+  },
+  {
+   "a": "Benahoare",
+   "b": "La Laguna",
+   "kind": "road"
+  },
+  {
+   "a": "Benahoare",
+   "b": "Real de Las Palmas",
+   "kind": "pass"
+  },
+  {
+   "a": "Bone",
+   "b": "Constantine",
+   "kind": "road"
+  },
+  {
+   "a": "Bourdeaux",
+   "b": "La Rochelle",
+   "kind": "road"
+  },
+  {
+   "a": "Bourdeaux",
+   "b": "Poitiers",
+   "kind": "road"
+  },
+  {
+   "a": "Bourges",
+   "b": "Dijon",
+   "kind": "road"
+  },
+  {
+   "a": "Bourges",
+   "b": "Nancy",
+   "kind": "road"
+  },
+  {
+   "a": "Bourges",
+   "b": "Orleans",
+   "kind": "road"
+  },
+  {
+   "a": "Bourges",
+   "b": "Paris",
+   "kind": "road"
+  },
+  {
+   "a": "Braga",
+   "b": "Oporto",
+   "kind": "road"
+  },
+  {
+   "a": "Braga",
+   "b": "Tui",
+   "kind": "pass"
+  },
+  {
+   "a": "Braganza",
+   "b": "Guarda",
+   "kind": "road"
+  },
+  {
+   "a": "Braganza",
+   "b": "Sanabria",
+   "kind": "pass"
+  },
+  {
+   "a": "Braganza",
+   "b": "Toro",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Laredo",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Leon",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Toro",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Valladolid",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Vitoria",
+   "kind": "road"
+  },
+  {
+   "a": "Burgos",
+   "b": "Vizcaya",
+   "kind": "road"
+  },
+  {
+   "a": "Cagliari",
+   "b": "Sasari",
+   "kind": "road"
+  },
+  {
+   "a": "Calatayud",
+   "b": "Guadalajara",
+   "kind": "road"
+  },
+  {
+   "a": "Calatayud",
+   "b": "Teruel",
+   "kind": "road"
+  },
+  {
+   "a": "Calatayud",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Calatrava",
+   "b": "Cordoba",
+   "kind": "road"
+  },
+  {
+   "a": "Calatrava",
+   "b": "Guadalajara",
+   "kind": "road"
+  },
+  {
+   "a": "Calatrava",
+   "b": "Talavera",
+   "kind": "road"
+  },
+  {
+   "a": "Calatrava",
+   "b": "Toledo",
+   "kind": "road"
+  },
+  {
+   "a": "Carigliano",
+   "b": "Cerignola",
+   "kind": "road"
+  },
+  {
+   "a": "Carigliano",
+   "b": "Gaeta",
+   "kind": "road"
+  },
+  {
+   "a": "Carigliano",
+   "b": "Naples",
+   "kind": "road"
+  },
+  {
+   "a": "Carigliano",
+   "b": "Pescara",
+   "kind": "road"
+  },
+  {
+   "a": "Cartagena",
+   "b": "Denia",
+   "kind": "road"
+  },
+  {
+   "a": "Cartagena",
+   "b": "Villena",
+   "kind": "road"
+  },
+  {
+   "a": "Castelo Branco",
+   "b": "Guarda",
+   "kind": "road"
+  },
+  {
+   "a": "Castelo Branco",
+   "b": "Plasencia",
+   "kind": "road"
+  },
+  {
+   "a": "Castelo Branco",
+   "b": "Santarem",
+   "kind": "road"
+  },
+  {
+   "a": "Ceret",
+   "b": "Perpinya",
+   "kind": "road"
+  },
+  {
+   "a": "Ceret",
+   "b": "Puigcerda",
+   "kind": "pass"
+  },
+  {
+   "a": "Ceret",
+   "b": "Toulouse",
+   "kind": "road"
+  },
+  {
+   "a": "Ceuta",
+   "b": "Gibraltar",
+   "kind": "pass"
+  },
+  {
+   "a": "Ceuta",
+   "b": "Tangier",
+   "kind": "road"
+  },
+  {
+   "a": "Ceuta",
+   "b": "Tetouan",
+   "kind": "road"
+  },
+  {
+   "a": "Chefchaouen",
+   "b": "Fez",
+   "kind": "road"
+  },
+  {
+   "a": "Chefchaouen",
+   "b": "Taza",
+   "kind": "road"
+  },
+  {
+   "a": "Chefchaouen",
+   "b": "Tetouan",
+   "kind": "road"
+  },
+  {
+   "a": "Coimbra",
+   "b": "Guarda",
+   "kind": "road"
+  },
+  {
+   "a": "Coimbra",
+   "b": "Lisbon",
+   "kind": "road"
+  },
+  {
+   "a": "Coimbra",
+   "b": "Oporto",
+   "kind": "road"
+  },
+  {
+   "a": "Coimbra",
+   "b": "Santarem",
+   "kind": "road"
+  },
+  {
+   "a": "Constantine",
+   "b": "Mascara",
+   "kind": "pass"
+  },
+  {
+   "a": "Constantine",
+   "b": "Setif",
+   "kind": "road"
+  },
+  {
+   "a": "Cordoba",
+   "b": "Loja",
+   "kind": "road"
+  },
+  {
+   "a": "Cordoba",
+   "b": "Sevilla",
+   "kind": "road"
+  },
+  {
+   "a": "Denia",
+   "b": "Mallorca",
+   "kind": "pass"
+  },
+  {
+   "a": "Denia",
+   "b": "Valencia",
+   "kind": "road"
+  },
+  {
+   "a": "Dijon",
+   "b": "Limoges",
+   "kind": "road"
+  },
+  {
+   "a": "Dijon",
+   "b": "Lyon",
+   "kind": "road"
+  },
+  {
+   "a": "El Hierro",
+   "b": "Fuerteventura",
+   "kind": "road"
+  },
+  {
+   "a": "El Hierro",
+   "b": "La Gomera",
+   "kind": "road"
+  },
+  {
+   "a": "Empuries",
+   "b": "Girona",
+   "kind": "road"
+  },
+  {
+   "a": "Empuries",
+   "b": "Narbonne",
+   "kind": "road"
+  },
+  {
+   "a": "Empuries",
+   "b": "Palamos",
+   "kind": "road"
+  },
+  {
+   "a": "Empuries",
+   "b": "Perpinya",
+   "kind": "road"
+  },
+  {
+   "a": "Etna",
+   "b": "Messina",
+   "kind": "road"
+  },
+  {
+   "a": "Etna",
+   "b": "Palermo",
+   "kind": "road"
+  },
+  {
+   "a": "Etna",
+   "b": "Syracuse",
+   "kind": "road"
+  },
+  {
+   "a": "Evora",
+   "b": "Plasencia",
+   "kind": "pass"
+  },
+  {
+   "a": "Evora",
+   "b": "Santarem",
+   "kind": "road"
+  },
+  {
+   "a": "Evora",
+   "b": "Trujillo",
+   "kind": "pass"
+  },
+  {
+   "a": "Faro",
+   "b": "Palos",
+   "kind": "pass"
+  },
+  {
+   "a": "Faro",
+   "b": "Sagres",
+   "kind": "road"
+  },
+  {
+   "a": "Ferrara",
+   "b": "Modena",
+   "kind": "road"
+  },
+  {
+   "a": "Ferrara",
+   "b": "Pisa",
+   "kind": "road"
+  },
+  {
+   "a": "Ferrara",
+   "b": "Ravenna",
+   "kind": "road"
+  },
+  {
+   "a": "Ferrara",
+   "b": "Venice",
+   "kind": "road"
+  },
+  {
+   "a": "Fez",
+   "b": "Meknes",
+   "kind": "road"
+  },
+  {
+   "a": "Fez",
+   "b": "Tefza",
+   "kind": "road"
+  },
+  {
+   "a": "Florence",
+   "b": "Pisa",
+   "kind": "road"
+  },
+  {
+   "a": "Florence",
+   "b": "Siena",
+   "kind": "road"
+  },
+  {
+   "a": "Fuerteventura",
+   "b": "Lanzarote",
+   "kind": "road"
+  },
+  {
+   "a": "Fuerteventura",
+   "b": "Real de Las Palmas",
+   "kind": "road"
+  },
+  {
+   "a": "Gaeta",
+   "b": "LAquila",
+   "kind": "road"
+  },
+  {
+   "a": "Gaeta",
+   "b": "Naples",
+   "kind": "road"
+  },
+  {
+   "a": "Gaeta",
+   "b": "Rome",
+   "kind": "road"
+  },
+  {
+   "a": "Galdar",
+   "b": "Real de Las Palmas",
+   "kind": "road"
+  },
+  {
+   "a": "Galdar",
+   "b": "Telde",
+   "kind": "road"
+  },
+  {
+   "a": "Genoa",
+   "b": "Lucca",
+   "kind": "road"
+  },
+  {
+   "a": "Genoa",
+   "b": "Nice",
+   "kind": "pass"
+  },
+  {
+   "a": "Genoa",
+   "b": "Pavia",
+   "kind": "road"
+  },
+  {
+   "a": "Genoa",
+   "b": "Pisa",
+   "kind": "road"
+  },
+  {
+   "a": "Genoa",
+   "b": "Turin",
+   "kind": "road"
+  },
+  {
+   "a": "Gibraltar",
+   "b": "Jerez",
+   "kind": "road"
+  },
+  {
+   "a": "Gibraltar",
+   "b": "Sohail",
+   "kind": "road"
+  },
+  {
+   "a": "Gibraltar",
+   "b": "Tangier",
+   "kind": "pass"
+  },
+  {
+   "a": "Girona",
+   "b": "Palamos",
+   "kind": "road"
+  },
+  {
+   "a": "Girona",
+   "b": "Puigcerda",
+   "kind": "road"
+  },
+  {
+   "a": "Girona",
+   "b": "Vic",
+   "kind": "road"
+  },
+  {
+   "a": "Granada",
+   "b": "Guadix",
+   "kind": "road"
+  },
+  {
+   "a": "Granada",
+   "b": "Loja",
+   "kind": "road"
+  },
+  {
+   "a": "Granada",
+   "b": "Malaga",
+   "kind": "road"
+  },
+  {
+   "a": "Grenoble",
+   "b": "Lyon",
+   "kind": "road"
+  },
+  {
+   "a": "Grenoble",
+   "b": "Turin",
+   "kind": "pass"
+  },
+  {
+   "a": "Guadalajara",
+   "b": "Segovia",
+   "kind": "road"
+  },
+  {
+   "a": "Guadalajara",
+   "b": "Teruel",
+   "kind": "road"
+  },
+  {
+   "a": "Guadalajara",
+   "b": "Villena",
+   "kind": "road"
+  },
+  {
+   "a": "Hondarribia",
+   "b": "Pamplona",
+   "kind": "road"
+  },
+  {
+   "a": "Hondarribia",
+   "b": "Vitoria",
+   "kind": "road"
+  },
+  {
+   "a": "Hondarribia",
+   "b": "Vizcaya",
+   "kind": "road"
+  },
+  {
+   "a": "Jaca",
+   "b": "Lleida",
+   "kind": "road"
+  },
+  {
+   "a": "Jaca",
+   "b": "Sant Jean",
+   "kind": "pass"
+  },
+  {
+   "a": "Jaca",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Jerez",
+   "b": "Palos",
+   "kind": "road"
+  },
+  {
+   "a": "Jerez",
+   "b": "Sevilla",
+   "kind": "road"
+  },
+  {
+   "a": "Jerez",
+   "b": "Zahara",
+   "kind": "road"
+  },
+  {
+   "a": "LAquila",
+   "b": "Pescara",
+   "kind": "road"
+  },
+  {
+   "a": "La Gomera",
+   "b": "Real de Las Palmas",
+   "kind": "road"
+  },
+  {
+   "a": "La Rochelle",
+   "b": "Poitiers",
+   "kind": "road"
+  },
+  {
+   "a": "Laredo",
+   "b": "Leon",
+   "kind": "pass"
+  },
+  {
+   "a": "Laredo",
+   "b": "Vizcaya",
+   "kind": "road"
+  },
+  {
+   "a": "Leon",
+   "b": "Sanabria",
+   "kind": "road"
+  },
+  {
+   "a": "Leon",
+   "b": "Toro",
+   "kind": "road"
+  },
+  {
+   "a": "Limoges",
+   "b": "Poitiers",
+   "kind": "road"
+  },
+  {
+   "a": "Limoges",
+   "b": "Rodez",
+   "kind": "road"
+  },
+  {
+   "a": "Lisbon",
+   "b": "Santarem",
+   "kind": "road"
+  },
+  {
+   "a": "Lleida",
+   "b": "Puigcerda",
+   "kind": "road"
+  },
+  {
+   "a": "Lleida",
+   "b": "Tarragona",
+   "kind": "road"
+  },
+  {
+   "a": "Lleida",
+   "b": "Vic",
+   "kind": "road"
+  },
+  {
+   "a": "Lleida",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Loja",
+   "b": "Setenil",
+   "kind": "road"
+  },
+  {
+   "a": "Lucca",
+   "b": "Modena",
+   "kind": "road"
+  },
+  {
+   "a": "Lucca",
+   "b": "Pavia",
+   "kind": "road"
+  },
+  {
+   "a": "Lucca",
+   "b": "Pisa",
+   "kind": "road"
+  },
+  {
+   "a": "Lyon",
+   "b": "Nancy",
+   "kind": "road"
+  },
+  {
+   "a": "Lyon",
+   "b": "Rodez",
+   "kind": "road"
+  },
+  {
+   "a": "Majjouja",
+   "b": "Melilla",
+   "kind": "road"
+  },
+  {
+   "a": "Majjouja",
+   "b": "Taza",
+   "kind": "road"
+  },
+  {
+   "a": "Majjouja",
+   "b": "Tlemcen",
+   "kind": "road"
+  },
+  {
+   "a": "Malaga",
+   "b": "Sohail",
+   "kind": "road"
+  },
+  {
+   "a": "Marrakesh",
+   "b": "Meknes",
+   "kind": "road"
+  },
+  {
+   "a": "Marrakesh",
+   "b": "Safi",
+   "kind": "road"
+  },
+  {
+   "a": "Marrakesh",
+   "b": "Tefza",
+   "kind": "road"
+  },
+  {
+   "a": "Marseille",
+   "b": "Narbonne",
+   "kind": "road"
+  },
+  {
+   "a": "Marseille",
+   "b": "Nice",
+   "kind": "road"
+  },
+  {
+   "a": "Mascara",
+   "b": "Oran",
+   "kind": "road"
+  },
+  {
+   "a": "Mascara",
+   "b": "Setif",
+   "kind": "road"
+  },
+  {
+   "a": "Mascara",
+   "b": "Tlemcen",
+   "kind": "pass"
+  },
+  {
+   "a": "Mazagan",
+   "b": "Safi",
+   "kind": "road"
+  },
+  {
+   "a": "Meknes",
+   "b": "Tefza",
+   "kind": "pass"
+  },
+  {
+   "a": "Melilla",
+   "b": "Tlemcen",
+   "kind": "road"
+  },
+  {
+   "a": "Messina",
+   "b": "Seminara",
+   "kind": "road"
+  },
+  {
+   "a": "Metz",
+   "b": "Nancy",
+   "kind": "pass"
+  },
+  {
+   "a": "Metz",
+   "b": "Paris",
+   "kind": "pass"
+  },
+  {
+   "a": "Milan",
+   "b": "Pavia",
+   "kind": "road"
+  },
+  {
+   "a": "Milan",
+   "b": "Trento",
+   "kind": "road"
+  },
+  {
+   "a": "Milan",
+   "b": "Turin",
+   "kind": "road"
+  },
+  {
+   "a": "Modena",
+   "b": "Verona",
+   "kind": "road"
+  },
+  {
+   "a": "Nancy",
+   "b": "Paris",
+   "kind": "road"
+  },
+  {
+   "a": "Narbonne",
+   "b": "Perpinya",
+   "kind": "road"
+  },
+  {
+   "a": "Narbonne",
+   "b": "Rodez",
+   "kind": "road"
+  },
+  {
+   "a": "Oporto",
+   "b": "Tui",
+   "kind": "road"
+  },
+  {
+   "a": "Oran",
+   "b": "Tlemcen",
+   "kind": "road"
+  },
+  {
+   "a": "Orleans",
+   "b": "Paris",
+   "kind": "road"
+  },
+  {
+   "a": "Orleans",
+   "b": "Poitiers",
+   "kind": "road"
+  },
+  {
+   "a": "Otranto",
+   "b": "Taranto",
+   "kind": "road"
+  },
+  {
+   "a": "Palos",
+   "b": "Trujillo",
+   "kind": "road"
+  },
+  {
+   "a": "Pamplona",
+   "b": "Sant Jean",
+   "kind": "pass"
+  },
+  {
+   "a": "Pamplona",
+   "b": "Tudela",
+   "kind": "road"
+  },
+  {
+   "a": "Pavia",
+   "b": "Turin",
+   "kind": "road"
+  },
+  {
+   "a": "Pavia",
+   "b": "Verona",
+   "kind": "road"
+  },
+  {
+   "a": "Perpinya",
+   "b": "Toulouse",
+   "kind": "road"
+  },
+  {
+   "a": "Plasencia",
+   "b": "Talavera",
+   "kind": "road"
+  },
+  {
+   "a": "Plasencia",
+   "b": "Trujillo",
+   "kind": "road"
+  },
+  {
+   "a": "Puigcerda",
+   "b": "Vic",
+   "kind": "road"
+  },
+  {
+   "a": "Ragusa",
+   "b": "Zara",
+   "kind": "road"
+  },
+  {
+   "a": "Ravenna",
+   "b": "Venice",
+   "kind": "road"
+  },
+  {
+   "a": "Real de Las Palmas",
+   "b": "Telde",
+   "kind": "road"
+  },
+  {
+   "a": "Rodez",
+   "b": "Toulouse",
+   "kind": "road"
+  },
+  {
+   "a": "Rome",
+   "b": "Siena",
+   "kind": "road"
+  },
+  {
+   "a": "Sanabria",
+   "b": "Toro",
+   "kind": "road"
+  },
+  {
+   "a": "Sanabria",
+   "b": "Tui",
+   "kind": "pass"
+  },
+  {
+   "a": "Segovia",
+   "b": "Toledo",
+   "kind": "road"
+  },
+  {
+   "a": "Segovia",
+   "b": "Valladolid",
+   "kind": "road"
+  },
+  {
+   "a": "Setenil",
+   "b": "Sevilla",
+   "kind": "pass"
+  },
+  {
+   "a": "Setenil",
+   "b": "Zahara",
+   "kind": "pass"
+  },
+  {
+   "a": "Sevilla",
+   "b": "Trujillo",
+   "kind": "road"
+  },
+  {
+   "a": "Talavera",
+   "b": "Toledo",
+   "kind": "road"
+  },
+  {
+   "a": "Talavera",
+   "b": "Trujillo",
+   "kind": "road"
+  },
+  {
+   "a": "Tangier",
+   "b": "Tetouan",
+   "kind": "road"
+  },
+  {
+   "a": "Tarragona",
+   "b": "Valencia",
+   "kind": "road"
+  },
+  {
+   "a": "Tarragona",
+   "b": "Vic",
+   "kind": "road"
+  },
+  {
+   "a": "Tarragona",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Teruel",
+   "b": "Valencia",
+   "kind": "road"
+  },
+  {
+   "a": "Teruel",
+   "b": "Villena",
+   "kind": "road"
+  },
+  {
+   "a": "Teruel",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Toro",
+   "b": "Valladolid",
+   "kind": "road"
+  },
+  {
+   "a": "Trento",
+   "b": "Verona",
+   "kind": "road"
+  },
+  {
+   "a": "Trieste",
+   "b": "Venice",
+   "kind": "road"
+  },
+  {
+   "a": "Trieste",
+   "b": "Verona",
+   "kind": "road"
+  },
+  {
+   "a": "Tudela",
+   "b": "Vitoria",
+   "kind": "road"
+  },
+  {
+   "a": "Tudela",
+   "b": "Zaragoza",
+   "kind": "road"
+  },
+  {
+   "a": "Venice",
+   "b": "Verona",
+   "kind": "road"
+  },
+  {
+   "a": "Vitoria",
+   "b": "Vizcaya",
+   "kind": "road"
+  }
+ ]
+}
