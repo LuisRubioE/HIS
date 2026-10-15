@@ -771,6 +771,22 @@ for m in markers0:
         if m['shape'] != want:
             print('setup marker shape differs:', m['space'], by_id[m['space']]['type'], m['power'], m['shape'], '->', want)
 
+# Every key and every strategic space held by a major power carries that
+# power's square or triangle, its home spaces included (as the squares on the
+# home keys do). Berber spaces wait for Turn 4.
+have = {m['space'] for m in markers0 if m['kind'] == 'control'}
+added = 0
+for sp in spaces:
+    if sp['type'] not in SHAPE_OF or sp['id'] in have or sp.get('berber'):
+        continue
+    owner = sp.get('home')
+    marker = 'spain' if owner in ('castile', 'aragon') else owner
+    if not owner or not POWERS.get(owner, {}).get('player') or not (control.get(marker) or {}).get(SHAPE_OF[sp['type']]):
+        continue
+    markers0.append({'kind': 'control', 'space': sp['id'], 'power': marker, 'shape': SHAPE_OF[sp['type']]})
+    added += 1
+print('home square / triangle markers added:', added)
+
 # ---------------------------------------------------------------- images
 src = Image.open(os.path.join(IMG, 'map.jpg')).convert('RGB')
 W, H = src.size
