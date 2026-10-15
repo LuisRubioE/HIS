@@ -905,7 +905,10 @@ def update_variables(
         # their own descriptive journal messages, so the raw blob push is noise.
         "ruler_modifiers",
     }
-    gv_keys = set((data.game_variables or {}).keys())
+    # The TM board (tm_markers and the other tm_* board state) posts its own
+    # journal lines for every move, like PIP, so its raw saves stay silent too.
+    gv_keys = {k for k in (data.game_variables or {}).keys()
+               if not (isinstance(k, str) and k.startswith("tm_") and k != "tm_board")}
     gv_loggable = bool(gv_keys - _SILENT_VARS)
     # Only log VP / hand-size lines that ACTUALLY changed (and were applied).
     # PIP hand sizes are computed server-side and ignored on write, so a client's

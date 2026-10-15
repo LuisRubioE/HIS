@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=2';
+import { renderTmMap, tmBusy } from './tm-map.js?v=3';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1383,6 +1383,15 @@ function renderObserverHand() {
   sec.appendChild(div);
 }
 
+// Raw board-state saves (TM map, PIP board) carry their own journal lines;
+// older servers still logged them as variable blobs, so leave those out.
+function _logWorthy(e) {
+  if (e.action_type !== 'variables_updated') return true;
+  const d = e.action_data || {};
+  const keys = Object.keys(d.game_variables || {});
+  const board = k => (k.startsWith('tm_') && k !== 'tm_board') || k.startsWith('pip_');
+  return !(keys.length && keys.every(board) && !d.vp && !d.hand_sizes);
+}
 function renderObserverLog(entries) {
   const sec = qs('#log-section');
   sec.innerHTML = '';
@@ -1392,7 +1401,7 @@ function renderObserverLog(entries) {
   const container = qs('#log-entries-obs', logDiv);
   if (!entries.length) { container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>'; return; }
 
-  const allDesc = [...entries].reverse();
+  const allDesc = [...entries].reverse().filter(_logWorthy);
   function buildEl(e) {
     const div = el('div', 'log-entry');
     const ts = new Date(e.created_at).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
@@ -7554,7 +7563,7 @@ function renderLog(entries) {
   sec.appendChild(logDiv);
 
   const container = qs('#log-entries', logDiv);
-  const allDesc = [...entries].reverse(); // most recent first
+  const allDesc = [...entries].reverse().filter(_logWorthy); // most recent first
   if (!allDesc.length) {
     container.innerHTML = '<p class="text-muted text-sm">No actions yet.</p>';
     return;
@@ -8634,6 +8643,8 @@ async function renderSettlementsPanel(game, parentEl) {
     currentGame = g2;
     renderInfoPanel(currentGame, ds);
     if (log) renderLog(log);
+    // the TM map draws the settlements' owners and resources from the same record
+    renderTmMap(currentGame, _tmCtx(currentGame)).catch(() => {});
   };
 
   div.querySelectorAll('.col-owner-select').forEach(sel => {
