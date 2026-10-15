@@ -8,7 +8,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/castle/static/css/castle.css?v=50" />
+  <link rel="stylesheet" href="/castle/static/css/castle.css?v=51" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#120f0c" />
 </head>
@@ -206,6 +206,24 @@
           <div id="pip-city-panel" class="pip-city-panel hidden"></div>
           <div id="pip-board-canvas"></div>
           <div id="pip-keys-panel" class="pip-keys-panel"></div>
+        </div>
+
+        <!-- Tanto Monta map (TM games, beta: off until the table switches it on) -->
+        <div id="tm-board-section" class="tm-board-section" hidden style="margin-bottom:1rem">
+          <div class="pip-board-head">
+            <strong>Map</strong>
+            <span class="text-muted text-xs">— beta · drag to pan · scroll to zoom · click a space, sea or box</span>
+          </div>
+          <div id="tm-board-off" hidden>
+            <p class="text-sm">The interactive map is in beta. Switching it on sets up the 1470 deployment for this table; every player then sees and moves the same counters.</p>
+            <button class="btn-primary btn-sm">Switch the map on</button>
+          </div>
+          <div id="tm-board-body">
+            <div id="tm-place-panel" class="pip-city-panel tm-place-panel hidden"></div>
+            <div id="tm-board-canvas"></div>
+            <div class="tm-boxes-head text-xs text-muted">Off-board boxes</div>
+            <div id="tm-boxes" class="tm-boxes"></div>
+          </div>
         </div>
 
         <!-- PIP VP centre (PIP games only) -->
@@ -471,8 +489,9 @@
 
 <script src="/static/js/push.js?v=20260702a"></script>
 <script src="/castle/static/js/castle-push.js?v=2"></script>
-<script src="/castle/static/js/pip-board.js?v=23"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=280"></script>
+<script src="/castle/static/js/pip-board.js?v=24"></script>
+<script src="/castle/static/js/tm-board.js?v=1"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=281"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

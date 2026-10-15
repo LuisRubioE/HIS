@@ -1,4 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
+import { renderTmMap, tmBusy } from './tm-map.js?v=1';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -891,7 +892,22 @@ function _userBusy() {
   if (dialogOpen) return true;
   if (_pipMoving) return true;
   if (_pipSavesPending > 0) return true;
+  if (tmBusy()) return true;
   return false;
+}
+// What the Tanto Monta map needs from the app.
+function _tmCtx(game) {
+  return {
+    api: CastleAPI,
+    faction: () => activeFaction || null,
+    readOnly: () => !!isObserver || !!CastleAPI.readOnly,
+    canEnable: () => !isObserver && (currentUser?.role === 'admin'
+      || (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator')),
+    log: (t) => CastleAPI.postMessage(currentGameId, t, activeFaction || null)
+      .then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}),
+    notify: (t) => console.warn(t),
+    reload: () => loadGameDetail(currentGameId),
+  };
 }
 let _quietReloadTimer = null;
 function _quietReloadWhenIdle(delay) {
@@ -1020,6 +1036,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // until the JSON arrives if we didn't wait. Cached across games, so only
     // the first PIP game open actually waits on the fetch.
     await renderPipBoard(game);
+    await renderTmMap(game, _tmCtx(game)).catch(e => console.warn('TM map:', e));
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);
