@@ -2646,39 +2646,51 @@ const _pipPlunderOnMap = (p) => (_pipMarkers || []).filter(m => m.kind === 'plun
 const _pipPlunderRoom  = (p) => _pipPlunderCap(p) - _pipPlunderOnMap(p);
 
 // ── PIP counter mix: the physical counters behind each troop stack ─────────
-// Regulars and mercenaries come in 6, 4, 2 and 1; cavalry in 4, 2 and 1. A
-// stack stays one number (its strength) in pip_markers; the table works out,
-// over all of a power's stacks of that type at once, which counters make it,
-// using as few as possible, and refuses a build or a split that the pool
-// cannot make (as with the real counters).
-// The mix scales with the power's land force limit L (R+M+C combined):
-//   regulars      6 × ⌊L/12⌋ (≥1), 4 × ⌈L/12⌉, 2 × ⌈L/6⌉, 1 × ⌈L/2⌉
-//   mercenaries   the same on ⌈L/2⌉   (the majors except the Seljuks)
-//   cavalry       4 × ⌈c/8⌉, 2 × ⌈c/6⌉, 1 × ⌈c/2⌉ with c = ⌈L/2⌉ (Seljuks)
-// Plenty of 1s: the opening deployment alone garrisons fifteen Byzantine and
-// eleven Imperial spaces with odd strengths. The force limit, not the
-// counters, is what normally binds; the counters bind on fine splits.
-const PIP_DENOMS = { R: [6, 4, 2, 1], M: [6, 4, 2, 1], C: [4, 2, 1] };
-function _pipCounterMix(power, ttype) {
+// A stack stays one number (its strength) in pip_markers; the table works out,
+// over all of a power's stacks at once, which counters make them, using as
+// few as possible, and refuses a build or a split the counters can't make.
+// The counters, like the game's: every major power's counters are two-sided,
+// regulars on one face and mercenaries on the other at the same value (the
+// Seljuks: regulars and cavalry on the 4s, 2s and 1s, their 6s regulars only),
+// so regulars and mercenaries draw on one stock, as they share one force
+// limit. Powers without mercenaries (minors, independents, England, France)
+// have counters with 1 on one face and 2 or 4 on the other. Each mix adds up
+// to the power's land force limit and makes the opening deployment (fifteen
+// Byzantine and eleven Imperial garrisons of 1) with room to spare.
+const PIP_MAJOR_MIX = {   // 6s, 4s, 2s, 1s
+  byzantium: [2, 1, 5, 20], hre: [2, 2, 5, 16], normandy: [2, 2, 4, 6], papacy: [1, 2, 3, 3],
+};
+function _pipCounterKinds(power) {
+  if (power === 'seljuk') return [
+    { id: '6', values: [6], n: 2, types: ['R'] }, { id: '4', values: [4], n: 4, types: ['R', 'C'] },
+    { id: '2', values: [2], n: 4, types: ['R', 'C'] }, { id: '1', values: [1], n: 8, types: ['R', 'C'] }];
+  if (PIP_MAJOR_MIX[power]) {
+    const [a, b, c, d] = PIP_MAJOR_MIX[power];
+    return [[6, a], [4, b], [2, c], [1, d]].map(([v, n]) => ({ id: String(v), values: [v], n, types: ['R', 'M'] }));
+  }
   const L = _pipLandCap(power);
   if (!isFinite(L)) return null;
-  if (ttype === 'C') { const c = Math.ceil(L / 2); return { 4: Math.ceil(c / 8), 2: Math.ceil(c / 6), 1: Math.ceil(c / 2) }; }
-  const n = ttype === 'M' ? Math.ceil(L / 2) : L;
-  return { 6: Math.max(1, Math.floor(n / 12)), 4: Math.ceil(n / 12), 2: Math.ceil(n / 6), 1: Math.ceil(n / 2) };
+  const n4 = Math.floor(L / 6), n2 = Math.ceil((L - 4 * n4) / 2);
+  return [{ id: '4|1', values: [4, 1], n: n4, types: ['R'] }, { id: '2|1', values: [2, 1], n: n2, types: ['R'] }];
 }
-// Counters for several stack strengths from one mix, fewest counters in all:
-// returns [[values…] per total] or null when the mix can't make them.
-function _pipFitCounters(totals, mix, denoms) {
-  const avail0 = denoms.map(d => mix ? (mix[d] || 0) : 99);
+// Counters for a power's stacks ([{t, type}]) from its kinds, fewest counters
+// in all: [[{k, v}…] per stack] or null when the counters can't make them.
+function _pipFitCounters(stacks, kinds) {
+  const order = stacks.map((x, i) => i).sort((a, b) => stacks[b].t - stacks[a].t);
   const memo = new Map();
-  const order = totals.map((t, i) => i).sort((a, b) => totals[b] - totals[a]);
-  function choices(t, av) {
-    const out = [];
-    (function rec(k, rem, cur) {
-      if (k === denoms.length) { if (rem === 0) out.push(cur.slice()); return; }
-      const d = denoms[k];
-      for (let c = Math.min(av[k], Math.floor(rem / d)); c >= 0; c--) { cur.push(c); rec(k + 1, rem - c * d, cur); cur.pop(); }
-    })(0, t, []);
+  function choices(st, av) {
+    const slots = [];
+    kinds.forEach((k, ki) => { if (k.types.includes(st.type)) k.values.forEach(v => slots.push([ki, v])); });
+    const out = [], use = kinds.map(() => 0), cur = [];
+    (function rec(i, rem) {
+      if (i === slots.length) { if (rem === 0) out.push(cur.slice()); return; }
+      const [ki, v] = slots[i];
+      for (let c = Math.min(av[ki] - use[ki], Math.floor(rem / v)); c >= 0; c--) {
+        use[ki] += c; for (let x = 0; x < c; x++) cur.push([ki, v]);
+        rec(i + 1, rem - c * v);
+        cur.length -= c; use[ki] -= c;
+      }
+    })(0, st.t);
     return out;
   }
   function go(j, av) {
@@ -2686,34 +2698,33 @@ function _pipFitCounters(totals, mix, denoms) {
     const key = j + '|' + av.join(',');
     if (memo.has(key)) return memo.get(key);
     let best = null;
-    for (const o of choices(totals[order[j]], av)) {
-      const sub = go(j + 1, av.map((a, k) => a - o[k]));
-      if (!sub) continue;
-      const cost = o.reduce((x, c) => x + c, 0) + sub.cost;
-      if (!best || cost < best.cost) best = { cost, picks: [o, ...sub.picks] };
+    for (const o of choices(stacks[order[j]], av)) {
+      const av2 = av.slice(); o.forEach(([ki]) => av2[ki]--);
+      const sub = go(j + 1, av2);
+      if (sub && (!best || o.length + sub.cost < best.cost)) best = { cost: o.length + sub.cost, picks: [o, ...sub.picks] };
     }
     memo.set(key, best);
     return best;
   }
-  const res = go(0, avail0);
+  const res = go(0, kinds.map(k => k.n));
   if (!res) return null;
-  const out = new Array(totals.length);
-  order.forEach((i, j) => { out[i] = []; res.picks[j].forEach((c, k) => { for (let n = 0; n < c; n++) out[i].push(denoms[k]); }); });
+  const out = new Array(stacks.length);
+  order.forEach((i, j) => { out[i] = res.picks[j].map(([ki, v]) => ({ k: kinds[ki].id, v })).sort((a, b) => b.v - a.v); });
   return out;
 }
-// Counters for every troop stack in `list`: Map(marker → [values]).
+// Counters for every troop stack in `list`: Map(marker → [{k, v}] | null).
 const _pipDenomCache = new Map();
-function _pipDenoms(list) {
+function _pipCounterFit(list) {
   const groups = {};
-  (list || []).forEach(m => { if (m && m.kind === 'troops' && (m.count || 0) > 0) (groups[`${m.power}|${m.ttype}`] = groups[`${m.power}|${m.ttype}`] || []).push(m); });
+  (list || []).forEach(m => { if (m && m.kind === 'troops' && (m.count || 0) > 0) (groups[m.power] = groups[m.power] || []).push(m); });
   const out = new Map();
-  Object.entries(groups).forEach(([g, ms]) => {
-    const [power, ttype] = g.split('|');
-    const totals = ms.map(m => m.count);
-    const key = g + ':' + totals.join(',');
+  Object.entries(groups).forEach(([power, ms]) => {
+    const kinds = _pipCounterKinds(power);
+    const stacks = ms.map(m => ({ t: m.count, type: m.ttype }));
+    const key = power + ':' + stacks.map(x => x.type + x.t).join(',');
     let fit = _pipDenomCache.get(key);
     if (fit === undefined) {
-      fit = _pipFitCounters(totals, _pipCounterMix(power, ttype), PIP_DENOMS[ttype] || PIP_DENOMS.R);
+      fit = kinds ? _pipFitCounters(stacks, kinds) : stacks.map(x => [{ k: '?', v: x.t }]);
       if (_pipDenomCache.size > 400) _pipDenomCache.clear();
       _pipDenomCache.set(key, fit);
     }
@@ -2721,24 +2732,30 @@ function _pipDenoms(list) {
   });
   return out;
 }
+// The values only: Map(marker → [6, 2, 1] | null).
+function _pipDenoms(list) {
+  const out = new Map();
+  _pipCounterFit(list).forEach((c, m) => out.set(m, c ? c.map(x => x.v) : null));
+  return out;
+}
 // The marker list as the board draws it: troop stacks carry their counters.
 function _pipAnnotate(list) {
   const d = _pipDenoms(list);
   return (list || []).map(m => (d.has(m) && d.get(m)) ? { ...m, denoms: d.get(m) } : m);
 }
-// Power/type groups whose stacks the counter mix can no longer make.
+// Powers whose stacks the counters can no longer make.
 function _pipUnfit(list) {
-  const d = _pipDenoms(list), bad = new Set();
-  d.forEach((v, m) => { if (!v) bad.add(`${_pipPowerLabel(m.power)} ${_PIP_TTYPE_LABEL[m.ttype] || m.ttype}`); });
+  const bad = new Set();
+  _pipDenoms(list).forEach((v, m) => { if (!v) bad.add(`${_pipPowerLabel(m.power)} land units`); });
   return [...bad];
 }
 const _PIP_TTYPE_LABEL = { R: 'regulars', M: 'mercenaries', C: 'cavalry' };
-// Counters of a mix not in use on the map (for the pool hint).
-function _pipCountersLeft(power, ttype) {
-  const mix = _pipCounterMix(power, ttype); if (!mix) return null;
+// Counters of a power not in use on the map (for the pool hint).
+function _pipCountersLeft(power) {
+  const kinds = _pipCounterKinds(power); if (!kinds) return null;
   const used = {};
-  _pipDenoms(_pipMarkers).forEach((v, m) => { if (m.power === power && m.ttype === ttype && v) v.forEach(x => { used[x] = (used[x] || 0) + 1; }); });
-  return (PIP_DENOMS[ttype] || PIP_DENOMS.R).map(d => `${d}×${Math.max(0, (mix[d] || 0) - (used[d] || 0))}`).join(' ');
+  _pipCounterFit(_pipMarkers).forEach((c, m) => { if (m.power === power && c) c.forEach(x => { used[x.k] = (used[x.k] || 0) + 1; }); });
+  return kinds.map(k => `${k.id}×${Math.max(0, k.n - (used[k.id] || 0))}`).join(' ');
 }
 
 // ── Off-board boxes (under the map, as on the TM map) ─────────────────────
@@ -5118,7 +5135,7 @@ function _pipWireAddForm(panel, cityId) {
   const hint = () => {
     const p = uPow.value, k = uKind.value;
     if (k === 'ship') pool.textContent = `${_pipPowerLabel(p)} ships: ${_pipShipsOnMap(p)}/${_pipShipCapSQ(p)} SQ (${_pipShipCap(p)} ships)`;
-    else pool.textContent = `${_pipPowerLabel(p)} land: ${_pipLandOnMap(p)}/${_pipLandCap(p)}` + (_pipCounterMix(p, k) ? ` · ${_PIP_TTYPE_LABEL[k]} counters left (value×count): ${_pipCountersLeft(p, k)}` : '');
+    else pool.textContent = `${_pipPowerLabel(p)} land: ${_pipLandOnMap(p)}/${_pipLandCap(p)}` + (_pipCounterKinds(p) ? ` · counters left (value×count; 4|1 = 4 on one face, 1 on the other): ${_pipCountersLeft(p)}` : '');
   };
   const fillKinds = () => {
     uKind.innerHTML = kindsOf(uPow.value).map(([k, t]) => opt(k, t)).join('');
