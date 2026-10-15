@@ -241,7 +241,20 @@ function derivedMarkers() {
   return out;
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
-function draw() { S.ctrl && S.ctrl.setMarkers(S.markers.concat(derivedMarkers())); drawBoards(); }
+// The ally marker under the Pope's portrait on the map follows the Papacy's
+// Control box on the Minor Powers board; it is set there, never on the map.
+function papalAlly() {
+  const m = S.markers.find(x => x.kind === 'piece' && x.space === 'mp.papacy.ctl' && /^hex_/.test(x.type));
+  return m ? m.type.slice(4) : null;
+}
+function papalMarker() {
+  const p = papalAlly();
+  return p ? [{ kind: 'control', space: 'pope', power: p, shape: 'hex', derived: true }] : [];
+}
+function draw() {
+  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker()));
+  drawBoards();
+}
 
 // ── political control ─────────────────────────────────────────────────────
 // With no marker a space is held by its home power (the bottom colour of a
@@ -334,7 +347,7 @@ function renderPanel() {
   S.ctrl?.select(place);
   if (colonyAtId(place)) { S.ctrl?.targets([]); return renderColonyPanel(box, place); }
   const ro = S.ctx.readOnly();
-  const here = S.markers.filter(m => m.space === place);
+  const here = S.markers.filter(m => m.space === place && !(place === 'pope' && m.kind === 'control'));
   const classes = [...new Set(here.filter(m => m.kind === 'unit').map(clsOf))].sort();
   const sp = spaceOf(place);
   const picks = picksHere();
@@ -405,6 +418,11 @@ function renderPanel() {
     h += `</div>`;
   });
 
+  if (place === 'pope') {
+    const ally = papalAlly();
+    h += `<div class="tm-row"><span class="tm-lbl">Ally of the Papacy</span>${ally ? ctrImg({ kind: 'control', power: ally, shape: 'hex' }, 30) + ' <strong>' + ESC(powerName(ally)) + '</strong>' : '<strong>none</strong>'}
+      <span class="text-muted text-xs" style="margin-left:auto">follows the Papacy's Control box on the Minor Powers board; change it there</span></div>`;
+  }
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
     h += `<div class="tm-row" data-pidx="${S.markers.indexOf(m)}">${ctrImg(m, 34)} <span>${ESC(pieceName(m))}</span>`;
@@ -444,7 +462,9 @@ function renderPanel() {
     const opt = (k, n, sel) => `<option value="${k}" ${sel ? 'selected' : ''}>${ESC(n)}</option>`;
     const def0 = buildPower(place);
     const bk = S.def.boxes.find(b => b.id === place)?.kind;
-    if (bk === 'noble' || bk === 'depot') {
+    if (place === 'pope') {
+      // nothing to add here: the ally is set on the Minor Powers board
+    } else if (bk === 'noble' || bk === 'depot') {
       const opts = addablePieces(null);
       h += `<details class="tm-add"><summary>Add a piece…</summary>
         <div class="tm-row"><span class="tm-lbl">Piece</span><select id="tm-add-piece">${opts.filter(([, pc]) => bk === 'depot' ? pc.group === 'vp' : (pc.group === 'noble' || pc.group === 'vp')).map(([t, pc]) => opt(t, pc.name)).join('')}</select>
@@ -870,10 +890,31 @@ function drawBoards() {
   pushVP(vp);
 }
 
+// Boards start with the 1470 pieces. A table that switched the map on before
+// the boards existed gets them once, placed by its moderator (one writer, so
+// two browsers never add them twice); a unique piece found twice is tidied.
+function ensureBoardPieces() {
+  if (S.ctx.readOnly()) return;
+  let changed = null;
+  if (!S.markers.some(m => m.kind === 'piece') && S.ctx.canEnable()) {
+    const add = S.def.initialMarkers.filter(m => m.kind === 'piece' || (m.kind === 'status' && /^card\./.test(m.space || '')));
+    S.markers.push(...J(add));
+    changed = `🗺 Boards set up with the 1470 pieces (${add.length})`;
+  }
+  const seen = new Set(), before = S.markers.length;
+  S.markers = S.markers.filter(m => {
+    if (m.kind !== 'piece' || !UNIQUE_GROUPS.has(pieceDef(m.type).group)) return true;
+    if (seen.has(m.type)) return false;
+    seen.add(m.type); return true;
+  });
+  if (S.markers.length < before) changed = changed || `🧹 Boards: ${before - S.markers.length} duplicate piece${before - S.markers.length === 1 ? '' : 's'} removed`;
+  if (changed) persist(changed);
+}
 function renderBoards(force) {
   const host = document.getElementById('tm-boards');
   if (!host || !S.def.panels) return;
   host.hidden = false;
+  ensureBoardPieces();
   const tabs = document.getElementById('tm-board-tabs');
   tabs.innerHTML = S.def.panels.map(p => `<button class="tm-tab ${p.id === _board ? 'active' : ''}" data-panel="${p.id}">${ESC(p.name)}</button>`).join('');
   tabs.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => { _board = b.dataset.panel; _sel = null; _slot = null; renderBoards(true); }));
@@ -928,7 +969,7 @@ function nextOnTrack(space) {
 function allDestinations(exclude) {
   const want = nextOnTrack(exclude);
   const groups = S.def.panels.map(p => [p.name, p.slots.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
-  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
+  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Minor Powers board
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
   return groups.map(([g, os]) => `<optgroup label="${ESC(g)}">${os.map(([v, n]) => `<option value="${v}"${v === want ? ' selected' : ''}>${ESC(n)}</option>`).join('')}</optgroup>`).join('');
 }
@@ -943,9 +984,6 @@ function renderBoardSide() {
   const ro = S.ctx.readOnly();
   const panel = panelOf(_board);
   let h = '';
-  const empty = !S.markers.some(m => m.kind === 'piece');
-  if (empty && !ro) h += `<div class="tm-row"><span>These boards have no pieces yet.</span>
-    <button class="btn-primary btn-sm" data-bact="setup" style="margin-left:auto">Place the 1470 pieces</button></div>`;
   if (_sel && S.markers.includes(_sel)) {
     const pc = _sel.kind === 'piece' ? pieceDef(_sel.type) : {};
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
@@ -1097,10 +1135,6 @@ function wireBoardSide(box) {
         const t = document.getElementById('tm-b-add').value;
         if (t) { const m = { kind: 'piece', type: t, space: _slot }; S.markers.push(m); persist(`＋ ${pieceName(m)} → ${where(_slot)}`); }
       }
-      else if (act === 'setup') {
-        const add = S.def.initialMarkers.filter(m => m.kind === 'piece' || (m.kind === 'status' && /^card\./.test(m.space)));
-        S.markers.push(...J(add)); persist(`🗺 Boards set up with the 1470 pieces (${add.length})`);
-      }
       else if (act === 'resolve') await resolveMinor();
       else if (act === 'winter') winterReset();
       else if (act === 'wed') await weddingRoll();
@@ -1160,7 +1194,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=5', { cache: 'no-cache' });
+    const r = await fetch('/castle/static/data/tm-board.json?v=6', { cache: 'no-cache' });
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

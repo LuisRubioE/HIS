@@ -465,7 +465,7 @@ SETUP = [
     # Minor and independent powers
     ('rome', 'papacy', 'R4 NS1', []), ('rome', 'france', 'SCM', []),
     ('ravenna', 'papacy', 'R1', []), ('ravenna', 'france', 'TCM', []),
-    ('ancona', 'france', 'HCM', []), ('pope', 'france', 'HCM', []),
+    ('ancona', 'france', 'HCM', []),
     ('galdar', 'guanche', 'R1', []), ('telde', 'guanche', 'R1', []), ('acentejo', 'guanche', 'R2', []),
     ('benahoare', 'guanche', 'R1', []), ('taoro', 'guanche', 'R1', []),
     ('pamplona', 'navarre', 'R2', []), ('saint_jean_pied_de_port', 'navarre', 'R1', []),
