@@ -612,7 +612,7 @@ for h, nm, img, vpimg in NOBLES:
 # VP markers (special and bonus), with their value
 VPS = [  # (type, name, image, value)
     ('granada', 'Granada', '17 Granada.png', 1), ('anfa_m', 'Anfa (Muslim)', '16 anfa Muslim.png', 1), ('anfa_p', 'Anfa (Portugal)', '16 anfa Portugal 2PV.png', 2),
-    ('gibraltar', 'Gibraltar', '19 gibraltar.png', 1), ('otranto', 'Otranto', '20 otranto.png', 2), ('zahara', 'Zahara', '21 zahara.png', 1),
+    ('gibraltar', 'Gibraltar', '19 gibraltar.png', 2), ('otranto', 'Otranto', '20 otranto.png', 2), ('zahara', 'Zahara', '21 zahara.png', 1),
     ('tunis', 'Tunis', '18 tunis.png', 1), ('oran_m', 'Oran (Muslim)', '44 oran muslim.png', 1), ('oran_s', 'Oran (Spain)', '44 oran spanish.png', 1),
     ('bejaia_m', 'Béjaïa (Muslim)', '43 bejaia muslim.png', 1), ('bejaia_s', 'Béjaïa (Spain)', '43 bejaia spanish.png', 1),
     ('naples_s', 'Naples (Spain)', '64 Naples  Spanish.png', 1), ('naples_f', 'Naples (France)', '64 Naples  French.png', 1),
