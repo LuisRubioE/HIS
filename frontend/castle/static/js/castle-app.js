@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=36';
-import { renderTmMap, tmBusy } from './tm-map.js?v=12';
+import { renderTmMap, tmBusy } from './tm-map.js?v=13';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -1038,7 +1038,9 @@ async function loadGameDetail(gameId, opts = {}) {
     // until the JSON arrives if we didn't wait. Cached across games, so only
     // the first PIP game open actually waits on the fetch.
     await renderPipBoard(game);
-    await renderTmMap(game, _tmCtx(game)).catch(e => console.warn('TM map:', e));
+    // The TM map loads on its own: the hand, the journal and the panels must
+    // not wait for the board data and its counters to come down the wire.
+    renderTmMap(game, _tmCtx(game)).catch(e => console.warn('TM map:', e));
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);

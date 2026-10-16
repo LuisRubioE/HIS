@@ -3,6 +3,7 @@ from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy import inspect as sa_inspect, text
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -1047,6 +1048,47 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+class _CompressText:
+    """gzip text responses (HTML, JS, CSS, JSON, the API); images and fonts
+    are compressed already, so they go out as they are."""
+    _SKIP = (".webp", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".mp3", ".mp4", ".pdf", ".zip")
+
+    def __init__(self, app):
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024, compresslevel=6)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and not scope.get("path", "").lower().endswith(self._SKIP):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(_CompressText)
+
+
+_LONG_CACHE_EXT = (".webp", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".woff", ".woff2", ".ico")
+
+
+@app.middleware("http")
+async def cache_headers(request, call_next):
+    """Static files: a versioned URL (?v=…) never changes, so browsers keep it
+    for 30 days; images and fonts for a day, then revalidate by ETag. Pages
+    (the SPA shell) are always revalidated, so a deploy's new ?v= is seen."""
+    response = await call_next(request)
+    path = request.url.path
+    if "cache-control" in response.headers:
+        return response
+    if path.startswith(("/castle/static/", "/static/")):
+        if "v" in request.query_params:
+            response.headers["Cache-Control"] = "public, max-age=2592000"
+        elif path.lower().endswith(_LONG_CACHE_EXT):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+    elif response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.middleware("http")
