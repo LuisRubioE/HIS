@@ -727,6 +727,17 @@ panels = [
 for pnl in panels:
     pnl['viewBox'] = f"0 0 {pnl['image']['w']} {pnl['image']['h']}"
 
+# Player aids: the two Tables sheets (Plunder is on Sheet 2) and each player's aid
+aids = []
+for aid_id, nm, src_name in (('tables1', 'Tables Sheet 1', 'Tables 01-01.jpg'), ('tables2', 'Tables Sheet 2 (Plunder)', 'Tables 02-01.jpg'),
+                             ('muslim', 'Muslim player aid', 'Muslim player aid-01.jpg'), ('portugal', 'Portuguese player aid', 'Portuguese player aid-01.jpg'),
+                             ('spain', 'Spanish player aid', 'Spanish player aid-01.jpg'), ('france', 'French player aid', 'French player aid-01.jpg')):
+    im = Image.open(os.path.join(IMG, src_name)).convert('RGB')
+    os.makedirs(os.path.join(OUT_IMG, 'tm-aids'), exist_ok=True)
+    im.save(os.path.join(OUT_IMG, 'tm-aids', aid_id + '.webp'), 'WEBP', quality=86, method=5)
+    aids.append({'id': aid_id, 'name': nm, 'image': {'file': f'tm-aids/{aid_id}.webp', 'w': im.size[0], 'h': im.size[1]},
+                 'viewBox': f'0 0 {im.size[0]} {im.size[1]}', 'slots': []})
+
 # --- boxes on the main map: the French noble houses and the VP depot
 NOBLE_ROWS = {'bourbon': (135, 4072, [4175, 4280, 4385, 4490, 4595, 4700]), 'orleans': (260, 4072, [4175, 4280, 4385, 4490, 4595, 4700]),
               'alencon': (135, 4826, [4932, 5037, 5142, 5247, 5352, 5455]), 'anjou': (258, 4826, [4932, 5037, 5142, 5247, 5352, 5455]),
@@ -799,7 +810,7 @@ board = {
     'viewBox': f'0 0 {W} {H}', 'image': {'full': 'tm-board.webp', 'small': 'tm-board-sm.webp'},
     'powers': POWERS, 'spaces': spaces, 'edges': edges, 'seas': sea_list, 'seaAdjacency': adjacency,
     'boxes': boxes, 'virtualBoxes': virtual_boxes, 'oceanPoints': ocean_points, 'settlements': settlements,
-    'pieces': pieces, 'panels': panels,
+    'pieces': pieces, 'panels': panels, 'aids': aids,
     'catalog': catalog, 'leaders': leaders, 'naos': naos, 'control': control, 'markers': markers,
     'initialMarkers': markers0,
 }
