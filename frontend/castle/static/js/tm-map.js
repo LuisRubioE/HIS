@@ -830,6 +830,7 @@ const TABS = [
   { id: 'minors', label: 'Minor Powers', sections: ['tm-minors-section'] },
   { id: 'diplo', label: 'Weddings · Diplomacy', sections: ['tm-diplo-section'] },
   { id: 'vp', label: 'Power Boards & VP', sections: ['tm-vp-section'] },
+  { id: 'aids', label: 'Player Aids', sections: ['tm-aids-section'] },
 ];
 let _tab = 'map';
 function buildTabs() {
@@ -859,6 +860,21 @@ function renderTab() {
   if (_tab === 'minors') renderMinors();
   else if (_tab === 'diplo') renderDiplo();
   else if (_tab === 'vp') renderVp();
+  else if (_tab === 'aids') renderAids();
+}
+// ── Player aids: the Tables sheets (Plunder on Sheet 2) and each player's aid ─
+let _aid = null;
+function renderAids() {
+  const pick = document.getElementById('tm-aids-pick'), cv = document.getElementById('tm-aids-canvas');
+  const aids = S.def.aids || [];
+  if (!pick || !cv || !aids.length) return;
+  if (!_aid) _aid = PLAYERS.includes(S.ctx.faction()) ? S.ctx.faction() : 'tables2';
+  pick.innerHTML = aids.map(a => `<button class="tm-aid-btn ${a.id === _aid ? 'active' : ''}" data-aid="${a.id}">${ESC(a.name)}</button>`).join('');
+  pick.querySelectorAll('[data-aid]').forEach(b => b.addEventListener('click', () => { _aid = b.dataset.aid; cv.innerHTML = ''; renderAids(); }));
+  if (cv.dataset.aid !== _aid || !cv.firstChild) {
+    cv.dataset.aid = _aid;
+    window.TmBoard.renderPanel(cv, aids.find(a => a.id === _aid) || aids[0], S.def, { markers: [] });
+  }
 }
 
 // ── game_variables beside tm_markers: same three-way-merge save ──────────
@@ -1830,7 +1846,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=10');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=11');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
