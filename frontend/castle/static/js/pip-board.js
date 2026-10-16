@@ -1206,8 +1206,26 @@
     mk('+', 'Zoom in', () => center(0.8));
     mk('−', 'Zoom out', () => center(1.25));
     mk('↺', 'Reset view', () => ctrl.reset());
+    // Full screen: the whole board section (the map with its place panel),
+    // by the Fullscreen API where there is one, else filling the window
+    // (iPhone Safari has no Fullscreen API for anything but video).
+    const target = container.closest('[id$="-section"]') || container;
+    mk('⤢', 'Full screen', () => _toggleFull(target));
     container.appendChild(box);
   }
+  function _toggleFull(el) {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (el.classList.contains('map-max')) { _unmax(el); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const max = () => { el.classList.add('map-max'); document.body.classList.add('map-max-on'); };
+    if (!req) { max(); return; }
+    try { const p = req.call(el); if (p && p.catch) p.catch(max); } catch (e) { max(); }
+  }
+  function _unmax(el) { el.classList.remove('map-max'); document.body.classList.remove('map-max-on'); }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.map-max').forEach(_unmax);
+  });
 
   function _renderLegend() { /* legend removed — kept as no-op for back-compat */ }
 

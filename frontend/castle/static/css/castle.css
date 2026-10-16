@@ -1901,3 +1901,21 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-tool-head { font-weight: 700; font-size: .84rem; color: var(--ink-soft); }
 .tm-piece-btn { padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; width: auto; }
 .tm-piece-btn:hover { border-color: var(--rubric); }
+
+/* Full screen maps and boards (the ⤢ button by the zoom buttons) */
+:is(#pip-board-section, #tm-board-section, #tm-minors-section, #tm-diplo-section):is(:fullscreen, .map-max) {
+  background: var(--bg, #efe6d2); overflow: auto; padding: .6rem; margin: 0 !important; border-radius: 0;
+}
+.map-max { position: fixed !important; inset: 0; z-index: 9000; }
+body.map-max-on { overflow: hidden; }
+:is(:fullscreen, .map-max) .pip-board-svg { max-height: calc(100vh - 3.4rem) !important; height: calc(100vh - 3.4rem); }
+/* the place panel floats over the map instead of pushing it down */
+:is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+  position: absolute; top: 3.2rem; left: .9rem; z-index: 6; width: min(430px, calc(100vw - 2rem));
+  max-height: calc(100vh - 4.5rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
+}
+@media (max-width: 700px) {
+  :is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+    top: auto; bottom: .5rem; left: .5rem; right: .5rem; width: auto; max-height: 45vh;
+  }
+}
