@@ -126,6 +126,11 @@ class AgentRunner:
                 final_text = "\n".join(texts)
                 self.tx.agent(self.seat, "thinks", final_text)
             uses = [b for b in content if b["type"] == "tool_use"]
+            if resp.stop_reason == "refusal":   # a declined request: asking again would only burn tokens
+                details = getattr(resp, "stop_details", None)
+                why = getattr(details, "category", None) if details is not None else None
+                self.tx.info(f"{self.seat}: the model declined this request (refusal{', ' + str(why) if why else ''}); floor ended")
+                return final_text or "(the model declined this request)"
             if not uses:
                 if not use_tools:
                     return final_text
