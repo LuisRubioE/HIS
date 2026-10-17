@@ -16,7 +16,77 @@ from typing import Any
 from .config import MAJORS
 
 _BOARD_PATH = os.path.join(os.path.dirname(__file__), "..", "frontend", "castle", "static", "data", "pip-board.json")
-HOLDING_BOXES = ["crusade", "foreign_war_1", "foreign_war_2", "turn_track"]
+# Off-board boxes, as castle-app.js _PIP_OFFBOARD has them, and the Turn Track
+# (eliminated naval units and naval leaders wait there; they go back to the
+# pool when the turn advances).
+HOLDING_BOXES = ["crusade", "fw_karakhanid", "fw_pechenegs", "fw_georgia", "fw_nizari", "turn_track"]
+HOLDING_NAMES = {"crusade": "Crusade", "fw_karakhanid": "Karakhanid War (Seljuk foreign war)",
+                 "fw_pechenegs": "War against the Pechenegs (Byzantine foreign war)", "fw_georgia": "War of Georgia (Seljuk foreign war)",
+                 "fw_nizari": "Nizari Revolts (Seljuk foreign war)",
+                 "turn_track": "Turn Track (eliminated naval squadrons and naval leaders wait here until the next turn)"}
+
+# The counters each major power has (castle-app.js PIP_MAJOR_MIX / _pipCounterKinds):
+# (value, how many, troop types that counter can show). Every power's troop
+# stacks, wherever they are, must be makeable from these at once.
+_MAJOR_MIX = {"byzantium": [1, 1, 4, 16], "hre": [2, 2, 5, 16], "normandy": [2, 2, 4, 6], "papacy": [1, 2, 3, 3]}
+
+
+def counter_kinds(power: str):
+    if power == "seljuk":
+        return [(6, 2, {"R", "C"}), (4, 4, {"R", "C"}), (2, 4, {"R", "C"}), (1, 8, {"R", "C"})]
+    if power in _MAJOR_MIX:
+        return [(v, n, {"R", "M"}) for v, n in zip((6, 4, 2, 1), _MAJOR_MIX[power])]
+    return None   # minor powers: not checked here
+
+
+def counters_fit(power: str, stacks: list[tuple[int, str]]) -> bool:
+    """Can the power's counters make all these (total, troop type) stacks at once?"""
+    kinds = counter_kinds(power)
+    if kinds is None:
+        return True
+    stacks = sorted(stacks, reverse=True)
+    if any(t not in {x for k in kinds for x in k[2]} for _, t in stacks):
+        return False
+    memo = {}
+
+    def go(j, avail):
+        if j == len(stacks):
+            return True
+        key = (j, avail)
+        if key in memo:
+            return memo[key]
+        total, ttype = stacks[j]
+        usable = [i for i, k in enumerate(kinds) if ttype in k[2]]
+        ok = False
+
+        def pick(ui, rem, av):
+            nonlocal ok
+            if ok:
+                return
+            if rem == 0:
+                ok = go(j + 1, tuple(av))
+                return
+            if ui == len(usable):
+                return
+            i = usable[ui]
+            v = kinds[i][0]
+            for c in range(min(av[i], rem // v), -1, -1):
+                av2 = list(av); av2[i] -= c
+                pick(ui + 1, rem - c * v, av2)
+                if ok:
+                    return
+        pick(0, total, list(avail))
+        memo[key] = ok
+        return ok
+    return go(0, tuple(k[1] for k in kinds))
+
+
+def unfit_powers(markers: list) -> set:
+    by: dict[str, list] = defaultdict(list)
+    for m in markers:
+        if m.get("kind") == "troops" and int(m.get("count") or 0) > 0:
+            by[m.get("power")].append((int(m["count"]), m.get("ttype")))
+    return {p for p, st in by.items() if not counters_fit(p, st)}
 STATUS_KINDS = {"unrest", "plunder", "madrasa", "cathedral", "plague", "fortification"}
 UNIT_KINDS = {"troops", "ship", "leader", "naval_leader", "antipope"}
 TROOP_TYPES = {"R": "regular", "M": "mercenary", "C": "cavalry"}
@@ -65,7 +135,11 @@ class Board:
         pairs = [d.get("between") for d in divs if d.get("between")]
         if pairs:
             lines.append("ADJACENT SEA ZONES (drawn dividers): " + "; ".join("-".join(p) for p in pairs))
-        lines.append("OFF-MAP HOLDING BOXES (units parked there; no control): " + ", ".join(HOLDING_BOXES))
+        lines.append("OFF-MAP HOLDING BOXES (units parked there; no control): " + "; ".join(f"{b} = {HOLDING_NAMES[b]}" for b in HOLDING_BOXES))
+        lines.append("COUNTERS: each major power's troops must be makeable from its counters at all times (regular/mercenary counters of 6, 4, 2, 1): "
+                     + "; ".join(f"{p} {n6}x6 {n4}x4 {n2}x2 {n1}x1" for p, (n6, n4, n2, n1) in _MAJOR_MIX.items())
+                     + "; seljuk 2x6 4x4 4x2 8x1 (regulars or cavalry; the Seljuks have no mercenaries, and only they have cavalry). "
+                     "An edit that leaves a power with stacks its counters cannot make is refused.")
         lines.append("Shapes: space = plain space, key = key (square), fortress = fortified space, region = special area with fixed control.")
         return "\n".join(lines)
 
@@ -332,4 +406,11 @@ def apply_ops(board: Board, markers: list, ops: list[dict]) -> tuple[list, list[
                 raise ValueError("unknown op; use move, add, remove, set_control, add_status, remove_status, set_leader_field")
         except ValueError as exc:
             notes.append(f"{tag}: ERROR {exc} (this op was skipped)")
-    return consolidate(ms), journal, notes
+    out = consolidate(ms)
+    # The browser refuses a change its counters cannot make; so does the harness.
+    newly = unfit_powers(out) - unfit_powers(consolidate(markers))
+    if newly:
+        notes.append("ERROR: refused, the whole edit was undone: " + ", ".join(sorted(newly))
+                     + " would have troop stacks its counters cannot make (see COUNTERS in the map description). Split or merge differently.")
+        return consolidate(markers), [], notes
+    return out, journal, notes
