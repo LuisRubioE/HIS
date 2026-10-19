@@ -294,7 +294,7 @@ and commits the Patriarch of Constantinople. Court Intrigues against Byzantium.
 Constantine X
 (Seljuks)
 
-Byzantium negotiates with the Seljuks. While he rules, each military unit (land or naval) costs 1 extra CP to build.
+Byzantium negotiates with the Seljuks. While he rules, each Byzantine unit (land or naval) costs 1 extra CP to build.
 Court Intrigues awarded to the Seljuks.
 
 The winning power's negotiation with Byzantium is the second limited diplomacy of Turn 1.
@@ -510,7 +510,7 @@ modifier): on 5 or 6 the leader dies in captivity and the
 captor gains 1 VP.
 
 • Any death in the dungeon gives the captor 1 VP,
-whatever its cause: the captivity roll, ruler mortality, or a
+whatever its cause: captivity roll, ruler mortality (even automatic) or a
 scripted event. This includes Leo IX, so a Norman player
 holding him at Civitate gains 1 VP when the initial event
 kills him, unless he is released first.
@@ -2207,7 +2207,7 @@ or T2W
 
 6
 
-Successor Romanos IV. +1 CP to recruit any unit, limited
+Successor Romanos IV. +1 CP per Byzantine unit, limited
 diplomacy with Seljuks, gives Court Intrigues to the
 Seljuks
 

@@ -4569,7 +4569,39 @@ const _PIP_TABS = [
   { id: 'reforms', label: 'Reforms & Abbeys',                 sections: ['pip-reforms-section', 'pip-abbeys-section'] },
   { id: 'trade',   label: 'Trade',                            sections: ['pip-trade-section'] },
   { id: 'norman',  label: 'Norman Conquests',                 sections: ['pip-norman-section'] },
+  { id: 'aid',     label: "Player's Aid",                     sections: ['pip-aid-section'] },
 ];
+// Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
+// built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
+const _PIP_AID_PAGES = 18, _PIP_AID_VER = 1;
+const _PIP_AID_TOC = [
+  [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
+  [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Civil War'], [6, 'Crusade'],
+  [7, 'Excommunication · Reform'], [8, 'Conclave · Schism · Stems'], [9, 'Normandy · Special Spaces'],
+  [10, 'Minors · Trade'], [11, 'Trade Goods · Plunder'], [12, 'Anatolian Collapse'],
+  [13, 'Victory'], [14, 'Reference Tables'],
+];
+function _pipRenderAid() {
+  const section = qs('#pip-aid-section'); if (!section) return;
+  section.hidden = false;
+  const pages = qs('#pip-aid-pages');
+  if (pages.childElementCount) return;
+  for (let i = 1; i <= _PIP_AID_PAGES; i++) {
+    const n = String(i).padStart(2, '0');
+    const img = el('img', 'pip-aid-page');
+    img.id = `pip-aid-p${i}`; img.loading = 'lazy'; img.decoding = 'async';
+    img.width = 1191; img.height = 1684; img.alt = `Player's Aid, page ${i}`;
+    img.src = `/castle/static/img/pip-aid/p${n}.webp?v=${_PIP_AID_VER}`;
+    // Tap a page to open it alone, where a phone can pinch-zoom it.
+    const a = el('a'); a.href = img.src; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open this page';
+    a.appendChild(img); pages.appendChild(a);
+  }
+  const toc = qs('#pip-aid-toc');
+  toc.innerHTML = _PIP_AID_TOC.map(([p, t]) => `<button class="tm-aid-btn" data-p="${p}">${esc(t)}</button>`).join('');
+  toc.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+    qs(`#pip-aid-p${b.dataset.p}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+}
 let _pipActiveTab = 'map';
 function _pipBuildTabs() {
   const host = qs('#pip-tabs');
@@ -4606,7 +4638,7 @@ async function renderPipBoard(game) {
     return;
   }
   section.hidden = false;
-  if (_tabsHost) { _pipBuildTabs(); _tabsHost.hidden = false; _pipShowTab(_pipActiveTab); }
+  if (_tabsHost) { _pipBuildTabs(); _tabsHost.hidden = false; _pipShowTab(_pipActiveTab); _pipRenderAid(); }
   const canvas = qs('#pip-board-canvas');
   _pipGameId = game.id;
 

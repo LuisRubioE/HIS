@@ -1366,6 +1366,7 @@ td > .faction-hre::before {
 #screen-game.observer-ro #refresh-game-btn,
 #screen-game.observer-ro [id$="-toggle"],
 #screen-game.observer-ro .pip-tab,
+#screen-game.observer-ro .tm-aid-btn,
 #screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; }
 /* Reading the history is not touching the game: the "Show full log" button
    stays for observers (its modal mounts on <body>, outside this rule). */
@@ -1426,7 +1427,7 @@ td > .faction-hre::before {
 #pip-board-section, #pip-trade-section, #tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section, #tm-aids-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-#pip-abbeys-section, #pip-norman-section {
+#pip-abbeys-section, #pip-norman-section, #pip-aid-section {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: .85rem .95rem;
@@ -1562,7 +1563,7 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 #tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-#pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section {
+#pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, #pip-aid-section {
   position: relative;
   background-color: var(--pip-vellum);
   background-image:
@@ -1794,7 +1795,7 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 }
 :root[data-theme="dark"] :is(#tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section, #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
   #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section) {
+  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, #pip-aid-section) {
   background-image: radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0, 0, 0, .38) 100%), var(--pip-grain);
   border-color: #6b5230;
   box-shadow: inset 0 0 0 4px var(--pip-vellum), inset 0 0 0 5px rgba(199, 154, 58, .6), 0 6px 18px -10px rgba(0, 0, 0, .6);
@@ -1926,3 +1927,8 @@ body.map-max-on { overflow: hidden; }
 .tm-aid-btn:hover { border-color: var(--pip-rubric); color: var(--pip-rubric); }
 .tm-aid-btn.active { background: var(--pip-rubric, #8a2a1a); border-color: var(--pip-rubric, #8a2a1a); color: #fff8ec; }
 #tm-aids-canvas .tm-panel-svg { max-height: 88vh; }
+
+/* PIP Player's Aid tab: the PDF's pages stacked as images */
+.pip-aid-pages { display: flex; flex-direction: column; align-items: center; gap: .8rem; margin-top: .6rem; }
+.pip-aid-pages > a { display: block; width: 100%; max-width: 900px; }
+.pip-aid-page { width: 100%; max-width: 900px; height: auto; border: 1px solid var(--pip-rule, #d8cfbf); box-shadow: 0 1px 4px rgba(0,0,0,.12); background: #fff; scroll-margin-top: 4.5rem; }
