@@ -783,6 +783,14 @@ def update_variables(
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
 
+        # PIP board state has one fixed shape per key; refuse writes that don't
+        # match instead of storing data the server would ignore or crash on.
+        if game.game_type_code == "pip":
+            from ..pip_schema import validate as _pip_validate
+            shape_errors = _pip_validate(data.game_variables)
+            if shape_errors:
+                raise HTTPException(400, "; ".join(shape_errors[:6]))
+
         # philippines_conquered: only the user actively acting AS the moderator
         # can flip it. Being admin or game creator does NOT grant access while
         # acting as a regular faction. (Engine still auto-sets it to True when

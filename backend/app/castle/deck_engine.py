@@ -770,8 +770,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         return
     # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
     # pre-game cards before any hand is dealt — an empty hand is no pass there.
-    t1 = (game.game_variables or {}).get("pip_turn1") if game.game_type_code == "pip" else None
-    if t1 and (game.current_turn or 1) == 1 and t1.get("step") != "done":
+    if _pip_opening_active(game):
         return
     in_hand = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
@@ -2454,6 +2453,23 @@ def _pip_card_marker_list(v) -> list:
     except (TypeError, ValueError):
         return []
     return [{"sign": -1 if n < 0 else 1, "note": ""} for _ in range(abs(n))]
+
+
+def _pip_apply_ruler_falls_ill(game, target: str) -> None:
+    """PIP-037 Ruler Falls Ill played as an event: the target's ruler has admin 0
+    for the rest of the turn and takes a −1 card marker (dropped after the next
+    deal by _pip_clear_ruler_falls_ill). Done here, not in the client, so every
+    way of playing the card (hand, edict, API) gets the same effect."""
+    gv = dict(game.game_variables or {})
+    cards = dict(gv.get("pip_card_markers") or {})
+    cards[target] = _pip_card_marker_list(cards.get(target)) + [{"sign": -1, "note": "Ruler Falls Ill"}]
+    gv["pip_card_markers"] = cards
+    rm = dict(gv.get("ruler_modifiers") or {})
+    rm[target] = {**(rm.get(target) or {}), "pip_admin_zero": True}
+    gv["ruler_modifiers"] = rm
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
 
 
 def _pip_hand_size(game, power: str) -> int:
@@ -4411,6 +4427,11 @@ def play_card(
     # trust it for PIP only, validated against the allowed states.
     if game.game_type_code == "pip" and pip_disposition in ("discarded", "removed", "in_play"):
         new_state = pip_disposition
+    # Ruler Falls Ill as an event always stays on the table in front of its target.
+    if game.game_type_code == "pip" and card.card_natural_id == "PIP-037" and play_type == "event":
+        if not pip_target or pip_target == player.faction:
+            raise ValueError("Ruler Falls Ill needs another power as its target")
+        new_state = "in_play"
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -4423,6 +4444,8 @@ def play_card(
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
+        if card.card_natural_id == "PIP-037" and play_type == "event":
+            _pip_apply_ruler_falls_ill(game, pip_target)
 
     card_instance.state = new_state
     # Preserve held_by_player_id for HCs in any discard-like pile so we
@@ -5628,6 +5651,12 @@ def end_turn(
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
             excess = kept - admin
+            if game.game_type_code == "pip":
+                raise ValueError(
+                    f"Your admin limit is {admin} card(s) in hand to pass, but you have "
+                    f"{kept}. Play {excess} more before passing (a card aligned to another "
+                    f"power fires its event when played)."
+                )
             raise ValueError(
                 f"Your admin limit is {admin} card(s) in hand to pass, "
                 f"but you have {kept}. Discard {excess} before passing."

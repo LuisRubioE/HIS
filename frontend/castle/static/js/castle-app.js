@@ -3526,27 +3526,8 @@ function _pipCardMarkerAdd(power, sign) {
   _pipSaveVp(); _pipRenderVp(); _pipPushHand();
   _pipLogVp(`${_pipPowerLabel(power)} added a ${sign < 0 ? '−1' : '+1'} card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
 }
-// PIP-037 Ruler Falls Ill: −1 card marker AND admin→0 this turn. Both live in
-// game_variables, so they MUST go out in ONE updateVariables call — two separate
-// PATCHes each do {**old_vars, **partial} server-side, and the later one clobbers
-// the other's key (that's why the −1 marker used to vanish).
-function _pipRulerFallsIll(power) {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
-  (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: -1, note: 'Ruler Falls Ill' });
-  const gv = currentGame.game_variables || {};
-  const rmBefore = gv.ruler_modifiers || null;   // base, captured before the change
-  const rm = Object.assign({}, gv.ruler_modifiers || {});
-  rm[power] = Object.assign({}, rm[power] || {}, { pip_admin_zero: true });
-  gv.ruler_modifiers = rm; currentGame.game_variables = gv;   // keep local view in sync
-  // Both changes are merged server-side and sent one after the other, so they
-  // can no longer clobber each other (the reason this once had to be a single
-  // combined PATCH).
-  _pipPersist('vp').catch(() => {});
-  _pipPersistDirect({ ruler_modifiers: rm }, { ruler_modifiers: rmBefore }).catch(() => {});
-  _pipRenderVp(); _pipPushHand();
-  _pipLogVp(`${_pipPowerLabel(power)} added a −1 card marker (net ${_pipFmtNet(_pipCardMarkerNet(power))})`);
-  _pipLogMarker(`⚕️ ${_pipPowerLabel(power)}'s ruler: admin → 0 this turn (Ruler Falls Ill)`);
-}
+// PIP-037 Ruler Falls Ill (−1 card marker + admin 0 this turn) is applied by the
+// server when the card is played as an event (deck_engine._pip_apply_ruler_falls_ill).
 function _pipCardMarkerRemove(power, idx) {
   const arr = _pipVp.cards[power] || [], m = arr[idx]; if (!m) return;
   arr.splice(idx, 1);
@@ -5466,7 +5447,7 @@ const PIP_SPECIAL_CARDS = {
   'PIP-144': { cond: () => !_pipSimonyComplete(), dispo: (g, pt) => (_pipSimonyComplete() || _pipEvt(pt, _pipSimonyStep() + 1 >= 4)) ? 'removed' : 'discarded', auto: true, effect: () => _pipSimonyEvent() },
   'PIP-148': { cond: () => !_pipSimonyComplete(), dispo: () => 'in_play', auto: true, effect: () => _pipSetFlag('simoniac', true, 'Simoniac Conclave active — powers may discard cards for extra dice in the next Conclave') },
   // On-table reminder cards (target captured for display; resolve pile fixed backend-side)
-  'PIP-037': { dispo: () => 'in_play', target: 'other', effect037: true },
+  'PIP-037': { dispo: () => 'in_play', target: 'other' },
   'PIP-103': { dispo: () => 'in_play', target: 'any' },
   'PIP-113': { dispo: () => 'in_play', target: 'any' },
   'PIP-102': { dispo: () => 'in_play', target: 'other' },
@@ -5501,7 +5482,6 @@ async function _pipPlaySpecialCard(inst, playType, errEl, notes, game) {
   try {
     await CastleAPI.playCard(currentGameId, inst.id, playType, notes, activeFaction, dispo, target);
     if (eventEffects && rule && rule.effect) { try { rule.effect(game, target); } catch (e) { /* effect is best-effort */ } }
-    if (eventEffects && rule && rule.effect037 && target) _pipRulerFallsIll(target);
     await loadGameDetail(currentGameId);
   } catch (err) { if (errEl) errEl.textContent = err.message; }
 }
@@ -9872,7 +9852,6 @@ async function renderPipEdicts(game) {
       try {
         await CastleAPI.edictPlayCurrent(game.id, qs('#pip-edict-notes', section)?.value || '', dispo, target);
         if (rule && rule.effect) { try { rule.effect(game, target); } catch (_) { /* best-effort */ } }
-        if (rule && rule.effect037 && target) _pipRulerFallsIll(target);
         await loadGameDetail(game.id);
       }
       catch (err) { alert(err.message); e.target.disabled = false; }
