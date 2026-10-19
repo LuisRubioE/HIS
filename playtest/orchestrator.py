@@ -12,7 +12,7 @@ from .board import MINOR_INIT, Board
 from .castle import Castle, CastleError, short_json
 from .config import MAJORS, POWER_NAMES, Config
 from .prompts import COMMON, MODERATOR_ROLE, REPORT_MODERATOR, REPORT_PLAYER, player_role
-from .rules import load_his_rules, load_pip_aid
+from .rules import load_his_rules, load_pip_aid, trim_his_rules
 from .tools import NEGOTIATION_TOOL, TOOL_SCHEMAS, Seat
 from .transcript import Transcript
 
@@ -38,6 +38,9 @@ class Playtest:
         self.floors = 0
         self.private_log: list[dict] = []
         self.phase_notes: list[str] = []      # harness-level problems (phases that got stuck, etc.)
+        self.corrections: list[str] = []      # impulse reviews where the moderator found a problem
+        self.rulings: list[str] = []          # questions put to the moderator, with the answer
+        self.reviews = 0
         self.system_blocks: list[dict] = []
         tools = TOOL_SCHEMAS + [NEGOTIATION_TOOL]
         ask = next(t for t in tools if t["name"] == "ask_player")
@@ -119,6 +122,8 @@ class Playtest:
 
     def build_context(self) -> None:
         his = load_his_rules(self.cfg.rules_url, self.cfg.output_dir)
+        if not self.cfg.his_full:
+            his = trim_his_rules(his)
         aid = load_pip_aid()
         cards = self.admin.get("/cards", {"game_type": "pip"}, log=False)
         if not isinstance(cards, list) or not cards:
@@ -191,7 +196,12 @@ class Playtest:
             if faction == "moderator":
                 instr = (f"{who} asks the moderator for a ruling or a procedure:\n\"{question}\"\nAnswer citing the rule. "
                          "Record genuine rules gaps with report_issue. Then call done with your ruling.")
-            return f"{faction} answers: " + self.floor(faction, instr)
+            answer = self.floor(faction, instr)
+            if faction == "moderator":
+                # Rulings are public at a real table, and they are what the error tally counts.
+                self.rulings.append(f"{who}: {question[:300]} → {answer[:500]}")
+                self.mod.c.message(f"⚖️ RULING for {who}\nQ: {question[:600]}\nA: {answer[:1500]}", "moderator")
+            return f"{faction} answers: " + answer
         finally:
             self.seats[faction].ask_handler = saved
             self._asking.discard(faction)
@@ -445,12 +455,16 @@ class Playtest:
             else:
                 idle[f] = 0
             if review:
-                self.floor("moderator", (
+                self.reviews += 1
+                verdict = self.floor("moderator", (
                     f"REVIEW of {POWER_NAMES[f]}'s impulse {impulse}. Their summary: \"{summary[:1500]}\".\n"
                     "Check its legality against the journal and the map (CP spent vs card value, movement and passes, "
                     "line of communication, combat and siege procedure, event text applied correctly, VP). If it is fine, "
                     "call done with 'OK'. If not, publicly explain the problem citing the rule, fix it when the fix is "
-                    "unambiguous, ask the player otherwise, and record it with report_issue."))
+                    "unambiguous, ask the player otherwise, record it with report_issue, and call done with "
+                    "'PROBLEM: ' followed by one line saying what was wrong."))
+                if verdict.strip().upper().startswith("PROBLEM"):
+                    self.corrections.append(f"{POWER_NAMES[f]} impulse {impulse}: {verdict[:400]}")
         self.note(f"Action phase stopped at the impulse cap ({max_impulses})")
 
     def _resolve_winter_pauses(self) -> None:
@@ -515,8 +529,22 @@ class Playtest:
             self.note("Winter did not fully complete (turn not advanced or deal still pending)")
 
     # ── reports ─────────────────────────────────────────────────────────────
+    def error_tally(self) -> str:
+        """How often the agents went wrong: moderator corrections, rulings asked,
+        and actions the server or the tools refused, per seat."""
+        lines = [f"Impulse reviews: {self.reviews}, with a problem found: {len(self.corrections)}",
+                 f"Rulings asked of the moderator: {len(self.rulings)}"]
+        for seat, s in self.seats.items():
+            lines.append(f"Refused actions, {seat}: {len(s.refusals)}")
+        lines.append("\nCorrections:\n" + ("\n".join(f"- {c}" for c in self.corrections) or "- none"))
+        lines.append("\nRulings:\n" + ("\n".join(f"- {r}" for r in self.rulings) or "- none"))
+        lines.append("\nRefusals (first 8 per seat):\n" + ("\n".join(
+            f"- {seat}: {r}" for seat, s in self.seats.items() for r in s.refusals[:8]) or "- none"))
+        return "\n".join(lines)
+
     def reports(self) -> str:
         self.budget.reserve_for_reports = True
+        tally = self.error_tally()
         lang = self.cfg.report_language
         try:
             final_state = self.mod.state_text()
@@ -543,6 +571,7 @@ class Playtest:
                       + "\n\nYOUR NOTEBOOK:\n" + (self.mod.notebook or "(empty)")
                       + "\n\nALL ISSUES RECORDED BY EVERY SEAT:\n" + json.dumps(all_issues, ensure_ascii=False, indent=1)
                       + "\n\nHARNESS NOTES (phases that got stuck, limits hit):\n" + "\n".join(self.phase_notes or ["none"])
+                      + "\n\nERROR TALLY (corrections, rulings, refused actions):\n" + tally[:12000]
                       + "\n\nSERVER 5xx ERRORS:\n" + json.dumps(self.tx.server_errors[:30], ensure_ascii=False)[:8000]
                       + "\n\nFINAL GAME STATE:\n" + final_state[:20000]
                       + "\n\nPLAYER REPORTS:\n" + "\n\n".join(f"### {POWER_NAMES[f]}\n{t}" for f, t in player_reports.items())
@@ -560,6 +589,7 @@ class Playtest:
             full += [f"## Informe de {POWER_NAMES[f]}\n", t, "\n"]
         full += ["## Hallazgos registrados (bruto)\n", "```json\n" + json.dumps(all_issues, ensure_ascii=False, indent=1) + "\n```\n",
                  "## Notas del arnés\n", "\n".join(f"- {n}" for n in self.phase_notes) or "- ninguna", "\n",
+                 "## Recuento de errores\n", "```\n" + tally + "\n```\n",
                  "## Consumo de tokens\n", self.budget.summary(), "\n"]
         doc = "\n".join(full)
         self.tx.save("PLAYTEST_REPORT.md", doc)
@@ -568,6 +598,7 @@ class Playtest:
             self.mod.c.message("📋 MODERATOR REPORT\n\n" + mod_txt, "moderator")
             for f, t in player_reports.items():
                 self.mod.c.message(f"📋 REPORT — {POWER_NAMES[f]}\n\n{t}", "moderator")
+            self.mod.c.message("🧮 Error tally\n\n" + tally[:20000], "moderator")
             self.mod.c.message("📊 Token usage\n\n" + self.budget.summary(), "moderator")
         except Exception as exc:
             self.tx.info(f"Could not post reports to CASTLE: {exc}")

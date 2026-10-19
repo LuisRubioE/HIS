@@ -36,6 +36,8 @@ class Config:
     player_model: str = field(default_factory=lambda: _env("PLAYTEST_PLAYER_MODEL", "claude-sonnet-5-5"))
     moderator_model: str = field(default_factory=lambda: _env("PLAYTEST_MODERATOR_MODEL", "claude-opus-5-5"))
     rules_url: str = field(default_factory=lambda: _env("HIS_RULES_URL", DEFAULT_RULES_URL))
+    # Keep every HIS chapter in the agents' context (default: drop those PIP doesn't use).
+    his_full: bool = field(default_factory=lambda: _env("PLAYTEST_HIS_FULL").lower() in ("1", "true", "yes"))
     report_language: str = field(default_factory=lambda: _env("PLAYTEST_REPORT_LANGUAGE", "Spanish (Mexican)"))
     # Also the run's identity: if a PIP game with this name already exists the run is skipped,
     # so a redeploy or a restart never launches a second (paid) playtest by accident.

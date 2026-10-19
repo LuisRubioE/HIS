@@ -37,9 +37,11 @@ Fases cubiertas: Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia
 
 La cuenta admin solo se usa para crear las 6 cuentas de bots, comprobar que la partida no exista ya y crear la partida. Las contraseñas de los bots son aleatorias en cada partida (si las cuentas ya existen, el admin les pone la nueva) y nunca se escriben en los logs; `PLAYTEST_BOT_PASSWORD` fija una si quieres entrar como un bot.
 
-Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_IMPULSES` (`1` por defecto; `0` para que el moderador no revise cada impulso y gastar menos), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`.
+Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_IMPULSES` (`1` por defecto; `0` para que el moderador no revise cada impulso y gastar menos), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
 
 5. Despliega. El servicio crea las cuentas de los bots (como `tu+pipbot-seljuk@...`, sin enviar correos), crea la partida, juega y publica los informes. Al terminar se detiene solo.
+
+En el diario de la partida quedan también los dictámenes del moderador (⚖️ RULING) y, al final, un recuento de errores (🧮 Error tally): revisiones con problema, consultas al moderador y acciones que el servidor rechazó, por jugador.
 
 Para otra partida: cambia `PLAYTEST_GAME_NAME` y vuelve a desplegar.
 

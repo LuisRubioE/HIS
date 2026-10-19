@@ -51,6 +51,37 @@ def load_his_rules(url: str, cache_dir: str) -> str:
     return text
 
 
+# HIS chapters PIP does not use: the aid replaces them with its own systems (or
+# they are about 16th-century powers, the Reformation and the New World). Leaving
+# them out shrinks the prefix every agent call re-reads by about a third.
+_HIS_UNUSED = ("4. POWER CARDS", "18. THE REFORMATION", "20. THE NEW WORLD", "21. MAJOR POWERS",
+               "22. MINOR POWERS", "23. VICTORY")
+_HIS_CHAPTER = re.compile(r"^(\d{1,2})(?:\.0)?\.? [A-Z][A-Z ,&'V-]{4,}$")
+
+
+def trim_his_rules(text: str) -> str:
+    """Drop the table of contents and the HIS chapters PIP doesn't use, keeping
+    a note of what was left out (so an agent knows the gap is deliberate)."""
+    lines = text.split("\n")
+    heads = [i for i, ln in enumerate(lines) if _HIS_CHAPTER.match(ln.strip())]
+    start = next((i for i in heads if lines[i].strip().startswith("1. INTRODUCTION")), None)
+    if start is None:
+        return text                                   # unexpected layout: keep everything
+    heads = [i for i in heads if i >= start]
+    keep, dropped = [], []
+    for k, i in enumerate(heads):
+        j = heads[k + 1] if k + 1 < len(heads) else len(lines)
+        title = lines[i].strip()
+        if title.startswith(_HIS_UNUSED):
+            dropped.append(title.title())
+            # The last chapter runs into the back matter (record sheets): drop it all.
+        else:
+            keep.extend(lines[i:j])
+    note = ("[Omitted here because PIP does not use them; the PIP aid covers their topics: "
+            + "; ".join(dropped) + ".]")
+    return note + "\n\n" + "\n".join(keep)
+
+
 def load_pip_aid() -> str:
     with open(AID_PATH, encoding="utf-8") as f:
         return _clean(f.read())

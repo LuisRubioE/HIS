@@ -7,18 +7,42 @@ from typing import Any, Callable
 
 from .board import Board, apply_ops
 from .castle import Castle, short_json
-from .config import MAJORS
+from .config import MAJORS, POWER_NAMES
 
 # Keys the server owns: agents never write them directly (each has an endpoint).
 SERVER_OWNED = {"pip_turn1", "pip_conclave", "pip_romanos", "pip_chivalry", "pip_retired_rulers",
                 "pip_past_popes", "pip_deal_pending", "rulers", "pip_table_meta", "pip_markers"}
-WRITABLE_VARS = {"pip_trade", "pip_stems", "pip_reforms", "pip_abbeys", "pip_norman", "pip_vp_store",
-                 "pip_excom", "pip_card_markers", "pip_minors", "pip_religion", "pip_diplomacy",
-                 "pip_leaders_entered", "pip_dungeons", "pip_flags", "ruler_modifiers", "pip_pope_seated"}
+# VP (pip_vp_store, pip_excom) and card markers have their own tools (add_vp,
+# excommunication_vp, card_marker), which only allow what the CASTLE panels allow.
+WRITABLE_VARS = {"pip_trade", "pip_stems", "pip_reforms", "pip_abbeys", "pip_norman", "pip_minors",
+                 "pip_religion", "pip_diplomacy", "pip_leaders_entered", "pip_dungeons", "pip_flags",
+                 "ruler_modifiers", "pip_pope_seated"}
 _STATE_KEYS = ["rulers", "pip_turn1", "pip_diplomacy", "pip_religion", "pip_minors", "pip_stems", "pip_reforms",
                "pip_abbeys", "pip_norman", "pip_flags", "pip_vp_store", "pip_excom", "pip_card_markers",
                "pip_dungeons", "pip_leaders_entered", "pip_pope_seated", "ruler_modifiers", "pip_trade",
                "pip_conclave", "pip_romanos", "pip_chivalry", "pip_deal_pending", "pip_table_meta"]
+
+
+def _load_vp_types() -> list[dict]:
+    """The VP picker's catalogue (castle-app.js PIP_VP_TYPES): the only VP an
+    agent may record, exactly as a player would pick them in CASTLE."""
+    import os
+    import re
+    path = os.path.join(os.path.dirname(__file__), "..", "frontend", "castle", "static", "js", "castle-app.js")
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    block = src[src.index("const PIP_VP_TYPES = ["):]
+    block = block[:block.index("];")]
+    out = []
+    for label, vp, powers in re.findall(r"label: '([^']+)',\s*vp: (-?\d+),\s*powers: (_PIP_VP_MAJ|\[[^\]]*\])", block):
+        allowed = list(MAJORS) if powers == "_PIP_VP_MAJ" else re.findall(r"'(\w+)'", powers)
+        out.append({"label": label, "vp": int(vp), "powers": allowed})
+    if len(out) < 20:
+        raise RuntimeError(f"Could not read the VP catalogue from castle-app.js ({len(out)} entries)")
+    return out
+
+
+VP_TYPES = _load_vp_types()
 
 
 def _schema(name: str, desc: str, props: dict | None = None, required: list | None = None) -> dict:
@@ -46,12 +70,35 @@ TOOL_SCHEMAS = [
             {"ops": {"type": "array", "items": {"type": "object"}}, "reason": {"type": "string", "description": "Short public explanation (card / CP spent)."}},
             ["ops", "reason"]),
     _schema("set_variable",
-            "Change one value inside a game variable (not the map). key is one of: " + ", ".join(sorted(WRITABLE_VARS)) +
-            ". path is a list of nested keys (e.g. key 'pip_diplomacy', path ['byzantium:seljuk'], value 'war'; "
-            "key 'pip_minors', path ['venice','infl','normandy'], value 3; key 'pip_vp_store', path ['normandy'], "
-            "value [...whole list...]). Empty path replaces the whole variable.",
+            "Change one value inside a game variable (not the map, not VP). key is one of: " + ", ".join(sorted(WRITABLE_VARS)) +
+            ". path is a list of nested keys; prefer the deepest path over rewriting a whole variable. Shapes "
+            "(the server refuses anything else): pip_diplomacy ['byzantium:seljuk'] = 'war'|'allied'|'none'; "
+            "pip_minors ['<minor>','infl','<power>'] = integer, ['<minor>','control'] = power or null, "
+            "['<minor>','resolved'] = true/false (minors: fatimids, hungary, poland, venice, kievan_rus); "
+            "pip_reforms ['<line>'] = steps 0-4 (lines: simony, celibacy, authority, monastic, centralization, "
+            "conclaves); pip_dungeons ['<captor>'] = list of captured leaders' map markers. Read get_state first "
+            "and reuse the field names it shows; never write test or probe keys.",
             {"key": {"type": "string"}, "path": {"type": "array", "items": {"type": "string"}}, "value": {},
              "reason": {"type": "string"}}, ["key", "path", "value", "reason"]),
+    _schema("add_vp",
+            "Record victory points exactly as CASTLE's VP picker does: only these entries exist (label → VP, who may "
+            "claim it): " + "; ".join(f"'{t['label']}' {t['vp']:+d} ({'all' if len(t['powers']) == len(MAJORS) else '/'.join(t['powers'])})"
+                                      for t in VP_TYPES) +
+            ". Keys, fortresses and the Papacy's excommunications are counted automatically (use excommunication_vp "
+            "for the latter). op 'remove' takes back one entry with that label (to fix a mistake).",
+            {"power": {"type": "string", "enum": MAJORS}, "label": {"type": "string", "enum": sorted({t["label"] for t in VP_TYPES})},
+             "op": {"type": "string", "enum": ["add", "remove"]}, "reason": {"type": "string"}},
+            ["power", "label", "reason"]),
+    _schema("excommunication_vp",
+            "The Papacy's excommunication counter (1 VP each, 0-12), as on CASTLE's VP panel: +1 when an "
+            "excommunication grants the Papacy its VP, -1 to undo one. The Schism is not an excommunication for this.",
+            {"delta": {"type": "integer", "enum": [1, -1]}, "reason": {"type": "string"}}, ["delta", "reason"]),
+    _schema("card_marker",
+            "Add or remove a +1/-1 card marker on a power's board (it changes that power's next hand size). note says "
+            "why (e.g. 'Guiscard excommunicated'). Ruler Falls Ill places its own marker when played as an event.",
+            {"power": {"type": "string", "enum": MAJORS}, "sign": {"type": "integer", "enum": [1, -1]},
+             "op": {"type": "string", "enum": ["add", "remove"]}, "note": {"type": "string"}},
+            ["power", "sign", "note"]),
     _schema("play_card", "Play a card from your hand. play_type 'event' or 'ops' (CP). Another power's aligned card must be "
             "sent as 'event' (the server then gives event AND CP). pip_disposition optional: discarded|removed|in_play; "
             "pip_target optional (target power of an in-play card). After playing, apply the event / spend the CP yourself.",
@@ -63,14 +110,19 @@ TOOL_SCHEMAS = [
             {"count": {"type": "integer"}, "sides": {"type": "integer"}, "comment": {"type": "string"}}, ["count", "comment"]),
     _schema("post_public", "Post a public message in the game journal.", {"text": {"type": "string"}}, ["text"]),
     _schema("castle_get", "GET any CASTLE endpoint of this game, path relative to /games/{id} (e.g. '/pip/edicts', "
-            "'/pip/turn1/gift-options', '/active-events', '/diplomacy').", {"path": {"type": "string"}}, ["path"]),
+            "'/pip/turn1/gift-options', '/active-events', '/diplomacy', '/shown-to-me' for hands revealed to you).",
+            {"path": {"type": "string"}}, ["path"]),
     _schema("castle_post", "POST to any CASTLE endpoint of this game, path relative to /games/{id}. Examples: "
             "'/pip/turn1/announce' {faction,text}; '/pip/turn1/respond' {faction,item_id,accept}; '/pip/turn1/close-diplo' "
             "{faction}; '/pip/turn1/macedonian/commit' {faction,card_instance_id}; '/pip/turn1/macedonian/tiebreak' {winner}; "
             "'/pip/turn1/macedonian/gift' {card_instance_id}; '/pip/edicts/submit' {card_instance_id} with params {faction}; "
             "'/pip/edicts/cancel' {target_submission_id,restore}; '/pip/edicts/play-current' {notes,pip_disposition,pip_target}; "
             "'/pip/edicts/discard-current' {notes}; '/cards/give' {to_faction,card_instance_id,random}; "
-            "'/cards/{iid}/discard-hand'; '/pip/conclave/choose' {pope_key}; '/pip/romanos/pick' {faction,city}; "
+            "'/cards/{iid}/discard-hand'; '/draw' {deck_type:'main'} (draw a card when an event says so); "
+            "'/cards/random-discard' {deck_type:'main'} (discard one of YOUR cards at random; when an event makes "
+            "another power discard at random, ask_player that power to do it); '/show-hand' {to_faction, "
+            "show_type:'hand'} (reveal your hand privately to one power); '/show-hand-public' {notes} (reveal it to "
+            "everyone); '/pip/conclave/choose' {pope_key}; '/pip/romanos/pick' {faction,city}; "
             "'/pip/chivalry/submit' {faction,choice,card_instance_id}; '/unpass' with params {faction}.",
             {"path": {"type": "string"}, "body": {"type": "object"}, "params": {"type": "object"}}, ["path"]),
     _schema("ask_player", "Ask another power for a decision that is theirs to make right now (interception, avoid battle, "
@@ -102,6 +154,7 @@ class Seat:
         self.ask_handler: Callable[[str, str, str], str] | None = None   # (asker, faction, question) -> answer
         self.private_handler: Callable[[str, str, str], str] | None = None   # (sender, to, text) -> status
         self.allow_private_to: set[str] = set()
+        self.refusals: list[str] = []     # actions the server or a tool refused (for the error tally)
 
     @property
     def faction_param(self) -> str:
@@ -129,7 +182,7 @@ class Seat:
             if k == "pip_diplomacy":
                 v = {kk: vv for kk, vv in v.items() if vv != "none"}
             elif k == "pip_minors" and isinstance(v, dict):
-                v = {m: {"influence": d.get("infl"), "control": d.get("control"), "resolved": d.get("resolved")}
+                v = {m: {"infl": d.get("infl"), "control": d.get("control"), "resolved": d.get("resolved")}
                      for m, d in v.items() if isinstance(d, dict)}
             elif k == "pip_turn1" and isinstance(v, dict) and v.get("step") == "done":
                 mac = v.get("macedonian") or {}
@@ -250,8 +303,76 @@ class Seat:
         extra = f"\nMERGE CONFLICTS: {r['merge_conflicts']}" if r.get("merge_conflicts") else ""
         return f"Saved {key}{'.' + '.'.join(path) if path else ''}.{extra}"
 
+    def _write_var(self, key: str, new: Any, base: Any, journal: str) -> str:
+        body = {"game_variables": {key: new}}
+        if base is not None:
+            body["base"] = {key: base}
+        r = self.c.patch(self.c.g("/variables"), body, {"faction": self.faction_param})
+        if "error" in r:
+            return f"SAVE FAILED: {r}"
+        self.push_vp(r.get("game_variables") or {})
+        self.c.message(journal, self.faction_param)
+        return "Saved." + (f"\nMERGE CONFLICTS: {r['merge_conflicts']}" if r.get("merge_conflicts") else "")
+
+    def add_vp(self, power: str, label: str, op: str, reason: str) -> str:
+        t = next((t for t in VP_TYPES if t["label"] == label and power in t["powers"]), None)
+        if t is None:
+            who = [t["powers"] for t in VP_TYPES if t["label"] == label]
+            return f"Refused: '{label}' cannot be claimed by {power} (allowed: {who})."
+        gv = self.c.game().get("game_variables") or {}
+        base = copy.deepcopy(gv.get("pip_vp_store"))
+        store = copy.deepcopy(base) if isinstance(base, dict) else {}
+        items = list(store.get(power) or [])
+        if op == "remove":
+            idx = next((i for i, x in enumerate(items) if isinstance(x, dict) and x.get("label") == label), None)
+            if idx is None:
+                return f"Nothing to remove: {power} has no '{label}' entry."
+            items.pop(idx)
+            msg = f"[{reason}] {POWER_NAMES.get(power, power)} VP: removed '{label}' ({-t['vp']:+d})"
+        else:
+            items.append({"label": label, "vp": t["vp"]})
+            msg = f"[{reason}] {POWER_NAMES.get(power, power)} VP: '{label}' ({t['vp']:+d})"
+        store[power] = items
+        return self._write_var("pip_vp_store", store, base, msg)
+
+    def excommunication_vp(self, delta: int, reason: str) -> str:
+        gv = self.c.game().get("game_variables") or {}
+        before = int(gv.get("pip_excom") or 0)
+        after = max(0, min(12, before + (1 if delta > 0 else -1)))
+        if after == before:
+            return f"No change: the counter is already {before}."
+        return self._write_var("pip_excom", after, gv.get("pip_excom"),
+                               f"[{reason}] Papacy excommunications {before} → {after}")
+
+    def card_marker(self, power: str, sign: int, op: str, note: str) -> str:
+        gv = self.c.game().get("game_variables") or {}
+        base = copy.deepcopy(gv.get("pip_card_markers"))
+        cards = copy.deepcopy(base) if isinstance(base, dict) else {}
+        raw = cards.get(power)
+        items = [m for m in raw if isinstance(m, dict)] if isinstance(raw, list) else []
+        sign = -1 if sign < 0 else 1
+        if op == "remove":
+            idx = next((i for i, m in enumerate(items) if m.get("sign") == sign and (not note or m.get("note") == note)), None)
+            if idx is None:
+                return f"Nothing to remove: no {sign:+d} marker{' noted ' + repr(note) if note else ''} on {power}."
+            items.pop(idx)
+            msg = f"{POWER_NAMES.get(power, power)}: removed a {sign:+d} card marker ({note})"
+        else:
+            items.append({"sign": sign, "note": note})
+            msg = f"{POWER_NAMES.get(power, power)}: {sign:+d} card marker ({note})"
+        cards[power] = items
+        return self._write_var("pip_card_markers", cards, base, msg)
+
     # ── dispatcher ──────────────────────────────────────────────────────────
     def execute(self, name: str, inp: dict) -> str:
+        out = self._execute(name, inp)
+        if isinstance(out, str) and out.startswith(("Refused", "REFUSED", "SAVE FAILED", "ERROR")):
+            self.refusals.append(f"{name}: {out[:240]}")
+        elif name == "pass_turn" and '"error"' in out:
+            self.refusals.append(f"pass_turn: {out[:240]}")
+        return out
+
+    def _execute(self, name: str, inp: dict) -> str:
         c = self.c
         if name == "get_state":
             return self.state_text()
@@ -268,6 +389,12 @@ class Seat:
             return self.edit_board(inp.get("ops") or [], inp.get("reason") or "")
         if name == "set_variable":
             return self.set_variable(inp.get("key", ""), inp.get("path") or [], inp.get("value"), inp.get("reason") or "")
+        if name == "add_vp":
+            return self.add_vp(inp.get("power", ""), inp.get("label", ""), inp.get("op") or "add", inp.get("reason") or "")
+        if name == "excommunication_vp":
+            return self.excommunication_vp(int(inp.get("delta") or 1), inp.get("reason") or "")
+        if name == "card_marker":
+            return self.card_marker(inp.get("power", ""), int(inp.get("sign") or -1), inp.get("op") or "add", inp.get("note") or "")
         if name == "play_card":
             body = {"play_type": inp.get("play_type"), "notes": inp.get("notes") or ""}
             for k in ("pip_disposition", "pip_target"):
@@ -291,14 +418,16 @@ class Seat:
             r = c.message(inp.get("text") or "", self.faction_param)
             return "posted" if "error" not in r else f"ERROR {r}"
         if name == "castle_get":
-            return short_json(c.get(c.g(inp.get("path") or "")), 8000)
+            return short_json(c.get(c.g(inp.get("path") or ""), {"faction": self.seat}), 8000)
         if name == "castle_post":
             path = inp.get("path") or ""
             if not path.startswith("/") or ".." in path or path.startswith("/admin") or "/admin/" in path:
                 return "Refused: path must be a game endpoint like '/pip/edicts/submit'."
             if path.rstrip("/") in ("", "/variables"):
                 return "Refused: use edit_board or set_variable for game variables."
-            return short_json(c.post(c.g(path), inp.get("body"), inp.get("params") or None), 8000)
+            params = dict(inp.get("params") or {})
+            params.setdefault("faction", self.seat)
+            return short_json(c.post(c.g(path), inp.get("body"), params), 8000)
         if name == "ask_player":
             if not self.ask_handler:
                 return "You cannot ask another player from here (nested question). Decide yourself or note it."

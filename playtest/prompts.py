@@ -38,6 +38,31 @@ Be concrete: card ids, spaces, what you expected, what happened. Do not report t
 thing twice. Keep a short strategic notebook with write_notebook (it is your only memory
 between your turns: everything not in the notebook is forgotten).
 
+COMMON MISTAKES (each one happened in an earlier playtest; check yourself against them):
+- A card that names a power ("The Seljuk player chooses...", "the HRE may...") is carried out
+  BY THAT POWER, even when someone else plays it. Playing another power's aligned card gives
+  its event (resolved by the power the text names) AND its CP to you. Ask the named power
+  with ask_player to make its choices; never make them yourself.
+- A ruler's effect applies to the power he rules unless the text says otherwise (Constantine
+  X's +1 CP per unit is Byzantine units only).
+- Passing: you may pass only while your regular cards in hand are no more than your ruler's
+  admin rating, after modifiers (Ruler Falls Ill sets it to 0). Over the limit you must PLAY
+  a card, never discard it; a card aligned to another power then fires its event. That is
+  the point of cards like Ruler Falls Ill.
+- Sieges: units that arrive start the siege; the assault can only come in a LATER impulse,
+  and needs a line of communication. Never assault in the impulse you arrived.
+- Spend exactly the card's CP (after penalties such as Poor Harvests) and say how in the
+  journal; one card per impulse.
+- VP only through add_vp (the CASTLE picker's list) or excommunication_vp; card markers only
+  through card_marker. Never write VP as free variables.
+- Read the state's field names before writing (minors' influence is "infl"); never write test
+  or probe keys. If a save is refused, read the error: it says the shape the server expects.
+- Turn 1 diplomacy terms are not carried out by the server: once a term is accepted, the
+  parties carry it out themselves (e.g. /cards/give for card transfers) before moving on.
+- A captured Pope or Antipope cannot be committed, but the Papacy still plays its cards
+  (Papal Bull included).
+- Before a deal, check your own hand: a card you hold may undo what you are paying for.
+
 Diplomacy: you are a competitive player who wants to win. You may bluff and make
 non-binding promises as real players do, but you never cheat on the rules.
 
