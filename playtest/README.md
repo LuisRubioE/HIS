@@ -31,12 +31,13 @@ Fases cubiertas: Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia
 | `PLAYTEST_ENABLED` | `1` (interruptor de seguridad) |
 | `ANTHROPIC_API_KEY` | tu clave de la API de Anthropic |
 | `CASTLE_BASE_URL` | `https://his-staging.up.railway.app` |
-| `PLAYTEST_ADMIN_EMAIL` | tu cuenta de administrador **de staging** |
+| `PLAYTEST_ADMIN_EMAIL` | una cuenta **de staging** con rol admin; mejor un usuario de pruebas creado para esto que tu cuenta personal |
 | `PLAYTEST_ADMIN_PASSWORD` | su contraseña |
-| `PLAYTEST_BOT_PASSWORD` | una contraseña nueva para las 6 cuentas de bots (mínimo 6 caracteres) |
 | `PLAYTEST_GAME_NAME` | p. ej. `Bots T1 #1`; cámbialo para lanzar otra partida |
 
-Opcionales: `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_IMPULSES` (`1` por defecto; `0` para que el moderador no revise cada impulso y gastar menos), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`.
+La cuenta admin solo se usa para crear las 6 cuentas de bots, comprobar que la partida no exista ya y crear la partida. Las contraseñas de los bots son aleatorias en cada partida (si las cuentas ya existen, el admin les pone la nueva) y nunca se escriben en los logs; `PLAYTEST_BOT_PASSWORD` fija una si quieres entrar como un bot.
+
+Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_IMPULSES` (`1` por defecto; `0` para que el moderador no revise cada impulso y gastar menos), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`.
 
 5. Despliega. El servicio crea las cuentas de los bots (como `tu+pipbot-seljuk@...`, sin enviar correos), crea la partida, juega y publica los informes. Al terminar se detiene solo.
 

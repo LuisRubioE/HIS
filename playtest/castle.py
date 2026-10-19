@@ -89,6 +89,9 @@ class Castle:
     def patch(self, path: str, body: Any = None, params: dict | None = None, **kw) -> Any:
         return self.request("PATCH", path, body=body, params=params, **kw)
 
+    def put(self, path: str, body: Any = None, params: dict | None = None, **kw) -> Any:
+        return self.request("PUT", path, body=body, params=params, **kw)
+
     # ── game helpers ────────────────────────────────────────────────────────
     def g(self, sub: str = "") -> str:
         return f"/games/{self.game_id}{sub}"

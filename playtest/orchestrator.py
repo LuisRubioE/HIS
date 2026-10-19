@@ -63,9 +63,19 @@ class Playtest:
             email = cfg.bot_email(seat)
             r = self.admin.post("/api/users/", {"first_name": "PIP Bot", "last_name": POWER_NAMES[seat].split(" (")[0],
                                                 "email": email, "password": cfg.bot_password, "role": "player"},
-                                api_root="")
+                                api_root="", log=False)   # never print a password to the logs
             if "error" in r and "already registered" not in str(r.get("detail")):
                 raise CastleError(f"Could not create bot account {email}: {r}")
+            if "error" in r and cfg.bot_password_random:
+                # The bot exists from an earlier run: give it this run's random password.
+                users = self.admin.get("/api/users/", log=False, api_root="")
+                uid = next((u.get("id") for u in users if isinstance(u, dict) and (u.get("email") or "").lower() == email.lower()), None) \
+                    if isinstance(users, list) else None
+                if uid is None:
+                    raise CastleError(f"Bot account {email} exists but could not be found to reset its password")
+                rr = self.admin.put(f"/api/users/{uid}", {"password": cfg.bot_password}, api_root="", log=False)
+                if isinstance(rr, dict) and "error" in rr:
+                    raise CastleError(f"Could not reset the password of bot account {email}: {rr}")
             c = Castle(cfg.base_url, seat, self.tx)
             try:
                 c.login(email, cfg.bot_password)
