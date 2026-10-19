@@ -216,11 +216,19 @@ class Playtest:
         self.seats[a].allow_private_to = {b}
         self.seats[b].allow_private_to = {a}
         finals = {a: False, b: False}
+        start = len(self.private_log)
         try:
             for rnd in range(self.cfg.negotiation_rounds):
                 for me, other in ((a, b), (b, a)):
                     sent_before = len(self.private_log)
+                    # The whole thread, both ways: an agent forgets what it sent itself
+                    # otherwise (each floor is a fresh conversation).
+                    thread = [p for p in self.private_log[start:] if {p["from"], p["to"]} == {a, b}]
+                    self.seats[me].inbox.clear()
+                    so_far = "\n".join(f"- {'YOU' if p['from'] == me else POWER_NAMES[p['from']]}: {p['text']}"
+                                        for p in thread) or "(nothing said yet)"
                     out = self.floor(me, (
+                        f"NEGOTIATION SO FAR (oldest first):\n{so_far}\n\n"
                         f"SECRET NEGOTIATION with {POWER_NAMES[other]} ({context}). Round {rnd + 1} of at most "
                         f"{self.cfg.negotiation_rounds}. Use send_private to talk to them (only they see it). Be concrete "
                         "about terms (cards, spaces, VP, wars, alliances, leaders, the Duchy of Apulia...). When you think the "
@@ -599,6 +607,13 @@ class Playtest:
             for f, t in player_reports.items():
                 self.mod.c.message(f"📋 REPORT — {POWER_NAMES[f]}\n\n{t}", "moderator")
             self.mod.c.message("🧮 Error tally\n\n" + tally[:20000], "moderator")
+            # The game is over, so the secret negotiations can be read by everyone.
+            pairs: dict[tuple, list] = {}
+            for p in self.private_log:
+                pairs.setdefault(tuple(sorted((p["from"], p["to"]))), []).append(p)
+            for (x, y), msgs in pairs.items():
+                body = "\n\n".join(f"[{m['t']}] {POWER_NAMES[m['from']]}: {m['text']}" for m in msgs)
+                self.mod.c.message(f"🤝 PRIVATE NEGOTIATION — {POWER_NAMES[x]} · {POWER_NAMES[y]}\n\n{body}"[:30000], "moderator")
             self.mod.c.message("📊 Token usage\n\n" + self.budget.summary(), "moderator")
         except Exception as exc:
             self.tx.info(f"Could not post reports to CASTLE: {exc}")
