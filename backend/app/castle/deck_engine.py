@@ -768,6 +768,11 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     in-hand cards (any deck type), so a held treasure/resource keeps them active."""
     if player is None or player.faction == "moderator" or player.passed_current_turn:
         return
+    # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
+    # pre-game cards before any hand is dealt — an empty hand is no pass there.
+    t1 = (game.game_variables or {}).get("pip_turn1") if game.game_type_code == "pip" else None
+    if t1 and (game.current_turn or 1) == 1 and t1.get("step") != "done":
+        return
     in_hand = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
         models.CastleGameCardInstance.state == "in_hand",
@@ -2439,12 +2444,24 @@ def _pip_keys_cards(power: str, k: int) -> int:
     return tbl[-1] if k >= lim else tbl[k]
 
 
+def _pip_card_marker_list(v) -> list:
+    """A power's card markers as a list of {sign, note}. Migrates the old numeric
+    format (e.g. -2 = two −1 markers), as the frontend's _pipParseCardMarkers does."""
+    if isinstance(v, list):
+        return [m for m in v if isinstance(m, dict)]
+    try:
+        n = int(v or 0)
+    except (TypeError, ValueError):
+        return []
+    return [{"sign": -1 if n < 0 else 1, "note": ""} for _ in range(abs(n))]
+
+
 def _pip_hand_size(game, power: str) -> int:
     rulers = (game.game_variables or {}).get("rulers") or {}
     rk = rulers.get(power) or PIP_INITIAL_RULERS.get(power)
     ruler_bonus = _PIP_RULER_BONUS_CARDS.get(rk, 0)
-    cards = ((game.game_variables or {}).get("pip_card_markers") or {}).get(power) or []
-    net = sum(-1 if (isinstance(m, dict) and m.get("sign", 1) < 0) else 1 for m in cards)
+    cards = _pip_card_marker_list(((game.game_variables or {}).get("pip_card_markers") or {}).get(power))
+    net = sum(-1 if m.get("sign", 1) < 0 else 1 for m in cards)
     keys = _pip_key_counts(game).get(power, 0)
     return max(0, _pip_keys_cards(power, keys) + ruler_bonus + net)
 
@@ -2507,9 +2524,10 @@ def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
     gv = dict(game.game_variables or {})
     cards = gv.get("pip_card_markers") or {}
     new_cards, cards_changed = {}, False
-    for power, arr in cards.items():
-        kept = [m for m in (arr or []) if (m or {}).get("note") != "Ruler Falls Ill"]
-        if len(kept) != len(arr or []):
+    for power, raw in cards.items():
+        arr = _pip_card_marker_list(raw)
+        kept = [m for m in arr if m.get("note") != "Ruler Falls Ill"]
+        if len(kept) != len(arr) or not isinstance(raw, list):
             cards_changed = True
         new_cards[power] = kept
     if cards_changed:
