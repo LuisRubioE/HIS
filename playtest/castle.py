@@ -31,10 +31,19 @@ class Castle:
 
     # ── auth ────────────────────────────────────────────────────────────────
     def login(self, email: str, password: str) -> None:
-        for attempt in range(6):
-            r = self.http.post(f"{self.base_url}/api/auth/login", json={"email": email, "password": password})
+        for attempt in range(10):
+            try:
+                r = self.http.post(f"{self.base_url}/api/auth/login", json={"email": email, "password": password})
+            except httpx.HTTPError as exc:    # network blip
+                self.tx.info(f"{self.seat}: login: {exc.__class__.__name__}, retrying")
+                time.sleep(10 * (attempt + 1))
+                continue
             if r.status_code == 429:          # login is limited to 10/minute per IP
                 time.sleep(15 * (attempt + 1))
+                continue
+            if r.status_code in (502, 503, 504):   # the site is restarting or waking up (e.g. a deploy)
+                self.tx.info(f"{self.seat}: login: CASTLE answered {r.status_code} (restarting?), retrying")
+                time.sleep(10 * (attempt + 1))
                 continue
             if r.status_code != 200:
                 raise CastleError(f"Login failed for {email}: {r.status_code} {r.text[:300]}")
@@ -43,7 +52,7 @@ class Castle:
             if isinstance(me, dict) and "error" not in me:
                 self.user_id = me.get("id") or me.get("user_id")
             return
-        raise CastleError(f"Login for {email} kept hitting the rate limit")
+        raise CastleError(f"Login for {email} kept failing (rate limit or CASTLE not responding)")
 
     # ── raw requests ────────────────────────────────────────────────────────
     def _headers(self) -> dict:
@@ -53,15 +62,15 @@ class Castle:
                 api_root: str = "/api/castle", log: bool = True) -> Any:
         url = f"{self.base_url}{api_root}{path}"
         last_exc: Exception | None = None
-        for attempt in range(3):
+        for attempt in range(6):   # up to ~2.5 minutes: rides out a CASTLE restart (a deploy)
             try:
                 r = self.http.request(method, url, json=body, params=params, headers=self._headers())
             except httpx.HTTPError as exc:      # network blip: retry
                 last_exc = exc
-                time.sleep(2 * (attempt + 1))
+                time.sleep(5 * (attempt + 1))
                 continue
-            if r.status_code in (502, 503, 504) and attempt < 2:
-                time.sleep(3 * (attempt + 1))
+            if r.status_code in (502, 503, 504) and attempt < 5:
+                time.sleep(5 * (attempt + 1))
                 continue
             if r.status_code == 204:
                 result: Any = {"ok": True}
