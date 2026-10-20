@@ -161,6 +161,9 @@ function persist(label) {
   S.dirty = true;
   draw();
   if (label) S.ctx.log(label);
+  // Control, unrest and plague change the VP: keep the game's VP standings in
+  // step with the map, not only when the VP tab happens to be open.
+  if (S.vars && S.vars.vp && S.vars.vp.cur) pushVP(computeVP());
   S.queue = (S.queue || Promise.resolve()).then(async () => {
     const gid = S.game.id, mine = J(S.markers), base = J(S.base);
     if (same(mine, base)) { S.dirty = false; return; }
@@ -1842,11 +1845,12 @@ export async function renderTmMap(game, ctx) {
   showTab(_tab);
   draw();
   renderPanel(); renderBoxes();
+  if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=11');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=12');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

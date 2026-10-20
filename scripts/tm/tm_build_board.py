@@ -64,6 +64,8 @@ POWERS = {
 def save_art(src, name, size=96):
     """Copy one module image to the site as a small webp; returns its file name."""
     p = os.path.join(IMG, src)
+    if not os.path.exists(p):      # art the module only has as SVG, rendered once into scripts/tm/assets
+        p = os.path.join(REPO, 'scripts', 'tm', 'assets', src)
     if not os.path.exists(p):
         raise SystemExit(f'missing art: {src}')
     im = Image.open(p).convert('RGBA')
@@ -224,6 +226,7 @@ CONTROL = {  # power -> {square, triangle, hex}
 }
 MARKERS = {  # kind -> image
     'fortress': '1 fort.png', 'mesta': '144 Mesta.png', 'plague': '178 plague.png',
+    'unrest': 'Unrest.png',   # the module's Unrest.svg, rendered to PNG (scripts/tm/assets)
     'corsairs': '62 corsairs marker.png',
     'settlement_portugal': '139 portuguese settlements.png', 'settlement_spain': '23 asentamiento.png',
     'settlement_france': '19 settlement frn.png', 'settlement_muslim': '18 settlement mus.png',
