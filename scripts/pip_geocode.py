@@ -253,7 +253,6 @@ LEADER_SETUP = [
     dict(city="mesopotamia", power="seljuk", name="Chaghri", mil=0, lead=6),
     dict(city="trebizond", power="byzantium", name="Gregory P", mil=0, lead=6),
     dict(city="iconium", power="byzantium", name="Nikephoros", mil=1, lead=8),
-    dict(city="krakow", power="poland", name="Boleslaw", mil=1, lead=8),
     dict(city="melfi", power="normandy", name="Rob. Guiscard", mil=1, lead=10, naval=2),
     dict(city="melfi", power="normandy", name="Roger of Sicily", mil=0, lead=6),
     dict(city="civitate", power="papacy", name="Pope", mil=None, lead=None),

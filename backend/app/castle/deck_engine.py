@@ -1530,6 +1530,9 @@ def _pip_initial_setup(
     # Arm the Turn 1 opening state machine (Battle of Civitate first).
     gv = dict(game.game_variables or {})
     gv["pip_turn1"] = {"step": "civitate", "outcome": None}
+    # Stems, archbishops and Patriarchs start stored, so the server (Conclave
+    # dice) and any client read the same state before anyone opens that panel.
+    gv.setdefault("pip_stems", _pip_initial_stems())
     # Seed the starting diplomacy relationships into the backend so pip_diplomacy
     # is authoritative from the first render. The frontend keeps the same map as a
     # fallback for older games, but game logic (e.g. dissolving Byzantium's
@@ -2336,12 +2339,12 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, ret
         con["mode"] = "complex"
         con["dice"] = _pip_conclave_suggest_dice(game, candidates)
         con["round"] = 0
-        con["sub"] = "setup"          # setup (pick + declare) → rolled
-        con["picks"] = {}             # power → candidate backed (open, before the roll)
+        con["sub"] = "setup"          # setup (Simoniac discards) → assign (after a roll) → reroll
         con["discards"] = {}          # power → cards discarded for +dice (Simoniac)
         con["declared"] = {}          # power → has locked in its discard count
         con["simoniac"] = bool(((game.game_variables or {}).get("pip_flags") or {}).get("simoniac"))
-        con["votes"] = {}
+        con["votes"] = {}             # power → votes rolled this round
+        con["assign"] = {}            # power → {candidate: votes}, secret until all have assigned
     gv["pip_conclave"] = con
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -2355,34 +2358,77 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, ret
     _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened", _cl)
 
 
+# The ten archbishops of the PIP aid (stems, fixed kingdoms, Papal States).
+_PIP_ARCHBISHOPS = ("cologne", "trier", "mainz", "salzburg", "magdeburg", "hamburg",
+                    "besancon", "milan", "aquileia", "ravenna")
+# Stem loyalty at the start (0 = fully Imperial … 4 = fully Papal).
+_PIP_STEMS_INIT = {"lotharingia": 0, "franconia": 2, "bavaria": 0, "saxony": 4, "swabia": 4}
+_PIP_PATRIARCH_SEES = ("constantinople", "antioch", "alexandria", "jerusalem")
+
+
+def _pip_initial_stems() -> dict:
+    """pip_stems as the Loyalty · Archbishops · Patriarchs panel starts it
+    (castle-app.js _pipStemsFromServer defaults)."""
+    return {
+        "pos": dict(_PIP_STEMS_INIT),
+        "arch": {a: {"papal": False, "committed": False} for a in _PIP_ARCHBISHOPS},
+        "patr": {k: {"committed": False} for k in _PIP_PATRIARCH_SEES},
+        "rome": {"committed": False},
+        "caliph": {"active": False, "committed": False},
+    }
+
+
+def _pip_city_control(game, city: str):
+    for m in (game.game_variables or {}).get("pip_markers") or []:
+        if isinstance(m, dict) and m.get("kind") == "control" and m.get("city") == city:
+            return m.get("power")
+    return None
+
+
+def _pip_is_catholic(game, power: str) -> bool:
+    if power == "byzantium":
+        gv = game.game_variables or {}
+        flags = gv.get("pip_flags") or {}
+        rel = gv.get("pip_religion") or {}
+        return not (rel.get("schism") or flags.get("schism") or flags.get("byzantium_orthodox"))
+    return power in ("hre", "normandy", "papacy")
+
+
 def _pip_conclave_suggest_dice(game, candidates) -> dict:
-    """Best-effort auto dice counts for the reformed Conclave from trackable
-    state (reforms, archbishops, patriarchs, Rome control). The rest (Salerno,
-    Bari, Canterbury/Lanfranc, Mosaic, Simoniac discards) are left for manual
-    adjustment on the panel."""
+    """Reformed-Conclave dice from the live state, per the PIP aid (Papal
+    Conclave): reforms, archbishops, Patriarchs, Rome, Salerno, Bari,
+    Canterbury with Lanfranc, Mosaic. Only Catholic powers earn dice from
+    control; Mosaic (and Simoniac discards, added at the roll) count for anyone.
+    Mirrors castle-app.js _pipConclaveDice."""
+    import math
     gv = game.game_variables or {}
     dice = {"seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0}
-    # Papacy: 1 die per completed reform (min 1).
+
+    def add(power, n):
+        if power in dice and _pip_is_catholic(game, power):
+            dice[power] += n
+
     reforms = gv.get("pip_reforms") or {}
-    done = sum(1 for v in reforms.values() if int(v or 0) >= 4)
-    dice["papacy"] = max(1, done)
-    # Papacy / HRE: +1 die per 2 aligned archbishops (round up).
-    stems = gv.get("pip_stems") or {}
+    dice["papacy"] = max(1, sum(1 for v in reforms.values() if isinstance(v, int) and v >= 4))
+    stems = gv.get("pip_stems") or _pip_initial_stems()
     arch = stems.get("arch") or {}
-    pap_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "papacy")
-    hre_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "hre")
-    import math
-    dice["papacy"] += math.ceil(pap_arch / 2)
-    dice["hre"] += math.ceil(hre_arch / 2)
-    # +3 per Patriarch controlled by a Catholic power (skip Rome — vacant).
-    patr = stems.get("patr") or {}
-    christian = {"byzantium", "hre", "normandy", "papacy"}
-    for pkey, p in patr.items():
-        if pkey == "rome":
-            continue
-        ctrl = (p or {}).get("control") if isinstance(p, dict) else None
-        if ctrl in christian:
-            dice[ctrl] = dice.get(ctrl, 0) + 3
+    antipope = {m.get("fromArch") for m in gv.get("pip_markers") or []
+                if isinstance(m, dict) and m.get("kind") == "antipope"}
+    papal = [a for a in _PIP_ARCHBISHOPS if (arch.get(a) or {}).get("papal")]
+    imperial = [a for a in _PIP_ARCHBISHOPS if a not in papal and a not in antipope]
+    dice["papacy"] += math.ceil(len(papal) / 2)
+    dice["hre"] += math.ceil(len(imperial) / 2)
+    for see in _PIP_PATRIARCH_SEES:
+        add(_pip_city_control(game, see), 3)
+    add(_pip_city_control(game, "rome"), 3)
+    add(_pip_city_control(game, "salerno"), 1)
+    add(_pip_city_control(game, "bari"), 1)
+    flags = gv.get("pip_flags") or {}
+    if _pip_city_control(game, "canterbury") == "normandy" and (flags.get("lanfranc") or gv.get("pip_lanfranc")):
+        add("normandy", 1)
+    mosaic = ((gv.get("pip_trade") or {}).get("silk") or {}).get("mosaic")
+    if mosaic in dice:
+        dice[mosaic] += 1
     return dice
 
 
@@ -2725,19 +2771,71 @@ def _pip_conclave_require_complex(game):
     return con
 
 
-def _pip_conclave_pick(db, game, power, candidate, user_id, user_name) -> None:
-    """Reformed Conclave: a power openly backs one candidate BEFORE the roll."""
+def _pip_conclave_assign(db, game, power, allocation, user_id, user_name) -> None:
+    """Reformed Conclave, after the roll: a power assigns its votes freely among
+    the candidates (it may split them), in secret. When every power that has
+    votes has assigned, all are revealed together (PIP aid, Voting)."""
     con = _pip_conclave_require_complex(game)
-    if con.get("sub") != "setup":
-        raise ValueError("Backing is locked — roll (or re-roll) first")
-    if candidate is not None and candidate not in (con.get("candidates") or []):
-        raise ValueError("Not an available candidate")
-    picks = dict(con.get("picks") or {})
-    if candidate:
-        picks[power] = candidate
-    else:
-        picks.pop(power, None)
-    con["picks"] = picks
+    if con.get("sub") != "assign":
+        raise ValueError("Votes are assigned after the roll: roll the Conclave first")
+    have = int((con.get("votes") or {}).get(power, 0))
+    if have <= 0:
+        raise ValueError(f"{power} has no votes this round")
+    if power in (con.get("assign") or {}):
+        raise ValueError(f"{power} has already assigned its votes")
+    cands = set(con.get("candidates") or [])
+    clean = {}
+    for cand, n in (allocation or {}).items():
+        n = int(n)
+        if cand not in cands:
+            raise ValueError(f"Not an available candidate: {cand}")
+        if n < 0:
+            raise ValueError("Votes cannot be negative")
+        if n:
+            clean[cand] = n
+    if sum(clean.values()) != have:
+        raise ValueError(f"{power} has {have} vote(s) and must assign all of them (assigned {sum(clean.values())})")
+    assign = dict(con.get("assign") or {})
+    assign[power] = clean
+    con["assign"] = assign
+    _pip_conclave_save(game, con)
+    db.flush()
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_assigned", {"power": power})
+    voters = [p for p, v in (con.get("votes") or {}).items() if int(v or 0) > 0]
+    if all(p in assign for p in voters):
+        _pip_conclave_reveal(db, game, con, user_id, user_name)
+
+
+def _pip_conclave_reveal(db, game, con, user_id, user_name) -> None:
+    """Reveal every power's assignment; a candidate with more than half of all
+    votes cast is elected, otherwise white smoke fails and the dice are rolled
+    again from scratch."""
+    assign = con.get("assign") or {}
+    tally = {}
+    for alloc in assign.values():
+        for cand, n in alloc.items():
+            tally[cand] = tally.get(cand, 0) + int(n)
+    total = sum(tally.values())
+    winner = next((c for c, n in tally.items() if n * 2 > total), None)
+    con["tally"] = tally
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_reveal",
+         {"round": con.get("round"), "assign": assign, "tally": tally, "winner": winner})
+    if winner:
+        gv = dict(game.game_variables or {})
+        flags = dict(gv.get("pip_flags") or {})
+        if flags.get("simoniac"):          # the Simoniac Conclave is a one-shot
+            flags["simoniac"] = False
+            gv["pip_flags"] = flags
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+        _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
+                       user_id, user_name, "conclave-vote",
+                       retire_dead=con.get("retire_dead", True))
+        return
+    con["sub"] = "reroll"
+    con["assign"] = {}
     _pip_conclave_save(game, con)
     db.flush()
 
@@ -2763,70 +2861,46 @@ def _pip_conclave_declare(db, game, power, count, user_id, user_name) -> None:
 
 
 def _pip_conclave_roll(db, game, user_id, user_name) -> None:
-    """Reveal the Simoniac discards, roll each power's dice (base + discards;
-    each 5-6 = one vote), send every power's votes to the candidate it backed,
-    and elect on a strict majority — otherwise black smoke (re-pick + re-roll)."""
+    """Roll every power's dice (base + Simoniac discards); each 5-6 is a vote.
+    The votes are then assigned in secret (see _pip_conclave_assign). After a
+    failed vote the same dice are rolled again from scratch."""
     import random
     con = _pip_conclave_require_complex(game)
-    if con.get("sub") != "setup":
-        raise ValueError("Already rolled — re-roll to try again")
+    if con.get("sub") not in ("setup", "reroll"):
+        raise ValueError("The votes of this round are still being assigned")
+    if con.get("simoniac") and con.get("sub") == "setup":
+        undeclared = [p for p in _PIP_MAJOR_FACTIONS if not (con.get("declared") or {}).get(p)]
+        if undeclared:
+            raise ValueError(f"Simoniac Conclave: waiting for {', '.join(undeclared)} to lock in their discards")
     base = con.get("dice") or {}
     disc = (con.get("discards") or {}) if con.get("simoniac") else {}
-    powers = set(list(base.keys()) + list(disc.keys()))
-    votes = {}
-    rolls = {}
-    for p in powers:
+    votes, rolls = {}, {}
+    for p in _PIP_MAJOR_FACTIONS:
         n = int(base.get(p, 0)) + int(disc.get(p, 0))
         faces = [random.randint(1, 6) for _ in range(n)]
         rolls[p] = faces
         votes[p] = sum(1 for d in faces if d >= 5)
-    picks = con.get("picks") or {}
-    tally = {}
-    for p, v in votes.items():
-        cand = picks.get(p)
-        if cand:
-            tally[cand] = tally.get(cand, 0) + int(v or 0)
-    # Majority is of the votes actually CAST for candidates — a power that backed
-    # no one contributes no votes and must not raise the bar (else e.g. 2-0-0
-    # would wrongly read as no majority).
-    total = sum(int(n or 0) for n in tally.values())
-    winner = next((c for c, n in tally.items() if n * 2 > total), None)
     con["votes"] = votes
-    con["tally"] = tally
+    con["assign"] = {}
+    con["tally"] = {}
     con["round"] = int(con.get("round", 0)) + 1
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
+         {"round": con["round"], "votes": votes, "rolls": rolls, "discards": disc})
+    if sum(votes.values()) == 0:
+        con["sub"] = "reroll"             # nobody rolled a 5-6: roll again
+    else:
+        con["sub"] = "assign"
     _pip_conclave_save(game, con)
     db.flush()
-    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
-         {"round": con["round"], "votes": votes, "tally": tally, "rolls": rolls,
-          "picks": picks, "discards": disc, "winner": winner})
-    if winner:
-        # The Simoniac Conclave is a one-shot: its effect ends now.
-        gv = dict(game.game_variables or {})
-        flags = dict(gv.get("pip_flags") or {})
-        if flags.get("simoniac"):
-            flags["simoniac"] = False
-            gv["pip_flags"] = flags
-            game.game_variables = gv
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(game, "game_variables")
-            db.flush()
-        _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
-                       user_id, user_name, "conclave-vote",
-                       retire_dead=con.get("retire_dead", True))
-    else:
-        con["sub"] = "rolled"
-        _pip_conclave_save(game, con)
-        db.flush()
 
 
 def _pip_conclave_reroll(db, game, user_id, user_name) -> None:
-    """Black smoke (no election): clear the picks/discards and go back to setup."""
+    """Moderator reset of the current round: drop rolled votes and assignments
+    so the dice can be rolled again (the dice themselves stay)."""
     con = _pip_conclave_require_complex(game)
-    con["sub"] = "setup"
-    con["picks"] = {}
-    con["discards"] = {}
-    con["declared"] = {}
+    con["sub"] = "reroll" if con.get("round") else "setup"
     con["votes"] = {}
+    con["assign"] = {}
     con["tally"] = {}
     _pip_conclave_save(game, con)
     db.flush()
@@ -4335,6 +4409,16 @@ def draw_card(
     return inst
 
 
+def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    turn = _current_turn(db, game.id)
+    rows = db.query(models.CastleActionLog.action_data).filter(
+        models.CastleActionLog.game_id == game.id,
+        models.CastleActionLog.turn_number == turn,
+        models.CastleActionLog.action_type == "play_event",
+    ).all()
+    return any((data or {}).get("card_natural_id") == natural_id for (data,) in rows)
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -4372,6 +4456,14 @@ def play_card(
 
     card = card_instance.card
     forced_dual = _pip_forced_dual(game, card, player)
+    # PIP aid (Cards): an event never happens twice in the same turn; a card
+    # whose event already fired this turn (e.g. retrieved from the discard) is
+    # played for its CP only.
+    if game.game_type_code == "pip" and _pip_event_fired_this_turn(db, game, card.card_natural_id):
+        if play_type == "event":
+            raise ValueError(f"The event of '{card.name}' already happened this turn (an event never "
+                             f"happens twice in a turn): play it for its CP.")
+        forced_dual = False
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")

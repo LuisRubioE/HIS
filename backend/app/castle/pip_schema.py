@@ -91,6 +91,30 @@ def _reforms(value) -> list[str]:
     return errs
 
 
+STEMS = ("lotharingia", "franconia", "bavaria", "saxony", "swabia")
+ARCHBISHOPS = ("cologne", "trier", "mainz", "salzburg", "magdeburg", "hamburg",
+               "besancon", "milan", "aquileia", "ravenna")
+
+
+def _stems(value) -> list[str]:
+    if not isinstance(value, dict):
+        return ["pip_stems must be an object {pos, arch, patr, rome, caliph}"]
+    errs = []
+    extra = set(value) - {"pos", "arch", "patr", "rome", "caliph"}
+    if extra:
+        errs.append(f"pip_stems: unknown field(s) {sorted(extra)}")
+    for stem, n in (value.get("pos") or {}).items():
+        if stem not in STEMS or not _is_int(n) or not 0 <= n <= 4:
+            errs.append(f"pip_stems.pos: '{stem}' must be one of {', '.join(STEMS)} with 0 (Imperial) to 4 (Papal)")
+    for a, st in (value.get("arch") or {}).items():
+        if a not in ARCHBISHOPS:
+            errs.append(f"pip_stems.arch: unknown archbishop '{a}' (one of {', '.join(ARCHBISHOPS)})")
+        elif not isinstance(st, dict) or set(st) - {"papal", "committed"} or any(
+                not isinstance(v, bool) for v in st.values()):
+            errs.append(f"pip_stems.arch.{a} must be {{\"papal\": true/false, \"committed\": true/false}}")
+    return errs
+
+
 def validate(variables: dict) -> list[str]:
     """Return the shape errors in the pip_* keys of a game_variables write."""
     errs: list[str] = []
@@ -105,6 +129,8 @@ def validate(variables: dict) -> list[str]:
             errs += _minors(value)
         elif key == "pip_reforms":
             errs += _reforms(value)
+        elif key == "pip_stems":
+            errs += _stems(value)
         elif key == "pip_excom":
             if not _is_int(value) or not 0 <= value <= 12:
                 errs.append("pip_excom is the excommunication VP counter, an integer 0-12")

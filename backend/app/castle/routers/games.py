@@ -1214,21 +1214,23 @@ def pip_romanos_pick(
     db.commit(); db.refresh(game); return game
 
 
-@router.post("/games/{game_id}/pip/conclave/pick", response_model=CastleGameOut)
-def pip_conclave_pick(
+@router.post("/games/{game_id}/pip/conclave/assign", response_model=CastleGameOut)
+def pip_conclave_assign(
     game_id: int,
     power: str = Body(..., embed=True),
-    candidate: Optional[str] = Body(None, embed=True),
+    allocation: dict = Body(..., embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
+    """Reformed Conclave: a power assigns its rolled votes ({candidate: votes},
+    all of them, split as it wishes). Secret until every voter has assigned."""
     game = _get_game_or_404(db, game_id)
     _assert_participant(game, current_user)
     if not _pip_user_controls(game, current_user, power):
         raise HTTPException(403, f"You do not control {power}")
     try:
-        deck_engine._pip_conclave_pick(db, game, power, candidate, current_user.id, current_user.display_name)
-    except ValueError as exc:
+        deck_engine._pip_conclave_assign(db, game, power, allocation, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game
 
