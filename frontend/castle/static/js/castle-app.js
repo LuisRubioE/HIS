@@ -3497,7 +3497,7 @@ function _pipParseCardMarkers(v) {
 function _pipCardMarkerNet(power) {
   return (_pipVp.cards[power] || []).reduce((s, m) => s + (m.sign < 0 ? -1 : 1), 0);
 }
-const _pipFmtNet = (n) => `${n >= 0 ? '+' : ''}${n}`;
+const _pipFmtNet = (n) => `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
 function _pipSaveVp() { _pipPersist('vp').catch(() => {}); }   // three-way-merge save (see _PIP_PANELS)
 function _pipKeysCards(power) {
   const info = _pipVpFor(power, (_pipKeyCounts()[power] || 0));
@@ -3607,13 +3607,13 @@ function _pipExcomAdj(d) {
 function _pipVpAddItem(power, label, vp) {
   (_pipVp.store[power] = _pipVp.store[power] || []).push({ label, vp });
   _pipSaveVp(); _pipRenderVp(); _pipPushVp();
-  _pipLogVp(`${_pipPowerLabel(power)} +${vp} VP — ${label}`);
+  _pipLogVp(`${_pipPowerLabel(power)} ${_pipFmtNet(vp)} VP — ${label}`);
 }
 function _pipVpRemoveItem(power, idx) {
   const it = (_pipVp.store[power] || [])[idx]; if (!it) return;
   _pipVp.store[power].splice(idx, 1);
   _pipSaveVp(); _pipRenderVp(); _pipPushVp();
-  _pipLogVp(`${_pipPowerLabel(power)} −(${it.vp}) VP removed — ${it.label}`);
+  _pipLogVp(`${_pipPowerLabel(power)} VP entry removed (${_pipFmtNet(it.vp)} VP) — ${it.label}`);
 }
 function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) return; CastleAPI.postMessage(currentGameId, `⭐ ${t}`, activeFaction || null).then(() => CastleAPI.getLog(currentGameId)).then(renderLog).catch(() => {}); }
 // PIP-104 Chivalry Tournament: each power may discard 1 card + roll a die; die +
@@ -3728,7 +3728,7 @@ function _pipOpenVpPicker(power) {
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
   const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;max-height:85vh;overflow:auto;padding:1rem';
   box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Add VP → ${esc(_pipPowerLabel(power))}</div>
-    <div>${types.map((t, i) => `<button class="btn-primary pip-vpp" data-i="${i}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(t.label)} <span class="text-muted text-xs">(${t.vp > 0 ? '+' : ''}${t.vp} VP)</span></button>`).join('')}</div>
+    <div>${types.map((t, i) => `<button class="btn-primary pip-vpp" data-i="${i}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${esc(t.label)} <span class="text-muted text-xs">(${_pipFmtNet(t.vp)} VP)</span></button>`).join('')}</div>
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-vpp-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
   const close = () => overlay.remove();
@@ -5018,7 +5018,7 @@ function _pipRenderCityPanel(cityId) {
         `<button class="btn-ghost btn-sm pip-act" data-act="plus" data-idx="${o.i}" title="Build one (from the force pool)">＋1</button>`);
       if (m.kind === 'ship') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return the loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`);
       if (m.kind === 'leader') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>`);
-      if (_pipLeaderExcommunicable(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? '↩✝' : '✝'}</button>`);
+      if (_pipLeaderExcommunicable(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? 'Lift excom.' : 'Excommunicate'}</button>`);
       if (_pipIsGcwDefector(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="side" data-idx="${o.i}" title="${m.power === 'hre' ? 'Defect to the Papacy' : 'Return to the HRE'}">↔</button>`);
       const toTrack = mcat === 'naval' && cityId !== 'turn_track';
       b.push(`<button class="btn-ghost btn-sm pip-act" data-act="del" data-idx="${o.i}" title="${toTrack ? 'Eliminated: to the Turn Track' : cityId === 'turn_track' ? 'Back to the pool' : 'Remove'}">✕</button>`);

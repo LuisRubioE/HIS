@@ -800,6 +800,23 @@
       });
       return out;
     }
+    // Eight bastions round the space, in stone: the same star as a printed
+    // fortress, drawn as an outline wide enough to clear a key's corners.
+    function _fortressRing(city) {
+      const R = city.shape === 'key' ? 37 : 33;
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const rad = i % 2 === 0 ? R : R * 0.84, an = (Math.PI / 8) * i - Math.PI / 2;
+        pts.push(`${(Math.cos(an) * rad).toFixed(2)},${(Math.sin(an) * rad).toFixed(2)}`);
+      }
+      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y})` }, markersG);
+      g.style.cursor = 'pointer';
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#1d1308', 'stroke-width': 8, 'stroke-linejoin': 'round' }, g);
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#a39d92', 'stroke-width': 4.6, 'stroke-linejoin': 'round' }, g);
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: 'rgba(255,255,255,.45)', 'stroke-width': 1, 'stroke-linejoin': 'round', transform: 'scale(0.97)' }, g);
+      svg('title', {}, g).textContent = `${city.name} — Fortification`;
+      g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(city.id); });
+    }
     function drawMarkers(list) {
       markersG.innerHTML = '';
       const byCity = {};
@@ -814,7 +831,10 @@
         }
         // land markers stack up/right at the city; ships/naval leaders at the
         // port; status badges sit in a row below the city.
-        const land = _expandDenoms(ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]));
+        // An added fortress is a stone ring round the space, not a counter on it,
+        // so the space and its control marker stay in view.
+        if (ms.some(m => m.kind === 'fortification')) _fortressRing(city);
+        const land = _expandDenoms(ms.filter(m => m.kind in _LAND_ORDER && m.kind !== 'fortification').sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]));
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
         const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
         // fanned up and to the right, so every counter keeps its corner (and
