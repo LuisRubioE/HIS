@@ -9,6 +9,8 @@ const TOKEN_KEY = 'castle_token';
 // Auth is sent both ways: the HttpOnly SSO cookie (credentials:'include') AND a
 // Bearer token from web storage, so users whose browser doesn't persist the
 // cookie (in-app browsers, some PWAs) stay logged in. The backend accepts either.
+const _logFetch = {};   // gameId → { cur, next } (see CastleAPI.getLog)
+
 function _getToken() {
   return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
 }
@@ -74,7 +76,21 @@ const CastleAPI = {
   // Cheap fingerprint of the game for auto-refresh (same as getGame().sync_token).
   async getSyncToken(id)             { return _request('GET', `/games/${id}/sync-token`); },
   async createGame(payload)          { return _request('POST', '/games', payload); },
-  async getLog(gameId)               { return _request('GET', `/games/${gameId}/log`); },
+  // Many panels refresh the journal after their own save, often several at once.
+  // Coalesce: at most one request in flight per game plus one queued behind it;
+  // a caller arriving mid-flight gets the queued one, which starts after the
+  // current one ends, so it still sees that caller's own earlier write.
+  getLog(gameId) {
+    const s = _logFetch[gameId] || (_logFetch[gameId] = {});
+    if (!s.cur) {
+      s.cur = _request('GET', `/games/${gameId}/log`).finally(() => { s.cur = null; });
+      return s.cur;
+    }
+    if (!s.next) {
+      s.next = s.cur.catch(() => {}).then(() => { s.next = null; return CastleAPI.getLog(gameId); });
+    }
+    return s.next;
+  },
   async logAction(gameId, payload)   { return _request('POST', `/games/${gameId}/actions`, payload); },
 
   async replacePlayer(gameId, faction, newUserId) {
