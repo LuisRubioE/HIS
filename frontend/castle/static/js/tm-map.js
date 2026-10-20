@@ -858,6 +858,8 @@ function showTab(name) {
   host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = p.dataset.tab === name ? '' : 'none'; });
   host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   if (S) renderTab();
+  // Images that failed to load (a dropped connection) get another go when their board is shown.
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { if (p.dataset.tab === name) window.TmBoard?.retryBroken?.(p); });
 }
 function renderTab() {
   if (_tab === 'minors') renderMinors();

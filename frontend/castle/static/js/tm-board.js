@@ -30,11 +30,25 @@
     if (!_held.has(attrs.href)) { const i = new Image(); i.src = attrs.href; _held.set(attrs.href, i); }
     const im = svg('image', attrs, parent);
     let tries = 0;
+    // A phone on a slow or patchy connection can drop many image requests at
+    // once; retry with a growing pause (about a minute in all), then leave the
+    // image marked so retryBroken() can try again when its board is shown.
     im.addEventListener('error', () => {
-      if (++tries > 3) return;
-      setTimeout(() => im.setAttribute('href', `${attrs.href}${attrs.href.includes('?') ? '&' : '?'}r=${tries}`), 250 * tries);
+      if (tries >= _RETRY_MS.length) { im.dataset.broken = '1'; return; }
+      const wait = _RETRY_MS[tries++];
+      setTimeout(() => im.setAttribute('href', `${attrs.href}${attrs.href.includes('?') ? '&' : '?'}r=${tries}`), wait);
     });
+    im.addEventListener('load', () => { delete im.dataset.broken; });
     return im;
+  }
+  const _RETRY_MS = [500, 1500, 4000, 10000, 20000, 30000];
+  // Reload every image under `root` that gave up (see art()).
+  function retryBroken(root) {
+    (root || document).querySelectorAll('image[data-broken]').forEach(im => {
+      delete im.dataset.broken;
+      const h = (im.getAttribute('href') || '').replace(/[?&]r=\d+$/, '');
+      im.setAttribute('href', `${h}${h.includes('?') ? '&' : '?'}r=${Date.now() % 100000}`);
+    });
   }
 
   // Everything a counter can stand on, with the point its stack grows from.
@@ -281,5 +295,5 @@
     };
   }
 
-  window.TmBoard = { render, renderPanel, places, artOf };
+  window.TmBoard = { render, renderPanel, places, artOf, retryBroken };
 })();
