@@ -2518,6 +2518,66 @@ def _pip_apply_ruler_falls_ill(game, target: str) -> None:
     flag_modified(game, "game_variables")
 
 
+_PIP_COURT_INTRIGUES_NOTE = "Court Intrigues"
+
+
+def _pip_court_intrigues_target(db, game) -> Optional[str]:
+    """The power Court Intrigues (PIP-103) sits in front of, or None if it is not
+    on the table. Games where it entered play before targets were recorded fall
+    back to Byzantium, as the client does."""
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_play",
+            models.CastleCard.card_natural_id == "PIP-103",
+        )
+        .first()
+    )
+    if inst is None:
+        return None
+    meta = ((game.game_variables or {}).get("pip_table_meta") or {}).get(str(inst.id)) or {}
+    return meta.get("target") or "byzantium"
+
+
+def _pip_has_card_worth(db, game, player, cp: int) -> bool:
+    """Whether the player holds a regular card (one that counts against the admin
+    limit) worth at least `cp` CP."""
+    from sqlalchemy.orm import joinedload
+    rows = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    return any(
+        inst.deck_type not in _NON_REGULAR_DECK_TYPES
+        and not _is_home(inst.card) and not _is_mandatory(inst.card)
+        and (inst.card.ops_value or 0) >= cp
+        for inst in rows
+    )
+
+
+def _pip_set_court_intrigues_markers(game, power: str, n: int) -> None:
+    """Replace the power's Court Intrigues −1 card markers with n of them. They
+    reduce the next deal and are dropped after it with the Ruler Falls Ill ones."""
+    gv = dict(game.game_variables or {})
+    cards = dict(gv.get("pip_card_markers") or {})
+    arr = _pip_card_marker_list(cards.get(power))
+    kept = [m for m in arr if m.get("note") != _PIP_COURT_INTRIGUES_NOTE]
+    if len(kept) == len(arr) and n == 0:
+        return
+    cards[power] = kept + [{"sign": -1, "note": _PIP_COURT_INTRIGUES_NOTE} for _ in range(n)]
+    gv["pip_card_markers"] = cards
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
 def _pip_hand_size(game, power: str) -> int:
     rulers = (game.game_variables or {}).get("rulers") or {}
     rk = rulers.get(power) or PIP_INITIAL_RULERS.get(power)
@@ -2577,7 +2637,7 @@ def _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name) -> bool:
 
 
 def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
-    """Drop the −1 "Ruler Falls Ill" card markers. Called AFTER the Winter deal,
+    """Drop the −1 "Ruler Falls Ill" and "Court Intrigues" card markers. Called AFTER the Winter deal,
     so the −1 has already reduced that deal. (The card itself is returned to the
     deck before the deal by _pip_return_falls_ill_to_deck; the admin→0 modifier
     is wiped with ruler_modifiers at the turn change.)"""
@@ -2588,7 +2648,7 @@ def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
     new_cards, cards_changed = {}, False
     for power, raw in cards.items():
         arr = _pip_card_marker_list(raw)
-        kept = [m for m in arr if m.get("note") != "Ruler Falls Ill"]
+        kept = [m for m in arr if m.get("note") not in ("Ruler Falls Ill", _PIP_COURT_INTRIGUES_NOTE)]
         if len(kept) != len(arr) or not isinstance(raw, list):
             cards_changed = True
         new_cards[power] = kept
@@ -5739,25 +5799,46 @@ def end_turn(
     # PIP is exempt during the Turn 1 opening: factions (e.g. Normandy with its
     # two pre-game cards) may carry their full opening hand regardless of admin.
     admin = None if _pip_opening_active(game) else _admin_limit(game, player.faction)
+    court_excess = 0
+    if game.game_type_code == "pip":
+        _pip_set_court_intrigues_markers(game, player.faction, 0)
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
             excess = kept - admin
-            if game.game_type_code == "pip":
+            # PIP-103 Court Intrigues: a power under it with no card worth 2 CP
+            # or more must pass even above its admin rating, keeping its cards
+            # and taking a −1 card marker per card above the rating.
+            if game.game_type_code == "pip" and _pip_court_intrigues_target(db, game) == player.faction:
+                if _pip_has_card_worth(db, game, player, 2):
+                    raise ValueError(
+                        f"Court Intrigues: you still hold a card worth 2 CP or more, so you must "
+                        f"discard one and roll to cancel the event (or play down to your admin "
+                        f"limit of {admin}) before passing."
+                    )
+                court_excess = excess
+            elif game.game_type_code == "pip":
                 raise ValueError(
                     f"Your admin limit is {admin} card(s) in hand to pass, but you have "
                     f"{kept}. Play {excess} more before passing (a card aligned to another "
                     f"power fires its event when played)."
                 )
-            raise ValueError(
-                f"Your admin limit is {admin} card(s) in hand to pass, "
-                f"but you have {kept}. Discard {excess} before passing."
-            )
+            else:
+                raise ValueError(
+                    f"Your admin limit is {admin} card(s) in hand to pass, "
+                    f"but you have {kept}. Discard {excess} before passing."
+                )
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
+    if court_excess:
+        _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    if court_excess:
+        _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
+            "faction": player.faction, "excess": court_excess, "admin": admin,
+        })
 
 
 def _tm_maybe_flip_toggle_for_card(
@@ -7101,6 +7182,8 @@ def unpass_turn(
         raise ValueError("You have not passed yet")
     turn = _current_turn(db, game.id)
     player.passed_current_turn = False
+    if game.game_type_code == "pip":
+        _pip_set_court_intrigues_markers(game, player.faction, 0)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
 

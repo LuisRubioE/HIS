@@ -4554,7 +4554,7 @@ const _PIP_TABS = [
 ];
 // Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
 // built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
-const _PIP_AID_PAGES = 18, _PIP_AID_VER = 3;
+const _PIP_AID_PAGES = 18, _PIP_AID_VER = 4;
 const _PIP_AID_TOC = [
   [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
   [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Civil War'], [6, 'Crusade'],
@@ -8216,6 +8216,7 @@ function _formatLogEntryText(e) {
     case 'pip_winter_plunder_cleared': return `Winter: removed ${d.removed || 0} plunder marker(s)`;
     case 'pip_ruler_falls_ill_recycled': return `Turn change: Ruler Falls Ill (PIP-037) returned to the deck & reshuffled — it can be drawn again`;
     case 'pip_ruler_falls_ill_cleared': return `Turn change: Ruler Falls Ill −1 card marker removed, admin restored`;
+    case 'pip_court_intrigues_pass': return `🎭 <strong>Court Intrigues</strong>: ${f(d.faction)} has no card worth 2 CP or more and must pass above its admin limit (${d.admin}) — ${d.excess} × −1 card marker for next turn; the event carries over`;
     case 'pip_active_cards_removed':   return `Turn change: on-table event card(s) removed — ${(d.cards || []).join(', ')}`;
     case 'headlines_admin_tradeoff': {
       if (d.accepted) return `${f(d.faction)} took the headline tradeoff: −${d.admin_loss} admin this turn for +${d.vp_gain} VP`;
