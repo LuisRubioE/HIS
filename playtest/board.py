@@ -164,7 +164,7 @@ class Board:
         return (c.get("colors") or ["grey"])[0] if c else "grey"
 
     def key_counts(self, markers: list) -> dict:
-        unrest = {m.get("city") for m in markers if m.get("kind") == "unrest"}
+        unrest = {m.get("city") for m in markers if m.get("kind") in ("unrest", "plague")}
         counts = {p: 0 for p in MAJORS}
         for m in markers:
             if m.get("kind") != "control" or m.get("city") in unrest:

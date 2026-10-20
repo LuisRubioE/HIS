@@ -2469,9 +2469,9 @@ _PIP_RULER_BONUS_CARDS = {
 
 def _pip_key_counts(game) -> dict:
     markers = (game.game_variables or {}).get("pip_markers") or []
-    # A key in unrest counts for neither VP nor hand size.
+    # A key in unrest or plague counts for neither VP nor hand size.
     unrest = {m.get("city") for m in markers
-              if isinstance(m, dict) and m.get("kind") == "unrest"}
+              if isinstance(m, dict) and m.get("kind") in ("unrest", "plague")}
     counts = {p: 0 for p in _PIP_MAJOR_FACTIONS}
     for m in markers:
         if (isinstance(m, dict) and m.get("kind") == "control"

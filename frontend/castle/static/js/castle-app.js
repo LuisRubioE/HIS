@@ -4554,13 +4554,13 @@ const _PIP_TABS = [
 ];
 // Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
 // built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
-const _PIP_AID_PAGES = 18, _PIP_AID_VER = 2;
+const _PIP_AID_PAGES = 18, _PIP_AID_VER = 3;
 const _PIP_AID_TOC = [
   [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
   [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Civil War'], [6, 'Crusade'],
   [7, 'Excommunication · Reform'], [8, 'Conclave · Schism · Stems'], [9, 'Normandy · Special Spaces'],
   [10, 'Minors · Trade'], [11, 'Trade Goods · Plunder'], [12, 'Anatolian Collapse'],
-  [13, 'Victory'], [14, 'Reference Tables'],
+  [13, 'Victory'], [14, 'Reference Tables'], [18, 'Plague · Turn Track · Civil War cases'],
 ];
 function _pipRenderAid() {
   const section = qs('#pip-aid-section'); if (!section) return;
@@ -5273,8 +5273,8 @@ function _pipVpFor(power, k) {
 }
 function _pipKeyCounts() {
   const counts = Object.fromEntries(_PIP_MAJORS.map(p => [p, 0]));
-  // A key in unrest counts for neither VP nor hand size.
-  const unrest = new Set(_pipMarkers.filter(m => m.kind === 'unrest').map(m => m.city));
+  // A key in unrest or plague counts for neither VP nor hand size.
+  const unrest = new Set(_pipMarkers.filter(m => m.kind === 'unrest' || m.kind === 'plague').map(m => m.city));
   _pipMarkers.forEach(m => {
     if (m.kind !== 'control' || unrest.has(m.city)) return;
     const c = _pipCityById(m.city);
