@@ -2948,14 +2948,14 @@ v5.7 clarifications from the Alpha 14 playtest. They complete the Winter, German
 
 Plague (ALL POWERS)
 A blocked space
-• No way in. While a Plague marker is on the map, no unit or leader may enter its space or be placed, built or displaced into it, for any reason: movement, interception, retreat, displacement, Spring Deployment, Winter return or reinforcement, new leaders and successors. Whoever must go somewhere goes to the nearest legal space instead.
+• No way in. While a Plague marker is on the map, no unit or leader may enter its space or be placed, built or displaced into it, for any reason, events included. Whoever must go somewhere goes to the nearest legal space instead.
 • Those inside may stay, besiege and assault.
 • Line of communication: exactly as with unrest, it may end in a Plague space but never start from or pass through one.
 • Keys: a key in Plague counts for neither VP nor hand size, like a key in unrest. Its control may still change.
 • Winter: no regular is added to a capital with Plague (step 7), and no minor power is restored there (step 8).
 • Conclave: Rome still gives its dice while it has Plague.
 Leaving
-Roll one die for each unit and each leader that leaves a Plague space for any reason: a move, a retreat, a displacement or the return to fortified spaces in Winter (step 6). On a 1 or 2 the unit is eliminated or the leader goes to the Turn Track.
+Roll one die for each unit and each leader that leaves a Plague space for any reason: a move, a retreat, a displacement, an event or the return to fortified spaces in Winter (step 6). On a 1 or 2 the unit is eliminated or the leader goes to the Turn Track.
 Staying through Winter
 In Winter step 11, roll one die for each unit and each leader still in a Plague space: on a 1 the unit is eliminated or the leader goes to the Turn Track. Then roll for each Plague marker: on 1 to 3 it is removed. A marker that stays keeps blocking its space next turn.
 The card
@@ -2968,14 +2968,16 @@ Plague never kills a leader: it sends him to the Turn Track, ill but alive.
 • A ruler there still rules and still rolls for mortality (step 16). He may be excommunicated; the unrest in the leader's own space does not apply, since he has none.
 • Ruler Falls Ill. While a ruler is on the Turn Track his power suffers its effects: Admin rating 0, and a -1 Card marker for the next deal if he is still there when hand sizes are calculated (step 18). They end when he returns and are not cumulative with the card.
 
-Civil War: special cases (HRE / PAPACY)
+Civil War and excommunication (HRE / PAPACY)
 • Henry IV on the Turn Track. Gregory VII may still start the war: it needs Henry excommunicated, not on the map. If Hermann enters, he goes to any HRE space free of Plague and of enemy units. While Henry is away, no end condition that needs his death or capture can happen. He returns like any leader (see The Turn Track).
 • Outbreak and Plague. In step 5 Rudolf, Otto and Matilda are flipped and moved to their start spaces; if one has Plague, the leader goes to the nearest legal space. Regulars the war adds are never placed in a Plague space: place them in another space of the same stem or of the Kingdom of Italy, or not at all if there is none. A leader or unit that must leave a Plague space in steps 5 or 6 rolls as usual.
 • Henry IV dies before the war. It can no longer begin, and the Papacy wins it automatically, with all the effects of a victory: the mirror of Gregory dying without having started it.
 • Peace. Whenever the war ends, the Papacy and the HRE are at peace again. Peace does not lift Henry's excommunication: it is lifted as usual, by paying 1 card.
 
-Road to Canossa (HRE / PAPACY)
-Not playable as an event while Henry is on the Turn Track or Canossa has Plague. If Henry leaves a Plague space to go there, he rolls as usual; if he falls ill, he goes to the Turn Track, the event has no effect and the card is discarded.
+Events that move pieces (ALL POWERS)
+An event never moves a leader on the Turn Track, never sends anyone into a Plague space, and whoever it takes out of one rolls as usual (Varangian Guard, Foreign War cards, War with the King of France...).
+• Road to Canossa: not playable as an event while Henry is on the Turn Track or Canossa has Plague. If Henry falls ill on leaving, he goes to the Turn Track, the event has no effect and the card is discarded.
+• Imperial Authority: Henry cannot be moved into a home space with Plague. If he falls ill on leaving, he goes to the Turn Track but the 5 CP are still conducted. The Antipope, if he goes along, rolls too.
 
-Excommunication (PAPACY)
+Excommunication is personal (part of Civil War and excommunication, HRE / PAPACY)
 An excommunication is personal: it ends when the leader dies. His power loses the -1 card per turn and the temporary -1 VP, the successor is not excommunicated, and the Papacy keeps the VP it gained. (Unlike Here I Stand, where the marker outlives the ruler.)
