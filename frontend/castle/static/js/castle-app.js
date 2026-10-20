@@ -4554,13 +4554,13 @@ const _PIP_TABS = [
 ];
 // Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
 // built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
-const _PIP_AID_PAGES = 18, _PIP_AID_VER = 5;
+const _PIP_AID_PAGES = 19, _PIP_AID_VER = 6;
 const _PIP_AID_TOC = [
   [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
-  [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Civil War'], [6, 'Crusade'],
-  [7, 'Excommunication · Reform'], [8, 'Conclave · Schism · Stems'], [9, 'Normandy · Special Spaces'],
-  [10, 'Minors · Trade'], [11, 'Trade Goods · Plunder'], [12, 'Anatolian Collapse'],
-  [13, 'Victory'], [14, 'Reference Tables'], [18, 'Plague · Turn Track · Civil War cases'],
+  [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Plague'], [6, 'Civil War'],
+  [7, 'Crusade · Excommunication'], [8, 'Reform · Conclave'], [9, 'Schism · Stems · Cathedrals'],
+  [10, 'Normandy · Special Spaces'], [11, 'Minors · Trade'], [12, 'Trade Goods · Plunder'],
+  [13, 'Anatolian Collapse'], [14, 'Victory'], [15, 'Reference Tables'],
 ];
 function _pipRenderAid() {
   const section = qs('#pip-aid-section'); if (!section) return;

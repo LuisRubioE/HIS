@@ -6,7 +6,7 @@ Cinco agentes juegan el Turno 1 de Primus Inter Pares en CASTLE (staging), cada 
 
 - **Jugadores:** Sonnet. **Moderador:** Opus. Configurable.
 - Cada agente usa su propia cuenta de staging y solo ve lo que su potencia vería: su mano, el mapa público y el diario.
-- Los agentes conocen las reglas de Here I Stand (PDF oficial de 2023, descargado al arrancar) y la ayuda de jugador de PIP v5.6 (incluida aquí), que prevalece sobre HIS.
+- Los agentes conocen las reglas de Here I Stand (PDF oficial de 2023, descargado al arrancar) y la ayuda de jugador de PIP v5.7 (incluida aquí), que prevalece sobre HIS.
 - **Cada jugador aplica las reglas él mismo**: mueve unidades, paga los CP, tira dados, aplica los eventos. El moderador revisa cada impulso, corrige y anota cada decisión de reglas.
 - **Diplomacia secreta:** las negociaciones limitadas del Turno 1 se hacen por un canal privado entre las dos partes; luego el anunciante publica los términos en CASTLE y el destinatario los acepta o rechaza, como en la interfaz.
 - El arnés hace lo que normalmente haría el navegador: siembra el mapa inicial y las potencias menores, y recalcula los puntos de victoria tras cada cambio del mapa.

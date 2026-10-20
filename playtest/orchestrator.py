@@ -137,7 +137,7 @@ class Playtest:
                               f" | {kind} | type {cd.get('card_type')} | deck {cd.get('deck_type')} | from turn "
                               f"{cd.get('available_from_turn')}{' if ' + cd['available_condition'] if cd.get('available_condition') else ''}"
                               f" | after event: {cd.get('after_event_action')}\n   {(cd.get('description') or '').strip()}")
-        big = (COMMON + "\n\n=== PIP PLAYER AID v5.6 (overrides HIS) ===\n" + aid
+        big = (COMMON + "\n\n=== PIP PLAYER AID v5.7 (overrides HIS) ===\n" + aid
                + "\n\n=== PIP CARD CATALOGUE (all cards; ids, CP, alignment, event text) ===\n" + "\n".join(card_lines)
                + "\n\n=== " + self.board.describe()
                + "\n\n=== HERE I STAND RULES (2023 living rules, extracted from the PDF; layout may be imperfect) ===\n" + his)

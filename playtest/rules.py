@@ -11,7 +11,7 @@ import re
 
 import httpx
 
-AID_PATH = os.path.join(os.path.dirname(__file__), "rules", "pip_player_aid_v5_6.txt")
+AID_PATH = os.path.join(os.path.dirname(__file__), "rules", "pip_player_aid.txt")
 
 
 def _clean(text: str) -> str:

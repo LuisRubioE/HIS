@@ -1,0 +1,67 @@
+@font-face { font-family: "Cormorant Garamond"; font-weight: 600; src: url(fonts/cormorant-garamond-latin-600-normal.woff); }
+@font-face { font-family: "Cormorant Garamond"; font-weight: 700; src: url(fonts/cormorant-garamond-latin-700-normal.woff); }
+@font-face { font-family: "Spectral"; font-weight: 400; src: url(fonts/spectral-latin-400-normal.woff); }
+@font-face { font-family: "Spectral"; font-weight: 600; src: url(fonts/spectral-latin-600-normal.woff); }
+@font-face { font-family: "Spectral"; font-weight: 400; font-style: italic; src: url(fonts/spectral-latin-400-italic.woff); }
+@font-face { font-family: "Spectral"; font-weight: 600; font-style: italic; src: url(fonts/spectral-latin-600-italic.woff); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url(fonts/ibm-plex-mono-latin-400-normal.woff); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url(fonts/ibm-plex-mono-latin-500-normal.woff); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url(fonts/ibm-plex-mono-latin-600-normal.woff); }
+
+:root {
+  --ink: #1b2630; --text: #46535e; --navy: #21385c; --navyt: #172a47; --gold: #9a7a22;
+  --page: #e4e6e0; --panel: #eef0ea; --border: #b9bcae; --head: #d6dad2; --rule: #cfd2c6;
+}
+@page {
+  size: A4; margin: 34pt 34pt 39.7pt 34pt; background: var(--page);
+  @bottom-left { content: "Primus Inter Pares ·Player Aid v5"; font: 6pt "IBM Plex Mono"; color: #9aa2a8; vertical-align: top; padding-top: 14pt; }
+  @bottom-right { content: counter(page); font: 6.38pt "IBM Plex Mono"; color: #6b7681; vertical-align: top; padding-top: 14pt; }
+}
+html { font-family: "Spectral", "DejaVu Serif", serif; font-size: 8.62pt; line-height: 11.55pt; color: var(--text); }
+body { margin: 0; }
+b, strong { font-weight: 600; color: var(--ink); }
+i { font-style: italic; }
+.m { font-family: "IBM Plex Mono"; font-weight: 500; color: var(--ink); }
+p { margin: 0 0 3.8pt; }
+ul, ol { margin: 0 0 3.8pt; padding-left: 13.5pt; }
+li { margin: 0 0 1.45pt; }
+ul { list-style: none; }
+ul > li::before { content: "•"; display: inline-block; width: 6.5pt; margin-left: -6.5pt; }
+
+/* cover */
+.cover h1 { font: 700 30pt/1 "Cormorant Garamond"; color: var(--navyt); margin: 0 0 8pt; }
+.cover h1 .cross { font: 18pt "FreeSerif", "DejaVu Serif"; color: var(--gold); margin-right: 4pt; vertical-align: 2pt; }
+.cover .kicker { font: 600 11.25pt "Cormorant Garamond"; color: var(--gold); letter-spacing: 3.2pt; margin: 0 0 6pt; text-transform: uppercase; }
+.cover .intro { font: italic 9.38pt/12.8pt "Spectral"; margin: 0 0 9pt; padding-bottom: 9pt; border-bottom: 1.5pt solid var(--navy); }
+
+/* bands */
+.band { font: 600 12pt "Cormorant Garamond"; letter-spacing: 1.1pt; color: #e4e6e0; background: var(--navy);
+  border-left: 3pt solid #9a7a22; margin: 0 0 8pt; padding: 6.4pt 0 5.4pt 8.3pt; text-transform: uppercase; }
+.sec { margin-bottom: 7.5pt; }
+.sec.newpage { break-before: page; }
+.cols > .body { column-count: 2; column-gap: 19.5pt; column-fill: auto; }
+.cols.balance > .body { column-fill: balance; }
+
+/* panels */
+.panel { background: var(--panel); border: 0.75pt solid var(--border); border-left: 3.75pt solid var(--navy);
+  padding: 9pt 10pt 6pt 9pt; margin: 0 0 7.5pt; box-decoration-break: clone; -weasy-box-decoration-break: clone; }
+.panel h3 { font: 600 12pt/14pt "Cormorant Garamond"; color: var(--navyt); margin: 0 0 6pt; }
+.pill { font: 500 7.12pt "IBM Plex Mono"; color: #fff; padding: 0.4pt 4pt; margin-left: 4pt; vertical-align: 1.2pt; letter-spacing: 0.4pt; }
+h4 { font: 600 10.5pt/12.5pt "Cormorant Garamond"; color: var(--navyt); margin: 7pt 0 2.5pt; break-after: avoid; }
+.lead { font-size: 9.75pt; line-height: 13.1pt; color: var(--ink); }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; margin: 2pt 0 6pt; font-size: 8.7pt; line-height: 11.2pt; color: var(--ink); }
+thead { display: table-header-group; }
+th { font: 600 7.5pt "IBM Plex Mono"; color: var(--navyt); background: var(--head); text-align: left; padding: 3.2pt 5pt 2.6pt;
+  letter-spacing: 0.3pt; }
+td { padding: 2.4pt 5pt 2.0pt; vertical-align: top; border-bottom: 0.75pt solid var(--rule); }
+tbody tr:nth-child(even) td { background: rgba(33, 56, 92, 0.045); }
+tr { break-inside: avoid; }
+
+/* legend */
+.legend { display: flex; flex-wrap: wrap; gap: 4pt 14pt; margin: 2pt 0 7pt; font-size: 9pt; color: var(--ink); }
+.legend span { display: inline-flex; align-items: center; }
+.sw { display: inline-block; width: 8pt; height: 10pt; border: 0.75pt solid #6b7681; margin-right: 4pt; }
+
+.colophon { break-before: page; border-top: 1.5pt solid var(--navy); padding-top: 9pt; font: 7.88pt/21pt "IBM Plex Mono"; }
