@@ -312,6 +312,7 @@ actual battle or assault in that space he may still be captured or killed.
 as in Here I Stand. The victor then rolls 1 die per captured leader, adding 1 for each of his unused hits; on a 6 or more that leader is
 killed instead of captured, and the victor gains 1 permanent VP. A killed ruler triggers the succession; with no successor available, a
 temporary Regency 0/0 takes over.
+• Cavalry in assaults: cavalry roll no assault dice. Without regulars, cavalry can take a fortress only if a leader is with them, rolling his Battle Rating in dice.
 
 Primus Inter Pares ·Player Aid v5
 
@@ -2228,7 +2229,7 @@ or T3W
 8
 
 Successor Michael VII. Unrest in 3 keys (chosen by
-Seljuks, Normandy and HRE)
+Seljuks, Normandy and HRE), even in occupied keys
 
 Michael VII
 Doukas

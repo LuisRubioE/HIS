@@ -462,6 +462,7 @@ class Playtest:
                         return
             else:
                 idle[f] = 0
+            self.resolve_pauses()
             if review:
                 self.reviews += 1
                 verdict = self.floor("moderator", (
@@ -475,44 +476,74 @@ class Playtest:
                     self.corrections.append(f"{POWER_NAMES[f]} impulse {impulse}: {verdict[:400]}")
         self.note(f"Action phase stopped at the impulse cap ({max_impulses})")
 
-    def _resolve_winter_pauses(self) -> None:
-        """After the turn advanced: let the powers concerned resolve a Conclave or Romanos IV picks."""
-        for attempt in range(3):
+    def resolve_pauses(self, winter: bool = False) -> None:
+        """Let the powers resolve an open Papal Conclave (simple or reformed) or
+        Romanos IV's unrest picks. These can open in Winter or mid-turn (a ruler
+        killed by an event, a Pope dying); in Winter the Turn 2 deal waits for them."""
+        for attempt in range(8):
             gv = self.gv()
-            if not gv.get("pip_deal_pending"):
-                return
             conc = gv.get("pip_conclave") or {}
             rom = gv.get("pip_romanos") or {}
-            if conc.get("active") and conc.get("chooser") in MAJORS:
+            if conc.get("active") and conc.get("mode") == "simple" and conc.get("chooser") in MAJORS:
                 self.floor(conc["chooser"], (
-                    f"PAPAL CONCLAVE (Winter): the Pope died and you are the chooser. Conclave state: {short_json(conc, 2000)}\n"
-                    "Choose the new Pope among the candidates, in your own interest and per the rules, with castle_post "
-                    "'/pip/conclave/choose' body {\"pope_key\": \"<candidate>\"}."))
+                    f"PAPAL ELECTION (simple procedure): the Pope died and you won the roll, so you choose. State: "
+                    f"{short_json(conc, 2000)}\nChoose the new Pope among the candidates, in your own interest, with "
+                    "castle_post '/pip/conclave/choose' body {\"pope_key\": \"<candidate>\"}."))
+            elif conc.get("active") and conc.get("mode") == "complex":
+                sub = conc.get("sub")
+                if sub in ("setup", "reroll"):
+                    undeclared = [p for p in MAJORS if conc.get("simoniac") and sub == "setup"
+                                  and not (conc.get("declared") or {}).get(p)]
+                    for p in undeclared:
+                        self.floor(p, (
+                            "PAPAL CONCLAVE (reformed), Simoniac Conclave: decide in secret how many cards you discard "
+                            "for +1 die each (0 is fine): castle_post '/pip/conclave/declare' body {\"power\": "
+                            f"\"{p}\", \"count\": N}}. Dice so far: {short_json(conc.get('dice'), 500)}"))
+                    r = self.mod.c.post(self.mod.c.g("/pip/conclave/roll"))
+                    if isinstance(r, dict) and "error" in r:
+                        self.note(f"Conclave roll refused: {r}")
+                        return
+                else:   # assign: every power with votes assigns them, in secret
+                    votes = conc.get("votes") or {}
+                    for p in [p for p in MAJORS if votes.get(p) and p not in (conc.get("assign") or {})]:
+                        self.floor(p, (
+                            f"PAPAL CONCLAVE (reformed): you rolled {votes[p]} vote(s). Assign ALL of them among the "
+                            f"candidates {conc.get('candidates')}, concentrated or split as you wish, in your own "
+                            "interest; every power assigns in secret and all are revealed together, and a candidate "
+                            "needs more than half of the votes cast (otherwise the dice are rolled again). Votes rolled: "
+                            f"{short_json(votes, 400)}. Use castle_post '/pip/conclave/assign' body {{\"power\": "
+                            f"\"{p}\", \"allocation\": {{\"<candidate>\": n, ...}}}}."))
             elif conc.get("active"):
-                self.floor("moderator", f"A Papal Conclave is open but has no major-power chooser: {short_json(conc, 2000)}. "
-                                        "Resolve it per the rules (ask the powers involved) and record the problem with report_issue.")
+                self.floor("moderator", f"A Papal Conclave is open in a state the harness does not drive: "
+                                        f"{short_json(conc, 2000)}. Resolve it per the rules and record the problem "
+                                        "with report_issue.")
             elif rom.get("active"):
                 pickers = [p for p in (rom.get("pickers") or []) if p not in (rom.get("picks") or {})]
-                markers = gv.get("pip_markers") or []
-                unrest = {m.get("city") for m in markers if m.get("kind") == "unrest"}
-                eligible = sorted({m["city"] for m in markers if m.get("kind") == "control" and m.get("power") == "byzantium"
-                                   and (self.board.cities.get(m.get("city")) or {}).get("shape") == "key" and m["city"] not in unrest})
                 for p in pickers:
-                    self.floor(p, (f"ROMANOS IV accession (Winter): choose ONE Byzantine-controlled key to put in unrest "
-                                   f"(choices are public; a key already taken cannot be chosen). State: {short_json(rom, 2000)}\n"
-                                   f"Eligible keys: {json.dumps(eligible)}\nUse castle_post '/pip/romanos/pick' body "
+                    markers = self.gv().get("pip_markers") or []    # re-read: an earlier pick took a key
+                    unrest = {m.get("city") for m in markers if m.get("kind") == "unrest"}
+                    eligible = sorted({m["city"] for m in markers if m.get("kind") == "control" and m.get("power") == "byzantium"
+                                       and (self.board.cities.get(m.get("city")) or {}).get("shape") == "key" and m["city"] not in unrest})
+                    self.floor(p, ("ROMANOS IV accession: choose ONE Byzantine-controlled key to put in unrest (the "
+                                   "unrest goes in even if the key holds units; choices are public, and a key already "
+                                   f"taken cannot be chosen). State: {short_json(rom, 2000)}\nEligible keys: "
+                                   f"{json.dumps(eligible)}\nUse castle_post '/pip/romanos/pick' body "
                                    f"{{\"faction\": \"{p}\", \"city\": \"<key id>\"}}."))
-            else:
+            elif winter and gv.get("pip_deal_pending"):
                 self.floor("moderator", f"Turn 2's deal is held ({short_json(gv.get('pip_deal_pending'), 500)}) but no "
                                         "Conclave or Romanos pick is open. Find out why, record it with report_issue, and "
                                         "unstick it if you can.")
+                return
+            else:
+                return
+        self.note("A Conclave or Romanos pick was still open after 8 rounds")
 
     def phase_winter(self) -> None:
         for attempt in range(2):
             g = self.mod.c.game()
             gv = g.get("game_variables") or {}
             if g.get("current_turn", 1) >= 2:
-                self._resolve_winter_pauses()
+                self.resolve_pauses(winter=True)
                 if not self.gv().get("pip_deal_pending"):
                     self.floor("moderator", "Turn 2 has started and its hands are dealt. Check that Winter left the game "
                                             "consistent (hand sizes, VP, rulers, Pope, units). Record anything wrong with "
@@ -528,11 +559,12 @@ class Playtest:
                 "Harald Hardrada, disbanding mercenaries (dice), returning naval units to ports and land units/leaders to "
                 "fortified spaces (attrition), adding 1 regular to each friendly-controlled capital, plague, trade routes, "
                 "Madrasas and Cathedrals, stem and Pentarchy VP, victory check. Ask each power for its choices with "
-                "ask_player, or do the unambiguous ones yourself. Then call castle_post '/advance-turn' ONCE. Do not "
+                "ask_player, or do the unambiguous ones yourself. Then call castle_post '/advance-turn' ONCE (if it reports an error, read the state first: a "
+                "slow advance may already have gone through). Do not "
                 "resolve a Conclave or Romanos IV pick yourself: the harness will hand those to the powers concerned."
                 + ("\nA previous attempt did not advance the turn; continue from the current state." if attempt else "")))
         if self.mod.c.game().get("current_turn", 1) >= 2:
-            self._resolve_winter_pauses()
+            self.resolve_pauses(winter=True)
         if self.mod.c.game().get("current_turn", 1) < 2 or self.gv().get("pip_deal_pending"):
             self.note("Winter did not fully complete (turn not advanced or deal still pending)")
 

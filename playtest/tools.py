@@ -76,7 +76,10 @@ TOOL_SCHEMAS = [
             "pip_minors ['<minor>','infl','<power>'] = integer, ['<minor>','control'] = power or null, "
             "['<minor>','resolved'] = true/false (minors: fatimids, hungary, poland, venice, kievan_rus); "
             "pip_reforms ['<line>'] = steps 0-4 (lines: simony, celibacy, authority, monastic, centralization, "
-            "conclaves); pip_dungeons ['<captor>'] = list of captured leaders' map markers. Read get_state first "
+            "conclaves); pip_stems ['pos','<stem>'] = 0 (fully Imperial) to 4 (fully Papal) (stems: lotharingia, "
+            "franconia, bavaria, saxony, swabia), ['arch','<archbishop>','papal'] = true/false (archbishops: cologne, "
+            "trier, mainz, salzburg, magdeburg, hamburg, besancon, milan, aquileia, ravenna); "
+            "pip_dungeons ['<captor>'] = list of captured leaders' map markers. Read get_state first "
             "and reuse the field names it shows; never write test or probe keys.",
             {"key": {"type": "string"}, "path": {"type": "array", "items": {"type": "string"}}, "value": {},
              "reason": {"type": "string"}}, ["key", "path", "value", "reason"]),
@@ -122,7 +125,14 @@ TOOL_SCHEMAS = [
             "'/cards/random-discard' {deck_type:'main'} (discard one of YOUR cards at random; when an event makes "
             "another power discard at random, ask_player that power to do it); '/show-hand' {to_faction, "
             "show_type:'hand'} (reveal your hand privately to one power); '/show-hand-public' {notes} (reveal it to "
-            "everyone); '/pip/conclave/choose' {pope_key}; '/pip/romanos/pick' {faction,city}; "
+            "everyone); '/pip/conclave/choose' {pope_key} (simple election); '/pip/conclave/assign' {power, "
+            "allocation:{candidate:n}} (reformed Conclave, after the roll); '/pip/conclave/declare' {power,count} "
+            "(Simoniac discards); '/pip/pope-conclave' (a Pope dies mid-turn: opens the election); "
+            "'/rulers/{faction}/rip' {successor:'<ruler key>'} (a ruler dies mid-turn, e.g. by an event: the successor "
+            "takes over in CASTLE; it opens Romanos IV's unrest picks itself); moderator only: '/admin/move-card' "
+            "{instance_id, target_state:'discarded'|'removed'|'in_play'|'in_hand', target_faction?} (put a card where "
+            "the rules say, e.g. removed from the game) and '/active-events/{iid}/resolve' {action:'discard'|'remove'}; "
+            "'/pip/romanos/pick' {faction,city}; "
             "'/pip/chivalry/submit' {faction,choice,card_instance_id}; '/unpass' with params {faction}.",
             {"path": {"type": "string"}, "body": {"type": "object"}, "params": {"type": "object"}}, ["path"]),
     _schema("ask_player", "Ask another power for a decision that is theirs to make right now (interception, avoid battle, "
@@ -188,7 +198,15 @@ class Seat:
                 mac = v.get("macedonian") or {}
                 v = {"step": "done", "civitate_outcome": v.get("outcome"), "macedonian_winner": mac.get("winner"),
                      "macedonian_totals": mac.get("totals"),
-                     "diplomacy_terms": [i for n in ("diplo1", "diplo2") for i in (v.get(n) or {}).get("items", [])]}
+                     "diplomacy_1": {x: (v.get("diplo1") or {}).get(x) for x in ("announcer", "recipient", "items")},
+                     "diplomacy_2": {x: (v.get("diplo2") or {}).get(x) for x in ("announcer", "recipient", "items")}}
+            elif k == "pip_conclave" and isinstance(v, dict) and v.get("assign"):
+                # Assignments are secret until everyone has assigned: show who has, not how.
+                v = {**v, "assign": {p: ("yours: " + json.dumps(a) if p == self.seat else "assigned")
+                                     for p, a in v["assign"].items()}}
+            elif k == "pip_stems":
+                v = {"note": "pos: stem loyalty 0 = fully Imperial … 4 = fully Papal; arch: papal true = the "
+                             "archbishop is Papal (false = HRE)", **v}
             out.append(f"{k}: {short_json(v, 2500)}")
         if g.get("merge_conflicts"):
             out.append(f"LAST SAVE CONFLICTS: {g['merge_conflicts']}")
@@ -345,6 +363,9 @@ class Seat:
                                f"[{reason}] Papacy excommunications {before} → {after}")
 
     def card_marker(self, power: str, sign: int, op: str, note: str) -> str:
+        if op != "remove" and "ruler falls ill" in (note or "").lower():
+            return ("Refused: Ruler Falls Ill places its own -1 card marker (and admin 0) when it is played as an "
+                    "event; check get_state, it is already there.")
         gv = self.c.game().get("game_variables") or {}
         base = copy.deepcopy(gv.get("pip_card_markers"))
         cards = copy.deepcopy(base) if isinstance(base, dict) else {}
@@ -403,8 +424,11 @@ class Seat:
             r = c.post(c.g(f"/cards/{inp.get('instance_id')}/play"), body, {"faction": self.seat})
             if isinstance(r, dict) and "error" not in r:
                 cd = r.get("card") or {}
+                done_by_server = ("\nThe server already applied Ruler Falls Ill: the target's -1 card marker and admin 0."
+                                  if cd.get("card_natural_id") == "PIP-037" and inp.get("play_type") == "event" else "")
                 return (f"Played {cd.get('card_natural_id')} {cd.get('name')} as {inp.get('play_type')}; card is now "
-                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}\nNow apply its effects yourself.")
+                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}{done_by_server}\nNow apply its "
+                        "other effects yourself.")
             return f"REFUSED: {r}"
         if name == "pass_turn":
             return short_json(c.post(c.g("/end-turn"), None, {"faction": self.seat}))

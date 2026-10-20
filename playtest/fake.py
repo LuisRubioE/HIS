@@ -119,10 +119,20 @@ class _Messages:
             keys = json.loads(re.search(r"Eligible keys: (\[.*?\])", task).group(1))
             return _resp([_use("castle_post", {"path": "/pip/romanos/pick", "body": {"faction": fac, "city": keys[0] if keys else "nicaea"}}),
                           _use("done", {"summary": "picked"})])
-        if "PAPAL CONCLAVE" in task:
+        if "PAPAL ELECTION" in task:
             cand = re.search(r'"candidates": \["(\w+)"', task)
             return _resp([_use("castle_post", {"path": "/pip/conclave/choose", "body": {"pope_key": cand.group(1)}}),
                           _use("done", {"summary": "pope chosen"})])
+        if "PAPAL CONCLAVE (reformed): you rolled" in task:
+            n = int(re.search(r"you rolled (\d+) vote", task).group(1))
+            cand = re.search(r"candidates \['(\w+)'", task).group(1)
+            fac = re.search(r'"power": "(\w+)"', task).group(1)
+            return _resp([_use("castle_post", {"path": "/pip/conclave/assign", "body": {"power": fac, "allocation": {cand: n}}}),
+                          _use("done", {"summary": "votes assigned"})])
+        if "Simoniac Conclave: decide" in task:
+            fac = re.search(r'"power": "(\w+)"', task).group(1)
+            return _resp([_use("castle_post", {"path": "/pip/conclave/declare", "body": {"power": fac, "count": 0}}),
+                          _use("done", {"summary": "no discards"})])
         if "WINTER PHASE" in task:
             if step == 1:
                 return _resp([_use("castle_post", {"path": "/advance-turn"})])

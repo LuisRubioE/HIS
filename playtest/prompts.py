@@ -62,6 +62,18 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
 - A captured Pope or Antipope cannot be committed, but the Papacy still plays its cards
   (Papal Bull included).
 - Before a deal, check your own hand: a card you hold may undo what you are paying for.
+- One assault per space per impulse (HIS 15.1). Cavalry roll no assault dice: cavalry alone can
+  take a fortress only with a leader, who rolls his Battle Rating.
+- An event happens at most once per turn: if it already fired (e.g. you retrieved the card from
+  the discard), you only get its CP. The server refuses the second event.
+- Court Intrigues: once a roll of 1-4 cancels it, stop discarding for it.
+- Archbishop conversions (reforms, events) must pick archbishops that are still HRE-loyal;
+  record every conversion in pip_stems.arch. Stems do NOT start fully Imperial: read pip_stems
+  before awarding stem VP or card markers.
+- A ruler who dies mid-turn (e.g. Michael Psellos) is replaced in CASTLE with
+  castle_post '/rulers/{faction}/rip' {successor}. A card the rules remove from the game goes
+  there with the moderator's '/admin/move-card'.
+- Romanos IV's unrest goes in his three keys even if they hold units.
 
 Diplomacy: you are a competitive player who wants to win. You may bluff and make
 non-binding promises as real players do, but you never cheat on the rules.

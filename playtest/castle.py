@@ -62,16 +62,30 @@ class Castle:
                 api_root: str = "/api/castle", log: bool = True) -> Any:
         url = f"{self.base_url}{api_root}{path}"
         last_exc: Exception | None = None
+        # A read can always be repeated. A write is repeated only when it surely
+        # never reached CASTLE (no connection, or 503 while it restarts): after a
+        # gateway timeout (502/504) or a read timeout it may already have been
+        # applied, e.g. a slow /advance-turn, and repeating it would act twice.
+        safe = method == "GET"
         for attempt in range(6):   # up to ~2.5 minutes: rides out a CASTLE restart (a deploy)
             try:
                 r = self.http.request(method, url, json=body, params=params, headers=self._headers())
-            except httpx.HTTPError as exc:      # network blip: retry
+            except httpx.HTTPError as exc:
                 last_exc = exc
+                if safe or isinstance(exc, httpx.ConnectError):
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                return {"error": "timeout", "detail": f"{exc.__class__.__name__}: the request may have been "
+                        "applied; read the state before trying again"}
+            if (r.status_code == 503 or (safe and r.status_code in (502, 504))) and attempt < 5:
                 time.sleep(5 * (attempt + 1))
                 continue
-            if r.status_code in (502, 503, 504) and attempt < 5:
-                time.sleep(5 * (attempt + 1))
-                continue
+            if r.status_code in (502, 504) and not safe:
+                result = {"error": r.status_code, "detail": "CASTLE did not answer in time: the request may have been "
+                          "applied; read the state before trying again"}
+                if log:
+                    self.tx.api(self.seat, method, path, params, body, result)
+                return result
             if r.status_code == 204:
                 result: Any = {"ok": True}
             else:
