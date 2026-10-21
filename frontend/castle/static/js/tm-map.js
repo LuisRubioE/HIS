@@ -484,8 +484,8 @@ function renderPanel() {
           <select id="tm-add-lpower">${withLeaders.map(p => opt(p, powerName(p), p === def0)).join('')}</select>
           <select id="tm-add-leader"></select>
           <button class="btn-secondary btn-sm" data-act="addleader">Add</button></div>
-        <div class="tm-row"><span class="tm-lbl">Marker</span><select id="tm-add-status">${STATUS.map(([k, n]) => opt(k, n)).join('')}</select>
-          <button class="btn-secondary btn-sm" data-act="addstatus">Add</button></div>
+        ${isSea(place) ? '' : `<div class="tm-row"><span class="tm-lbl">Marker</span><select id="tm-add-status">${STATUS.map(([k, n]) => opt(k, n)).join('')}</select>
+          <button class="btn-secondary btn-sm" data-act="addstatus">Add</button></div>`}
         <div id="tm-add-hint" class="text-muted text-xs"></div></details>`;
     }
   }
@@ -517,11 +517,30 @@ function renderColonyPanel(box, place) {
     h += `</div><div class="tm-row"><span class="tm-lbl">${caravan ? 'Caravan resource' : 'Naval resource'}</span>${c.resource_id != null
       ? ctrImg({ kind: 'status', type: caravan ? 'resource_caravan' : 'resource_naval' }, 30) + ' waiting to be collected'
       : '<span class="text-muted">none</span>'}<span class="text-muted text-xs" style="margin-left:auto">collected from Settlements &amp; Caravans</span></div>`;
+    // A fortress may be built in a settlement (TM 17.5, Build Fortress (Settlement), 2 CP).
+    if (!caravan) {
+      const fort = S.markers.find(m => m.kind === 'status' && m.type === 'fortress' && m.space === place);
+      h += `<div class="tm-row"><span class="tm-lbl">Fortress</span>${fort ? ctrImg(fort, 30) + ' <strong>built</strong>' : '<span class="text-muted">none</span>'}`;
+      if (!ro && fort) h += `<button class="btn-ghost btn-sm" data-act="delfort" style="margin-left:auto" title="Remove the fortress">✕</button>`;
+      else if (!ro && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto">Build fortress</button>`;
+      else if (!ro) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
+      h += `</div>`;
+    }
   }
   h += `<div id="tm-msg" class="tm-msg"></div>`;
   box.innerHTML = h;
   box.classList.remove('hidden');
   box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('[data-act="addfort"]')?.addEventListener('click', () => {
+    S.markers.push({ kind: 'status', space: place, type: 'fortress' });
+    persist(`＋ ${placeName(place)}: fortress`);
+    renderPanel();
+  });
+  box.querySelector('[data-act="delfort"]')?.addEventListener('click', () => {
+    S.markers = S.markers.filter(m => !(m.kind === 'status' && m.type === 'fortress' && m.space === place));
+    persist(`✕ ${placeName(place)}: fortress removed`);
+    renderPanel();
+  });
   box.querySelector('#tm-col-owner')?.addEventListener('change', async (e) => {
     try { await S.ctx.api.tmSetColonyOwner(S.game.id, name, e.target.value, S.ctx.faction()); S.ctx.reload(); }
     catch (err) { msg('Not saved: ' + err.message); }
@@ -1863,5 +1882,5 @@ export function tmBusy() {
   return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
 }
 // exposed for tests
-export const _tm = { solve, get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
+export const _tm = { solve, click: (id) => onPlaceClick(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };

@@ -24,9 +24,8 @@ _DEFAULT_PRICE = PRICES["claude-opus-5-5"]
 
 
 class Budget:
-    def __init__(self, max_total_tokens: int, max_usd: float = 0.0):
+    def __init__(self, max_total_tokens: int):
         self.max_total = max_total_tokens
-        self.max_usd = max_usd
         self.by_seat: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
         self.reserve_for_reports = False   # once true, stop checking (reports must still run)
@@ -67,8 +66,6 @@ class Budget:
     def check(self) -> None:
         if self.reserve_for_reports:
             return
-        if self.max_usd and self.usd() > self.max_usd:
-            raise BudgetExceeded(f"dollar budget exhausted (~${self.usd():.2f} > ${self.max_usd:.2f})")
         if self.weighted() > self.max_total:
             raise BudgetExceeded(f"token budget exhausted ({self.weighted():,} weighted > {self.max_total:,})")
 

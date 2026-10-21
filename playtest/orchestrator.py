@@ -30,7 +30,7 @@ class Playtest:
         self.cfg = cfg
         self.client = llm_client
         self.tx = Transcript(cfg.output_dir)
-        self.budget = Budget(cfg.max_total_tokens, cfg.max_usd)
+        self.budget = Budget(cfg.max_total_tokens)
         self.board = Board()
         self.seats: dict[str, Seat] = {}
         self.admin: Castle | None = None
@@ -165,7 +165,8 @@ class Playtest:
         if s.inbox:
             parts.append("PRIVATE MESSAGES RECEIVED:\n" + "\n".join(s.inbox))
             s.inbox.clear()
-        parts.append("PUBLIC JOURNAL SINCE YOUR LAST TURN:\n" + s.log_text(60, s.last_log_seq))
+        parts.append("PUBLIC JOURNAL SINCE YOUR LAST TURN:\n"
+                     + s.log_text(200 if seat == "moderator" else 60, s.last_log_seq))
         if include_state:
             parts.append("CURRENT STATE:\n" + s.state_text())
             if seat != "moderator":
@@ -429,7 +430,32 @@ class Playtest:
             self.floor(f, instr + f"\nRevealed edicts: {short_json(ed.get('submissions'), 3000)}")
         self.note("Edict phase hit the iteration cap")
 
-    def phase_actions(self, review: bool = True, max_impulses: int = 80) -> None:
+    def phase_actions(self, review_every: int = 5, max_impulses: int = 80) -> None:
+        pending: list[tuple[str, int, str]] = []   # impulses the moderator has not reviewed yet
+        try:
+            self._action_impulses(review_every, max_impulses, pending)
+        finally:
+            if review_every and pending:
+                self._review_impulses(pending)
+
+    def _review_impulses(self, pending: list) -> None:
+        """One moderator review of the impulses played since the last one."""
+        self.reviews += 1
+        lines = "\n".join(f"- {POWER_NAMES[f]}, impulse {n}: \"{s[:900]}\"" for f, n, s in pending)
+        first, last = pending[0][1], pending[-1][1]
+        span = f"impulse {first}" if first == last else f"impulses {first}-{last}"
+        verdict = self.floor("moderator", (
+            f"REVIEW of {span}. The players' own summaries:\n{lines}\n"
+            "Check each impulse's legality against the journal and the map (CP spent vs card value, movement and "
+            "passes, line of communication, combat and siege procedure, event text applied correctly, VP). If all is "
+            "fine, call done with 'OK'. If not, publicly explain each problem citing the rule, fix it when the fix is "
+            "unambiguous, ask the player otherwise, record it with report_issue, and call done with 'PROBLEM: ' "
+            "followed by one line per wrong impulse saying what was wrong."))
+        if verdict.strip().upper().startswith("PROBLEM"):
+            self.corrections.append(f"{span}: {verdict[:600]}")
+        pending.clear()
+
+    def _action_impulses(self, review_every: int, max_impulses: int, pending: list) -> None:
         impulse = 0
         idx = 0
         idle = {f: 0 for f in MAJORS}
@@ -465,17 +491,10 @@ class Playtest:
             else:
                 idle[f] = 0
             self.resolve_pauses()
-            if review:
-                self.reviews += 1
-                verdict = self.floor("moderator", (
-                    f"REVIEW of {POWER_NAMES[f]}'s impulse {impulse}. Their summary: \"{summary[:1500]}\".\n"
-                    "Check its legality against the journal and the map (CP spent vs card value, movement and passes, "
-                    "line of communication, combat and siege procedure, event text applied correctly, VP). If it is fine, "
-                    "call done with 'OK'. If not, publicly explain the problem citing the rule, fix it when the fix is "
-                    "unambiguous, ask the player otherwise, record it with report_issue, and call done with "
-                    "'PROBLEM: ' followed by one line saying what was wrong."))
-                if verdict.strip().upper().startswith("PROBLEM"):
-                    self.corrections.append(f"{POWER_NAMES[f]} impulse {impulse}: {verdict[:400]}")
+            if review_every:
+                pending.append((f, impulse, summary))
+                if len(pending) >= review_every:
+                    self._review_impulses(pending)
         self.note(f"Action phase stopped at the impulse cap ({max_impulses})")
 
     def resolve_pauses(self, winter: bool = False) -> None:
@@ -574,7 +593,7 @@ class Playtest:
     def error_tally(self) -> str:
         """How often the agents went wrong: moderator corrections, rulings asked,
         and actions the server or the tools refused, per seat."""
-        lines = [f"Impulse reviews: {self.reviews}, with a problem found: {len(self.corrections)}",
+        lines = [f"Moderator reviews: {self.reviews}, with a problem found: {len(self.corrections)}",
                  f"Rulings asked of the moderator: {len(self.rulings)}"]
         for seat, s in self.seats.items():
             lines.append(f"Refused actions, {seat}: {len(s.refusals)}")
@@ -675,7 +694,7 @@ class Playtest:
                   ("limited diplomacy 2", lambda: self.phase_limited_diplomacy(2)),
                   ("spring deployment", self.phase_spring),
                   ("edicts", self.phase_edicts),
-                  ("action phase", lambda: self.phase_actions(review=self.cfg.review_impulses)),
+                  ("action phase", lambda: self.phase_actions(review_every=self.cfg.review_every)),
                   ("winter", self.phase_winter)]
         # A phase that could not finish blocks the next ones; stop instead of spending tokens in circles.
         gates = {

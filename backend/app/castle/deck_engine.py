@@ -1176,6 +1176,32 @@ def tm_set_colony_owner(
         "new_owner": new_owner,
         "actor_faction": actor_faction,
     })
+    # Removing a settlement takes its uncollected resource with it: the card goes
+    # back on top of its deck, where it was drawn from, so undoing a mistaken
+    # settlement leaves the decks as they were.
+    if new_owner == "none" and old_owner != "none" and col.get("resource_id") is not None:
+        on_colony = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == col["resource_id"],
+            models.CastleGameCardInstance.state == "on_colony",
+        ).first()
+        if on_colony is None:
+            col["resource_id"] = None          # stale reference: nothing to return
+        else:
+            from sqlalchemy import func as sa_func
+            top = db.query(sa_func.min(models.CastleGameCardInstance.draw_order)).filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == on_colony.deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+            ).scalar()
+            inst = _tm_colony_take_resource(
+                db, game, colony_name, "in_deck", None, user_id, user_name,
+                action_type="colony_resource_returned",
+                extra_data={"reason": "settlement removed"},
+                acting_faction=acting_faction,
+            )
+            inst.draw_order = (top - 1) if top is not None else 0
+            inst.drawn_at = None
+            db.flush()
     # If new owner set and colony is empty, auto-refill
     if new_owner != "none" and col.get("resource_id") is None:
         _tm_refill_single_colony(

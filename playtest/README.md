@@ -37,7 +37,7 @@ Fases cubiertas: Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia
 
 La cuenta admin solo se usa para crear las 6 cuentas de bots, comprobar que la partida no exista ya y crear la partida. Las contraseñas de los bots son aleatorias en cada partida (si las cuentas ya existen, el admin les pone la nueva) y nunca se escriben en los logs; `PLAYTEST_BOT_PASSWORD` fija una si quieres entrar como un bot.
 
-Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_IMPULSES` (`1` por defecto; `0` para que el moderador no revise cada impulso y gastar menos), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_MAX_USD` (tope en dólares estimados con la tarifa de cada modelo; por ejemplo `15`; sin tope si no se define), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
+Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_EVERY` (cada cuántos impulsos revisa el moderador: `5` por defecto, una vez por ronda de las cinco potencias; `1` tras cada impulso, más hallazgos y más gasto; `0` solo en el Invierno), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
 
 5. Despliega. El servicio crea las cuentas de los bots (como `tu+pipbot-seljuk@...`, sin enviar correos), crea la partida, juega y publica los informes. Al terminar se detiene solo.
 
@@ -51,7 +51,7 @@ Para otra partida: cambia `PLAYTEST_GAME_NAME` y vuelve a desplegar.
 - Si la partida ya existe, no hace nada: un reinicio o un redespliegue nunca lanza una segunda partida de pago.
 - Antes de crear nada, comprueba la clave de la API y los modelos.
 - Si una fase no se puede completar, para y pasa directamente a los informes en vez de dar vueltas.
-- Tope de tokens (`PLAYTEST_MAX_TOTAL_TOKENS`), de dólares estimados (`PLAYTEST_MAX_USD`) y de turnos de agente (`PLAYTEST_MAX_FLOOR_CALLS`). El informe final da el coste estimado por asiento, y el transcript registra el consumo de cada llamada.
+- Tope de tokens (`PLAYTEST_MAX_TOTAL_TOKENS`) y de turnos de agente (`PLAYTEST_MAX_FLOOR_CALLS`). El informe final da el coste estimado por asiento, y el transcript registra el consumo de cada llamada.
 
 ## Límites conocidos
 

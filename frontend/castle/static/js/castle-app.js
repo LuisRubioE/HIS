@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=38';
-import { renderTmMap, tmBusy } from './tm-map.js?v=16';
+import { renderTmMap, tmBusy } from './tm-map.js?v=17';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8270,6 +8270,10 @@ function _formatLogEntryText(e) {
     case 'colony_take_to_hand': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
       return `${f(d.faction)} took resource from <strong>${cn}</strong> to hand`;
+    }
+    case 'colony_resource_returned': {
+      const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
+      return `Settlement at <strong>${cn}</strong> removed: its resource goes back on top of the deck`;
     }
     case 'colony_discard': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
