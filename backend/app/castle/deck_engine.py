@@ -1164,6 +1164,13 @@ def tm_set_colony_owner(
     col["owner"] = new_owner
     colonies[colony_name] = col
     gv["colonies"] = colonies
+    # A settlement left without an owner loses its fortress too.
+    fort_removed = False
+    if new_owner == "none" and isinstance(gv.get("tm_markers"), list):
+        kept = [m for m in gv["tm_markers"] if not (isinstance(m, dict) and m.get("kind") == "status"
+                and m.get("type") == "fortress" and m.get("space") == colony_name)]
+        fort_removed = len(kept) != len(gv["tm_markers"])
+        gv["tm_markers"] = kept
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -1175,6 +1182,7 @@ def tm_set_colony_owner(
         "old_owner": old_owner,
         "new_owner": new_owner,
         "actor_faction": actor_faction,
+        **({"fortress_removed": True} if fort_removed else {}),
     })
     # Removing a settlement takes its uncollected resource with it: the card goes
     # back on top of its deck, where it was drawn from, so undoing a mistaken

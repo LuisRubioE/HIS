@@ -542,6 +542,8 @@ function renderColonyPanel(box, place) {
     renderPanel();
   });
   box.querySelector('#tm-col-owner')?.addEventListener('change', async (e) => {
+    // the server drops the fortress of a settlement left without an owner; mirror it here
+    if (e.target.value === 'none') S.markers = S.markers.filter(m => !(m.kind === 'status' && m.type === 'fortress' && m.space === place));
     try { await S.ctx.api.tmSetColonyOwner(S.game.id, name, e.target.value, S.ctx.faction()); S.ctx.reload(); }
     catch (err) { msg('Not saved: ' + err.message); }
   });

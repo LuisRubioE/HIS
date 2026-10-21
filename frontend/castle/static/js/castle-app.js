@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=38';
-import { renderTmMap, tmBusy } from './tm-map.js?v=17';
+import { renderTmMap, tmBusy } from './tm-map.js?v=18';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8258,7 +8258,7 @@ function _formatLogEntryText(e) {
     case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
     case 'colony_owner_changed': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
-      return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}`;
+      return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}${d.fortress_removed ? ' (its fortress is removed)' : ''}`;
     }
     case 'colony_refill': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
