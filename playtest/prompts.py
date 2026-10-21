@@ -66,7 +66,12 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
   take a fortress only with a leader, who rolls his Battle Rating.
 - An event happens at most once per turn: if it already fired (e.g. you retrieved the card from
   the discard), you only get its CP. The server refuses the second event.
-- Court Intrigues: once a roll of 1-4 cancels it, stop discarding for it.
+- Court Intrigues: once a roll of 1-4 cancels it, stop discarding for it. If you are under it
+  and hold no card worth 2 CP or more, you must pass, even above your admin limit: the server
+  lets that pass and adds one -1 card marker per card above the limit (do not add them yourself).
+- Plague: nothing enters, is placed or built in a Plague space; leaving one costs a die per unit
+  and leader (1-2: unit eliminated, leader to the Turn Track); Plague never kills a leader; a key
+  in Plague gives no VP or cards. See "Plague and the Turn Track" in the aid.
 - Archbishop conversions (reforms, events) must pick archbishops that are still HRE-loyal;
   record every conversion in pip_stems.arch. Stems do NOT start fully Imperial: read pip_stems
   before awarding stem VP or card markers.

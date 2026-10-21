@@ -30,7 +30,7 @@ class Playtest:
         self.cfg = cfg
         self.client = llm_client
         self.tx = Transcript(cfg.output_dir)
-        self.budget = Budget(cfg.max_total_tokens)
+        self.budget = Budget(cfg.max_total_tokens, cfg.max_usd)
         self.board = Board()
         self.seats: dict[str, Seat] = {}
         self.admin: Castle | None = None
@@ -141,7 +141,9 @@ class Playtest:
                + "\n\n=== PIP CARD CATALOGUE (all cards; ids, CP, alignment, event text) ===\n" + "\n".join(card_lines)
                + "\n\n=== " + self.board.describe()
                + "\n\n=== HERE I STAND RULES (2023 living rules, extracted from the PDF; layout may be imperfect) ===\n" + his)
-        self.system_blocks = [{"type": "text", "text": big, "cache_control": {"type": "ephemeral"}}]
+        # One hour, not five minutes: an agent's next turn often comes more than five minutes later
+        # (other seats play in between), and rewriting this block costs far more than reading it.
+        self.system_blocks = [{"type": "text", "text": big, "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
         self.tx.info(f"Agent context: {len(big):,} characters (~{len(big)//4:,} tokens), {len(cards)} cards")
 
     # ── running agents ──────────────────────────────────────────────────────

@@ -44,6 +44,8 @@ class Config:
     game_name: str = field(default_factory=lambda: _env("PLAYTEST_GAME_NAME"))
     # Safety limits so a confused run cannot burn money for ever.
     max_total_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_TOTAL_TOKENS", "30000000")))
+    # Stop once the estimated spend (each model at its own price) passes this many dollars; 0 = no cap.
+    max_usd: float = field(default_factory=lambda: float(_env("PLAYTEST_MAX_USD", "0") or 0))
     max_agent_steps: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_AGENT_STEPS", "40")))
     max_floor_calls: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_FLOOR_CALLS", "400")))
     negotiation_rounds: int = field(default_factory=lambda: int(_env("PLAYTEST_NEGOTIATION_ROUNDS", "4")))
