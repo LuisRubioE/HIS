@@ -203,7 +203,10 @@ DIVISIONS = [
 ]
 
 # --- double-headed "spend N CP to cross" arrows between two seas -------------
-CP_ARROWS = [("english_channel", "gulf_of_lyon", "2 CP")]
+# (sea a, sea b, label, route). The Atlantic Ocean to the Gulf of Lyon is one
+# naval move for 2 CP, round Iberia; the route cuts across Aquitaine because the
+# map ends at the Iberian coast.
+CP_ARROWS = [("atlantic", "gulf_of_lyon", "2 CP", [[-1880, -260], [-1650, 60], [-1265, 195]])]
 
 # --- initial control markers (MC). Squares on the listed cities, hexagons on
 # every other Byzantine (yellow/green) space; all Byzantine-owned at start. ----
@@ -386,10 +389,9 @@ def main():
     # double-headed CP-cost arrows between two seas (bowed out into open water)
     sea_label = {s["id"]: s["label"] for s in d["seas"]}
     arrows = []
-    for a, bb, lbl in CP_ARROWS:
-        pa, pb = sea_label[a], sea_label[bb]
-        bow = [min(pa[0], pb[0]) - 290, round((pa[1] + pb[1]) / 2)]
-        arrows.append({"points": [pa, bow, pb], "label": lbl})
+    for a, bb, lbl, route in CP_ARROWS:
+        assert a in sea_label and bb in sea_label, (a, bb)
+        arrows.append({"points": route, "label": lbl})
     d["cpArrows"] = arrows
 
     # initial control markers (scenario start)
