@@ -1,0 +1,13 @@
+{
+  "_comment": "The print layout of the PIP board (Here I Stand size, two 22x34 inch sheets): the west cropped, the east stretched, the Empire and Italy magnified, spaces at least 'spacing' apart. See README.md.",
+  "xmap": { "offset": -130, "knots": [[-2800, 1], [350, 1], [500, 1.12], [1450, 1.12], [1600, 0.9], [2000, 0.9], [2100, 1]] },
+  "lenses": [[-650, -250, 850, 1050, 0.35]],
+  "spacing": 130,
+  "sigma": 100,
+  "smooth": 0.3,
+  "coastal": 0.3,
+  "boxes": { "mesopotamia": [0, 40, 210], "turn_track": [0, 0, 310] },
+  "boxes_min": { "france": [230] },
+  "symbolScale": 1.75,
+  "seaLabels": { "atlantic": [-2075, -320], "gulf_of_lyon": [-1400, 345] }
+}
