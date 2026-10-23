@@ -1080,6 +1080,7 @@ function _relativeTime(iso) {
 // ---- Dashboard (My stats) ----
 async function loadDashboard() {
   el("dash-stats").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
+  el("dash-active").innerHTML = "";
   el("dash-recent").innerHTML = "";
   if (currentUser && !currentUser.city) _autoFillCityFromIP();
   try {
@@ -1130,34 +1131,35 @@ async function loadDashboard() {
         </div>
       </div>`;
 
-    let dashHtml = "";
+    // Games still in progress come first, each with its own Report button:
+    // reporting the result is the one thing a player comes here to do.
+    el("dash-active").innerHTML = activeGames.length ? `
+      <section class="await-card">
+        <h3>Games awaiting a result <span class="await-count">${activeGames.length}</span></h3>
+        <p class="await-hint">When a game ends, any of its players can report the final result.</p>
+        <div class="await-list">
+          ${activeGames.map(g => {
+            const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
+            const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
+            const type = (GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase();
+            return `<div class="await-game" onclick="showGameDetail(${g.id})">
+              <div class="await-info">
+                <div class="await-title"><span class="game-type-badge">${type}</span> <strong>${idLabel}</strong>
+                  <span class="await-date">started ${formatDate(g.created_at)}</span></div>
+                <div class="await-players">${g.players.map(p => escHtml(p.name)).join(", ")}</div>
+              </div>
+              ${canReport ? `<button class="btn btn-primary await-btn" onclick="event.stopPropagation();openReportResult(${g.id})">Report result</button>` : ""}
+            </div>`;
+          }).join("")}
+        </div>
+      </section>` : "";
 
-    // Active games section (in progress)
-    if (activeGames.length > 0) {
-      dashHtml += `
-        <h3 style="margin-bottom:0.8rem">Active games</h3>
-        <div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Players</th><th></th></tr></thead>
-          <tbody>
-            ${activeGames.map(g => {
-              const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
-              const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
-              return `<tr class="clickable" onclick="showGameDetail(${g.id})">
-                <td style="font-size:0.8rem;color:var(--text-muted)">${idLabel}</td>
-                <td>${g.players.map(p => escHtml(p.name)).join(", ")}</td>
-                <td onclick="event.stopPropagation()">
-                  ${canReport ? `<button class="btn btn-primary btn-sm" onclick="openReportResult(${g.id})">Report</button>` : ""}
-                </td>
-              </tr>`;
-            }).join("")}
-          </tbody>
-        </table></div>`;
-    }
+    let dashHtml = "";
 
     // Recent completed games
     if (recentCompleted.length > 0) {
       dashHtml += `
-        <h3 style="margin-bottom:0.8rem;${activeGames.length > 0 ? "margin-top:1.5rem" : ""}">Recent games</h3>
+        <h3 style="margin-bottom:0.8rem">Recent games</h3>
         <div class="table-wrap"><table>
           <thead><tr><th>Date</th><th>Winner</th><th>Players</th></tr></thead>
           <tbody>
@@ -1171,11 +1173,12 @@ async function loadDashboard() {
         </table></div>`;
     }
 
-    if (!dashHtml) {
+    if (!dashHtml && !activeGames.length) {
       dashHtml = `<div class="loader">No games recorded yet.</div>`;
     }
 
     el("dash-recent").innerHTML = dashHtml;
+    el("dash-recent").style.display = dashHtml ? "" : "none";
   } catch (err) {
     el("dash-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
@@ -2290,7 +2293,7 @@ function renderGamesPage() {
   const tableHtml = filtered.length === 0
     ? `<div class="loader">No games match the selected filters.</div>`
     : `<div class="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Date</th><th>Winning faction</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th>${currentUser ? "<th></th>" : ""}</tr></thead>
+        <thead><tr><th>ID</th><th>Date</th><th>Winning faction</th><th>Winner</th><th>Turn</th><th>Result</th><th>Tournament</th></tr></thead>
         <tbody>
           ${pageSlice.map(g => {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
@@ -2300,14 +2303,13 @@ function renderGamesPage() {
             return `<tr class="clickable" onclick="showGameDetail(${g.id})" style="cursor:pointer">
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
-              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type) : "—"}</td>
+              <td>${g.winning_faction ? factionBadge(g.winning_faction, g.game_type)
+                : canReport ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();openReportResult(${g.id})">Report result</button>`
+                : g.status === "in_progress" ? '<span style="color:var(--text-muted)">In progress</span>' : "—"}</td>
               <td>${winnerPlayer ? `${winnerPlayer.country ? flagLgImg(winnerPlayer.country) + " " : ""}<strong>${escHtml(winnerPlayer.name)}</strong>` : "—"}</td>
               <td>${g.turn_ended != null ? `T${g.turn_ended}` : "—"}</td>
               <td style="font-size:0.85rem">${g.victory_type ? (VICTORY_LABEL[g.victory_type] || g.victory_type) : "—"}</td>
               <td>${g.tournament_name ? escHtml(g.tournament_name) : '<span style="color:var(--text-muted)">Friendly</span>'}</td>
-              ${currentUser ? `<td onclick="event.stopPropagation()">
-                ${canReport ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report</button>` : ""}
-              </td>` : ""}
             </tr>`;
           }).join("")}
         </tbody>
@@ -2723,6 +2725,14 @@ async function showGameDetail(gameId, opts = {}) {
     const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const canEditResult = isPrivilegedUser && g.status === "completed";
     const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
+    const canReport = currentUser && g.status === "in_progress" &&
+      (isPrivilegedUser || g.players.some(p => p.user_id === currentUser.id));
+    const reportHtml = g.status !== "in_progress" ? "" : `
+      <div class="report-callout${canReport ? "" : " is-quiet"}">
+        <div><strong>This game is in progress.</strong>
+          <span>${canReport ? "When it ends, report the final result here." : "Its result has not been reported yet."}</span></div>
+        ${canReport ? `<button class="btn btn-primary" onclick="openReportResult(${g.id})">Report result</button>` : ""}
+      </div>`;
 
     // Substitution history section
     const subsHtml = g.substitutions && g.substitutions.length > 0
@@ -2775,6 +2785,7 @@ async function showGameDetail(gameId, opts = {}) {
       </div>` : "";
 
     el("detail-modal-body").innerHTML = `
+      ${reportHtml}
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;margin-bottom:0.5rem">
         <span class="game-type-badge">${(GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase()}</span>
         ${g.tournament_name ? `<a href="#" class="clickable-link" onclick="closeDetailModal();viewTournamentDetail(${g.tournament_id});return false"><strong>${escHtml(g.tournament_name)}</strong></a>` : `<span style="color:var(--text-muted)">Friendly</span>`}
