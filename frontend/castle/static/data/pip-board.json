@@ -535,6 +535,7 @@
     { "from": "bamberg"             , "to": "merseburg"            },
     { "from": "bamberg"             , "to": "halberstadt"          },
     { "from": "merseburg"           , "to": "magdeburg"            },
+    { "from": "halberstadt"         , "to": "merseburg"            },
     { "from": "magdeburg"           , "to": "halberstadt"          },
     { "from": "halberstadt"         , "to": "hildesheim"           },
     { "from": "hildesheim"          , "to": "hamburg"              },
