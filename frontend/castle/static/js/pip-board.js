@@ -46,8 +46,8 @@
     ['BULGARIA', 23.9, 44.0, 24], ['SYRIA', 38.6, 34.6, 28, -70], ['AEGYPTUS', 27.2, 29.75, 30],
     ['LIBYA', 17.5, 30.1, 34], ['AFRICA', 4.5, 33.0, 40], ['MAURETANIA', -4.5, 33.2, 30],
   ];
-  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=3';
-  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=3';
+  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=4';
+  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=4';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);

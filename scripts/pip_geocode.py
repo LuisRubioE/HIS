@@ -15,13 +15,15 @@ Board axes: north = small/negative y, west = negative x.
 KY/KX ~= 1/cos(42°) keeps the Mediterranean looking right.
 
 Usage: python3 scripts/pip_geocode.py
-Rewrites frontend/castle/static/data/pip-board.json in place (coords + seas
-+ viewBox only; shapes, colors, ports and edges are kept as-is).
+Rewrites scripts/pip/print_layout/board-geo.json in place (coords + seas
++ viewBox only; shapes, colors, ports and edges are kept as-is). That is the
+geographic board; the board CASTLE shows (frontend/.../pip-board.json) is
+built from it by scripts/pip/print_layout/build.sh.
 """
 import json, math, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-JSON = os.path.join(HERE, "..", "frontend", "castle", "static", "data", "pip-board.json")
+JSON = os.path.join(HERE, "pip", "print_layout", "board-geo.json")
 
 LON0, LAT0 = 20.0, 44.0
 KX, KY = 82.0, 110.0
