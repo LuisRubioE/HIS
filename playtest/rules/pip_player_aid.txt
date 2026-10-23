@@ -32,6 +32,7 @@ ACTION | CP | NOTES
 Move formation (clear) | 1 | Per connection
 Move formation (over pass) | 2 | 
 Naval move | 1 | Moves all naval units
+Naval move round Iberia | 2 | PIP. A single naval move in which ships go between the Atlantic Ocean and the Gulf of Lyon in one step (the 2 CP arrow on the map). Every other ship in that move goes only one sea zone, as in a normal naval move
 Naval transport | 2+ | Land units must end in a port
 Buy mercenary or raise cavalry | 1 | Seljuks raise cavalry, other powers mercenaries
 Raise regular | 2 | 
