@@ -180,7 +180,7 @@ SEA_LABELS = [
     ("hospitable_sea",  "Hospitable Sea",  "black_sea",     (43.3,33.0)),
     ("english_channel", "English Channel", "atlantic",      (49.9,-2.6)),
     ("northern_sea",    "Northern Sea",    "atlantic",      (54.6,2.5)),
-    ("atlantic",        "Atlantic Ocean",  "atlantic",      (47.5,-6.0)),
+    ("atlantic",        "Atlantic Ocean",  "atlantic",      (46.7,-4.5)),   # clear of the map edge
 ]
 
 # --- divider lines between adjacent named seas (white dashed straits, §C) ---
@@ -206,7 +206,7 @@ DIVISIONS = [
 # (sea a, sea b, label, route). The Atlantic Ocean to the Gulf of Lyon is one
 # naval move for 2 CP, round Iberia; the route cuts across Aquitaine because the
 # map ends at the Iberian coast.
-CP_ARROWS = [("atlantic", "gulf_of_lyon", "2 CP", [[-1880, -260], [-1650, 60], [-1265, 195]])]
+CP_ARROWS = [("atlantic", "gulf_of_lyon", "2 CP", [[-1860, -215], [-1650, 60], [-1265, 195]])]
 
 # --- initial control markers (MC). Squares on the listed cities, hexagons on
 # every other Byzantine (yellow/green) space; all Byzantine-owned at start. ----

@@ -53,7 +53,7 @@
     { "id": "hospitable_sea"    , "name": "Hospitable Sea"    , "water": "black_sea"     , "label": [1066, 77] },
     { "id": "english_channel"   , "name": "English Channel"   , "water": "atlantic"      , "label": [-1853, -649] },
     { "id": "northern_sea"      , "name": "Northern Sea"      , "water": "atlantic"      , "label": [-1435, -1166] },
-    { "id": "atlantic"          , "name": "Atlantic Ocean"    , "water": "atlantic"      , "label": [-2132, -385] }
+    { "id": "atlantic"          , "name": "Atlantic Ocean"    , "water": "atlantic"      , "label": [-2009, -297] }
   ],
   "seaDivisions": [
     {"between": ["english_channel", "northern_sea"], "points": "-1531,-786 -1517,-772 -1501,-755"},
@@ -79,7 +79,7 @@
     {"id": "italy", "name": "Italy", "color": "#7c9624", "label": [-825, -248], "arms": [-797, -170], "points": "-951,-277 -910,-270 -873,-275 -828,-262 -783,-306 -775,-275 -738,-259 -718,-244 -681,-231 -631,-270 -574,-284 -517,-275 -504,-225 -512,-192 -525,-176 -545,-170 -574,-160 -590,-115 -607,-108 -664,-108 -718,-105 -728,-68 -726,-39 -693,-11 -672,28 -652,66 -656,110 -685,149 -718,176 -738,198 -820,154 -853,77 -918,11 -1017,66 -1046,60 -1046,28 -1033,-16 -1066,-71 -1066,-132 -1078,-181 -1052,-206 -996,-215 -984,-242"}
   ],
   "cpArrows": [
-    { "label": "2 CP", "points": [[-1880, -260], [-1650, 60], [-1265, 195]] }
+    { "label": "2 CP", "points": [[-1860, -215], [-1650, 60], [-1265, 195]] }
   ],
   "initialMarkers": [
     {"city": "constantinople", "kind": "control", "power": "byzantium", "shape": "square"},
