@@ -66,6 +66,10 @@
   // half-extent used to size the dual-color clip rects.
   // Banner behind a city name: estimated now, re-fitted once the fonts load.
   const _banners = [];
+  // Spaces, ports and counters are drawn at this multiple of their base size
+  // (the board JSON's symbolScale): the print board sets it so a space and a
+  // counter come out at their physical size.
+  let SYM = 1;
   function _fitBanner(b) {
     try {
       const bb = b.text.getBBox();
@@ -125,7 +129,7 @@
     const box = HOLDING_BOXES[city.id];
     if (box) {
       // A vellum panel with a gilt rule and a coloured title band.
-      const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
+      const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, g);
       node.dataset.cityId = city.id;
       const w = box.w, h = box.h;
       svg('rect', { x: -w / 2 + 5, y: -h / 2 + 6, width: w, height: h, rx: 3, fill: 'rgba(30,18,6,.35)' }, node);
@@ -143,6 +147,7 @@
 
     const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
     node.dataset.cityId = city.id;
+    const body = SYM === 1 ? node : svg('g', { transform: `scale(${SYM})` }, node);
     const gilt = _gilt(g);
 
     // The piece's outline at a given inset, and where its pearls sit.
@@ -179,24 +184,24 @@
     const inset = isRegion ? 6 : (shape === 'fortress' ? 5 : 5);
 
     // cast shadow, the gilt setting, then the enamel
-    const sh = outline(0); sh.setAttribute('transform', 'translate(2.5,3.5)'); sh.setAttribute('fill', 'rgba(30,18,6,.4)'); node.appendChild(sh);
-    const set = outline(0); set.setAttribute('fill', gilt); set.setAttribute('stroke', '#2a1a0e'); set.setAttribute('stroke-width', '2.2'); node.appendChild(set);
+    const sh = outline(0); sh.setAttribute('transform', 'translate(2.5,3.5)'); sh.setAttribute('fill', 'rgba(30,18,6,.4)'); body.appendChild(sh);
+    const set = outline(0); set.setAttribute('fill', gilt); set.setAttribute('stroke', '#2a1a0e'); set.setAttribute('stroke-width', '2.2'); body.appendChild(set);
     if (colors.length === 1) {
       const f = outline(inset); f.setAttribute('fill', _enamel(g, colors[0]));
-      f.setAttribute('stroke', 'rgba(40,24,8,.75)'); f.setAttribute('stroke-width', '1.2'); node.appendChild(f);
+      f.setAttribute('stroke', 'rgba(40,24,8,.75)'); f.setAttribute('stroke-width', '1.2'); body.appendChild(f);
     } else {
       // two powers share it: the enamel is parted per fess, with a gilt line
       const clipId = `pipclip-${city.id}`;
-      const clip = svg('clipPath', { id: clipId }, svg('defs', {}, node));
+      const clip = svg('clipPath', { id: clipId }, svg('defs', {}, body));
       clip.appendChild(outline(inset));
-      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: _enamel(g, colors[0]), 'clip-path': `url(#${clipId})` }, node);
-      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: _enamel(g, colors[1]), 'clip-path': `url(#${clipId})` }, node);
-      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: _GILT, 'stroke-width': 2, 'clip-path': `url(#${clipId})` }, node);
-      const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); node.appendChild(o);
+      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: _enamel(g, colors[0]), 'clip-path': `url(#${clipId})` }, body);
+      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: _enamel(g, colors[1]), 'clip-path': `url(#${clipId})` }, body);
+      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: _GILT, 'stroke-width': 2, 'clip-path': `url(#${clipId})` }, body);
+      const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); body.appendChild(o);
     }
-    if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, node);
-    if (shape === 'fortress') _ICONS.tower(svg('g', { transform: 'scale(0.78)', opacity: 0.92 }, node), _GILT_L, '#2a1a0e');
-    if (!isRegion && shape !== 'fortress') svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, node);
+    if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, body);
+    if (shape === 'fortress') _ICONS.tower(svg('g', { transform: 'scale(0.78)', opacity: 0.92 }, body), _GILT_L, '#2a1a0e');
+    if (!isRegion && shape !== 'fortress') svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, body);
 
     // Ports: an anchor sitting just offshore in the relevant sea (toward that
     // sea's label). No connector line — proximity ties it to the city.
@@ -219,7 +224,7 @@
       const anc = svg('g', {
         class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#f3e7c8',
         'stroke-width': 2.1, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-      }, node);
+      }, body);
       svg('circle', { r: 13, fill: '#1f3a56', stroke: _GILT, 'stroke-width': 2 }, anc);
       svg('circle', { cx: 0, cy: -6.5, r: 2.2 }, anc);
       svg('line', { x1: 0, y1: -4.3, x2: 0, y2: 7 }, anc);
@@ -232,9 +237,14 @@
     // moved above when a port sits below (so the port marker never overlaps it).
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
-    const labelY = isRegion ? 6 : (portBelow && !portAbove ? -(r + 12) : r + 23);
-    const lx = (city.labelDx != null) ? city.labelDx : 0;
-    const ly = (city.labelDy != null) ? city.labelDy : labelY;
+    const labelY = isRegion ? 6 * SYM : (portBelow && !portAbove ? -(r * SYM + 12) : r * SYM + 23);
+    let lx = (city.labelDx != null) ? city.labelDx : 0;
+    let ly = (city.labelDy != null) ? city.labelDy : labelY;
+    if (SYM !== 1 && (city.labelDx != null || city.labelDy != null)) {
+      // a hand-set offset clears the base shape: carry it out with the shape
+      const L = Math.hypot(lx, ly) || 1, k = (L + r * (SYM - 1)) / L;
+      lx *= k; ly *= k;
+    }
     const isCapital = !!city.capital;
     // a capital belongs to one power only: its name is written in that colour
     const capCol = def.powers[typeof city.capital === 'string' ? city.capital : (city.colors || [])[0]] || DEFAULT_POWER_COLOR;
@@ -620,6 +630,7 @@
     container.innerHTML = '';
     container.style.position = 'relative';
     _banners.length = 0;
+    SYM = def.symbolScale || 1;
     const vb = def.viewBox || '0 0 1200 800';
     const root = svg('svg', {
       class: 'pip-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
@@ -784,7 +795,7 @@
       const col = m.kind === 'antipope'
         ? (def.powers[m.power] || ANTIPOPE_COLOR)
         : (def.powers[m.power] || DEFAULT_POWER_COLOR);
-      const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
+      const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay}) scale(${SYM})` }, markersG);
       g.style.cursor = 'pointer';
       _drawOneMarker(g, m, col);
       svg('title', {}, g).textContent = `${city.name} — ${_markerLabel(m)}`;
@@ -809,7 +820,7 @@
         const rad = i % 2 === 0 ? R : R * 0.84, an = (Math.PI / 8) * i - Math.PI / 2;
         pts.push(`${(Math.cos(an) * rad).toFixed(2)},${(Math.sin(an) * rad).toFixed(2)}`);
       }
-      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y})` }, markersG);
+      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, markersG);
       g.style.cursor = 'pointer';
       svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#1d1308', 'stroke-width': 8, 'stroke-linejoin': 'round' }, g);
       svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#a39d92', 'stroke-width': 4.6, 'stroke-linejoin': 'round' }, g);
@@ -825,7 +836,7 @@
         const city = locById[cid]; if (!city) return;
         const hbox = HOLDING_BOXES[cid];
         if (hbox) {                              // lay out in a grid inside the box
-          const cols = hbox.cols, dx = hbox.dx, dy = hbox.dy, x0 = city.x - hbox.mx, y0 = city.y - hbox.my;
+          const cols = hbox.cols, dx = hbox.dx * SYM, dy = hbox.dy * SYM, x0 = city.x - hbox.mx * SYM, y0 = city.y - hbox.my * SYM;
           _expandDenoms(ms).forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
           return;
         }
@@ -839,14 +850,14 @@
         const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
         // fanned up and to the right, so every counter keeps its corner (and
         // its count) in view under the one above it
-        const st = land.length > 8 ? 7 : 11;
-        land.forEach((m, i) => _placeMarker(city, m, city.x + i * st, city.y - i * (st - 1)));
+        const st = (land.length > 8 ? 7 : 11) * SYM;
+        land.forEach((m, i) => _placeMarker(city, m, city.x + i * st, city.y - i * (st - SYM)));
         if (naval.length) {
           const [opx, opy] = _firstPortOffset(city);
-          naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 11, city.y + opy - i * 10));
+          naval.forEach((m, i) => _placeMarker(city, m, city.x + (opx + i * 11) * SYM, city.y + (opy - i * 10) * SYM));
         }
-        const sx = city.x - (status.length - 1) * 17;
-        status.forEach((m, i) => _placeMarker(city, m, sx + i * 34, city.y + 48));
+        const sx = city.x - (status.length - 1) * 17 * SYM;
+        status.forEach((m, i) => _placeMarker(city, m, sx + i * 34 * SYM, city.y + 48 * SYM));
       });
     }
     drawMarkers(opts.markers || []);
