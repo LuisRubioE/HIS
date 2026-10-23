@@ -238,13 +238,8 @@
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
     const labelY = isRegion ? 6 * SYM : (portBelow && !portAbove ? -(r * SYM + 12) : r * SYM + 23);
-    let lx = (city.labelDx != null) ? city.labelDx : 0;
-    let ly = (city.labelDy != null) ? city.labelDy : labelY;
-    if (SYM !== 1 && (city.labelDx != null || city.labelDy != null)) {
-      // a hand-set offset clears the base shape: carry it out with the shape
-      const L = Math.hypot(lx, ly) || 1, k = (L + r * (SYM - 1)) / L;
-      lx *= k; ly *= k;
-    }
+    const lx = (city.labelDx != null) ? city.labelDx : 0;
+    const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const isCapital = !!city.capital;
     // a capital belongs to one power only: its name is written in that colour
     const capCol = def.powers[typeof city.capital === 'string' ? city.capital : (city.colors || [])[0]] || DEFAULT_POWER_COLOR;
@@ -731,6 +726,8 @@
     const fireClick = (id) => { if (!_moved && typeof opts.onCityClick === 'function') opts.onCityClick(id); };
 
     // 3) Cities (on top).
+    // an added fortress's stone ring lies under the spaces, so it never hides a name
+    const fortG = svg('g', { class: 'pip-forts' }, root);
     const cityG = svg('g', { class: 'pip-cities' }, root);
     (def.cities || []).forEach(c => {
       const node = renderCity(cityG, c, def);
@@ -820,7 +817,7 @@
         const rad = i % 2 === 0 ? R : R * 0.84, an = (Math.PI / 8) * i - Math.PI / 2;
         pts.push(`${(Math.cos(an) * rad).toFixed(2)},${(Math.sin(an) * rad).toFixed(2)}`);
       }
-      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, markersG);
+      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, fortG);
       g.style.cursor = 'pointer';
       svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#1d1308', 'stroke-width': 8, 'stroke-linejoin': 'round' }, g);
       svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#a39d92', 'stroke-width': 4.6, 'stroke-linejoin': 'round' }, g);
@@ -830,6 +827,7 @@
     }
     function drawMarkers(list) {
       markersG.innerHTML = '';
+      fortG.innerHTML = '';
       const byCity = {};
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
@@ -856,12 +854,15 @@
           const [opx, opy] = _firstPortOffset(city);
           naval.forEach((m, i) => _placeMarker(city, m, city.x + (opx + i * 11) * SYM, city.y + (opy - i * 10) * SYM));
         }
-        const sx = city.x - (status.length - 1) * 17 * SYM;
-        status.forEach((m, i) => _placeMarker(city, m, sx + i * 34 * SYM, city.y + 48 * SYM));
+        // status markers sit on the space itself, at its lower left (as an
+        // unrest marker is laid on the printed space), clear of the stack
+        // that fans up and to the right and of the name below
+        const rc = (city.shape === 'fortress' ? 29 : 22) * SYM;
+        status.forEach((m, i) => _placeMarker(city, m, city.x - rc * 0.72 - i * 20 * SYM, city.y + rc * 0.72));
       });
     }
     drawMarkers(opts.markers || []);
-    if (opts.showMarkers === false) markersG.style.display = 'none';
+    if (opts.showMarkers === false) { markersG.style.display = 'none'; fortG.style.display = 'none'; }
 
     // 5) "Spend N CP to cross" double-headed arrows between seas (topmost).
     const cpG = svg('g', { class: 'pip-cp' }, root);
@@ -916,7 +917,7 @@
     return {
       root,
       setMarkers: (list) => drawMarkers(list),
-      showMarkers: (show) => { markersG.style.display = show ? '' : 'none'; },
+      showMarkers: (show) => { markersG.style.display = fortG.style.display = show ? '' : 'none'; },
       focusCity: (id) => { const c = byId[id]; if (c) ctrl.centerOn(c.x, c.y); },
       cityById: (id) => byId[id],
     };

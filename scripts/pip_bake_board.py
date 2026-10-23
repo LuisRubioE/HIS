@@ -197,29 +197,42 @@ class Warp:
 
     The file is JSON: {"sigma": 70, "pairs": [[x0, y0, x1, y1], ...]} in
     board units (projected place -> board place). An optional "lens"
-    {"c": [x, y], "R": [rx, ry], "a": 0.35} first magnifies the plane round c
-    (by 1 + a at the centre, fading out over about R) and the pairs then start
-    from the magnified places. An optional "xmap" {"knots": [[x, slope], ...]}
+    {"c": [x, y], "R": [rx, ry], "a": 0.35} (or a list of them, "lenses",
+    applied in turn) first magnifies the plane round c (by 1 + a at the
+    centre, fading out over about R) and the pairs then start from the
+    magnified places. An optional "xmap" {"knots": [[x, slope], ...]}
     comes before both: it squeezes or stretches the plane east-west, with the
-    slope interpolated between the knots and the whole rescaled so the board
-    keeps its width (empty ocean in the west can give its room to the east)."""
+    slope interpolated between the knots. With "offset" the far west moves by
+    that much and nothing is rescaled (a crop of the west, the room given to
+    the east); without it the whole is rescaled to keep the board's width.
+    "smooth" (default 1e-6; or a fifth number per pair) relaxes the fit: the art then follows the cities
+    only on average, which keeps it from kinking where neighbours moved apart
+    in different directions; "residual" in the log says how far a city then
+    sits from its own place on the art."""
 
     def __init__(self, path, box, step=4.0):
         spec = json.load(open(path))
-        self.lens = spec.get('lens')
+        self.lenses = spec.get('lenses') or ([spec['lens']] if spec.get('lens') else [])
         self.xmap = None
         if spec.get('xmap'):
             vx, vy, vw, vh = box
             xs = np.linspace(vx - 400, vx + vw + 400, 8001)
             kx, ks = np.array(spec['xmap']['knots'], np.float64).T
             G = np.concatenate([[0], np.cumsum((np.interp(xs[1:], kx, ks) + np.interp(xs[:-1], kx, ks)) / 2 * np.diff(xs))])
-            g0, g1 = np.interp([vx, vx + vw], xs, G)
-            self.xmap = (xs, vx + (G - g0) * vw / (g1 - g0))
+            if 'offset' in spec['xmap']:
+                g0 = np.interp(xs[0], xs, G)
+                self.xmap = (xs, xs[0] + spec['xmap']['offset'] + (G - g0))
+            else:
+                g0, g1 = np.interp([vx, vx + vw], xs, G)
+                self.xmap = (xs, vx + (G - g0) * vw / (g1 - g0))
         P = np.array(spec['pairs'], np.float64)
+        lam = P[:, 4] if P.shape[1] > 4 else np.full(len(P), float(spec.get('smooth', 1e-6)))
+        P = P[:, :4]
         self.c, d = P[:, :2], P[:, 2:] - P[:, :2]
         self.s2 = 2.0 * float(spec.get('sigma', 70)) ** 2
         K = self._k(self.c[:, 0], self.c[:, 1])
-        self.w = np.linalg.solve(K + 1e-6 * np.eye(len(K)), d)
+        self.w = np.linalg.solve(K + np.diag(lam), d)
+        res = np.hypot(*(K @ self.w - d).T)
         # the forward field on a fine grid, for fast per-point lookups
         vx, vy, vw, vh = box
         self.x0, self.y0, self.st = vx - 200, vy - 200, step
@@ -233,10 +246,11 @@ class Warp:
         jy = np.gradient(Y + self.gy, step, axis=1), np.gradient(Y + self.gy, step, axis=0)
         det = jx[0] * jy[1] - jx[1] * jy[0]
         print(f'warp: {len(self.c)} cities, max shift {np.hypot(*d.T).max():.0f}, '
-              f'jacobian {det.min():.2f}..{det.max():.2f}' + ('  FOLDS!' if det.min() <= 0 else ''))
+              f'jacobian {det.min():.2f}..{det.max():.2f}, residual max {res.max():.0f} mean {res.mean():.0f}' + ('  FOLDS!' if det.min() <= 0 else ''))
 
-    def _lens_k(self, x, y):
-        (cx, cy), (rx, ry), a = self.lens['c'], self.lens['R'], self.lens['a']
+    @staticmethod
+    def _lens_k(L, x, y):
+        (cx, cy), (rx, ry), a = L['c'], L['R'], L['a']
         return 1 + a * np.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2))
 
     def squeeze(self, x):
@@ -246,11 +260,11 @@ class Warp:
         return np.interp(x, self.xmap[1], self.xmap[0]) if self.xmap else x
 
     def magnify(self, x, y):
-        if not self.lens:
-            return x, y
-        cx, cy = self.lens['c']
-        k = self._lens_k(x, y)
-        return cx + (x - cx) * k, cy + (y - cy) * k
+        for L in self.lenses:
+            cx, cy = L['c']
+            k = self._lens_k(L, x, y)
+            x, y = cx + (x - cx) * k, cy + (y - cy) * k
+        return x, y
 
     def _k(self, x, y):
         return np.exp(-((x[..., None] - self.c[:, 0]) ** 2 + (y[..., None] - self.c[:, 1]) ** 2) / self.s2)
@@ -281,11 +295,11 @@ class Warp:
         for _ in range(it):
             D = self.disp(px, py)
             px, py = qx - D[..., 0], qy - D[..., 1]
-        if self.lens:
-            cx, cy = self.lens['c']
+        for L in reversed(self.lenses):
+            cx, cy = L['c']
             ux, uy = px, py
             for _ in range(it):
-                k = self._lens_k(px, py)
+                k = self._lens_k(L, px, py)
                 px, py = cx + (ux - cx) / k, cy + (uy - cy) / k
         return self.unsqueeze(px), py
 
