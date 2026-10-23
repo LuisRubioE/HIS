@@ -199,11 +199,22 @@ class Warp:
     board units (projected place -> board place). An optional "lens"
     {"c": [x, y], "R": [rx, ry], "a": 0.35} first magnifies the plane round c
     (by 1 + a at the centre, fading out over about R) and the pairs then start
-    from the magnified places."""
+    from the magnified places. An optional "xmap" {"knots": [[x, slope], ...]}
+    comes before both: it squeezes or stretches the plane east-west, with the
+    slope interpolated between the knots and the whole rescaled so the board
+    keeps its width (empty ocean in the west can give its room to the east)."""
 
     def __init__(self, path, box, step=4.0):
         spec = json.load(open(path))
         self.lens = spec.get('lens')
+        self.xmap = None
+        if spec.get('xmap'):
+            vx, vy, vw, vh = box
+            xs = np.linspace(vx - 400, vx + vw + 400, 8001)
+            kx, ks = np.array(spec['xmap']['knots'], np.float64).T
+            G = np.concatenate([[0], np.cumsum((np.interp(xs[1:], kx, ks) + np.interp(xs[:-1], kx, ks)) / 2 * np.diff(xs))])
+            g0, g1 = np.interp([vx, vx + vw], xs, G)
+            self.xmap = (xs, vx + (G - g0) * vw / (g1 - g0))
         P = np.array(spec['pairs'], np.float64)
         self.c, d = P[:, :2], P[:, 2:] - P[:, :2]
         self.s2 = 2.0 * float(spec.get('sigma', 70)) ** 2
@@ -215,7 +226,7 @@ class Warp:
         gx = np.arange(self.x0, vx + vw + 200, step)
         gy = np.arange(self.y0, vy + vh + 200, step)
         X, Y = np.meshgrid(gx, gy)
-        LX, LY = self.magnify(X, Y)
+        LX, LY = self.magnify(self.squeeze(X), Y)
         D = self.disp(LX, LY)
         self.gx, self.gy = LX + D[..., 0] - X, LY + D[..., 1] - Y
         jx = np.gradient(X + self.gx, step, axis=1), np.gradient(X + self.gx, step, axis=0)
@@ -227,6 +238,12 @@ class Warp:
     def _lens_k(self, x, y):
         (cx, cy), (rx, ry), a = self.lens['c'], self.lens['R'], self.lens['a']
         return 1 + a * np.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2))
+
+    def squeeze(self, x):
+        return np.interp(x, *self.xmap) if self.xmap else x
+
+    def unsqueeze(self, x):
+        return np.interp(x, self.xmap[1], self.xmap[0]) if self.xmap else x
 
     def magnify(self, x, y):
         if not self.lens:
@@ -270,7 +287,7 @@ class Warp:
             for _ in range(it):
                 k = self._lens_k(px, py)
                 px, py = cx + (ux - cx) / k, cy + (uy - cy) / k
-        return px, py
+        return self.unsqueeze(px), py
 
 
 def bxy(lon, lat):
