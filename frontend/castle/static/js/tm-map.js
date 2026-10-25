@@ -434,7 +434,8 @@ function renderPanel() {
     const groups = {};
     opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
     const all = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
-      ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== place && !opts.some(o => o.id === p.id)).sort((a, b) => a.name.localeCompare(b.name));
+      ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== place && !opts.some(o => o.id === p.id) && holdsUnits(p.id)
+        && (p.id !== 'built_naos' || picks.every(k => k.item?.kind === 'nao'))).sort((a, b) => a.name.localeCompare(b.name));
     const what = picks.map(p => {
       if (!p.cls) return ESC(itemName(p.item));
       const rest = sum(stackAt(place, p.cls)) - p.n;
@@ -723,9 +724,17 @@ function wirePanel(box) {
 
 // Carry out the picked move to `to`: stacks first (they may be refused for
 // want of counters, and then nothing moves), leaders and naos after.
+// boxes that hold pieces, never units: the noble houses' loyalty tracks, the
+// VP depot and the Papal Curia (the Pope's box follows the Papacy's ally)
+function holdsUnits(id) {
+  const box = S.def.boxes.find(b => b.id === id);
+  return !box || (box.kind !== 'noble' && box.kind !== 'depot' && id !== 'pope');
+}
+
 function finishMove(to) {
   const mv = _moving;
   if (!mv || !to || to === mv.from) return null;
+  if (!holdsUnits(to)) return `Units cannot go to ${placeName(to)}.`;
   const naval = pickCat(mv.picks[0]) === 'naval';
   if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';
   if (to === 'built_naos' && mv.picks.some(p => p.item?.kind !== 'nao')) return 'Only naos go in the Built Naos box.';
@@ -1873,7 +1882,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=12');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=13');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

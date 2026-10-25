@@ -1152,11 +1152,6 @@
   },
   {
    "a": "Ancona",
-   "b": "Pescara",
-   "kind": "road"
-  },
-  {
-   "a": "Ancona",
    "b": "Ravenna",
    "kind": "road"
   },
@@ -1366,16 +1361,6 @@
    "kind": "pass"
   },
   {
-   "a": "Bayonne",
-   "b": "Bourdeaux",
-   "kind": "road"
-  },
-  {
-   "a": "Bayonne",
-   "b": "Hondarribia",
-   "kind": "road"
-  },
-  {
    "a": "Baza",
    "b": "Calatrava",
    "kind": "pass"
@@ -1438,11 +1423,6 @@
   {
    "a": "Bone",
    "b": "Constantine",
-   "kind": "road"
-  },
-  {
-   "a": "Bourdeaux",
-   "b": "La Rochelle",
    "kind": "road"
   },
   {
@@ -1732,11 +1712,6 @@
   },
   {
    "a": "Empuries",
-   "b": "Narbonne",
-   "kind": "road"
-  },
-  {
-   "a": "Empuries",
    "b": "Palamos",
    "kind": "road"
   },
@@ -1877,11 +1852,6 @@
   },
   {
    "a": "Genoa",
-   "b": "Pisa",
-   "kind": "road"
-  },
-  {
-   "a": "Genoa",
    "b": "Turin",
    "kind": "road"
   },
@@ -1966,11 +1936,6 @@
    "kind": "road"
   },
   {
-   "a": "Hondarribia",
-   "b": "Vizcaya",
-   "kind": "road"
-  },
-  {
    "a": "Jaca",
    "b": "Lleida",
    "kind": "road"
@@ -1983,11 +1948,6 @@
   {
    "a": "Jaca",
    "b": "Zaragoza",
-   "kind": "road"
-  },
-  {
-   "a": "Jerez",
-   "b": "Palos",
    "kind": "road"
   },
   {
@@ -2137,11 +2097,6 @@
   },
   {
    "a": "Marseille",
-   "b": "Narbonne",
-   "kind": "road"
-  },
-  {
-   "a": "Marseille",
    "b": "Nice",
    "kind": "road"
   },
@@ -2226,11 +2181,6 @@
    "kind": "road"
   },
   {
-   "a": "Oporto",
-   "b": "Tui",
-   "kind": "road"
-  },
-  {
    "a": "Oran",
    "b": "Tlemcen",
    "kind": "road"
@@ -2298,12 +2248,7 @@
   {
    "a": "Ragusa",
    "b": "Zara",
-   "kind": "road"
-  },
-  {
-   "a": "Ravenna",
-   "b": "Venice",
-   "kind": "road"
+   "kind": "pass"
   },
   {
    "a": "Real de Las Palmas",
