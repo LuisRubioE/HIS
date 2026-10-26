@@ -572,6 +572,14 @@
       svg('path', { d: `M ${-rw / 2 - 5} 9 L ${-rw / 2} 12.5 L ${-rw / 2 - 5} 16 L ${-rw / 2 + 2} 16 Z M ${rw / 2 + 5} 9 L ${rw / 2} 12.5 L ${rw / 2 + 5} 16 L ${rw / 2 - 2} 16 Z`, fill: '#a07a2c', stroke: '#1d1308', 'stroke-width': 0.8 }, g);
       svg('rect', { x: -rw / 2, y: 7, width: rw, height: 11, rx: 1.5, fill: '#f4e9cc', stroke: '#1d1308', 'stroke-width': 1 }, g);
       svg('text', { x: 0, y: 15.4, 'text-anchor': 'middle', 'font-size': 8.4, 'font-weight': 700, fill: excom ? '#a8231a' : '#1d1308', 'font-family': CAPS }, g).textContent = name.toUpperCase();
+      if (m.roland) {
+        // the Song of Roland marker (PIP-090) rides on William's counter: an olifant on a gilt roundel
+        const rg = svg('g', { transform: `translate(${-R * 0.8},${-R * 0.8})` }, g);
+        svg('title', {}, rg).textContent = 'Song of Roland: +4 dice in the next battle or assault';
+        svg('circle', { r: 8.5, fill: '#7b1f1a', stroke: _GILT, 'stroke-width': 1.8 }, rg);
+        svg('path', { d: 'M -5 2.5 Q -1 -4.5 5 -4 L 5 -1.6 Q 0 -1.8 -2.6 3.6 Z', fill: '#f2d98e', stroke: '#3a1a08', 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, rg);
+        svg('path', { d: 'M -5.2 2.4 L -3 4.4', stroke: '#f2d98e', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, rg);
+      }
     } else if (m.kind === 'antipope') {
       const R = 21;
       svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
@@ -776,7 +784,7 @@
         const lead = (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
         if (m.mil != null && m.lead != null) s.push(`${m.mil}/${lead}`);
         if (m.naval != null) s.push(`${m.naval} Nav`);
-        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}`;
+        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}${m.roland ? ' · Song of Roland (+4 dice)' : ''}`;
       }
       if (m.kind === 'fortification') return 'Fortification';
       if (_STATUS_LABEL[m.kind]) return _STATUS_LABEL[m.kind] + (m.power ? ` · ${m.power}` : '');

@@ -4908,6 +4908,20 @@ function _pipLeaderExcommunicable(m) {
 // Effective command rating: an excommunicated leader has its command halved
 // (round down).
 const _pipLeaderCommand = (m) => (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
+// PIP-090 Song of Roland: its marker rides with William's stack (a flag on his
+// leader counter, so it goes wherever he goes and leaves the map with him).
+const _pipIsWilliam = (m) => m && m.kind === 'leader' && m.power === 'normandy' && /^william\b/i.test(m.name || '');
+const _pipWilliamMarker = () => (_pipMarkers || []).find(_pipIsWilliam) || null;
+function _pipSetRoland(on) {
+  const m = _pipWilliamMarker();
+  if (!m || !!m.roland === !!on) return;
+  if (on) m.roland = true; else delete m.roland;
+  _pipCommitMarkers();
+  if (m.city) _pipRenderCityPanel(m.city);
+  _pipLogMarker(on
+    ? `🎺 ${_pipCityName(m.city)}: Song of Roland marker placed with ${m.name}: Normandy rolls 4 extra dice in his next battle or assault`
+    : `🎺 ${_pipCityName(m.city)}: Song of Roland marker removed from ${m.name}`);
+}
 function _pipUnitLabel(m) {
   if (m.kind === 'antipope') return 'Antipope';
   if (m.kind === 'troops') return `${m.count}${m.ttype} ${_pipPowerLabel(m.power)}`;
@@ -4916,7 +4930,7 @@ function _pipUnitLabel(m) {
   const s = [];
   if (m.mil != null && m.lead != null) s.push(`${m.mil}/${_pipLeaderCommand(m)}`);
   if (m.naval != null) s.push(`${m.naval}Nav`);
-  return `${m.name}${s.length ? ' ' + s.join('·') : ''}${m.excom ? ' ✝excom' : ''}`;
+  return `${m.name}${s.length ? ' ' + s.join('·') : ''}${m.excom ? ' ✝excom' : ''}${m.roland ? ' 🎺Roland' : ''}`;
 }
 // Build (+1, obeys the force pool) or disband (−1, removes the stack at 0) a
 // flexible troop/ship stack. Moving never uses the pool — only this does.
@@ -5019,6 +5033,7 @@ function _pipRenderCityPanel(cityId) {
       if (m.kind === 'ship') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="loan" data-idx="${o.i}" title="${m.loanedTo ? 'Return the loan' : 'Loan to a major power'}">${m.loanedTo ? '↩' : '🤝'}</button>`);
       if (m.kind === 'leader') b.push(`<button class="btn-ghost btn-sm pip-act" data-act="capture" data-idx="${o.i}" title="Capture this leader (send to a dungeon)">🔒</button>`);
       if (_pipLeaderExcommunicable(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="excom" data-idx="${o.i}" title="${m.excom ? 'Lift the excommunication' : 'Excommunicate (command ÷2)'}">${m.excom ? 'Lift excom.' : 'Excommunicate'}</button>`);
+      if (_pipIsWilliam(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="roland" data-idx="${o.i}" title="${m.roland ? 'Remove the Song of Roland marker (after his first battle or assault)' : 'Place the Song of Roland marker with William (PIP-090): +4 dice for Normandy in his next battle or assault'}">${m.roland ? '🎺 Remove Roland' : '🎺 Song of Roland'}</button>`);
       if (_pipIsGcwDefector(m)) b.push(`<button class="btn-ghost btn-sm pip-act" data-act="side" data-idx="${o.i}" title="${m.power === 'hre' ? 'Defect to the Papacy' : 'Return to the HRE'}">↔</button>`);
       const toTrack = mcat === 'naval' && cityId !== 'turn_track';
       b.push(`<button class="btn-ghost btn-sm pip-act" data-act="del" data-idx="${o.i}" title="${toTrack ? 'Eliminated: to the Turn Track' : cityId === 'turn_track' ? 'Back to the pool' : 'Remove'}">✕</button>`);
@@ -5132,6 +5147,8 @@ function _pipRenderCityPanel(cityId) {
       _pipLogMarker(m.excom
         ? `✝ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunicated: command ${m.lead} → ${_pipLeaderCommand(m)}`
         : `↩ ${_pipCityName(cityId)}: ${m.name} (${_pipPowerLabel(m.power)}) excommunication lifted, command restored to ${m.lead}`);
+    } else if (act === 'roland') {
+      _pipSetRoland(!m.roland);
     } else if (act === 'side') {
       const from = m.power, to = m.power === 'hre' ? 'papacy' : 'hre';
       m.power = to;
@@ -5437,6 +5454,8 @@ const PIP_SPECIAL_CARDS = {
   'PIP-069': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded' },
   'PIP-071': { cond: () => _pipNikephorosAlive(), dispo: (g, pt) => (_pipEvt(pt, _pipNikephorosAlive()) || !_pipNikephorosAlive()) ? 'removed' : 'discarded' },
   'PIP-077': { cond: () => _pipGuiscardAlive(), dispo: () => _pipGuiscardAlive() ? null : 'removed', semi: true },
+  // Song of Roland: the marker goes with William's stack (a flag on his counter).
+  'PIP-090': { cond: () => !!_pipWilliamMarker(), effect: () => _pipSetRoland(true) },
   'PIP-082': { cond: () => _pipWilliamAlive() && _pipNormandyCanterbury(), dispo: () => 'discarded', auto: true, effect: () => _pipSetFlag('lanfranc', true, 'Lanfranc appointed — +1 England-table roll & +1 Conclave die for Normandy (via Canterbury)') },
   'PIP-086': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded', semi: true },
   'PIP-109': { cond: () => !_pipDomesdayComplete() && _pipWilliamAlive(), dispo: (g, pt) => (_pipEvt(pt, !_pipDomesdayComplete()) || _pipDomesdayComplete() || !_pipWilliamAlive()) ? 'removed' : 'discarded', semi: true },
