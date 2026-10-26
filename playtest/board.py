@@ -211,12 +211,12 @@ class Board:
         for m in markers:
             by_place[m.get("city")].append(m)
         lines = []
-        for pid in list(self.cities) + list(self.seas):
+        for pid in list(self.cities) + list(self.seas) + HOLDING_BOXES:
             ms = by_place.get(pid)
             if not ms:
                 continue
             c = self.cities.get(pid)
-            shape = c.get("shape") if c else "sea"
+            shape = c.get("shape") if c else ("off-map box" if pid in HOLDING_BOXES else "sea")
             parts = []
             for m in ms:
                 k = m.get("kind")
@@ -224,12 +224,16 @@ class Board:
                     continue
                 if k == "troops":
                     parts.append(f"{m.get('power')} {m.get('count')}{m.get('ttype')}")
+                elif k == "hospital":
+                    parts.append("[Hospital of Saint John marker: first hit in each won battle/assault removes no unit]")
+                    continue
                 elif k == "ship":
                     loan = f" loaned to {m['loanedTo']}" if m.get("loanedTo") else ""
                     parts.append(f"{m.get('power')} {m.get('count')}{m.get('unit') or 'SQ'} naval{loan}")
                 elif k in ("leader", "naval_leader", "antipope"):
                     stats = "/".join(str(m[x]) for x in ("mil", "lead", "naval") if m.get(x) is not None)
                     ex = " EXCOMMUNICATED" if m.get("excom") else ""
+                    ex += " +SONG OF ROLAND marker (+4 dice in his next battle/assault)" if m.get("roland") else ""
                     parts.append(f"{m.get('power')} {k} '{m.get('name')}'{f' ({stats})' if stats else ''}{ex}")
                 else:
                     parts.append(f"[{k}{' ' + m['power'] if m.get('power') else ''}]")
@@ -375,7 +379,12 @@ def apply_ops(board: Board, markers: list, ops: list[dict]) -> tuple[list, list[
                 k = op.get("kind")
                 if k not in STATUS_KINDS:
                     raise ValueError(f"status kind must be one of {sorted(STATUS_KINDS)}")
-                if not board.is_place(op.get("city", "")):
+                if k == "hospital":
+                    if op.get("city") != "crusade":
+                        raise ValueError("the Hospital of Saint John marker goes only in the 'crusade' box")
+                    if any(m.get("kind") == "hospital" for m in ms):
+                        raise ValueError("the Hospital marker is already in play")
+                elif not board.is_place(op.get("city", "")):
                     raise ValueError(f"unknown place '{op.get('city')}'")
                 mk = {"city": op["city"], "kind": k}
                 if op.get("power"):
@@ -395,8 +404,10 @@ def apply_ops(board: Board, markers: list, ops: list[dict]) -> tuple[list, list[
                 if not cand:
                     raise ValueError(f"no leader named {op.get('name')}")
                 field_name = op.get("field")
-                if field_name not in ("excom", "mil", "lead", "naval", "power"):
-                    raise ValueError("field must be excom, mil, lead, naval or power")
+                if field_name not in ("excom", "roland", "mil", "lead", "naval", "power"):
+                    raise ValueError("field must be excom, roland, mil, lead, naval or power")
+                if field_name == "roland" and not (cand[0].get("power") == "normandy" and (cand[0].get("name") or "").lower().startswith("william")):
+                    raise ValueError("only William carries the Song of Roland marker")
                 if op.get("value") is None:
                     cand[0].pop(field_name, None)
                 else:

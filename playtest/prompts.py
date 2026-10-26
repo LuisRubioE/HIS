@@ -69,6 +69,11 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
 - Court Intrigues: once a roll of 1-4 cancels it, stop discarding for it. If you are under it
   and hold no card worth 2 CP or more, you must pass, even above your admin limit: the server
   lets that pass and adds one -1 card marker per card above the limit (do not add them yourself).
+- Event markers are placed with your tools, never only described in the journal: Song of Roland
+  (PIP-090) = edit_board set_leader_field name 'William II' field 'roland' true (null once his
+  first battle or assault is fought); The Hospital of Saint John (PIP-066) = edit_board
+  add_status kind 'hospital' city 'crusade' (remove_status when the Crusade ends); Greek Fire
+  (PIP-046) = set_variable pip_flags ['greek_fire'] true. Apply their effects when they count.
 - Plague: nothing enters, is placed or built in a Plague space; leaving one costs a die per unit
   and leader (1-2: unit eliminated, leader to the Turn Track); Plague never kills a leader; a key
   in Plague gives no VP or cards. See "Plague and the Turn Track" in the aid.

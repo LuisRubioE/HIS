@@ -64,8 +64,10 @@ TOOL_SCHEMAS = [
             "- {op:'add', marker:{city, kind, power, ttype?, count?, name?, mil?, lead?, naval?, unit?}} (new units/leaders/status)\n"
             "- {op:'remove', city, kind, power, ttype?, count?, name?} (eliminate units / leaders)\n"
             "- {op:'set_control', city, power} (power = a major, 'grey' for independent, or a minor key)\n"
-            "- {op:'add_status'|'remove_status', city, kind:'unrest'|'plunder'|'madrasa'|'cathedral'|'plague'|'fortification', power?}\n"
-            "- {op:'set_leader_field', name, field:'excom'|'mil'|'lead'|'naval'|'power', value (null removes)}\n"
+            "- {op:'add_status'|'remove_status', city, kind:'unrest'|'plunder'|'madrasa'|'cathedral'|'plague'|'fortification'|'hospital', power?}"
+            " ('hospital' = The Hospital of Saint John, PIP-066: city 'crusade' only, while there is a Crusade; remove it when the Crusade ends)\n"
+            "- {op:'set_leader_field', name, field:'excom'|'roland'|'mil'|'lead'|'naval'|'power', value (null removes)}"
+            " ('roland' = the Song of Roland marker, PIP-090: name 'William II', value true; it rides with him; set null after his first battle or assault)\n"
             "Ships count in SQ (1 ship = 2 SQ). The tool reports skipped ops and adjacency notes. VP are recomputed automatically.",
             {"ops": {"type": "array", "items": {"type": "object"}}, "reason": {"type": "string", "description": "Short public explanation (card / CP spent)."}},
             ["ops", "reason"]),
@@ -79,7 +81,8 @@ TOOL_SCHEMAS = [
             "conclaves); pip_stems ['pos','<stem>'] = 0 (fully Imperial) to 4 (fully Papal) (stems: lotharingia, "
             "franconia, bavaria, saxony, swabia), ['arch','<archbishop>','papal'] = true/false (archbishops: cologne, "
             "trier, mainz, salzburg, magdeburg, hamburg, besancon, milan, aquileia, ravenna); "
-            "pip_dungeons ['<captor>'] = list of captured leaders' map markers. Read get_state first "
+            "pip_dungeons ['<captor>'] = list of captured leaders' map markers; pip_flags ['greek_fire'] = true "
+            "(Greek Fire, PIP-046: the marker on the Byzantine card for the rest of the game). Read get_state first "
             "and reuse the field names it shows; never write test or probe keys.",
             {"key": {"type": "string"}, "path": {"type": "array", "items": {"type": "string"}}, "value": {},
              "reason": {"type": "string"}}, ["key", "path", "value", "reason"]),
