@@ -754,8 +754,8 @@ for h, (y, sx, xs) in NOBLE_ROWS.items():
 # a French assault on Pamplona makes it level 3 and a diplomatic alliance with
 # Navarre level 5, the other way round. The boxes follow the rules.
 boxes.append({'id': 'noble.navarre.start', 'name': 'Foix-Navarre: start', 'x': 4492, 'y': 383, 'w': 96, 'h': 98, 'kind': 'noble'})
-boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 (Pamplona taken by assault; printed "Political")', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
-boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 (alliance with Navarre; printed "Military")', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 Military (Pamplona taken by assault; the map misprints "Political")', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 Political (alliance with Navarre; the map misprints "Military")', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
 for r, y in enumerate((267, 388, 508, 629, 749, 869, 986)):
     for c, x in enumerate((174, 291, 407)):
         boxes.append({'id': f'depot.{r * 3 + c + 1}', 'name': f'VP depot {r * 3 + c + 1}', 'x': x, 'y': y, 'w': 113, 'h': 116, 'kind': 'depot'})
