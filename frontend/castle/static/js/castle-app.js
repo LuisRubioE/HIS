@@ -2756,7 +2756,12 @@ function _pipDenoms(list) {
 // The marker list as the board draws it: troop stacks carry their counters.
 function _pipAnnotate(list) {
   const d = _pipDenoms(list);
-  return (list || []).map(m => (d.has(m) && d.get(m)) ? { ...m, denoms: d.get(m) } : m);
+  return (list || []).map(m => _pipShow((d.has(m) && d.get(m)) ? { ...m, denoms: d.get(m) } : m));
+}
+// What a counter shows beyond its own fields (display copies only, never saved):
+// Byzantine squadrons carry the Greek Fire once PIP-046 has happened, loaned or not.
+function _pipShow(m) {
+  return (m && m.kind === 'ship' && m.power === 'byzantium' && _pipFlags().greek_fire) ? { ...m, greekFire: true } : m;
 }
 // Powers whose stacks the counters can no longer make.
 function _pipUnfit(list) {
@@ -2866,7 +2871,7 @@ function _pipCardAligned(game, c) {
 }
 
 // Status markers with a fixed colour and no power to choose.
-const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification'];
+const _PIP_STATUS_KINDS = ['unrest', 'madrasa', 'cathedral', 'plague', 'fortification', 'hospital'];
 // The antipope carries its own dedicated colour (no controlling power). Kept in
 // sync with ANTIPOPE_COLOR in pip-board.js.
 const _PIP_ANTIPOPE_COLOR = '#9b1c31';
@@ -3690,6 +3695,7 @@ function _pipRenderVp() {
   wrap.innerHTML = '<div class="pip-vp-grid">' + _PIP_VP_MAJ.map(p => {
     const keys = _pipKeysVp(p), total = _pipTotalVp(p);
     let lines = `<div class="pip-vp-line"><span>Keys VP</span><span>${keys}</span></div>`;
+    if (p === 'byzantium') lines += `<div class="pip-vp-line pip-gf ${_pipFlags().greek_fire ? 'on' : ''}"><span title="PIP-046: Byzantine squadrons also hit on a 4, even when loaned; not other powers' units loaned to Byzantium">🔥 Greek Fire <button class="pip-gf-btn" title="${_pipFlags().greek_fire ? 'Take the marker off the card' : 'Put the marker on the card (PIP-046)'}">${_pipFlags().greek_fire ? '✕' : '＋'}</button></span><span>${_pipFlags().greek_fire ? 'squadrons hit on 4+' : 'not yet'}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
     if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
     (_pipVp.store[p] || []).forEach((it, i) => {
@@ -3712,6 +3718,7 @@ function _pipRenderVp() {
     </div>`;
   }).join('') + '</div>';
   wrap.querySelectorAll('.pip-vp-ex').forEach(b => b.addEventListener('click', () => _pipExcomAdj(+b.dataset.d)));
+  wrap.querySelectorAll('.pip-gf-btn').forEach(b => b.addEventListener('click', () => _pipSetGreekFire(!_pipFlags().greek_fire)));
   wrap.querySelectorAll('.pip-vp-cm').forEach(b => b.addEventListener('click', () => _pipCardMarkerAdd(b.dataset.p, +b.dataset.d)));
   wrap.querySelectorAll('.pip-cm-del').forEach(b => b.addEventListener('click', () => _pipCardMarkerRemove(b.dataset.p, +b.dataset.i)));
   wrap.querySelectorAll('.pip-cm-note').forEach(inp => inp.addEventListener('change', () => _pipCardMarkerNote(inp.dataset.p, +inp.dataset.i, inp.value)));
@@ -4869,7 +4876,7 @@ function _pipRenderBoxes() {
   const boxes = [..._PIP_OFFBOARD, ..._PIP_OLD_BOXES.filter(b => _pipMarkers.some(m => m.city === b.id))];
   host.innerHTML = boxes.map(b => {
     const chips = _pipMarkers.filter(m => m.city === b.id).flatMap(m => (m.kind === 'troops' && counters.get(m))
-      ? counters.get(m).map(v => ({ ...m, count: v, denom: true })) : [m]).map(m => PipBoard.chip(m, P, 28)).join('');
+      ? counters.get(m).map(v => ({ ...m, count: v, denom: true })) : [m]).map(m => PipBoard.chip(_pipShow(m), P, 28)).join('');
     return `<button class="tm-vbox ${_pipSelectedCity === b.id ? 'active' : ''}" data-box="${esc(b.id)}">
       <span class="tm-vbox-name">${b.power ? `<span class="tm-swatch" style="background:${esc(P[b.power] || '#888')}"></span> ` : ''}${esc(b.name)}</span>
       <span class="tm-vbox-ctrs">${chips || '<span class="text-muted text-xs">empty</span>'}</span></button>`;
@@ -4893,7 +4900,7 @@ function _pipCommitMarkers() {
   // patriarch control is read from the map — refresh the stem/patriarch board
   if (typeof _pipStems !== 'undefined' && _pipStems) _pipRenderStems();
 }
-const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', fortification: 'Fortification' };
+const _PIP_STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', fortification: 'Fortification', hospital: 'Hospital of Saint John' };
 // A leader can be excommunicated only if its power is Catholic (Muslim Seljuk /
 // Fatimids and Orthodox Byzantium-after-the-Schism can't be). England, France
 // and the independents are Latin Christian → treated as Catholic.
@@ -4912,6 +4919,26 @@ const _pipLeaderCommand = (m) => (m.excom && m.lead != null) ? Math.floor(m.lead
 // leader counter, so it goes wherever he goes and leaves the map with him).
 const _pipIsWilliam = (m) => m && m.kind === 'leader' && m.power === 'normandy' && /^william\b/i.test(m.name || '');
 const _pipWilliamMarker = () => (_pipMarkers || []).find(_pipIsWilliam) || null;
+// PIP-066 The Hospital of Saint John: its marker sits with the Crusade, in the
+// Crusade box, until the Crusade ends (taken off by hand then).
+const _pipHospital = () => (_pipMarkers || []).find(m => m.kind === 'hospital') || null;
+const _pipCrusadeOn = () => (_pipMarkers || []).some(m => m.city === 'crusade' && (m.kind === 'troops' || m.kind === 'leader'))
+  || (_pipMarkers || []).some(m => m.power === 'crusade' && (m.kind === 'troops' || m.kind === 'leader'));
+function _pipPlaceHospital() {
+  if (_pipHospital()) return;
+  const m = { city: 'crusade', kind: 'hospital' };
+  _pipMarkers.push(m); _pipCommitMarkers();
+  if (_pipSelectedCity === 'crusade') _pipRenderCityPanel('crusade');
+  _pipLogMarker('✚ Crusade: Hospital of Saint John marker placed: the first hit the Crusade suffers in each battle or assault it wins removes no unit (it still counts for the victor)');
+}
+// PIP-046 Greek Fire: a marker on the Byzantine power card, for the rest of the game.
+function _pipSetGreekFire(on) {
+  if (!!_pipFlags().greek_fire === !!on) return;
+  _pipSetFlag('greek_fire', !!on, on ? 'Greek Fire: Byzantine squadrons also hit on a 4 for the rest of the game (even when loaned; not units loaned to Byzantium)' : 'Greek Fire marker removed from the Byzantine card');
+  _pipCtrl?.setMarkers(_pipMarkers);
+  if (typeof _pipRenderVp === 'function') _pipRenderVp();
+  if (_pipSelectedCity) _pipRenderCityPanel(_pipSelectedCity);
+}
 function _pipSetRoland(on) {
   const m = _pipWilliamMarker();
   if (!m || !!m.roland === !!on) return;
@@ -4972,7 +4999,7 @@ function _pipRenderCityPanel(cityId) {
   const P = _pipBoardDef.powers;
   const isSea = !!_pipSeaById(cityId);
   const isBox = _pipIsHoldingBox(cityId);
-  const chip = (m, h = 30) => PipBoard.chip(m, P, h);
+  const chip = (m, h = 30) => PipBoard.chip(_pipShow(m), P, h);
   const sw = (p) => `<span class="tm-swatch" style="background:${esc(P[p] || '#888')}"></span>`;
   const counters = _pipDenoms(_pipMarkers), overMix = _pipOverMix(_pipMarkers);
   const idxd = _pipMarkers.map((m, i) => ({ m, i })).filter(o => o.m.city === cityId);
@@ -5073,7 +5100,7 @@ function _pipRenderCityPanel(cityId) {
         <button class="btn-secondary btn-sm" id="pip-au-add">Add</button></div>
       <div class="tm-row"><span class="tm-lbl">Leader</span><select id="pip-al-power"></select><select id="pip-al-leader" style="min-width:150px"></select>
         <button class="btn-secondary btn-sm" id="pip-al-add">Add</button></div>
-      <div class="tm-row"><span class="tm-lbl">Marker</span><select id="pip-am-kind">${['fortification', 'unrest', 'madrasa', 'cathedral', 'plague', 'plunder'].map(k =>
+      <div class="tm-row"><span class="tm-lbl">Marker</span><select id="pip-am-kind">${['fortification', 'unrest', 'madrasa', 'cathedral', 'plague', 'plunder', ...(cityId === 'crusade' ? ['hospital'] : [])].map(k =>
         `<option value="${k}">${esc(_PIP_STATUS_LABEL[k])}</option>`).join('')}</select><select id="pip-am-power"></select>
         <button class="btn-secondary btn-sm" id="pip-am-add">Add</button></div>
       <div id="pip-au-pool" class="text-muted text-xs"></div></details>`;
@@ -5456,6 +5483,10 @@ const PIP_SPECIAL_CARDS = {
   'PIP-077': { cond: () => _pipGuiscardAlive(), dispo: () => _pipGuiscardAlive() ? null : 'removed', semi: true },
   // Song of Roland: the marker goes with William's stack (a flag on his counter).
   'PIP-090': { cond: () => !!_pipWilliamMarker(), effect: () => _pipSetRoland(true) },
+  // The Hospital of Saint John: only while there is a Crusade; its marker goes in the Crusade box.
+  'PIP-066': { cond: () => _pipCrusadeOn(), effect: () => _pipPlaceHospital() },
+  // Greek Fire: the marker goes on the Byzantine card for the rest of the game.
+  'PIP-046': { effect: () => _pipSetGreekFire(true) },
   'PIP-082': { cond: () => _pipWilliamAlive() && _pipNormandyCanterbury(), dispo: () => 'discarded', auto: true, effect: () => _pipSetFlag('lanfranc', true, 'Lanfranc appointed — +1 England-table roll & +1 Conclave die for Normandy (via Canterbury)') },
   'PIP-086': { cond: () => _pipGcwActive() && _pipMatildaOnMap(), dispo: (g, pt) => (_pipEvt(pt, _pipGcwActive() && _pipMatildaOnMap()) || _pipGcwEnded() || !_pipMatildaAlive()) ? 'removed' : 'discarded', semi: true },
   'PIP-109': { cond: () => !_pipDomesdayComplete() && _pipWilliamAlive(), dispo: (g, pt) => (_pipEvt(pt, !_pipDomesdayComplete()) || _pipDomesdayComplete() || !_pipWilliamAlive()) ? 'removed' : 'discarded', semi: true },

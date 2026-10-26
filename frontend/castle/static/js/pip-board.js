@@ -350,6 +350,11 @@
       svg('path', { d: 'M 0 -9 V -11.5', stroke: c, 'stroke-width': 1.4 }, g);
       svg('path', { d: 'M 1.6 -15.5 A 2.6 2.6 0 1 0 1.6 -11 A 2 2 0 1 1 1.6 -15.5 Z', fill: c }, g);
     },
+    // the eight-pointed cross of the Amalfitan hospital of Saint John
+    amalfi(g, c, k) {
+      const arm = 'M 0 -1.5 L -6.2 -11 L 0 -7.4 L 6.2 -11 Z';
+      [0, 90, 180, 270].forEach(r => svg('path', { d: arm, transform: `rotate(${r})`, fill: c, stroke: k, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, g));
+    },
     church(g, c, k) {
       svg('path', { d: 'M -10 11 V 0 L -5 -5 L 0 0 V 11 Z M 0 11 V -2 L 4 -7 L 8 -2 V 11 Z', fill: c, stroke: k, 'stroke-width': 0.9, 'stroke-linejoin': 'round' }, g);
       svg('path', { d: 'M 4 -7 V -13 M 2 -11 H 6', stroke: c, 'stroke-width': 1.5 }, g);
@@ -547,6 +552,13 @@
       svg('path', { d: 'M -3 -17 L -3.4 -3 M 3.5 -17 L 3.4 -3', stroke: col, 'stroke-width': 1.6 }, sg);
       svg('text', { x: 12, y: 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = `${m.count}`;
       svg('text', { x: 12, y: -6, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: ink, 'font-family': SANS, opacity: 0.85 }, g).textContent = m.unit || 'SQ';
+      if (m.greekFire) {
+        // Greek Fire (PIP-046): a flame on a dark roundel at the counter's corner
+        const fg = svg('g', { transform: `translate(${-w / 2},${-h / 2})` }, g);
+        svg('title', {}, fg).textContent = 'Greek Fire: also hits on a 4';
+        svg('circle', { r: 8, fill: '#2a1408', stroke: _GILT, 'stroke-width': 1.6 }, fg);
+        svg('path', { d: 'M 0 6 C -4.5 6 -5.5 2.5 -4.2 -0.2 C -3.4 -2 -1.6 -3 -1.4 -6 C 0.8 -4.4 1.4 -2.4 1 -0.6 C 2 -1.2 2.6 -2.8 2.4 -4.4 C 5 -2 5.8 1.6 4.4 3.8 C 3.5 5.2 2 6 0 6 Z', fill: '#ff8a1f', stroke: '#ffd36b', 'stroke-width': 0.7 }, fg);
+      }
     } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
       const excom = !!m.excom;
       const lead = (excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
@@ -598,7 +610,7 @@
     } else {
       const SPEC = {
         unrest: ['#5c5c5c', 'flame'], plunder: [null, 'chest'], madrasa: ['#0a8a4a', 'dome'],
-        cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'],
+        cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'], hospital: ['#1d1a18', 'amalfi'],
       }[m.kind];
       if (!SPEC) return;
       const fill = SPEC[0] || col;
@@ -774,11 +786,11 @@
       }
       return [0, -36];
     }
-    const _STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
+    const _STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', hospital: 'Hospital of Saint John' };
     function _markerLabel(m) {
       if (m.kind === 'antipope') return 'Antipope';
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
-      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
+      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}${m.greekFire ? ' · Greek Fire (hits on 4+)' : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
         const s = [];
         const lead = (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
@@ -793,7 +805,7 @@
     function _drawOneMarker(g, m, col) { _drawCounter(g, m, col, def.powers); }
     const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2, antipope: 3 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
-    const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
+    const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4, hospital: 5 };
     function _placeMarker(city, m, ax, ay) {
       // The antipope is an HRE leader: it takes the HRE colour when it has a
       // power, falling back to its own cardinal red if none is set.

@@ -87,7 +87,7 @@ def unfit_powers(markers: list) -> set:
         if m.get("kind") == "troops" and int(m.get("count") or 0) > 0:
             by[m.get("power")].append((int(m["count"]), m.get("ttype")))
     return {p for p, st in by.items() if not counters_fit(p, st)}
-STATUS_KINDS = {"unrest", "plunder", "madrasa", "cathedral", "plague", "fortification"}
+STATUS_KINDS = {"unrest", "plunder", "madrasa", "cathedral", "plague", "fortification", "hospital"}
 UNIT_KINDS = {"troops", "ship", "leader", "naval_leader", "antipope"}
 TROOP_TYPES = {"R": "regular", "M": "mercenary", "C": "cavalry"}
 
