@@ -1,6 +1,6 @@
 # Playtest automático de PIP con agentes
 
-Cinco agentes juegan el Turno 1 de Primus Inter Pares en CASTLE (staging), cada uno con su potencia, y un sexto agente hace de moderador. Al terminar, cada uno escribe un informe con tres secciones (bugs de CASTLE, rarezas de diseño, experiencia de juego) y el moderador añade su crónica, sus decisiones de reglas y un resumen ejecutivo.
+Cinco agentes juegan una partida completa de Primus Inter Pares en CASTLE (staging), hasta seis turnos o hasta que alguien gane, cada uno con su potencia, y un sexto agente hace de moderador. Al terminar, cada uno escribe un informe con tres secciones (bugs de CASTLE, rarezas de diseño, experiencia de juego) y el moderador añade su crónica, sus decisiones de reglas y un resumen ejecutivo.
 
 ## Cómo funciona
 
@@ -9,9 +9,10 @@ Cinco agentes juegan el Turno 1 de Primus Inter Pares en CASTLE (staging), cada 
 - Los agentes conocen las reglas de Here I Stand (PDF oficial de 2023, descargado al arrancar) y la ayuda de jugador de PIP v5.7 (incluida aquí), que prevalece sobre HIS.
 - **Cada jugador aplica las reglas él mismo**: mueve unidades, paga los CP, tira dados, aplica los eventos. El moderador revisa cada impulso, corrige y anota cada decisión de reglas.
 - **Diplomacia secreta:** las negociaciones limitadas del Turno 1 se hacen por un canal privado entre las dos partes; luego el anunciante publica los términos en CASTLE y el destinatario los acepta o rechaza, como en la interfaz.
+- **Diplomacia de los Turnos 2 a 6:** primero rondas de conversaciones secretas en las que cualquiera habla con cualquiera (`PLAYTEST_DIPLOMACY_ROUNDS`, 2 por defecto); después la ronda pública del panel de Diplomacia de CASTLE, en orden de impulso: cada potencia responde a lo que le ofrecieron, hace sus propuestas a las que van después y declara guerras pagando su coste. Al final el moderador aplica lo acordado, los rescates y el levantamiento de excomuniones.
 - El arnés hace lo que normalmente haría el navegador: siembra el mapa inicial y las potencias menores, y recalcula los puntos de victoria tras cada cambio del mapa.
 
-Fases cubiertas: Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia, diplomacia limitada 2, despliegue de primavera, edictos, fase de acciones e invierno (incluidos Cónclave y Romano IV si se abren).
+Fases cubiertas: en el Turno 1, Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia y diplomacia limitada 2; en cada turno, diplomacia (desde el Turno 2), despliegue de primavera, edictos, fase de acciones e invierno (incluidos Cónclave y Romano IV si se abren). En cada Invierno el moderador comprueba la victoria; si alguien gana, la partida se detiene y se escriben los informes.
 
 ## Dónde ver los resultados
 
@@ -37,7 +38,7 @@ Fases cubiertas: Batalla de Civitate, diplomacia limitada 1, Dinastía Macedonia
 
 La cuenta admin solo se usa para crear las 6 cuentas de bots, comprobar que la partida no exista ya y crear la partida. Las contraseñas de los bots son aleatorias en cada partida (si las cuentas ya existen, el admin les pone la nueva) y nunca se escriben en los logs; `PLAYTEST_BOT_PASSWORD` fija una si quieres entrar como un bot.
 
-Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_EVERY` (cada cuántos impulsos revisa el moderador: `5` por defecto, una vez por ronda de las cinco potencias; `1` tras cada impulso, más hallazgos y más gasto; `0` solo en el Invierno), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 30 millones por defecto), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
+Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_EVERY` (cada cuántos impulsos revisa el moderador: `5` por defecto, una vez por ronda de las cinco potencias; `1` tras cada impulso, más hallazgos y más gasto; `0` solo en el Invierno), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 100 millones por defecto; el Turno 1 gasta unos 8 millones, unos 11 dólares; una partida entera de seis turnos, con turnos más largos que el primero, debería quedar entre 60 y 100 dólares), `PLAYTEST_LAST_TURN` (hasta qué turno jugar, 6 por defecto; `1` para jugar solo el Turno 1 como antes), `PLAYTEST_DIPLOMACY_ROUNDS` (2), `PLAYTEST_MAX_FLOOR_CALLS` (2500), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
 
 5. Despliega. El servicio crea las cuentas de los bots (como `tu+pipbot-seljuk@...`, sin enviar correos), crea la partida, juega y publica los informes. Al terminar se detiene solo.
 
@@ -56,9 +57,9 @@ Para otra partida: cambia `PLAYTEST_GAME_NAME` y vuelve a desplegar.
 ## Límites conocidos
 
 - Los agentes comparten modelo y por tanto puntos ciegos: sus informes son hipótesis que hay que contrastar.
-- Las automatizaciones del navegador que el arnés **no** replica (entrada y salida de líderes según la tabla de rotación, recolocar al Papa en Roma, renombrar fichas de gobernantes) quedan a cargo del moderador.
+- Las automatizaciones del navegador que el arnés **no** replica (entrada y salida de líderes según la tabla de rotación, recolocar al Papa en Roma, poner en el mapa a los sucesores de los gobernantes) quedan a cargo del moderador, al que se le pide expresamente al empezar cada turno. El arnés sí recalcula los PV antes de cada fase, como hace el navegador al pintar.
 - La influencia inicial de las potencias menores se toma de `castle-app.js`, donde está marcada como estimación.
 
 ## Prueba sin gastar tokens
 
-`PLAYTEST_FAKE_LLM=1` sustituye el modelo por un guion que recorre todo el Turno 1 contra un CASTLE local; sirve para comprobar la fontanería, no para jugar.
+`PLAYTEST_FAKE_LLM=1` sustituye el modelo por un guion que recorre la partida entera contra un CASTLE local; sirve para comprobar la fontanería, no para jugar.

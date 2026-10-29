@@ -3070,6 +3070,23 @@ def _pip_deal_norman_pregame(
         }, card_instance_id=inst.id)
 
 
+_IE_INITIAL = None
+
+
+def _ie_board_initial() -> list:
+    """The Campaign set-up of the IE map (frontend/castle/static/data/ie-board.json)."""
+    global _IE_INITIAL
+    if _IE_INITIAL is None:
+        import json, os
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "castle", "static", "data", "ie-board.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                _IE_INITIAL = json.load(f).get("initialMarkers", [])
+        except Exception:
+            _IE_INITIAL = []
+    return _IE_INITIAL
+
+
 def _ie_initial_setup(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str,
@@ -3089,6 +3106,17 @@ def _ie_initial_setup(
     for faction, size in _HAND_SIZES_BY_GAME["ie"].items():
         if faction in players:
             players[faction].cards_next_turn = size
+
+    # Every new game plays on the map: switched on from the start with the
+    # 1850 Campaign set-up (Playbook, Scenario 1).
+    gv = dict(game.game_variables or {})
+    if not gv.get("ie_board"):
+        import copy
+        initial = _ie_board_initial()
+        if initial:
+            gv["ie_board"] = True
+            gv["ie_markers"] = copy.deepcopy(initial)
+            game.game_variables = gv
     db.flush()
 
     # Seed each faction's private 10-card National Goals deck.

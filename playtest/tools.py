@@ -45,6 +45,33 @@ def _load_vp_types() -> list[dict]:
 VP_TYPES = _load_vp_types()
 
 
+def _load_war_costs() -> dict:
+    """The CP cost of declaring war per pair, from the diplomacy board (castle-app.js PIP_DIPLO_COST)."""
+    import os
+    import re
+    path = os.path.join(os.path.dirname(__file__), "..", "frontend", "castle", "static", "js", "castle-app.js")
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    block = src[src.index("const PIP_DIPLO_COST = {"):]
+    block = block[:block.index("};")]
+    return {k: v for k, v in re.findall(r"'(\w+:\w+)': '(\w+)'", block) if v != "na"}
+
+
+WAR_COSTS = _load_war_costs()
+
+
+# The diplomacy board's order (rows then columns): a pair's key names the
+# earlier one first, as CASTLE stores it ('seljuk:byzantium', 'byzantium:hungary').
+DIPLO_ORDER = MAJORS + ["crusade", "fatimids", "hungary", "poland", "venice", "kievan_rus"]
+
+
+def diplo_key(k: str) -> str:
+    a, _, b = str(k).partition(":")
+    if a in DIPLO_ORDER and b in DIPLO_ORDER and DIPLO_ORDER.index(a) > DIPLO_ORDER.index(b):
+        return f"{b}:{a}"
+    return k
+
+
 def _schema(name: str, desc: str, props: dict | None = None, required: list | None = None) -> dict:
     return {"name": name, "description": desc,
             "input_schema": {"type": "object", "properties": props or {}, "required": required or []}}
@@ -74,7 +101,8 @@ TOOL_SCHEMAS = [
     _schema("set_variable",
             "Change one value inside a game variable (not the map, not VP). key is one of: " + ", ".join(sorted(WRITABLE_VARS)) +
             ". path is a list of nested keys; prefer the deepest path over rewriting a whole variable. Shapes "
-            "(the server refuses anything else): pip_diplomacy ['byzantium:seljuk'] = 'war'|'allied'|'none'; "
+            "(the server refuses anything else): pip_diplomacy ['seljuk:byzantium'] = 'war'|'allied'|'none' (pair in the board's order: seljuk, byzantium, hre, "
+            "normandy, papacy, crusade, then the minors; the tool fixes a reversed pair); "
             "pip_minors ['<minor>','infl','<power>'] = integer, ['<minor>','control'] = power or null, "
             "['<minor>','resolved'] = true/false (minors: fatimids, hungary, poland, venice, kievan_rus); "
             "pip_reforms ['<line>'] = steps 0-4 (lines: simony, celibacy, authority, monastic, centralization, "
@@ -106,7 +134,8 @@ TOOL_SCHEMAS = [
              "op": {"type": "string", "enum": ["add", "remove"]}, "note": {"type": "string"}},
             ["power", "sign", "note"]),
     _schema("play_card", "Play a card from your hand. play_type 'event' or 'ops' (CP). Another power's aligned card must be "
-            "sent as 'event' (the server then gives event AND CP). pip_disposition optional: discarded|removed|in_play; "
+            "sent as 'event' (the server then gives event AND CP). pip_disposition: discarded|removed|in_play, REQUIRED for an "
+            "event whose card says 'after event: sometimes' (read the text: e.g. 'remove from deck if the event happens'); "
             "pip_target optional (target power of an in-play card). After playing, apply the event / spend the CP yourself.",
             {"instance_id": {"type": "integer"}, "play_type": {"type": "string", "enum": ["event", "ops"]},
              "notes": {"type": "string"}, "pip_disposition": {"type": "string"}, "pip_target": {"type": "string"}},
@@ -151,6 +180,15 @@ TOOL_SCHEMAS = [
 ]
 NEGOTIATION_TOOL = _schema("send_private", "Send a PRIVATE message to the power you are negotiating with (only they see it).",
                            {"to": {"type": "string", "enum": MAJORS}, "text": {"type": "string"}}, ["to", "text"])
+
+
+_POWER_WORDS = {"seljuk": ("Seljuk",), "byzantium": ("Byzanti", "ERE"), "hre": ("HRE", "Holy Roman", "Imperial"),
+                "normandy": ("Norman",), "papacy": ("Papacy", "Pope", "Papal")}
+
+
+def _named_powers(text: str, me: str) -> list[str]:
+    """The other major powers a card's text mentions (they carry out their own part of it)."""
+    return [p for p, words in _POWER_WORDS.items() if p != me and any(w in text for w in words)]
 
 
 class Seat:
@@ -300,6 +338,8 @@ class Seat:
     def set_variable(self, key: str, path: list, value: Any, reason: str) -> str:
         if key not in WRITABLE_VARS:
             return f"Refused: {key} is not writable here. Writable: {sorted(WRITABLE_VARS)}"
+        if key == "pip_diplomacy" and len(path) == 1:
+            path = [diplo_key(path[0])]
         g = self.c.game()
         gv = g.get("game_variables") or {}
         base = copy.deepcopy(gv.get(key))
@@ -407,7 +447,7 @@ class Seat:
         if name == "get_discard":
             d = c.get(c.g("/discard"), log=False)
             rm = c.get(c.g("/removed"), log=False)
-            fmt = lambda xs: ", ".join(f"{x['card']['card_natural_id']} {x['card']['name']}" for x in xs) if isinstance(xs, list) else str(xs)
+            fmt = lambda xs: ", ".join(f"{x['card']['card_natural_id']} {x['card']['name']} (iid {x['id']})" for x in xs) if isinstance(xs, list) else str(xs)
             return f"DISCARD: {fmt(d)}\nREMOVED: {fmt(rm)}"
         if name == "edit_board":
             return self.edit_board(inp.get("ops") or [], inp.get("reason") or "")
@@ -421,6 +461,15 @@ class Seat:
             return self.card_marker(inp.get("power", ""), int(inp.get("sign") or -1), inp.get("op") or "add", inp.get("note") or "")
         if name == "play_card":
             body = {"play_type": inp.get("play_type"), "notes": inp.get("notes") or ""}
+            if inp.get("play_type") == "event" and not inp.get("pip_disposition"):
+                # 'sometimes' cards: the text says where the card goes after its event, and CASTLE's
+                # dialog asks for it; left out, the card stays in play (Ferdinand I, Agents Game 003).
+                h = c.get(c.g("/hand"), {"faction": self.seat, "include_committed": "true"}, log=False)
+                ci = next((x for x in h if x.get("id") == inp.get("instance_id")), None) if isinstance(h, list) else None
+                if ci and (ci.get("card") or {}).get("after_event_action") == "sometimes":
+                    return ("REFUSED by the tool: where this card goes after its event depends on its text ('after "
+                            "event: sometimes'). Read it and play it again with pip_disposition 'discarded', 'removed' "
+                            "(e.g. 'remove from deck if the event happens') or 'in_play' (it stays on the table).")
             for k in ("pip_disposition", "pip_target"):
                 if inp.get(k):
                     body[k] = inp[k]
@@ -429,8 +478,12 @@ class Seat:
                 cd = r.get("card") or {}
                 done_by_server = ("\nThe server already applied Ruler Falls Ill: the target's -1 card marker and admin 0."
                                   if cd.get("card_natural_id") == "PIP-037" and inp.get("play_type") == "event" else "")
+                named = _named_powers(cd.get("description") or "", self.seat) if inp.get("play_type") == "event" else []
+                who = (f"\nThe text names {', '.join(POWER_NAMES[p] for p in named)}: each named power makes its own "
+                       "choices and carries out its part (ask_player), and the event happens IN FULL before you spend "
+                       "any CP, even what it gives to another power." if named else "")
                 return (f"Played {cd.get('card_natural_id')} {cd.get('name')} as {inp.get('play_type')}; card is now "
-                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}{done_by_server}\nNow apply its "
+                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}{done_by_server}{who}\nNow apply its "
                         "other effects yourself.")
             return f"REFUSED: {r}"
         if name == "pass_turn":
@@ -448,8 +501,10 @@ class Seat:
             return short_json(c.get(c.g(inp.get("path") or ""), {"faction": self.seat}), 8000)
         if name == "castle_post":
             path = inp.get("path") or ""
-            if not path.startswith("/") or ".." in path or path.startswith("/admin") or "/admin/" in path:
-                return "Refused: path must be a game endpoint like '/pip/edicts/submit'."
+            admin_ok = self.seat == "moderator" and path.rstrip("/") == "/admin/move-card"   # documented above
+            if not path.startswith("/") or ".." in path or (("/admin" in path) and not admin_ok):
+                return ("Refused: path must be a game endpoint like '/pip/edicts/submit'"
+                        + (" (of the admin endpoints only the moderator's '/admin/move-card' is open)." if "/admin" in path else "."))
             if path.rstrip("/") in ("", "/variables"):
                 return "Refused: use edit_board or set_variable for game variables."
             params = dict(inp.get("params") or {})

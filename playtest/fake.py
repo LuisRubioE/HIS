@@ -53,6 +53,8 @@ class _Messages:
             return _resp([SimpleNamespace(type="text", text="## 1. Bugs de CASTLE\nno observé ninguno (fake)")], "end_turn")
         if step > 1 and not any(k in task for k in ("ACTION PHASE", "MACEDONIAN DYNASTY result", "WINTER")):
             return done("fake: finished")
+        if "YOUR DECISION" in task and "BATTLE OF CIVITATE" in task:
+            return done("DECLINE: fake")
         if "BATTLE OF CIVITATE" in task:
             return _resp([_use("castle_post", {"path": "/pip/turn1/civitate", "body": {"outcome": "C"}})]) if step == 1 else done("C")
         if "SECRET NEGOTIATION" in task:
@@ -114,6 +116,18 @@ class _Messages:
             if results and "must" in results[0].lower() and "pass" not in results[0].lower():
                 return done("could not play")
             return done("impulse done")
+        if "public round of" in task:
+            fac = re.search(r"public round of (.+?) \(order:", task).group(1).strip()
+            key = {"Seljuks": "seljuk", "Byzantium": "byzantium", "Holy Roman Empire": "hre", "Normandy": "normandy",
+                   "Papacy": "papacy"}[fac.split(" (")[0]]
+            pend = [int(x) for x in re.findall(r'"id": (\d+)', task.split("Then you may", 1)[0])]
+            calls = [_use("castle_post", {"path": f"/diplomacy/proposals/{i}/respond", "body": {"accept": True}}) for i in pend]
+            if key == "seljuk":
+                calls.append(_use("castle_post", {"path": "/diplomacy/propose",
+                                                  "body": {"from_faction": key, "to_faction": "papacy", "text": "Peace (fake)"}}))
+            if key != "papacy":
+                calls.append(_use("castle_post", {"path": "/diplomacy/end-round"}))
+            return _resp(calls + [_use("done", {"summary": "diplomacy round done"})])
         if "ROMANOS IV accession" in task:
             fac = re.search(r'"faction": "(\w+)"', task.split("romanos/pick", 1)[1]).group(1)
             keys = json.loads(re.search(r"Eligible keys: (\[.*?\])", task).group(1))

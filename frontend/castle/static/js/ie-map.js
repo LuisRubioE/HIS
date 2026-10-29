@@ -143,7 +143,9 @@ function draw() {
 // Where a counter can go next, nearest first.
 function destinations(m) {
   const from = m.space, pc = pieceDef(m.type), out = [];
-  const add = (group, list) => { const l = list.filter(([id]) => id !== from); if (l.length) out.push([group, l]); };
+  const add = (group, list) => { const l = list.filter(([id]) => id !== from && allowedAt(m.type, id)); if (l.length) out.push([group, l]); };
+  const cells = trackCells(m.type);
+  if (cells) { add('Its track', cells.map(id => [id, placeName(id)])); return out; }
   const sp = spaceOf(from), sea = S.def.seas.find(z => z.id === from);
   if (sp) {
     add('Connected by land', S.def.edges.filter(e => e.a === from || e.b === from).map(e => {
@@ -169,11 +171,66 @@ function destinations(m) {
   add('Great War board', S.def.panels.find(p => p.id === 'great_war').slots.map(s => [s.id, s.name]));
   return out;
 }
-// The neighbouring cell of a numbered track (stability.3 → stability.4).
-function trackStep(id, d) {
-  const k = /^(.*\.)(\d+)$/.exec(id || ''); if (!k) return null;
+// The neighbouring cell of the marker's track (stability.3 → stability.4).
+function trackStep(m, d) {
+  const cells = trackCells(m.type); if (!cells) return null;
+  if (cells === ALLIANCE_ORDER) return cells[cells.indexOf(m.space) + d] || null;
+  const k = /^(.*\.)(\d+)$/.exec(m.space || ''); if (!k) return null;
   const nx = k[1] + (+k[2] + d);
-  return (slotIndex()[nx] || S.def.boxes.some(b => b.id === nx)) ? nx : null;
+  return cells.includes(nx) ? nx : null;
+}
+
+// ── tracks ────────────────────────────────────────────────────────────────
+// A track marker lives on its own track and nowhere else: it steps up and down
+// it, like the TM house loyalty markers. The ones always in play (stability,
+// manpower, industry, keys, VP, power projection, alliance, influence, turn,
+// world tension) are never taken off; the ones that come and go (war budget,
+// wartime initiative, Italy's and the USA's) go back to the pool and come out
+// of it only onto their own track.
+const ALLIANCE_ORDER = ['alliance.ta_committed', 'alliance.ta_aligned', 'alliance.neutral', 'alliance.te_aligned', 'alliance.te_committed'];
+const TRANSIENT = /_(wb|initiative)$|^(italy|usa)_/;
+let _cells = null, _trackCellSet = null;
+function numbered(prefix) {
+  const ids = [...Object.keys(slotIndex()), ...S.def.boxes.map(b => b.id)]
+    .filter(id => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length)));
+  return ids.sort((a, b) => +a.slice(prefix.length) - +b.slice(prefix.length));
+}
+function trackCells(t) {
+  const pc = S.def.pieces[t];
+  if (!pc || (pc.group !== 'track' && pc.group !== 'mpit')) return null;
+  _cells = _cells || {};
+  if (_cells[t]) return _cells[t];
+  const p = pc.power, k = p ? t.slice(p.length + 1) : t, gw = p === 'italy' || p === 'usa';
+  let c;
+  if (pc.group === 'mpit') c = numbered(`mpit.${p}.`);
+  else if (t === 'turn') c = numbered('turn.');
+  else if (t === 'gw_turn') c = numbered('gwturn.');
+  else if (t === 'wtt') c = numbered('wtt.');
+  else if (k === 'vp' || k === 'pp') c = numbered('vp.');
+  else if (k === 'alliance') c = ALLIANCE_ORDER;
+  else if (k === 'initiative') c = numbered('initiative.');
+  else if (k === 'wb') {   // 14.3: on any track of its player display, or the Great War board's
+    const pd = S.def.panels.find(x => x.power === p);
+    c = [...(pd ? pd.slots.map(s => s.id).filter(id => /\.\d+$/.test(id)) : []), ...numbered('gw.war_budget.')];
+  }
+  else if (k === 'cp') c = numbered('gw.war_budget.');
+  else if (/manpower$/.test(k)) c = gw ? numbered('gw.manpower.') : numbered(`pd.${p}.manpower.`);
+  else if (k === 'stability') c = gw ? numbered('gw.stability.') : numbered(`pd.${p}.stability.`);
+  else c = numbered(`pd.${p}.${k}.`);
+  return (_cells[t] = c);
+}
+const permanent = (t) => !!trackCells(t) && !TRANSIENT.test(t);
+function isTrackCell(id) {
+  if (!_trackCellSet) {
+    _trackCellSet = new Set();
+    Object.keys(S.def.pieces).forEach(t => (trackCells(t) || []).forEach(c => _trackCellSet.add(c)));
+  }
+  return _trackCellSet.has(id);
+}
+// May this counter be put on that place?
+function allowedAt(t, id) {
+  const cells = trackCells(t);
+  return cells ? cells.includes(id) : !isTrackCell(id);
 }
 
 function panelBox() {
@@ -229,11 +286,15 @@ function renderPanel() {
       h += `<div class="tm-row ${moving ? 'picked' : ''}">${ctrImg(m)} <span>${ESC(pieceName(m))}</span>`;
       if (!ro) {
         h += '<span class="tm-acts" style="margin-left:auto">';
-        if (trackStep(place, -1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="-1" title="One box down">◀</button>`;
-        if (trackStep(place, 1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="1" title="One box up">▶</button>`;
+        const cells = trackCells(m.type);
+        if (trackStep(m, -1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="-1" title="One box down">◀</button>`;
+        if (trackStep(m, 1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="1" title="One box up">▶</button>`;
         if (pc.faces.length > 1) h += `<button class="btn-ghost btn-sm" data-act="flip" data-i="${i}" title="Turn it over">${pc.faces.length > 2 ? 'Next side' : 'Flip'}</button>`;
-        h += `<button class="btn-secondary btn-sm" data-act="move" data-i="${i}">${moving ? 'Moving…' : 'Move'}</button>`;
-        h += `<button class="btn-ghost btn-sm" data-act="remove" data-i="${i}" title="Back to the counter pool">✕</button></span>`;
+        // a track marker only steps, unless it may sit on several tracks (war budget)
+        if (!cells || /_wb$/.test(m.type))
+          h += `<button class="btn-secondary btn-sm" data-act="move" data-i="${i}">${moving ? 'Moving…' : 'Move'}</button>`;
+        if (!permanent(m.type)) h += `<button class="btn-ghost btn-sm" data-act="remove" data-i="${i}" title="Back to the counter pool">✕</button>`;
+        h += '</span>';
       }
       h += '</div>';
     });
@@ -249,7 +310,7 @@ function renderPanel() {
   if (!ro && !S.moving) {
     const owners = [...new Set(Object.values(S.def.pieces).map(p => p.power || ''))];
     const pw = S._addPower ?? (sp ? (controlInfo(place).who || '') : (slotIndex()[place]?.panel.power || ''));
-    const opts = Object.entries(S.def.pieces).filter(([t, p]) => (p.power || '') === pw && poolLeft(t) > 0)
+    const opts = Object.entries(S.def.pieces).filter(([t, p]) => (p.power || '') === pw && poolLeft(t) > 0 && allowedAt(t, place))
       .sort((a, b) => a[1].name.localeCompare(b[1].name));
     h += `<details class="tm-add" ${S._addOpen ? 'open' : ''}><summary>Add a counter from the pool…</summary><div class="tm-row">
       <select id="ie-add-power">${owners.sort((a, b) => powerName(a).localeCompare(powerName(b))).map(p => `<option value="${p}" ${p === pw ? 'selected' : ''}>${ESC(p ? powerName(p) : 'markers (anyone)')}</option>`).join('')}</select>
@@ -280,18 +341,19 @@ function wirePanel(box, place, here) {
       return;
     }
     if (act === 'step') {
-      const to = trackStep(place, +b.dataset.d); if (!to) return;
+      const to = trackStep(m, +b.dataset.d); if (!to) return;
       m.space = to; S.place = to;
       persist(`⤳ ${pieceDef(m.type).name}: ${placeName(place)} → ${placeName(to).replace(/^.*: /, '')}`);
       return;
     }
     if (act === 'remove') {
+      if (permanent(m.type)) return;
       S.markers = S.markers.filter(x => x !== m); S.moving = null;
       persist(`✕ ${placeName(place)}: ${pieceName(m)} back to the pool`);
       return;
     }
     if (act === 'add') {
-      const t = box.querySelector('#ie-add-piece')?.value; if (!t) return;
+      const t = box.querySelector('#ie-add-piece')?.value; if (!t || !allowedAt(t, place)) return;
       const nm = { kind: 'piece', type: t, space: place };
       S.markers.push(nm); S._addOpen = true;
       persist(`＋ ${pieceName(nm)} → ${placeName(place)}`);
@@ -308,6 +370,9 @@ function moveTo(to) {
   const sp = spaceOf(to), pc = pieceDef(m.type);
   if (sp?.type === 'navalbase' && pc.group === 'army') { S.ctx.notify('Armies can never enter naval bases (3.2.8).'); return; }
   if (S.def.seas.some(z => z.id === to) && FLATS.has(pc.group)) { S.ctx.notify('That marker stays on land.'); return; }
+  if (!allowedAt(m.type, to)) {
+    S.ctx.notify(trackCells(m.type) ? `The ${pc.name} marker stays on its own track.` : 'Only that track\'s own marker goes there.'); return;
+  }
   m.space = to; S.moving = null; S.place = to;
   persist(`⤳ ${pieceName(m)}: ${placeName(from)} → ${placeName(to)}`);
 }
@@ -419,7 +484,7 @@ export async function renderIeMap(game, ctx) {
   const server = gv.ie_markers || def.initialMarkers;
   if (!S || S.game.id !== game.id) {
     S = { def, game, ctx, markers: J(server), base: J(gv.ie_markers || null), dirty: false, saving: 0, place: null, moving: null };
-    _slotIndex = null;
+    _slotIndex = null; _cells = null; _trackCellSet = null;
     S.ctrl = window.IeBoard.render(document.getElementById('ie-board-canvas'), def, { markers: [], onPlaceClick });
     document.querySelectorAll('#ie-displays-canvas, #ie-mpit-canvas, #ie-gw-canvas').forEach(c => { c._ie = null; c.dataset.panel = ''; });
   } else {
