@@ -1938,7 +1938,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=16');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=17');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
