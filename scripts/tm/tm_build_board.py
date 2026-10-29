@@ -736,9 +736,14 @@ for aid_id, nm, src_name in (('tables1', 'Tables Sheet 1', 'Tables 01-01.jpg'), 
                              ('muslim', 'Muslim player aid', 'Muslim player aid-01.jpg'), ('portugal', 'Portuguese player aid', 'Portuguese player aid-01.jpg'),
                              ('spain', 'Spanish player aid', 'Spanish player aid-01.jpg'), ('france', 'French player aid', 'French player aid-01.jpg')):
     im = Image.open(os.path.join(IMG, src_name)).convert('RGB')
+    if aid_id == 'tables2':   # the Free Return column misprints the Plunder one (rules 18.8)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from tm_fix_tables2 import build as _fix_free_return
+        _a = np.asarray(im).astype(np.float32).copy(); _fix_free_return(_a, None)
+        im = Image.fromarray(np.clip(_a, 0, 255).astype(np.uint8))
     os.makedirs(os.path.join(OUT_IMG, 'tm-aids'), exist_ok=True)
     im.save(os.path.join(OUT_IMG, 'tm-aids', aid_id + '.webp'), 'WEBP', quality=86, method=5)
-    aids.append({'id': aid_id, 'name': nm, 'image': {'file': f'tm-aids/{aid_id}.webp', 'w': im.size[0], 'h': im.size[1]},
+    aids.append({'id': aid_id, 'name': nm, 'image': {'file': f'tm-aids/{aid_id}.webp' + ('?v=2' if aid_id == 'tables2' else ''), 'w': im.size[0], 'h': im.size[1]},
                  'viewBox': f'0 0 {im.size[0]} {im.size[1]}', 'slots': []})
 
 # --- boxes on the main map: the French noble houses and the VP depot
