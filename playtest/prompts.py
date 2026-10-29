@@ -57,8 +57,14 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
   through card_marker. Never write VP as free variables.
 - Read the state's field names before writing (minors' influence is "infl"); never write test
   or probe keys. If a save is refused, read the error: it says the shape the server expects.
-- Turn 1 diplomacy terms are not carried out by the server: once a term is accepted, the
-  parties carry it out themselves (e.g. /cards/give for card transfers) before moving on.
+- Diplomacy terms (Turn 1's limited diplomacy and the public proposals of later turns) are
+  not carried out by the server: once a term is accepted, the parties carry it out themselves
+  (e.g. /cards/give for card transfers, set_variable pip_diplomacy for peace) before moving on.
+- Winning a field battle never changes who controls a space: that takes a Control action
+  (HIS 12.2) or a successful assault.
+- Playing a card aligned to another power: its EVENT comes first, carried out by the power its
+  text names, and only then do you spend the CP. An event that helps someone else still
+  happens in full: place what it gives (e.g. Nizam Al-Mulk's free Seljuk Madrasa).
 - A captured Pope or Antipope cannot be committed, but the Papacy still plays its cards
   (Papal Bull included).
 - Before a deal, check your own hand: a card you hold may undo what you are paying for.
@@ -144,8 +150,9 @@ in {language}, with these sections:
 ## 2. Rarezas de diseño y huecos de reglas
 Every ruling you had to make, the rule it touched, and a proposed wording fix.
 ## 3. Desarrollo de la partida
-A concise chronicle of Turn 1 (Civitate, negotiations, Macedonian Dynasty, edicts,
-action phase, Winter) and the final position.
+A concise chronicle of the game, turn by turn (Civitate, negotiations, Macedonian Dynasty,
+edicts, action phases, Winters, Conclaves, wars), the final position and, if the game
+ended, who won and how.
 ## 4. Fiabilidad del playtest
 Where the agents misapplied rules or the harness got in the way, so the designer can
 discount those findings.

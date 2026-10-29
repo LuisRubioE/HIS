@@ -1,4 +1,4 @@
-"""Runs one Turn 1 playtest: accounts, game, phases, reports."""
+"""Runs one playtest: accounts, game, Turn 1 and the following turns, reports."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ from .castle import Castle, CastleError, short_json
 from .config import MAJORS, POWER_NAMES, Config
 from .prompts import COMMON, MODERATOR_ROLE, REPORT_MODERATOR, REPORT_PLAYER, player_role
 from .rules import load_his_rules, load_pip_aid, trim_his_rules
-from .tools import NEGOTIATION_TOOL, TOOL_SCHEMAS, Seat
+from .tools import NEGOTIATION_TOOL, TOOL_SCHEMAS, WAR_COSTS, Seat
 from .transcript import Transcript
 
 
@@ -47,6 +47,7 @@ class Playtest:
         ask["input_schema"]["properties"]["faction"]["enum"] = MAJORS + ["moderator"]
         self.tools = tools
         self._asking: set[str] = set()
+        self.winner: str | None = None        # the moderator's 'VICTORY: …' line, once someone has won
 
     # ── setup ───────────────────────────────────────────────────────────────
     def setup(self) -> None:
@@ -113,7 +114,8 @@ class Playtest:
             r = self.mod.c.patch(self.mod.c.g("/variables"), {"game_variables": seed}, {"faction": "moderator"})
             if "error" in r:
                 raise CastleError(f"Could not seed the board: {r}")
-        self.mod.c.message("🤖 Automated playtest: five AI players and an AI moderator will play Turn 1. "
+        span = "Turn 1" if cfg.last_turn == 1 else f"Turns 1 to {cfg.last_turn}" if cfg.last_turn < 6 else "the whole game"
+        self.mod.c.message(f"🤖 Automated playtest: five AI players and an AI moderator will play {span}. "
                            "Each player applies the rules; reports for the designer will be posted at the end.", "moderator")
 
     @property
@@ -360,7 +362,7 @@ class Playtest:
             "Patriarch committed, Court Intrigues, extra build cost...). Verify what the server applied and apply the rest "
             "(pip_diplomacy, board edits), asking the powers involved when a choice is theirs."))
 
-    def phase_spring(self) -> None:
+    def phase_spring(self, turn: int = 1) -> None:
         for f in MAJORS:
             self.floor(f, (
                 "SPRING DEPLOYMENT (HIS 10, PIP aid sequence step 3): you may move one formation from your capital "
@@ -369,7 +371,8 @@ class Playtest:
                 "notebook with your plan for the turn."))
         self.floor("moderator", (
             "SPRING DEPLOYMENT is over. Check every deployment for legality, and check that the leaders due to enter on "
-            "Turn 1 (rotation table) are on the map; enter them yourself if nobody did (edit_board add)."))
+            f"Turn {turn} (rotation table) are on the map, and that leaders whose time is up have left; enter or remove "
+            "them yourself if nobody did (edit_board add/remove)."))
 
     def phase_edicts(self) -> None:
         ed = self.mod.c.get(self.mod.c.g("/pip/edicts"))
@@ -559,35 +562,173 @@ class Playtest:
                 return
         self.note("A Conclave or Romanos pick was still open after 8 rounds")
 
-    def phase_winter(self) -> None:
+    def phase_winter(self, turn: int = 1) -> None:
+        nxt = turn + 1
+        advanced = lambda g: g.get("status") == "completed" or (g.get("current_turn") or 1) >= nxt
+        last = turn >= 6
         for attempt in range(2):
             g = self.mod.c.game()
-            gv = g.get("game_variables") or {}
-            if g.get("current_turn", 1) >= 2:
+            if advanced(g):
+                if g.get("status") == "completed":
+                    return
                 self.resolve_pauses(winter=True)
                 if not self.gv().get("pip_deal_pending"):
-                    self.floor("moderator", "Turn 2 has started and its hands are dealt. Check that Winter left the game "
-                                            "consistent (hand sizes, VP, rulers, Pope, units). Record anything wrong with "
-                                            "report_issue, then call done.")
+                    self.sync_vp()
+                    self.floor("moderator", (
+                        f"Turn {nxt} has started and its hands are dealt. Check that Winter left the game consistent "
+                        "(hand sizes, VP, rulers, Pope, units). CASTLE's browser places some counters that the harness "
+                        "does not: put each new ruler (successor) on the map in his capital with edit_board add, take dead "
+                        "rulers' counters off, and seat the Pope in Rome if needed. Record anything wrong with report_issue, "
+                        "then call done."))
+                    self.sync_vp()
                     return
                 continue
-            self.floor("moderator", (
-                "WINTER PHASE of Turn 1 (PIP aid 'Winter Phase', 18 steps). The server does these automatically when you "
-                "call castle_post '/advance-turn': VP recap, turn advance, removing plunder markers, uncommitting religious "
-                "leaders, resetting resolved minors, cancelling major-power alliances, ruler mortality, opening a Papal "
-                "Conclave or Romanos IV picks when needed, reshuffling the discard pile, recomputing hand sizes and dealing "
-                "Turn 2 hands. Everything else is for you and the players BEFORE advancing: removing loaned squadrons and "
-                "Harald Hardrada, disbanding mercenaries (dice), returning naval units to ports and land units/leaders to "
-                "fortified spaces (attrition), adding 1 regular to each friendly-controlled capital, plague, trade routes, "
-                "Madrasas and Cathedrals, stem and Pentarchy VP, victory check. Ask each power for its choices with "
-                "ask_player, or do the unambiguous ones yourself. Then call castle_post '/advance-turn' ONCE (if it reports an error, read the state first: a "
-                "slow advance may already have gone through). Do not "
-                "resolve a Conclave or Romanos IV pick yourself: the harness will hand those to the powers concerned."
-                + ("\nA previous attempt did not advance the turn; continue from the current state." if attempt else "")))
-        if self.mod.c.game().get("current_turn", 1) >= 2:
+            verdict = self.floor("moderator", (
+                f"WINTER PHASE of Turn {turn} (PIP aid 'Winter Phase', 18 steps). The server does these automatically when "
+                "you call castle_post '/advance-turn': VP recap, turn advance, removing plunder markers, uncommitting "
+                "religious leaders, resetting resolved minors, cancelling major-power alliances, ruler mortality, opening a "
+                "Papal Conclave or Romanos IV picks when needed, reshuffling the discard pile, recomputing hand sizes and "
+                f"dealing Turn {nxt} hands. Everything else is for you and the players BEFORE advancing: removing loaned "
+                "squadrons and Harald Hardrada, disbanding mercenaries (dice), returning naval units to ports and land "
+                "units/leaders to fortified spaces (attrition), adding 1 regular to each friendly-controlled capital, plague, "
+                "trade routes, Madrasas and Cathedrals, stem and Pentarchy VP. Ask each power for its choices with "
+                "ask_player, or do the unambiguous ones yourself.\n"
+                "Step 15, VICTORY CHECK (PIP aid, Victory): 25 VP or more (most VP wins, ties broken by the previous turn); "
+                "from Turn 4, domination (at least 5 VP ahead of everyone); the automatic victories. "
+                + ("This is the last turn: after Winter the player with the most VP wins (time limit). " if last else "")
+                + "If someone has won, announce it publicly, do NOT advance the turn, and start your done summary with "
+                "'VICTORY: <power> (<how>)'. Otherwise call castle_post '/advance-turn' ONCE (if it reports an error, read "
+                "the state first: a slow advance may already have gone through)"
+                + (" — on this last turn it ends the game; still announce the time-limit winner and start your done "
+                   "summary with 'VICTORY: <power> (time limit)'" if last else "")
+                + ". Do not resolve a Conclave or Romanos IV pick yourself: the harness will hand those to the powers "
+                "concerned." + ("\nA previous attempt did not advance the turn; continue from the current state." if attempt else "")))
+            if verdict.strip().upper().startswith("VICTORY"):
+                self.winner = verdict.strip()[:300]
+                return
+        g = self.mod.c.game()
+        if advanced(g) and g.get("status") != "completed":
             self.resolve_pauses(winter=True)
-        if self.mod.c.game().get("current_turn", 1) < 2 or self.gv().get("pip_deal_pending"):
-            self.note("Winter did not fully complete (turn not advanced or deal still pending)")
+        g = self.mod.c.game()
+        if not advanced(g) or self.gv().get("pip_deal_pending"):
+            self.note(f"Winter of Turn {turn} did not fully complete (turn not advanced or deal still pending)")
+
+    # ── Turns 2-6: the Diplomacy Phase ──────────────────────────────────────
+    def phase_diplomacy(self, turn: int) -> None:
+        """Secret talks among all powers, then the public round on CASTLE's
+        Diplomacy panel (each power in impulse order answers what it was offered
+        and makes its own offers to the powers after it), then the moderator
+        carries out what was agreed (PIP aid, Diplomacy Notes)."""
+        start = len(self.private_log)
+        rounds = max(0, self.cfg.diplomacy_rounds)
+        costs = ", ".join(f"{k} {v}" for k, v in WAR_COSTS.items())
+        for rnd in range(rounds):
+            for f in MAJORS:
+                others = [x for x in MAJORS if x != f]
+                thread = [p for p in self.private_log[start:] if f in (p["from"], p["to"])]
+                so_far = "\n".join(f"- {'YOU' if p['from'] == f else POWER_NAMES[p['from']]} → "
+                                   f"{'YOU' if p['to'] == f else POWER_NAMES[p['to']]}: {p['text']}" for p in thread) \
+                    or "(nothing said yet)"
+                self.seats[f].inbox.clear()
+                self.seats[f].allow_private_to = set(others)
+                try:
+                    self.floor(f, (
+                        f"YOUR SECRET TALKS THIS TURN (oldest first):\n{so_far}\n\n"
+                        f"DIPLOMACY PHASE of Turn {turn}, secret negotiations, round {rnd + 1} of {rounds}. Talk to any power "
+                        "with send_private (only the addressee sees it); answer what you were sent. Be concrete: peace, "
+                        "alliances for this turn, minor-power influence, captured leaders (ransom or transfer), cards, "
+                        "lifting excommunications, wars you may declare. Nothing binds until it is announced publicly in "
+                        "the next step. Keep your notebook up to date. Then call done."), include_state=(rnd == 0))
+                finally:
+                    self.seats[f].allow_private_to = set()
+        self._formal_diplomacy(turn, costs)
+        ph = self.mod.c.get(self.mod.c.g("/diplomacy"))
+        accepted = [p for p in (ph.get("proposals") or []) if p.get("status") == "accepted"] if isinstance(ph, dict) else []
+        self.floor("moderator", (
+            f"The DIPLOMACY PHASE of Turn {turn} has closed. Accepted public agreements: {short_json(accepted, 4000)}\n"
+            "Make sure every accepted agreement and every declaration of war is carried out in the game (pip_diplomacy, "
+            "pip_dungeons, minor influence, cards given with '/cards/give', board), asking the parties to execute what is "
+            "theirs (ask_player); check that each declaration of war was legal and paid. Then, per the PIP aid's Diplomacy "
+            "Notes: for each leader still captive, ask the captor whether it rolls for ransom/captivity and apply the "
+            "result; a power lifting an excommunication pays 1 card to the Papacy now. Record rules gaps with "
+            "report_issue, then call done."))
+        self.sync_vp()
+
+    def _formal_diplomacy(self, turn: int, costs: str) -> None:
+        last, same = None, 0
+        for _ in range(30):
+            ph = self.mod.c.get(self.mod.c.g("/diplomacy"))
+            if not isinstance(ph, dict) or "error" in ph:
+                self.note(f"Turn {turn} diplomacy: could not read the phase ({str(ph)[:200]})")
+                return
+            if ph.get("status") != "active":
+                return
+            f = ph.get("current_proposer_faction")
+            if f not in MAJORS:
+                self.note(f"Turn {turn} diplomacy: unexpected proposer {f}")
+                return
+            same = same + 1 if f == last else 0
+            last = f
+            if same >= 2:   # two floors and the round is still open: close it for them
+                r = self.seats[f].c.post(self.seats[f].c.g("/diplomacy/end-round"))
+                self.note(f"Turn {turn} diplomacy: {f} did not end its round; the harness ended it ({short_json(r, 200)})")
+                if isinstance(r, dict) and "error" in r:
+                    return
+                continue
+            mine = [p for p in ph.get("proposals") or [] if p.get("to_faction") == f and p.get("status") == "pending"]
+            later = MAJORS[MAJORS.index(f) + 1:]
+            ask = (f"Proposals made to you, answer each: {short_json(mine, 3000)}\nAnswer with castle_post "
+                   "'/diplomacy/proposals/<id>/respond' body {\"accept\": true|false}. " if mine else "Nobody has made you a proposal. ")
+            offer = (f"Then you may make public proposals, one per call, to the powers after you in the order ({later}): "
+                     f"castle_post '/diplomacy/propose' body {{\"from_faction\": \"{f}\", \"to_faction\": \"<power>\", "
+                     "\"text\": \"<exact terms>\"}}; an accepted proposal binds both sides. Finally close your round with "
+                     "castle_post '/diplomacy/end-round'." if later else
+                     "You are last in the order: you make no proposals, and the phase closes by itself once you have answered.")
+            self.floor(f, (
+                f"DIPLOMACY PHASE of Turn {turn}, public round of {POWER_NAMES[f]} (order: {MAJORS}). "
+                + ("You have not finished your round yet. " if same else "") + ask + offer +
+                "\nIn your round you may also declare war (HIS declarations of war; PIP: suing for peace does not exist, a "
+                "war ends only by agreement): announce it with post_public, pay its CP cost by discarding cards as HIS "
+                f"says, and set it with set_variable pip_diplomacy. Costs in CP per pair: {costs}. A pair not listed "
+                "cannot declare war. Allies of this turn: set_variable pip_diplomacy '<a>:<b>' = 'allied' once agreed "
+                "(alliances end in Winter)."))
+        self.note(f"Turn {turn} diplomacy hit the iteration cap")
+
+    def sync_vp(self) -> None:
+        """What the browser does on every render: recompute VP from the map
+        (server-side changes such as Romanos IV's unrest move them too)."""
+        try:
+            self.mod.push_vp(self.gv())
+        except Exception as exc:
+            self.tx.info(f"VP sync failed: {exc}")
+
+    def run_phases(self, turn: int, phases: list, gates: dict) -> bool:
+        """Play one turn's phases; False when the session must stop (budget, a stuck phase, a victory)."""
+        for name, fn in phases:
+            self.tx.info(f"===== TURN {turn} · PHASE: {name} =====")
+            try:
+                self.mod.c.message(f"▶ Turn {turn} · Phase: {name}", "moderator")
+                self.sync_vp()
+                fn()
+            except (BudgetExceeded, FloorLimit) as exc:
+                self.note(f"Stopped during Turn {turn} '{name}': {exc}")
+                return False
+            except Exception as exc:
+                self.note(f"Turn {turn} phase '{name}' crashed: {exc.__class__.__name__}: {exc}")
+                self.tx.info(traceback.format_exc())
+            gate = gates.get(name)
+            if gate and not gate():
+                self.note(f"Stopping the session: Turn {turn} phase '{name}' did not complete, and the next phases depend on it")
+                return False
+            if self.winner:
+                return False
+        g = self.mod.c.game()
+        if g.get("status") == "completed":
+            return False
+        if (g.get("current_turn") or 1) <= turn:
+            self.note(f"Stopping the session: Turn {turn} did not advance")
+            return False
+        return True
 
     # ── reports ─────────────────────────────────────────────────────────────
     def error_tally(self) -> str:
@@ -642,7 +783,9 @@ class Playtest:
         except Exception as exc:
             mod_txt = f"(moderator report failed: {exc})"
         self.tx.save("report_moderator.md", f"# Informe del moderador\n\n{mod_txt}\n")
-        full = [f"# Playtest automático de Primus Inter Pares — Turno 1\n",
+        played = (self.mod.c.game().get("current_turn") or 1)
+        full = [f"# Playtest automático de Primus Inter Pares — {'Turno 1' if played <= 1 else f'Turnos 1 a {played}'}\n",
+                *( [f"Resultado: {self.winner}\n"] if self.winner else []),
                 f"Partida CASTLE id {self.game_id} ('{self.cfg.game_name}') en {self.cfg.base_url}/castle\n",
                 f"Jugadores: {self.cfg.player_model} · Moderador: {self.cfg.moderator_model}\n",
                 "## Informe del moderador\n", mod_txt, "\n"]
@@ -688,38 +831,38 @@ class Playtest:
             self.preflight()
         self.setup()
         self.build_context()
-        phases = [("civitate", self.phase_civitate),
-                  ("limited diplomacy 1", lambda: self.phase_limited_diplomacy(1)),
-                  ("macedonian dynasty", self.phase_macedonian),
-                  ("limited diplomacy 2", lambda: self.phase_limited_diplomacy(2)),
-                  ("spring deployment", self.phase_spring),
-                  ("edicts", self.phase_edicts),
-                  ("action phase", lambda: self.phase_actions(review_every=self.cfg.review_every)),
-                  ("winter", self.phase_winter)]
+        t1 = [("civitate", self.phase_civitate),
+              ("limited diplomacy 1", lambda: self.phase_limited_diplomacy(1)),
+              ("macedonian dynasty", self.phase_macedonian),
+              ("limited diplomacy 2", lambda: self.phase_limited_diplomacy(2)),
+              ("spring deployment", lambda: self.phase_spring(1)),
+              ("edicts", self.phase_edicts),
+              ("action phase", lambda: self.phase_actions(review_every=self.cfg.review_every)),
+              ("winter", lambda: self.phase_winter(1))]
         # A phase that could not finish blocks the next ones; stop instead of spending tokens in circles.
+        all_passed = lambda: all(p.get("passed_current_turn") for p in self.mod.c.game().get("players", [])
+                                 if p.get("faction") in MAJORS)
         gates = {
             "civitate": lambda: self.t1().get("step") != "civitate",
             "limited diplomacy 1": lambda: self.t1().get("step") not in ("civitate", "ltd_diplo_1"),
             "macedonian dynasty": lambda: self.t1().get("step") in ("ltd_diplo_2", "done"),
             "limited diplomacy 2": lambda: self.t1().get("step") == "done",
-            "action phase": lambda: all(p.get("passed_current_turn") for p in self.mod.c.game().get("players", [])
-                                        if p.get("faction") in MAJORS),
+            "action phase": all_passed,
         }
-        for name, fn in phases:
-            self.tx.info(f"===== PHASE: {name} =====")
-            try:
-                self.mod.c.message(f"▶ Phase: {name}", "moderator")
-                fn()
-            except (BudgetExceeded, FloorLimit) as exc:
-                self.note(f"Stopped during '{name}': {exc}")
-                break
-            except Exception as exc:
-                self.note(f"Phase '{name}' crashed: {exc.__class__.__name__}: {exc}")
-                self.tx.info(traceback.format_exc())
-            gate = gates.get(name)
-            if gate and not gate():
-                self.note(f"Stopping the session: phase '{name}' did not complete, and the next phases depend on it")
-                break
+        if self.run_phases(1, t1, gates):
+            for turn in range(2, self.cfg.last_turn + 1):
+                g = self.mod.c.game()
+                if self.winner or g.get("status") == "completed" or (g.get("current_turn") or 1) != turn:
+                    break
+                phases = [("diplomacy", lambda t=turn: self.phase_diplomacy(t)),
+                          ("spring deployment", lambda t=turn: self.phase_spring(t)),
+                          ("edicts", self.phase_edicts),
+                          ("action phase", lambda: self.phase_actions(review_every=self.cfg.review_every)),
+                          ("winter", lambda t=turn: self.phase_winter(t))]
+                if not self.run_phases(turn, phases, {"action phase": all_passed}):
+                    break
+        if self.winner:
+            self.tx.info(f"Winner: {self.winner}")
         self.tx.info("===== REPORTS =====")
         doc = self.reports()
         self.tx.info(f"Done. Reports in {os.path.abspath(self.cfg.output_dir)} and in the game journal "

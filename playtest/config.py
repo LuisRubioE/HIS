@@ -43,10 +43,15 @@ class Config:
     # so a redeploy or a restart never launches a second (paid) playtest by accident.
     game_name: str = field(default_factory=lambda: _env("PLAYTEST_GAME_NAME"))
     # Safety limits so a confused run cannot burn money for ever.
-    max_total_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_TOTAL_TOKENS", "30000000")))
+    # Weighted like the bill (see Budget.weighted). Turn 1 takes about 8 million; a whole game, 6 turns, ~60-80.
+    max_total_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_TOTAL_TOKENS", "100000000")))
     max_agent_steps: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_AGENT_STEPS", "40")))
-    max_floor_calls: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_FLOOR_CALLS", "400")))
+    max_floor_calls: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_FLOOR_CALLS", "2500")))
     negotiation_rounds: int = field(default_factory=lambda: int(_env("PLAYTEST_NEGOTIATION_ROUNDS", "4")))
+    # Rounds of open (all-to-all) secret talks in each Diplomacy Phase from Turn 2 on.
+    diplomacy_rounds: int = field(default_factory=lambda: int(_env("PLAYTEST_DIPLOMACY_ROUNDS", "2")))
+    # Play up to this turn (the game lasts six; 1 = only the scripted Turn 1, as the first playtests did).
+    last_turn: int = field(default_factory=lambda: max(1, min(6, int(_env("PLAYTEST_LAST_TURN", "6")))))
     # Moderator reviews the action phase in batches of this many impulses (5 = once per round of the
     # five powers; 1 = after every impulse, more findings at a higher cost; 0 = only at Winter).
     review_every: int = field(default_factory=lambda: int(_env("PLAYTEST_REVIEW_EVERY", "5") or 0))

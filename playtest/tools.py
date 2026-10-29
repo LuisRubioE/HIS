@@ -45,6 +45,33 @@ def _load_vp_types() -> list[dict]:
 VP_TYPES = _load_vp_types()
 
 
+def _load_war_costs() -> dict:
+    """The CP cost of declaring war per pair, from the diplomacy board (castle-app.js PIP_DIPLO_COST)."""
+    import os
+    import re
+    path = os.path.join(os.path.dirname(__file__), "..", "frontend", "castle", "static", "js", "castle-app.js")
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    block = src[src.index("const PIP_DIPLO_COST = {"):]
+    block = block[:block.index("};")]
+    return {k: v for k, v in re.findall(r"'(\w+:\w+)': '(\w+)'", block) if v != "na"}
+
+
+WAR_COSTS = _load_war_costs()
+
+
+# The diplomacy board's order (rows then columns): a pair's key names the
+# earlier one first, as CASTLE stores it ('seljuk:byzantium', 'byzantium:hungary').
+DIPLO_ORDER = MAJORS + ["crusade", "fatimids", "hungary", "poland", "venice", "kievan_rus"]
+
+
+def diplo_key(k: str) -> str:
+    a, _, b = str(k).partition(":")
+    if a in DIPLO_ORDER and b in DIPLO_ORDER and DIPLO_ORDER.index(a) > DIPLO_ORDER.index(b):
+        return f"{b}:{a}"
+    return k
+
+
 def _schema(name: str, desc: str, props: dict | None = None, required: list | None = None) -> dict:
     return {"name": name, "description": desc,
             "input_schema": {"type": "object", "properties": props or {}, "required": required or []}}
@@ -74,7 +101,8 @@ TOOL_SCHEMAS = [
     _schema("set_variable",
             "Change one value inside a game variable (not the map, not VP). key is one of: " + ", ".join(sorted(WRITABLE_VARS)) +
             ". path is a list of nested keys; prefer the deepest path over rewriting a whole variable. Shapes "
-            "(the server refuses anything else): pip_diplomacy ['byzantium:seljuk'] = 'war'|'allied'|'none'; "
+            "(the server refuses anything else): pip_diplomacy ['seljuk:byzantium'] = 'war'|'allied'|'none' (pair in the board's order: seljuk, byzantium, hre, "
+            "normandy, papacy, crusade, then the minors; the tool fixes a reversed pair); "
             "pip_minors ['<minor>','infl','<power>'] = integer, ['<minor>','control'] = power or null, "
             "['<minor>','resolved'] = true/false (minors: fatimids, hungary, poland, venice, kievan_rus); "
             "pip_reforms ['<line>'] = steps 0-4 (lines: simony, celibacy, authority, monastic, centralization, "
@@ -300,6 +328,8 @@ class Seat:
     def set_variable(self, key: str, path: list, value: Any, reason: str) -> str:
         if key not in WRITABLE_VARS:
             return f"Refused: {key} is not writable here. Writable: {sorted(WRITABLE_VARS)}"
+        if key == "pip_diplomacy" and len(path) == 1:
+            path = [diplo_key(path[0])]
         g = self.c.game()
         gv = g.get("game_variables") or {}
         base = copy.deepcopy(gv.get(key))
@@ -407,7 +437,7 @@ class Seat:
         if name == "get_discard":
             d = c.get(c.g("/discard"), log=False)
             rm = c.get(c.g("/removed"), log=False)
-            fmt = lambda xs: ", ".join(f"{x['card']['card_natural_id']} {x['card']['name']}" for x in xs) if isinstance(xs, list) else str(xs)
+            fmt = lambda xs: ", ".join(f"{x['card']['card_natural_id']} {x['card']['name']} (iid {x['id']})" for x in xs) if isinstance(xs, list) else str(xs)
             return f"DISCARD: {fmt(d)}\nREMOVED: {fmt(rm)}"
         if name == "edit_board":
             return self.edit_board(inp.get("ops") or [], inp.get("reason") or "")
@@ -448,8 +478,10 @@ class Seat:
             return short_json(c.get(c.g(inp.get("path") or ""), {"faction": self.seat}), 8000)
         if name == "castle_post":
             path = inp.get("path") or ""
-            if not path.startswith("/") or ".." in path or path.startswith("/admin") or "/admin/" in path:
-                return "Refused: path must be a game endpoint like '/pip/edicts/submit'."
+            admin_ok = self.seat == "moderator" and path.rstrip("/") == "/admin/move-card"   # documented above
+            if not path.startswith("/") or ".." in path or (("/admin" in path) and not admin_ok):
+                return ("Refused: path must be a game endpoint like '/pip/edicts/submit'"
+                        + (" (of the admin endpoints only the moderator's '/admin/move-card' is open)." if "/admin" in path else "."))
             if path.rstrip("/") in ("", "/variables"):
                 return "Refused: use edit_board or set_variable for game variables."
             params = dict(inp.get("params") or {})
