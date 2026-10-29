@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=38';
+import { CastleAPI, onMutation } from './castle-api.js?v=39';
 import { renderTmMap, tmBusy } from './tm-map.js?v=28';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -10594,11 +10594,19 @@ qs('#del-card-btn')?.addEventListener('click', async () => {
   const id = qs('#del-card-id').value.trim();
   if (!id) { showErr('del-card-error', 'Enter a card code'); return; }
   if (!confirm(`Delete card ${id} (${gt.toUpperCase()})? This cannot be undone.`)) return;
-  try {
-    const res = await CastleAPI.deleteCard(gt, id);
-    qs('#del-card-result').innerHTML = `✓ Deleted <strong>${esc(res.deleted)}</strong>${res.name ? ' — ' + esc(res.name) : ''}`;
+  const done = (res) => {
+    qs('#del-card-result').innerHTML = `✓ Deleted <strong>${esc(res.deleted)}</strong>${res.name ? ' — ' + esc(res.name) : ''}`
+      + (res.removed_from_games ? ` (and its ${res.removed_from_games} copy(ies) in games)` : '');
     qs('#del-card-id').value = '';
-  } catch (err) { showErr('del-card-error', err.message); }
+  };
+  try {
+    done(await CastleAPI.deleteCard(gt, id));
+  } catch (err) {
+    // still in some games: say where, and offer to take it out of them too
+    if (err.status === 409 && confirm(`${err.message}\n\nDelete it anyway? Its copies leave those games (decks, hands, discard piles) and each game's journal says so.`)) {
+      try { done(await CastleAPI.deleteCard(gt, id, true)); } catch (e2) { showErr('del-card-error', e2.message); }
+    } else showErr('del-card-error', err.message);
+  }
 });
 
 // PIP-leak cleanup (admin): dry run reports counts + a sample, then Apply.
