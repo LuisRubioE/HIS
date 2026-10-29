@@ -144,6 +144,14 @@ function isOcean(id) { return S.def.seas.some(z => z.id === id && z.kind === 'oc
 const EXPLORER_POWER = { muslim: 'north_africa', portugal: 'portugal', spain: 'spain', france: 'france' };
 const cartTotal = (zone) => (/^ocean_[1-4AB]$/.test(zone) ? 2 : 1);
 const cartType = (zone) => `cart_${zone}`;
+// the Cartography counters still in each zone's box on the map (drawn, not stored)
+function cartMarkers() {
+  if (!S.vars?.vp?.cur) return [];
+  return S.def.seas.filter(z => z.kind === 'ocean').flatMap(z => {
+    const left = Math.max(0, cartTotal(z.id) - cartHolders(z.id).length);
+    return Array.from({ length: left }, () => ({ kind: 'piece', type: cartType(z.id), space: `cart.${z.id}`, derived: true }));
+  });
+}
 const exploredBy = (zone, p) => S.markers.some(m => m.kind === 'control' && m.space === zone && m.power === EXPLORER_POWER[p]);
 const cartHolders = (zone) => PLAYERS.filter(p => (S.vars.vp.cur.store[p] || []).some(x => x.type === cartType(zone)));
 function oceanRows(zone, ro) {
@@ -271,7 +279,7 @@ function derivedMarkers() {
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
 function draw() {
-  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker()));
+  S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker(), cartMarkers()));
   drawBoards();
 }
 
@@ -775,7 +783,7 @@ function wirePanel(box) {
 // VP depot and the Papal Curia (the Pope's box follows the Papacy's ally)
 function holdsUnits(id) {
   const box = S.def.boxes.find(b => b.id === id);
-  return !box || (box.kind !== 'noble' && box.kind !== 'depot' && id !== 'pope');
+  return !box || (box.kind !== 'noble' && box.kind !== 'depot' && box.kind !== 'cart' && id !== 'pope');
 }
 
 function finishMove(to) {
@@ -803,6 +811,7 @@ function finishMove(to) {
 }
 
 function onPlaceClick(id) {
+  if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   if (_moving && id !== _moving.from) {
     const err = finishMove(id);
     if (!err) S.place = id;
@@ -1341,7 +1350,7 @@ function allDestinations(exclude, m) {
   if (house) return `<optgroup label="${ESC(trackBoxes(house)[0]?.name.split(':')[0] || 'Loyalty track')}">${trackBoxes(house).filter(b => b.id !== exclude)
     .map(b => `<option value="${b.id}"${b.id === want ? ' selected' : ''}>${ESC(b.name.split(': ').slice(1).join(': ') || b.name)}</option>`).join('')}</optgroup>`;
   const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept === 'treaty').map(b => [b.id, b.name])]);
-  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
+  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope' && b.kind !== 'cart').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
   groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
   return groups.map(([g, os]) => `<optgroup label="${ESC(g)}">${os.map(([v, n]) => `<option value="${v}"${v === want ? ' selected' : ''}>${ESC(n)}</option>`).join('')}</optgroup>`).join('');
@@ -1938,7 +1947,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=17');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=18');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
