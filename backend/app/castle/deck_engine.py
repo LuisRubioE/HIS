@@ -6162,6 +6162,21 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+        # 18.2: a Nasrid home space Spain took this turn and still holds loses
+        # its home property: its special Spanish control marker (the Arabic
+        # seal) turns to the normal side. Spain can only take one at war.
+        tmm = gv_tm.get("tm_markers")
+        if isinstance(tmm, list):
+            flipped = [m.get("space") for m in tmm if isinstance(m, dict) and m.get("kind") == "control" and m.get("special")]
+            if flipped:
+                for m in tmm:
+                    if isinstance(m, dict) and m.get("kind") == "control":
+                        m.pop("special", None)
+                gv_tm["tm_markers"] = tmm
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_nasrid_home_lost", {"spaces": flipped})
         # 18.9: the alliances between major powers are over (their Allied
         # markers come off the Diplomacy Chart); wars, and alliances with
         # minors, stay.

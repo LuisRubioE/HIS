@@ -213,9 +213,9 @@ LEADERS = [  # (id, name, power, image, naval)
 CONTROL = {  # power -> {square, triangle, hex}
     # Castile and Aragon share one Spanish marker (power 'spain'); the castile
     # and aragon entries stay so older saves still draw.
-    'spain': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
-    'castile': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
-    'aragon': ('ESP Control.png', 'Esp Triangulo2.png', 'ESp Hexag.png'),
+    'spain': ('ESP Control.png', 'Esp TrianguloESC.png', 'ESp Hexag.png'),
+    'castile': ('ESP Control.png', 'Esp TrianguloESC.png', 'ESp Hexag.png'),
+    'aragon': ('ESP Control.png', 'Esp TrianguloESC.png', 'ESp Hexag.png'),
     'portugal': ('PRT Control 1.png', 'PRT Triangulo 1.png', 'PRT hex 1.png'),
     'beltranejos': ('PRT control 2.png', 'PRT Triangulo 1.png', 'PRT Hex 2.png'),
     'france': ('FRN control 1.png', 'FRN triangulo 1.png', 'FRN hex 1.png'),
@@ -277,6 +277,13 @@ naos = [{'id': i, 'power': p, 'crew': c, 'piracy': pr,
          'img': save_art(f, i), 'img_d': save_art(d, i + '_d')} for p, i, c, pr, f, d in NAOS]
 control = {p: {k: (save_art(f, f'control_{p}_{k}') if f else None) for k, f in zip(('square', 'triangle', 'hex'), fs)}
            for p, fs in CONTROL.items()}
+for p in ('spain', 'castile', 'aragon'):
+    control[p]['triangle'] += '?v=2'   # it used to be the special (Arabic) triangle
+    # The special Spanish markers (the Arabic seal) go only on a Nasrid non-key
+    # home space Spain took from the Nasrids this Action Phase (Reconquista
+    # rules; turned to the normal face in the Winter Phase, 18.2).
+    control[p]['triangle_special'] = save_art('Esp Triangulo2.png', f'control_{p}_triangle_special')
+    control[p]['hex_special'] = save_art('ESp hexag 2.png', f'control_{p}_hex_special')
 markers = {k: save_art(f, 'marker_' + k) for k, f in MARKERS.items()}
 
 # ---------------------------------------------------------------- the board
@@ -811,6 +818,8 @@ for sp in spaces:
     owner = sp.get('home')
     marker = 'spain' if owner in ('castile', 'aragon') else owner
     if not owner or not POWERS.get(owner, {}).get('player') or not (control.get(marker) or {}).get(SHAPE_OF[sp['type']]):
+        continue
+    if owner == 'nasrid' and not sp.get('home2'):   # no marker: the space is still a Nasrid home space (Reconquista rules)
         continue
     markers0.append({'kind': 'control', 'space': sp['id'], 'power': marker, 'shape': SHAPE_OF[sp['type']]})
     added += 1
