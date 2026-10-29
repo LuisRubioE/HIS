@@ -82,7 +82,7 @@
     }
     if (m.kind === 'control') {
       const set = def.control[m.power] || {};
-      const f = set[m.shape] || set.square || set.hex;
+      const f = (m.special && set[m.shape + '_special']) || set[m.shape] || set.square || set.hex;
       return f ? { src: ART + f, w: 92, h: m.shape === 'hex' ? 104 : 92 } : null;
     }
     if (m.kind === 'status') {
