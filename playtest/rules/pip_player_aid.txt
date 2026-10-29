@@ -44,7 +44,7 @@ Trade · add goods to a route | 2-5 | PIP. 2/3/4/5 CP for 1/2/3/4 goods
 Trade · remove goods from a route | 1-5 | PIP. 1 CP per good removed
 Reform the Church | 1 | PIP. Papacy. Advance one reform step
 Gain diplomatic influence with a minor | 1-2 | PIP. 1 per level if you share the minor's religion, 2 if not
-Gain stem influence | 1-3 | PIP. HRE, and the Papacy before and during the German Civil War
+Gain stem influence | 1-3 | PIP. HRE, and the Papacy before and during the German Civil War. Per step: 3 off either end, 1 onto either end, 2 between (printed on the stem track)
 Build Madrasa | 2 | PIP. Seljuk. Baghdad, Nishapur or Isfahan. Max 1 per turn, 3 on board
 Build Cathedral | 4 | PIP. HRE. Any space it controls, without a cathedral. Max 1 per turn, 3 on board
 Activate Benedictine Abbey | 3 | PIP. Papacy. After Monastic Reform is complete
@@ -336,7 +336,7 @@ Avoidance: Council of Constantinople
 If Byzantium is still Catholic and the Pope is in Constantinople, the Papacy may convene the Council with the Papal Bull. This seals the Schism as impossible for the rest of the game and awards 2 VP to the Papacy and 1 VP to Byzantium.
 
 Stem Duchies and Loyalty [HRE / PAPACY]
-Five stems, each with its own loyalty marker (Imperial through Papal). The HRE or Papacy may spend 1 to 3 CP to shift a marker one step.
+Five stems, each with its own loyalty marker (Imperial through Papal). The HRE or Papacy may spend CP to shift a marker one step; the cost is printed on the stem track: 3 CP to move off either end (out of fully Imperial or fully Papal), 1 CP to move onto either end, and 2 CP for the steps in between.
 STEM | KEY
 Lotharingia | Aachen (capital) + 1 key
 Franconia | Mayence (Mainz)

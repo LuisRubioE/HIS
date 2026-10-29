@@ -72,6 +72,17 @@ def diplo_key(k: str) -> str:
     return k
 
 
+def stem_cost(a: int, b: int) -> int:
+    """CP to shift a stem from a to b, step by step, as CASTLE's stem panel charges (_stemCost):
+    leaving either end costs 3, reaching either end 1, the steps between 2."""
+    total, d = 0, (1 if b > a else -1)
+    while a != b:
+        nxt = a + d
+        total += 3 if (a, nxt) in ((0, 1), (4, 3)) else 1 if (a, nxt) in ((1, 0), (3, 4)) else 2
+        a = nxt
+    return total
+
+
 def _schema(name: str, desc: str, props: dict | None = None, required: list | None = None) -> dict:
     return {"name": name, "description": desc,
             "input_schema": {"type": "object", "properties": props or {}, "required": required or []}}
@@ -107,7 +118,9 @@ TOOL_SCHEMAS = [
             "['<minor>','resolved'] = true/false (minors: fatimids, hungary, poland, venice, kievan_rus); "
             "pip_reforms ['<line>'] = steps 0-4 (lines: simony, celibacy, authority, monastic, centralization, "
             "conclaves); pip_stems ['pos','<stem>'] = 0 (fully Imperial) to 4 (fully Papal) (stems: lotharingia, "
-            "franconia, bavaria, saxony, swabia), ['arch','<archbishop>','papal'] = true/false (archbishops: cologne, "
+            "franconia, bavaria, saxony, swabia; paid with CP, each step costs what the stem track shows: 3 to leave "
+            "either end (0→1, 4→3), 1 to reach either end (1→0, 3→4), 2 for the steps in between; archbishops and "
+            "events move it for free; the tool states the CP cost of the shift you save), ['arch','<archbishop>','papal'] = true/false (archbishops: cologne, "
             "trier, mainz, salzburg, magdeburg, hamburg, besancon, milan, aquileia, ravenna); "
             "pip_dungeons ['<captor>'] = list of captured leaders' map markers; pip_flags ['greek_fire'] = true "
             "(Greek Fire, PIP-046: the marker on the Byzantine card for the rest of the game). Read get_state first "
@@ -360,9 +373,15 @@ class Seat:
         if "error" in r:
             return f"SAVE FAILED: {r}"
         self.push_vp(r.get("game_variables") or {})
-        self.c.message(f"[{reason}] {key}{'.' + '.'.join(path) if path else ''} = {short_json(value, 300)}", self.faction_param)
+        cost = ""
+        if key == "pip_stems" and len(path) == 2 and path[0] == "pos":
+            was = ((base or {}).get("pos") or {}).get(path[1])
+            if isinstance(was, int) and isinstance(value, int) and was != value:
+                cost = f" (with CP this shift costs {stem_cost(was, value)} CP on the stem track)"
+        self.c.message(f"[{reason}] {key}{'.' + '.'.join(path) if path else ''} = {short_json(value, 300)}{cost}", self.faction_param)
         extra = f"\nMERGE CONFLICTS: {r['merge_conflicts']}" if r.get("merge_conflicts") else ""
-        return f"Saved {key}{'.' + '.'.join(path) if path else ''}.{extra}"
+        return (f"Saved {key}{'.' + '.'.join(path) if path else ''}.{extra}"
+                + (f"\nCost{cost}: if you paid with CP, check it against what your card gave." if cost else ""))
 
     def _write_var(self, key: str, new: Any, base: Any, journal: str) -> str:
         body = {"game_variables": {key: new}}
