@@ -136,6 +136,32 @@ function placeName(id) {
   return vb ? vb.name : id;
 }
 function isSea(id) { return S.def.seas.some(z => z.id === id); }
+function isOcean(id) { return S.def.seas.some(z => z.id === id && z.kind === 'ocean'); }
+// Exploration Map (16.6). An explored Ocean Zone carries that player's hexagonal
+// control marker (a North African one for the Muslim player); each zone's box
+// starts with two 1 VP Cartography markers (Zones 1-4, A, B) or one (5-8),
+// won by the first players to roll "Gain VP", never two by the same player.
+const EXPLORER_POWER = { muslim: 'north_africa', portugal: 'portugal', spain: 'spain', france: 'france' };
+const cartTotal = (zone) => (/^ocean_[1-4AB]$/.test(zone) ? 2 : 1);
+const cartType = (zone) => `cart_${zone}`;
+const exploredBy = (zone, p) => S.markers.some(m => m.kind === 'control' && m.space === zone && m.power === EXPLORER_POWER[p]);
+const cartHolders = (zone) => PLAYERS.filter(p => (S.vars.vp.cur.store[p] || []).some(x => x.type === cartType(zone)));
+function oceanRows(zone, ro) {
+  const zname = placeName(zone);
+  const ex = PLAYERS.filter(p => exploredBy(zone, p)), not = PLAYERS.filter(p => !ex.includes(p));
+  let h = `<div class="tm-row"><span class="tm-lbl">Explored by</span><span class="tm-ctrs">${ex.length ? ex.map(p =>
+    `<span class="tm-chip-x">${ctrImg({ kind: 'control', power: EXPLORER_POWER[p], shape: 'hex' }, 28)} ${ESC(PLAYER_LABEL[p])}${ro ? '' : ` <button class="btn-ghost btn-sm" data-act="unexplore" data-p="${p}" title="Remove ${ESC(PLAYER_LABEL[p])}'s exploration marker">✕</button>`}</span>`).join(' ')
+    : '<span class="text-muted text-xs">nobody yet (Terra Incognita)</span>'}</span>`;
+  if (!ro && not.length) h += `<span class="tm-acts"><select id="tm-explore-p">${not.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select>
+    <button class="btn-secondary btn-sm" data-act="explore" title="A Nao passed the Terra Incognita check (9+): place this player's control marker here">Mark explored</button></span>`;
+  h += `</div>`;
+  const tot = cartTotal(zone), holders = cartHolders(zone), left = Math.max(0, tot - holders.length);
+  const can = ex.filter(p => !holders.includes(p));
+  h += `<div class="tm-row"><span class="tm-lbl">Cartography</span><span class="text-xs"><strong>${left} of ${tot}</strong> 1 VP marker${tot === 1 ? '' : 's'} left in the box${holders.length ? ` · won by ${holders.map(p => ESC(PLAYER_LABEL[p])).join(', ')}` : ''}</span>`;
+  if (!ro && left && can.length) h += `<span class="tm-acts">${can.map(p => `<button class="btn-primary btn-sm" data-act="cart" data-p="${p}" title="${ESC(PLAYER_LABEL[p])} rolled Gain VP (11+ on the Terra Incognita or Cartography table): the marker goes on their card">＋1 VP ${ESC(PLAYER_LABEL[p])}</button>`).join(' ')}</span>`;
+  h += `</div><div class="text-muted text-xs" style="margin:-.1rem 0 .3rem">Explore: Terra Incognita 9-10 explored, 11+ explored and 1 Cartography VP (2D6 + crew). Cartography roll later from here: 11+ for the VP. One marker per player per zone.</div>`;
+  return h;
+}
 function neighbours(id, naval) {
   const out = [];
   const add = (to, how) => { if (to !== id && !out.some(o => o.id === to)) out.push({ id: to, how }); };
@@ -360,6 +386,9 @@ function renderPanel() {
       `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${isHomeOf(sp, p) ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
   }
+
+  // Ocean Zones (16.6): who has explored it, and its Cartography VP markers
+  if (isOcean(place)) h += oceanRows(place, ro);
 
   // unit stacks
   classes.forEach(cls => {
@@ -671,6 +700,24 @@ function wirePanel(box) {
     else if (act === 'addpiece') {
       const t = document.getElementById('tm-add-piece').value;
       if (t) { const m = { kind: 'piece', type: t, space: place }; S.markers.push(m); persist(`＋ ${pieceName(m)} → ${where(place)}`); }
+    }
+    else if (act === 'explore' || act === 'unexplore') {
+      const p = act === 'explore' ? document.getElementById('tm-explore-p').value : b.dataset.p, power = EXPLORER_POWER[p];
+      if (act === 'explore' && p && !exploredBy(place, p)) {
+        S.markers.push({ kind: 'control', space: place, power, shape: 'hex' });
+        persist(`🧭 ${placeName(place)} explored by ${PLAYER_LABEL[p]}`);
+      } else if (act === 'unexplore') {
+        S.markers = S.markers.filter(x => !(x.kind === 'control' && x.space === place && x.power === power));
+        persist(`✕ ${placeName(place)}: ${PLAYER_LABEL[p]}'s exploration marker removed`);
+      }
+    }
+    else if (act === 'cart') {
+      const p = b.dataset.p;
+      if (exploredBy(place, p) && !cartHolders(place).includes(p) && cartHolders(place).length < cartTotal(place)) {
+        S.vars.vp.cur.store[p].push({ type: cartType(place), label: `Cartography (${placeName(place)})`, vp: 1 });
+        persistVar('vp', vpLog(`${PLAYER_LABEL[p]} +1 VP: Cartography (${placeName(place)})`));
+        renderVp(); draw();
+      }
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
