@@ -53,6 +53,8 @@ class _Messages:
             return _resp([SimpleNamespace(type="text", text="## 1. Bugs de CASTLE\nno observé ninguno (fake)")], "end_turn")
         if step > 1 and not any(k in task for k in ("ACTION PHASE", "MACEDONIAN DYNASTY result", "WINTER")):
             return done("fake: finished")
+        if "YOUR DECISION" in task and "BATTLE OF CIVITATE" in task:
+            return done("DECLINE: fake")
         if "BATTLE OF CIVITATE" in task:
             return _resp([_use("castle_post", {"path": "/pip/turn1/civitate", "body": {"outcome": "C"}})]) if step == 1 else done("C")
         if "SECRET NEGOTIATION" in task:

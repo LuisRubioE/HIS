@@ -260,17 +260,39 @@ class Playtest:
         self.tx.info("HARNESS NOTE: " + msg)
 
     # ── Turn 1 phases ───────────────────────────────────────────────────────
+    # What Byzantium weighs before Civitate. Asked by the harness, not left to the moderator's
+    # wording: in Agents Game 003 Byzantium declined without the stakes in front of it.
+    CIVITATE_BYZANTIUM = (
+        "BATTLE OF CIVITATE (PIP aid, Turn 1 Opening, point 1), before the battle: YOUR DECISION. Robert Guiscard "
+        "and 2 mercenaries are marching from Melfi on Civitate, where the HRE's regulars guard Pope Leo IX, your ally. "
+        "Only you may try to intercept, from Bari with the units you have there (HIS 13.2: 2d6 plus the best Battle "
+        "Rating of a leader in the formation; 9 or more succeeds; with no leader you need 9 on 2d6, about 28%). If it "
+        "succeeds, they join the defence of Civitate: more dice for the defenders, and they may be lost in the battle.\n"
+        "At stake: if the Pope is captured or killed, the Schism happens at once (mutual excommunication, Byzantium "
+        "turns Orthodox) and the Byzantine-Papal alliance is dissolved; the first limited diplomacy is then between the "
+        "Papacy and Normandy, and the Duchy of Apulia can no longer go to Byzantium (only to a Catholic Byzantium). If "
+        "the Pope is safe, the Pope negotiates with you, and he may name you Duke of Apulia. If you fail or decline, "
+        "the HRE may try to avoid battle, and a successful avoid hands the Pope to Normandy at once.\n"
+        "Decide in your own interest. To attempt, roll now with roll_dice (count 2, comment 'Byzantine interception "
+        "from Bari to Civitate, +<leader BR>'); do NOT move the units yourself: the moderator places them if the roll "
+        "succeeds. Then call done starting 'INTERCEPT: <dice> + <modifier> = <total>' or 'DECLINE: <your reason>'.")
+
     def phase_civitate(self) -> None:
+        byz = None
         for attempt in range(3):
             if self.t1().get("step") != "civitate":
                 return
+            if byz is None:
+                byz = self.floor("byzantium", self.CIVITATE_BYZANTIUM)
             self.floor("moderator", (
                 "PHASE: BATTLE OF CIVITATE (PIP aid, 'Turn 1 Opening', point 1). Run it now as the referee:\n"
                 "1. Ask Normandy (ask_player) to move Robert Guiscard plus 2 mercenaries from Melfi to Civitate with "
                 "edit_board, and to say whether it keeps or plays its two pre-game cards (Leadership, Favorable Terrain).\n"
-                "2. Only Byzantium may attempt an interception (HIS interception rules): ask it, it rolls itself.\n"
-                "3. If Byzantium fails or declines, the HRE may try to avoid battle: ask it; a successful avoid "
-                "captures the Pope at once.\n"
+                "2. Only Byzantium may attempt an interception (HIS 13.2). It has ALREADY decided and, if it tried, rolled "
+                f"(see the journal); do not ask it again. Its answer: \"{byz[:600]}\". Check the roll and the modifier; "
+                "on 9 or more, place the intercepting formation in Civitate with edit_board.\n"
+                "3. If Byzantium failed or declined, the HRE may try to avoid battle (HIS 13.3): ask it, telling it that a "
+                "successful avoid captures the Pope at once (Schism) while its own units escape.\n"
                 "4. Otherwise run the field battle per HIS: each side rolls its own dice through ask_player; Normandy may "
                 "play Favorable Terrain before the roll and/or Leadership after it (play_card by Normandy).\n"
                 "5. Decide the outcome: A = Pope captured, B = Pope killed, C = Pope safe. Then call castle_post "

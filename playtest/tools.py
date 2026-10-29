@@ -134,7 +134,8 @@ TOOL_SCHEMAS = [
              "op": {"type": "string", "enum": ["add", "remove"]}, "note": {"type": "string"}},
             ["power", "sign", "note"]),
     _schema("play_card", "Play a card from your hand. play_type 'event' or 'ops' (CP). Another power's aligned card must be "
-            "sent as 'event' (the server then gives event AND CP). pip_disposition optional: discarded|removed|in_play; "
+            "sent as 'event' (the server then gives event AND CP). pip_disposition: discarded|removed|in_play, REQUIRED for an "
+            "event whose card says 'after event: sometimes' (read the text: e.g. 'remove from deck if the event happens'); "
             "pip_target optional (target power of an in-play card). After playing, apply the event / spend the CP yourself.",
             {"instance_id": {"type": "integer"}, "play_type": {"type": "string", "enum": ["event", "ops"]},
              "notes": {"type": "string"}, "pip_disposition": {"type": "string"}, "pip_target": {"type": "string"}},
@@ -179,6 +180,15 @@ TOOL_SCHEMAS = [
 ]
 NEGOTIATION_TOOL = _schema("send_private", "Send a PRIVATE message to the power you are negotiating with (only they see it).",
                            {"to": {"type": "string", "enum": MAJORS}, "text": {"type": "string"}}, ["to", "text"])
+
+
+_POWER_WORDS = {"seljuk": ("Seljuk",), "byzantium": ("Byzanti", "ERE"), "hre": ("HRE", "Holy Roman", "Imperial"),
+                "normandy": ("Norman",), "papacy": ("Papacy", "Pope", "Papal")}
+
+
+def _named_powers(text: str, me: str) -> list[str]:
+    """The other major powers a card's text mentions (they carry out their own part of it)."""
+    return [p for p, words in _POWER_WORDS.items() if p != me and any(w in text for w in words)]
 
 
 class Seat:
@@ -451,6 +461,15 @@ class Seat:
             return self.card_marker(inp.get("power", ""), int(inp.get("sign") or -1), inp.get("op") or "add", inp.get("note") or "")
         if name == "play_card":
             body = {"play_type": inp.get("play_type"), "notes": inp.get("notes") or ""}
+            if inp.get("play_type") == "event" and not inp.get("pip_disposition"):
+                # 'sometimes' cards: the text says where the card goes after its event, and CASTLE's
+                # dialog asks for it; left out, the card stays in play (Ferdinand I, Agents Game 003).
+                h = c.get(c.g("/hand"), {"faction": self.seat, "include_committed": "true"}, log=False)
+                ci = next((x for x in h if x.get("id") == inp.get("instance_id")), None) if isinstance(h, list) else None
+                if ci and (ci.get("card") or {}).get("after_event_action") == "sometimes":
+                    return ("REFUSED by the tool: where this card goes after its event depends on its text ('after "
+                            "event: sometimes'). Read it and play it again with pip_disposition 'discarded', 'removed' "
+                            "(e.g. 'remove from deck if the event happens') or 'in_play' (it stays on the table).")
             for k in ("pip_disposition", "pip_target"):
                 if inp.get(k):
                     body[k] = inp[k]
@@ -459,8 +478,12 @@ class Seat:
                 cd = r.get("card") or {}
                 done_by_server = ("\nThe server already applied Ruler Falls Ill: the target's -1 card marker and admin 0."
                                   if cd.get("card_natural_id") == "PIP-037" and inp.get("play_type") == "event" else "")
+                named = _named_powers(cd.get("description") or "", self.seat) if inp.get("play_type") == "event" else []
+                who = (f"\nThe text names {', '.join(POWER_NAMES[p] for p in named)}: each named power makes its own "
+                       "choices and carries out its part (ask_player), and the event happens IN FULL before you spend "
+                       "any CP, even what it gives to another power." if named else "")
                 return (f"Played {cd.get('card_natural_id')} {cd.get('name')} as {inp.get('play_type')}; card is now "
-                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}{done_by_server}\nNow apply its "
+                        f"'{r.get('state')}'. Server response: {short_json(r, 1500)}{done_by_server}{who}\nNow apply its "
                         "other effects yourself.")
             return f"REFUSED: {r}"
         if name == "pass_turn":

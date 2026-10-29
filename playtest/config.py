@@ -43,7 +43,7 @@ class Config:
     # so a redeploy or a restart never launches a second (paid) playtest by accident.
     game_name: str = field(default_factory=lambda: _env("PLAYTEST_GAME_NAME"))
     # Safety limits so a confused run cannot burn money for ever.
-    # Weighted like the bill (see Budget.weighted). Turn 1 takes about 8 million; a whole game, 6 turns, ~60-80.
+    # Weighted like the bill (see Budget.weighted). Turn 1 takes about 8 million (about $11); a whole game, 6 turns, several times that.
     max_total_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_TOTAL_TOKENS", "100000000")))
     max_agent_steps: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_AGENT_STEPS", "40")))
     max_floor_calls: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_FLOOR_CALLS", "2500")))
