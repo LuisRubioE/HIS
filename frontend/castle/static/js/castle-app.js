@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=38';
-import { renderTmMap, tmBusy } from './tm-map.js?v=27';
+import { renderTmMap, tmBusy } from './tm-map.js?v=28';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -8467,6 +8467,7 @@ function _formatLogEntryText(e) {
       const rr = (d.rolls || []).map(r => `${esc(r.name)} ${r.die} (${esc(r.need)}) ${r.ok ? '✓' : '✗'}`).join(', ');
       return `🎴 Card Draw, Turn ${d.turn}: ${f(d.faction)} ${rr ? `rolls ${rr}` : 'has nothing to roll'} → <strong>${d.cards}</strong> extra card${d.cards === 1 ? '' : 's'}`;
     }
+    case 'tm_nasrid_home_lost': return `🏳 Winter (18.2): ${(d.spaces || []).join(', ')} no longer Nasrid home space${(d.spaces || []).length === 1 ? '' : 's'}; the special Spanish marker turned to its normal side`;
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;

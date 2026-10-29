@@ -310,9 +310,58 @@ function controlChoices(sp) {
     .map(p => SPANISH.has(p) ? spanishSide(sp) : p);
   return [...new Set(ps)];
 }
-function isHomeOf(sp, power) { return power === sp.home || (SPANISH.has(power) && SPANISH.has(sp.home)); }
+function isHomeOf(sp, power) {
+  if (power === 'nasrid' && nasridHomeSpace(sp)) return !nasridHomeLost(sp);
+  return power === sp.home || (SPANISH.has(power) && SPANISH.has(sp.home));
+}
+// Reconquista (Control Markers in Nasrid Home Spaces): a Nasrid non-key home
+// space keeps its home property under no marker or another power's marker
+// (the Nasrids get it back by retaking it). The special Spanish marker (the
+// Arabic seal) shows Spain took it from the Nasrids this Action Phase; in the
+// Winter Phase it turns to the normal face and the home property is lost
+// (18.2). A Nasrid marker shows the Nasrids hold it without the home property.
+// The keys never lose it. Zahara and Gibraltar, also Castilian, are left out.
+function nasridHomeSpace(sp) { return !!sp && sp.home === 'nasrid' && !sp.home2 && sp.type !== 'key'; }
+function nasridHomeLost(sp) {
+  const m = controlMarker(sp.id);
+  return !!m && (m.power === 'nasrid' || (m.power === 'spain' && !m.special));
+}
+function setNasridHomeControl(sp, power) {
+  const place = sp.id, before = controllerOf(place), old = controlMarker(place);
+  const marker = SPANISH.has(power) ? 'spain' : power, shape = SHAPE_OF[sp.type] || 'hex';
+  let next = null, note = '';
+  if (marker === 'spain') {
+    if (old?.power === 'spain') next = old;
+    else if (!old) { next = { kind: 'control', space: place, power: 'spain', shape, special: true }; note = ' (special marker: lost as a Nasrid home space in the Winter Phase unless retaken)'; }
+    else { next = { kind: 'control', space: place, power: 'spain', shape }; note = ' (no longer a Nasrid home space)'; }
+  } else if (marker === 'nasrid') {
+    if (old?.power === 'nasrid') next = old;
+    else if (old?.power === 'spain' && !old.special) { next = { kind: 'control', space: place, power: 'nasrid', shape, lost: true }; note = ' (Nasrid marker: not a home space any more)'; }
+    else note = ' (home)';
+  } else if (S.def.control[marker]) next = { kind: 'control', space: place, power: marker, shape };
+  S.markers = S.markers.filter(m => !(m.kind === 'control' && m.space === place));
+  if (next) S.markers.push(next);
+  persist(`🏳 ${placeName(place)}: ${powerName(power)} control${note}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
+}
+// The panel's flip: the Spanish marker to its other face, or the Nasrid home
+// property kept / lost (Morisco uprisings, corrections).
+function flipNasridHome(sp) {
+  const m = controlMarker(sp.id);
+  if (m?.power === 'spain') {
+    m.special = !m.special;
+    if (!m.special) delete m.special;
+    persist(`🏳 ${placeName(sp.id)}: Spanish marker turned to its ${m.special ? 'special' : 'normal'} side`);
+  } else if (m?.power === 'nasrid') {
+    S.markers = S.markers.filter(x => x !== m);
+    persist(`🏳 ${placeName(sp.id)}: Nasrid home space again (marker removed)`);
+  } else if (!m && controllerOf(sp.id) === 'nasrid') {
+    S.markers.push({ kind: 'control', space: sp.id, power: 'nasrid', shape: SHAPE_OF[sp.type] || 'hex', lost: true });
+    persist(`🏳 ${placeName(sp.id)}: Nasrid control marker placed (not a home space any more)`);
+  }
+}
 function setController(place, power) {
   const sp = spaceOf(place); if (!sp || !power) return;
+  if (nasridHomeSpace(sp)) return setNasridHomeControl(sp, power);
   const before = controllerOf(place);
   const marker = SPANISH.has(power) ? 'spain' : power;
   S.markers = S.markers.filter(m => !(m.kind === 'control' && m.space === place));
@@ -393,6 +442,14 @@ function renderPanel() {
     if (!ro) h += `<select id="tm-ctl-power" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">${controlChoices(sp).map(p =>
       `<option value="${p}" ${who === p ? 'selected' : ''}>${ESC(powerName(p))}${isHomeOf(sp, p) ? ' (home)' : ''}</option>`).join('')}</select>`;
     h += `</div>`;
+    if (nasridHomeSpace(sp)) {
+      const st = ctl?.power === 'spain' ? (ctl.special ? ['Special Spanish marker: taken from the Nasrids this Action Phase; still a Nasrid home space if they retake it before its end', 'Turn to the normal side']
+        : ['Normal Spanish marker: no longer a Nasrid home space', 'Turn to the special side'])
+        : ctl?.power === 'nasrid' ? ['Nasrid marker: held by the Nasrids, but no longer a home space', 'Make it a home space again']
+        : ctl ? ['Another power holds it: a Nasrid home space again if the Nasrids retake it', null]
+        : ['Nasrid home space', who === 'nasrid' ? 'Mark the home property lost' : null];
+      h += `<div class="tm-row"><span class="tm-lbl">Reconquista</span><span class="text-xs">${ESC(st[0])}</span>${!ro && st[1] ? ` <button class="btn-secondary btn-sm" data-act="nasrid-flip" style="margin-left:auto">${ESC(st[1])}</button>` : ''}</div>`;
+    }
   }
 
   // Ocean Zones (16.6): who has explored it, and its Cartography VP markers
@@ -496,10 +553,12 @@ function renderPanel() {
     const bk = S.def.boxes.find(b => b.id === place)?.kind;
     if (place === 'pope') {
       // nothing to add here: the ally is set on the Minor Powers tab
-    } else if (bk === 'noble' || bk === 'depot') {
+    } else if (bk === 'noble') {
+      // a loyalty track holds only its house's marker, which moves along it
+    } else if (bk === 'depot') {
       const opts = addablePieces(null);
       h += `<details class="tm-add"><summary>Add a piece…</summary>
-        <div class="tm-row"><span class="tm-lbl">Piece</span><select id="tm-add-piece">${opts.filter(([, pc]) => bk === 'depot' ? pc.group === 'vp' : (pc.group === 'noble' || pc.group === 'vp')).map(([t, pc]) => opt(t, pc.name)).join('')}</select>
+        <div class="tm-row"><span class="tm-lbl">Piece</span><select id="tm-add-piece">${opts.filter(([, pc]) => pc.group === 'vp').map(([t, pc]) => opt(t, pc.name)).join('')}</select>
           <button class="btn-secondary btn-sm" data-act="addpiece">Add</button></div></details>`;
     } else if (place === 'built_naos') {
       const navies = [...new Set(S.def.naos.map(n => n.power))];
@@ -709,6 +768,7 @@ function wirePanel(box) {
       const t = document.getElementById('tm-add-piece').value;
       if (t) { const m = { kind: 'piece', type: t, space: place }; S.markers.push(m); persist(`＋ ${pieceName(m)} → ${where(place)}`); }
     }
+    else if (act === 'nasrid-flip') flipNasridHome(spaceOf(place));
     else if (act === 'explore' || act === 'unexplore') {
       const p = act === 'explore' ? document.getElementById('tm-explore-p').value : b.dataset.p, power = EXPLORER_POWER[p];
       if (act === 'explore' && p && !exploredBy(place, p)) {
@@ -1323,6 +1383,7 @@ const trackBoxes = (house) => S.def.boxes.filter(b => b.id.startsWith(`noble.${h
 function movePiece(m, to) {
   const house = nobleHouse(m);
   if (house && !trackBoxes(house).some(b => b.id === to)) { msg(`${pieceName(m)} moves only along its own track.`); return; }
+  if (!house && /^noble\./.test(to)) { msg(`Only the house's loyalty marker goes on ${placeName(to)}.`); return; }
   const from = m.space; m.space = to;
   persist(`⤳ ${pieceName(m)}: ${where(from)} → ${where(to)}`);
   renderPanel(); renderBoxes();
@@ -1350,7 +1411,7 @@ function allDestinations(exclude, m) {
   if (house) return `<optgroup label="${ESC(trackBoxes(house)[0]?.name.split(':')[0] || 'Loyalty track')}">${trackBoxes(house).filter(b => b.id !== exclude)
     .map(b => `<option value="${b.id}"${b.id === want ? ' selected' : ''}>${ESC(b.name.split(': ').slice(1).join(': ') || b.name)}</option>`).join('')}</optgroup>`;
   const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept === 'treaty').map(b => [b.id, b.name])]);
-  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope' && b.kind !== 'cart').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
+  groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope' && b.kind !== 'cart' && b.kind !== 'noble').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
   groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
   groups.push(['Main map: spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1]))]);
   return groups.map(([g, os]) => `<optgroup label="${ESC(g)}">${os.map(([v, n]) => `<option value="${v}"${v === want ? ' selected' : ''}>${ESC(n)}</option>`).join('')}</optgroup>`).join('');
@@ -1856,7 +1917,7 @@ function missingControlMarkers() {
   const have = new Set(S.markers.filter(m => m.kind === 'control').map(m => m.space));
   const out = [];
   S.def.spaces.forEach(sp => {
-    if (!SHAPE_OF[sp.type] || have.has(sp.id) || !inPlay(sp)) return;
+    if (!SHAPE_OF[sp.type] || have.has(sp.id) || !inPlay(sp) || nasridHomeSpace(sp)) return;
     const who = controllerOf(sp.id), marker = SPANISH.has(who) ? 'spain' : who;
     if (who && S.def.powers[who]?.player && S.def.control[marker]?.[SHAPE_OF[sp.type]])
       out.push({ kind: 'control', space: sp.id, power: marker, shape: SHAPE_OF[sp.type] });
@@ -1875,6 +1936,13 @@ function ensureBoardPieces() {
     const add = S.def.initialMarkers.filter(m => m.kind === 'piece');
     S.markers.push(...J(add));
     changed = `🗺 Boards set up with the 1470 pieces (${add.length})`;
+  }
+  // Nasrid triangles placed on their own home strategic spaces before the
+  // Reconquista markers: no marker there means a Nasrid home space.
+  const stray = S.markers.filter(m => m.kind === 'control' && m.power === 'nasrid' && !m.lost && nasridHomeSpace(spaceOf(m.space)));
+  if (stray.length && S.ctx.canEnable()) {
+    S.markers = S.markers.filter(m => !stray.includes(m));
+    changed = changed || `🗺 ${stray.map(m => placeName(m.space)).join(', ')}: Nasrid home space, no control marker`;
   }
   const before = S.markers.length;
   S.markers.forEach(m => { const d = /^card\.(\w+)\.dungeon$/.exec(m.space || ''); if (d) m.space = 'dungeon.' + d[1]; });
@@ -1947,7 +2015,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=20');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=21');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
