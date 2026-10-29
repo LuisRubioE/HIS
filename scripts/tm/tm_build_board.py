@@ -768,6 +768,7 @@ MAP_MAKING = {'1': '112 map making 1.png', '2': '111 Map Making 2.png', '3': '11
 _mm = {p['name']: p for zs in ocean_points.values() for p in zs if p['name'].startswith('Map Making')}
 for z, img in MAP_MAKING.items():
     piece(f'cart_ocean_{z}', f'Cartography Ocean Zone {z} (1 VP)', img, value=1, group='cartography')
+    pieces[f'cart_ocean_{z}']['img'] += '?v=2'   # browsers may hold the stand-in art once shown under this name
     boxes.append({'id': f'cart.ocean_{z}', 'name': f'Ocean Zone {z}: Cartography box', 'x': _mm[f'Map Making {z}']['x'],
                   'y': _mm[f'Map Making {z}']['y'], 'w': 110, 'h': 110, 'kind': 'cart'})
 for r, y in enumerate((267, 388, 508, 629, 749, 869, 986)):
