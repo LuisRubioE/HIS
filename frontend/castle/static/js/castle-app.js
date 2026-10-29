@@ -10599,13 +10599,23 @@ qs('#del-card-btn')?.addEventListener('click', async () => {
       + (res.removed_from_games ? ` (and its ${res.removed_from_games} copy(ies) in games)` : '');
     qs('#del-card-id').value = '';
   };
+  qs('#del-card-force')?.remove();
   try {
     done(await CastleAPI.deleteCard(gt, id));
   } catch (err) {
-    // still in some games: say where, and offer to take it out of them too
-    if (err.status === 409 && confirm(`${err.message}\n\nDelete it anyway? Its copies leave those games (decks, hands, discard piles) and each game's journal says so.`)) {
-      try { done(await CastleAPI.deleteCard(gt, id, true)); } catch (e2) { showErr('del-card-error', e2.message); }
-    } else showErr('del-card-error', err.message);
+    showErr('del-card-error', err.message);
+    if (err.status !== 409) return;
+    // Still in some games: a button (not a dialog, which a browser may be
+    // set to suppress) deletes it anyway, taking its copies out of them.
+    const force = el('button', 'btn-secondary'); force.id = 'del-card-force';
+    force.textContent = `Delete ${id} anyway (take it out of those games)`;
+    force.style.cssText = 'margin-top:.5rem;background:var(--accent,#9b2c1f);color:#fff;border-color:transparent';
+    qs('#del-card-error').after(force);
+    force.addEventListener('click', async () => {
+      force.disabled = true;
+      try { done(await CastleAPI.deleteCard(gt, id, true)); clearErr('del-card-error'); force.remove(); }
+      catch (e2) { showErr('del-card-error', e2.message); force.disabled = false; }
+    });
   }
 });
 
