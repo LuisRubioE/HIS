@@ -807,15 +807,16 @@ W, H = src.size
 # Foix-Navarre: the art prints "3 Political / 5 Military", the rules (20.7) the
 # other way round (see the boxes below). Swap the two words so the map reads
 # as the rules: 3 Military, 5 Political.
-_nav = [src.crop(r) for r in ((4552, 395, 4641, 426), (4655, 395, 4744, 426))]
-src.paste(_nav[1], (4552, 395)); src.paste(_nav[0], (4655, 395))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python -I: put this folder back
+from tm_navarre_words import swap as _navarre_swap   # moves only the ink: each box keeps its paper
+src = _navarre_swap(src, 1.0)
 src.resize((4400, round(H * 4400 / W)), Image.LANCZOS).save(os.path.join(OUT_IMG, 'tm-board.webp'), 'WEBP', quality=72, method=5)
 src.resize((2400, round(H * 2400 / W)), Image.LANCZOS).save(os.path.join(OUT_IMG, 'tm-board-sm.webp'), 'WEBP', quality=70, method=5)
 
 board = {
     '_source': 'Tanto Monta (GMT 2023) board art; space centres from the unofficial Vassal module 4.1; '
                'seas, ports and connections read off the art (scripts/tm); 1470 setup from the final Scenario Book.',
-    'viewBox': f'0 0 {W} {H}', 'image': {'full': 'tm-board.webp?v=2', 'small': 'tm-board-sm.webp?v=2'},
+    'viewBox': f'0 0 {W} {H}', 'image': {'full': 'tm-board.webp?v=3', 'small': 'tm-board-sm.webp?v=3'},
     'powers': POWERS, 'spaces': spaces, 'edges': edges, 'seas': sea_list, 'seaAdjacency': adjacency,
     'boxes': boxes, 'virtualBoxes': virtual_boxes, 'oceanPoints': ocean_points, 'settlements': settlements,
     'pieces': pieces, 'panels': panels, 'aids': aids,

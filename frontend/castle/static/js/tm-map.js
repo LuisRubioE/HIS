@@ -420,7 +420,7 @@ function renderPanel() {
   // board pieces (noble houses, VP depot…)
   here.filter(m => m.kind === 'piece').forEach(m => {
     h += `<div class="tm-row" data-pidx="${S.markers.indexOf(m)}">${ctrImg(m, 34)} <span>${ESC(pieceName(m))}</span>`;
-    if (!ro) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place)}</select>
+    if (!ro) h += `<span class="tm-acts"><select class="tm-p-dest" style="max-width:13rem">${allDestinations(place, m)}</select>
       <button class="btn-secondary btn-sm" data-act="pmove">Move</button>
       ${pieceDef(m.type).back ? `<button class="btn-ghost btn-sm" data-act="pflip" title="Turn it over">⇄</button>` : ''}
       <button class="btn-ghost btn-sm" data-act="pdel" title="Take it off">✕</button></span>`;
@@ -1260,7 +1260,13 @@ function onSlotClick(id) {
   renderDiplo();
   document.getElementById('tm-board-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
+// A noble house's loyalty marker only moves along its own track (Foix-Navarre:
+// start, 3 Military or 5 Political).
+const nobleHouse = (m) => (/^noble_(?!vp_)(\w+)$/.exec((m && m.type) || '') || [])[1] || null;
+const trackBoxes = (house) => S.def.boxes.filter(b => b.id.startsWith(`noble.${house}.`));
 function movePiece(m, to) {
+  const house = nobleHouse(m);
+  if (house && !trackBoxes(house).some(b => b.id === to)) { msg(`${pieceName(m)} moves only along its own track.`); return; }
   const from = m.space; m.space = to;
   persist(`⤳ ${pieceName(m)}: ${where(from)} → ${where(to)}`);
   renderPanel(); renderBoxes();
@@ -1282,8 +1288,11 @@ function nextOnTrack(space) {
   const nx = k[1] + (k[2] === 'start' ? 0 : +k[2] + 1);
   return S.def.boxes.some(b => b.id === nx) ? nx : null;
 }
-function allDestinations(exclude) {
+function allDestinations(exclude, m) {
   const want = nextOnTrack(exclude);
+  const house = nobleHouse(m);
+  if (house) return `<optgroup label="${ESC(trackBoxes(house)[0]?.name.split(':')[0] || 'Loyalty track')}">${trackBoxes(house).filter(b => b.id !== exclude)
+    .map(b => `<option value="${b.id}"${b.id === want ? ' selected' : ''}>${ESC(b.name.split(': ').slice(1).join(': ') || b.name)}</option>`).join('')}</optgroup>`;
   const groups = S.def.panels.filter(p => p.id !== 'minors').map(p => [p.name, p.slots.filter(b => b.id !== exclude && b.accept === 'treaty').map(b => [b.id, b.name])]);
   groups.push(['Main map: boxes', S.def.boxes.filter(b => b.id !== exclude && b.id !== 'pope').map(b => [b.id, b.name])]);   // the Pope's box follows the Papacy's ally
   groups.push(['Off-board boxes', S.def.virtualBoxes.filter(b => b.id !== exclude).map(b => [b.id, b.name])]);
@@ -1323,7 +1332,7 @@ function renderBoardSide() {
   else if (_sel && S.markers.includes(_sel)) {
     h += `<div class="tm-row"><span class="tm-lbl">Selected</span>${boardImg(_sel)} <strong>${ESC(pieceName(_sel))}</strong>
       <span class="text-muted text-xs">in ${ESC(where(_sel.space))}</span></div>`;
-    if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space)}</select>
+    if (!ro) h += `<div class="tm-row"><span class="tm-lbl">Move to</span><select id="tm-b-dest">${allDestinations(_sel.space, _sel)}</select>
         <button class="btn-primary btn-sm" data-bact="move">Move</button>
         ${pieceDef(_sel.type).back ? `<button class="btn-ghost btn-sm" data-bact="flip" title="Turn it over">⇄ Flip</button>` : ''}
         <button class="btn-ghost btn-sm" data-bact="remove" title="Off the boards (back to the box)">✕ Remove</button>
@@ -1882,7 +1891,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=15');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=16');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }
