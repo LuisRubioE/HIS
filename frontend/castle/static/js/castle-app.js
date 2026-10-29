@@ -4564,7 +4564,7 @@ const _PIP_TABS = [
 ];
 // Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
 // built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
-const _PIP_AID_PAGES = 19, _PIP_AID_VER = 7;
+const _PIP_AID_PAGES = 19, _PIP_AID_VER = 8;
 const _PIP_AID_TOC = [
   [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
   [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Plague'], [6, 'Civil War'],
