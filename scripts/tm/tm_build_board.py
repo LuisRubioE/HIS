@@ -761,6 +761,16 @@ for h, (y, sx, xs) in NOBLE_ROWS.items():
 boxes.append({'id': 'noble.navarre.start', 'name': 'Foix-Navarre: start', 'x': 4492, 'y': 383, 'w': 96, 'h': 98, 'kind': 'noble'})
 boxes.append({'id': 'noble.navarre.3', 'name': 'Foix-Navarre: 3 Military (Pamplona taken by assault; the map misprints "Political")', 'x': 4597, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
 boxes.append({'id': 'noble.navarre.5', 'name': 'Foix-Navarre: 5 Political (alliance with Navarre; the map misprints "Military")', 'x': 4700, 'y': 383, 'w': 102, 'h': 98, 'kind': 'noble'})
+# Exploration Map (16.6): each Ocean Zone's Cartography box, holding its 1 VP
+# Cartography counters until players win them (art drawn by tm_cart_art.py)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tm_cart_art
+tm_cart_art.make()
+_mm = {p['name']: p for zs in ocean_points.values() for p in zs if p['name'].startswith('Map Making')}
+for z in tm_cart_art.ZONES:
+    pieces[f'cart_ocean_{z}'] = {'name': f'Cartography Ocean Zone {z} (1 VP)', 'img': f'piece_cart_ocean_{z}.webp', 'group': 'cartography', 'value': 1}
+    boxes.append({'id': f'cart.ocean_{z}', 'name': f'Ocean Zone {z}: Cartography box', 'x': _mm[f'Map Making {z}']['x'],
+                  'y': _mm[f'Map Making {z}']['y'], 'w': 110, 'h': 110, 'kind': 'cart'})
 for r, y in enumerate((267, 388, 508, 629, 749, 869, 986)):
     for c, x in enumerate((174, 291, 407)):
         boxes.append({'id': f'depot.{r * 3 + c + 1}', 'name': f'VP depot {r * 3 + c + 1}', 'x': x, 'y': y, 'w': 113, 'h': 116, 'kind': 'depot'})
