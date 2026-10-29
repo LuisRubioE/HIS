@@ -73,7 +73,7 @@ The death of Empress Theodora ends the Macedonian Dynasty. Three candidates cont
 • The winner's discarded card goes to Byzantium's hand; Byzantium gives the winner its highest CP card (never a Home card; if several tie for highest, the Byzantine player chooses which to give). This may be the very card it just received. No discarded events fire. All Byzantine alliances dissolve.
 NEW EMPEROR | EFFECTS
 Michael VI (Normandy) | Byzantium declares war on the Seljuks and negotiates with Normandy. Unrest in Nicomedia. Court Intrigues played against Byzantium.
-Isaac I (HRE) | Byzantium declares war on Hungary, ends the war with Normandy, negotiates with the HRE, draws 1 extra card, and commits the Patriarch of Constantinople. Court Intrigues against Byzantium.
+Isaac I (HRE) | Byzantium declares war on Hungary (this does not trigger Hungary's resolution), ends the war with Normandy, negotiates with the HRE, draws 1 extra card, and commits the Patriarch of Constantinople. Court Intrigues against Byzantium.
 Constantine X (Seljuks) | Byzantium negotiates with the Seljuks. While he rules, each Byzantine unit (land or naval) costs 1 extra CP to build. Court Intrigues awarded to the Seljuks.
 The winning power's negotiation with Byzantium is the second limited diplomacy of Turn 1.
 
@@ -140,6 +140,7 @@ Diplomacy Notes [PIP]
 • Ransom and captivity: after Diplomacy, for each leader still captive (that is, not freed or ransomed), the captor may roll one die plus the leader's Battle Rating. On 5 or more, draw a card or place unrest on up to three of the leader's home spaces. The captor who holds the leader may then choose whether to roll a second die (no modifier): on 5 or 6 the leader dies in captivity and the captor gains 1 VP.
 • Any death in the dungeon gives the captor 1 VP, whatever its cause: captivity roll, ruler mortality (even automatic) or a scripted event. This includes Leo IX, so a Norman player holding him at Civitate gains 1 VP when the initial event kills him, unless he is released first.
 • Lifting excommunication: paid with 1 card to the Papacy at the end of Diplomacy (only for major-power leaders).
+• Declaring war on a minor triggers its resolution, unless a card says otherwise (see Minor Powers).
 Yielding a space is allowed only when: (a) it returns to its home power, (b) it is independent, (c) it is an HRE or Papal home space exchanged between them, (d) it is a yellow-green dual space exchanged between Byzantium and the Seljuks, or (e) it is a yellow-blue dual space exchanged between Byzantium and Normandy.
 
 Winter Phase [ALL POWERS]
@@ -406,7 +407,7 @@ Resolving a minor
 Some cards let a player resolve a minor: all five roll one die and add their influence, and the highest total wins. Ties break by a fixed order on the table. Some powers may only deactivate, never activate; a deactivate-only winner removes the minor from its ally. A power at war with the minor that wins may only deactivate it. Resolver priority: when the resolution comes from an event a player executed, only the powers whose influence equals or exceeds his roll a die at all, so if he already holds the most influence he wins without rolling. After a resolution the minor is "resolved this turn" and cannot be resolved again until next turn, and the attempt spends all accumulated influence.
 
 Declaring war on a minor
-A power may resolve a minor by declaring war on it, but only while the minor is inactive and not yet resolved this turn. All five roll. A winner that can activate may activate the minor and at once declare war on the aggressor (paying the CP); this is optional. The aggressor can never activate it. If no one activates, the minor stays inactive and the war proceeds against it. Either way the minor is now resolved this turn.
+Declaring war on a minor triggers its resolution. A power may declare war on a minor only while the minor is inactive and not yet resolved this turn. All five roll. A winner that can activate may activate the minor and at once declare war on the aggressor (paying the CP); this is optional. The aggressor can never activate it. If no one activates, the minor stays inactive and the war proceeds against it. Either way the minor is now resolved this turn. Exceptions: there is no resolution when a card says so, nor with Byzantium's automatic declaration of war on Hungary in the opening events (Isaac I Komnenos).
 
 Activation by conquest
 Controlling all of a minor's keys and more than half of its non-key home spaces makes it surrender and become your vassal: your diplomatic status with it moves from war to allied (deactivate it from any prior ally first), its Home Card is handed over, and you gain 1 VP as War Winner. A conquered vassal follows the same rules as a diplomatic ally. Conquest is not a resolution, so rivals' influence is not reset and a rival may still take the minor by diplomacy later; conquest can also enable activations impossible any other way.

@@ -83,6 +83,8 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
 - Plague: nothing enters, is placed or built in a Plague space; leaving one costs a die per unit
   and leader (1-2: unit eliminated, leader to the Turn Track); Plague never kills a leader; a key
   in Plague gives no VP or cards. See "Plague and the Turn Track" in the aid.
+- Declaring war on a minor triggers its resolution (PIP aid, Minor Powers): all five roll at once,
+  unless a card says otherwise; Isaac I's automatic war on Hungary triggers none.
 - Stem loyalty bought with CP costs what the stem track prints, per step: 3 to leave either end,
   1 to reach either end, 2 in between (Swabia 4→0 is 3+2+2+1 = 8 CP, not 4).
 - Archbishop conversions (reforms, events) must pick archbishops that are still HRE-loyal;

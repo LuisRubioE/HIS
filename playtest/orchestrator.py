@@ -712,7 +712,8 @@ class Playtest:
                 "\nIn your round you may also declare war (HIS declarations of war; PIP: suing for peace does not exist, a "
                 "war ends only by agreement): announce it with post_public, pay its CP cost by discarding cards as HIS "
                 f"says, and set it with set_variable pip_diplomacy. Costs in CP per pair: {costs}. A pair not listed "
-                "cannot declare war. Allies of this turn: set_variable pip_diplomacy '<a>:<b>' = 'allied' once agreed "
+                "cannot declare war. Declaring war on a minor triggers its resolution at once (PIP aid, Minor Powers): ask the "
+                "moderator to run it. Allies of this turn: set_variable pip_diplomacy '<a>:<b>' = 'allied' once agreed "
                 "(alliances end in Winter)."))
         self.note(f"Turn {turn} diplomacy hit the iteration cap")
 
