@@ -1,5 +1,6 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=38';
 import { renderTmMap, tmBusy } from './tm-map.js?v=28';
+import { renderIeMap, ieBusy } from './ie-map.js?v=1';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
@@ -893,6 +894,7 @@ function _userBusy() {
   if (_pipMoving) return true;
   if (_pipSavesPending > 0) return true;
   if (tmBusy()) return true;
+  if (ieBusy()) return true;
   return false;
 }
 // What the Tanto Monta map needs from the app.
@@ -1041,6 +1043,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // The TM map loads on its own: the hand, the journal and the panels must
     // not wait for the board data and its counters to come down the wire.
     renderTmMap(game, _tmCtx(game)).catch(e => console.warn('TM map:', e));
+    renderIeMap(game, _tmCtx(game)).catch(e => console.warn('IE map:', e));
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);

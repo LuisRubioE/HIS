@@ -1,0 +1,5896 @@
+{
+ "connections": [
+  {
+   "a": "@egypt_africa",
+   "b": "sudan",
+   "kind": "severe",
+   "frac": 0.617,
+   "gap": 9,
+   "ngap": 2,
+   "red": 0.97,
+   "yellow": 0.0,
+   "dist": 252,
+   "gaps": [
+    9,
+    9
+   ],
+   "runs": [
+    7,
+    11,
+    11
+   ]
+  },
+  {
+   "a": "@persia_asia",
+   "b": "aden",
+   "kind": "xmap",
+   "frac": 0.807,
+   "gap": 12,
+   "ngap": 12,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 550,
+   "gaps": [
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    12
+   ],
+   "runs": [
+    4,
+    17,
+    9,
+    19,
+    10,
+    19,
+    10,
+    20,
+    11,
+    21,
+    11,
+    20
+   ]
+  },
+  {
+   "a": "@persia_asia",
+   "b": "astrakhan",
+   "kind": "xmap",
+   "frac": 0.801,
+   "gap": 13,
+   "ngap": 12,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 590,
+   "gaps": [
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    13
+   ],
+   "runs": [
+    4,
+    17,
+    9,
+    19,
+    10,
+    19,
+    10,
+    20,
+    11,
+    21,
+    11,
+    18
+   ]
+  },
+  {
+   "a": "@persia_main",
+   "b": "baghdad",
+   "kind": "xmap",
+   "frac": 0.933,
+   "gap": 2,
+   "ngap": 4,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 589,
+   "gaps": [
+    2,
+    2,
+    2,
+    1,
+    2,
+    1
+   ],
+   "runs": [
+    9,
+    18,
+    55,
+    9,
+    18,
+    28,
+    3
+   ]
+  },
+  {
+   "a": "@persia_main",
+   "b": "baku",
+   "kind": "xmap",
+   "frac": 0.892,
+   "gap": 2,
+   "ngap": 5,
+   "red": 0.99,
+   "yellow": 0.01,
+   "dist": 414,
+   "gaps": [
+    2,
+    2,
+    1,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    10,
+    19,
+    10,
+    19,
+    10,
+    19,
+    4
+   ]
+  },
+  {
+   "a": "@persia_main",
+   "b": "kuwait",
+   "kind": "xmap",
+   "frac": 0.875,
+   "gap": 4,
+   "ngap": 8,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 742,
+   "gaps": [
+    4,
+    3,
+    4,
+    2,
+    1,
+    1,
+    1,
+    4,
+    3,
+    1,
+    1,
+    1,
+    4,
+    4
+   ],
+   "runs": [
+    2,
+    11,
+    21,
+    32,
+    11,
+    21,
+    11,
+    21,
+    32,
+    11,
+    22,
+    10,
+    21,
+    11,
+    2
+   ]
+  },
+  {
+   "a": "@persia_main",
+   "b": "mosul",
+   "kind": "xmap",
+   "frac": 0.911,
+   "gap": 3,
+   "ngap": 7,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 667,
+   "gaps": [
+    3,
+    2,
+    1,
+    2,
+    2,
+    1,
+    3,
+    3,
+    1,
+    2
+   ],
+   "runs": [
+    20,
+    32,
+    32,
+    21,
+    10,
+    20,
+    10,
+    21,
+    11,
+    21,
+    6
+   ]
+  },
+  {
+   "a": "@sudan_main",
+   "b": "egypt",
+   "kind": "xmap",
+   "frac": 0.841,
+   "gap": 4,
+   "ngap": 8,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 541,
+   "gaps": [
+    1,
+    1,
+    4,
+    2,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4
+   ],
+   "runs": [
+    9,
+    10,
+    22,
+    11,
+    22,
+    11,
+    22,
+    10,
+    22,
+    11,
+    9
+   ]
+  },
+  {
+   "a": "@urals_asia",
+   "b": "urals",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.69,
+   "yellow": 0.35,
+   "dist": 287,
+   "gaps": [],
+   "runs": [
+    74
+   ]
+  },
+  {
+   "a": "@urals_main",
+   "b": "moscow",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.22,
+   "yellow": 0.81,
+   "dist": 525,
+   "gaps": [],
+   "runs": [
+    151
+   ]
+  },
+  {
+   "a": "@urals_main",
+   "b": "st_petersburg",
+   "kind": "xmap",
+   "frac": 0.815,
+   "gap": 4,
+   "ngap": 18,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 919,
+   "gaps": [
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    1,
+    4,
+    4,
+    4,
+    4
+   ],
+   "runs": [
+    15,
+    11,
+    22,
+    10,
+    22,
+    11,
+    21,
+    11,
+    21,
+    11,
+    21,
+    11,
+    21,
+    10,
+    22,
+    11,
+    21,
+    11,
+    21,
+    8
+   ]
+  },
+  {
+   "a": "@urals_main",
+   "b": "tsaritsyn",
+   "kind": "xmap",
+   "frac": 0.81,
+   "gap": 4,
+   "ngap": 18,
+   "red": 0.92,
+   "yellow": 0.0,
+   "dist": 885,
+   "gaps": [
+    2,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "runs": [
+    23,
+    9,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    14
+   ]
+  },
+  {
+   "a": "aden",
+   "b": "qajar_persia",
+   "kind": "xmap",
+   "frac": 0.758,
+   "gap": 19,
+   "ngap": 8,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 529,
+   "gaps": [
+    19,
+    3,
+    4,
+    4,
+    3,
+    4,
+    4,
+    3,
+    1
+   ],
+   "runs": [
+    20,
+    11,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    15
+   ]
+  },
+  {
+   "a": "afghanistan",
+   "b": "balochistan",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.98,
+   "yellow": 0.0,
+   "dist": 338,
+   "gaps": [],
+   "runs": [
+    52
+   ]
+  },
+  {
+   "a": "afghanistan",
+   "b": "central_asia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 308,
+   "gaps": [],
+   "runs": [
+    30
+   ]
+  },
+  {
+   "a": "afghanistan",
+   "b": "india",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 509,
+   "gaps": [],
+   "runs": [
+    139
+   ]
+  },
+  {
+   "a": "afghanistan",
+   "b": "qajar_persia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 415,
+   "gaps": [],
+   "runs": [
+    109
+   ]
+  },
+  {
+   "a": "algeria",
+   "b": "gibraltar",
+   "kind": "severe",
+   "frac": 0.908,
+   "gap": 25,
+   "ngap": 1,
+   "red": 0.98,
+   "yellow": 0.0,
+   "dist": 684,
+   "gaps": [
+    25
+   ],
+   "runs": [
+    248
+   ]
+  },
+  {
+   "a": "algeria",
+   "b": "morocco",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.97,
+   "yellow": 0.0,
+   "dist": 709,
+   "gaps": [],
+   "runs": [
+    255
+   ]
+  },
+  {
+   "a": "algeria",
+   "b": "tunisia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.98,
+   "yellow": 0.0,
+   "dist": 614,
+   "gaps": [],
+   "runs": [
+    207
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "bavaria",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 328,
+   "gaps": [],
+   "runs": [
+    65
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "bohemia",
+   "kind": "difficult",
+   "frac": 0.835,
+   "gap": 24,
+   "ngap": 4,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 641,
+   "gaps": [
+    3,
+    1,
+    6,
+    24,
+    6
+   ],
+   "runs": [
+    70,
+    10,
+    17,
+    55,
+    9,
+    41
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "burgundy",
+   "kind": "difficult",
+   "frac": 0.962,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 319,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    14,
+    11
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "champagne",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 237,
+   "gaps": [],
+   "runs": [
+    19
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "tyrol",
+   "kind": "difficult",
+   "frac": 0.941,
+   "gap": 3,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 286,
+   "gaps": [
+    3,
+    1,
+    2,
+    2
+   ],
+   "runs": [
+    70,
+    10,
+    19,
+    18,
+    11
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "vienna",
+   "kind": "difficult",
+   "frac": 0.936,
+   "gap": 6,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 572,
+   "gaps": [
+    3,
+    1,
+    6
+   ],
+   "runs": [
+    70,
+    10,
+    17,
+    50
+   ]
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "westphalia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 266,
+   "gaps": [],
+   "runs": [
+    25
+   ]
+  },
+  {
+   "a": "ankara",
+   "b": "antalya",
+   "kind": "clear",
+   "frac": 0.795,
+   "gap": 8,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 277,
+   "gaps": [
+    8
+   ],
+   "runs": [
+    31
+   ]
+  },
+  {
+   "a": "ankara",
+   "b": "erzurum",
+   "kind": "difficult",
+   "frac": 0.931,
+   "gap": 2,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 398,
+   "gaps": [
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    11,
+    18,
+    19,
+    33
+   ]
+  },
+  {
+   "a": "ankara",
+   "b": "istanbul",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 487,
+   "gaps": [],
+   "runs": [
+    138
+   ]
+  },
+  {
+   "a": "ankara",
+   "b": "sevastopol",
+   "kind": "clear",
+   "frac": 0.805,
+   "gap": 23,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 487,
+   "gaps": [
+    23,
+    6,
+    16
+   ],
+   "runs": [
+    17,
+    169
+   ]
+  },
+  {
+   "a": "antalya",
+   "b": "izmir",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 581,
+   "gaps": [],
+   "runs": [
+    190
+   ]
+  },
+  {
+   "a": "antalya",
+   "b": "kayseri",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 450,
+   "gaps": [],
+   "runs": [
+    125
+   ]
+  },
+  {
+   "a": "aquitaine",
+   "b": "auvergne",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 331,
+   "gaps": [],
+   "runs": [
+    56
+   ]
+  },
+  {
+   "a": "aquitaine",
+   "b": "brittany",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 340,
+   "gaps": [],
+   "runs": [
+    64
+   ]
+  },
+  {
+   "a": "aquitaine",
+   "b": "paris",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 273,
+   "gaps": [],
+   "runs": [
+    26
+   ]
+  },
+  {
+   "a": "arabia",
+   "b": "mecca",
+   "kind": "difficult",
+   "frac": 0.973,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 494,
+   "gaps": [
+    2,
+    1
+   ],
+   "runs": [
+    33,
+    35,
+    42
+   ]
+  },
+  {
+   "a": "arabia",
+   "b": "palestine",
+   "kind": "difficult",
+   "frac": 0.88,
+   "gap": 6,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 437,
+   "gaps": [
+    1,
+    2,
+    2,
+    1,
+    6
+   ],
+   "runs": [
+    15,
+    18,
+    18,
+    18,
+    19
+   ]
+  },
+  {
+   "a": "arabia",
+   "b": "sinai",
+   "kind": "difficult",
+   "frac": 0.898,
+   "gap": 3,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 304,
+   "gaps": [
+    3,
+    2
+   ],
+   "runs": [
+    17,
+    18,
+    9
+   ]
+  },
+  {
+   "a": "astrakhan",
+   "b": "dagestan",
+   "kind": "clear",
+   "frac": 0.811,
+   "gap": 7,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 277,
+   "gaps": [
+    7
+   ],
+   "runs": [
+    30
+   ]
+  },
+  {
+   "a": "astrakhan",
+   "b": "don",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 553,
+   "gaps": [],
+   "runs": [
+    175
+   ]
+  },
+  {
+   "a": "astrakhan",
+   "b": "qajar_persia",
+   "kind": "xmap",
+   "frac": 0.784,
+   "gap": 14,
+   "ngap": 10,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 692,
+   "gaps": [
+    14,
+    4,
+    4,
+    3,
+    4,
+    4,
+    3,
+    4,
+    4,
+    3,
+    1
+   ],
+   "runs": [
+    21,
+    10,
+    22,
+    11,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    15
+   ]
+  },
+  {
+   "a": "astrakhan",
+   "b": "tsaritsyn",
+   "kind": "clear",
+   "frac": 0.875,
+   "gap": 5,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 371,
+   "gaps": [
+    5
+   ],
+   "runs": [
+    34,
+    1
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "burgundy",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 261,
+   "gaps": [],
+   "runs": [
+    17
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "paris",
+   "kind": "clear",
+   "frac": 0.682,
+   "gap": 7,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 243,
+   "gaps": [
+    7
+   ],
+   "runs": [
+    15
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "piedmont",
+   "kind": "difficult",
+   "frac": 0.619,
+   "gap": 23,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 398,
+   "gaps": [
+    21,
+    23,
+    1,
+    1,
+    2
+   ],
+   "runs": [
+    28,
+    15,
+    18,
+    17
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "provence",
+   "kind": "difficult",
+   "frac": 0.871,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 267,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    8,
+    19
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "rome",
+   "kind": "difficult",
+   "frac": 0.596,
+   "gap": 26,
+   "ngap": 5,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 885,
+   "gaps": [
+    21,
+    23,
+    1,
+    1,
+    16,
+    1,
+    2,
+    1,
+    26
+   ],
+   "runs": [
+    28,
+    15,
+    18,
+    9,
+    21,
+    14,
+    16,
+    13,
+    2
+   ]
+  },
+  {
+   "a": "auvergne",
+   "b": "tuscany",
+   "kind": "difficult",
+   "frac": 0.658,
+   "gap": 23,
+   "ngap": 4,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 693,
+   "gaps": [
+    21,
+    23,
+    1,
+    1,
+    16,
+    1,
+    2,
+    1
+   ],
+   "runs": [
+    28,
+    15,
+    18,
+    9,
+    21,
+    14,
+    16,
+    6
+   ]
+  },
+  {
+   "a": "azerbaijan",
+   "b": "baku",
+   "kind": "difficult",
+   "frac": 0.957,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 352,
+   "gaps": [
+    1,
+    1
+   ],
+   "runs": [
+    17,
+    17,
+    11
+   ]
+  },
+  {
+   "a": "azerbaijan",
+   "b": "dagestan",
+   "kind": "difficult",
+   "frac": 0.773,
+   "gap": 9,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 286,
+   "gaps": [
+    1,
+    9
+   ],
+   "runs": [
+    17,
+    17
+   ]
+  },
+  {
+   "a": "azerbaijan",
+   "b": "georgia",
+   "kind": "difficult",
+   "frac": 0.907,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 298,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    14,
+    19,
+    6
+   ]
+  },
+  {
+   "a": "azerbaijan",
+   "b": "van",
+   "kind": "difficult",
+   "frac": 0.746,
+   "gap": 13,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 343,
+   "gaps": [
+    13,
+    2,
+    2
+   ],
+   "runs": [
+    18,
+    19,
+    13
+   ]
+  },
+  {
+   "a": "baghdad",
+   "b": "baku",
+   "kind": "xmap",
+   "frac": 0.776,
+   "gap": 20,
+   "ngap": 9,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 676,
+   "gaps": [
+    1,
+    2,
+    1,
+    2,
+    3,
+    17,
+    20,
+    2,
+    1,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    3,
+    28,
+    18,
+    9,
+    55,
+    4,
+    5,
+    7,
+    10,
+    19,
+    10,
+    19,
+    4
+   ]
+  },
+  {
+   "a": "baghdad",
+   "b": "kuwait",
+   "kind": "difficult",
+   "frac": 0.965,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 440,
+   "gaps": [
+    1,
+    1,
+    1
+   ],
+   "runs": [
+    14,
+    15,
+    15,
+    38
+   ]
+  },
+  {
+   "a": "baghdad",
+   "b": "mosul",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 349,
+   "gaps": [],
+   "runs": [
+    37
+   ]
+  },
+  {
+   "a": "baku",
+   "b": "dagestan",
+   "kind": "difficult",
+   "frac": 0.883,
+   "gap": 9,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 561,
+   "gaps": [
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    9
+   ],
+   "runs": [
+    17,
+    17,
+    17,
+    18,
+    17,
+    18,
+    17
+   ]
+  },
+  {
+   "a": "baku",
+   "b": "mosul",
+   "kind": "xmap",
+   "frac": 0.838,
+   "gap": 23,
+   "ngap": 11,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 520,
+   "gaps": [
+    2,
+    2,
+    2,
+    1,
+    2,
+    23,
+    2,
+    1,
+    2,
+    2,
+    1,
+    3,
+    3,
+    1,
+    2
+   ],
+   "runs": [
+    4,
+    19,
+    10,
+    19,
+    10,
+    7,
+    32,
+    32,
+    21,
+    10,
+    20,
+    10,
+    21,
+    11,
+    21,
+    6
+   ]
+  },
+  {
+   "a": "balochistan",
+   "b": "india",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.02,
+   "dist": 332,
+   "gaps": [],
+   "runs": [
+    46
+   ]
+  },
+  {
+   "a": "balochistan",
+   "b": "qajar_persia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 368,
+   "gaps": [],
+   "runs": [
+    47
+   ]
+  },
+  {
+   "a": "baltic_states",
+   "b": "novgorod",
+   "kind": "difficult",
+   "frac": 0.973,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 357,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    6,
+    30
+   ]
+  },
+  {
+   "a": "baltic_states",
+   "b": "riga",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 282,
+   "gaps": [],
+   "runs": [
+    14
+   ]
+  },
+  {
+   "a": "baltic_states",
+   "b": "st_petersburg",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 324,
+   "gaps": [],
+   "runs": [
+    41
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "bessarabia",
+   "kind": "difficult",
+   "frac": 0.787,
+   "gap": 19,
+   "ngap": 7,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 778,
+   "gaps": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    16,
+    1,
+    1,
+    19,
+    7
+   ],
+   "runs": [
+    18,
+    18,
+    18,
+    18,
+    15,
+    9,
+    16,
+    13,
+    71
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "bosnia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 290,
+   "gaps": [],
+   "runs": [
+    31
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "croatia",
+   "kind": "clear",
+   "frac": 0.784,
+   "gap": 22,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 396,
+   "gaps": [
+    22
+   ],
+   "runs": [
+    80
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "hungary",
+   "kind": "difficult",
+   "frac": 0.93,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 289,
+   "gaps": [
+    3
+   ],
+   "runs": [
+    40
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "serbia",
+   "kind": "difficult",
+   "frac": 0.95,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 263,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    12,
+    7
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "transylvania",
+   "kind": "difficult",
+   "frac": 0.891,
+   "gap": 2,
+   "ngap": 5,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 433,
+   "gaps": [
+    1,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    18,
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "a": "banat",
+   "b": "vienna",
+   "kind": "clear",
+   "frac": 0.837,
+   "gap": 22,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 399,
+   "gaps": [
+    22,
+    9
+   ],
+   "runs": [
+    58,
+    101
+   ]
+  },
+  {
+   "a": "bavaria",
+   "b": "bohemia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 320,
+   "gaps": [],
+   "runs": [
+    64
+   ]
+  },
+  {
+   "a": "bavaria",
+   "b": "tyrol",
+   "kind": "difficult",
+   "frac": 0.886,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 267,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    2,
+    18,
+    11
+   ]
+  },
+  {
+   "a": "bavaria",
+   "b": "vienna",
+   "kind": "clear",
+   "frac": 0.945,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 366,
+   "gaps": [
+    3
+   ],
+   "runs": [
+    52
+   ]
+  },
+  {
+   "a": "bavaria",
+   "b": "westphalia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 298,
+   "gaps": [],
+   "runs": [
+    25
+   ]
+  },
+  {
+   "a": "belgium",
+   "b": "champagne",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 224,
+   "gaps": [],
+   "runs": [
+    13
+   ]
+  },
+  {
+   "a": "belgium",
+   "b": "netherlands",
+   "kind": "difficult",
+   "frac": 0.692,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 240,
+   "gaps": [
+    3,
+    1
+   ],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "belgium",
+   "b": "picardy",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 236,
+   "gaps": [],
+   "runs": [
+    13
+   ]
+  },
+  {
+   "a": "belgium",
+   "b": "westphalia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 382,
+   "gaps": [],
+   "runs": [
+    96
+   ]
+  },
+  {
+   "a": "belorussia",
+   "b": "poland",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 344,
+   "gaps": [],
+   "runs": [
+    48
+   ]
+  },
+  {
+   "a": "belorussia",
+   "b": "prussia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 285,
+   "gaps": [],
+   "runs": [
+    40
+   ]
+  },
+  {
+   "a": "belorussia",
+   "b": "riga",
+   "kind": "clear",
+   "frac": 0.909,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 392,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    60
+   ]
+  },
+  {
+   "a": "belorussia",
+   "b": "smolensk",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 293,
+   "gaps": [],
+   "runs": [
+    44
+   ]
+  },
+  {
+   "a": "belorussia",
+   "b": "west_ukraine",
+   "kind": "clear",
+   "frac": 0.982,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 432,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    110
+   ]
+  },
+  {
+   "a": "bengal",
+   "b": "india",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 298,
+   "gaps": [],
+   "runs": [
+    44
+   ]
+  },
+  {
+   "a": "benghazi",
+   "b": "great_sand_sea",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 547,
+   "gaps": [],
+   "runs": [
+    161
+   ]
+  },
+  {
+   "a": "benghazi",
+   "b": "tripoli",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 572,
+   "gaps": [],
+   "runs": [
+    187
+   ]
+  },
+  {
+   "a": "berlin",
+   "b": "hanover",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 365,
+   "gaps": [],
+   "runs": [
+    81
+   ]
+  },
+  {
+   "a": "berlin",
+   "b": "pomerania",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 288,
+   "gaps": [],
+   "runs": [
+    44
+   ]
+  },
+  {
+   "a": "berlin",
+   "b": "saxony",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 226,
+   "gaps": [],
+   "runs": [
+    7
+   ]
+  },
+  {
+   "a": "berlin",
+   "b": "schleswig",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 379,
+   "gaps": [],
+   "runs": [
+    60
+   ]
+  },
+  {
+   "a": "berlin",
+   "b": "silesia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 340,
+   "gaps": [],
+   "runs": [
+    35
+   ]
+  },
+  {
+   "a": "bessarabia",
+   "b": "hungary",
+   "kind": "difficult",
+   "frac": 0.696,
+   "gap": 21,
+   "ngap": 8,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 644,
+   "gaps": [
+    7,
+    19,
+    1,
+    1,
+    21,
+    20,
+    2,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    71,
+    13,
+    16,
+    9,
+    6,
+    5,
+    17,
+    17,
+    17,
+    5
+   ]
+  },
+  {
+   "a": "bessarabia",
+   "b": "romania",
+   "kind": "clear",
+   "frac": 0.905,
+   "gap": 7,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 375,
+   "gaps": [
+    7
+   ],
+   "runs": [
+    67
+   ]
+  },
+  {
+   "a": "bessarabia",
+   "b": "southern_ukraine",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 346,
+   "gaps": [],
+   "runs": [
+    71
+   ]
+  },
+  {
+   "a": "bessarabia",
+   "b": "transylvania",
+   "kind": "difficult",
+   "frac": 0.8,
+   "gap": 19,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 346,
+   "gaps": [
+    7,
+    19,
+    1,
+    1
+   ],
+   "runs": [
+    71,
+    13,
+    16,
+    12
+   ]
+  },
+  {
+   "a": "bessarabia",
+   "b": "west_ukraine",
+   "kind": "clear",
+   "frac": 0.854,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 327,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    35
+   ]
+  },
+  {
+   "a": "bohemia",
+   "b": "galicia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 494,
+   "gaps": [],
+   "runs": [
+    150
+   ]
+  },
+  {
+   "a": "bohemia",
+   "b": "saxony",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 338,
+   "gaps": [],
+   "runs": [
+    34
+   ]
+  },
+  {
+   "a": "bohemia",
+   "b": "silesia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 256,
+   "gaps": [],
+   "runs": [
+    12
+   ]
+  },
+  {
+   "a": "bohemia",
+   "b": "vienna",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 303,
+   "gaps": [],
+   "runs": [
+    36
+   ]
+  },
+  {
+   "a": "bosnia",
+   "b": "croatia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 322,
+   "gaps": [],
+   "runs": [
+    38
+   ]
+  },
+  {
+   "a": "bosnia",
+   "b": "serbia",
+   "kind": "difficult",
+   "frac": 0.894,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 290,
+   "gaps": [
+    1,
+    2,
+    2
+   ],
+   "runs": [
+    18,
+    18,
+    6
+   ]
+  },
+  {
+   "a": "brittany",
+   "b": "paris",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 406,
+   "gaps": [],
+   "runs": [
+    72
+   ]
+  },
+  {
+   "a": "bulgaria",
+   "b": "dardanelles",
+   "kind": "clear",
+   "frac": 0.727,
+   "gap": 14,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 366,
+   "gaps": [
+    13,
+    9,
+    14
+   ],
+   "runs": [
+    68,
+    9,
+    8,
+    11
+   ]
+  },
+  {
+   "a": "bulgaria",
+   "b": "istanbul",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 359,
+   "gaps": [],
+   "runs": [
+    63
+   ]
+  },
+  {
+   "a": "bulgaria",
+   "b": "macedonia",
+   "kind": "difficult",
+   "frac": 0.92,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 333,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    13,
+    19,
+    14
+   ]
+  },
+  {
+   "a": "bulgaria",
+   "b": "romania",
+   "kind": "difficult",
+   "frac": 0.958,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 293,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    12,
+    11
+   ]
+  },
+  {
+   "a": "bulgaria",
+   "b": "serbia",
+   "kind": "difficult",
+   "frac": 0.917,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 241,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    5,
+    17
+   ]
+  },
+  {
+   "a": "burgundy",
+   "b": "champagne",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 270,
+   "gaps": [],
+   "runs": [
+    35
+   ]
+  },
+  {
+   "a": "burgundy",
+   "b": "paris",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 296,
+   "gaps": [],
+   "runs": [
+    38
+   ]
+  },
+  {
+   "a": "burgundy",
+   "b": "provence",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 438,
+   "gaps": [],
+   "runs": [
+    99
+   ]
+  },
+  {
+   "a": "burgundy",
+   "b": "rome",
+   "kind": "difficult",
+   "frac": 0.75,
+   "gap": 26,
+   "ngap": 4,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 826,
+   "gaps": [
+    23,
+    1,
+    1,
+    16,
+    1,
+    2,
+    1,
+    26
+   ],
+   "runs": [
+    105,
+    15,
+    18,
+    9,
+    21,
+    14,
+    16,
+    13,
+    2
+   ]
+  },
+  {
+   "a": "burgundy",
+   "b": "tuscany",
+   "kind": "difficult",
+   "frac": 0.819,
+   "gap": 23,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 613,
+   "gaps": [
+    23,
+    1,
+    1,
+    16,
+    1,
+    2,
+    1
+   ],
+   "runs": [
+    105,
+    15,
+    18,
+    9,
+    21,
+    14,
+    16,
+    6
+   ]
+  },
+  {
+   "a": "cameroon",
+   "b": "central_congo",
+   "kind": "difficult",
+   "frac": 0.9,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 272,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "cameroon",
+   "b": "nigeria",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 265,
+   "gaps": [],
+   "runs": [
+    37
+   ]
+  },
+  {
+   "a": "cameroon",
+   "b": "west_congo",
+   "kind": "severe",
+   "frac": 0.609,
+   "gap": 9,
+   "ngap": 1,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 238,
+   "gaps": [
+    9
+   ],
+   "runs": [
+    14
+   ]
+  },
+  {
+   "a": "canada",
+   "b": "the_south",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 317,
+   "gaps": [],
+   "runs": [
+    56
+   ]
+  },
+  {
+   "a": "caucasus",
+   "b": "dagestan",
+   "kind": "difficult",
+   "frac": 0.902,
+   "gap": 3,
+   "ngap": 5,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 428,
+   "gaps": [
+    2,
+    2,
+    2,
+    2,
+    3
+   ],
+   "runs": [
+    17,
+    19,
+    19,
+    19,
+    19,
+    8
+   ]
+  },
+  {
+   "a": "caucasus",
+   "b": "don",
+   "kind": "difficult",
+   "frac": 0.8,
+   "gap": 7,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 347,
+   "gaps": [
+    2,
+    1,
+    2,
+    7
+   ],
+   "runs": [
+    2,
+    18,
+    18,
+    10
+   ]
+  },
+  {
+   "a": "caucasus",
+   "b": "georgia",
+   "kind": "difficult",
+   "frac": 0.741,
+   "gap": 5,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 291,
+   "gaps": [
+    5,
+    2
+   ],
+   "runs": [
+    11,
+    9
+   ]
+  },
+  {
+   "a": "central_asia",
+   "b": "qajar_persia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.92,
+   "yellow": 0.0,
+   "dist": 479,
+   "gaps": [],
+   "runs": [
+    92
+   ]
+  },
+  {
+   "a": "central_asia",
+   "b": "urals",
+   "kind": "severe",
+   "frac": 0.867,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.97,
+   "yellow": 0.0,
+   "dist": 293,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    39
+   ]
+  },
+  {
+   "a": "central_congo",
+   "b": "east_africa",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.94,
+   "yellow": 0.0,
+   "dist": 241,
+   "gaps": [],
+   "runs": [
+    16
+   ]
+  },
+  {
+   "a": "central_congo",
+   "b": "rhodesia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.95,
+   "yellow": 0.0,
+   "dist": 282,
+   "gaps": [],
+   "runs": [
+    20
+   ]
+  },
+  {
+   "a": "central_congo",
+   "b": "sudan",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.98,
+   "yellow": 0.0,
+   "dist": 321,
+   "gaps": [],
+   "runs": [
+    53
+   ]
+  },
+  {
+   "a": "central_congo",
+   "b": "west_congo",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 193,
+   "gaps": [],
+   "runs": [
+    6
+   ]
+  },
+  {
+   "a": "champagne",
+   "b": "paris",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 331,
+   "gaps": [],
+   "runs": [
+    44
+   ]
+  },
+  {
+   "a": "champagne",
+   "b": "picardy",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 310,
+   "gaps": [],
+   "runs": [
+    48
+   ]
+  },
+  {
+   "a": "croatia",
+   "b": "hungary",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 585,
+   "gaps": [],
+   "runs": [
+    131
+   ]
+  },
+  {
+   "a": "croatia",
+   "b": "lombardy",
+   "kind": "difficult",
+   "frac": 0.955,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 259,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    12,
+    9
+   ]
+  },
+  {
+   "a": "croatia",
+   "b": "vienna",
+   "kind": "clear",
+   "frac": 0.93,
+   "gap": 4,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 315,
+   "gaps": [
+    4
+   ],
+   "runs": [
+    53
+   ]
+  },
+  {
+   "a": "dardanelles",
+   "b": "istanbul",
+   "kind": "difficult",
+   "frac": 0.667,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 268,
+   "gaps": [
+    3
+   ],
+   "runs": [
+    6
+   ]
+  },
+  {
+   "a": "dardanelles",
+   "b": "macedonia",
+   "kind": "difficult",
+   "frac": 0.913,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 278,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    17,
+    19,
+    6
+   ]
+  },
+  {
+   "a": "denmark",
+   "b": "schleswig",
+   "kind": "difficult",
+   "frac": 0.882,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 232,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    13,
+    2
+   ]
+  },
+  {
+   "a": "don",
+   "b": "kharkov",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 341,
+   "gaps": [],
+   "runs": [
+    62
+   ]
+  },
+  {
+   "a": "don",
+   "b": "sevastopol",
+   "kind": "difficult",
+   "frac": 0.938,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 627,
+   "gaps": [
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "runs": [
+    12,
+    17,
+    17,
+    16,
+    16,
+    17,
+    17,
+    17,
+    17,
+    5
+   ]
+  },
+  {
+   "a": "don",
+   "b": "tsaritsyn",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 362,
+   "gaps": [],
+   "runs": [
+    53
+   ]
+  },
+  {
+   "a": "east_africa",
+   "b": "ethiopia",
+   "kind": "difficult",
+   "frac": 0.692,
+   "gap": 4,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 217,
+   "gaps": [
+    4
+   ],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "egypt",
+   "b": "great_sand_sea",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 487,
+   "gaps": [],
+   "runs": [
+    140
+   ]
+  },
+  {
+   "a": "egypt",
+   "b": "sinai",
+   "kind": "difficult",
+   "frac": 0.846,
+   "gap": 3,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 301,
+   "gaps": [
+    2,
+    3,
+    3
+   ],
+   "runs": [
+    18,
+    19,
+    7
+   ]
+  },
+  {
+   "a": "erzurum",
+   "b": "georgia",
+   "kind": "difficult",
+   "frac": 0.882,
+   "gap": 2,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 359,
+   "gaps": [
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    17,
+    17,
+    11
+   ]
+  },
+  {
+   "a": "erzurum",
+   "b": "kayseri",
+   "kind": "difficult",
+   "frac": 0.955,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 336,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    16,
+    26
+   ]
+  },
+  {
+   "a": "erzurum",
+   "b": "van",
+   "kind": "difficult",
+   "frac": 0.922,
+   "gap": 3,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 424,
+   "gaps": [
+    2,
+    1,
+    3,
+    2
+   ],
+   "runs": [
+    8,
+    19,
+    37,
+    18,
+    12
+   ]
+  },
+  {
+   "a": "ethiopia",
+   "b": "somalia",
+   "kind": "xmap",
+   "frac": 0.6,
+   "gap": 2,
+   "ngap": 1,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 183,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    3
+   ]
+  },
+  {
+   "a": "ethiopia",
+   "b": "sudan",
+   "kind": "difficult",
+   "frac": 0.889,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 240,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    8
+   ]
+  },
+  {
+   "a": "fiji",
+   "b": "new_caledonia",
+   "kind": "difficult",
+   "frac": 0.7,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 231,
+   "gaps": [
+    3
+   ],
+   "runs": [
+    4,
+    3
+   ]
+  },
+  {
+   "a": "finland",
+   "b": "st_petersburg",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 413,
+   "gaps": [],
+   "runs": [
+    99
+   ]
+  },
+  {
+   "a": "galicia",
+   "b": "hungary",
+   "kind": "difficult",
+   "frac": 0.935,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 348,
+   "gaps": [
+    1,
+    1,
+    1
+   ],
+   "runs": [
+    4,
+    17,
+    17,
+    5
+   ]
+  },
+  {
+   "a": "galicia",
+   "b": "poland",
+   "kind": "clear",
+   "frac": 0.853,
+   "gap": 5,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 286,
+   "gaps": [
+    5
+   ],
+   "runs": [
+    29
+   ]
+  },
+  {
+   "a": "galicia",
+   "b": "transylvania",
+   "kind": "difficult",
+   "frac": 0.872,
+   "gap": 3,
+   "ngap": 5,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 396,
+   "gaps": [
+    2,
+    2,
+    3,
+    2,
+    2
+   ],
+   "runs": [
+    19,
+    18,
+    18,
+    19,
+    1
+   ]
+  },
+  {
+   "a": "galicia",
+   "b": "west_ukraine",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 269,
+   "gaps": [],
+   "runs": [
+    39
+   ]
+  },
+  {
+   "a": "greece",
+   "b": "macedonia",
+   "kind": "difficult",
+   "frac": 0.83,
+   "gap": 11,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 372,
+   "gaps": [
+    2,
+    2,
+    11
+   ],
+   "runs": [
+    35,
+    19,
+    19
+   ]
+  },
+  {
+   "a": "hanover",
+   "b": "netherlands",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 256,
+   "gaps": [],
+   "runs": [
+    32
+   ]
+  },
+  {
+   "a": "hanover",
+   "b": "saxony",
+   "kind": "clear",
+   "frac": 0.826,
+   "gap": 21,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 309,
+   "gaps": [
+    21
+   ],
+   "runs": [
+    86,
+    14
+   ]
+  },
+  {
+   "a": "hanover",
+   "b": "schleswig",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 246,
+   "gaps": [],
+   "runs": [
+    7
+   ]
+  },
+  {
+   "a": "hungary",
+   "b": "romania",
+   "kind": "difficult",
+   "frac": 0.573,
+   "gap": 22,
+   "ngap": 6,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 594,
+   "gaps": [
+    2,
+    2,
+    2,
+    2,
+    20,
+    22
+   ],
+   "runs": [
+    5,
+    17,
+    17,
+    17,
+    5,
+    6
+   ]
+  },
+  {
+   "a": "hungary",
+   "b": "transylvania",
+   "kind": "difficult",
+   "frac": 0.9,
+   "gap": 2,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 335,
+   "gaps": [
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    5,
+    17,
+    17,
+    15
+   ]
+  },
+  {
+   "a": "hungary",
+   "b": "vienna",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 404,
+   "gaps": [],
+   "runs": [
+    96
+   ]
+  },
+  {
+   "a": "ireland",
+   "b": "scotland",
+   "kind": "difficult",
+   "frac": 0.918,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 451,
+   "gaps": [
+    1,
+    1,
+    3,
+    1,
+    1
+   ],
+   "runs": [
+    9,
+    15,
+    14,
+    15,
+    15,
+    10
+   ]
+  },
+  {
+   "a": "istanbul",
+   "b": "izmir",
+   "kind": "difficult",
+   "frac": 0.891,
+   "gap": 4,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 410,
+   "gaps": [
+    4,
+    1,
+    2,
+    1,
+    3
+   ],
+   "runs": [
+    5,
+    19,
+    19,
+    37,
+    10
+   ]
+  },
+  {
+   "a": "istanbul",
+   "b": "macedonia",
+   "kind": "difficult",
+   "frac": 0.894,
+   "gap": 2,
+   "ngap": 7,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 490,
+   "gaps": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    1,
+    19,
+    18,
+    18,
+    19,
+    18,
+    19,
+    6
+   ]
+  },
+  {
+   "a": "kayseri",
+   "b": "mosul",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 392,
+   "gaps": [],
+   "runs": [
+    95
+   ]
+  },
+  {
+   "a": "kayseri",
+   "b": "syria",
+   "kind": "difficult",
+   "frac": 0.964,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 306,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    19,
+    8
+   ]
+  },
+  {
+   "a": "kharkov",
+   "b": "kiev",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 376,
+   "gaps": [],
+   "runs": [
+    93
+   ]
+  },
+  {
+   "a": "kharkov",
+   "b": "orel",
+   "kind": "clear",
+   "frac": 0.916,
+   "gap": 7,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 370,
+   "gaps": [
+    7
+   ],
+   "runs": [
+    76
+   ]
+  },
+  {
+   "a": "kharkov",
+   "b": "southern_ukraine",
+   "kind": "clear",
+   "frac": 0.9,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 342,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    54
+   ]
+  },
+  {
+   "a": "kharkov",
+   "b": "tsaritsyn",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 620,
+   "gaps": [],
+   "runs": [
+    210
+   ]
+  },
+  {
+   "a": "kiev",
+   "b": "smolensk",
+   "kind": "clear",
+   "frac": 0.921,
+   "gap": 8,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 404,
+   "gaps": [
+    8
+   ],
+   "runs": [
+    93
+   ]
+  },
+  {
+   "a": "kiev",
+   "b": "southern_ukraine",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 392,
+   "gaps": [],
+   "runs": [
+    55
+   ]
+  },
+  {
+   "a": "kiev",
+   "b": "west_ukraine",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 274,
+   "gaps": [],
+   "runs": [
+    38
+   ]
+  },
+  {
+   "a": "korea",
+   "b": "manchuria",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.57,
+   "yellow": 0.46,
+   "dist": 267,
+   "gaps": [],
+   "runs": [
+    28
+   ]
+  },
+  {
+   "a": "korea",
+   "b": "russian_far_east",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.61,
+   "yellow": 0.42,
+   "dist": 264,
+   "gaps": [],
+   "runs": [
+    31
+   ]
+  },
+  {
+   "a": "kuwait",
+   "b": "mosul",
+   "kind": "xmap",
+   "frac": 0.891,
+   "gap": 4,
+   "ngap": 15,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 789,
+   "gaps": [
+    4,
+    4,
+    4,
+    2,
+    1,
+    1,
+    1,
+    4,
+    3,
+    1,
+    1,
+    1,
+    4,
+    1,
+    4,
+    3,
+    2,
+    1,
+    2,
+    2,
+    1,
+    3,
+    3,
+    1,
+    2
+   ],
+   "runs": [
+    2,
+    11,
+    21,
+    10,
+    22,
+    11,
+    21,
+    11,
+    21,
+    11,
+    21,
+    33,
+    10,
+    21,
+    11,
+    36,
+    32,
+    32,
+    21,
+    10,
+    20,
+    10,
+    21,
+    11,
+    21,
+    6
+   ]
+  },
+  {
+   "a": "lombardy",
+   "b": "piedmont",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 329,
+   "gaps": [],
+   "runs": [
+    67
+   ]
+  },
+  {
+   "a": "lombardy",
+   "b": "tuscany",
+   "kind": "difficult",
+   "frac": 0.938,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 287,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    13,
+    17
+   ]
+  },
+  {
+   "a": "lombardy",
+   "b": "tyrol",
+   "kind": "difficult",
+   "frac": 0.923,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 254,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    18,
+    6
+   ]
+  },
+  {
+   "a": "london",
+   "b": "northern_england",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 289,
+   "gaps": [],
+   "runs": [
+    31
+   ]
+  },
+  {
+   "a": "london",
+   "b": "wales",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 247,
+   "gaps": [],
+   "runs": [
+    19
+   ]
+  },
+  {
+   "a": "macedonia",
+   "b": "serbia",
+   "kind": "difficult",
+   "frac": 0.907,
+   "gap": 2,
+   "ngap": 4,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 386,
+   "gaps": [
+    2,
+    2,
+    2,
+    2
+   ],
+   "runs": [
+    17,
+    19,
+    18,
+    19,
+    5
+   ]
+  },
+  {
+   "a": "manchuria",
+   "b": "russian_far_east",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.65,
+   "yellow": 0.4,
+   "dist": 487,
+   "gaps": [],
+   "runs": [
+    95
+   ]
+  },
+  {
+   "a": "mexico",
+   "b": "the_south",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.95,
+   "yellow": 0.0,
+   "dist": 275,
+   "gaps": [],
+   "runs": [
+    20
+   ]
+  },
+  {
+   "a": "moscow",
+   "b": "northern_russia",
+   "kind": "difficult",
+   "frac": 0.917,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 259,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    3,
+    8
+   ]
+  },
+  {
+   "a": "moscow",
+   "b": "novgorod",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 487,
+   "gaps": [],
+   "runs": [
+    140
+   ]
+  },
+  {
+   "a": "moscow",
+   "b": "orel",
+   "kind": "clear",
+   "frac": 0.957,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 312,
+   "gaps": [
+    2
+   ],
+   "runs": [
+    45
+   ]
+  },
+  {
+   "a": "moscow",
+   "b": "tsaritsyn",
+   "kind": "tsrr",
+   "frac": 0.861,
+   "gap": 5,
+   "ngap": 19,
+   "red": 0.69,
+   "yellow": 0.26,
+   "dist": 832,
+   "gaps": [
+    5,
+    2,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "runs": [
+    154,
+    34,
+    9,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    21,
+    10,
+    21,
+    11,
+    14
+   ]
+  },
+  {
+   "a": "mosul",
+   "b": "syria",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 614,
+   "gaps": [],
+   "runs": [
+    202
+   ]
+  },
+  {
+   "a": "mosul",
+   "b": "van",
+   "kind": "difficult",
+   "frac": 0.973,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 301,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    36
+   ]
+  },
+  {
+   "a": "netherlands",
+   "b": "westphalia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 266,
+   "gaps": [],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "nigeria",
+   "b": "west_africa",
+   "kind": "xmap",
+   "frac": 0.9,
+   "gap": 1,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 230,
+   "gaps": [
+    1
+   ],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "northern_england",
+   "b": "scotland",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 256,
+   "gaps": [],
+   "runs": [
+    25
+   ]
+  },
+  {
+   "a": "northern_england",
+   "b": "wales",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 314,
+   "gaps": [],
+   "runs": [
+    24
+   ]
+  },
+  {
+   "a": "northern_russia",
+   "b": "novgorod",
+   "kind": "clear",
+   "frac": 0.893,
+   "gap": 16,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 335,
+   "gaps": [
+    16,
+    3
+   ],
+   "runs": [
+    12,
+    3,
+    143
+   ]
+  },
+  {
+   "a": "northern_russia",
+   "b": "st_petersburg",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 324,
+   "gaps": [],
+   "runs": [
+    29
+   ]
+  },
+  {
+   "a": "novgorod",
+   "b": "riga",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 497,
+   "gaps": [],
+   "runs": [
+    149
+   ]
+  },
+  {
+   "a": "novgorod",
+   "b": "smolensk",
+   "kind": "clear",
+   "frac": 0.667,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 238,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    12
+   ]
+  },
+  {
+   "a": "novgorod",
+   "b": "st_petersburg",
+   "kind": "clear",
+   "frac": 0.966,
+   "gap": 3,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 375,
+   "gaps": [
+    3
+   ],
+   "runs": [
+    84
+   ]
+  },
+  {
+   "a": "orel",
+   "b": "smolensk",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 376,
+   "gaps": [],
+   "runs": [
+    86
+   ]
+  },
+  {
+   "a": "palestine",
+   "b": "sinai",
+   "kind": "difficult",
+   "frac": 0.861,
+   "gap": 6,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 365,
+   "gaps": [
+    6,
+    2,
+    2
+   ],
+   "runs": [
+    37,
+    18,
+    7
+   ]
+  },
+  {
+   "a": "palestine",
+   "b": "syria",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 335,
+   "gaps": [],
+   "runs": [
+    50
+   ]
+  },
+  {
+   "a": "paris",
+   "b": "picardy",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 281,
+   "gaps": [],
+   "runs": [
+    39
+   ]
+  },
+  {
+   "a": "piedmont",
+   "b": "provence",
+   "kind": "difficult",
+   "frac": 0.917,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 355,
+   "gaps": [
+    2,
+    1,
+    1,
+    2
+   ],
+   "runs": [
+    17,
+    18,
+    17,
+    14
+   ]
+  },
+  {
+   "a": "piedmont",
+   "b": "rome",
+   "kind": "difficult",
+   "frac": 0.63,
+   "gap": 26,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 517,
+   "gaps": [
+    1,
+    2,
+    1,
+    26
+   ],
+   "runs": [
+    6,
+    14,
+    16,
+    13,
+    2
+   ]
+  },
+  {
+   "a": "piedmont",
+   "b": "tuscany",
+   "kind": "difficult",
+   "frac": 0.913,
+   "gap": 2,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 308,
+   "gaps": [
+    1,
+    2,
+    1
+   ],
+   "runs": [
+    6,
+    14,
+    16,
+    6
+   ]
+  },
+  {
+   "a": "poland",
+   "b": "pomerania",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 256,
+   "gaps": [],
+   "runs": [
+    19
+   ]
+  },
+  {
+   "a": "poland",
+   "b": "prussia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 248,
+   "gaps": [],
+   "runs": [
+    22
+   ]
+  },
+  {
+   "a": "poland",
+   "b": "silesia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 263,
+   "gaps": [],
+   "runs": [
+    29
+   ]
+  },
+  {
+   "a": "poland",
+   "b": "west_ukraine",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 456,
+   "gaps": [],
+   "runs": [
+    99
+   ]
+  },
+  {
+   "a": "pomerania",
+   "b": "prussia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 266,
+   "gaps": [],
+   "runs": [
+    23
+   ]
+  },
+  {
+   "a": "pomerania",
+   "b": "silesia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 219,
+   "gaps": [],
+   "runs": [
+    9
+   ]
+  },
+  {
+   "a": "provence",
+   "b": "tuscany",
+   "kind": "difficult",
+   "frac": 0.827,
+   "gap": 16,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 565,
+   "gaps": [
+    2,
+    1,
+    1,
+    16,
+    1,
+    2,
+    1
+   ],
+   "runs": [
+    14,
+    17,
+    18,
+    9,
+    21,
+    14,
+    16,
+    6
+   ]
+  },
+  {
+   "a": "prussia",
+   "b": "riga",
+   "kind": "clear",
+   "frac": 0.829,
+   "gap": 6,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 270,
+   "gaps": [
+    6
+   ],
+   "runs": [
+    29
+   ]
+  },
+  {
+   "a": "rhodesia",
+   "b": "south_africa",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 303,
+   "gaps": [],
+   "runs": [
+    28
+   ]
+  },
+  {
+   "a": "rhodesia",
+   "b": "southwest_africa",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 1.0,
+   "yellow": 0.0,
+   "dist": 250,
+   "gaps": [],
+   "runs": [
+    29
+   ]
+  },
+  {
+   "a": "romania",
+   "b": "transylvania",
+   "kind": "difficult",
+   "frac": 0.946,
+   "gap": 1,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 287,
+   "gaps": [
+    1,
+    1
+   ],
+   "runs": [
+    7,
+    16,
+    12
+   ]
+  },
+  {
+   "a": "russian_far_east",
+   "b": "siberia",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.77,
+   "yellow": 0.29,
+   "dist": 852,
+   "gaps": [],
+   "runs": [
+    331
+   ]
+  },
+  {
+   "a": "saxony",
+   "b": "schleswig",
+   "kind": "clear",
+   "frac": 0.667,
+   "gap": 24,
+   "ngap": 3,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 461,
+   "gaps": [
+    21,
+    3,
+    24
+   ],
+   "runs": [
+    14,
+    6,
+    10,
+    66
+   ]
+  },
+  {
+   "a": "saxony",
+   "b": "silesia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 362,
+   "gaps": [],
+   "runs": [
+    86
+   ]
+  },
+  {
+   "a": "saxony",
+   "b": "westphalia",
+   "kind": "clear",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 320,
+   "gaps": [],
+   "runs": [
+    64
+   ]
+  },
+  {
+   "a": "sevastopol",
+   "b": "southern_ukraine",
+   "kind": "clear",
+   "frac": 0.717,
+   "gap": 17,
+   "ngap": 1,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 323,
+   "gaps": [
+    17
+   ],
+   "runs": [
+    43
+   ]
+  },
+  {
+   "a": "siberia",
+   "b": "urals",
+   "kind": "tsrr",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.49,
+   "yellow": 0.6,
+   "dist": 493,
+   "gaps": [],
+   "runs": [
+    151
+   ]
+  },
+  {
+   "a": "south_africa",
+   "b": "southwest_africa",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.91,
+   "yellow": 0.0,
+   "dist": 267,
+   "gaps": [],
+   "runs": [
+    11
+   ]
+  },
+  {
+   "a": "tripoli",
+   "b": "tunisia",
+   "kind": "severe",
+   "frac": 1.0,
+   "gap": 0,
+   "ngap": 0,
+   "red": 0.99,
+   "yellow": 0.0,
+   "dist": 717,
+   "gaps": [],
+   "runs": [
+    200
+   ]
+  },
+  {
+   "a": "tyrol",
+   "b": "vienna",
+   "kind": "difficult",
+   "frac": 0.918,
+   "gap": 2,
+   "ngap": 2,
+   "red": 0.0,
+   "yellow": 0.0,
+   "dist": 303,
+   "gaps": [
+    2,
+    2
+   ],
+   "runs": [
+    8,
+    19,
+    18
+   ]
+  }
+ ],
+ "near_misses": [
+  {
+   "a": "@egypt_africa",
+   "b": "algeria",
+   "kind": "none",
+   "frac": 0.554,
+   "gap": 45,
+   "ngap": 1,
+   "dist": 308
+  },
+  {
+   "a": "@egypt_africa",
+   "b": "tunisia",
+   "kind": "none",
+   "frac": 0.672,
+   "gap": 102,
+   "ngap": 1,
+   "dist": 537
+  },
+  {
+   "a": "@persia_asia",
+   "b": "azerbaijan",
+   "kind": "none",
+   "frac": 0.578,
+   "gap": 63,
+   "ngap": 1,
+   "dist": 392
+  },
+  {
+   "a": "@persia_asia",
+   "b": "baku",
+   "kind": "none",
+   "frac": 0.653,
+   "gap": 41,
+   "ngap": 1,
+   "dist": 320
+  },
+  {
+   "a": "@persia_asia",
+   "b": "dagestan",
+   "kind": "none",
+   "frac": 0.634,
+   "gap": 39,
+   "ngap": 8,
+   "dist": 409
+  },
+  {
+   "a": "@sudan_main",
+   "b": "great_sand_sea",
+   "kind": "none",
+   "frac": 0.763,
+   "gap": 55,
+   "ngap": 2,
+   "dist": 636
+  },
+  {
+   "a": "@sudan_main",
+   "b": "sinai",
+   "kind": "none",
+   "frac": 0.695,
+   "gap": 53,
+   "ngap": 11,
+   "dist": 603
+  },
+  {
+   "a": "@urals_asia",
+   "b": "central_asia",
+   "kind": "none",
+   "frac": 0.599,
+   "gap": 79,
+   "ngap": 1,
+   "dist": 453
+  },
+  {
+   "a": "@urals_asia",
+   "b": "qajar_persia",
+   "kind": "none",
+   "frac": 0.589,
+   "gap": 80,
+   "ngap": 2,
+   "dist": 623
+  },
+  {
+   "a": "@urals_main",
+   "b": "northern_russia",
+   "kind": "none",
+   "frac": 0.71,
+   "gap": 38,
+   "ngap": 13,
+   "dist": 665
+  },
+  {
+   "a": "afghanistan",
+   "b": "bengal",
+   "kind": "none",
+   "frac": 0.679,
+   "gap": 76,
+   "ngap": 1,
+   "dist": 573
+  },
+  {
+   "a": "afghanistan",
+   "b": "oman",
+   "kind": "none",
+   "frac": 0.672,
+   "gap": 52,
+   "ngap": 2,
+   "dist": 536
+  },
+  {
+   "a": "afghanistan",
+   "b": "urals",
+   "kind": "none",
+   "frac": 0.72,
+   "gap": 80,
+   "ngap": 3,
+   "dist": 601
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "belgium",
+   "kind": "none",
+   "frac": 0.81,
+   "gap": 29,
+   "ngap": 1,
+   "dist": 405
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "hanover",
+   "kind": "none",
+   "frac": 0.595,
+   "gap": 42,
+   "ngap": 3,
+   "dist": 471
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "netherlands",
+   "kind": "none",
+   "frac": 0.686,
+   "gap": 29,
+   "ngap": 2,
+   "dist": 444
+  },
+  {
+   "a": "alsace_lorraine",
+   "b": "saxony",
+   "kind": "none",
+   "frac": 0.778,
+   "gap": 37,
+   "ngap": 2,
+   "dist": 493
+  },
+  {
+   "a": "ankara",
+   "b": "izmir",
+   "kind": "none",
+   "frac": 0.75,
+   "gap": 69,
+   "ngap": 2,
+   "dist": 645
+  },
+  {
+   "a": "ankara",
+   "b": "kayseri",
+   "kind": "none",
+   "frac": 0.653,
+   "gap": 69,
+   "ngap": 1,
+   "dist": 538
+  },
+  {
+   "a": "ankara",
+   "b": "syria",
+   "kind": "none",
+   "frac": 0.68,
+   "gap": 69,
+   "ngap": 2,
+   "dist": 522
+  },
+  {
+   "a": "antalya",
+   "b": "erzurum",
+   "kind": "none",
+   "frac": 0.685,
+   "gap": 41,
+   "ngap": 6,
+   "dist": 505
+  },
+  {
+   "a": "antalya",
+   "b": "istanbul",
+   "kind": "none",
+   "frac": 0.771,
+   "gap": 38,
+   "ngap": 3,
+   "dist": 614
+  },
+  {
+   "a": "antalya",
+   "b": "palestine",
+   "kind": "none",
+   "frac": 0.682,
+   "gap": 54,
+   "ngap": 3,
+   "dist": 602
+  },
+  {
+   "a": "antalya",
+   "b": "rhodes",
+   "kind": "none",
+   "frac": 0.738,
+   "gap": 68,
+   "ngap": 1,
+   "dist": 617
+  },
+  {
+   "a": "astrakhan",
+   "b": "azerbaijan",
+   "kind": "none",
+   "frac": 0.592,
+   "gap": 63,
+   "ngap": 8,
+   "dist": 562
+  },
+  {
+   "a": "astrakhan",
+   "b": "balochistan",
+   "kind": "none",
+   "frac": 0.643,
+   "gap": 78,
+   "ngap": 11,
+   "dist": 687
+  },
+  {
+   "a": "astrakhan",
+   "b": "caucasus",
+   "kind": "none",
+   "frac": 0.804,
+   "gap": 50,
+   "ngap": 3,
+   "dist": 471
+  },
+  {
+   "a": "australia",
+   "b": "caroline_islands",
+   "kind": "none",
+   "frac": 0.71,
+   "gap": 54,
+   "ngap": 9,
+   "dist": 655
+  },
+  {
+   "a": "auvergne",
+   "b": "belgium",
+   "kind": "none",
+   "frac": 0.577,
+   "gap": 46,
+   "ngap": 4,
+   "dist": 636
+  },
+  {
+   "a": "auvergne",
+   "b": "brittany",
+   "kind": "none",
+   "frac": 0.683,
+   "gap": 44,
+   "ngap": 2,
+   "dist": 604
+  },
+  {
+   "a": "auvergne",
+   "b": "champagne",
+   "kind": "none",
+   "frac": 0.603,
+   "gap": 46,
+   "ngap": 2,
+   "dist": 466
+  },
+  {
+   "a": "auvergne",
+   "b": "picardy",
+   "kind": "none",
+   "frac": 0.614,
+   "gap": 46,
+   "ngap": 3,
+   "dist": 521
+  },
+  {
+   "a": "azerbaijan",
+   "b": "erzurum",
+   "kind": "none",
+   "frac": 0.596,
+   "gap": 78,
+   "ngap": 7,
+   "dist": 536
+  },
+  {
+   "a": "azerbaijan",
+   "b": "kayseri",
+   "kind": "none",
+   "frac": 0.627,
+   "gap": 78,
+   "ngap": 9,
+   "dist": 667
+  },
+  {
+   "a": "baku",
+   "b": "georgia",
+   "kind": "none",
+   "frac": 0.606,
+   "gap": 67,
+   "ngap": 5,
+   "dist": 640
+  },
+  {
+   "a": "balochistan",
+   "b": "central_asia",
+   "kind": "none",
+   "frac": 0.687,
+   "gap": 52,
+   "ngap": 2,
+   "dist": 605
+  },
+  {
+   "a": "baltic_states",
+   "b": "northern_russia",
+   "kind": "none",
+   "frac": 0.585,
+   "gap": 65,
+   "ngap": 2,
+   "dist": 554
+  },
+  {
+   "a": "banat",
+   "b": "galicia",
+   "kind": "none",
+   "frac": 0.684,
+   "gap": 53,
+   "ngap": 12,
+   "dist": 627
+  },
+  {
+   "a": "banat",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.6,
+   "gap": 68,
+   "ngap": 6,
+   "dist": 687
+  },
+  {
+   "a": "bavaria",
+   "b": "belgium",
+   "kind": "none",
+   "frac": 0.697,
+   "gap": 48,
+   "ngap": 2,
+   "dist": 651
+  },
+  {
+   "a": "bavaria",
+   "b": "berlin",
+   "kind": "none",
+   "frac": 0.574,
+   "gap": 74,
+   "ngap": 2,
+   "dist": 454
+  },
+  {
+   "a": "bavaria",
+   "b": "hungary",
+   "kind": "none",
+   "frac": 0.686,
+   "gap": 50,
+   "ngap": 4,
+   "dist": 654
+  },
+  {
+   "a": "bavaria",
+   "b": "schleswig",
+   "kind": "none",
+   "frac": 0.645,
+   "gap": 83,
+   "ngap": 4,
+   "dist": 635
+  },
+  {
+   "a": "bavaria",
+   "b": "silesia",
+   "kind": "none",
+   "frac": 0.647,
+   "gap": 40,
+   "ngap": 2,
+   "dist": 485
+  },
+  {
+   "a": "belgium",
+   "b": "brittany",
+   "kind": "none",
+   "frac": 0.63,
+   "gap": 43,
+   "ngap": 3,
+   "dist": 577
+  },
+  {
+   "a": "belgium",
+   "b": "burgundy",
+   "kind": "none",
+   "frac": 0.648,
+   "gap": 35,
+   "ngap": 3,
+   "dist": 486
+  },
+  {
+   "a": "belgium",
+   "b": "hanover",
+   "kind": "none",
+   "frac": 0.659,
+   "gap": 49,
+   "ngap": 2,
+   "dist": 472
+  },
+  {
+   "a": "belgium",
+   "b": "paris",
+   "kind": "none",
+   "frac": 0.683,
+   "gap": 33,
+   "ngap": 2,
+   "dist": 434
+  },
+  {
+   "a": "belgium",
+   "b": "schleswig",
+   "kind": "none",
+   "frac": 0.554,
+   "gap": 49,
+   "ngap": 3,
+   "dist": 638
+  },
+  {
+   "a": "belgium",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.738,
+   "gap": 48,
+   "ngap": 5,
+   "dist": 690
+  },
+  {
+   "a": "belorussia",
+   "b": "galicia",
+   "kind": "none",
+   "frac": 0.766,
+   "gap": 34,
+   "ngap": 3,
+   "dist": 473
+  },
+  {
+   "a": "belorussia",
+   "b": "kiev",
+   "kind": "none",
+   "frac": 0.648,
+   "gap": 77,
+   "ngap": 1,
+   "dist": 508
+  },
+  {
+   "a": "benghazi",
+   "b": "greece",
+   "kind": "none",
+   "frac": 0.594,
+   "gap": 83,
+   "ngap": 3,
+   "dist": 515
+  },
+  {
+   "a": "benghazi",
+   "b": "malta",
+   "kind": "none",
+   "frac": 0.653,
+   "gap": 84,
+   "ngap": 3,
+   "dist": 693
+  },
+  {
+   "a": "benghazi",
+   "b": "rhodes",
+   "kind": "none",
+   "frac": 0.866,
+   "gap": 27,
+   "ngap": 3,
+   "dist": 660
+  },
+  {
+   "a": "berlin",
+   "b": "bohemia",
+   "kind": "none",
+   "frac": 0.774,
+   "gap": 32,
+   "ngap": 2,
+   "dist": 463
+  },
+  {
+   "a": "berlin",
+   "b": "denmark",
+   "kind": "none",
+   "frac": 0.575,
+   "gap": 35,
+   "ngap": 2,
+   "dist": 487
+  },
+  {
+   "a": "berlin",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.642,
+   "gap": 48,
+   "ngap": 1,
+   "dist": 481
+  },
+  {
+   "a": "bessarabia",
+   "b": "kharkov",
+   "kind": "none",
+   "frac": 0.601,
+   "gap": 53,
+   "ngap": 3,
+   "dist": 592
+  },
+  {
+   "a": "bessarabia",
+   "b": "kiev",
+   "kind": "none",
+   "frac": 0.712,
+   "gap": 53,
+   "ngap": 1,
+   "dist": 357
+  },
+  {
+   "a": "bessarabia",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.583,
+   "gap": 85,
+   "ngap": 1,
+   "dist": 493
+  },
+  {
+   "a": "bohemia",
+   "b": "croatia",
+   "kind": "none",
+   "frac": 0.697,
+   "gap": 72,
+   "ngap": 2,
+   "dist": 614
+  },
+  {
+   "a": "bohemia",
+   "b": "hanover",
+   "kind": "none",
+   "frac": 0.552,
+   "gap": 78,
+   "ngap": 3,
+   "dist": 643
+  },
+  {
+   "a": "bohemia",
+   "b": "poland",
+   "kind": "none",
+   "frac": 0.791,
+   "gap": 44,
+   "ngap": 2,
+   "dist": 486
+  },
+  {
+   "a": "bohemia",
+   "b": "pomerania",
+   "kind": "none",
+   "frac": 0.692,
+   "gap": 32,
+   "ngap": 3,
+   "dist": 466
+  },
+  {
+   "a": "bohemia",
+   "b": "transylvania",
+   "kind": "none",
+   "frac": 0.83,
+   "gap": 37,
+   "ngap": 6,
+   "dist": 687
+  },
+  {
+   "a": "bohemia",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.608,
+   "gap": 35,
+   "ngap": 3,
+   "dist": 471
+  },
+  {
+   "a": "bosnia",
+   "b": "hungary",
+   "kind": "none",
+   "frac": 0.771,
+   "gap": 53,
+   "ngap": 1,
+   "dist": 578
+  },
+  {
+   "a": "bosnia",
+   "b": "macedonia",
+   "kind": "none",
+   "frac": 0.728,
+   "gap": 29,
+   "ngap": 6,
+   "dist": 493
+  },
+  {
+   "a": "bosnia",
+   "b": "transylvania",
+   "kind": "none",
+   "frac": 0.56,
+   "gap": 65,
+   "ngap": 10,
+   "dist": 681
+  },
+  {
+   "a": "bosnia",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.821,
+   "gap": 53,
+   "ngap": 2,
+   "dist": 533
+  },
+  {
+   "a": "brittany",
+   "b": "champagne",
+   "kind": "none",
+   "frac": 0.595,
+   "gap": 46,
+   "ngap": 2,
+   "dist": 630
+  },
+  {
+   "a": "brittany",
+   "b": "picardy",
+   "kind": "none",
+   "frac": 0.603,
+   "gap": 31,
+   "ngap": 1,
+   "dist": 345
+  },
+  {
+   "a": "bulgaria",
+   "b": "greece",
+   "kind": "none",
+   "frac": 0.687,
+   "gap": 86,
+   "ngap": 12,
+   "dist": 693
+  },
+  {
+   "a": "bulgaria",
+   "b": "izmir",
+   "kind": "none",
+   "frac": 0.704,
+   "gap": 33,
+   "ngap": 6,
+   "dist": 627
+  },
+  {
+   "a": "burgundy",
+   "b": "picardy",
+   "kind": "none",
+   "frac": 0.694,
+   "gap": 35,
+   "ngap": 2,
+   "dist": 475
+  },
+  {
+   "a": "caucasus",
+   "b": "kharkov",
+   "kind": "none",
+   "frac": 0.553,
+   "gap": 65,
+   "ngap": 4,
+   "dist": 639
+  },
+  {
+   "a": "caucasus",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.711,
+   "gap": 66,
+   "ngap": 4,
+   "dist": 549
+  },
+  {
+   "a": "caucasus",
+   "b": "southern_ukraine",
+   "kind": "none",
+   "frac": 0.607,
+   "gap": 66,
+   "ngap": 5,
+   "dist": 597
+  },
+  {
+   "a": "caucasus",
+   "b": "tsaritsyn",
+   "kind": "none",
+   "frac": 0.567,
+   "gap": 50,
+   "ngap": 4,
+   "dist": 541
+  },
+  {
+   "a": "central_asia",
+   "b": "siberia",
+   "kind": "none",
+   "frac": 0.756,
+   "gap": 62,
+   "ngap": 1,
+   "dist": 506
+  },
+  {
+   "a": "champagne",
+   "b": "hanover",
+   "kind": "none",
+   "frac": 0.613,
+   "gap": 49,
+   "ngap": 3,
+   "dist": 536
+  },
+  {
+   "a": "champagne",
+   "b": "provence",
+   "kind": "none",
+   "frac": 0.649,
+   "gap": 46,
+   "ngap": 3,
+   "dist": 695
+  },
+  {
+   "a": "champagne",
+   "b": "saxony",
+   "kind": "none",
+   "frac": 0.612,
+   "gap": 64,
+   "ngap": 3,
+   "dist": 669
+  },
+  {
+   "a": "champagne",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.811,
+   "gap": 28,
+   "ngap": 1,
+   "dist": 366
+  },
+  {
+   "a": "cyprus",
+   "b": "izmir",
+   "kind": "none",
+   "frac": 0.654,
+   "gap": 103,
+   "ngap": 1,
+   "dist": 663
+  },
+  {
+   "a": "cyprus",
+   "b": "kayseri",
+   "kind": "none",
+   "frac": 0.58,
+   "gap": 79,
+   "ngap": 2,
+   "dist": 587
+  },
+  {
+   "a": "dagestan",
+   "b": "don",
+   "kind": "none",
+   "frac": 0.715,
+   "gap": 77,
+   "ngap": 1,
+   "dist": 668
+  },
+  {
+   "a": "dagestan",
+   "b": "oman",
+   "kind": "none",
+   "frac": 0.587,
+   "gap": 44,
+   "ngap": 10,
+   "dist": 661
+  },
+  {
+   "a": "dagestan",
+   "b": "van",
+   "kind": "none",
+   "frac": 0.661,
+   "gap": 67,
+   "ngap": 6,
+   "dist": 625
+  },
+  {
+   "a": "dardanelles",
+   "b": "serbia",
+   "kind": "none",
+   "frac": 0.606,
+   "gap": 34,
+   "ngap": 7,
+   "dist": 552
+  },
+  {
+   "a": "denmark",
+   "b": "hanover",
+   "kind": "none",
+   "frac": 0.69,
+   "gap": 35,
+   "ngap": 4,
+   "dist": 476
+  },
+  {
+   "a": "denmark",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.583,
+   "gap": 48,
+   "ngap": 5,
+   "dist": 682
+  },
+  {
+   "a": "don",
+   "b": "orel",
+   "kind": "none",
+   "frac": 0.551,
+   "gap": 94,
+   "ngap": 3,
+   "dist": 628
+  },
+  {
+   "a": "don",
+   "b": "southern_ukraine",
+   "kind": "none",
+   "frac": 0.753,
+   "gap": 33,
+   "ngap": 2,
+   "dist": 479
+  },
+  {
+   "a": "egypt",
+   "b": "rhodes",
+   "kind": "none",
+   "frac": 0.801,
+   "gap": 28,
+   "ngap": 3,
+   "dist": 642
+  },
+  {
+   "a": "erzurum",
+   "b": "mosul",
+   "kind": "none",
+   "frac": 0.738,
+   "gap": 39,
+   "ngap": 4,
+   "dist": 630
+  },
+  {
+   "a": "erzurum",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.757,
+   "gap": 30,
+   "ngap": 3,
+   "dist": 598
+  },
+  {
+   "a": "erzurum",
+   "b": "syria",
+   "kind": "none",
+   "frac": 0.639,
+   "gap": 39,
+   "ngap": 3,
+   "dist": 550
+  },
+  {
+   "a": "ethiopia",
+   "b": "madagascar",
+   "kind": "none",
+   "frac": 0.613,
+   "gap": 76,
+   "ngap": 4,
+   "dist": 587
+  },
+  {
+   "a": "finland",
+   "b": "novgorod",
+   "kind": "none",
+   "frac": 0.697,
+   "gap": 55,
+   "ngap": 3,
+   "dist": 606
+  },
+  {
+   "a": "galicia",
+   "b": "silesia",
+   "kind": "none",
+   "frac": 0.641,
+   "gap": 51,
+   "ngap": 1,
+   "dist": 406
+  },
+  {
+   "a": "galicia",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.597,
+   "gap": 86,
+   "ngap": 3,
+   "dist": 668
+  },
+  {
+   "a": "galicia",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.615,
+   "gap": 80,
+   "ngap": 2,
+   "dist": 693
+  },
+  {
+   "a": "georgia",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.623,
+   "gap": 102,
+   "ngap": 6,
+   "dist": 660
+  },
+  {
+   "a": "georgia",
+   "b": "van",
+   "kind": "none",
+   "frac": 0.683,
+   "gap": 55,
+   "ngap": 5,
+   "dist": 460
+  },
+  {
+   "a": "great_sand_sea",
+   "b": "rhodes",
+   "kind": "none",
+   "frac": 0.81,
+   "gap": 28,
+   "ngap": 3,
+   "dist": 542
+  },
+  {
+   "a": "greece",
+   "b": "rhodes",
+   "kind": "none",
+   "frac": 0.565,
+   "gap": 80,
+   "ngap": 2,
+   "dist": 518
+  },
+  {
+   "a": "hanover",
+   "b": "silesia",
+   "kind": "none",
+   "frac": 0.651,
+   "gap": 78,
+   "ngap": 2,
+   "dist": 650
+  },
+  {
+   "a": "hanover",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.564,
+   "gap": 42,
+   "ngap": 6,
+   "dist": 633
+  },
+  {
+   "a": "hungary",
+   "b": "serbia",
+   "kind": "none",
+   "frac": 0.686,
+   "gap": 46,
+   "ngap": 12,
+   "dist": 494
+  },
+  {
+   "a": "hungary",
+   "b": "silesia",
+   "kind": "none",
+   "frac": 0.609,
+   "gap": 51,
+   "ngap": 2,
+   "dist": 480
+  },
+  {
+   "a": "hungary",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.663,
+   "gap": 68,
+   "ngap": 5,
+   "dist": 699
+  },
+  {
+   "a": "hungary",
+   "b": "west_ukraine",
+   "kind": "none",
+   "frac": 0.617,
+   "gap": 44,
+   "ngap": 3,
+   "dist": 561
+  },
+  {
+   "a": "india",
+   "b": "qajar_persia",
+   "kind": "none",
+   "frac": 0.875,
+   "gap": 37,
+   "ngap": 1,
+   "dist": 698
+  },
+  {
+   "a": "ireland",
+   "b": "northern_england",
+   "kind": "none",
+   "frac": 0.627,
+   "gap": 35,
+   "ngap": 2,
+   "dist": 404
+  },
+  {
+   "a": "istanbul",
+   "b": "serbia",
+   "kind": "none",
+   "frac": 0.692,
+   "gap": 34,
+   "ngap": 12,
+   "dist": 599
+  },
+  {
+   "a": "istanbul",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.715,
+   "gap": 63,
+   "ngap": 3,
+   "dist": 605
+  },
+  {
+   "a": "izmir",
+   "b": "macedonia",
+   "kind": "none",
+   "frac": 0.768,
+   "gap": 33,
+   "ngap": 10,
+   "dist": 496
+  },
+  {
+   "a": "japan",
+   "b": "manchuria",
+   "kind": "none",
+   "frac": 0.592,
+   "gap": 71,
+   "ngap": 1,
+   "dist": 455
+  },
+  {
+   "a": "kayseri",
+   "b": "palestine",
+   "kind": "none",
+   "frac": 0.674,
+   "gap": 54,
+   "ngap": 2,
+   "dist": 531
+  },
+  {
+   "a": "kharkov",
+   "b": "sevastopol",
+   "kind": "none",
+   "frac": 0.839,
+   "gap": 34,
+   "ngap": 2,
+   "dist": 636
+  },
+  {
+   "a": "kharkov",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.652,
+   "gap": 89,
+   "ngap": 1,
+   "dist": 591
+  },
+  {
+   "a": "kharkov",
+   "b": "west_ukraine",
+   "kind": "none",
+   "frac": 0.641,
+   "gap": 42,
+   "ngap": 2,
+   "dist": 647
+  },
+  {
+   "a": "kiev",
+   "b": "orel",
+   "kind": "none",
+   "frac": 0.724,
+   "gap": 60,
+   "ngap": 2,
+   "dist": 483
+  },
+  {
+   "a": "kiev",
+   "b": "poland",
+   "kind": "none",
+   "frac": 0.556,
+   "gap": 79,
+   "ngap": 2,
+   "dist": 677
+  },
+  {
+   "a": "london",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.553,
+   "gap": 58,
+   "ngap": 2,
+   "dist": 608
+  },
+  {
+   "a": "macedonia",
+   "b": "romania",
+   "kind": "none",
+   "frac": 0.671,
+   "gap": 73,
+   "ngap": 10,
+   "dist": 622
+  },
+  {
+   "a": "madagascar",
+   "b": "somalia",
+   "kind": "none",
+   "frac": 0.764,
+   "gap": 55,
+   "ngap": 7,
+   "dist": 582
+  },
+  {
+   "a": "malta",
+   "b": "tunisia",
+   "kind": "none",
+   "frac": 0.713,
+   "gap": 55,
+   "ngap": 2,
+   "dist": 585
+  },
+  {
+   "a": "manchuria",
+   "b": "siberia",
+   "kind": "none",
+   "frac": 0.919,
+   "gap": 38,
+   "ngap": 1,
+   "dist": 627
+  },
+  {
+   "a": "moscow",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.676,
+   "gap": 67,
+   "ngap": 1,
+   "dist": 550
+  },
+  {
+   "a": "moscow",
+   "b": "st_petersburg",
+   "kind": "none",
+   "frac": 0.716,
+   "gap": 90,
+   "ngap": 2,
+   "dist": 583
+  },
+  {
+   "a": "mosul",
+   "b": "palestine",
+   "kind": "none",
+   "frac": 0.824,
+   "gap": 54,
+   "ngap": 1,
+   "dist": 643
+  },
+  {
+   "a": "naples",
+   "b": "tuscany",
+   "kind": "none",
+   "frac": 0.665,
+   "gap": 37,
+   "ngap": 5,
+   "dist": 487
+  },
+  {
+   "a": "northern_russia",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.648,
+   "gap": 67,
+   "ngap": 3,
+   "dist": 504
+  },
+  {
+   "a": "novgorod",
+   "b": "orel",
+   "kind": "none",
+   "frac": 0.785,
+   "gap": 50,
+   "ngap": 1,
+   "dist": 463
+  },
+  {
+   "a": "novgorod",
+   "b": "prussia",
+   "kind": "none",
+   "frac": 0.708,
+   "gap": 50,
+   "ngap": 2,
+   "dist": 598
+  },
+  {
+   "a": "oman",
+   "b": "qajar_persia",
+   "kind": "none",
+   "frac": 0.634,
+   "gap": 30,
+   "ngap": 1,
+   "dist": 330
+  },
+  {
+   "a": "orel",
+   "b": "southern_ukraine",
+   "kind": "none",
+   "frac": 0.687,
+   "gap": 60,
+   "ngap": 3,
+   "dist": 682
+  },
+  {
+   "a": "paris",
+   "b": "provence",
+   "kind": "none",
+   "frac": 0.633,
+   "gap": 33,
+   "ngap": 2,
+   "dist": 510
+  },
+  {
+   "a": "paris",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.577,
+   "gap": 60,
+   "ngap": 3,
+   "dist": 696
+  },
+  {
+   "a": "picardy",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.729,
+   "gap": 32,
+   "ngap": 2,
+   "dist": 603
+  },
+  {
+   "a": "piedmont",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.615,
+   "gap": 58,
+   "ngap": 2,
+   "dist": 446
+  },
+  {
+   "a": "piedmont",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.603,
+   "gap": 58,
+   "ngap": 5,
+   "dist": 668
+  },
+  {
+   "a": "poland",
+   "b": "riga",
+   "kind": "none",
+   "frac": 0.656,
+   "gap": 31,
+   "ngap": 3,
+   "dist": 516
+  },
+  {
+   "a": "poland",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.678,
+   "gap": 86,
+   "ngap": 2,
+   "dist": 623
+  },
+  {
+   "a": "poland",
+   "b": "transylvania",
+   "kind": "none",
+   "frac": 0.725,
+   "gap": 58,
+   "ngap": 6,
+   "dist": 680
+  },
+  {
+   "a": "pomerania",
+   "b": "saxony",
+   "kind": "none",
+   "frac": 0.685,
+   "gap": 32,
+   "ngap": 2,
+   "dist": 438
+  },
+  {
+   "a": "prussia",
+   "b": "silesia",
+   "kind": "none",
+   "frac": 0.604,
+   "gap": 42,
+   "ngap": 2,
+   "dist": 427
+  },
+  {
+   "a": "prussia",
+   "b": "west_ukraine",
+   "kind": "none",
+   "frac": 0.628,
+   "gap": 60,
+   "ngap": 2,
+   "dist": 614
+  },
+  {
+   "a": "qajar_persia",
+   "b": "tsaritsyn",
+   "kind": "none",
+   "frac": 0.605,
+   "gap": 102,
+   "ngap": 13,
+   "dist": 639
+  },
+  {
+   "a": "qajar_persia",
+   "b": "urals",
+   "kind": "none",
+   "frac": 0.634,
+   "gap": 80,
+   "ngap": 2,
+   "dist": 681
+  },
+  {
+   "a": "riga",
+   "b": "smolensk",
+   "kind": "none",
+   "frac": 0.691,
+   "gap": 69,
+   "ngap": 1,
+   "dist": 579
+  },
+  {
+   "a": "riga",
+   "b": "st_petersburg",
+   "kind": "none",
+   "frac": 0.78,
+   "gap": 41,
+   "ngap": 3,
+   "dist": 603
+  },
+  {
+   "a": "romania",
+   "b": "serbia",
+   "kind": "none",
+   "frac": 0.698,
+   "gap": 29,
+   "ngap": 3,
+   "dist": 439
+  },
+  {
+   "a": "romania",
+   "b": "southern_ukraine",
+   "kind": "none",
+   "frac": 0.554,
+   "gap": 115,
+   "ngap": 1,
+   "dist": 623
+  },
+  {
+   "a": "russian_far_east",
+   "b": "shandong",
+   "kind": "none",
+   "frac": 0.561,
+   "gap": 71,
+   "ngap": 2,
+   "dist": 574
+  },
+  {
+   "a": "saxony",
+   "b": "tyrol",
+   "kind": "none",
+   "frac": 0.746,
+   "gap": 37,
+   "ngap": 5,
+   "dist": 496
+  },
+  {
+   "a": "saxony",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.654,
+   "gap": 45,
+   "ngap": 2,
+   "dist": 533
+  },
+  {
+   "a": "schleswig",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.69,
+   "gap": 48,
+   "ngap": 3,
+   "dist": 451
+  },
+  {
+   "a": "serbia",
+   "b": "transylvania",
+   "kind": "none",
+   "frac": 0.677,
+   "gap": 46,
+   "ngap": 7,
+   "dist": 451
+  },
+  {
+   "a": "serbia",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.559,
+   "gap": 46,
+   "ngap": 4,
+   "dist": 655
+  },
+  {
+   "a": "silesia",
+   "b": "vienna",
+   "kind": "none",
+   "frac": 0.717,
+   "gap": 45,
+   "ngap": 3,
+   "dist": 559
+  },
+  {
+   "a": "silesia",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.558,
+   "gap": 117,
+   "ngap": 2,
+   "dist": 680
+  },
+  {
+   "a": "smolensk",
+   "b": "west_ukraine",
+   "kind": "none",
+   "frac": 0.676,
+   "gap": 59,
+   "ngap": 2,
+   "dist": 502
+  },
+  {
+   "a": "southern_ukraine",
+   "b": "transylvania",
+   "kind": "none",
+   "frac": 0.58,
+   "gap": 115,
+   "ngap": 2,
+   "dist": 687
+  },
+  {
+   "a": "southern_ukraine",
+   "b": "west_ukraine",
+   "kind": "none",
+   "frac": 0.708,
+   "gap": 42,
+   "ngap": 1,
+   "dist": 567
+  },
+  {
+   "a": "syria",
+   "b": "van",
+   "kind": "none",
+   "frac": 0.844,
+   "gap": 34,
+   "ngap": 2,
+   "dist": 675
+  },
+  {
+   "a": "tyrol",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.674,
+   "gap": 37,
+   "ngap": 4,
+   "dist": 452
+  },
+  {
+   "a": "vienna",
+   "b": "westphalia",
+   "kind": "none",
+   "frac": 0.704,
+   "gap": 37,
+   "ngap": 3,
+   "dist": 655
+  }
+ ]
+}

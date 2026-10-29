@@ -1,0 +1,447 @@
+// Imperial Elegy map and boards for CASTLE: state, moves and the place panel.
+//
+// The board state is game_variables.ie_markers, one entry per physical counter:
+//   { kind:'piece', type, space, face? }
+// `type` names a counter kind in ie-board.json (pieces), `face` its side
+// (0 = front: full strength, influence, diplomacy…). `space` is a map space, a
+// naval box, a box or track cell on the map, or a cell of one of the other
+// boards (pd.<power>.… player displays, mpit.…, gw.…). One entry per counter
+// means the server's three-way merge composes moves by different players.
+// How many counters of a kind exist is `count` (1 if absent); the rest are in
+// the pool, as at the table.
+
+const ESC = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const J = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x));
+const canon = (x) => Array.isArray(x) ? '[' + x.map(canon).join(',') + ']'
+  : (x && typeof x === 'object') ? '{' + Object.keys(x).sort().map(k => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}'
+  : JSON.stringify(x === undefined ? null : x);
+const same = (a, b) => canon(a) === canon(b);
+const PLAYERS = ['germany', 'uk', 'france', 'austria', 'russia', 'ottoman'];
+const TYPE_LABEL = { key: 'key', capital: 'capital', subcapital: 'subcapital', territory: 'territory', navalbase: 'naval base', special: 'special space' };
+const EDGE_LABEL = { clear: 'clear', difficult: 'difficult', severe: 'severe', xmap: 'severe, to another map', tsrr: 'Trans-Siberian Railroad' };
+const MAP_LABEL = { main: 'main map', na: 'North America', africa: 'Africa map', asia: 'Asia map', pacific: 'South & Central Pacific' };
+const FP_LABEL = { italy: 'Italy', china_japan: 'Qing China and Japan', germany: 'Germany', africa: 'Africa', balkans: 'Balkans',
+  central_europe: 'Central Europe', low_countries: 'Low Countries', great_game: 'Great Game', caucasus: 'Caucasus' };
+const TABS = [
+  { id: 'map', label: 'Map', sections: ['ie-board-section'] },
+  { id: 'displays', label: 'Player Displays', sections: ['ie-displays-section'] },
+  { id: 'mpit', label: 'Influence Track', sections: ['ie-mpit-section'] },
+  { id: 'gw', label: 'Great War', sections: ['ie-gw-section'] },
+  { id: 'aids', label: 'Player Aids', sections: ['ie-aids-section'] },
+];
+
+let S = null;   // { def, game, ctx, markers, base, dirty, saving, queue, ctrl, place, moving }
+let _tab = 'map', _display = null, _aid = null;
+
+// ── lookups ───────────────────────────────────────────────────────────────
+const pieceDef = (t) => S.def.pieces[t] || { name: t, faces: [], group: 'marker' };
+const powerName = (p) => S.def.powers[p]?.name || p || '—';
+const spaceOf = (id) => S.def.spaces.find(s => s.id === id);
+let _slotIndex = null;
+function slotIndex() {
+  if (!_slotIndex) {
+    _slotIndex = {};
+    S.def.panels.forEach(pn => pn.slots.forEach(s => { _slotIndex[s.id] = { slot: s, panel: pn }; }));
+  }
+  return _slotIndex;
+}
+function placeName(id) {
+  if (!id) return '—';
+  const sp = spaceOf(id); if (sp) return sp.name;
+  const z = S.def.seas.find(s => s.id === id); if (z) return z.name + ' Box';
+  const b = S.def.boxes.find(x => x.id === id); if (b) return b.name;
+  const s = slotIndex()[id];
+  if (s) return (s.panel.power ? s.panel.name + ' display: ' : s.panel.id === 'mpit' ? '' : s.panel.name + ': ') + s.slot.name;
+  return id;
+}
+// Where a place is drawn: the map or one of the boards.
+function boardOf(id) {
+  if (spaceOf(id) || S.def.seas.some(s => s.id === id) || S.def.boxes.some(b => b.id === id)) return 'map';
+  const s = slotIndex()[id];
+  if (!s) return null;
+  return s.panel.power ? 'displays' : s.panel.id === 'mpit' ? 'mpit' : 'gw';
+}
+const onBoard = (t) => S.markers.filter(m => m.type === t).length;
+const poolLeft = (t) => (pieceDef(t).count || 1) - onBoard(t);
+function pieceName(m) {
+  const pc = pieceDef(m.type);
+  const fn = pc.faceNames && pc.faceNames[m.face || 0];
+  return pc.name + (fn ? ` (${fn})` : '');
+}
+function ctrImg(m, h = 34) {
+  const a = S.ctrl?.artOf(m) || window.IeBoard.artOf(S.def, m);
+  return a ? `<img src="${a.src}" alt="" style="height:${h}px;width:auto;vertical-align:middle">` : '';
+}
+
+// ── control (4.7) ─────────────────────────────────────────────────────────
+// With no marker a space is held by its colour: a player's home space, or the
+// minor power whose flag fills a purple space; a purple space with no flag is
+// uncontrolled. A control marker (an influence marker on its control side),
+// a minor's control marker or an independent minor power marker says otherwise.
+function controlInfo(id) {
+  const sp = spaceOf(id); if (!sp) return null;
+  const here = S.markers.filter(m => m.space === id);
+  const occ = here.find(m => pieceDef(m.type).group === 'occupied');
+  const ctl = here.find(m => pieceDef(m.type).group === 'influence' && (m.face || 0) === 1)
+    || here.find(m => pieceDef(m.type).group === 'minor_control');
+  const infl = here.find(m => pieceDef(m.type).group === 'influence' && !(m.face || 0));
+  const imp = here.find(m => pieceDef(m.type).group === 'imp');
+  let who, how;
+  if (ctl) { who = pieceDef(ctl.type).power; how = 'control marker'; }
+  else if (imp) { who = sp.egyptian ? 'egypt' : (sp.owner || sp.nat?.[0] || null); how = 'independent minor power'; }
+  else if (sp.home !== 'minor') { who = sp.home; how = 'home space'; }
+  else { who = sp.owner || null; how = sp.owner ? 'its own colours' : 'uncontrolled'; }
+  return { who, how, marker: ctl || imp || null, influence: infl ? pieceDef(infl.type).power : null, occupied: occ ? pieceDef(occ.type).power : null };
+}
+function setControl(id, power) {
+  const sp = spaceOf(id); if (!sp) return;
+  const before = controlInfo(id);
+  S.markers = S.markers.filter(m => !(m.space === id && ['minor_control', 'imp'].includes(pieceDef(m.type).group))
+    && !(m.space === id && pieceDef(m.type).group === 'influence' && (m.face || 0) === 1));
+  const natural = sp.home !== 'minor' ? sp.home : (sp.owner || null);
+  if (power && power !== natural) {
+    const t = PLAYERS.includes(power) ? `${power}_infl` : S.def.pieces[`m_${power}_control`] ? `m_${power}_control` : null;
+    if (t) S.markers.push({ kind: 'piece', type: t, space: id, face: S.def.pieces[t].faces.length > 1 ? 1 : 0 });
+    else S.markers.push({ kind: 'piece', type: 'imp', space: id });
+    // a player's influence there gives way to the control marker (12.11)
+    S.markers = S.markers.filter(m => !(m.space === id && pieceDef(m.type).group === 'influence' && !(m.face || 0) && pieceDef(m.type).power === power));
+  }
+  persist(`🏳 ${sp.name}: ${power ? powerName(power) : 'uncontrolled'} control (was ${before.who ? powerName(before.who) : 'uncontrolled'})`);
+}
+
+// ── saving ────────────────────────────────────────────────────────────────
+function persist(label) {
+  if (!S || S.ctx.readOnly()) return;
+  S.dirty = true;
+  draw();
+  if (label) S.ctx.log(label);
+  S.queue = (S.queue || Promise.resolve()).then(async () => {
+    const gid = S.game.id, mine = J(S.markers), base = J(S.base);
+    if (same(mine, base)) { S.dirty = false; return; }
+    S.saving++;
+    S.base = mine;
+    try {
+      await S.ctx.api.updateVariables(gid, { game_variables: { ie_markers: mine }, base: { ie_markers: base } }, S.ctx.faction());
+    } catch (e) {
+      S.base = base;
+      S.ctx.notify('Map not saved: ' + e.message);
+    } finally {
+      S.saving--;
+      if (same(J(S.markers), S.base)) S.dirty = false;
+    }
+  });
+}
+
+// ── drawing ───────────────────────────────────────────────────────────────
+function draw() {
+  if (!S) return;
+  S.ctrl?.setMarkers(S.markers);
+  if (S.pctrl) S.pctrl.setMarkers(S.markers);
+  renderPanel();
+}
+
+// Where a counter can go next, nearest first.
+function destinations(m) {
+  const from = m.space, pc = pieceDef(m.type), out = [];
+  const add = (group, list) => { const l = list.filter(([id]) => id !== from); if (l.length) out.push([group, l]); };
+  const sp = spaceOf(from), sea = S.def.seas.find(z => z.id === from);
+  if (sp) {
+    add('Connected by land', S.def.edges.filter(e => e.a === from || e.b === from).map(e => {
+      const o = e.a === from ? e.b : e.a; return [o, `${placeName(o)} (${EDGE_LABEL[e.kind] || e.kind})`];
+    }).sort((a, b) => a[1].localeCompare(b[1])));
+    if (sp.ports) add('Its naval boxes', sp.ports.map(z => [z, placeName(z)]));
+  }
+  if (sea) {
+    add('Ports on this box', S.def.spaces.filter(s => (s.ports || []).includes(from)).map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1])));
+    add('Connected naval boxes', S.def.seaEdges.filter(e => e.a === from || e.b === from).map(e => {
+      const o = e.a === from ? e.b : e.a; return [o, placeName(o) + (e.note ? ` (${e.note})` : '')];
+    }));
+  }
+  if (pc.power && S.def.panels.some(p => p.power === pc.power)) {
+    const pd = S.def.panels.find(p => p.power === pc.power);
+    add(`${pd.name} display`, pd.slots.filter(s => !/\.\d+$/.test(s.id) || pc.group === 'track').map(s => [s.id, s.name]));
+  }
+  if (pc.group === 'mpit') add('Influence Track', S.def.panels.find(p => p.id === 'mpit').slots.filter(s => s.id.startsWith(`mpit.${pc.power}.`)).map(s => [s.id, s.name]));
+  add('Naval boxes', S.def.seas.map(z => [z.id, z.name + ' Box']));
+  add('Map boxes and tracks', S.def.boxes.map(b => [b.id, b.name]));
+  add('Spaces', S.def.spaces.map(s => [s.id, s.name]).sort((a, b) => a[1].localeCompare(b[1])));
+  add('Other displays', S.def.panels.filter(p => p.power && p.power !== pc.power).flatMap(p => p.slots.filter(s => !/\.\d+$/.test(s.id)).map(s => [s.id, `${p.name}: ${s.name}`])));
+  add('Great War board', S.def.panels.find(p => p.id === 'great_war').slots.map(s => [s.id, s.name]));
+  return out;
+}
+// The neighbouring cell of a numbered track (stability.3 → stability.4).
+function trackStep(id, d) {
+  const k = /^(.*\.)(\d+)$/.exec(id || ''); if (!k) return null;
+  const nx = k[1] + (+k[2] + d);
+  return (slotIndex()[nx] || S.def.boxes.some(b => b.id === nx)) ? nx : null;
+}
+
+function panelBox() {
+  return document.querySelector(`#ie-tabs .pip-tabpanel[data-tab="${_tab}"] .ie-place-panel`);
+}
+function renderPanel() {
+  document.querySelectorAll('#ie-tabs .ie-place-panel').forEach(b => { if (b !== panelBox()) { b.classList.add('hidden'); b.innerHTML = ''; } });
+  const box = panelBox();
+  if (!box) return;
+  const place = S.place;
+  if (!place || boardOf(place) !== (_tab === 'aids' ? null : _tab)) {
+    box.classList.add('hidden'); box.innerHTML = ''; S.ctrl?.select(null); S.ctrl?.targets([]); S.pctrl?.highlight([]); return;
+  }
+  if (_tab === 'map') S.ctrl?.select(place);
+  const ro = S.ctx.readOnly();
+  const sp = spaceOf(place), sea = S.def.seas.find(z => z.id === place);
+  const here = S.markers.filter(m => m.space === place);
+  let h = `<div class="tm-panel-head"><strong>${ESC(placeName(place))}</strong>`;
+  if (sp) {
+    const bits = [TYPE_LABEL[sp.type], sp.home === 'minor' ? (sp.owner ? powerName(sp.owner) : 'non-player, no flag') : powerName(sp.home) + ' home space', MAP_LABEL[sp.map]];
+    h += ` <span class="text-muted text-xs">${bits.filter(Boolean).map(ESC).join(' · ')}</span>`;
+  } else if (sea) h += ` <span class="text-muted text-xs">${sea.european ? 'European waters: 1 NMP for any distance' : 'non-European waters: 1 NMP to enter'}</span>`;
+  h += `<button class="btn-ghost btn-sm" data-act="close" style="margin-left:auto">✕</button></div>`;
+  if (sp) {
+    const info = [];
+    if (sp.nat?.length) info.push(`flags: ${sp.nat.join(', ')}`);
+    if (sp.unif) info.push(`${sp.unif === 'germany' ? 'German' : 'Italian'} unification space`);
+    if (sp.fp?.length) info.push(`flashpoint: ${sp.fp.map(f => FP_LABEL[f] || f).join(', ')}`);
+    if (sp.ports?.length) info.push(`⚓ ${sp.ports.map(z => placeName(z).replace(/ Box$/, '')).join(', ')}${sp.suezPort ? ' (Indian Ocean once the Suez Canal is built)' : ''}`);
+    const stack = sp.map === 'main' ? (sp.home === 'ottoman' ? 2 : 3) : 2;
+    info.push(sp.type === 'navalbase' ? 'naval units and EFs only' : `stacking ${stack} armies`);
+    if (sp.egyptian) info.push('Egypt, Sinai and the Great Sand Sea are held together (3.4.4)');
+    if (sp.tripolitania) info.push('Tripoli and Benghazi are held together (3.4.4)');
+    if (sp.outOfPlay) info.push('out of play except in the American Civil War and the US in the Great War (3.4.5)');
+    h += `<div class="tm-row text-xs text-muted">${info.map(ESC).join(' · ')}</div>`;
+    const c = controlInfo(place);
+    h += `<div class="tm-row"><span class="tm-lbl">Controlled by</span>${c.marker ? ctrImg(c.marker, 28) : ''} <strong>${ESC(c.who ? powerName(c.who) : 'nobody')}</strong>
+      <span class="text-muted text-xs">${ESC(c.how)}${c.influence ? ` · ${powerName(c.influence)} influence` : ''}${c.occupied ? ` · occupied by ${powerName(c.occupied)}` : ''}</span>`;
+    if (!ro) {
+      const natural = sp.home !== 'minor' ? sp.home : (sp.owner || '');
+      const choices = [...new Set([natural, ...PLAYERS, 'italy', 'japan', 'usa', ...S.def.pieces ? Object.keys(S.def.pieces).filter(t => /^m_.*_control$/.test(t)).map(t => S.def.pieces[t].power) : []])];
+      h += `<select id="ie-ctl" title="Change who controls ${ESC(sp.name)}" style="margin-left:auto">
+        ${choices.map(p => `<option value="${p}" ${c.who === (p || null) ? 'selected' : ''}>${ESC(p ? powerName(p) : 'uncontrolled')}${p === natural ? ' (as printed)' : ''}</option>`).join('')}</select>`;
+    }
+    h += `</div>`;
+  }
+  // the counters here
+  if (here.length) {
+    h += '<div class="ie-pieces">';
+    here.forEach((m, i) => {
+      const pc = pieceDef(m.type);
+      const moving = S.moving === m;
+      h += `<div class="tm-row ${moving ? 'picked' : ''}">${ctrImg(m)} <span>${ESC(pieceName(m))}</span>`;
+      if (!ro) {
+        h += '<span class="tm-acts" style="margin-left:auto">';
+        if (trackStep(place, -1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="-1" title="One box down">◀</button>`;
+        if (trackStep(place, 1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="1" title="One box up">▶</button>`;
+        if (pc.faces.length > 1) h += `<button class="btn-ghost btn-sm" data-act="flip" data-i="${i}" title="Turn it over">${pc.faces.length > 2 ? 'Next side' : 'Flip'}</button>`;
+        h += `<button class="btn-secondary btn-sm" data-act="move" data-i="${i}">${moving ? 'Moving…' : 'Move'}</button>`;
+        h += `<button class="btn-ghost btn-sm" data-act="remove" data-i="${i}" title="Back to the counter pool">✕</button></span>`;
+      }
+      h += '</div>';
+    });
+    h += '</div>';
+  } else h += '<div class="tm-row text-muted text-xs">No counters here.</div>';
+  if (!ro && S.moving) {
+    h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${ESC(pieceName(S.moving))}</div>
+      <div class="tm-move-to"><label for="ie-dest">to</label><select id="ie-dest"><option value="">choose a destination…</option>
+      ${destinations(S.moving).map(([g, l]) => `<optgroup label="${ESC(g)}">${l.map(([v, n]) => `<option value="${ESC(v)}">${ESC(n)}</option>`).join('')}</optgroup>`).join('')}
+      </select> <button class="btn-primary btn-sm" data-act="go">Move</button>
+      <span class="text-muted text-xs">or click it on a board</span> <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
+  }
+  if (!ro && !S.moving) {
+    const owners = [...new Set(Object.values(S.def.pieces).map(p => p.power || ''))];
+    const pw = S._addPower ?? (sp ? (controlInfo(place).who || '') : (slotIndex()[place]?.panel.power || ''));
+    const opts = Object.entries(S.def.pieces).filter(([t, p]) => (p.power || '') === pw && poolLeft(t) > 0)
+      .sort((a, b) => a[1].name.localeCompare(b[1].name));
+    h += `<details class="tm-add" ${S._addOpen ? 'open' : ''}><summary>Add a counter from the pool…</summary><div class="tm-row">
+      <select id="ie-add-power">${owners.sort((a, b) => powerName(a).localeCompare(powerName(b))).map(p => `<option value="${p}" ${p === pw ? 'selected' : ''}>${ESC(p ? powerName(p) : 'markers (anyone)')}</option>`).join('')}</select>
+      <select id="ie-add-piece">${opts.map(([t, p]) => `<option value="${t}">${ESC(p.name)}${(p.count || 1) > 1 ? ` (${poolLeft(t)} left)` : ''}</option>`).join('')}</select>
+      <button class="btn-secondary btn-sm" data-act="add" ${opts.length ? '' : 'disabled'}>Add</button></div></details>`;
+  }
+  box.innerHTML = h;
+  box.classList.remove('hidden');
+  wirePanel(box, place, here);
+  // destinations on the board in view
+  if (S.moving) {
+    const ids = destinations(S.moving).slice(0, 2).flatMap(([, l]) => l.map(([v]) => v));
+    if (_tab === 'map') S.ctrl?.targets(ids); else S.pctrl?.highlight(ids);
+  } else { S.ctrl?.targets([]); S.pctrl?.highlight([]); }
+}
+function wirePanel(box, place, here) {
+  box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    const act = b.dataset.act, m = here[+b.dataset.i];
+    if (act === 'close') { S.place = null; S.moving = null; renderPanel(); return; }
+    if (act === 'cancel') { S.moving = null; renderPanel(); return; }
+    if (act === 'move') { S.moving = S.moving === m ? null : m; renderPanel(); return; }
+    if (act === 'go') { const to = box.querySelector('#ie-dest')?.value; if (to) moveTo(to); return; }
+    if (act === 'flip') {
+      const n = pieceDef(m.type).faces.length, f = ((m.face || 0) + 1) % n;
+      if (f) m.face = f; else delete m.face;
+      persist(`🔄 ${placeName(place)}: ${pieceName(m)}`);
+      return;
+    }
+    if (act === 'step') {
+      const to = trackStep(place, +b.dataset.d); if (!to) return;
+      m.space = to; S.place = to;
+      persist(`⤳ ${pieceDef(m.type).name}: ${placeName(place)} → ${placeName(to).replace(/^.*: /, '')}`);
+      return;
+    }
+    if (act === 'remove') {
+      S.markers = S.markers.filter(x => x !== m); S.moving = null;
+      persist(`✕ ${placeName(place)}: ${pieceName(m)} back to the pool`);
+      return;
+    }
+    if (act === 'add') {
+      const t = box.querySelector('#ie-add-piece')?.value; if (!t) return;
+      const nm = { kind: 'piece', type: t, space: place };
+      S.markers.push(nm); S._addOpen = true;
+      persist(`＋ ${pieceName(nm)} → ${placeName(place)}`);
+    }
+  }));
+  box.querySelector('#ie-ctl')?.addEventListener('change', (e) => setControl(place, e.target.value || null));
+  box.querySelector('#ie-add-power')?.addEventListener('change', (e) => { S._addPower = e.target.value; S._addOpen = true; renderPanel(); });
+  box.querySelector('details.tm-add')?.addEventListener('toggle', (e) => { S._addOpen = e.target.open; });
+}
+function moveTo(to) {
+  const m = S.moving; if (!m) return;
+  const from = m.space;
+  if (to === from) return;
+  const sp = spaceOf(to), pc = pieceDef(m.type);
+  if (sp?.type === 'navalbase' && pc.group === 'army') { S.ctx.notify('Armies can never enter naval bases (3.2.8).'); return; }
+  if (S.def.seas.some(z => z.id === to) && FLATS.has(pc.group)) { S.ctx.notify('That marker stays on land.'); return; }
+  m.space = to; S.moving = null; S.place = to;
+  persist(`⤳ ${pieceName(m)}: ${placeName(from)} → ${placeName(to)}`);
+}
+const FLATS = new Set(['influence', 'minor_control', 'imp', 'pacification', 'woi', 'fort', 'occupied']);
+
+function onPlaceClick(id) {
+  if (S.moving && !S.ctx.readOnly()) { moveTo(id); return; }
+  S.place = S.place === id ? null : id;
+  S._addPower = undefined;
+  renderPanel();
+}
+
+// ── tabs ──────────────────────────────────────────────────────────────────
+function buildTabs() {
+  const host = document.getElementById('ie-tabs');
+  if (!host || host._built) return;
+  host._built = true;
+  const bar = document.createElement('div'); bar.className = 'pip-tabbar';
+  const panels = document.createElement('div'); panels.className = 'pip-tabpanels';
+  TABS.forEach(t => {
+    const btn = document.createElement('button'); btn.className = 'pip-tab'; btn.dataset.tab = t.id; btn.textContent = t.label;
+    btn.addEventListener('click', () => showTab(t.id));
+    bar.appendChild(btn);
+    const panel = document.createElement('div'); panel.className = 'pip-tabpanel'; panel.dataset.tab = t.id;
+    t.sections.forEach(id => { const s = document.getElementById(id); if (s) { panel.appendChild(s); s.hidden = false; } });
+    panels.appendChild(panel);
+  });
+  host.append(bar, panels);
+}
+function showTab(name) {
+  const host = document.getElementById('ie-tabs'); if (!host) return;
+  _tab = name;
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { p.style.display = p.dataset.tab === name ? '' : 'none'; });
+  host.querySelectorAll('.pip-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  if (S) renderTab();
+  host.querySelectorAll('.pip-tabpanel').forEach(p => { if (p.dataset.tab === name) window.IeBoard?.retryBroken?.(p); });
+}
+function renderTab() {
+  S.pctrl = null;
+  if (_tab === 'displays') {
+    const pick = document.getElementById('ie-displays-pick');
+    if (!_display) _display = PLAYERS.includes(S.ctx.faction()) ? S.ctx.faction() : 'germany';
+    pick.innerHTML = PLAYERS.map(p => `<button class="tm-aid-btn ${p === _display ? 'active' : ''}" data-p="${p}">${ESC(powerName(p))}</button>`).join('');
+    pick.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { _display = b.dataset.p; renderTab(); }));
+    boardPanel('ie-displays-canvas', S.def.panels.find(p => p.id === `display.${_display}`));
+  } else if (_tab === 'mpit') boardPanel('ie-mpit-canvas', S.def.panels.find(p => p.id === 'mpit'));
+  else if (_tab === 'gw') boardPanel('ie-gw-canvas', S.def.panels.find(p => p.id === 'great_war'));
+  else if (_tab === 'aids') {
+    const pick = document.getElementById('ie-aids-pick'), cv = document.getElementById('ie-aids-canvas');
+    const aids = S.def.aids || [];
+    if (!_aid) _aid = aids[0]?.id;
+    pick.innerHTML = aids.map(a => `<button class="tm-aid-btn ${a.id === _aid ? 'active' : ''}" data-aid="${a.id}">${ESC(a.name)}</button>`).join('');
+    pick.querySelectorAll('[data-aid]').forEach(b => b.addEventListener('click', () => { _aid = b.dataset.aid; cv.dataset.aid = ''; renderTab(); }));
+    if (cv.dataset.aid !== _aid) {
+      cv.dataset.aid = _aid;
+      const a = aids.find(x => x.id === _aid) || aids[0];
+      window.IeBoard.renderPanel(cv, { image: a.image, viewBox: `0 0 ${a.image.w} ${a.image.h}`, slots: [] }, S.def, {});
+    }
+  }
+  renderPanel();
+}
+function boardPanel(canvasId, panel) {
+  const cv = document.getElementById(canvasId);
+  if (!cv || !panel) return;
+  if (cv.dataset.panel !== panel.id || !cv._ie) {
+    cv.dataset.panel = panel.id;
+    cv._ie = window.IeBoard.renderPanel(cv, panel, S.def, { markers: S.markers, onSlotClick: onPlaceClick,
+      onPieceClick: (m) => { if (S.moving && !S.ctx.readOnly()) moveTo(m.space); else { S.place = m.space; S.moving = S.ctx.readOnly() ? null : m; renderPanel(); } } });
+  }
+  S.pctrl = cv._ie;
+  S.pctrl.setMarkers(S.markers);
+}
+
+// ── entry point ───────────────────────────────────────────────────────────
+// ctx: { api, faction(), readOnly(), canEnable(), log(text), notify(text), reload() }
+export async function renderIeMap(game, ctx) {
+  const host = document.getElementById('ie-tabs');
+  if (!host) return;
+  if (!game || game.game_type_code !== 'ie' || typeof window.IeBoard === 'undefined') {
+    host.hidden = true; S = null; return;
+  }
+  buildTabs();
+  const bar = host.querySelector('.pip-tabbar');
+  const gv = game.game_variables || {};
+  if (!gv.ie_board) {
+    // off until the table switches it on; only the Map tab, with the switch
+    host.hidden = !ctx.canEnable();
+    bar.hidden = true;
+    showTab('map');
+    if (!host.hidden) {
+      document.getElementById('ie-board-body').hidden = true;
+      const off = document.getElementById('ie-board-off');
+      off.hidden = false;
+      off.querySelector('button').onclick = async () => {
+        const def = await loadDef();
+        await ctx.api.updateVariables(game.id, { game_variables: { ie_board: true, ie_markers: def.initialMarkers },
+          base: { ie_board: null, ie_markers: null } }, ctx.faction());
+        ctx.log('🗺 Map switched on, with the 1850 Campaign set-up');
+        ctx.reload();
+      };
+    }
+    S = null;
+    return;
+  }
+  host.hidden = false; bar.hidden = false;
+  document.getElementById('ie-board-off').hidden = true;
+  document.getElementById('ie-board-body').hidden = false;
+  const def = await loadDef();
+  const server = gv.ie_markers || def.initialMarkers;
+  if (!S || S.game.id !== game.id) {
+    S = { def, game, ctx, markers: J(server), base: J(gv.ie_markers || null), dirty: false, saving: 0, place: null, moving: null };
+    _slotIndex = null;
+    S.ctrl = window.IeBoard.render(document.getElementById('ie-board-canvas'), def, { markers: [], onPlaceClick });
+    document.querySelectorAll('#ie-displays-canvas, #ie-mpit-canvas, #ie-gw-canvas').forEach(c => { c._ie = null; c.dataset.panel = ''; });
+  } else {
+    S.game = game; S.ctx = ctx;
+    if (!S.dirty && !S.saving && !same(server, S.markers)) {
+      S.markers = J(server); S.base = J(gv.ie_markers || null); S.moving = null;
+    }
+  }
+  showTab(_tab);
+  draw();
+}
+let _def = null;
+async function loadDef() {
+  if (!_def) {
+    const r = await fetch('/castle/static/data/ie-board.json?v=1');   // versioned: the browser may keep it
+    if (!r.ok) throw new Error('IE board ' + r.status);
+    _def = await r.json();
+  }
+  return _def;
+}
+// The auto-refresh waits while a move is half-made or a save is out.
+export function ieBusy() {
+  return !!(S && (S.moving || S.saving || S.dirty));
+}
+export const _ie = { click: (id) => onPlaceClick(id), get state() { return S; }, controlInfo: (id) => controlInfo(id), showTab };

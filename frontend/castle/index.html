@@ -259,6 +259,56 @@
           <div id="tm-aids-canvas" class="tm-panel-canvas"></div>
         </div>
 
+        <!-- Imperial Elegy boards in tabs (IE games) — JS moves the sections below into this container -->
+        <div id="ie-tabs" hidden style="margin-bottom:1rem"></div>
+        <div id="ie-board-section" class="tm-board-section" hidden>
+          <div class="pip-board-head">
+            <strong>Map</strong>
+            <span class="text-muted text-xs">— beta · drag to pan · scroll to zoom · click a space, naval box, box or track</span>
+          </div>
+          <div id="ie-board-off" hidden>
+            <p class="text-sm">The interactive map is in beta. Switching it on sets up the 1850 Campaign for this table; every player then sees and moves the same counters.</p>
+            <button class="btn-primary btn-sm">Switch the map on</button>
+          </div>
+          <div id="ie-board-body">
+            <div class="pip-city-panel tm-place-panel ie-place-panel hidden"></div>
+            <div id="ie-board-canvas"></div>
+          </div>
+        </div>
+        <div id="ie-displays-section" hidden>
+          <div class="pip-board-head">
+            <strong>Player Displays</strong>
+            <span class="text-muted text-xs">— stability, manpower, industry and keys · click a box, or a counter to move it</span>
+          </div>
+          <div id="ie-displays-pick" class="tm-aids-pick"></div>
+          <div class="pip-city-panel tm-place-panel ie-place-panel hidden"></div>
+          <div id="ie-displays-canvas" class="tm-panel-canvas"></div>
+        </div>
+        <div id="ie-mpit-section" hidden>
+          <div class="pip-board-head">
+            <strong>Major Power Influence Track</strong>
+            <span class="text-muted text-xs">— Triple Alliance, Triple Entente and neutral influence of each power (8.5)</span>
+          </div>
+          <div class="pip-city-panel tm-place-panel ie-place-panel hidden"></div>
+          <div id="ie-mpit-canvas" class="tm-panel-canvas"></div>
+        </div>
+        <div id="ie-gw-section" hidden>
+          <div class="pip-board-head">
+            <strong>Great War</strong>
+            <span class="text-muted text-xs">— war budgets, stability and manpower, trench battle holding boxes (24.0)</span>
+          </div>
+          <div class="pip-city-panel tm-place-panel ie-place-panel hidden"></div>
+          <div id="ie-gw-canvas" class="tm-panel-canvas"></div>
+        </div>
+        <div id="ie-aids-section" hidden>
+          <div class="pip-board-head">
+            <strong>Player Aids</strong>
+            <span class="text-muted text-xs">— the module's charts · drag to pan · scroll to zoom · ⤢ full screen</span>
+          </div>
+          <div id="ie-aids-pick" class="tm-aids-pick"></div>
+          <div id="ie-aids-canvas" class="tm-panel-canvas"></div>
+        </div>
+
         <!-- PIP VP centre (PIP games only) -->
         <div id="pip-vp-section" hidden style="margin-bottom:1rem">
           <div class="pip-board-head">
@@ -534,7 +584,8 @@
 <script src="/castle/static/js/castle-push.js?v=2"></script>
 <script src="/castle/static/js/pip-board.js?v=36"></script>
 <script src="/castle/static/js/tm-board.js?v=7"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=324"></script>
+<script src="/castle/static/js/ie-board.js?v=1"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=325"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

@@ -1,0 +1,169 @@
+{
+ "_comment": "Hand review of ie-connections-raw.json against the map art (every connection checked). remove: traced along another line; kind: wrong class; add: missed.",
+ "remove": [
+  [
+   "moscow",
+   "tsaritsyn"
+  ],
+  [
+   "korea",
+   "russian_far_east"
+  ],
+  [
+   "auvergne",
+   "piedmont"
+  ],
+  [
+   "auvergne",
+   "rome"
+  ],
+  [
+   "auvergne",
+   "tuscany"
+  ],
+  [
+   "burgundy",
+   "rome"
+  ],
+  [
+   "burgundy",
+   "tuscany"
+  ],
+  [
+   "alsace_lorraine",
+   "bohemia"
+  ],
+  [
+   "alsace_lorraine",
+   "tyrol"
+  ],
+  [
+   "alsace_lorraine",
+   "vienna"
+  ],
+  [
+   "hungary",
+   "romania"
+  ],
+  [
+   "bessarabia",
+   "hungary"
+  ],
+  [
+   "aden",
+   "qajar_persia"
+  ],
+  [
+   "provence",
+   "tuscany"
+  ],
+  [
+   "piedmont",
+   "rome"
+  ],
+  [
+   "banat",
+   "bessarabia"
+  ],
+  [
+   "bulgaria",
+   "dardanelles"
+  ],
+  [
+   "ankara",
+   "sevastopol"
+  ],
+  [
+   "baku",
+   "mosul"
+  ],
+  [
+   "@persia_asia",
+   "aden"
+  ],
+  [
+   "@persia_asia",
+   "astrakhan"
+  ],
+  [
+   "algeria",
+   "gibraltar"
+  ],
+  [
+   "dardanelles",
+   "macedonia"
+  ],
+  [
+   "baghdad",
+   "baku"
+  ],
+  [
+   "fiji",
+   "new_caledonia"
+  ],
+  [
+   "kuwait",
+   "mosul"
+  ],
+  [
+   "belgium",
+   "netherlands"
+  ],
+  [
+   "hanover",
+   "saxony"
+  ],
+  [
+   "saxony",
+   "schleswig"
+  ],
+  [
+   "banat",
+   "vienna"
+  ],
+  [
+   "astrakhan",
+   "qajar_persia"
+  ]
+ ],
+ "kind": {
+  "baltic_states|novgorod": "clear",
+  "moscow|northern_russia": "clear",
+  "alsace_lorraine|champagne": "clear",
+  "banat|hungary": "clear",
+  "bessarabia|romania": "clear",
+  "nigeria|west_africa": "severe",
+  "@egypt_africa|sudan": "xmap",
+  "ethiopia|somalia": "severe",
+  "ethiopia|sudan": "severe",
+  "east_africa|ethiopia": "severe",
+  "novgorod|smolensk": "clear"
+ },
+ "add": [
+  [
+   "@persia_asia",
+   "qajar_persia",
+   "xmap"
+  ],
+  [
+   "brittany",
+   "picardy",
+   "clear"
+  ],
+  [
+   "rome",
+   "tuscany",
+   "difficult"
+  ],
+  [
+   "naples",
+   "rome",
+   "difficult"
+  ],
+  [
+   "east_africa",
+   "rhodesia",
+   "severe"
+  ]
+ ]
+}
