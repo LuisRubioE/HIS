@@ -175,15 +175,21 @@ async def import_cards(
     return {"added": added, "updated": updated, "errors": errors}
 
 
+_STATE_WORDS = {"in_deck": "in a deck", "in_hand": "in a hand", "discarded": "discarded",
+                "removed": "removed from play", "in_play": "in play"}
+
+
 @router.delete("/admin/cards/{game_type_code}/{natural_id}")
 def delete_card(
     game_type_code: str,
     natural_id: str,
+    force: bool = False,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Delete a single card from the catalogue (admin). Blocked if the card is
-    already dealt into any game, to avoid breaking those games."""
+    """Delete a single card from the catalogue (admin). Refused while the card
+    has copies in games (in a deck, a hand, the discard pile…) unless `force`:
+    then those copies are taken out of every game first, with a journal note."""
     if current_user.role != his_models.UserRole.admin:
         raise HTTPException(403, "Admin only")
 
@@ -194,18 +200,46 @@ def delete_card(
     if not card:
         raise HTTPException(404, "Card not found")
 
-    n_inst = db.query(castle_models.CastleGameCardInstance).filter(
+    insts = db.query(castle_models.CastleGameCardInstance).filter(
         castle_models.CastleGameCardInstance.card_id == card.id
-    ).count()
-    if n_inst > 0:
+    ).all()
+    if insts and not force:
+        where = {}
+        for i in insts:
+            where[i.state] = where.get(i.state, 0) + 1
+        games = len({i.game_id for i in insts})
         raise HTTPException(
             409,
-            f"'{card.card_natural_id}' is used in {n_inst} game instance(s); "
-            "delete those games first.",
+            f"'{card.card_natural_id}' has {len(insts)} copy(ies) in {games} game(s) "
+            f"({', '.join(f'{n} {_STATE_WORDS.get(st, st)}' for st, n in sorted(where.items()))}). "
+            "Delete anyway to take it out of those games too.",
         )
+
+    if insts:
+        from ..deck_engine import _log
+        ids = [i.id for i in insts]
+        M = castle_models
+        db.query(M.CastleShownCard).filter(M.CastleShownCard.card_instance_id.in_(ids)).delete(synchronize_session=False)
+        db.query(M.CastleEdictSubmission).filter(M.CastleEdictSubmission.card_instance_id.in_(ids)).delete(synchronize_session=False)
+        db.query(M.CastleHeadlinesSubmission).filter(
+            (M.CastleHeadlinesSubmission.headline_card_instance_id.in_(ids))
+            | (M.CastleHeadlinesSubmission.support_card_instance_id.in_(ids))
+        ).delete(synchronize_session=False)
+        for gid in sorted({i.game_id for i in insts}):
+            game = db.get(M.CastleGame, gid)
+            held = [i for i in insts if i.game_id == gid and i.state == "in_hand"]
+            _log(db, gid, (game.current_turn if game else 1) or 1, current_user.id, current_user.display_name, "message", {
+                "text": f"🗑 Card {card.card_natural_id} '{card.name}' was deleted from the {game_type_code.upper()} "
+                        f"catalogue by an administrator and taken out of this game"
+                        + (" (it was in a hand)" if held else "") + ".",
+                "faction": "moderator",
+            })
+        for i in insts:
+            db.delete(i)
+        db.flush()
 
     name = card.name
     db.delete(card)
     db.commit()
-    return {"deleted": card.card_natural_id, "name": name}
+    return {"deleted": card.card_natural_id, "name": name, "removed_from_games": len(insts)}
 
