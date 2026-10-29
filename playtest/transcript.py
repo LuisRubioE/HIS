@@ -44,6 +44,9 @@ class Transcript:
         self.server_errors.append(rec)
         self._write({"type": "server_error", **rec})
 
+    def usage(self, seat: str, step: int, u: dict) -> None:
+        self._write({"type": "usage", "seat": seat, "step": step, **u})
+
     def agent(self, seat: str, kind: str, text: str) -> None:
         print(f"  <{seat}> {kind}: {text[:400]}", flush=True)
         self._write({"type": "agent", "seat": seat, "kind": kind, "text": text})

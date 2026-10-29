@@ -497,12 +497,216 @@ def _add_new_turn_cards(
         }, card_instance_id=inst.id)
 
 
+# ── TM: the Card Draw Phase (8.3, 20.2, 20.3, 20.6, 20.7, 21.7) ────────────
+# The server makes the Aragonese and French rolls itself, logs them, and deals
+# the extra cards they win. Control of the spaces comes from the TM map
+# (game_variables.tm_markers; the 1470 setup before the map is switched on),
+# the spaces' home powers from the board data the map is drawn with.
+_TM_BOARD_DEF = None
+_TM_SPANISH = {"castile", "aragon", "spain"}
+_TM_ARAGON_KINGDOMS = [  # (kingdom, turns, required space, lowest roll)
+    ("Valencia", "all", "valencia", 4), ("Catalonia", "all", "barcelona", 3),
+    ("Mallorca", "odd", "mallorca", 6), ("Sardinia", "odd", "cagliari", 5),
+    ("Sicily", "even", "palermo", 4), ("Roussillon", "even", "perpignan", 6),
+]
+_TM_NOBLES = [  # (house, name, required space)
+    ("armagnac", "Armagnac", "auch"), ("orleans", "Orléans", "orleans"), ("anjou", "Anjou", "poitiers"),
+    ("bourbon", "Bourbon", "lyon"), ("navarre", "Foix-Navarre", "pamplona"), ("alencon", "Alençon", None),
+]
+_TM_NA_KEYS = ("marrakech", "fez", "tangier", "tlemcen")   # Algiers stays independent until the Regency
+_TM_PT_KEYS = ("ceuta", "coimbra", "oporto", "lisbon")
+
+
+def _tm_board_def() -> dict:
+    global _TM_BOARD_DEF
+    if _TM_BOARD_DEF is None:
+        import json, os
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "castle", "static", "data", "tm-board.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            _TM_BOARD_DEF = {"spaces": {sp["id"]: sp for sp in d.get("spaces", [])},
+                             "powers": d.get("powers", {}), "initial": d.get("initialMarkers", [])}
+        except Exception:
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": []}
+    return _TM_BOARD_DEF
+
+
+class _TmBoard:
+    """Who holds what on the TM map, read the way the map reads it."""
+
+    def __init__(self, game: models.CastleGame, turn: int):
+        d = _tm_board_def()
+        self.gv = game.game_variables or {}
+        self.turn = turn
+        self.spaces, self.powers = d["spaces"], d["powers"]
+        on = bool(self.gv.get("tm_board")) and isinstance(self.gv.get("tm_markers"), list)
+        self.on = on
+        ms = [m for m in (self.gv.get("tm_markers") if on else d["initial"]) if isinstance(m, dict)]
+        if not any(m.get("kind") == "piece" for m in ms):
+            ms = ms + [m for m in d["initial"] if isinstance(m, dict) and m.get("kind") == "piece"]
+        self.markers = ms
+        self.ctrl = {m.get("space"): m.get("power") for m in ms if m.get("kind") == "control"}
+        minors = self.gv.get("tm_minors") or {}
+        self.navarre_ally = ((minors.get("navarre") or {}).get("control")) if isinstance(minors, dict) else None
+
+    def controller(self, sid):
+        sp = self.spaces.get(sid)
+        p = self.ctrl.get(sid) or (sp or {}).get("home")
+        if p in _TM_SPANISH and sp:
+            hs = (sp.get("home"), sp.get("home2"))
+            return "castile" if "castile" in hs else "aragon" if "aragon" in hs else "spain"
+        return p
+
+    def player_of(self, power):
+        if power in _TM_SPANISH:
+            return "spain"
+        return (self.powers.get(power) or {}).get("player")
+
+    def held_by(self, player, sid):
+        return self.player_of(self.controller(sid)) == player
+
+    def in_play(self, sid):
+        sp = self.spaces.get(sid) or {}
+        return not (sp.get("berber") and self.turn < 4)
+
+    def busy(self, box):
+        return any(m.get("space") == box for m in self.markers)
+
+    def french_holds(self, sid):
+        c = self.controller(sid)
+        return c == "france" or (sid == "pamplona" and c == "navarre" and self.navarre_ally == "france")
+
+    def noble_level(self, house):
+        if house == "navarre" and self.navarre_ally == "france":
+            return 5
+        import re
+        for m in self.markers:
+            if m.get("kind") == "piece" and m.get("type") == "noble_" + house:
+                k = re.match(r"^noble\.\w+\.(\d)$", m.get("space") or "")
+                return int(k.group(1)) if k else 0
+        return 0
+
+    def loyal_houses(self):
+        return sum(1 for h, _, _ in _TM_NOBLES if h != "navarre" and self.noble_level(h) >= 5)
+
+
+def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
+    """The checks a power makes in the Card Draw Phase: dicts with name,
+    eligible, auto (no roll) and lo/hi (the winning range on one die)."""
+    out = []
+    if faction == "spain":
+        for name, turns, sid, lo in _TM_ARAGON_KINGDOMS:
+            if turns == "all" or (turns == "odd") == (turn % 2 == 1):
+                out.append({"name": name, "eligible": b.controller(sid) in _TM_SPANISH, "lo": lo, "hi": 6})
+    elif faction == "france":
+        for h, name, sid in _TM_NOBLES:
+            lv = b.noble_level(h)
+            out.append({"name": f"House of {name}", "eligible": lv > 0 and (sid is None or b.french_holds(sid)), "lo": 1, "hi": lv})
+        held = b.french_holds("perpignan")
+        if b.loyal_houses() < 3:
+            out.append({"name": "Perpignan", "eligible": held, "auto": True})
+        else:
+            out.append({"name": "Perpignan", "eligible": held, "lo": 1, "hi": 2})
+    return out
+
+
+def _tm_card_markers(b: _TmBoard, faction: str) -> int:
+    """+1/−1 Card markers: those on the player card (tm_vp) and those the
+    rules draw from the board."""
+    n = 0
+    vp = b.gv.get("tm_vp") or {}
+    for m in ((vp.get("cards") or {}).get(faction) or []) if isinstance(vp, dict) else []:
+        if isinstance(m, dict):
+            n += -1 if (m.get("sign") or 0) < 0 else 1
+    lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and not b.held_by(who, k))
+    if faction == "muslim":
+        if b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
+            n += 1
+        if lost(_TM_NA_KEYS, "muslim") >= 2:
+            n -= 1
+        if b.held_by("muslim", "rome") or b.gv.get("papacy_ally") not in ("spain", "france", "portugal"):
+            n += 1
+    elif faction == "portugal":
+        if lost(_TM_PT_KEYS, "portugal") >= 2:
+            n -= 1
+        if b.busy("tribal_insurrection"):
+            n -= 1
+    elif faction == "france":
+        if b.busy("war_burgundy") or b.busy("war_brittany"):
+            n -= 1
+    return n
+
+
+def _tm_card_draw(db: Session, game: models.CastleGame, turn: int,
+                  user_id: Optional[int], user_name: str, initial: bool = False) -> dict:
+    """Run TM's Card Draw Phase for ``turn`` just before the deal. With the
+    map on, every hand size is computed here (Charisma, Aragon's kingdom card,
+    Perpignan, Card markers); the setup's hand sizes stand on Turn 1. The
+    Aragonese and French rolls are made and logged, and their cards returned
+    as extras to deal. With the map off after Turn 1 nothing is known about
+    the board, so the hand sizes stand and no rolls are made."""
+    b = _TmBoard(game, turn)
+    if not initial and not b.on:
+        return {}
+    players = {p.faction: p for p in game.players if p.status == "confirmed" and p.faction != "moderator"}
+    if not initial:
+        for fac, pl in players.items():
+            eff = _effective_ruler(game, fac) or {}
+            base = int(eff.get("bonus_cards") or 0)
+            if fac == "spain":
+                base += 1                                   # the Kingdom of Aragon's own card
+            base += sum(1 for c in _tm_card_checks(b, fac, turn) if c.get("auto") and c["eligible"])
+            base += _tm_card_markers(b, fac)
+            pl.cards_next_turn = max(0, base)
+    extra = {}
+    for fac in ("spain", "france"):
+        if fac not in players:
+            continue
+        rolls, n = [], 0
+        for c in _tm_card_checks(b, fac, turn):
+            if c.get("auto") or not c["eligible"]:
+                continue
+            die = random.randint(1, 6)
+            ok = c["lo"] <= die <= c["hi"]
+            n += 1 if ok else 0
+            rolls.append({"name": c["name"], "die": die, "need": f"{c['lo']}" if c["lo"] == c["hi"] else f"{c['lo']}-{c['hi']}", "ok": ok})
+        extra[fac] = n
+        _log(db, game.id, turn, user_id, user_name, "tm_card_draw_rolls",
+             {"faction": fac, "turn": turn, "rolls": rolls, "cards": n})
+    db.flush()
+    return extra
+
+
+def _tm_clear_card_markers(db: Session, game: models.CastleGame, turn: int,
+                           user_id: Optional[int], user_name: str) -> None:
+    """8.3: once the cards are dealt, the Card markers that are not permanent
+    come off the player cards (the Victory Points tab)."""
+    gv = dict(game.game_variables or {})
+    tvp = gv.get("tm_vp")
+    if not (isinstance(tvp, dict) and isinstance(tvp.get("cards"), dict)):
+        return
+    gone = 0
+    for fac, lst in list(tvp["cards"].items()):
+        if isinstance(lst, list):
+            keep = [m for m in lst if isinstance(m, dict) and m.get("perm")]
+            gone += len(lst) - len(keep)
+            tvp["cards"][fac] = keep
+    if gone:
+        gv["tm_vp"] = tvp
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        _log(db, game.id, turn, user_id, user_name, "tm_card_markers_cleared", {"removed": gone})
+
+
 def _auto_draw_for_players(
     db: Session, game: models.CastleGame, turn: int,
-    user_id: Optional[int], user_name: str,
+    user_id: Optional[int], user_name: str, extra: Optional[dict] = None,
 ) -> dict:
     """Draw exactly cards_next_turn NEW cards from main deck for each non-moderator player.
     Cards already held from the previous turn are kept; new cards are added on top.
+    ``extra`` adds cards per faction on top (TM: the Card Draw rolls).
 
     Returns {faction: n_drawn} for players who drew at least one card."""
     players = [
@@ -511,7 +715,7 @@ def _auto_draw_for_players(
     ]
     drawn_counts = {}
     for player in players:
-        n = player.cards_next_turn
+        n = player.cards_next_turn + int((extra or {}).get(player.faction) or 0)
         # Draw only when there are cards to draw — but STILL evaluate the auto-pass
         # below for a player dealt 0 (e.g. a PIP Papacy with hand size 0), otherwise
         # it never gets auto-passed and stalls End Turn.
@@ -563,6 +767,10 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
     they can't take an impulse, so they'd only have to pass manually. Counts ALL
     in-hand cards (any deck type), so a held treasure/resource keeps them active."""
     if player is None or player.faction == "moderator" or player.passed_current_turn:
+        return
+    # PIP Turn 1 opening (Civitate, diplomacy, Macedonian): Normandy plays its
+    # pre-game cards before any hand is dealt — an empty hand is no pass there.
+    if _pip_opening_active(game):
         return
     in_hand = db.query(models.CastleGameCardInstance).filter(
         models.CastleGameCardInstance.game_id == game.id,
@@ -956,6 +1164,13 @@ def tm_set_colony_owner(
     col["owner"] = new_owner
     colonies[colony_name] = col
     gv["colonies"] = colonies
+    # A settlement left without an owner loses its fortress too.
+    fort_removed = False
+    if new_owner == "none" and isinstance(gv.get("tm_markers"), list):
+        kept = [m for m in gv["tm_markers"] if not (isinstance(m, dict) and m.get("kind") == "status"
+                and m.get("type") == "fortress" and m.get("space") == colony_name)]
+        fort_removed = len(kept) != len(gv["tm_markers"])
+        gv["tm_markers"] = kept
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -967,7 +1182,34 @@ def tm_set_colony_owner(
         "old_owner": old_owner,
         "new_owner": new_owner,
         "actor_faction": actor_faction,
+        **({"fortress_removed": True} if fort_removed else {}),
     })
+    # Removing a settlement takes its uncollected resource with it: the card goes
+    # back on top of its deck, where it was drawn from, so undoing a mistaken
+    # settlement leaves the decks as they were.
+    if new_owner == "none" and old_owner != "none" and col.get("resource_id") is not None:
+        on_colony = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == col["resource_id"],
+            models.CastleGameCardInstance.state == "on_colony",
+        ).first()
+        if on_colony is None:
+            col["resource_id"] = None          # stale reference: nothing to return
+        else:
+            from sqlalchemy import func as sa_func
+            top = db.query(sa_func.min(models.CastleGameCardInstance.draw_order)).filter(
+                models.CastleGameCardInstance.game_id == game.id,
+                models.CastleGameCardInstance.deck_type == on_colony.deck_type,
+                models.CastleGameCardInstance.state == "in_deck",
+            ).scalar()
+            inst = _tm_colony_take_resource(
+                db, game, colony_name, "in_deck", None, user_id, user_name,
+                action_type="colony_resource_returned",
+                extra_data={"reason": "settlement removed"},
+                acting_faction=acting_faction,
+            )
+            inst.draw_order = (top - 1) if top is not None else 0
+            inst.drawn_at = None
+            db.flush()
     # If new owner set and colony is empty, auto-refill
     if new_owner != "none" and col.get("resource_id") is None:
         _tm_refill_single_colony(
@@ -1258,6 +1500,14 @@ def _tm_initial_setup(
 
     gv = dict(game.game_variables or {})
     gv.setdefault("papacy_ally", "france")
+    # Every new game plays on the map: switched on from the start with the
+    # 1470 deployment (counters, control markers and board pieces).
+    if not gv.get("tm_board"):
+        import copy
+        initial = _tm_board_def()["initial"]
+        if initial:
+            gv["tm_board"] = True
+            gv["tm_markers"] = copy.deepcopy(initial)
     game.game_variables = gv
     db.flush()
 
@@ -1265,8 +1515,10 @@ def _tm_initial_setup(
     # deck size is correct and they can't be drawn by mistake).
     _tm_place_starts_active_cards(db, game, turn, user_id, user_name)
 
-    # Deal initial main-deck hands (cards_next_turn each).
-    _auto_draw_for_players(db, game, turn, user_id, user_name)
+    # Deal initial main-deck hands (cards_next_turn each), plus the cards the
+    # Aragonese kingdoms and the French noble houses grant (rolled here).
+    extra = _tm_card_draw(db, game, turn, user_id, user_name, initial=True)
+    _auto_draw_for_players(db, game, turn, user_id, user_name, extra=extra)
 
     # Deal one random 2-CP starting resource to each player. Muslim gets a
     # caravan; everyone else gets a naval.
@@ -1312,6 +1564,9 @@ def _pip_initial_setup(
     # Arm the Turn 1 opening state machine (Battle of Civitate first).
     gv = dict(game.game_variables or {})
     gv["pip_turn1"] = {"step": "civitate", "outcome": None}
+    # Stems, archbishops and Patriarchs start stored, so the server (Conclave
+    # dice) and any client read the same state before anyone opens that panel.
+    gv.setdefault("pip_stems", _pip_initial_stems())
     # Seed the starting diplomacy relationships into the backend so pip_diplomacy
     # is authoritative from the first render. The frontend keeps the same map as a
     # fallback for older games, but game logic (e.g. dissolving Byzantium's
@@ -2118,12 +2373,12 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, ret
         con["mode"] = "complex"
         con["dice"] = _pip_conclave_suggest_dice(game, candidates)
         con["round"] = 0
-        con["sub"] = "setup"          # setup (pick + declare) → rolled
-        con["picks"] = {}             # power → candidate backed (open, before the roll)
+        con["sub"] = "setup"          # setup (Simoniac discards) → assign (after a roll) → reroll
         con["discards"] = {}          # power → cards discarded for +dice (Simoniac)
         con["declared"] = {}          # power → has locked in its discard count
         con["simoniac"] = bool(((game.game_variables or {}).get("pip_flags") or {}).get("simoniac"))
-        con["votes"] = {}
+        con["votes"] = {}             # power → votes rolled this round
+        con["assign"] = {}            # power → {candidate: votes}, secret until all have assigned
     gv["pip_conclave"] = con
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
@@ -2137,34 +2392,77 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, ret
     _log(db, game.id, new_turn, user_id, user_name, "pip_conclave_opened", _cl)
 
 
+# The ten archbishops of the PIP aid (stems, fixed kingdoms, Papal States).
+_PIP_ARCHBISHOPS = ("cologne", "trier", "mainz", "salzburg", "magdeburg", "hamburg",
+                    "besancon", "milan", "aquileia", "ravenna")
+# Stem loyalty at the start (0 = fully Imperial … 4 = fully Papal).
+_PIP_STEMS_INIT = {"lotharingia": 0, "franconia": 2, "bavaria": 0, "saxony": 4, "swabia": 4}
+_PIP_PATRIARCH_SEES = ("constantinople", "antioch", "alexandria", "jerusalem")
+
+
+def _pip_initial_stems() -> dict:
+    """pip_stems as the Loyalty · Archbishops · Patriarchs panel starts it
+    (castle-app.js _pipStemsFromServer defaults)."""
+    return {
+        "pos": dict(_PIP_STEMS_INIT),
+        "arch": {a: {"papal": False, "committed": False} for a in _PIP_ARCHBISHOPS},
+        "patr": {k: {"committed": False} for k in _PIP_PATRIARCH_SEES},
+        "rome": {"committed": False},
+        "caliph": {"active": False, "committed": False},
+    }
+
+
+def _pip_city_control(game, city: str):
+    for m in (game.game_variables or {}).get("pip_markers") or []:
+        if isinstance(m, dict) and m.get("kind") == "control" and m.get("city") == city:
+            return m.get("power")
+    return None
+
+
+def _pip_is_catholic(game, power: str) -> bool:
+    if power == "byzantium":
+        gv = game.game_variables or {}
+        flags = gv.get("pip_flags") or {}
+        rel = gv.get("pip_religion") or {}
+        return not (rel.get("schism") or flags.get("schism") or flags.get("byzantium_orthodox"))
+    return power in ("hre", "normandy", "papacy")
+
+
 def _pip_conclave_suggest_dice(game, candidates) -> dict:
-    """Best-effort auto dice counts for the reformed Conclave from trackable
-    state (reforms, archbishops, patriarchs, Rome control). The rest (Salerno,
-    Bari, Canterbury/Lanfranc, Mosaic, Simoniac discards) are left for manual
-    adjustment on the panel."""
+    """Reformed-Conclave dice from the live state, per the PIP aid (Papal
+    Conclave): reforms, archbishops, Patriarchs, Rome, Salerno, Bari,
+    Canterbury with Lanfranc, Mosaic. Only Catholic powers earn dice from
+    control; Mosaic (and Simoniac discards, added at the roll) count for anyone.
+    Mirrors castle-app.js _pipConclaveDice."""
+    import math
     gv = game.game_variables or {}
     dice = {"seljuk": 0, "byzantium": 0, "hre": 0, "normandy": 0, "papacy": 0}
-    # Papacy: 1 die per completed reform (min 1).
+
+    def add(power, n):
+        if power in dice and _pip_is_catholic(game, power):
+            dice[power] += n
+
     reforms = gv.get("pip_reforms") or {}
-    done = sum(1 for v in reforms.values() if int(v or 0) >= 4)
-    dice["papacy"] = max(1, done)
-    # Papacy / HRE: +1 die per 2 aligned archbishops (round up).
-    stems = gv.get("pip_stems") or {}
+    dice["papacy"] = max(1, sum(1 for v in reforms.values() if isinstance(v, int) and v >= 4))
+    stems = gv.get("pip_stems") or _pip_initial_stems()
     arch = stems.get("arch") or {}
-    pap_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "papacy")
-    hre_arch = sum(1 for a in arch.values() if isinstance(a, dict) and a.get("owner") == "hre")
-    import math
-    dice["papacy"] += math.ceil(pap_arch / 2)
-    dice["hre"] += math.ceil(hre_arch / 2)
-    # +3 per Patriarch controlled by a Catholic power (skip Rome — vacant).
-    patr = stems.get("patr") or {}
-    christian = {"byzantium", "hre", "normandy", "papacy"}
-    for pkey, p in patr.items():
-        if pkey == "rome":
-            continue
-        ctrl = (p or {}).get("control") if isinstance(p, dict) else None
-        if ctrl in christian:
-            dice[ctrl] = dice.get(ctrl, 0) + 3
+    antipope = {m.get("fromArch") for m in gv.get("pip_markers") or []
+                if isinstance(m, dict) and m.get("kind") == "antipope"}
+    papal = [a for a in _PIP_ARCHBISHOPS if (arch.get(a) or {}).get("papal")]
+    imperial = [a for a in _PIP_ARCHBISHOPS if a not in papal and a not in antipope]
+    dice["papacy"] += math.ceil(len(papal) / 2)
+    dice["hre"] += math.ceil(len(imperial) / 2)
+    for see in _PIP_PATRIARCH_SEES:
+        add(_pip_city_control(game, see), 3)
+    add(_pip_city_control(game, "rome"), 3)
+    add(_pip_city_control(game, "salerno"), 1)
+    add(_pip_city_control(game, "bari"), 1)
+    flags = gv.get("pip_flags") or {}
+    if _pip_city_control(game, "canterbury") == "normandy" and (flags.get("lanfranc") or gv.get("pip_lanfranc")):
+        add("normandy", 1)
+    mosaic = ((gv.get("pip_trade") or {}).get("silk") or {}).get("mosaic")
+    if mosaic in dice:
+        dice[mosaic] += 1
     return dice
 
 
@@ -2205,9 +2503,9 @@ _PIP_RULER_BONUS_CARDS = {
 
 def _pip_key_counts(game) -> dict:
     markers = (game.game_variables or {}).get("pip_markers") or []
-    # A key in unrest counts for neither VP nor hand size.
+    # A key in unrest or plague counts for neither VP nor hand size.
     unrest = {m.get("city") for m in markers
-              if isinstance(m, dict) and m.get("kind") == "unrest"}
+              if isinstance(m, dict) and m.get("kind") in ("unrest", "plague")}
     counts = {p: 0 for p in _PIP_MAJOR_FACTIONS}
     for m in markers:
         if (isinstance(m, dict) and m.get("kind") == "control"
@@ -2225,12 +2523,101 @@ def _pip_keys_cards(power: str, k: int) -> int:
     return tbl[-1] if k >= lim else tbl[k]
 
 
+def _pip_card_marker_list(v) -> list:
+    """A power's card markers as a list of {sign, note}. Migrates the old numeric
+    format (e.g. -2 = two −1 markers), as the frontend's _pipParseCardMarkers does."""
+    if isinstance(v, list):
+        return [m for m in v if isinstance(m, dict)]
+    try:
+        n = int(v or 0)
+    except (TypeError, ValueError):
+        return []
+    return [{"sign": -1 if n < 0 else 1, "note": ""} for _ in range(abs(n))]
+
+
+def _pip_apply_ruler_falls_ill(game, target: str) -> None:
+    """PIP-037 Ruler Falls Ill played as an event: the target's ruler has admin 0
+    for the rest of the turn and takes a −1 card marker (dropped after the next
+    deal by _pip_clear_ruler_falls_ill). Done here, not in the client, so every
+    way of playing the card (hand, edict, API) gets the same effect."""
+    gv = dict(game.game_variables or {})
+    cards = dict(gv.get("pip_card_markers") or {})
+    cards[target] = _pip_card_marker_list(cards.get(target)) + [{"sign": -1, "note": "Ruler Falls Ill"}]
+    gv["pip_card_markers"] = cards
+    rm = dict(gv.get("ruler_modifiers") or {})
+    rm[target] = {**(rm.get(target) or {}), "pip_admin_zero": True}
+    gv["ruler_modifiers"] = rm
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
+_PIP_COURT_INTRIGUES_NOTE = "Court Intrigues"
+
+
+def _pip_court_intrigues_target(db, game) -> Optional[str]:
+    """The power Court Intrigues (PIP-103) sits in front of, or None if it is not
+    on the table. Games where it entered play before targets were recorded fall
+    back to Byzantium, as the client does."""
+    inst = (
+        db.query(models.CastleGameCardInstance)
+        .join(models.CastleCard)
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_play",
+            models.CastleCard.card_natural_id == "PIP-103",
+        )
+        .first()
+    )
+    if inst is None:
+        return None
+    meta = ((game.game_variables or {}).get("pip_table_meta") or {}).get(str(inst.id)) or {}
+    return meta.get("target") or "byzantium"
+
+
+def _pip_has_card_worth(db, game, player, cp: int) -> bool:
+    """Whether the player holds a regular card (one that counts against the admin
+    limit) worth at least `cp` CP."""
+    from sqlalchemy.orm import joinedload
+    rows = (
+        db.query(models.CastleGameCardInstance)
+        .options(joinedload(models.CastleGameCardInstance.card))
+        .filter(
+            models.CastleGameCardInstance.game_id == game.id,
+            models.CastleGameCardInstance.state == "in_hand",
+            models.CastleGameCardInstance.held_by_player_id == player.id,
+        ).all()
+    )
+    return any(
+        inst.deck_type not in _NON_REGULAR_DECK_TYPES
+        and not _is_home(inst.card) and not _is_mandatory(inst.card)
+        and (inst.card.ops_value or 0) >= cp
+        for inst in rows
+    )
+
+
+def _pip_set_court_intrigues_markers(game, power: str, n: int) -> None:
+    """Replace the power's Court Intrigues −1 card markers with n of them. They
+    reduce the next deal and are dropped after it with the Ruler Falls Ill ones."""
+    gv = dict(game.game_variables or {})
+    cards = dict(gv.get("pip_card_markers") or {})
+    arr = _pip_card_marker_list(cards.get(power))
+    kept = [m for m in arr if m.get("note") != _PIP_COURT_INTRIGUES_NOTE]
+    if len(kept) == len(arr) and n == 0:
+        return
+    cards[power] = kept + [{"sign": -1, "note": _PIP_COURT_INTRIGUES_NOTE} for _ in range(n)]
+    gv["pip_card_markers"] = cards
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+
+
 def _pip_hand_size(game, power: str) -> int:
     rulers = (game.game_variables or {}).get("rulers") or {}
     rk = rulers.get(power) or PIP_INITIAL_RULERS.get(power)
     ruler_bonus = _PIP_RULER_BONUS_CARDS.get(rk, 0)
-    cards = ((game.game_variables or {}).get("pip_card_markers") or {}).get(power) or []
-    net = sum(-1 if (isinstance(m, dict) and m.get("sign", 1) < 0) else 1 for m in cards)
+    cards = _pip_card_marker_list(((game.game_variables or {}).get("pip_card_markers") or {}).get(power))
+    net = sum(-1 if m.get("sign", 1) < 0 else 1 for m in cards)
     keys = _pip_key_counts(game).get(power, 0)
     return max(0, _pip_keys_cards(power, keys) + ruler_bonus + net)
 
@@ -2284,7 +2671,7 @@ def _pip_return_falls_ill_to_deck(db, game, turn, user_id, user_name) -> bool:
 
 
 def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
-    """Drop the −1 "Ruler Falls Ill" card markers. Called AFTER the Winter deal,
+    """Drop the −1 "Ruler Falls Ill" and "Court Intrigues" card markers. Called AFTER the Winter deal,
     so the −1 has already reduced that deal. (The card itself is returned to the
     deck before the deal by _pip_return_falls_ill_to_deck; the admin→0 modifier
     is wiped with ruler_modifiers at the turn change.)"""
@@ -2293,9 +2680,10 @@ def _pip_clear_ruler_falls_ill(db, game, turn, user_id, user_name) -> None:
     gv = dict(game.game_variables or {})
     cards = gv.get("pip_card_markers") or {}
     new_cards, cards_changed = {}, False
-    for power, arr in cards.items():
-        kept = [m for m in (arr or []) if (m or {}).get("note") != "Ruler Falls Ill"]
-        if len(kept) != len(arr or []):
+    for power, raw in cards.items():
+        arr = _pip_card_marker_list(raw)
+        kept = [m for m in arr if m.get("note") not in ("Ruler Falls Ill", _PIP_COURT_INTRIGUES_NOTE)]
+        if len(kept) != len(arr) or not isinstance(raw, list):
             cards_changed = True
         new_cards[power] = kept
     if cards_changed:
@@ -2477,19 +2865,71 @@ def _pip_conclave_require_complex(game):
     return con
 
 
-def _pip_conclave_pick(db, game, power, candidate, user_id, user_name) -> None:
-    """Reformed Conclave: a power openly backs one candidate BEFORE the roll."""
+def _pip_conclave_assign(db, game, power, allocation, user_id, user_name) -> None:
+    """Reformed Conclave, after the roll: a power assigns its votes freely among
+    the candidates (it may split them), in secret. When every power that has
+    votes has assigned, all are revealed together (PIP aid, Voting)."""
     con = _pip_conclave_require_complex(game)
-    if con.get("sub") != "setup":
-        raise ValueError("Backing is locked — roll (or re-roll) first")
-    if candidate is not None and candidate not in (con.get("candidates") or []):
-        raise ValueError("Not an available candidate")
-    picks = dict(con.get("picks") or {})
-    if candidate:
-        picks[power] = candidate
-    else:
-        picks.pop(power, None)
-    con["picks"] = picks
+    if con.get("sub") != "assign":
+        raise ValueError("Votes are assigned after the roll: roll the Conclave first")
+    have = int((con.get("votes") or {}).get(power, 0))
+    if have <= 0:
+        raise ValueError(f"{power} has no votes this round")
+    if power in (con.get("assign") or {}):
+        raise ValueError(f"{power} has already assigned its votes")
+    cands = set(con.get("candidates") or [])
+    clean = {}
+    for cand, n in (allocation or {}).items():
+        n = int(n)
+        if cand not in cands:
+            raise ValueError(f"Not an available candidate: {cand}")
+        if n < 0:
+            raise ValueError("Votes cannot be negative")
+        if n:
+            clean[cand] = n
+    if sum(clean.values()) != have:
+        raise ValueError(f"{power} has {have} vote(s) and must assign all of them (assigned {sum(clean.values())})")
+    assign = dict(con.get("assign") or {})
+    assign[power] = clean
+    con["assign"] = assign
+    _pip_conclave_save(game, con)
+    db.flush()
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_assigned", {"power": power})
+    voters = [p for p, v in (con.get("votes") or {}).items() if int(v or 0) > 0]
+    if all(p in assign for p in voters):
+        _pip_conclave_reveal(db, game, con, user_id, user_name)
+
+
+def _pip_conclave_reveal(db, game, con, user_id, user_name) -> None:
+    """Reveal every power's assignment; a candidate with more than half of all
+    votes cast is elected, otherwise white smoke fails and the dice are rolled
+    again from scratch."""
+    assign = con.get("assign") or {}
+    tally = {}
+    for alloc in assign.values():
+        for cand, n in alloc.items():
+            tally[cand] = tally.get(cand, 0) + int(n)
+    total = sum(tally.values())
+    winner = next((c for c, n in tally.items() if n * 2 > total), None)
+    con["tally"] = tally
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_reveal",
+         {"round": con.get("round"), "assign": assign, "tally": tally, "winner": winner})
+    if winner:
+        gv = dict(game.game_variables or {})
+        flags = dict(gv.get("pip_flags") or {})
+        if flags.get("simoniac"):          # the Simoniac Conclave is a one-shot
+            flags["simoniac"] = False
+            gv["pip_flags"] = flags
+            game.game_variables = gv
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(game, "game_variables")
+            db.flush()
+        _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
+                       user_id, user_name, "conclave-vote",
+                       retire_dead=con.get("retire_dead", True))
+        return
+    con["sub"] = "reroll"
+    con["assign"] = {}
     _pip_conclave_save(game, con)
     db.flush()
 
@@ -2515,70 +2955,46 @@ def _pip_conclave_declare(db, game, power, count, user_id, user_name) -> None:
 
 
 def _pip_conclave_roll(db, game, user_id, user_name) -> None:
-    """Reveal the Simoniac discards, roll each power's dice (base + discards;
-    each 5-6 = one vote), send every power's votes to the candidate it backed,
-    and elect on a strict majority — otherwise black smoke (re-pick + re-roll)."""
+    """Roll every power's dice (base + Simoniac discards); each 5-6 is a vote.
+    The votes are then assigned in secret (see _pip_conclave_assign). After a
+    failed vote the same dice are rolled again from scratch."""
     import random
     con = _pip_conclave_require_complex(game)
-    if con.get("sub") != "setup":
-        raise ValueError("Already rolled — re-roll to try again")
+    if con.get("sub") not in ("setup", "reroll"):
+        raise ValueError("The votes of this round are still being assigned")
+    if con.get("simoniac") and con.get("sub") == "setup":
+        undeclared = [p for p in _PIP_MAJOR_FACTIONS if not (con.get("declared") or {}).get(p)]
+        if undeclared:
+            raise ValueError(f"Simoniac Conclave: waiting for {', '.join(undeclared)} to lock in their discards")
     base = con.get("dice") or {}
     disc = (con.get("discards") or {}) if con.get("simoniac") else {}
-    powers = set(list(base.keys()) + list(disc.keys()))
-    votes = {}
-    rolls = {}
-    for p in powers:
+    votes, rolls = {}, {}
+    for p in _PIP_MAJOR_FACTIONS:
         n = int(base.get(p, 0)) + int(disc.get(p, 0))
         faces = [random.randint(1, 6) for _ in range(n)]
         rolls[p] = faces
         votes[p] = sum(1 for d in faces if d >= 5)
-    picks = con.get("picks") or {}
-    tally = {}
-    for p, v in votes.items():
-        cand = picks.get(p)
-        if cand:
-            tally[cand] = tally.get(cand, 0) + int(v or 0)
-    # Majority is of the votes actually CAST for candidates — a power that backed
-    # no one contributes no votes and must not raise the bar (else e.g. 2-0-0
-    # would wrongly read as no majority).
-    total = sum(int(n or 0) for n in tally.values())
-    winner = next((c for c, n in tally.items() if n * 2 > total), None)
     con["votes"] = votes
-    con["tally"] = tally
+    con["assign"] = {}
+    con["tally"] = {}
     con["round"] = int(con.get("round", 0)) + 1
+    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
+         {"round": con["round"], "votes": votes, "rolls": rolls, "discards": disc})
+    if sum(votes.values()) == 0:
+        con["sub"] = "reroll"             # nobody rolled a 5-6: roll again
+    else:
+        con["sub"] = "assign"
     _pip_conclave_save(game, con)
     db.flush()
-    _log(db, game.id, con.get("new_turn"), user_id, user_name, "pip_conclave_roll",
-         {"round": con["round"], "votes": votes, "tally": tally, "rolls": rolls,
-          "picks": picks, "discards": disc, "winner": winner})
-    if winner:
-        # The Simoniac Conclave is a one-shot: its effect ends now.
-        gv = dict(game.game_variables or {})
-        flags = dict(gv.get("pip_flags") or {})
-        if flags.get("simoniac"):
-            flags["simoniac"] = False
-            gv["pip_flags"] = flags
-            game.game_variables = gv
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(game, "game_variables")
-            db.flush()
-        _pip_seat_pope(db, game, winner, con.get("dead_pope"), con.get("new_turn"),
-                       user_id, user_name, "conclave-vote",
-                       retire_dead=con.get("retire_dead", True))
-    else:
-        con["sub"] = "rolled"
-        _pip_conclave_save(game, con)
-        db.flush()
 
 
 def _pip_conclave_reroll(db, game, user_id, user_name) -> None:
-    """Black smoke (no election): clear the picks/discards and go back to setup."""
+    """Moderator reset of the current round: drop rolled votes and assignments
+    so the dice can be rolled again (the dice themselves stay)."""
     con = _pip_conclave_require_complex(game)
-    con["sub"] = "setup"
-    con["picks"] = {}
-    con["discards"] = {}
-    con["declared"] = {}
+    con["sub"] = "reroll" if con.get("round") else "setup"
     con["votes"] = {}
+    con["assign"] = {}
     con["tally"] = {}
     _pip_conclave_save(game, con)
     db.flush()
@@ -4087,6 +4503,16 @@ def draw_card(
     return inst
 
 
+def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    turn = _current_turn(db, game.id)
+    rows = db.query(models.CastleActionLog.action_data).filter(
+        models.CastleActionLog.game_id == game.id,
+        models.CastleActionLog.turn_number == turn,
+        models.CastleActionLog.action_type == "play_event",
+    ).all()
+    return any((data or {}).get("card_natural_id") == natural_id for (data,) in rows)
+
+
 def play_card(
     db: Session,
     game: models.CastleGame,
@@ -4124,6 +4550,14 @@ def play_card(
 
     card = card_instance.card
     forced_dual = _pip_forced_dual(game, card, player)
+    # PIP aid (Cards): an event never happens twice in the same turn; a card
+    # whose event already fired this turn (e.g. retrieved from the discard) is
+    # played for its CP only.
+    if game.game_type_code == "pip" and _pip_event_fired_this_turn(db, game, card.card_natural_id):
+        if play_type == "event":
+            raise ValueError(f"The event of '{card.name}' already happened this turn (an event never "
+                             f"happens twice in a turn): play it for its CP.")
+        forced_dual = False
 
     if play_type == "ops" and _is_mandatory(card):
         raise ValueError(f"'{card.name}' must be played as event, not as ops")
@@ -4179,6 +4613,11 @@ def play_card(
     # trust it for PIP only, validated against the allowed states.
     if game.game_type_code == "pip" and pip_disposition in ("discarded", "removed", "in_play"):
         new_state = pip_disposition
+    # Ruler Falls Ill as an event always stays on the table in front of its target.
+    if game.game_type_code == "pip" and card.card_natural_id == "PIP-037" and play_type == "event":
+        if not pip_target or pip_target == player.faction:
+            raise ValueError("Ruler Falls Ill needs another power as its target")
+        new_state = "in_play"
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -4191,6 +4630,8 @@ def play_card(
         game.game_variables = gv
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(game, "game_variables")
+        if card.card_natural_id == "PIP-037" and play_type == "event":
+            _pip_apply_ruler_falls_ill(game, pip_target)
 
     card_instance.state = new_state
     # Preserve held_by_player_id for HCs in any discard-like pile so we
@@ -5392,19 +5833,46 @@ def end_turn(
     # PIP is exempt during the Turn 1 opening: factions (e.g. Normandy with its
     # two pre-game cards) may carry their full opening hand regardless of admin.
     admin = None if _pip_opening_active(game) else _admin_limit(game, player.faction)
+    court_excess = 0
+    if game.game_type_code == "pip":
+        _pip_set_court_intrigues_markers(game, player.faction, 0)
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
             excess = kept - admin
-            raise ValueError(
-                f"Your admin limit is {admin} card(s) in hand to pass, "
-                f"but you have {kept}. Discard {excess} before passing."
-            )
+            # PIP-103 Court Intrigues: a power under it with no card worth 2 CP
+            # or more must pass even above its admin rating, keeping its cards
+            # and taking a −1 card marker per card above the rating.
+            if game.game_type_code == "pip" and _pip_court_intrigues_target(db, game) == player.faction:
+                if _pip_has_card_worth(db, game, player, 2):
+                    raise ValueError(
+                        f"Court Intrigues: you still hold a card worth 2 CP or more, so you must "
+                        f"discard one and roll to cancel the event (or play down to your admin "
+                        f"limit of {admin}) before passing."
+                    )
+                court_excess = excess
+            elif game.game_type_code == "pip":
+                raise ValueError(
+                    f"Your admin limit is {admin} card(s) in hand to pass, but you have "
+                    f"{kept}. Play {excess} more before passing (a card aligned to another "
+                    f"power fires its event when played)."
+                )
+            else:
+                raise ValueError(
+                    f"Your admin limit is {admin} card(s) in hand to pass, "
+                    f"but you have {kept}. Discard {excess} before passing."
+                )
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
+    if court_excess:
+        _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    if court_excess:
+        _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
+            "faction": player.faction, "excess": court_excess, "admin": admin,
+        })
 
 
 def _tm_maybe_flip_toggle_for_card(
@@ -5579,6 +6047,26 @@ def _log_cards_recap(
     })
 
 
+def _clear_turn_track(db: Session, game: models.CastleGame, turn: int,
+                      user_id: Optional[int], user_name: str) -> None:
+    """Empty the Turn Track box of the PIP / TM board state into the pool."""
+    key, where = {"pip": ("pip_markers", "city"), "tm": ("tm_markers", "space")}.get(game.game_type_code, (None, None))
+    if not key:
+        return
+    gv = dict(game.game_variables or {})
+    markers = gv.get(key)
+    if not isinstance(markers, list):
+        return
+    kept = [m for m in markers if not (isinstance(m, dict) and m.get(where) == "turn_track")]
+    if len(kept) == len(markers):
+        return
+    gv[key] = kept
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    _log(db, game.id, turn, user_id, user_name, "turn_track_cleared", {"removed": len(markers) - len(kept)})
+
+
 def _advance_turn(
     db: Session,
     game: models.CastleGame,
@@ -5638,6 +6126,61 @@ def _advance_turn(
         if p.status == "confirmed":
             p.passed_current_turn = False
 
+    # PIP and TM boards: what waits on the Turn Track (naval units and leaders
+    # eliminated last turn, naos home from a voyage) goes back to the pool —
+    # off the board, ready to be built or brought back in.
+    _clear_turn_track(db, game, new_turn, user_id, user_name)
+
+    # TM Winter (18.10): the minors resolved this turn go back to their
+    # starting influence (game_variables.tm_minors, the Minor Powers tab).
+    if game.game_type_code == "tm":
+        gv_tm = dict(game.game_variables or {})
+        tmin = gv_tm.get("tm_minors")
+        if isinstance(tmin, dict):
+            reset = []
+            for mk, mv in tmin.items():
+                if isinstance(mv, dict) and mv.get("resolved"):
+                    if isinstance(mv.get("init"), dict):
+                        mv["infl"] = dict(mv["init"])
+                    mv["resolved"] = False
+                    reset.append(mk)
+            if reset:
+                gv_tm["tm_minors"] = tmin
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
+        # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
+        # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
+        # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.
+        ended = new_turn - 1
+        if ended >= 5 and not gv_tm.get("nasrids_surrender"):
+            nres = [int(x) for x in (gv_tm.get("tm_nasrid_resistance") or []) if str(x).isdigit()]
+            if ended not in nres:
+                gv_tm["tm_nasrid_resistance"] = nres + [ended]
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+        # 18.9: the alliances between major powers are over (their Allied
+        # markers come off the Diplomacy Chart); wars, and alliances with
+        # minors, stay.
+        majors = {"nasrid", "north_africa", "portugal", "spain", "france"}
+        tmm = gv_tm.get("tm_markers")
+        if isinstance(tmm, list):
+            def _major_alliance(m):
+                if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied" and m.get("face") != "back"):
+                    return False
+                parts = (m.get("space") or "").split(".")
+                return len(parts) == 3 and parts[0] == "dip" and parts[1] in majors and parts[2] in majors
+            kept = [m for m in tmm if not _major_alliance(m)]
+            if len(kept) != len(tmm):
+                gv_tm["tm_markers"] = kept
+                game.game_variables = gv_tm
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": len(tmm) - len(kept)})
+
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
     if game.game_type_code == "pip":
@@ -5676,8 +6219,10 @@ def _advance_turn(
                 flag_modified(game, "game_variables")
 
         # Minor powers resolved this turn return to their starting positions.
-        minors = gv_st.get("pip_minors")
-        if isinstance(minors, dict):
+        for mkey in ("pip_minors",):
+            minors = gv_st.get(mkey)
+            if not isinstance(minors, dict):
+                continue
             mtouched = False
             for mv in minors.values():
                 if isinstance(mv, dict) and mv.get("resolved"):
@@ -5686,7 +6231,7 @@ def _advance_turn(
                     mv["resolved"] = False
                     mtouched = True
             if mtouched:
-                gv_st["pip_minors"] = minors
+                gv_st[mkey] = minors
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
@@ -5800,7 +6345,10 @@ def _advance_turn(
             _handle_selim_ii(db, game, new_turn, user_id, user_name)
         if game.game_type_code == "ie":
             _handle_dual_monarchy(db, game, new_turn, user_id, user_name)
-        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name)
+        tm_extra = _tm_card_draw(db, game, new_turn, user_id, user_name) if game.game_type_code == "tm" else None
+        drawn_counts = _auto_draw_for_players(db, game, new_turn, user_id, user_name, extra=tm_extra)
+        if game.game_type_code == "tm":
+            _tm_clear_card_markers(db, game, new_turn, user_id, user_name)
     # End-of-turn recap: how many regular cards each player was just dealt
     # (mirrors the VP recap; home cards excluded). When the deal is deferred
     # until the Pope election, skip it here — an all-zero recap is misleading;
@@ -6668,6 +7216,8 @@ def unpass_turn(
         raise ValueError("You have not passed yet")
     turn = _current_turn(db, game.id)
     player.passed_current_turn = False
+    if game.game_type_code == "pip":
+        _pip_set_court_intrigues_markers(game, player.faction, 0)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_unpass", {"faction": player.faction})
 

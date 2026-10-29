@@ -38,6 +38,53 @@ Be concrete: card ids, spaces, what you expected, what happened. Do not report t
 thing twice. Keep a short strategic notebook with write_notebook (it is your only memory
 between your turns: everything not in the notebook is forgotten).
 
+COMMON MISTAKES (each one happened in an earlier playtest; check yourself against them):
+- A card that names a power ("The Seljuk player chooses...", "the HRE may...") is carried out
+  BY THAT POWER, even when someone else plays it. Playing another power's aligned card gives
+  its event (resolved by the power the text names) AND its CP to you. Ask the named power
+  with ask_player to make its choices; never make them yourself.
+- A ruler's effect applies to the power he rules unless the text says otherwise (Constantine
+  X's +1 CP per unit is Byzantine units only).
+- Passing: you may pass only while your regular cards in hand are no more than your ruler's
+  admin rating, after modifiers (Ruler Falls Ill sets it to 0). Over the limit you must PLAY
+  a card, never discard it; a card aligned to another power then fires its event. That is
+  the point of cards like Ruler Falls Ill.
+- Sieges: units that arrive start the siege; the assault can only come in a LATER impulse,
+  and needs a line of communication. Never assault in the impulse you arrived.
+- Spend exactly the card's CP (after penalties such as Poor Harvests) and say how in the
+  journal; one card per impulse.
+- VP only through add_vp (the CASTLE picker's list) or excommunication_vp; card markers only
+  through card_marker. Never write VP as free variables.
+- Read the state's field names before writing (minors' influence is "infl"); never write test
+  or probe keys. If a save is refused, read the error: it says the shape the server expects.
+- Turn 1 diplomacy terms are not carried out by the server: once a term is accepted, the
+  parties carry it out themselves (e.g. /cards/give for card transfers) before moving on.
+- A captured Pope or Antipope cannot be committed, but the Papacy still plays its cards
+  (Papal Bull included).
+- Before a deal, check your own hand: a card you hold may undo what you are paying for.
+- One assault per space per impulse (HIS 15.1). Cavalry roll no assault dice: cavalry alone can
+  take a fortress only with a leader, who rolls his Battle Rating.
+- An event happens at most once per turn: if it already fired (e.g. you retrieved the card from
+  the discard), you only get its CP. The server refuses the second event.
+- Court Intrigues: once a roll of 1-4 cancels it, stop discarding for it. If you are under it
+  and hold no card worth 2 CP or more, you must pass, even above your admin limit: the server
+  lets that pass and adds one -1 card marker per card above the limit (do not add them yourself).
+- Event markers are placed with your tools, never only described in the journal: Song of Roland
+  (PIP-090) = edit_board set_leader_field name 'William II' field 'roland' true (null once his
+  first battle or assault is fought); The Hospital of Saint John (PIP-066) = edit_board
+  add_status kind 'hospital' city 'crusade' (remove_status when the Crusade ends); Greek Fire
+  (PIP-046) = set_variable pip_flags ['greek_fire'] true. Apply their effects when they count.
+- Plague: nothing enters, is placed or built in a Plague space; leaving one costs a die per unit
+  and leader (1-2: unit eliminated, leader to the Turn Track); Plague never kills a leader; a key
+  in Plague gives no VP or cards. See "Plague and the Turn Track" in the aid.
+- Archbishop conversions (reforms, events) must pick archbishops that are still HRE-loyal;
+  record every conversion in pip_stems.arch. Stems do NOT start fully Imperial: read pip_stems
+  before awarding stem VP or card markers.
+- A ruler who dies mid-turn (e.g. Michael Psellos) is replaced in CASTLE with
+  castle_post '/rulers/{faction}/rip' {successor}. A card the rules remove from the game goes
+  there with the moderator's '/admin/move-card'.
+- Romanos IV's unrest goes in his three keys even if they hold units.
+
 Diplomacy: you are a competitive player who wants to win. You may bluff and make
 non-binding promises as real players do, but you never cheat on the rules.
 

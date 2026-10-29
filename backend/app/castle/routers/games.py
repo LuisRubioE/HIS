@@ -783,6 +783,14 @@ def update_variables(
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
 
+        # PIP board state has one fixed shape per key; refuse writes that don't
+        # match instead of storing data the server would ignore or crash on.
+        if game.game_type_code == "pip":
+            from ..pip_schema import validate as _pip_validate
+            shape_errors = _pip_validate(data.game_variables)
+            if shape_errors:
+                raise HTTPException(400, "; ".join(shape_errors[:6]))
+
         # philippines_conquered: only the user actively acting AS the moderator
         # can flip it. Being admin or game creator does NOT grant access while
         # acting as a regular faction. (Engine still auto-sets it to True when
@@ -905,7 +913,10 @@ def update_variables(
         # their own descriptive journal messages, so the raw blob push is noise.
         "ruler_modifiers",
     }
-    gv_keys = set((data.game_variables or {}).keys())
+    # The TM board (tm_markers and the other tm_* board state) posts its own
+    # journal lines for every move, like PIP, so its raw saves stay silent too.
+    gv_keys = {k for k in (data.game_variables or {}).keys()
+               if not (isinstance(k, str) and k.startswith("tm_") and k != "tm_board")}
     gv_loggable = bool(gv_keys - _SILENT_VARS)
     # Only log VP / hand-size lines that ACTUALLY changed (and were applied).
     # PIP hand sizes are computed server-side and ignored on write, so a client's
@@ -1203,21 +1214,23 @@ def pip_romanos_pick(
     db.commit(); db.refresh(game); return game
 
 
-@router.post("/games/{game_id}/pip/conclave/pick", response_model=CastleGameOut)
-def pip_conclave_pick(
+@router.post("/games/{game_id}/pip/conclave/assign", response_model=CastleGameOut)
+def pip_conclave_assign(
     game_id: int,
     power: str = Body(..., embed=True),
-    candidate: Optional[str] = Body(None, embed=True),
+    allocation: dict = Body(..., embed=True),
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
+    """Reformed Conclave: a power assigns its rolled votes ({candidate: votes},
+    all of them, split as it wishes). Secret until every voter has assigned."""
     game = _get_game_or_404(db, game_id)
     _assert_participant(game, current_user)
     if not _pip_user_controls(game, current_user, power):
         raise HTTPException(403, f"You do not control {power}")
     try:
-        deck_engine._pip_conclave_pick(db, game, power, candidate, current_user.id, current_user.display_name)
-    except ValueError as exc:
+        deck_engine._pip_conclave_assign(db, game, power, allocation, current_user.id, current_user.display_name)
+    except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game
 

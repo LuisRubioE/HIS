@@ -825,6 +825,13 @@ td > .faction-hre::before {
 }
 .pip-zoom-controls button:hover { background: rgba(48, 40, 31, .95); }
 .pip-city-label { paint-order: stroke; }
+/* hover: the place under the pointer lights up (as on the TM map) */
+.pip-cities .pip-city { transition: filter .12s; }
+.pip-cities .pip-city:hover { filter: drop-shadow(0 0 5px rgba(255, 236, 160, .95)) drop-shadow(0 0 12px rgba(255, 220, 120, .6)) brightness(1.08); }
+.pip-sea-hit { stroke: transparent; stroke-width: 5; transition: fill .12s, stroke .12s; }
+.pip-sea-hit:hover { fill: rgba(255, 245, 210, .16); stroke: rgba(255, 236, 160, .85); stroke-dasharray: 14 8; }
+.pip-sea-area { stroke: none; }
+.pip-sea-area:hover { fill: rgba(255, 244, 214, .15); stroke: rgba(255, 228, 150, .85); stroke-width: 5; stroke-dasharray: none; }
 .pip-legend {
   display: flex;
   flex-direction: column;
@@ -1359,6 +1366,7 @@ td > .faction-hre::before {
 #screen-game.observer-ro #refresh-game-btn,
 #screen-game.observer-ro [id$="-toggle"],
 #screen-game.observer-ro .pip-tab,
+#screen-game.observer-ro .tm-aid-btn,
 #screen-game.observer-ro .pip-zoom-controls button { display: inline-flex !important; }
 /* Reading the history is not touching the game: the "Show full log" button
    stays for observers (its modal mounts on <body>, outside this rule). */
@@ -1372,6 +1380,8 @@ td > .faction-hre::before {
    tracks, VP card-marker inputs, control bar). The map canvas itself stays
    pannable/zoomable so an observer can still explore the board. */
 #screen-game.observer-ro #pip-vp-body,
+#screen-game.observer-ro #tm-minors-body,
+#screen-game.observer-ro #tm-vp-body,
 #screen-game.observer-ro #pip-city-panel,
 #screen-game.observer-ro #pip-control-bar,
 #screen-game.observer-ro #pip-keys-panel,
@@ -1414,10 +1424,10 @@ td > .faction-hre::before {
 .pip-minor-resolved { background: var(--paper-deep); color: var(--ink-soft); }
 
 /* Every board is a framed sheet with a serif heading */
-#pip-board-section, #pip-trade-section,
+#pip-board-section, #pip-trade-section, #tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section, #tm-aids-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-#pip-abbeys-section, #pip-norman-section {
+#pip-abbeys-section, #pip-norman-section, #pip-aid-section {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: .85rem .95rem;
@@ -1431,8 +1441,12 @@ td > .faction-hre::before {
 /* The map stays a dark board, framed on the page */
 #pip-board-canvas { border-radius: 3px; overflow: hidden; background: #efe2c2; border: 1px solid #c9b993; box-shadow: var(--lift-2); }
 .pip-zoom-controls { top: .9rem; right: .9rem; }
-.pip-zoom-controls button { background: rgba(255,252,245,.92); border-color: #c9b993; color: var(--ink); font-family: var(--serif); font-size: 1.2rem; box-shadow: var(--lift-1); }
-.pip-zoom-controls button:hover { background: #fff; border-color: var(--ink); }
+.pip-zoom-controls button { background: rgba(255,252,245,.92); border-color: #c9b993; color: #211c16; font-family: var(--serif); font-size: 1.2rem; font-weight: 700; box-shadow: var(--lift-1); }
+.pip-zoom-controls button:hover { background: #fff; border-color: #211c16; }
+/* the buttons sit on the map, not on the page: in dark mode they turn dark
+   with a light glyph, never a light glyph on a light button */
+:root[data-theme="dark"] .pip-zoom-controls button { background: rgba(28, 23, 18, .9); border-color: #7a6a4c; color: #f3e8cf; }
+:root[data-theme="dark"] .pip-zoom-controls button:hover { background: #2c241b; border-color: #f3e8cf; }
 .pip-control-bar input, .pip-power-select, .pip-add-unit select, .pip-add-unit input { background: var(--field); color: var(--ink); border-color: var(--border-light); }
 .pip-city-panel, .pip-keys-panel { background: var(--paper); border-color: var(--border); }
 .pip-panel-chip, .pip-unit-chip, .pip-keys-item { background: var(--vellum); border-color: var(--border); color: var(--ink); }
@@ -1550,9 +1564,10 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 }
 
 /* The folio: vellum with grain and a darkened edge, a gilt rule inside */
+#tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section,
 #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
 #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-#pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section {
+#pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, #pip-aid-section {
   position: relative;
   background-color: var(--pip-vellum);
   background-image:
@@ -1782,9 +1797,9 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
   --pip-gilt-d:   #d9b25a;
   --pip-rubric:   #e8735e;
 }
-:root[data-theme="dark"] :is(#pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
+:root[data-theme="dark"] :is(#tm-minors-section, #tm-diplo-section, #tm-vp-section, #tm-aids-section, #pip-vp-section, #pip-minors-section, #pip-religion-section, #pip-dungeons-section,
   #pip-flags-section, #pip-diplomacy-section, #pip-stems-section, #pip-reforms-section,
-  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section) {
+  #pip-abbeys-section, #pip-trade-section, #pip-norman-section, #pip-edicts-section, #pip-aid-section) {
   background-image: radial-gradient(ellipse at 50% 40%, transparent 50%, rgba(0, 0, 0, .38) 100%), var(--pip-grain);
   border-color: #6b5230;
   box-shadow: inset 0 0 0 4px var(--pip-vellum), inset 0 0 0 5px rgba(199, 154, 58, .6), 0 6px 18px -10px rgba(0, 0, 0, .6);
@@ -1818,3 +1833,106 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 /* the inherited pre-folio panels (turn 1, flags, minors) by lamplight */
 :root[data-theme="dark"] .pip-dip-cell.num { color: var(--pip-ink) !important; }
 :root[data-theme="dark"] .pip-minor-resolved { color: var(--ink-faint); }
+
+/* ==========================================================================
+   Tanto Monta map (beta)
+   ========================================================================== */
+.tm-board-section { border: 1px solid var(--border); border-radius: 8px; padding: .6rem; background: var(--bg-card); }
+#tm-board-canvas { border-radius: 3px; overflow: hidden; border: 1px solid #c9b993; box-shadow: var(--lift-2); background: #d9c9a3; }
+.tm-board-svg { max-height: 76vh; }
+.tm-hit { fill: transparent; stroke: none; cursor: pointer; }
+.tm-hit-space:hover, .tm-hit-box:hover { fill: rgba(255, 245, 200, .18); stroke: rgba(255, 236, 160, .9); stroke-width: 6; }
+.tm-hit-sea:hover { fill: rgba(255, 255, 255, .06); }
+.tm-ctr { filter: drop-shadow(2px 3px 2px rgba(20, 12, 4, .55)); cursor: pointer; }
+.tm-stack:hover .tm-ctr { filter: drop-shadow(0 0 6px rgba(255, 236, 160, .95)) drop-shadow(2px 3px 2px rgba(20, 12, 4, .55)); }
+.tm-sel { fill: none; stroke: #ffe28a; stroke-width: 10; stroke-dasharray: 22 12; }
+.tm-target { fill: rgba(120, 220, 120, .16); stroke: #3ec46d; stroke-width: 7; }
+.tm-place-panel { position: relative; }
+.tm-panel-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+.tm-panel-head strong { font-family: var(--serif); font-size: 1.15rem; }
+.tm-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; padding: .25rem 0; border-top: 1px solid var(--line); font-size: .86rem; }
+.tm-lbl { min-width: 9.5rem; font-weight: 600; color: var(--ink-soft); }
+.tm-ctrs img { margin-right: 2px; filter: drop-shadow(1px 1px 1px rgba(0,0,0,.35)); }
+.tm-acts { display: inline-flex; gap: .3rem; align-items: center; margin-left: auto; }
+.tm-acts .tm-qn { width: 3.4rem; padding: .2rem .35rem; text-align: center; }
+.tm-row.picked { background: color-mix(in srgb, var(--rubric) 9%, transparent); }
+.tm-pick { margin: 0 .1rem 0 0; width: auto; }
+.tm-swatch { display: inline-block; width: 1.05rem; height: 1.05rem; border-radius: 3px; border: 1px solid rgba(0,0,0,.35); vertical-align: middle; }
+.tm-split { flex-basis: 100%; text-align: right; }
+.tm-warn { color: var(--rubric); }
+.tm-move-what { flex-basis: 100%; }
+.tm-move-to { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.tm-row select, .tm-row input { width: auto; padding: .2rem .4rem; font-size: .82rem; }
+.tm-move-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .45rem .55rem; margin-bottom: .35rem;
+  background: var(--steel-wash); border: 1px solid var(--steel); border-radius: 6px; }
+.tm-move-bar select { width: auto; max-width: 15rem; }
+.tm-add summary { cursor: pointer; font-weight: 600; padding: .3rem 0; color: var(--rubric); }
+.tm-msg { color: var(--rubric); font-size: .84rem; margin-top: .3rem; }
+.tm-boxes-head { margin: .55rem 0 .25rem; text-transform: uppercase; letter-spacing: .08em; }
+.tm-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .45rem; }
+.tm-vbox { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; text-align: left; cursor: pointer;
+  background: var(--vellum); border: 1px solid var(--border); border-radius: 6px; padding: .4rem .5rem; color: var(--ink); font: inherit; }
+.tm-vbox:hover, .tm-vbox.active { border-color: var(--rubric); }
+.tm-vbox-name { font-weight: 600; font-size: .8rem; }
+.tm-vbox-ctrs img { margin-right: 2px; }
+
+/* PIP: the place panel and the off-board boxes share the TM map's look */
+.pip-find { position: relative; flex: 0 1 190px; min-width: 120px; }
+.pip-find input { padding: .2rem .45rem; font-size: .82rem; }
+.pip-chip { vertical-align: middle; margin-right: 2px; overflow: visible; }
+.tm-vbox-ctrs .pip-chip { margin-right: 1px; }
+
+/* TM boards in tabs: Minor Powers, Weddings · Diplomacy, Victory Points (PIP's folios) */
+.tm-vp-sum { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; font-size: .82rem; }
+.tm-vp-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); }
+.tm-minor-pl { flex: 1; min-width: 0; font-size: .8rem; white-space: nowrap; }
+#tm-minors-body .pip-minors-grid { grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); }
+#tm-minors-body .pip-minor-val { margin-left: 0; }
+.tm-panel-canvas { margin-top: .4rem; border-radius: 3px; overflow: hidden; border: 1px solid #c9b993; }
+.tm-vp-flags { display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .74rem; }
+.tm-vp-flag { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
+.tm-vp-flag input { width: auto; margin: 0; }
+.tm-cm-perm { display: inline-flex; align-items: center; gap: .15rem; font-size: .66rem; color: var(--pip-ink-soft); white-space: nowrap; cursor: pointer; }
+.tm-cm-perm input { width: auto; margin: 0; }
+.tm-hand { border-top: 1px dashed rgba(33,28,22,.12); padding-top: .2rem; display: flex; flex-direction: column; gap: .2rem; }
+.tm-hand .pip-vp-cardsrow { border-top: none; padding-top: 0; }
+.tm-hand .pip-vp-cardsrow strong { font-size: 1rem; color: var(--pip-rubric); }
+.tm-draw-head { font-weight: 700; color: var(--pip-ink-soft); margin-top: .15rem; }
+.tm-draw { align-self: stretch; }
+#tm-tabs .pip-tabpanel > section, #tm-tabs .pip-tabpanel > div { margin-top: .6rem; }
+.tm-panel-svg { max-height: 82vh; }
+.tm-derived { opacity: .8; pointer-events: none; }
+.tm-tool { border-top: 1px dashed var(--line); margin-top: .35rem; padding-top: .3rem; }
+.tm-tool-head { font-weight: 700; font-size: .84rem; color: var(--ink-soft); }
+.tm-piece-btn { padding: 2px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; width: auto; }
+.tm-piece-btn:hover { border-color: var(--rubric); }
+
+/* Full screen maps and boards (the ⤢ button by the zoom buttons) */
+:is(#pip-board-section, #tm-board-section, #tm-minors-section, #tm-diplo-section, #tm-aids-section):is(:fullscreen, .map-max) {
+  background: var(--bg, #efe6d2); overflow: auto; padding: .6rem; margin: 0 !important; border-radius: 0;
+}
+.map-max { position: fixed !important; inset: 0; z-index: 9000; }
+body.map-max-on { overflow: hidden; }
+:is(:fullscreen, .map-max) .pip-board-svg { max-height: calc(100vh - 3.4rem) !important; height: calc(100vh - 3.4rem); }
+/* the place panel floats over the map instead of pushing it down */
+:is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+  position: absolute; top: 3.2rem; left: .9rem; z-index: 6; width: min(430px, calc(100vw - 2rem));
+  max-height: calc(100vh - 4.5rem); overflow: auto; box-shadow: 0 10px 30px rgba(20, 12, 4, .35);
+}
+@media (max-width: 700px) {
+  :is(:fullscreen, .map-max) :is(#tm-place-panel, #pip-city-panel) {
+    top: auto; bottom: .5rem; left: .5rem; right: .5rem; width: auto; max-height: 45vh;
+  }
+}
+
+/* TM player aids */
+.tm-aids-pick { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 .2rem; }
+.tm-aid-btn { padding: .3rem .7rem; border: 1px solid #b48a46; border-radius: 999px; background: transparent; color: var(--pip-ink, inherit); font-family: var(--pip-caps, inherit); font-size: .78rem; letter-spacing: .03em; cursor: pointer; width: auto; }
+.tm-aid-btn:hover { border-color: var(--pip-rubric); color: var(--pip-rubric); }
+.tm-aid-btn.active { background: var(--pip-rubric, #8a2a1a); border-color: var(--pip-rubric, #8a2a1a); color: #fff8ec; }
+#tm-aids-canvas .tm-panel-svg { max-height: 88vh; }
+
+/* PIP Player's Aid tab: the PDF's pages stacked as images */
+.pip-aid-pages { display: flex; flex-direction: column; align-items: center; gap: .8rem; margin-top: .6rem; }
+.pip-aid-pages > a { display: block; width: 100%; max-width: 900px; }
+.pip-aid-page { width: 100%; max-width: 900px; height: auto; border: 1px solid var(--pip-rule, #d8cfbf); box-shadow: 0 1px 4px rgba(0,0,0,.12); background: #fff; scroll-margin-top: 4.5rem; }

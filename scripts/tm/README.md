@@ -16,3 +16,10 @@ unofficial Vassal module `TM 4-1.vmod`. Run every script with `python -I`.
 
 `data/tm-anchor-overrides.json` holds anchors checked by eye: the ones whose
 nearest space is not their port, and the close calls confirmed as correct.
+4. Land connections: `data/tm-connections.json` (space centres, radii and the
+   connection list, `road` = solid line 1 CP, `pass` = dashed line 2 CP).
+   Built from two independent detectors, `tm_connections.py` (cheapest route
+   over ink between nearby spaces) and `tm_strands.py` (follows the drawn
+   strokes with the tokens cut out), then every disagreement and every
+   region checked by eye against the art (`tm_conn_*.py` draw the review
+   sheets). Tunis has no land connection on the board: it is reached by sea.

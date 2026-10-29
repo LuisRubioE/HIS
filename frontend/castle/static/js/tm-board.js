@@ -1,0 +1,299 @@
+/* Tanto Monta board for CASTLE.
+ *
+ * The printed map already carries every space, line, port and name, so this
+ * draws no geography: the board art is one picture, with invisible click
+ * targets over its spaces, seas and boxes, and the game's own counter art
+ * stacked on top. Pan and zoom are the PIP board's.
+ *
+ * window.TmBoard.render(container, def, opts) → { setMarkers, focus, place }
+ *   opts.markers   the tm_markers list
+ *   opts.onPlaceClick(placeId)
+ */
+(function () {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const ART = '/castle/static/img/tm/';
+  const IMG = '/castle/static/img/';
+  let _cleanup = null;
+
+  function svg(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // A counter's art. Every file is also held by an Image() so redraws find it
+  // in memory, and an image whose load fails (a redraw can cancel it half way,
+  // and some browsers then keep showing it as broken) is asked for again.
+  const _held = new Map();
+  function art(attrs, parent) {
+    if (!_held.has(attrs.href)) { const i = new Image(); i.src = attrs.href; _held.set(attrs.href, i); }
+    const im = svg('image', attrs, parent);
+    let tries = 0;
+    // A phone on a slow or patchy connection can drop many image requests at
+    // once; retry with a growing pause (about a minute in all), then leave the
+    // image marked so retryBroken() can try again when its board is shown.
+    im.addEventListener('error', () => {
+      if (tries >= _RETRY_MS.length) { im.dataset.broken = '1'; return; }
+      const wait = _RETRY_MS[tries++];
+      setTimeout(() => im.setAttribute('href', `${attrs.href}${attrs.href.includes('?') ? '&' : '?'}r=${tries}`), wait);
+    });
+    im.addEventListener('load', () => { delete im.dataset.broken; });
+    return im;
+  }
+  const _RETRY_MS = [500, 1500, 4000, 10000, 20000, 30000];
+  // Reload every image under `root` that gave up (see art()).
+  function retryBroken(root) {
+    (root || document).querySelectorAll('image[data-broken]').forEach(im => {
+      delete im.dataset.broken;
+      const h = (im.getAttribute('href') || '').replace(/[?&]r=\d+$/, '');
+      im.setAttribute('href', `${h}${h.includes('?') ? '&' : '?'}r=${Date.now() % 100000}`);
+    });
+  }
+
+  // Everything a counter can stand on, with the point its stack grows from.
+  function places(def) {
+    const out = {};
+    def.spaces.forEach(s => {
+      out[s.id] = s.box
+        ? { id: s.id, name: s.name, x: (s.box[0] + s.box[2]) / 2, y: s.box[3] - 70, r: 70, kind: 'space' }
+        : { id: s.id, name: s.name, x: s.x, y: s.y, r: s.r, kind: 'space' };
+    });
+    def.seas.forEach(z => { if (z.label) out[z.id] = { id: z.id, name: z.name, x: z.label[0], y: z.label[1] - 90, r: 60, kind: 'sea' }; });
+    def.boxes.forEach(b => { out[b.id] = { id: b.id, name: b.name, x: b.x, y: b.y, r: 50, kind: 'box', w: b.w, h: b.h }; });
+    (def.settlements || []).forEach(t => { out[t.id] = { id: t.id, name: t.name, x: t.x, y: t.y, r: t.r, kind: 'settlement' }; });
+    return out;
+  }
+
+  // How one marker looks: its art file and drawn size (board units).
+  function artOf(def, m) {
+    if (m.kind === 'unit') {
+      const c = def.catalog[m.ctype]; if (!c) return null;
+      const f = c.faces.find(f => (m.face ? f.face === m.face : f.v === m.v)) || c.faces.find(f => f.v === m.v) || c.faces[0];
+      return { src: ART + f.img, w: c.unit === 'ns' ? 132 : 84, h: c.unit === 'ns' ? 66 : 84 };
+    }
+    if (m.kind === 'leader') {
+      const l = def.leaders.find(l => l.id === m.id); if (!l) return null;
+      return { src: ART + l.img, w: 88, h: 80 };
+    }
+    if (m.kind === 'nao') {
+      const n = def.naos.find(n => n.id === m.id); if (!n) return null;
+      return { src: ART + (m.damaged ? n.img_d : n.img), w: 84, h: 84 };
+    }
+    if (m.kind === 'control') {
+      const set = def.control[m.power] || {};
+      const f = set[m.shape] || set.square || set.hex;
+      return f ? { src: ART + f, w: 92, h: m.shape === 'hex' ? 104 : 92 } : null;
+    }
+    if (m.kind === 'status') {
+      const f = def.markers[m.type];
+      return f ? { src: ART + f, w: 76, h: 76 } : null;
+    }
+    if (m.kind === 'mesta') return { src: ART + def.markers.mesta, w: 76, h: 76 };
+    if (m.kind === 'piece') {
+      const pc = (def.pieces || {})[m.type]; if (!pc) return null;
+      return { src: ART + (m.face === 'back' && pc.back ? pc.back : pc.img), w: 76, h: 76 };
+    }
+    return null;
+  }
+
+  // Draw order inside a stack: control under everything, then units by owner,
+  // leaders on top; ships fan from the other side.
+  const ORDER = { control: 0, status: 1, mesta: 1, unit: 2, nao: 3, leader: 4 };
+
+  function render(container, def, opts = {}) {
+    if (_cleanup) { _cleanup(); _cleanup = null; }
+    container.innerHTML = '';
+    container.style.position = 'relative';
+    const vb = def.viewBox;
+    const [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    const root = svg('svg', { class: 'pip-board-svg tm-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
+      width: '100%', style: 'display:block;background:#d9c9a3;cursor:grab' }, container);
+    const P = places(def);
+
+    const small = (container.clientWidth || 0) * (window.devicePixelRatio || 1) < 1800;
+    const map = svg('image', { href: IMG + (small ? def.image.small : def.image.full), x: vx, y: vy, width: vw, height: vh,
+      preserveAspectRatio: 'none', 'pointer-events': 'none' }, root);
+
+    let down = null, moved = false;
+    root.addEventListener('mousedown', e => { down = [e.clientX, e.clientY]; moved = false; });
+    root.addEventListener('mousemove', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) moved = true; });
+    const click = (id) => { if (!moved && opts.onPlaceClick) opts.onPlaceClick(id); };
+
+    // click targets: seas under spaces, boxes, spaces on top
+    const hits = svg('g', { class: 'tm-hits' }, root);
+    def.seas.forEach(z => z.polygons.forEach(poly => {
+      const p = svg('polygon', { points: poly.map(q => q.join(',')).join(' '), class: 'tm-hit tm-hit-sea' }, hits);
+      svg('title', {}, p).textContent = z.name;
+      p.addEventListener('click', () => click(z.id));
+    }));
+    def.boxes.forEach(b => {
+      const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
+      r.dataset.place = b.id;
+      r.dataset.place = b.id;
+      svg('title', {}, r).textContent = b.name;
+      r.addEventListener('click', () => click(b.id));
+    });
+    (def.settlements || []).forEach(st => {
+      const c = svg('circle', { cx: st.x, cy: st.y, r: st.r + 6, class: 'tm-hit tm-hit-space' }, hits);
+      c.dataset.place = st.id;
+      svg('title', {}, c).textContent = `${st.name} (settlement, Ocean Zone ${st.ocean})`;
+      c.addEventListener('click', () => click(st.id));
+    });
+    def.spaces.forEach(s => {
+      const t = s.box
+        ? svg('rect', { x: s.box[0], y: s.box[1], width: s.box[2] - s.box[0], height: s.box[3] - s.box[1], rx: 12, class: 'tm-hit tm-hit-space' }, hits)
+        : svg('circle', { cx: s.x, cy: s.y, r: s.r + 6, class: 'tm-hit tm-hit-space' }, hits);
+      t.dataset.place = s.id;
+      svg('title', {}, t).textContent = s.name;
+      t.addEventListener('click', () => click(s.id));
+    });
+
+    const layer = svg('g', { class: 'tm-markers' }, root);
+    const sel = svg('g', { class: 'tm-selection', 'pointer-events': 'none' }, root);
+
+    function drawMarkers(list) {
+      layer.innerHTML = '';
+      const by = {};
+      (list || []).forEach(m => { if (P[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      Object.entries(by).forEach(([pid, ms]) => {
+        const p = P[pid];
+        const isShip = m => m.kind === 'nao' || (m.kind === 'unit' && def.catalog[m.ctype]?.unit === 'ns');
+        const sorted = ms.slice().sort((a, b) => (ORDER[a.kind] - ORDER[b.kind])
+          || String(a.ctype || a.id || '').localeCompare(String(b.ctype || b.id || '')) || (b.v || 0) - (a.v || 0));
+        const flat = sorted.filter(m => m.kind === 'control' || m.kind === 'status' || m.kind === 'mesta');
+        const land = sorted.filter(m => !flat.includes(m) && !isShip(m));
+        const ships = sorted.filter(isShip);
+        const g = svg('g', { class: 'tm-stack' }, layer);
+        g.addEventListener('click', () => click(pid));
+        // control and status markers sit on the space, side by side
+        flat.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const x = p.x - a.w / 2 + (i - (flat.length - 1) / 2) * 40, y = p.y - a.h / 2;
+          art({ href: a.src, x, y, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        // land units fan up and to the right from the space's corner
+        const bx = p.kind === 'space' ? p.x + p.r * 0.35 : p.x, by0 = p.kind === 'space' ? p.y - p.r * 0.55 : p.y;
+        const step = land.length > 8 ? 9 : 13;
+        land.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          art({ href: a.src, x: bx + i * step - a.w / 2, y: by0 - i * step - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        // ships fan down and to the left
+        ships.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const sx = p.kind === 'space' ? p.x - p.r * 0.9 : p.x - 40, sy = p.kind === 'space' ? p.y + p.r * 0.6 : p.y + 70;
+          art({ href: a.src, x: sx - i * 12 - a.w / 2, y: sy + i * 10 - a.h / 2, width: a.w, height: a.h, class: 'tm-ctr' }, g);
+        });
+        const n = land.length + ships.length;
+        svg('title', {}, g).textContent = `${p.name}: ${n} counter${n === 1 ? '' : 's'}`;
+      });
+    }
+    drawMarkers(opts.markers || []);
+
+    function highlight(ids, cls) {
+      sel.querySelectorAll('.' + cls).forEach(e => e.remove());
+      (ids || []).forEach(id => {
+        const p = P[id]; if (!p) return;
+        if (p.kind === 'box') svg('rect', { x: p.x - p.w / 2 - 8, y: p.y - p.h / 2 - 8, width: p.w + 16, height: p.h + 16, rx: 12, class: cls }, sel);
+        else svg('circle', { cx: p.x, cy: p.kind === 'sea' ? p.y + 90 : p.y, r: (p.r || 60) + 18, class: cls }, sel);
+      });
+    }
+
+    const ctrl = window.PipBoard.enablePanZoom(root, vb);
+    _cleanup = ctrl.cleanup;
+    if (small && typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(() => {
+        const w = Number((root.getAttribute('viewBox') || '').split(/\s+/)[2]);
+        if (w && w < vw / 1.5) { map.setAttribute('href', IMG + def.image.full); mo.disconnect(); }
+      });
+      mo.observe(root, { attributes: true, attributeFilter: ['viewBox'] });
+      const prev = _cleanup; _cleanup = () => { mo.disconnect(); prev && prev(); };
+    }
+    window.PipBoard.addZoomControls(container, root, ctrl);
+    return {
+      root,
+      setMarkers: drawMarkers,
+      select: (id) => highlight(id ? [id] : [], 'tm-sel'),
+      targets: (ids) => highlight(ids, 'tm-target'),
+      focus: (id) => { const p = P[id]; if (p) ctrl.centerOn(p.x, p.y); },
+      place: (id) => P[id],
+      artOf: (m) => artOf(def, m),
+    };
+  }
+
+  // ── the other boards: a picture, its boxes, and the pieces in them ───────
+  // renderPanel(container, panel, def, opts) → { setMarkers, select, root }
+  //   opts.onSlotClick(slotId), opts.onPieceClick(marker)
+  function renderPanel(container, panel, def, opts = {}) {
+    if (container._tmCleanup) { container._tmCleanup(); container._tmCleanup = null; }
+    container.innerHTML = '';
+    container.style.position = 'relative';
+    const vb = panel.viewBox, [vx, vy, vw, vh] = vb.split(/\s+/).map(Number);
+    const root = svg('svg', { class: 'pip-board-svg tm-board-svg tm-panel-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
+      width: '100%', style: 'display:block;background:#efe4c8;cursor:grab' }, container);
+    svg('image', { href: IMG + panel.image.file, x: vx, y: vy, width: vw, height: vh, preserveAspectRatio: 'none', 'pointer-events': 'none' }, root);
+    let down = null, moved = false;
+    root.addEventListener('mousedown', e => { down = [e.clientX, e.clientY]; moved = false; });
+    root.addEventListener('mousemove', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) moved = true; });
+    const slots = {};
+    const hits = svg('g', { class: 'tm-hits' }, root);
+    panel.slots.forEach(b => {
+      slots[b.id] = b;
+      const r = svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 8, class: 'tm-hit tm-hit-box' }, hits);
+      r.dataset.slot = b.id;
+      svg('title', {}, r).textContent = b.name;
+      r.addEventListener('click', () => { if (!moved && opts.onSlotClick) opts.onSlotClick(b.id); });
+    });
+    const layer = svg('g', { class: 'tm-markers' }, root);
+    const sel = svg('g', { class: 'tm-selection', 'pointer-events': 'none' }, root);
+    let picked = null;
+    function draw(list) {
+      layer.innerHTML = ''; sel.innerHTML = '';
+      const by = {};
+      (list || []).forEach(m => { if (slots[m.space]) (by[m.space] = by[m.space] || []).push(m); });
+      Object.entries(by).forEach(([sid, ms]) => {
+        const b = slots[sid];
+        const size = Math.max(54, Math.min(108, Math.min(b.w, b.h) * 0.84));
+        const n = ms.length;
+        const step = n > 1 ? Math.min(size * 1.04, (b.w - size) / (n - 1)) : 0;
+        const rows = step < size * 0.34 && n > 2 ? 2 : 1;          // crowded: two rows
+        const perRow = Math.ceil(n / rows);
+        const st = perRow > 1 ? Math.min(size * 1.04, (b.w - size) / (perRow - 1)) : 0;
+        ms.forEach((m, i) => {
+          const a = artOf(def, m); if (!a) return;
+          const r = Math.floor(i / perRow), c = i % perRow;
+          const w = a.w / Math.max(a.w, a.h) * size, h = a.h / Math.max(a.w, a.h) * size;
+          const x = b.x - (perRow - 1) * st / 2 + c * st - w / 2;
+          const y = b.y - (rows - 1) * size * 0.32 + r * size * 0.64 - h / 2;
+          const im = art({ href: a.src, x, y, width: w, height: h, class: 'tm-ctr' + (m.derived && !m.solid ? ' tm-derived' : '') }, layer);
+          if (m.title) svg('title', {}, im).textContent = m.title;
+          if (!m.derived) im.addEventListener('click', (ev) => { ev.stopPropagation(); if (!moved && opts.onPieceClick) opts.onPieceClick(m); });
+          if (picked && m === picked) svg('rect', { x: x - 5, y: y - 5, width: w + 10, height: h + 10, rx: 8, class: 'tm-sel', fill: 'none' }, sel);
+        });
+      });
+    }
+    let last = opts.markers || [], lastKey = null;
+    const keyOf = (list) => JSON.stringify((list || []).map(m => [m.kind, m.type, m.space, m.face, m.power, m.shape, m.title]));
+    draw(last);
+    const ctrl = window.PipBoard.enablePanZoom(root, vb);
+    container._tmCleanup = ctrl.cleanup;
+    window.PipBoard.addZoomControls(container, root, ctrl);
+    return {
+      root,
+      setMarkers: (list) => {   // the same pieces again: leave the drawing as it is
+        const k = keyOf(list);
+        // (read-only boards only: clickable pieces must carry the current objects)
+        if (!opts.onPieceClick && k === lastKey && list.length === last.length) { last = list; return; }
+        lastKey = k; last = list; draw(list);
+      },
+      select: (m) => { picked = m || null; draw(last); },
+      highlight: (ids) => {
+        sel.querySelectorAll('.tm-target').forEach(e => e.remove());
+        (ids || []).forEach(id => { const b = slots[id]; if (b) svg('rect', { x: b.x - b.w / 2, y: b.y - b.h / 2, width: b.w, height: b.h, rx: 10, class: 'tm-target' }, sel); });
+      },
+    };
+  }
+
+  window.TmBoard = { render, renderPanel, places, artOf, retryBroken };
+})();

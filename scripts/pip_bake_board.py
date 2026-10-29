@@ -186,9 +186,128 @@ def ring(parts):
     return out[:-1] if out[0] == out[-1] else out
 
 
+WARP = None      # set by --warp: a smooth displacement of the board plane
+
+
+class Warp:
+    """A smooth displacement of the board plane that carries every city from
+    its projected place to the place it has on the board: an exact Gaussian
+    RBF interpolation of the cities' displacements, so the coast, rivers and
+    frontiers follow the spaces that were pulled apart for legibility.
+
+    The file is JSON: {"sigma": 70, "pairs": [[x0, y0, x1, y1], ...]} in
+    board units (projected place -> board place). An optional "lens"
+    {"c": [x, y], "R": [rx, ry], "a": 0.35} (or a list of them, "lenses",
+    applied in turn) first magnifies the plane round c (by 1 + a at the
+    centre, fading out over about R) and the pairs then start from the
+    magnified places. An optional "xmap" {"knots": [[x, slope], ...]}
+    comes before both: it squeezes or stretches the plane east-west, with the
+    slope interpolated between the knots. With "offset" the far west moves by
+    that much and nothing is rescaled (a crop of the west, the room given to
+    the east); without it the whole is rescaled to keep the board's width.
+    "smooth" (default 1e-6; or a fifth number per pair) relaxes the fit: the art then follows the cities
+    only on average, which keeps it from kinking where neighbours moved apart
+    in different directions; "residual" in the log says how far a city then
+    sits from its own place on the art."""
+
+    def __init__(self, path, box, step=4.0):
+        spec = json.load(open(path))
+        self.lenses = spec.get('lenses') or ([spec['lens']] if spec.get('lens') else [])
+        self.xmap = None
+        if spec.get('xmap'):
+            vx, vy, vw, vh = box
+            xs = np.linspace(vx - 400, vx + vw + 400, 8001)
+            kx, ks = np.array(spec['xmap']['knots'], np.float64).T
+            G = np.concatenate([[0], np.cumsum((np.interp(xs[1:], kx, ks) + np.interp(xs[:-1], kx, ks)) / 2 * np.diff(xs))])
+            if 'offset' in spec['xmap']:
+                g0 = np.interp(xs[0], xs, G)
+                self.xmap = (xs, xs[0] + spec['xmap']['offset'] + (G - g0))
+            else:
+                g0, g1 = np.interp([vx, vx + vw], xs, G)
+                self.xmap = (xs, vx + (G - g0) * vw / (g1 - g0))
+        P = np.array(spec['pairs'], np.float64)
+        lam = P[:, 4] if P.shape[1] > 4 else np.full(len(P), float(spec.get('smooth', 1e-6)))
+        P = P[:, :4]
+        self.c, d = P[:, :2], P[:, 2:] - P[:, :2]
+        self.s2 = 2.0 * float(spec.get('sigma', 70)) ** 2
+        K = self._k(self.c[:, 0], self.c[:, 1])
+        self.w = np.linalg.solve(K + np.diag(lam), d)
+        res = np.hypot(*(K @ self.w - d).T)
+        # the forward field on a fine grid, for fast per-point lookups
+        vx, vy, vw, vh = box
+        self.x0, self.y0, self.st = vx - 200, vy - 200, step
+        gx = np.arange(self.x0, vx + vw + 200, step)
+        gy = np.arange(self.y0, vy + vh + 200, step)
+        X, Y = np.meshgrid(gx, gy)
+        LX, LY = self.magnify(self.squeeze(X), Y)
+        D = self.disp(LX, LY)
+        self.gx, self.gy = LX + D[..., 0] - X, LY + D[..., 1] - Y
+        jx = np.gradient(X + self.gx, step, axis=1), np.gradient(X + self.gx, step, axis=0)
+        jy = np.gradient(Y + self.gy, step, axis=1), np.gradient(Y + self.gy, step, axis=0)
+        det = jx[0] * jy[1] - jx[1] * jy[0]
+        print(f'warp: {len(self.c)} cities, max shift {np.hypot(*d.T).max():.0f}, '
+              f'jacobian {det.min():.2f}..{det.max():.2f}, residual max {res.max():.0f} mean {res.mean():.0f}' + ('  FOLDS!' if det.min() <= 0 else ''))
+
+    @staticmethod
+    def _lens_k(L, x, y):
+        (cx, cy), (rx, ry), a = L['c'], L['R'], L['a']
+        return 1 + a * np.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2))
+
+    def squeeze(self, x):
+        return np.interp(x, *self.xmap) if self.xmap else x
+
+    def unsqueeze(self, x):
+        return np.interp(x, self.xmap[1], self.xmap[0]) if self.xmap else x
+
+    def magnify(self, x, y):
+        for L in self.lenses:
+            cx, cy = L['c']
+            k = self._lens_k(L, x, y)
+            x, y = cx + (x - cx) * k, cy + (y - cy) * k
+        return x, y
+
+    def _k(self, x, y):
+        return np.exp(-((x[..., None] - self.c[:, 0]) ** 2 + (y[..., None] - self.c[:, 1]) ** 2) / self.s2)
+
+    def disp(self, x, y, chunk=20000):
+        """Exact displacement at arrays of points."""
+        x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+        fx, fy = x.ravel(), y.ravel()
+        out = np.empty((fx.size, 2))
+        for i in range(0, fx.size, chunk):
+            out[i:i + chunk] = self._k(fx[i:i + chunk], fy[i:i + chunk]) @ self.w
+        return out.reshape(x.shape + (2,))
+
+    def fwd(self, x, y):
+        """One point, by bilinear lookup in the precomputed field."""
+        u, v = (x - self.x0) / self.st, (y - self.y0) / self.st
+        i, j = int(u), int(v)
+        if not (0 <= j < self.gx.shape[0] - 1 and 0 <= i < self.gx.shape[1] - 1):
+            return x, y
+        a, b = u - i, v - j
+        def bl(g):
+            return (g[j, i] * (1 - a) + g[j, i + 1] * a) * (1 - b) + (g[j + 1, i] * (1 - a) + g[j + 1, i + 1] * a) * b
+        return x + bl(self.gx), y + bl(self.gy)
+
+    def inv(self, qx, qy, it=30):
+        """Where a board point came from (fixed point of p = q - D(p))."""
+        px, py = qx.copy(), qy.copy()
+        for _ in range(it):
+            D = self.disp(px, py)
+            px, py = qx - D[..., 0], qy - D[..., 1]
+        for L in reversed(self.lenses):
+            cx, cy = L['c']
+            ux, uy = px, py
+            for _ in range(it):
+                k = self._lens_k(L, px, py)
+                px, py = cx + (ux - cx) / k, cy + (uy - cy) / k
+        return self.unsqueeze(px), py
+
+
 def bxy(lon, lat):
-    """The board's projection."""
-    return ((lon - 20) * 82, (44 - lat) * 110)
+    """The board's projection (then the warp, if one is given)."""
+    x, y = (lon - 20) * 82, (44 - lat) * 110
+    return WARP.fwd(x, y) if WARP else (x, y)
 
 
 def _replace_block(path, key, items):
@@ -262,7 +381,11 @@ def main():
     ap.add_argument('--scale', type=float, default=1.0, help='pixels per board unit')
     ap.add_argument('--write-regions', action='store_true', help='write the territories into the board JSON')
     ap.add_argument('--regions-only', action='store_true', help='only write the territories, bake nothing')
+    ap.add_argument('--warp', help='JSON of city displacements (see Warp) to bend the map with')
     a = ap.parse_args()
+    global WARP
+    if a.warp:
+        WARP = Warp(a.warp, tuple(map(float, json.load(open(a.board))['viewBox'].split())))
     if a.regions_only:
         write_regions(a.board, [(tid, name, ring(parts)) for tid, name, parts in T])
         return
@@ -301,8 +424,17 @@ def main():
     z = f.variables['altitude'].data.astype(np.float32)
     lat0 = float(f.variables['latitude'].data[0]); lon0 = float(f.variables['longitude'].data[0])
     jj, ii = np.mgrid[0:H, 0:W].astype(np.float32)
-    lon = (vx + (ii + 0.5) / S) / 82 + 20
-    lat = 44 - (vy + (jj + 0.5) / S) / 110
+    bx, by = vx + (ii + 0.5) / S, vy + (jj + 0.5) / S
+    if WARP:
+        # unwarp on a coarse grid, then interpolate up to every pixel
+        k = 8
+        cy_, cx_ = np.mgrid[0:H + k:k, 0:W + k:k].astype(np.float64)
+        ux, uy = WARP.inv(vx + (cx_ + 0.5) / S, vy + (cy_ + 0.5) / S)
+        bx = ndimage.map_coordinates(ux, [jj / k, ii / k], order=1, mode='nearest').astype(np.float32)
+        by = ndimage.map_coordinates(uy, [jj / k, ii / k], order=1, mode='nearest').astype(np.float32)
+    lon = bx / 82 + 20
+    lat = 44 - by / 110
+    del bx, by
     elev = ndimage.map_coordinates(z, [(lat - lat0) * 60, (lon - lon0) * 60], order=3, mode='nearest')
     elev = ndimage.gaussian_filter(elev, 0.8)
     del z

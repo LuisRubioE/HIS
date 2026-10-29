@@ -157,7 +157,7 @@ def merge_list(base: list, mine: list, theirs: list,
 # ── pip_markers ───────────────────────────────────────────────────────────────
 
 _STATUS_KINDS = frozenset({
-    "unrest", "plunder", "madrasa", "cathedral", "plague", "fortification",
+    "unrest", "plunder", "madrasa", "cathedral", "plague", "fortification", "hospital",
 })
 _STACK_KINDS = frozenset({"troops", "ship"})
 

@@ -15,13 +15,15 @@ Board axes: north = small/negative y, west = negative x.
 KY/KX ~= 1/cos(42°) keeps the Mediterranean looking right.
 
 Usage: python3 scripts/pip_geocode.py
-Rewrites frontend/castle/static/data/pip-board.json in place (coords + seas
-+ viewBox only; shapes, colors, ports and edges are kept as-is).
+Rewrites scripts/pip/print_layout/board-geo.json in place (coords + seas
++ viewBox only; shapes, colors, ports and edges are kept as-is). That is the
+geographic board; the board CASTLE shows (frontend/.../pip-board.json) is
+built from it by scripts/pip/print_layout/build.sh.
 """
 import json, math, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-JSON = os.path.join(HERE, "..", "frontend", "castle", "static", "data", "pip-board.json")
+JSON = os.path.join(HERE, "pip", "print_layout", "board-geo.json")
 
 LON0, LAT0 = 20.0, 44.0
 KX, KY = 82.0, 110.0
@@ -180,7 +182,7 @@ SEA_LABELS = [
     ("hospitable_sea",  "Hospitable Sea",  "black_sea",     (43.3,33.0)),
     ("english_channel", "English Channel", "atlantic",      (49.9,-2.6)),
     ("northern_sea",    "Northern Sea",    "atlantic",      (54.6,2.5)),
-    ("atlantic",        "Atlantic Ocean",  "atlantic",      (47.5,-6.0)),
+    ("atlantic",        "Atlantic Ocean",  "atlantic",      (46.7,-4.5)),   # clear of the map edge
 ]
 
 # --- divider lines between adjacent named seas (white dashed straits, §C) ---
@@ -203,7 +205,10 @@ DIVISIONS = [
 ]
 
 # --- double-headed "spend N CP to cross" arrows between two seas -------------
-CP_ARROWS = [("english_channel", "gulf_of_lyon", "2 CP")]
+# (sea a, sea b, label, route). The Atlantic Ocean to the Gulf of Lyon is one
+# naval move for 2 CP, round Iberia; the route cuts across Aquitaine because the
+# map ends at the Iberian coast.
+CP_ARROWS = [("atlantic", "gulf_of_lyon", "2 CP", [[-1860, -215], [-1650, 60], [-1265, 195]])]
 
 # --- initial control markers (MC). Squares on the listed cities, hexagons on
 # every other Byzantine (yellow/green) space; all Byzantine-owned at start. ----
@@ -253,7 +258,6 @@ LEADER_SETUP = [
     dict(city="mesopotamia", power="seljuk", name="Chaghri", mil=0, lead=6),
     dict(city="trebizond", power="byzantium", name="Gregory P", mil=0, lead=6),
     dict(city="iconium", power="byzantium", name="Nikephoros", mil=1, lead=8),
-    dict(city="krakow", power="poland", name="Boleslaw", mil=1, lead=8),
     dict(city="melfi", power="normandy", name="Rob. Guiscard", mil=1, lead=10, naval=2),
     dict(city="melfi", power="normandy", name="Roger of Sicily", mil=0, lead=6),
     dict(city="civitate", power="papacy", name="Pope", mil=None, lead=None),
@@ -387,10 +391,9 @@ def main():
     # double-headed CP-cost arrows between two seas (bowed out into open water)
     sea_label = {s["id"]: s["label"] for s in d["seas"]}
     arrows = []
-    for a, bb, lbl in CP_ARROWS:
-        pa, pb = sea_label[a], sea_label[bb]
-        bow = [min(pa[0], pb[0]) - 290, round((pa[1] + pb[1]) / 2)]
-        arrows.append({"points": [pa, bow, pb], "label": lbl})
+    for a, bb, lbl, route in CP_ARROWS:
+        assert a in sea_label and bb in sea_label, (a, bb)
+        arrows.append({"points": route, "label": lbl})
     d["cpArrows"] = arrows
 
     # initial control markers (scenario start)

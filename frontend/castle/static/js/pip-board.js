@@ -26,9 +26,6 @@
   // Off-map "holding" boxes where units are parked (Crusade, Foreign Wars).
   // Each: label, box size, and the grid used to lay pieces out inside it.
   const HOLDING_BOXES = {
-    crusade:       { label: 'Crusade',        w: 250, h: 150, band: '#5b3d7a', cols: 5, dx: 46, dy: 42, mx: 92, my: 30 },
-    foreign_war_1: { label: 'Foreign War I',  w: 230, h: 120, band: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
-    foreign_war_2: { label: 'Foreign War II', w: 230, h: 120, band: '#8a2f1f', cols: 4, dx: 48, dy: 40, mx: 84, my: 24 },
     turn_track:    { label: 'Turn Track',     w: 250, h: 120, band: '#24507a', cols: 5, dx: 46, dy: 40, mx: 92, my: 24 },
   };
 
@@ -49,8 +46,8 @@
     ['BULGARIA', 23.9, 44.0, 24], ['SYRIA', 38.6, 34.6, 28, -70], ['AEGYPTUS', 27.2, 29.75, 30],
     ['LIBYA', 17.5, 30.1, 34], ['AFRICA', 4.5, 33.0, 40], ['MAURETANIA', -4.5, 33.2, 30],
   ];
-  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=3';
-  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=3';
+  const MAP_IMG    = '/castle/static/img/pip-board.webp?v=4';
+  const MAP_IMG_SM = '/castle/static/img/pip-board-sm.webp?v=4';
 
   function svg(tag, attrs, parent) {
     const n = document.createElementNS(SVGNS, tag);
@@ -69,6 +66,10 @@
   // half-extent used to size the dual-color clip rects.
   // Banner behind a city name: estimated now, re-fitted once the fonts load.
   const _banners = [];
+  // Spaces, ports and counters are drawn at this multiple of their base size
+  // (the board JSON's symbolScale): the print board sets it so a space and a
+  // counter come out at their physical size.
+  let SYM = 1;
   function _fitBanner(b) {
     try {
       const bb = b.text.getBBox();
@@ -128,7 +129,7 @@
     const box = HOLDING_BOXES[city.id];
     if (box) {
       // A vellum panel with a gilt rule and a coloured title band.
-      const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
+      const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, g);
       node.dataset.cityId = city.id;
       const w = box.w, h = box.h;
       svg('rect', { x: -w / 2 + 5, y: -h / 2 + 6, width: w, height: h, rx: 3, fill: 'rgba(30,18,6,.35)' }, node);
@@ -146,6 +147,7 @@
 
     const node = svg('g', { class: 'pip-city', transform: `translate(${city.x},${city.y})` }, g);
     node.dataset.cityId = city.id;
+    const body = SYM === 1 ? node : svg('g', { transform: `scale(${SYM})` }, node);
     const gilt = _gilt(g);
 
     // The piece's outline at a given inset, and where its pearls sit.
@@ -182,24 +184,24 @@
     const inset = isRegion ? 6 : (shape === 'fortress' ? 5 : 5);
 
     // cast shadow, the gilt setting, then the enamel
-    const sh = outline(0); sh.setAttribute('transform', 'translate(2.5,3.5)'); sh.setAttribute('fill', 'rgba(30,18,6,.4)'); node.appendChild(sh);
-    const set = outline(0); set.setAttribute('fill', gilt); set.setAttribute('stroke', '#2a1a0e'); set.setAttribute('stroke-width', '2.2'); node.appendChild(set);
+    const sh = outline(0); sh.setAttribute('transform', 'translate(2.5,3.5)'); sh.setAttribute('fill', 'rgba(30,18,6,.4)'); body.appendChild(sh);
+    const set = outline(0); set.setAttribute('fill', gilt); set.setAttribute('stroke', '#2a1a0e'); set.setAttribute('stroke-width', '2.2'); body.appendChild(set);
     if (colors.length === 1) {
       const f = outline(inset); f.setAttribute('fill', _enamel(g, colors[0]));
-      f.setAttribute('stroke', 'rgba(40,24,8,.75)'); f.setAttribute('stroke-width', '1.2'); node.appendChild(f);
+      f.setAttribute('stroke', 'rgba(40,24,8,.75)'); f.setAttribute('stroke-width', '1.2'); body.appendChild(f);
     } else {
       // two powers share it: the enamel is parted per fess, with a gilt line
       const clipId = `pipclip-${city.id}`;
-      const clip = svg('clipPath', { id: clipId }, svg('defs', {}, node));
+      const clip = svg('clipPath', { id: clipId }, svg('defs', {}, body));
       clip.appendChild(outline(inset));
-      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: _enamel(g, colors[0]), 'clip-path': `url(#${clipId})` }, node);
-      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: _enamel(g, colors[1]), 'clip-path': `url(#${clipId})` }, node);
-      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: _GILT, 'stroke-width': 2, 'clip-path': `url(#${clipId})` }, node);
-      const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); node.appendChild(o);
+      svg('rect', { x: -cover, y: -cover, width: cover * 2, height: cover, fill: _enamel(g, colors[0]), 'clip-path': `url(#${clipId})` }, body);
+      svg('rect', { x: -cover, y: 0, width: cover * 2, height: cover, fill: _enamel(g, colors[1]), 'clip-path': `url(#${clipId})` }, body);
+      svg('line', { x1: -cover, y1: 0, x2: cover, y2: 0, stroke: _GILT, 'stroke-width': 2, 'clip-path': `url(#${clipId})` }, body);
+      const o = outline(inset); o.setAttribute('fill', 'none'); o.setAttribute('stroke', 'rgba(40,24,8,.75)'); o.setAttribute('stroke-width', '1.2'); body.appendChild(o);
     }
-    if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, node);
-    if (shape === 'fortress') _ICONS.tower(svg('g', { transform: 'scale(0.78)', opacity: 0.92 }, node), _GILT_L, '#2a1a0e');
-    if (!isRegion && shape !== 'fortress') svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, node);
+    if (pearls.length) svg('path', { d: _pearls(pearls, pr), fill: _PEARL, stroke: 'rgba(60,40,10,.5)', 'stroke-width': 0.5 }, body);
+    if (shape === 'fortress') _ICONS.tower(svg('g', { transform: 'scale(0.78)', opacity: 0.92 }, body), _GILT_L, '#2a1a0e');
+    if (!isRegion && shape !== 'fortress') svg('ellipse', { cx: -5, cy: -7, rx: 6.5, ry: 3.6, fill: 'rgba(255,255,255,.32)', transform: 'rotate(-30 -5 -7)' }, body);
 
     // Ports: an anchor sitting just offshore in the relevant sea (toward that
     // sea's label). No connector line — proximity ties it to the city.
@@ -222,7 +224,7 @@
       const anc = svg('g', {
         class: 'pip-port', transform: `translate(${px},${py})`, stroke: '#f3e7c8',
         'stroke-width': 2.1, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-      }, node);
+      }, body);
       svg('circle', { r: 13, fill: '#1f3a56', stroke: _GILT, 'stroke-width': 2 }, anc);
       svg('circle', { cx: 0, cy: -6.5, r: 2.2 }, anc);
       svg('line', { x1: 0, y1: -4.3, x2: 0, y2: 7 }, anc);
@@ -235,7 +237,7 @@
     // moved above when a port sits below (so the port marker never overlaps it).
     const portBelow = portPys.some(v => v > r * 0.45);
     const portAbove = portPys.some(v => v < -r * 0.45);
-    const labelY = isRegion ? 6 : (portBelow && !portAbove ? -(r + 12) : r + 23);
+    const labelY = isRegion ? 6 * SYM : (portBelow && !portAbove ? -(r * SYM + 12) : r * SYM + 23);
     const lx = (city.labelDx != null) ? city.labelDx : 0;
     const ly = (city.labelDy != null) ? city.labelDy : labelY;
     const isCapital = !!city.capital;
@@ -348,6 +350,11 @@
       svg('path', { d: 'M 0 -9 V -11.5', stroke: c, 'stroke-width': 1.4 }, g);
       svg('path', { d: 'M 1.6 -15.5 A 2.6 2.6 0 1 0 1.6 -11 A 2 2 0 1 1 1.6 -15.5 Z', fill: c }, g);
     },
+    // the eight-pointed cross of the Amalfitan hospital of Saint John
+    amalfi(g, c, k) {
+      const arm = 'M 0 -1.5 L -6.2 -11 L 0 -7.4 L 6.2 -11 Z';
+      [0, 90, 180, 270].forEach(r => svg('path', { d: arm, transform: `rotate(${r})`, fill: c, stroke: k, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, g));
+    },
     church(g, c, k) {
       svg('path', { d: 'M -10 11 V 0 L -5 -5 L 0 0 V 11 Z M 0 11 V -2 L 4 -7 L 8 -2 V 11 Z', fill: c, stroke: k, 'stroke-width': 0.9, 'stroke-linejoin': 'round' }, g);
       svg('path', { d: 'M 4 -7 V -13 M 2 -11 H 6', stroke: c, 'stroke-width': 1.5 }, g);
@@ -390,8 +397,139 @@
     svg('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = txt;
   }
 
+  // One counter of the force pool, round like Here I Stand's and Tanto Monta's:
+  // the power's colour as sky over a ploughed field, a soldier of the 1060s and
+  // the value beside him. Regulars stand in colour with spear and kite shield;
+  // mercenaries are black silhouettes with the Dane axe (hired swords, no
+  // colours of their own, as TM draws its militia); cavalry, the Seljuks'
+  // alone, ride as black silhouettes too. The higher
+  // the value the finer the counter: kite shield from 2, pennant and gilt rim
+  // from 4, cloak, crest and banner and a beaded rim at 6. Minor powers'
+  // counters are 1 on one face and 2 or 4 on the other: never a 6.
+  const _SKIN = '#e6c09a', _MAIL = '#9da6ae', _STEEL = '#c9d0d6', _WOOD = '#6b4423', _HOSE = '#4a3a2c', _HORSE = '#7a4a26', _SIL = '#15100a';
+  function _armyField(g, col, R) {
+    const root = _defsOf(g), key = 'af' + col.replace('#', '');
+    if (!root._pipGrads[key]) {
+      const sky = svg('linearGradient', { id: `pip-${key}-s`, x1: 0, y1: 0, x2: 0, y2: 1 }, root._pipDefs);
+      svg('stop', { offset: '0%', 'stop-color': _mix(col, 0.55, '#fff8e6') }, sky);
+      svg('stop', { offset: '100%', 'stop-color': _mix(col, 0.18, '#fff8e6') }, sky);
+      const cp = svg('clipPath', { id: `pip-${key}-c` }, root._pipDefs);
+      svg('circle', { r: R - 1.5 }, cp);
+      root._pipGrads[key] = key;
+    }
+    const f = svg('g', { 'clip-path': `url(#pip-${key}-c)` }, g);
+    svg('rect', { x: -R, y: -R, width: 2 * R, height: 2 * R, fill: `url(#pip-${key}-s)` }, f);
+    // far hills, then the field with its furrows
+    svg('path', { d: `M ${-R} 3 Q -10 -1.5 -3 1.6 Q 4 -2.2 10 1 Q 14 -0.6 ${R} 1.2 V ${R} H ${-R} Z`, fill: _mix(col, 0.35, '#8a7a55'), opacity: 0.55 }, f);
+    svg('path', { d: `M ${-R} 4.2 Q 0 2.6 ${R} 4.6 V ${R} H ${-R} Z`, fill: _mix(col, 0.42, '#5a4524') }, f);
+    svg('path', { d: `M ${-R} 7.5 Q 0 6 ${R} 8 M ${-R} 10.8 Q 0 9.4 ${R} 11.4 M ${-R} 14 Q 0 12.8 ${R} 14.8`, stroke: _mix(col, 0.6, '#2a1d0c'), 'stroke-width': 0.6, fill: 'none', opacity: 0.6 }, f);
+    return f;
+  }
+  // A foot soldier, feet at y≈12, facing right. pal: colours; v: the value.
+  function _footman(g, pal, v, axe) {
+    const S = pal.sil, k = S ? _SIL : '#1d1308', sw = S ? 0.35 : 0.45, ln = S ? 'rgba(255,248,225,.35)' : k;
+    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: ln, 'stroke-width': sw, 'stroke-linejoin': 'round' }, extra), g);
+    const c = (x) => S ? _SIL : x;
+    if (v >= 6) P('M -3.3 -5.6 Q -6.6 0.5 -5.6 7.6 L 3.6 7.4 Q 4.6 0.5 3.3 -5.6 Z', c(pal.cloak));   // cloak
+    // weapon behind the body: spear, or the long Dane axe
+    svg('path', { d: axe ? 'M 4.1 -12.6 L 3.3 12' : 'M 5.3 -14.2 L 4.2 12', stroke: c(_WOOD), 'stroke-width': 1.05, 'stroke-linecap': 'round' }, g);
+    if (axe) P('M 4.2 -12.8 Q 8.8 -14.6 9.2 -10 Q 8.9 -7.2 4.1 -9 Z', c(_STEEL));
+    else P('M 5.6 -18 L 4.4 -14 L 6.4 -13.8 Z', c(_STEEL));
+    if (v >= 6) P('M 5.25 -14 H 11.6 L 10 -11.7 L 11.6 -9.4 H 5.05 Z', c(pal.flag), { 'stroke-width': S ? sw : 0.5 });   // gonfanon
+    else if (v >= 4) P('M 5.2 -13.4 L 10.2 -11.9 L 5.05 -10.4 Z', c(pal.flag));                                          // pennant
+    // legs and shoes
+    P('M -2.3 4 L -2.9 11.4 L -0.9 11.4 L -0.3 4.6 Z M 0.5 4 L 1.3 11.4 L 3.3 11.4 L 2.4 4 Z', c(_HOSE));
+    P('M -3.4 11 H -0.6 V 12.3 H -3.6 Z M 1 11 H 4.2 L 4 12.3 H 1 Z', c('#2b1e12'));
+    // hauberk to the knees, the tunic showing at the hem
+    P('M -3.7 -5.3 Q 0 -6.5 3.7 -5.3 L 4.3 5.3 Q 0 6.5 -4.3 5.3 Z', c(_MAIL));
+    if (!S) {
+      svg('path', { d: 'M -3 -3 H 3 M -3.3 -0.5 H 3.4 M -3.6 2 H 3.7', stroke: '#6f7880', 'stroke-width': 0.35, 'stroke-dasharray': '0.6 0.5' }, g);
+      P('M -4.2 3.8 Q 0 5 4.2 3.8 L 4.3 5.3 Q 0 6.5 -4.3 5.3 Z', pal.tunic);
+    }
+    // the arm on the haft, head and conical helmet with its nasal
+    svg('path', { d: 'M 2.6 -4.6 L 4.6 -0.6', stroke: c(_MAIL), 'stroke-width': 1.7, 'stroke-linecap': 'round' }, g);
+    svg('circle', { cx: 4.4, cy: 0, r: 0.85, fill: c(_SKIN) }, g);
+    svg('circle', { cx: 0.2, cy: -8.3, r: 2.4, fill: c(_SKIN), stroke: ln, 'stroke-width': sw }, g);
+    P('M -2.6 -8.2 Q -2.4 -12.6 0.3 -13.5 Q 2.8 -12.6 2.8 -8.2 Z', c(_STEEL));
+    if (!S) svg('path', { d: 'M 1.2 -8.4 L 1.35 -6.3', stroke: '#59626a', 'stroke-width': 0.7 }, g);
+    if (v >= 6) svg('path', { d: 'M 0.3 -13.5 Q 1.6 -15.6 4 -15', stroke: S ? _SIL : _GILT_L, 'stroke-width': 1.1, fill: 'none', 'stroke-linecap': 'round' }, g);   // crest
+    // shield: round at 1 (and for the axemen), kite from 2
+    if (axe || v < 2) {
+      svg('circle', { cx: -4.3, cy: -0.6, r: 3.7, fill: c(pal.shield), stroke: ln, 'stroke-width': sw }, g);
+      if (!S) { svg('circle', { cx: -4.3, cy: -0.6, r: 3.7, fill: 'none', stroke: pal.mark, 'stroke-width': 0.6, 'stroke-dasharray': '1.2 0.9' }, g); }
+      svg('circle', { cx: -4.3, cy: -0.6, r: 0.9, fill: c(_STEEL), stroke: ln, 'stroke-width': sw }, g);
+    } else {
+      P('M -7 -5.2 Q -3.8 -6.2 -1.4 -4.8 Q -1.2 2.2 -4.4 8.8 Q -7.8 2.2 -7 -5.2 Z', pal.shield);
+      if (!S) {
+        svg('path', { d: 'M -4.3 -5.4 Q -4.2 2 -4.4 8.4 M -6.9 -1.4 Q -4.2 -2.2 -1.4 -1.4', stroke: pal.mark, 'stroke-width': 0.8, fill: 'none' }, g);
+        svg('circle', { cx: -4.3, cy: -1.7, r: 0.75, fill: _GILT_L, stroke: k, 'stroke-width': 0.3 }, g);
+      }
+    }
+  }
+  // A horseman, the horse at a canter, couched lance and kite shield: a black
+  // silhouette, like the mercenaries (only the Seljuks field cavalry).
+  function _horseman(g, pal, v) {
+    const S = pal.sil, k = S ? _SIL : '#1d1308', ln = S ? 'rgba(255,248,225,.35)' : k, sw = S ? 0.35 : 0.45;
+    const c = (x) => S ? _SIL : x;
+    const P = (d, fill, extra = {}) => svg('path', Object.assign({ d, fill, stroke: ln, 'stroke-width': sw, 'stroke-linejoin': 'round' }, extra), g);
+    // tail and legs
+    svg('path', { d: 'M -10.4 -0.6 Q -13.4 1.6 -12.8 6.4', stroke: c('#3a2412'), 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }, g);
+    svg('path', { d: 'M -8.2 2.4 L -9.4 7.2 L -8.4 11.6 M -6.4 2.6 L -5.6 7 L -6.6 11.6 M 3.2 2.4 L 5.8 6.2 L 7.6 5.6 M 4.6 2 L 4.4 7 L 3.2 11.6', stroke: c(_HORSE), 'stroke-width': 1.45, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    svg('path', { d: 'M -9.2 11.8 h 1.6 M -7.4 11.8 h 1.6 M 2.4 11.8 h 1.6 M 7.2 5.2 l 1.1 1.1', stroke: c('#22160c'), 'stroke-width': 1.2, 'stroke-linecap': 'round' }, g);
+    // body, neck and head
+    P('M -10.4 0.4 Q -10.4 -3.4 -5.6 -3.4 L 1.6 -3.4 Q 4.6 -3.6 6.2 -7.4 L 7.8 -10 Q 9.4 -10.6 10 -9 L 10.8 -6.6 Q 10.6 -5.4 9.3 -5.8 L 7.8 -5.4 Q 6.6 -1.2 5.2 1.2 Q 4 3.2 0 3.2 L -6.2 3.2 Q -10 3.2 -10.4 0.4 Z', c(_HORSE));
+    if (!S) {
+      svg('path', { d: 'M 6.3 -7.6 Q 7.2 -9.6 8.6 -10.2', stroke: '#3a2412', 'stroke-width': 1, fill: 'none' }, g);   // mane
+      svg('circle', { cx: 9, cy: -8.2, r: 0.4, fill: k }, g);
+    }
+    if (v >= 4) {   // a caparison, its hem catching the light
+      P('M -9.6 -3.2 L 3.2 -3.2 Q 5.2 0.6 4.6 4.8 L -10 4.8 Q -11.2 0.8 -9.6 -3.2 Z', c(pal.cloak));
+      svg('path', { d: 'M -10 4.8 L 4.6 4.8', stroke: _GILT_L, 'stroke-width': 0.8 }, g);
+    }
+    // saddle, rider's leg, hauberk, head and helmet
+    P('M -4.8 -3.6 Q -2.4 -5 0 -3.6 L -0.4 -2.4 L -4.4 -2.4 Z', c('#4a2c14'));
+    svg('path', { d: 'M -2.4 -3.4 L -1.6 1.6 L 0.4 2.4', stroke: c(_MAIL), 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    P('M -4.6 -3 Q -5 -7.4 -4 -10.4 L -0.6 -10.4 Q 0.2 -7.4 -0.2 -3 Z', c(_MAIL));
+    svg('circle', { cx: -2.3, cy: -12.4, r: 1.95, fill: c(_SKIN), stroke: ln, 'stroke-width': sw }, g);
+    P('M -4.4 -12.2 Q -4.2 -15.8 -2.1 -16.6 Q -0.1 -15.8 0 -12.2 Z', c(_STEEL));
+    if (v >= 4) svg('path', { d: 'M -2.1 -16.6 Q -0.6 -18.6 1.8 -18', stroke: S ? _SIL : _GILT_L, 'stroke-width': 1.1, fill: 'none', 'stroke-linecap': 'round' }, g);   // crest
+    // the couched lance, its pennants
+    svg('path', { d: 'M -7.6 -5 L 12.4 -13.6', stroke: c(_WOOD), 'stroke-width': 1, 'stroke-linecap': 'round' }, g);
+    P('M 12.2 -13.5 L 15 -14.9 L 13.1 -12.1 Z', c(_STEEL));
+    if (v >= 2) P('M 9.6 -12.4 L 12.6 -15.8 L 10.8 -11.8 Z', c(pal.flag));
+    if (v >= 4) P('M 7 -11.2 L 11.4 -16.6 L 11.8 -14 L 8.4 -10.6 Z', c(pal.flag));
+    // the shield on the near side: round at 1, kite from 2
+    if (v < 2) svg('circle', { cx: -3.8, cy: -6.4, r: 2.9, fill: c(pal.shield), stroke: ln, 'stroke-width': sw }, g);
+    else P('M -6 -10 Q -3.2 -10.8 -1.6 -9.6 Q -1.6 -4.6 -3.8 -1.2 Q -6.4 -4.6 -6 -10 Z', c(pal.shield));
+    if (!S) svg('path', { d: 'M -3.8 -10.2 Q -3.8 -5.6 -3.8 -1.6', stroke: pal.mark, 'stroke-width': 0.7 }, g);
+  }
+  function _drawTroopCounter(g, m, col) {
+    const t = m.ttype, v = Number(m.count) || 1, R = 18;
+    svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
+    svg('circle', { r: R, fill: '#1d1308' }, g);                 // the board's thickness
+    _armyField(g, col, R);
+    const dark = _mix(col, 0.45, '#1d1206');
+    const pal = { sil: t === 'M' || t === 'C', tunic: col, cloak: dark, flag: col, shield: col, mark: _ink(col) === '#1d1308' ? '#1d1308' : '#f7ecd0' };
+    if (t === 'C') _horseman(svg('g', { transform: 'translate(-7.6,1.8) scale(0.82)' }, g), pal, v);
+    else _footman(svg('g', { transform: 'translate(-6.4,0.4) scale(1.06)' }, g), pal, v, t === 'M');
+    // the rim: ivory at 1, a double rule at 2, gilt at 4, gilt with pearls at 6
+    if (v >= 4) {
+      svg('circle', { r: R - 1.2, fill: 'none', stroke: _gilt(g), 'stroke-width': v >= 6 ? 2.4 : 1.8 }, g);
+      if (v >= 6) svg('circle', { r: R - 1.2, fill: 'none', stroke: _PEARL, 'stroke-width': 1.1, 'stroke-dasharray': '0.01 2.6', 'stroke-linecap': 'round' }, g);
+    } else {
+      svg('circle', { r: R - 1.4, fill: 'none', stroke: 'rgba(255,248,225,.7)', 'stroke-width': 0.9 }, g);
+      if (v >= 2) svg('circle', { r: R - 3, fill: 'none', stroke: 'rgba(255,248,225,.5)', 'stroke-width': 0.6 }, g);
+    }
+    // the value: dark on a pale halo, gilt from 4
+    const gold = v >= 4;
+    svg('text', { x: 9.6, y: 10.8, 'text-anchor': 'middle', 'font-size': v >= 6 ? 18 : 16, 'font-weight': 700, 'font-family': CAPS,
+      fill: gold ? _gilt(g) : '#1d1308', stroke: gold ? '#1d1308' : '#fff8e6', 'stroke-width': gold ? 1.2 : 2.2, 'paint-order': 'stroke' }, g).textContent = String(v);
+    if (t === 'M') svg('text', { x: -12.4, y: -6.6, 'text-anchor': 'middle', 'font-size': 4.6, 'font-weight': 800, fill: '#1d1308', opacity: 0.75, 'font-family': SANS }, g).textContent = 'M';
+  }
+
   function _drawCounter(g, m, col, powers) {
     const ink = _ink(col);
+    if (m.kind === 'troops' && m.denom) { _drawTroopCounter(g, m, col); return; }
     if (m.kind === 'troops') {
       _chit(g, 'sq', 34, 34, col);
       const icon = { R: 'regular', M: 'mercenary', C: 'cavalry' }[m.ttype] || 'regular';
@@ -414,6 +552,13 @@
       svg('path', { d: 'M -3 -17 L -3.4 -3 M 3.5 -17 L 3.4 -3', stroke: col, 'stroke-width': 1.6 }, sg);
       svg('text', { x: 12, y: 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 800, fill: ink, 'font-family': SANS }, g).textContent = `${m.count}`;
       svg('text', { x: 12, y: -6, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: ink, 'font-family': SANS, opacity: 0.85 }, g).textContent = m.unit || 'SQ';
+      if (m.greekFire) {
+        // Greek Fire (PIP-046): a flame on a dark roundel at the counter's corner
+        const fg = svg('g', { transform: `translate(${-w / 2},${-h / 2})` }, g);
+        svg('title', {}, fg).textContent = 'Greek Fire: also hits on a 4';
+        svg('circle', { r: 8, fill: '#2a1408', stroke: _GILT, 'stroke-width': 1.6 }, fg);
+        svg('path', { d: 'M 0 6 C -4.5 6 -5.5 2.5 -4.2 -0.2 C -3.4 -2 -1.6 -3 -1.4 -6 C 0.8 -4.4 1.4 -2.4 1 -0.6 C 2 -1.2 2.6 -2.8 2.4 -4.4 C 5 -2 5.8 1.6 4.4 3.8 C 3.5 5.2 2 6 0 6 Z', fill: '#ff8a1f', stroke: '#ffd36b', 'stroke-width': 0.7 }, fg);
+      }
     } else if (m.kind === 'leader' || m.kind === 'naval_leader') {
       const excom = !!m.excom;
       const lead = (excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
@@ -439,6 +584,14 @@
       svg('path', { d: `M ${-rw / 2 - 5} 9 L ${-rw / 2} 12.5 L ${-rw / 2 - 5} 16 L ${-rw / 2 + 2} 16 Z M ${rw / 2 + 5} 9 L ${rw / 2} 12.5 L ${rw / 2 + 5} 16 L ${rw / 2 - 2} 16 Z`, fill: '#a07a2c', stroke: '#1d1308', 'stroke-width': 0.8 }, g);
       svg('rect', { x: -rw / 2, y: 7, width: rw, height: 11, rx: 1.5, fill: '#f4e9cc', stroke: '#1d1308', 'stroke-width': 1 }, g);
       svg('text', { x: 0, y: 15.4, 'text-anchor': 'middle', 'font-size': 8.4, 'font-weight': 700, fill: excom ? '#a8231a' : '#1d1308', 'font-family': CAPS }, g).textContent = name.toUpperCase();
+      if (m.roland) {
+        // the Song of Roland marker (PIP-090) rides on William's counter: an olifant on a gilt roundel
+        const rg = svg('g', { transform: `translate(${-R * 0.8},${-R * 0.8})` }, g);
+        svg('title', {}, rg).textContent = 'Song of Roland: +4 dice in the next battle or assault';
+        svg('circle', { r: 8.5, fill: '#7b1f1a', stroke: _GILT, 'stroke-width': 1.8 }, rg);
+        svg('path', { d: 'M -5 2.5 Q -1 -4.5 5 -4 L 5 -1.6 Q 0 -1.8 -2.6 3.6 Z', fill: '#f2d98e', stroke: '#3a1a08', 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, rg);
+        svg('path', { d: 'M -5.2 2.4 L -3 4.4', stroke: '#f2d98e', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, rg);
+      }
     } else if (m.kind === 'antipope') {
       const R = 21;
       svg('circle', { r: R, cx: 2, cy: 3, fill: 'rgba(20,12,4,.45)' }, g);
@@ -457,7 +610,7 @@
     } else {
       const SPEC = {
         unrest: ['#5c5c5c', 'flame'], plunder: [null, 'chest'], madrasa: ['#0a8a4a', 'dome'],
-        cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'],
+        cathedral: ['#b8312a', 'church'], plague: ['#3e3a36', 'skull'], hospital: ['#1d1a18', 'amalfi'],
       }[m.kind];
       if (!SPEC) return;
       const fill = SPEC[0] || col;
@@ -492,6 +645,7 @@
     container.innerHTML = '';
     container.style.position = 'relative';
     _banners.length = 0;
+    SYM = def.symbolScale || 1;
     const vb = def.viewBox || '0 0 1200 800';
     const root = svg('svg', {
       class: 'pip-board-svg', viewBox: vb, preserveAspectRatio: 'xMidYMid meet',
@@ -592,6 +746,8 @@
     const fireClick = (id) => { if (!_moved && typeof opts.onCityClick === 'function') opts.onCityClick(id); };
 
     // 3) Cities (on top).
+    // an added fortress's stone ring lies under the spaces, so it never hides a name
+    const fortG = svg('g', { class: 'pip-forts' }, root);
     const cityG = svg('g', { class: 'pip-cities' }, root);
     (def.cities || []).forEach(c => {
       const node = renderCity(cityG, c, def);
@@ -602,9 +758,15 @@
     // 3c) Sea zones: a transparent clickable hit area at each label (kept under
     // the cities layer so it never blocks a city click) so naval units can be
     // moved onto the open sea.
+    // The whole sea zone is the target (its area read off the art, see
+    // scripts/pip/pip_sea_areas.py); a circle at the label where none is known.
     (def.seas || []).forEach(s => {
       if (!s.label) return;
-      const hit = svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent' }, seaG);
+      const areas = (def.seaAreas || {})[s.id];
+      const hit = areas && areas.length
+        ? svg('path', { d: areas.map(p => 'M' + p.map(q => q.join(',')).join('L') + 'Z').join(''), fill: 'transparent', class: 'pip-sea-hit pip-sea-area' }, seaG)
+        : svg('circle', { cx: s.label[0], cy: s.label[1], r: 62, fill: 'transparent', class: 'pip-sea-hit' }, seaG);
+      svg('title', {}, hit).textContent = s.name;
       hit.style.cursor = 'pointer';
       hit.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(s.id); });
     });
@@ -624,17 +786,17 @@
       }
       return [0, -36];
     }
-    const _STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague' };
+    const _STATUS_LABEL = { unrest: 'Unrest', plunder: 'Plunder', madrasa: 'Madrasa', cathedral: 'Cathedral', plague: 'Plague', hospital: 'Hospital of Saint John' };
     function _markerLabel(m) {
       if (m.kind === 'antipope') return 'Antipope';
       if (m.kind === 'troops') return `${m.count}${m.ttype} ${m.power}`;
-      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}`;
+      if (m.kind === 'ship') return `${m.count}${m.unit || 'SQ'} ship · ${m.power}${m.loanedTo ? ` (loaned to ${m.loanedTo})` : ''}${m.greekFire ? ' · Greek Fire (hits on 4+)' : ''}`;
       if (m.kind === 'leader' || m.kind === 'naval_leader') {
         const s = [];
         const lead = (m.excom && m.lead != null) ? Math.floor(m.lead / 2) : m.lead;
         if (m.mil != null && m.lead != null) s.push(`${m.mil}/${lead}`);
         if (m.naval != null) s.push(`${m.naval} Nav`);
-        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}`;
+        return `${m.name}${s.length ? ' (' + s.join(', ') + ')' : ''} · ${m.power}${m.excom ? ' · EXCOMMUNICATED' : ''}${m.roland ? ' · Song of Roland (+4 dice)' : ''}`;
       }
       if (m.kind === 'fortification') return 'Fortification';
       if (_STATUS_LABEL[m.kind]) return _STATUS_LABEL[m.kind] + (m.power ? ` · ${m.power}` : '');
@@ -643,49 +805,84 @@
     function _drawOneMarker(g, m, col) { _drawCounter(g, m, col, def.powers); }
     const _LAND_ORDER = { fortification: -1, control: 0, troops: 1, leader: 2, antipope: 3 };
     const _NAVAL_ORDER = { ship: 0, naval_leader: 1 };
-    const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4 };
+    const _STATUS_ORDER = { unrest: 0, plunder: 1, madrasa: 2, cathedral: 3, plague: 4, hospital: 5 };
     function _placeMarker(city, m, ax, ay) {
       // The antipope is an HRE leader: it takes the HRE colour when it has a
       // power, falling back to its own cardinal red if none is set.
       const col = m.kind === 'antipope'
         ? (def.powers[m.power] || ANTIPOPE_COLOR)
         : (def.powers[m.power] || DEFAULT_POWER_COLOR);
-      const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay})` }, markersG);
+      const g = svg('g', { class: 'pip-marker', transform: `translate(${ax},${ay}) scale(${SYM})` }, markersG);
       g.style.cursor = 'pointer';
       _drawOneMarker(g, m, col);
       svg('title', {}, g).textContent = `${city.name} — ${_markerLabel(m)}`;
       g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(city.id); });
     }
+    // A troop stack the table has broken into counters (m.denoms, worked out
+    // against the force pool by castle-app) is drawn one counter at a time.
+    function _expandDenoms(ms) {
+      const out = [];
+      ms.forEach(m => {
+        if (m.kind === 'troops' && Array.isArray(m.denoms) && m.denoms.length) m.denoms.forEach(v => out.push({ ...m, count: v, denom: true }));
+        else out.push(m);
+      });
+      return out;
+    }
+    // Eight bastions round the space, in stone: the same star as a printed
+    // fortress, drawn as an outline wide enough to clear a key's corners.
+    function _fortressRing(city) {
+      const R = city.shape === 'key' ? 37 : 33;
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const rad = i % 2 === 0 ? R : R * 0.84, an = (Math.PI / 8) * i - Math.PI / 2;
+        pts.push(`${(Math.cos(an) * rad).toFixed(2)},${(Math.sin(an) * rad).toFixed(2)}`);
+      }
+      const g = svg('g', { class: 'pip-marker pip-fort-ring', transform: `translate(${city.x},${city.y}) scale(${SYM})` }, fortG);
+      g.style.cursor = 'pointer';
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#1d1308', 'stroke-width': 8, 'stroke-linejoin': 'round' }, g);
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: '#a39d92', 'stroke-width': 4.6, 'stroke-linejoin': 'round' }, g);
+      svg('polygon', { points: pts.join(' '), fill: 'none', stroke: 'rgba(255,255,255,.45)', 'stroke-width': 1, 'stroke-linejoin': 'round', transform: 'scale(0.97)' }, g);
+      svg('title', {}, g).textContent = `${city.name} — Fortification`;
+      g.addEventListener('click', (ev) => { ev.stopPropagation(); fireClick(city.id); });
+    }
     function drawMarkers(list) {
       markersG.innerHTML = '';
+      fortG.innerHTML = '';
       const byCity = {};
       (list || []).forEach(m => { (byCity[m.city] = byCity[m.city] || []).push(m); });
       Object.entries(byCity).forEach(([cid, ms]) => {
         const city = locById[cid]; if (!city) return;
         const hbox = HOLDING_BOXES[cid];
         if (hbox) {                              // lay out in a grid inside the box
-          const cols = hbox.cols, dx = hbox.dx, dy = hbox.dy, x0 = city.x - hbox.mx, y0 = city.y - hbox.my;
-          ms.forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
+          const cols = hbox.cols, dx = hbox.dx * SYM, dy = hbox.dy * SYM, x0 = city.x - hbox.mx * SYM, y0 = city.y - hbox.my * SYM;
+          _expandDenoms(ms).forEach((m, i) => _placeMarker(city, m, x0 + (i % cols) * dx, y0 + Math.floor(i / cols) * dy));
           return;
         }
         // land markers stack up/right at the city; ships/naval leaders at the
         // port; status badges sit in a row below the city.
-        const land = ms.filter(m => m.kind in _LAND_ORDER).sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]);
+        // An added fortress is a stone ring round the space, not a counter on it,
+        // so the space and its control marker stay in view.
+        if (ms.some(m => m.kind === 'fortification')) _fortressRing(city);
+        const land = _expandDenoms(ms.filter(m => m.kind in _LAND_ORDER && m.kind !== 'fortification').sort((a, b) => _LAND_ORDER[a.kind] - _LAND_ORDER[b.kind]));
         const naval = ms.filter(m => m.kind in _NAVAL_ORDER).sort((a, b) => _NAVAL_ORDER[a.kind] - _NAVAL_ORDER[b.kind]);
         const status = ms.filter(m => m.kind in _STATUS_ORDER).sort((a, b) => _STATUS_ORDER[a.kind] - _STATUS_ORDER[b.kind]);
         // fanned up and to the right, so every counter keeps its corner (and
         // its count) in view under the one above it
-        land.forEach((m, i) => _placeMarker(city, m, city.x + i * 11, city.y - i * 10));
+        const st = (land.length > 8 ? 7 : 11) * SYM;
+        land.forEach((m, i) => _placeMarker(city, m, city.x + i * st, city.y - i * (st - SYM)));
         if (naval.length) {
           const [opx, opy] = _firstPortOffset(city);
-          naval.forEach((m, i) => _placeMarker(city, m, city.x + opx + i * 11, city.y + opy - i * 10));
+          naval.forEach((m, i) => _placeMarker(city, m, city.x + (opx + i * 11) * SYM, city.y + (opy - i * 10) * SYM));
         }
-        const sx = city.x - (status.length - 1) * 17;
-        status.forEach((m, i) => _placeMarker(city, m, sx + i * 34, city.y + 48));
+        // status markers sit on the space itself, at its lower left (as an
+        // unrest marker is laid on the printed space), clear of the stack
+        // that fans up and to the right and of the name below
+        const rc = (city.shape === 'fortress' ? 29 : 22) * SYM;
+        status.forEach((m, i) => _placeMarker(city, m, city.x - rc * 0.72 - i * 20 * SYM, city.y + rc * 0.72));
       });
     }
     drawMarkers(opts.markers || []);
-    if (opts.showMarkers === false) markersG.style.display = 'none';
+    if (opts.showMarkers === false) { markersG.style.display = 'none'; fortG.style.display = 'none'; }
 
     // 5) "Spend N CP to cross" double-headed arrows between seas (topmost).
     const cpG = svg('g', { class: 'pip-cp' }, root);
@@ -740,7 +937,7 @@
     return {
       root,
       setMarkers: (list) => drawMarkers(list),
-      showMarkers: (show) => { markersG.style.display = show ? '' : 'none'; },
+      showMarkers: (show) => { markersG.style.display = fortG.style.display = show ? '' : 'none'; },
       focusCity: (id) => { const c = byId[id]; if (c) ctrl.centerOn(c.x, c.y); },
       cityById: (id) => byId[id],
     };
@@ -1061,10 +1258,43 @@
     mk('+', 'Zoom in', () => center(0.8));
     mk('−', 'Zoom out', () => center(1.25));
     mk('↺', 'Reset view', () => ctrl.reset());
+    // Full screen: the whole board section (the map with its place panel),
+    // by the Fullscreen API where there is one, else filling the window
+    // (iPhone Safari has no Fullscreen API for anything but video).
+    const target = container.closest('[id$="-section"]') || container;
+    mk('⤢', 'Full screen', () => _toggleFull(target));
     container.appendChild(box);
   }
+  function _toggleFull(el) {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (el.classList.contains('map-max')) { _unmax(el); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const max = () => { el.classList.add('map-max'); document.body.classList.add('map-max-on'); };
+    if (!req) { max(); return; }
+    try { const p = req.call(el); if (p && p.catch) p.catch(max); } catch (e) { max(); }
+  }
+  function _unmax(el) { el.classList.remove('map-max'); document.body.classList.remove('map-max-on'); }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.map-max').forEach(_unmax);
+  });
 
   function _renderLegend() { /* legend removed — kept as no-op for back-compat */ }
 
-  window.PipBoard = { render };
+  // pan/zoom and the zoom buttons are shared with the Tanto Monta board
+  // One counter as a small inline SVG (panels, off-board boxes).
+  function chip(m, powers, h = 30) {
+    const col = m.kind === 'antipope' ? (powers[m.power] || ANTIPOPE_COLOR) : (powers[m.power] || DEFAULT_POWER_COLOR);
+    const wide = m.kind === 'ship';
+    const vb = wide ? '-28 -20 58 42' : '-25 -25 52 52';
+    const root = document.createElementNS(SVGNS, 'svg');
+    root.setAttribute('viewBox', vb);
+    root.setAttribute('height', h); root.setAttribute('width', Math.round(h * (wide ? 58 / 42 : 1)));
+    root.setAttribute('class', 'pip-chip');
+    const g = svg('g', {}, root);
+    if (m.kind === 'fortification') _fortressGlyph(g, 20, '#8f8a82'); else _drawCounter(g, m, col, powers);
+    return root.outerHTML;
+  }
+
+  window.PipBoard = { render, chip, enablePanZoom: _enablePanZoom, addZoomControls: _addZoomControls };
 })();
