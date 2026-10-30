@@ -1584,6 +1584,41 @@ def get_hc_discard_pile(
     return q.order_by(castle_models.CastleGameCardInstance.played_at.desc()).all()
 
 
+@router.get("/games/{game_id}/home-cards")
+def get_home_cards_status(
+    game_id: int,
+    db: Session = Depends(get_db),
+    _: his_models.User = Depends(get_castle_user),
+):
+    """Every home card's whereabouts, for all to see: each power's home cards
+    are fixed and every card played is revealed, so which are still in hand
+    and which were played this turn is public at the table."""
+    from sqlalchemy.orm import joinedload
+    game = _get_game_or_404(db, game_id)
+    faction_of = {p.id: p.faction for p in game.players}
+    insts = (
+        db.query(castle_models.CastleGameCardInstance)
+        .options(joinedload(castle_models.CastleGameCardInstance.card))
+        .filter(castle_models.CastleGameCardInstance.game_id == game_id)
+        .all()
+    )
+    out = []
+    for i in insts:
+        c = i.card
+        if not (c.is_home_card or c.card_type == "home") or i.deck_type == "ng":
+            continue
+        out.append({
+            "card_natural_id": c.card_natural_id,
+            "name": c.name,
+            "home_card_faction": c.home_card_faction,
+            "state": i.state,
+            "holder": faction_of.get(i.held_by_player_id),
+            "played_at": i.played_at,
+        })
+    out.sort(key=lambda x: x["card_natural_id"] or "")
+    return out
+
+
 @router.get("/games/{game_id}/removed", response_model=List[CastleCardInstanceOut])
 def get_removed_pile(
     game_id: int,

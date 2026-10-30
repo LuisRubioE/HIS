@@ -1898,6 +1898,12 @@ body.env-testing .castle-header::after { border-top-color: #e02020; border-botto
 .tm-hand .pip-vp-cardsrow { border-top: none; padding-top: 0; }
 .tm-hand .pip-vp-cardsrow strong { font-size: 1rem; color: var(--pip-rubric); }
 .tm-draw-head { font-weight: 700; color: var(--pip-ink-soft); margin-top: .15rem; }
+.tm-hc { margin-top: .35rem; }
+.tm-hc-st { font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.tm-hc-hand { color: #2f6b3a; }
+.tm-hc-played { color: var(--pip-ink-soft); font-style: italic; }
+.tm-hc-gone { color: #9b2c1f; }
+[data-theme="dark"] .tm-hc-hand { color: #8fd19e; }
 .tm-draw { align-self: stretch; }
 #tm-tabs .pip-tabpanel > section, #tm-tabs .pip-tabpanel > div { margin-top: .6rem; }
 .tm-panel-svg { max-height: 82vh; }

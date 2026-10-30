@@ -589,6 +589,9 @@ const CastleAPI = {
     if (!res.ok) throw Object.assign(new Error(data.detail || 'Import failed'), { status: res.status });
     return data;
   },
+  async getHomeCards(gameId) {
+    return _request('GET', `/games/${gameId}/home-cards`);
+  },
   async deleteCard(gameType, naturalId, force = false) {
     return _request('DELETE', `/admin/cards/${encodeURIComponent(gameType)}/${encodeURIComponent(naturalId)}${force ? '?force=true' : ''}`);
   },

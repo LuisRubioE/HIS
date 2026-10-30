@@ -1777,6 +1777,7 @@ function vpLog(t) { return `⭐ ${t}`; }
 function renderVp() {
   const wrap = document.getElementById('tm-vp-body');
   if (!wrap || !S) return;
+  loadHomeCards();
   const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
   wrap.innerHTML = '<div class="pip-vp-grid">' + PLAYERS.map(p => {
@@ -1819,6 +1820,7 @@ function renderVp() {
         <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
       ${handBlock(p)}
+      <div class="tm-hc" data-hc="${p}">${hcBlock(p)}</div>
       <div class="pip-vp-hand text-xs text-muted"><strong>Automatic victory (22.2):</strong> ${kb + (p === 'spain' ? 0 : heldHome.length)} of ${N + (p === 'spain' ? 0 : req.length)} keys${p === 'spain' ? '' : `, every home key among them`}.${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
       <div class="pip-vp-hand text-xs text-muted">Dungeon: ${dungeon.length ? ESC(dungeon.join(', ')) : 'empty'}${p === 'france' ? ` · Garrison against England: ${garrison.length ? `${garrison.length} counter${garrison.length === 1 ? '' : 's'}` : 'empty'}` : ''} <span class="text-muted">(off-board boxes, Map tab)</span></div>
     </div>`;
@@ -1867,6 +1869,35 @@ function renderVp() {
     if (!c.checked) delete V.flags[p][k];
     redo(`${PLAYER_LABEL[p]} card: ${nm} ${c.checked ? 'marked' : 'cleared'}`);
   }));
+}
+// Home cards: in hand, or already played this turn (they come back with the
+// deal). Public at the table, since every card played is revealed; the server
+// lists them for all (/home-cards), fetched once per refresh of the game.
+const HC_STATE = { in_hand: ['In hand', 'tm-hc-hand'], hc_discarded: ['Played this turn', 'tm-hc-played'],
+  in_play: ['On the table', 'tm-hc-played'], removed: ['Removed from the game', 'tm-hc-gone'], discarded: ['Discarded', 'tm-hc-played'] };
+function hcBlock(p) {
+  const all = S.homeCards;
+  if (!all) return '<div class="tm-draw-head text-xs">Home cards</div><div class="text-muted text-xs">loading…</div>';
+  // its own cards, plus another's it holds (the Papal Bull goes to the Papacy's ally)
+  const mine = all.filter(c => c.home_card_faction === p || (c.holder === p && !PLAYERS.includes(c.home_card_faction)));
+  if (!mine.length) return '';
+  const rows = mine.map(c => {
+    const [lbl, cls] = HC_STATE[c.state] || [c.state, ''];
+    const away = c.state === 'in_hand' && c.holder && c.holder !== p ? ` (held by ${PLAYER_LABEL[c.holder] || c.holder})` : '';
+    const whose = c.home_card_faction !== p ? ` · ${c.home_card_faction === 'papacy' ? "the Papacy's, to its ally" : c.home_card_faction}` : '';
+    return `<div class="pip-vp-line item"><span>${ESC(c.name)} <span class="text-muted text-xs">${ESC(c.card_natural_id + whose)}</span></span><span class="tm-hc-st ${cls}">${ESC(lbl + away)}</span></div>`;
+  }).join('');
+  const inHand = mine.filter(c => c.state === 'in_hand').length;
+  return `<div class="tm-draw-head text-xs">Home cards: ${inHand} of ${mine.length} in hand</div><div class="pip-vp-lines">${rows}</div>`;
+}
+function loadHomeCards() {
+  if (!S || S._hcFor === S.game) return;
+  const g = S._hcFor = S.game;
+  S.ctx.api.getHomeCards(g.id).then(list => {
+    if (!S || S._hcFor !== g) return;
+    S.homeCards = Array.isArray(list) ? list : [];
+    document.querySelectorAll('#tm-vp-body .tm-hc').forEach(el => { el.innerHTML = hcBlock(el.dataset.hc); });
+  }).catch(() => {});
 }
 function openVpPicker(p) {
   const types = vpTypesFor(p);
