@@ -1874,7 +1874,7 @@ function renderVp() {
 // deal). Public at the table, since every card played is revealed; the server
 // lists them for all (/home-cards), fetched once per refresh of the game.
 const HC_STATE = { in_hand: ['In hand', 'tm-hc-hand'], hc_discarded: ['Played this turn', 'tm-hc-played'],
-  in_play: ['On the table', 'tm-hc-played'], removed: ['Removed from the game', 'tm-hc-gone'], discarded: ['Discarded', 'tm-hc-played'] };
+  in_play: ['On the table', 'tm-hc-played'], removed: ['Removed from the game', 'tm-hc-gone'], discarded: ['Played this turn', 'tm-hc-played'] };   // TM: played HCs sit in the discard pile until the deal
 function hcBlock(p) {
   const all = S.homeCards;
   if (!all) return '<div class="tm-draw-head text-xs">Home cards</div><div class="text-muted text-xs">loading…</div>';
