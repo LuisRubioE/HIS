@@ -1609,12 +1609,32 @@ function vpFrom(raw) {
   return out;
 }
 function vpLabel(t) { return (pieceDef(t).name || t).replace(/\s*\(-?\d+ VP\)$/, ''); }
+// Who may earn each VP marker that does not name its power, per 22.3 (Special
+// VP by power, Bonus VP for anyone) and the cards that award them. A marker
+// missing here is a Bonus VP open to every player (Headline Event, Canaries,
+// Overseas voyages 1 VP...).
+const VP_OWNERS = {
+  vp_granada: ['muslim'], vp_gibraltar: ['muslim'], vp_otranto: ['muslim'], vp_zahara: ['muslim'], vp_tunis: ['muslim'],
+  vp_allah: ['muslim'], vp_alhambra: ['muslim'], vp_wako: ['muslim'],
+  vp_disaster_1: ['muslim', 'france'], vp_disaster_2: ['muslim', 'france'],
+  vp_alcacovas_1: ['portugal', 'spain'], vp_alcacovas_3: ['portugal'], vp_atlantic_3: ['portugal'],
+  vp_beltr_res: ['portugal'], vp_henry: ['portugal'], vp_joanna: ['portugal'], vp_settlements_p: ['portugal'],
+  vp_tordesillas_vp: ['portugal'], vp_tribal: ['portugal'], vp_master_1: ['portugal'], vp_master_2: ['portugal'], vp_master_3: ['portugal'],
+  vp_spice_1: ['muslim', 'spain', 'france'], vp_spice_2: ['portugal'],
+  vp_boabdil: ['spain'], vp_isolated_france: ['spain'], vp_reconquista: ['spain'], vp_spanish_forts: ['spain'], vp_wedding: ['spain'],
+  vp_barcelona_vp: ['spain', 'france'], vp_tv_c: ['spain', 'france', 'portugal'],
+  vp_burgundy_war: ['france'], vp_brittany_war: ['france'], vp_consolidation: ['france'], vp_italy_master: ['france'],
+  vp_jews: ['france'], vp_lorenzo: ['france'], vp_remences: ['france'], vp_renaissance: ['france'],
+  // 21.7: a Christian power at war with the Papacy that gives back Rome or Ravenna; 22.3 lists it under the Muslim
+  vp_borgia: ['spain', 'france', 'portugal', 'muslim'],
+};
 function vpTypesFor(pl) {
   const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
     if (pc.group !== 'vp') return false;
     if (t === 'vp_nasrid_res') return false;   // the server adds it each Victory Phase
     if (t.startsWith('noble_vp_')) return pl === 'france';
+    if (VP_OWNERS[t]) return VP_OWNERS[t].includes(pl);
     // a Leader Captive marker is the capturer's, and each player wins it once
     if (t.startsWith('vp_captive_') && (S.vars.vp.cur.store[pl] || []).some(x => x.type === t)) return false;
     const k = /\((Muslim|Spain|France|Portugal)\)/.exec(pc.name);
