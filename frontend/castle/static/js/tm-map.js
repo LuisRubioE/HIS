@@ -524,10 +524,11 @@ function renderPanel() {
   // the move bar: what goes, and where
   if (picks.length) {
     const naval = cat === 'naval';
-    const opts = neighbours(place, naval);
+    const back = warReturn(place, picks);
+    const opts = back ? back.map(id => ({ id, how: 'Back from the foreign war (20.9)' })) : neighbours(place, naval);
     const groups = {};
     opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
-    const all = [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
+    const all = back ? [] : [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
       ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== place && !opts.some(o => o.id === p.id) && holdsUnits(p.id)
         && (p.id !== 'built_naos' || picks.every(k => k.item?.kind === 'nao'))).sort((a, b) => a.name.localeCompare(b.name));
     const what = picks.map(p => {
@@ -539,7 +540,8 @@ function renderPanel() {
       <div class="tm-move-to"><label for="tm-move-dest">to</label>
       <select id="tm-move-dest"><option value="">choose a destination…</option>${Object.entries(groups).map(([how, os]) => `<optgroup label="${ESC(how)}">${os.map(o =>
         `<option value="${o.id}">${ESC(placeName(o.id))}</option>`).join('')}</optgroup>`).join('')}
-      <optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup></select>
+      ${all.length ? `<optgroup label="anywhere else">${all.map(p => `<option value="${p.id}">${ESC(p.name)}</option>`).join('')}</optgroup>` : ''}</select>
+      ${back && !back.length ? '<span class="tm-warn text-xs">Portugal controls no home key: these units stay here until it regains one (20.9).</span>' : ''}
       <button class="btn-primary btn-sm" data-act="go" disabled>Move</button>
       <span class="text-muted text-xs">or click it on the map</span>
       <a href="#" data-act="cancel" class="text-xs">cancel</a></div></div>`;
@@ -846,9 +848,22 @@ function holdsUnits(id) {
   return !box || (box.kind !== 'noble' && box.kind !== 'depot' && box.kind !== 'cart' && id !== 'pope');
 }
 
+// 20.9: when a foreign war is over, France's units on the card go back to
+// Paris, Portugal's to a home key it controls (none: they stay on the card).
+const WAR_HOME = { war_burgundy: 'france', war_brittany: 'france', tribal_insurrection: 'portugal' };
+function warReturn(from, picks) {
+  const pw = WAR_HOME[from];
+  if (!pw || !picks.some(p => (p.cls ? clsParts(p.cls).power : leaderOf(p.item?.id)?.power) === pw)) return null;
+  return pw === 'france' ? ['paris']
+    : S.def.spaces.filter(sp => sp.home === 'portugal' && sp.type === 'key' && controllerOf(sp.id) === 'portugal').map(sp => sp.id);
+}
 function finishMove(to) {
   const mv = _moving;
   if (!mv || !to || to === mv.from) return null;
+  const back = warReturn(mv.from, mv.picks);
+  if (back && !back.includes(to)) return back.length
+    ? `From ${placeName(mv.from)} the units go back only to ${back.map(placeName).join(' or ')} (20.9).`
+    : `Portugal controls no home key: its units stay on ${placeName(mv.from)} until it regains one (20.9).`;
   if (!holdsUnits(to)) return `Units cannot go to ${placeName(to)}.`;
   const naval = pickCat(mv.picks[0]) === 'naval';
   if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';

@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=40';
-import { renderTmMap, tmBusy } from './tm-map.js?v=31';
+import { renderTmMap, tmBusy } from './tm-map.js?v=32';
 import { renderIeMap, ieBusy } from './ie-map.js?v=2';
 
 // ── State ─────────────────────────────────────────────────────────────────────
