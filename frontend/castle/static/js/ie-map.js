@@ -146,6 +146,12 @@ function destinations(m) {
   const add = (group, list) => { const l = list.filter(([id]) => id !== from && allowedAt(m.type, id)); if (l.length) out.push([group, l]); };
   const cells = trackCells(m.type);
   if (cells) { add('Its track', cells.map(id => [id, placeName(id)])); return out; }
+  const fp = flashPlaces(m.type);
+  if (fp) {
+    add('Back to the Flashpoint Track', [[fp[0], placeName(fp[0])]]);
+    add('Dominated: to the Events box of', fp.slice(1).map(id => [id, slotIndex()[id]?.panel.name || placeName(id)]));
+    return out;
+  }
   const sp = spaceOf(from), sea = S.def.seas.find(z => z.id === from);
   if (sp) {
     add('Connected by land', S.def.edges.filter(e => e.a === from || e.b === from).map(e => {
@@ -219,7 +225,15 @@ function trackCells(t) {
   else c = numbered(`pd.${p}.${k}.`);
   return (_cells[t] = c);
 }
-const permanent = (t) => !!trackCells(t) && !TRANSIENT.test(t);
+// 3.3: a flashpoint marker sits in its box of the Flashpoint Track or, once a
+// player dominates the flashpoint, in the Events Holding Box of that player's
+// display. Only Italy's leaves the game (3.3.3, Italian unification).
+function flashPlaces(t) {
+  const pc = S.def.pieces[t];
+  if (!pc || pc.group !== 'flashpoint') return null;
+  return ['fp.' + t.slice(3), ...PLAYERS.map(p => `pd.${p}.events`).filter(id => slotIndex()[id])];
+}
+const permanent = (t) => (!!trackCells(t) && !TRANSIENT.test(t)) || (!!flashPlaces(t) && t !== 'fp_italy');
 function isTrackCell(id) {
   if (!_trackCellSet) {
     _trackCellSet = new Set();
@@ -229,8 +243,8 @@ function isTrackCell(id) {
 }
 // May this counter be put on that place?
 function allowedAt(t, id) {
-  const cells = trackCells(t);
-  return cells ? cells.includes(id) : !isTrackCell(id);
+  const cells = trackCells(t) || flashPlaces(t);
+  return cells ? cells.includes(id) : !isTrackCell(id) && !/^fp\./.test(id);
 }
 
 function panelBox() {
@@ -371,7 +385,9 @@ function moveTo(to) {
   if (sp?.type === 'navalbase' && pc.group === 'army') { S.ctx.notify('Armies can never enter naval bases (3.2.8).'); return; }
   if (S.def.seas.some(z => z.id === to) && FLATS.has(pc.group)) { S.ctx.notify('That marker stays on land.'); return; }
   if (!allowedAt(m.type, to)) {
-    S.ctx.notify(trackCells(m.type) ? `The ${pc.name} marker stays on its own track.` : 'Only that track\'s own marker goes there.'); return;
+    S.ctx.notify(trackCells(m.type) ? `The ${pc.name} marker stays on its own track.`
+      : flashPlaces(m.type) ? 'A flashpoint marker goes only to its box on the Flashpoint Track or to a player\'s Events box (3.3).'
+      : 'Only that box\'s own marker goes there.'); return;
   }
   m.space = to; S.moving = null; S.place = to;
   persist(`⤳ ${pieceName(m)}: ${placeName(from)} → ${placeName(to)}`);
