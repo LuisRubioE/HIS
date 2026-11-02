@@ -278,6 +278,18 @@ function derivedMarkers() {
   return out;
 }
 function colonyAtId(place) { return S.def.settlements.some(t => t.id === place) || Object.values(CARAVAN_BOX).includes(place); }
+// 18.7 and events such as Lion of the Seas: a settlement holds at most one Nao,
+// of the power that owns the settlement. Null when the move is allowed.
+const naoPower = (id) => S.def.naos.find(n => n.id === id)?.power;
+function naoSettlementBlock(to, picks) {
+  if (!S.def.settlements.some(t => t.id === to)) return 'Caravan boxes hold markers only; set them in the caravan panel.';
+  if (picks.some(p => p.item?.kind !== 'nao')) return 'Only a Nao may go to a settlement; set its owner in the settlement panel.';
+  const owner = FACTION_POWER[(colonies()[to] || {}).owner];
+  if (!owner) return `${placeName(to)} has no owner: found the settlement first.`;
+  if (picks.some(p => naoPower(p.item.id) !== owner)) return `Only ${powerName(owner)}'s Naos may go to ${placeName(to)}, its settlement.`;
+  if (picks.length > 1 || S.markers.some(m => m.kind === 'nao' && m.space === to)) return `A settlement holds at most one Nao (18.7).`;
+  return null;
+}
 function draw() {
   S.ctrl && S.ctrl.setMarkers(S.markers.filter(m => !(m.space === 'pope' && m.kind === 'control')).concat(derivedMarkers(), papalMarker(), cartMarkers()));
   drawBoards();
@@ -528,6 +540,10 @@ function renderPanel() {
     const opts = back ? back.map(id => ({ id, how: 'Back from the foreign war (20.9)' })) : neighbours(place, naval);
     const groups = {};
     opts.forEach(o => { (groups[o.how] = groups[o.how] || []).push(o); });
+    if (!back && picks.length === 1 && picks[0].item?.kind === 'nao') {
+      const homes = S.def.settlements.filter(t => t.id !== place && !naoSettlementBlock(t.id, picks));
+      if (homes.length) groups['Settlements of its power (one Nao each)'] = homes.map(t => ({ id: t.id }));
+    }
     const all = back ? [] : [...S.def.spaces.map(s => ({ id: s.id, name: s.name })), ...S.def.seas.map(z => ({ id: z.id, name: z.name })),
       ...S.def.boxes, ...S.def.virtualBoxes].filter(p => p.id !== place && !opts.some(o => o.id === p.id) && holdsUnits(p.id)
         && (p.id !== 'built_naos' || picks.every(k => k.item?.kind === 'nao'))).sort((a, b) => a.name.localeCompare(b.name));
@@ -624,12 +640,38 @@ function renderColonyPanel(box, place) {
       else if (!ro && own !== 'none') h += `<button class="btn-secondary btn-sm" data-act="addfort" style="margin-left:auto">Build fortress</button>`;
       else if (!ro) h += `<span class="text-muted text-xs" style="margin-left:auto">found a settlement first</span>`;
       h += `</div>`;
+      // its Nao (18.7: at most one, of the settlement's power)
+      const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
+      h += `<div class="tm-row"><span class="tm-lbl">Nao</span>${nao ? ctrImg(nao, 34) + ` <strong>${ESC(itemName({ kind: 'nao', id: nao.id }))}</strong>` : '<span class="text-muted">none</span>'}`;
+      if (!ro && nao && _moving?.from !== place) h += `<button class="btn-secondary btn-sm" data-act="naomove" style="margin-left:auto">⤳ Move</button>`;
+      else if (!ro && !nao && own !== 'none') h += `<span class="text-muted text-xs" style="margin-left:auto">move one here from its Ocean Zone or the Built Naos box</span>`;
+      h += `</div>`;
+      if (!ro && nao && _moving?.from === place) {
+        const dests = [['built_naos', 'Built Naos box'], ...S.def.seas.filter(z => z.kind === 'ocean').map(z => [z.id, z.name]),
+          ...S.def.settlements.filter(t => t.id !== place && !naoSettlementBlock(t.id, _moving.picks)).map(t => [t.id, t.name + ' (settlement)'])];
+        h += `<div class="tm-move-bar"><div class="tm-move-what">⤳ Moving ${ESC(itemName({ kind: 'nao', id: nao.id }))}</div>
+          <div class="tm-move-to"><label for="tm-col-dest">to</label><select id="tm-col-dest"><option value="">choose a destination…</option>
+          ${dests.map(([v, n]) => `<option value="${v}">${ESC(n)}</option>`).join('')}</select>
+          <button class="btn-primary btn-sm" data-act="naogo">Move</button>
+          <span class="text-muted text-xs">or click it on the map</span> <a href="#" data-act="naocancel" class="text-xs">cancel</a></div></div>`;
+      }
     }
   }
   h += `<div id="tm-msg" class="tm-msg"></div>`;
   box.innerHTML = h;
   box.classList.remove('hidden');
   box.querySelector('[data-act="close"]').addEventListener('click', () => { S.place = null; renderPanel(); });
+  box.querySelector('[data-act="naomove"]')?.addEventListener('click', () => {
+    const nao = S.markers.find(m => m.kind === 'nao' && m.space === place);
+    if (nao) { _moving = { from: place, picks: [{ item: { kind: 'nao', id: nao.id } }] }; renderPanel(); }
+  });
+  box.querySelector('[data-act="naocancel"]')?.addEventListener('click', (e) => { e.preventDefault(); _moving = null; renderPanel(); });
+  box.querySelector('[data-act="naogo"]')?.addEventListener('click', () => {
+    const to = box.querySelector('#tm-col-dest')?.value; if (!to) return;
+    const err = finishMove(to);
+    if (err) { msg(err); return; }
+    S.place = to; renderPanel(); renderBoxes();
+  });
   box.querySelector('[data-act="addfort"]')?.addEventListener('click', () => {
     S.markers.push({ kind: 'status', space: place, type: 'fortress' });
     persist(`＋ ${placeName(place)}: fortress`);
@@ -868,7 +910,10 @@ function finishMove(to) {
   const naval = pickCat(mv.picks[0]) === 'naval';
   if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';
   if (to === 'built_naos' && mv.picks.some(p => p.item?.kind !== 'nao')) return 'Only naos go in the Built Naos box.';
-  if (colonyAtId(to)) return 'Settlements hold markers only; set their owner in the settlement panel.';
+  if (colonyAtId(to)) {
+    const why = naoSettlementBlock(to, mv.picks);
+    if (why) return why;
+  }
   const saved = S.markers, parts = [];
   for (const p of mv.picks.filter(p => p.cls)) {
     const rest = sum(stackAt(mv.from, p.cls)) - p.n;
@@ -2081,7 +2126,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=21');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=22');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

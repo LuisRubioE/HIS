@@ -228,7 +228,7 @@ MARKERS = {  # kind -> image
     'fortress': '1 fort.png', 'mesta': '144 Mesta.png', 'plague': '178 plague.png',
     'unrest': 'Unrest.png',   # the module's Unrest.svg, rendered to PNG (scripts/tm/assets)
     'corsairs': '62 corsairs marker.png',
-    'settlement_portugal': '139 portuguese settlements.png', 'settlement_spain': '23 asentamiento.png',
+    'settlement_portugal': '9 asentamiento p.png', 'settlement_spain': '23 asentamiento.png',
     'settlement_france': '19 settlement frn.png', 'settlement_muslim': '18 settlement mus.png',
     'resource_caravan': 'caravan.png', 'resource_naval': 'shp.png',
 }
@@ -285,6 +285,7 @@ for p in ('spain', 'castile', 'aragon'):
     control[p]['triangle_special'] = save_art('Esp Triangulo2.png', f'control_{p}_triangle_special')
     control[p]['hex_special'] = save_art('ESp hexag 2.png', f'control_{p}_hex_special')
 markers = {k: save_art(f, 'marker_' + k) for k, f in MARKERS.items()}
+markers['settlement_portugal'] += '?v=2'   # it used to show the Portuguese settlements VP marker
 
 # ---------------------------------------------------------------- the board
 RENAME = {
