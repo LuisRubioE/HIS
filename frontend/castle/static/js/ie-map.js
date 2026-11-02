@@ -263,6 +263,7 @@ function destinations(m) {
   const cells = trackCells(m.type);
   if (cells) { add('Its track', cells.map(id => [id, placeName(id)])); return out; }
   const fp = flashPlaces(m.type);
+  if (fp && UK_ONLY.has(m.type)) { add('Its place', fp.map(id => [id, placeName(id)])); return out; }
   if (fp) {
     add('Back to the Flashpoint Track', [[fp[0], placeName(fp[0])]]);
     add('Dominated: to the Events box of', fp.slice(1).map(id => [id, slotIndex()[id]?.panel.name || placeName(id)]));
@@ -344,12 +345,16 @@ function trackCells(t) {
 // 3.3: a flashpoint marker sits in its box of the Flashpoint Track or, once a
 // player dominates the flashpoint, in the Events Holding Box of that player's
 // display. Only Italy's leaves the game (3.3.3, Italian unification).
+// The Indian Stability marker (33.2.2) lives only in the UK's Event Holding
+// Box; it leaves the game if India gains independence (✕).
+const UK_ONLY = new Set(['uk_india', 'india_card']);
 function flashPlaces(t) {
+  if (UK_ONLY.has(t)) return slotIndex()['pd.uk.events'] ? ['pd.uk.events'] : null;
   const pc = S.def.pieces[t];
   if (!pc || pc.group !== 'flashpoint') return null;
   return ['fp.' + t.slice(3), ...PLAYERS.map(p => `pd.${p}.events`).filter(id => slotIndex()[id])];
 }
-const permanent = (t) => (!!trackCells(t) && !TRANSIENT.test(t)) || (!!flashPlaces(t) && t !== 'fp_italy');
+const permanent = (t) => (!!trackCells(t) && !TRANSIENT.test(t)) || (!!flashPlaces(t) && t !== 'fp_italy' && !UK_ONLY.has(t));
 function isTrackCell(id) {
   if (!_trackCellSet) {
     _trackCellSet = new Set();
@@ -421,7 +426,7 @@ function renderPanel() {
         if (trackStep(m, 1)) h += `<button class="btn-ghost btn-sm" data-act="step" data-i="${i}" data-d="1" title="One box up">▶</button>`;
         if (pc.faces.length > 1) h += `<button class="btn-ghost btn-sm" data-act="flip" data-i="${i}" title="Turn it over">${pc.faces.length > 2 ? 'Next side' : 'Flip'}</button>`;
         // a track marker only steps, unless it may sit on several tracks (war budget)
-        if (!cells || /_wb$/.test(m.type))
+        if ((!cells && !UK_ONLY.has(m.type)) || /_wb$/.test(m.type))
           h += `<button class="btn-secondary btn-sm" data-act="move" data-i="${i}">${moving ? 'Moving…' : 'Move'}</button>`;
         if (!permanent(m.type)) h += `<button class="btn-ghost btn-sm" data-act="remove" data-i="${i}" title="Back to the counter pool">✕</button>`;
         h += '</span>';
@@ -502,6 +507,7 @@ function moveTo(to) {
   if (S.def.seas.some(z => z.id === to) && FLATS.has(pc.group)) { S.ctx.notify('That marker stays on land.'); return; }
   if (!allowedAt(m.type, to)) {
     S.ctx.notify(trackCells(m.type) ? `The ${pc.name} marker stays on its own track.`
+      : UK_ONLY.has(m.type) ? 'The Indian Stability marker stays in the UK\'s Event Holding Box (33.2.2).'
       : flashPlaces(m.type) ? 'A flashpoint marker goes only to its box on the Flashpoint Track or to a player\'s Events box (3.3).'
       : 'Only that box\'s own marker goes there.'); return;
   }
