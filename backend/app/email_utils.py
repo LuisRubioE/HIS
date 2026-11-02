@@ -335,7 +335,8 @@ def send_backup_email(to_email: str, filename: str, content: bytes) -> bool:
 
     try:
         ctx = ssl.create_default_context()
-        conn = http.client.HTTPSConnection("api.resend.com", timeout=30, context=ctx)
+        # a large attachment takes a while to upload
+        conn = http.client.HTTPSConnection("api.resend.com", timeout=180, context=ctx)
         conn.request("POST", "/emails", body=payload, headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",

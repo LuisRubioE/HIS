@@ -39,7 +39,11 @@ def decrypt(envelope: dict, raw_key: str) -> bytes:
     else:
         # No salt → raw_key is a ready Fernet key.
         key = raw_key.encode("ascii")
-    return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+    data = Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+    if envelope.get("compression") == "gzip":   # backups from late 2026 on are compressed
+        import gzip
+        data = gzip.decompress(data)
+    return data
 
 
 def main(argv: list) -> int:

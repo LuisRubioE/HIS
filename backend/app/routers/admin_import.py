@@ -773,7 +773,12 @@ def encrypt_backup(plaintext: bytes, raw_key: str) -> dict:
         envelope["kdf"] = "pbkdf2-sha256"
         envelope["kdf_iterations"] = _KDF_ITERATIONS
         envelope["salt"] = base64.urlsafe_b64encode(salt).decode("ascii")
-    envelope["payload"] = Fernet(key).encrypt(plaintext).decode("ascii")
+    # Compressed before encrypting: the JSON shrinks several times, which keeps
+    # the weekly email under Resend's attachment limit (decrypt_backup and
+    # scripts/decrypt_backup.py read the flag; older backups have none).
+    import gzip
+    envelope["compression"] = "gzip"
+    envelope["payload"] = Fernet(key).encrypt(gzip.compress(plaintext, 6)).decode("ascii")
     return envelope
 
 
@@ -792,9 +797,13 @@ def decrypt_backup(envelope: dict, raw_key: str) -> bytes:
     else:
         key = raw_key.encode("ascii")
     try:
-        return Fernet(key).decrypt(envelope["payload"].encode("ascii"))
+        data = Fernet(key).decrypt(envelope["payload"].encode("ascii"))
     except (ValueError, InvalidToken) as e:
         raise ValueError("Wrong backup key or corrupted backup file") from e
+    if envelope.get("compression") == "gzip":
+        import gzip
+        data = gzip.decompress(data)
+    return data
 
 
 def _backup_value(v):
@@ -846,7 +855,7 @@ def build_encrypted_backup(db: Session) -> tuple[str, bytes]:
     except Exception as e:
         raise RuntimeError("BACKUP_ENCRYPTION_KEY is not a valid key — regenerate it") from e
 
-    content = json.dumps(envelope, indent=2).encode("utf-8")
+    content = json.dumps(envelope).encode("utf-8")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     return f"his_backup_{stamp}_encrypted.json", content
 

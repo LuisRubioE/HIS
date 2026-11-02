@@ -63,7 +63,9 @@ failed run shows up as failed in Railway.
 
 ### Note on size
 
-The backup includes achievement images (`achievements.image_data`), which
-inflate the file. Email attachments are capped around 40 MB; the job logs a
+The backup is gzip-compressed before it is encrypted (the envelope says
+`"compression": "gzip"`; older backups have no such field and still restore).
+It includes achievement images (`achievements.image_data`) and every CASTLE
+game's journal. Email attachments are capped around 40 MB; the job logs a
 warning above 30 MB. If you outgrow that, switch the destination to object
 storage (Cloudflare R2 / Backblaze B2 / S3) with retention rules.

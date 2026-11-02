@@ -43,6 +43,9 @@ def main() -> int:
     except RuntimeError as e:
         logger.error("Backup not built: %s", e)
         return 1
+    except Exception:
+        logger.exception("Backup not built: unexpected error")
+        return 1
     finally:
         db.close()
 
