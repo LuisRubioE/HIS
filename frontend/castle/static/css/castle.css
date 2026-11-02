@@ -1942,3 +1942,4 @@ body.map-max-on { overflow: hidden; }
 .pip-aid-pages { display: flex; flex-direction: column; align-items: center; gap: .8rem; margin-top: .6rem; }
 .pip-aid-pages > a { display: block; width: 100%; max-width: 900px; }
 .pip-aid-page { width: 100%; max-width: 900px; height: auto; border: 1px solid var(--pip-rule, #d8cfbf); box-shadow: 0 1px 4px rgba(0,0,0,.12); background: #fff; scroll-margin-top: 4.5rem; }
+.ie-summary { margin: .4rem 0 .6rem; }

@@ -133,11 +133,127 @@ function persist(label) {
 }
 
 // ── drawing ───────────────────────────────────────────────────────────────
+// ── power projection (3.3.1) and cards for next turn (10.2) ──────────────
+// Power projection: per naval box, 1 for controlling a port on it, 2 for a
+// port and a naval base; at most three European boxes count; never more than
+// twice the naval units on the map. (Not counted: allied minors' fleets, and
+// the Ottoman North African LoC condition.)
+function powerProjection(p) {
+  const per = [];
+  S.def.seas.forEach(z => {
+    const ports = S.def.spaces.filter(sp => (sp.ports || []).includes(z.id) && controlInfo(sp.id)?.who === p);
+    if (!ports.length) return;
+    const v = ports.some(sp => sp.type === 'navalbase') && ports.some(sp => sp.type !== 'navalbase') ? 2 : 1;
+    per.push({ sea: z, v });
+  });
+  const eu = per.filter(x => x.sea.european).sort((a, b) => b.v - a.v);
+  const counted = [...eu.slice(0, 3), ...per.filter(x => !x.sea.european)];
+  const naval = S.markers.filter(m => pieceDef(m.type).group === 'naval' && pieceDef(m.type).power === p && !/^pd\./.test(m.space)).length;
+  const raw = counted.reduce((t, x) => t + x.v, 0);
+  return { value: Math.min(raw, naval * 2), raw, naval, boxes: counted, dropped: eu.slice(3) };
+}
+// where a track marker stands: its cell's number (null when off the track)
+function trackAt(type) {
+  const m = S.markers.find(x => x.type === type);
+  const k = /\.(\d+)$/.exec(m?.space || '');
+  return k ? +k[1] : null;
+}
+const FP_CARDS = { fp_germany: 1, fp_italy: 1, fp_china_japan: 1, fp_africa: 1, fp_low_countries: 0.5, fp_great_game: 0.5,
+  fp_balkans: 0.5, fp_central_europe: 0.5, fp_caucasus: 0.5, fp_suez: 0.5 };
+const COLONIAL_CARD = { germany: 4, france: 4, uk: 14 };   // colonial keys for +1 card (player displays)
+function cardsNextTurn(p) {
+  const lines = [], add = (label, n) => { if (n) lines.push([label, n]); };
+  const ind = trackAt(`${p}_industry`) ?? 0;
+  add(`Industry ${ind}`, ind >= 6 ? 5 : ind >= 3 ? 4 : 3);
+  const stab = trackAt(`${p}_stability`);
+  if (stab != null) add(`Stability ${stab}`, stab <= 1 ? -1 : (stab === 6 || (p === 'russia' && stab === 5)) ? 1 : 0);
+  if (COLONIAL_CARD[p] && (trackAt(`${p}_ckeys`) ?? 0) >= COLONIAL_CARD[p]) add(`${COLONIAL_CARD[p]}+ colonial keys`, 1);
+  const mine = S.markers.filter(m => (m.space || '').startsWith(`pd.${p}.`));
+  mine.filter(m => FP_CARDS[m.type]).forEach(m => add(pieceDef(m.type).name, FP_CARDS[m.type]));
+  if (p === 'uk' && mine.some(m => (m.type === 'uk_india' || m.type === 'india_card') && !(m.face || 0)) && controlInfo('india')?.who === 'uk') add('India stable', 1);
+  if (p === 'russia' && mine.some(m => m.type === 'russia_tsrr' && m.face === 1)) add('Trans-Siberian Railroad', 1);
+  if (p === 'france' && mine.some(m => m.type === 'france_city_of_light' && (m.face || 0) >= 4)) add('City of Light (4+)', 1);
+  if (mine.some(m => m.type === 'master_caucasus')) add('Master of the Caucasus', 0.5);
+  mine.forEach(m => add(pieceDef(m.type).name + ' marker', { card_plus1: 1, card_minus1: -1, card_plus_half: 0.5 }[m.type] || 0));
+  const sum = lines.reduce((t, [, n]) => t + n, 0);
+  return { total: Math.max(3, Math.ceil(sum)), sum, lines };   // halves round up (4.1.1); never fewer than 3
+}
+// Keep each player's own Power Projection marker where the map puts it, and
+// tell the server how many cards each player draws next turn.
+function syncDerived() {
+  if (!S || S.ctx.readOnly() || S.dirty || S.saving || S.moving) return;
+  const me = S.ctx.faction();
+  if (PLAYERS.includes(me)) {
+    const m = S.markers.find(x => x.type === `${me}_pp`), pp = Math.min(15, powerProjection(me).value);
+    if (m && /^vp\.\d+$/.test(m.space) && m.space !== `vp.${pp}`) {
+      const was = m.space.slice(3); m.space = `vp.${pp}`;
+      persist(`⚓ ${powerName(me)} power projection ${was} → ${pp} (automatic, 3.3.1)`);
+    }
+  }
+  const want = {};
+  (S.game.players || []).forEach(pl => {
+    if (!PLAYERS.includes(pl.faction)) return;
+    const n = cardsNextTurn(pl.faction).total;
+    if (pl.cards_next_turn !== n) { want[pl.faction] = n; pl.cards_next_turn = n; }
+  });
+  if (Object.keys(want).length && S.game.status === 'active')
+    S.ctx.api.updateVariables(S.game.id, { hand_sizes: want }, me).catch(() => {});
+}
+// The summary above the player displays, and the Prep Phase discard (10.4).
+function renderSummary() {
+  const host = document.getElementById('ie-summary');
+  if (!host || !S) return;
+  const ro = S.ctx.readOnly(), me = S.ctx.faction(), gv = S.game.game_variables || {};
+  const turn = S.game.current_turn || 1, done = ((gv.ie_prep_stability || {})[turn] || []);
+  const fmt = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + (Math.abs(n) === 0.5 ? '½' : String(Math.abs(n) % 1 ? Math.abs(n).toFixed(1) : Math.abs(n)));
+  let h = '<div class="pip-vp-grid">';
+  PLAYERS.forEach(p => {
+    const c = cardsNextTurn(p), pp = powerProjection(p);
+    h += `<div class="pip-vp-card"><div class="pip-vp-head"><strong>${ESC(powerName(p))}</strong><span class="pip-vp-total">${c.total} cards</span></div>
+      <div class="pip-vp-lines">${c.lines.map(([l, n]) => `<div class="pip-vp-line item"><span>${ESC(l)}</span><span>${fmt(n)}</span></div>`).join('')}
+      ${c.sum !== c.total ? `<div class="pip-vp-line item text-muted text-xs"><span>${c.sum < 3 ? 'minimum 3 (10.2)' : 'halves round up (4.1.1)'}</span><span>${c.total}</span></div>` : ''}</div>
+      <div class="pip-vp-cardsrow"><span>Power projection <span class="text-muted text-xs">(${pp.boxes.map(b => `${b.sea.name} ${b.v}`).join(', ') || 'no ports'}${pp.raw > pp.value ? `; capped at 2 × ${pp.naval} naval units` : ''}${pp.dropped.length ? `; only 3 European boxes count` : ''})</span></span><strong>${pp.value}</strong></div>`;
+    if (p === me && !ro && S.game.status === 'active') {
+      h += done.includes(p) ? `<div class="text-muted text-xs">Prep Phase discard done this turn.</div>`
+        : `<div class="tm-row"><button class="btn-secondary btn-sm" data-prep="stab">Prep: discard a random card → +1 stability</button>
+          ${p === 'uk' ? `<button class="btn-ghost btn-sm" data-prep="india">… or flip India to stable</button>` : ''}</div>`;
+    }
+    h += '</div>';
+  });
+  host.innerHTML = h + '</div>';
+  host.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => prepDiscard(b.dataset.prep)));
+}
+async function prepDiscard(kind) {
+  const p = S.ctx.faction(), turn = S.game.current_turn || 1;
+  if (!confirm(kind === 'india' ? 'Discard a random card (not a home card or a mandatory event) to flip India to its stable side?'
+    : 'Discard a random card (not a home card or a mandatory event) to gain 1 stability? Once per Prep Phase (10.4).')) return;
+  try {
+    const inst = await S.ctx.api.randomDiscard(S.game.id, 'main', p, true);
+    const name = inst?.card?.name ? ` (${inst.card.name})` : '';
+    if (kind === 'india') {
+      const m = S.markers.find(x => x.type === 'uk_india');
+      if (m && m.face) { delete m.face; persist(`🇮🇳 Prep Phase: the UK discards a random card${name} and flips India to stable (10.4)`); }
+    } else {
+      const m = S.markers.find(x => x.type === `${p}_stability`), k = /\.(\d+)$/.exec(m?.space || '');
+      if (m && k && +k[1] < 6) {
+        const to = m.space.replace(/\d+$/, String(+k[1] + 1)); m.space = to;
+        persist(`⚖ Prep Phase: ${powerName(p)} discards a random card${name} for +1 stability, ${k[1]} → ${+k[1] + 1} (10.4)`);
+      }
+    }
+    const gv = S.game.game_variables || {}, cur = JSON.parse(JSON.stringify(gv.ie_prep_stability || {}));
+    cur[turn] = [...(cur[turn] || []), p];
+    await S.ctx.api.updateVariables(S.game.id, { game_variables: { ie_prep_stability: cur }, base: { ie_prep_stability: gv.ie_prep_stability || null } }, p);
+    gv.ie_prep_stability = cur;
+    renderSummary();
+  } catch (e) { alert('Not done: ' + e.message); }
+}
+
 function draw() {
   if (!S) return;
   S.ctrl?.setMarkers(S.markers);
   if (S.pctrl) S.pctrl.setMarkers(S.markers);
   renderPanel();
+  renderSummary();
 }
 
 // Where a counter can go next, nearest first.
@@ -511,6 +627,7 @@ export async function renderIeMap(game, ctx) {
   }
   showTab(_tab);
   draw();
+  syncDerived();
 }
 let _def = null;
 async function loadDef() {

@@ -3073,6 +3073,30 @@ def _pip_deal_norman_pregame(
 _IE_INITIAL = None
 
 
+def _ie_clear_card_markers(db: Session, game: models.CastleGame, turn: int,
+                           user_id: Optional[int], user_name: str) -> None:
+    """IE 10.3: every plus/minus card marker on a player display goes once the
+    turn's cards are dealt (those waiting on the Turn Track stay)."""
+    gv = dict(game.game_variables or {})
+    markers = gv.get("ie_markers")
+    if not isinstance(markers, list):
+        return
+    on_display = lambda m: (isinstance(m, dict) and str(m.get("type", "")).startswith("card_")
+                            and str(m.get("space", "")).startswith("pd."))
+    keep = [m for m in markers if not on_display(m)]
+    if len(keep) == len(markers):
+        return
+    gv["ie_markers"] = keep
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "message", {
+        "text": f"🃏 {len(markers) - len(gv['ie_markers'])} card marker(s) removed from the player displays after the deal (10.3).",
+        "faction": "moderator",
+    })
+
+
 def _ie_board_initial() -> list:
     """The Campaign set-up of the IE map (frontend/castle/static/data/ie-board.json)."""
     global _IE_INITIAL
@@ -6339,7 +6363,10 @@ def _advance_turn(
         game_id=game.id, turn_number=new_turn, status="active", current_proposer_index=0,
     ))
     db.flush()
-    _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
+    # IE (2.1): the Prep Phase (deal, then the stability discard) comes before
+    # Diplomacy, so its start is logged after the deal below.
+    if game.game_type_code != "ie":
+        _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
 
     # VQ-only end-of-turn board reset:
     # 1. Discard any treasures still on the Portuguese board, logging names.
@@ -6401,6 +6428,15 @@ def _advance_turn(
         # Expire on-table cards (PIP-037 reminder + the 5 sisters) now that the
         # deal has used their markers. Deferred deals do this after the election.
         _pip_end_turn_active_cleanup(db, game, new_turn, user_id, user_name)
+    if game.game_type_code == "ie":
+        _ie_clear_card_markers(db, game, new_turn, user_id, user_name)
+        _log(db, game.id, new_turn, user_id, user_name, "message", {
+            "text": "🃏 Prep Phase (10.0): cards dealt. Each player may now discard one random card (not a home "
+                    "card or a mandatory event) to gain 1 stability (10.4), from the Player Displays tab; the UK "
+                    "may instead flip India to its stable side. Then the Diplomacy Phase.",
+            "faction": "moderator",
+        })
+        _log(db, game.id, new_turn, user_id, user_name, "diplomacy_phase_started", {"turn": new_turn})
 
     _shuffle_deck(db, game.id)
 
