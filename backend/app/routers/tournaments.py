@@ -1,6 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload, joinedload
 from datetime import datetime, timezone
+from pathlib import Path
+import json
+import re
+import unicodedata
 from typing import List, Optional
 
 from ..database import get_db
@@ -65,8 +69,13 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         notes=tp.notes,
         license=tp.license,
         yellow_cards=tp.yellow_cards or 0,
+        replaces=_replaces(tp),
         joined_at=tp.joined_at,
     )
+
+
+def _replaces(tp) -> list[int]:
+    return [int(x) for x in (tp.replaces or "").split(",") if x.strip().isdigit()] if tp else []
 
 
 def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingRow]:
@@ -147,7 +156,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     series_code = (t.series.code or "").upper() if t.series else ""
     if not has_ranking:
         if series_code == "IHISC":
-            rows.sort(key=lambda r: (r.disqualified, -r.round, -r.avg_points, -r.avg_vp))
+            rows.sort(key=lambda r: (r.disqualified, -r.avg_points, -r.round, -r.avg_vp))
         elif series_code == "IHISL":
             rows.sort(key=lambda r: (r.disqualified, -r.round, -r.points, -r.total_vp))
         elif series_code == "IHIST":
@@ -199,6 +208,14 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
     for g in sorted(t.games, key=lambda g: g.id):
         if g.stage and g.stage not in seen:
             seen[g.stage] = len(seen)
+    if _format_of(t) == "cup":
+        # Rounds a qualified player skips (BYE) show even before their tables exist
+        top = max((tp.round or 1 for tp in t.players), default=1)
+        have = {_stage_number(st) for st in seen}
+        for n in range(1, top):
+            if n not in have:
+                for half in ("a", "b"):
+                    seen.setdefault(f"Round {n}{half}", len(seen))
     return sorted(seen, key=lambda st: _stage_key(st, seen[st]))
 
 
@@ -278,9 +295,27 @@ def _stage_table(t: models.Tournament, stage: str, entries: dict, faults: dict, 
         for sub in g.substitutions:
             if sub.out_user_id not in ids:
                 ids.append(sub.out_user_id)
-    rows = []
+    # A replacement takes over the slot: in this stage its row carries the record
+    # of the players it replaced (and of those they had replaced), if they played here
+    replaced_by: dict = {}
+    for tp in t.players:
+        for r in _replaces(tp):
+            replaced_by.setdefault(r, tp.user_id)
+    present = set(ids)
+
+    def holder(uid):
+        seen, cur = {uid}, uid
+        while replaced_by.get(cur) in present and replaced_by[cur] not in seen:
+            cur = replaced_by[cur]
+            seen.add(cur)
+        return cur
+
+    slots: dict = {}
     for uid in ids:
-        es = [e for e in entries.get(uid, []) if e["stage"] == stage]
+        slots.setdefault(holder(uid), []).append(uid)
+    rows = []
+    for uid, members in slots.items():
+        es = [e for m in members for e in entries.get(m, []) if e["stage"] == stage]
         places = [sum(1 for e in es if e["position"] == k) for k in range(1, 7)]
         win_turns = sorted(e["turn"] or 99 for e in es if e["won"])
         u = users.get(uid)
@@ -289,6 +324,7 @@ def _stage_table(t: models.Tournament, stage: str, entries: dict, faults: dict, 
             "games": len(es), "points": sum(e["pts"] for e in es), "total_vp": sum(e["vp"] for e in es),
             "wins": places[0], "places": places,
             "faults": sum(1 for g, _ in faults.get(uid, []) if g.stage == stage),
+            "carries": [users[m].display_name if m in users else str(m) for m in members if m != uid],
         })
         rows[-1]["_key"] = (-rows[-1]["points"], rows[-1]["faults"], -rows[-1]["total_vp"],
                             *[-x for x in places], *win_turns)
@@ -375,6 +411,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             notes=p.notes,
             license=p.license,
             yellow_cards=p.yellow_cards or 0,
+            replaces=_replaces(p),
             joined_at=p.joined_at,
             games_count=st["games"],
             wins_count=st["wins"],
@@ -504,6 +541,235 @@ def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(t)
     return _t_detail(t)
+
+
+# ---- One-off import from the Google Sheets the tournaments used to live in ----
+_BACKFILL_FILE = Path(__file__).resolve().parent.parent / "data" / "tournament_backfill.json"
+
+
+def _norm_name(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[\s\-.]+", " ", s).strip().casefold()
+
+
+@router.post("/{tournament_id}/backfill")
+def backfill_from_sheets(
+    tournament_id: int,
+    apply: bool = False,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth_utils.require_admin),
+):
+    """Compare this edition with its Google Sheet (snapshot in data/tournament_backfill.json):
+    game stages and moderators, player notes, round, DISQ, licenses, waiting list and
+    withdrawals, substitution turns and the rules. Without ?apply=true nothing is written;
+    the answer lists what would change, what could not be matched, and every result on
+    the site that differs from the sheet (those are reported, never changed)."""
+    t = (
+        db.query(models.Tournament)
+        .options(
+            joinedload(models.Tournament.series),
+            selectinload(models.Tournament.players).joinedload(models.TournamentPlayer.user),
+            selectinload(models.Tournament.games).selectinload(models.Game.players),
+            selectinload(models.Tournament.games).selectinload(models.Game.substitutions),
+        )
+        .filter(models.Tournament.id == tournament_id)
+        .first()
+    )
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    key = f"{(t.series.code or '').upper() if t.series else ''}-{t.season}"
+    try:
+        data = json.loads(_BACKFILL_FILE.read_text(encoding="utf-8")).get(key)
+    except (OSError, ValueError):
+        data = None
+    if not data:
+        raise HTTPException(status_code=404, detail=f"No sheet data for {key}")
+
+    users: dict = {}
+    for u in db.query(models.User).all():
+        users.setdefault(_norm_name(u.display_name), []).append(u)
+    changes, warnings, checks = [], [], []
+
+    def user_of(name: str, what: str):
+        found = users.get(_norm_name(name)) or []
+        if len(found) == 1:
+            return found[0]
+        warnings.append(f"{what}: {'no user' if not found else 'several users'} named “{name}”")
+        return None
+
+    def change(kind, target, field, old, new, do):
+        changes.append({"kind": kind, "target": target, "field": field, "old": old, "new": new})
+        if apply:
+            do()
+
+    # Tournament
+    fmt = data.get("format")
+    if fmt and t.format != fmt:
+        change("tournament", t.name, "format", t.format, fmt, lambda: setattr(t, "format", fmt))
+    rules = data.get("rules")
+    if rules and (t.rules or "") != rules:
+        change("tournament", t.name, "rules", f"{len(t.rules or '')} characters", f"{len(rules)} characters",
+               lambda: setattr(t, "rules", rules))
+
+    # Games: stage, moderator; results only checked
+    games = {(g.external_id or "").upper(): g for g in t.games}
+    missing = []
+    for row in data.get("games", []):
+        g = games.get(row["code"])
+        if not g:
+            missing.append(row["code"])
+            continue
+        if row.get("stage") and g.stage != row["stage"]:
+            change("game", row["code"], "stage", g.stage, row["stage"], lambda g=g, v=row["stage"]: setattr(g, "stage", v))
+        if row.get("moderator"):
+            mu = user_of(row["moderator"], f"{row['code']} moderator")
+            if mu and g.table_moderator_id != mu.id:
+                old = g.table_moderator.display_name if g.table_moderator else None
+                change("game", row["code"], "moderator", old, mu.display_name,
+                       lambda g=g, v=mu.id: setattr(g, "table_moderator_id", v))
+        if g.status == models.GameStatus.completed and any(s.get("position") for s in row.get("seats", [])):
+            by_user = {gp.user_id: gp for gp in g.players}
+            by_fac = {gp.faction: gp for gp in g.players}
+            for sb in g.substitutions:          # the sheet may name the player who left the seat
+                if sb.faction in by_fac:
+                    by_user.setdefault(sb.out_user_id, by_fac[sb.faction])
+            for seat in row["seats"]:
+                found = users.get(_norm_name(seat["name"])) or []
+                gp = next((by_user[u.id] for u in found if u.id in by_user), None)
+                if not gp:
+                    checks.append(f"{row['code']}: {seat['name']} is not among the site's players")
+                    continue
+                if seat.get("position") is not None and gp.final_position != seat["position"]:
+                    checks.append(f"{row['code']}: {seat['name']} position site {gp.final_position} · sheet {seat['position']}")
+                if seat.get("vp") is not None and gp.victory_points is not None and int(gp.victory_points) != seat["vp"]:
+                    checks.append(f"{row['code']}: {seat['name']} VP site {gp.victory_points} · sheet {seat['vp']}")
+            if row.get("turn") and g.turn_ended and g.turn_ended != row["turn"]:
+                checks.append(f"{row['code']}: turn site {g.turn_ended} · sheet {row['turn']}")
+            if row.get("victory_type") and g.victory_type and g.victory_type != row["victory_type"]:
+                checks.append(f"{row['code']}: victory site {g.victory_type} · sheet {row['victory_type']}")
+    if missing:
+        warnings.append("In the sheet but not on the site yet (skipped): " + ", ".join(missing))
+    in_sheet = {r["code"] for r in data.get("games", [])}
+    extra = sorted(c for c in games if c and c not in in_sheet)
+    if extra:
+        warnings.append("On the site but not in the sheet: " + ", ".join(extra))
+
+    # Players
+    tps = {tp.user_id: tp for tp in t.players}
+    played = {gp.user_id for g in t.games for gp in g.players} | \
+             {sb.out_user_id for g in t.games for sb in g.substitutions}
+    seated_open = {gp.user_id for g in t.games if g.status != models.GameStatus.completed for gp in g.players}
+    for name, p in data.get("players", {}).items():
+        u = user_of(name, "Player")
+        if not u:
+            continue
+        tp = tps.get(u.id)
+        status = p.get("status")
+        if status == "waiting" and u.id in played:
+            status = None                     # on the waiting list, but has played since
+        if status == "withdrawn" and u.id in seated_open:
+            status = None                     # listed as gone, but still has a table to play
+        if not tp:
+            if status == "waiting":
+                change("player", u.display_name, "registered", None, "waiting list",
+                       lambda u=u: db.add(models.TournamentPlayer(tournament_id=t.id, user_id=u.id, status="waiting",
+                                                                  notes=p.get("notes"), license=p.get("license"))))
+            elif any(p.get(k) for k in ("notes", "license", "disqualified", "status")):
+                warnings.append(f"{u.display_name} is in the sheet but not registered in this tournament (skipped)")
+            continue
+        if status and (tp.status or "active") != status:
+            change("player", u.display_name, "status", tp.status or "active", status,
+                   lambda tp=tp, v=status: setattr(tp, "status", v))
+        for field in ("notes", "license"):
+            v = p.get(field)
+            if v and (getattr(tp, field) or "") != v:
+                change("player", u.display_name, field, getattr(tp, field), v,
+                       lambda tp=tp, f=field, v=v: setattr(tp, f, v))
+        if "replaces" in p:
+            want = []
+            for n in p["replaces"]:
+                x = user_of(n, f"{u.display_name} replaces")
+                if x and (x.id in tps or x.id in played):
+                    want.append(x.id)
+                elif x:
+                    warnings.append(f"{u.display_name} replaces {x.display_name}, who is not in this tournament (skipped)")
+            if set(want) != set(_replaces(tp)):
+                names = lambda ids: ", ".join(next((x.display_name for x in sum(users.values(), []) if x.id == i), str(i))
+                                               for i in ids) or None
+                change("player", u.display_name, "replaces", names(_replaces(tp)), names(want),
+                       lambda tp=tp, v=want: setattr(tp, "replaces", ",".join(map(str, v)) or None))
+        if p.get("round") and (tp.round or 1) != p["round"]:
+            change("player", u.display_name, "round", tp.round, p["round"],
+                   lambda tp=tp, v=p["round"]: setattr(tp, "round", v))
+        if p.get("disqualified") and not tp.disqualified:
+            change("player", u.display_name, "disqualified", False, True,
+                   lambda tp=tp: setattr(tp, "disqualified", True))
+        elif p.get("disqualified") is False and tp.disqualified:
+            warnings.append(f"{u.display_name} is DQ on the site but not in the sheet (left as it is)")
+
+    # Substitutions the site never recorded: the sheet says who left which seat and when;
+    # the player in that seat now is who came in (a chain in one seat goes in turn order)
+    chains: dict = {}
+    next_seq = {g.id: max((sb.seq for sb in g.substitutions), default=0) + 1 for g in t.games}
+    for f in data.get("forfeits", []):
+        g = games.get(f["code"])
+        u = user_of(f["player"], "Forfeit")
+        if g and u:
+            chains.setdefault((g.id, f["faction"]), []).append((f, u, g))
+    for (_, fac), items in chains.items():
+        items.sort(key=lambda x: (x[0]["turn"] is None, x[0]["turn"] or 0))
+        g = items[0][2]
+        seat = next((gp for gp in g.players if gp.faction == fac), None)
+        if not seat:
+            warnings.append(f"{g.external_id}: no {fac} seat on the site")
+            continue
+        for i, (f, u, _) in enumerate(items):
+            if any(sb.out_user_id == u.id for sb in g.substitutions):
+                continue                      # already recorded
+            nxt = items[i + 1][1] if i + 1 < len(items) else (seat.user if seat.user_id != u.id else None)
+            if nxt is None or nxt.id == u.id:
+                warnings.append(f"{g.external_id} {fac}: the sheet says {u.display_name} left, "
+                                f"but the site still has them in that seat")
+                continue
+            seq = next_seq[g.id]
+            next_seq[g.id] += 1
+            change("substitution", f"{g.external_id} {fac}", "created", None,
+                   f"{u.display_name} → {nxt.display_name}" + (f" (turn {f['turn']})" if f["turn"] else ""),
+                   lambda g=g, fac=fac, u=u, nxt=nxt, f=f, seq=seq: db.add(models.GameSubstitution(
+                       game_id=g.id, faction=fac, out_user_id=u.id, in_user_id=nxt.id,
+                       substituted_by_id=current_user.id, seq=seq, turn=f["turn"])))
+
+    # Substitution turns, read from the sheet notes (the incoming player's note wins a conflict)
+    wanted: dict = {}
+    for sub in data.get("subs", []):
+        u = user_of(sub["player"], "Substitution")
+        if not u:
+            continue
+        for code in sub["codes"]:
+            g = games.get(code)
+            if not g:
+                continue
+            mine = [sb for sb in g.substitutions if u.id in (sb.in_user_id, sb.out_user_id)]
+            if not mine:
+                warnings.append(f"{code}: no substitution of {u.display_name} recorded on the site (turn {sub['turn']})")
+            for sb in mine:
+                incoming = sb.in_user_id == u.id
+                prev = wanted.get(sb.id)
+                if prev and prev[1] != sub["turn"]:
+                    warnings.append(f"{code} {sb.faction}: the sheet gives turn {prev[1]} and turn {sub['turn']}")
+                    if prev[2] or not incoming:
+                        continue
+                wanted[sb.id] = (sb, sub["turn"], incoming, code)
+    for sb, turn, _, code in wanted.values():
+        if sb.turn != turn:
+            change("substitution", f"{code} {sb.faction}", "turn", sb.turn, turn,
+                   lambda sb=sb, v=turn: setattr(sb, "turn", v))
+
+    if apply and changes:
+        db.commit()
+    return {"tournament": t.name, "sheet": key, "applied": bool(apply and changes),
+            "changes": changes, "warnings": warnings, "checks": checks}
 
 
 @router.delete("/{tournament_id}", status_code=204)
@@ -708,6 +974,9 @@ def patch_tournament_player(
         tp.license = (data.license or "").strip() or None
     if data.yellow_cards is not None:
         tp.yellow_cards = data.yellow_cards
+    if data.replaces is not None:
+        ids = [i for i in dict.fromkeys(data.replaces) if i != user_id]
+        tp.replaces = ",".join(map(str, ids)) or None
     db.commit()
     db.refresh(tp)
     return _tp_out(tp)

@@ -245,6 +245,7 @@ def _migrate_schema():
             ("tournament_players", "notes", "TEXT"),
             ("tournament_players", "license", "VARCHAR(120)"),
             ("tournament_players", "yellow_cards", "INTEGER NOT NULL DEFAULT 0"),
+            ("tournament_players", "replaces", "TEXT"),
             ("game_substitutions", "turn", "INTEGER"),
         ]:
             if inspector.has_table(table) and col not in {c["name"] for c in inspector.get_columns(table)}:

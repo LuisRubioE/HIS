@@ -309,6 +309,9 @@ class TournamentPlayer(Base):
     notes          = Column(Text, nullable=True)           # shown in the standings (forfeits, replacements…)
     license        = Column(String(120), nullable=True)    # League roster: Founder, Permanent License…
     yellow_cards   = Column(Integer, default=0, nullable=False, server_default="0")
+    # League: players whose slot this one took over ("1,2"); in a stage they share,
+    # the replacement carries their record
+    replaces       = Column(Text, nullable=True)
     joined_at      = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("tournament_id", "user_id", name="uq_tournament_player"),)

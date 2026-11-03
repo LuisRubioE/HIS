@@ -518,6 +518,7 @@ class TournamentPlayerOut(BaseModel):
     notes: Optional[str] = None
     license: Optional[str] = None
     yellow_cards: int = 0
+    replaces: List[int] = []
     joined_at: datetime
     games_count: int = 0
     wins_count: int = 0
@@ -532,6 +533,7 @@ class TournamentPlayerPatch(BaseModel):
     notes: Optional[str] = Field(None, max_length=2000)
     license: Optional[str] = Field(None, max_length=120)
     yellow_cards: Optional[int] = Field(None, ge=0, le=9)
+    replaces: Optional[List[int]] = None
 
 
 class TournamentStandingRow(BaseModel):

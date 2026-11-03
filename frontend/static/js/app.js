@@ -3207,23 +3207,23 @@ function _stageShort(name) {
 
 // League: one standings card per group, play-in and final (as in the sheet)
 function _tournStageTables(t) {
-  return `<div class="tourn-stage-grid">${(t.stage_tables || []).map(tb => `
+  return `<div class="tourn-stage-grid">${(t.stage_tables || []).map(tb => { const showF = tb.rows.some(r => r.faults); return `
     <div class="tourn-stage-card">
       <div class="tourn-stage-head"><strong>${escHtml(tb.stage)}</strong>
         <span style="color:var(--text-muted);font-size:0.8rem">${tb.completed}/${tb.games} played</span></div>
       <div class="table-wrap"><table class="standings-table tourn-mini">
-        <thead><tr><th class="pos">#</th><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">VP</th><th class="num">W</th><th class="num" title="Faults (abandoned or replaced)">F</th></tr></thead>
+        <thead><tr><th class="pos">#</th><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">VP</th><th class="num">W</th>${showF ? `<th class="num" title="Faults (abandoned or replaced)">F</th>` : ""}</tr></thead>
         <tbody>${tb.rows.map((r, i) => `<tr class="${i < 3 && r.games ? `rank-${i + 1}` : ""}">
           <td class="pos">${i + 1}</td>
-          <td onclick="closeTournamentDetail();showPlayerProfile(${r.user_id})" style="cursor:pointer"><span class="clickable-link">${r.country ? flagImg(r.country) : ""}${escHtml(r.user_name)}</span></td>
+          <td onclick="closeTournamentDetail();showPlayerProfile(${r.user_id})" style="cursor:pointer"><span class="clickable-link">${r.country ? flagImg(r.country) : ""}${escHtml(r.user_name)}</span>${(r.carries || []).length ? `<div class="tourn-carries" title="Took over the slot, with its record">↳ ${escHtml(r.carries.join(", "))}</div>` : ""}</td>
           <td class="num">${r.games}</td>
           <td class="num"><strong>${(r.points || 0).toLocaleString()}</strong></td>
           <td class="num">${r.total_vp || 0}</td>
           <td class="num">${r.wins || 0}</td>
-          <td class="num ${r.faults ? "tourn-cell-disq" : ""}">${r.faults || ""}</td>
+          ${showF ? `<td class="num ${r.faults ? "tourn-cell-disq" : ""}">${r.faults || ""}</td>` : ""}
         </tr>`).join("")}</tbody>
       </table></div>
-    </div>`).join("")}</div>`;
+    </div>`; }).join("")}</div>`;
 }
 
 function _ordinal(n) {
@@ -3277,14 +3277,19 @@ function _tournPlayersHtml(t, canEdit) {
     .forEach(p => (by[p.status || "active"] || by.active).push(p));
   const showLic = t.players.some(p => p.license) || isStaff;
   const showCards = t.players.some(p => p.yellow_cards) || isStaff;
-  const showNotes = t.players.some(p => p.notes) || isStaff;
+  const showNotes = t.players.some(p => p.notes || (p.replaces || []).length) || isStaff;
+  const nameOf = Object.fromEntries(t.players.map(p => [p.user_id, p.user_name]));
+  const repNames = p => (p.replaces || []).map(id => nameOf[id] || `#${id}`).join(", ");
   const row = (p, i) => `<tr>
     <td class="pos">${i + 1}</td>
     <td onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" style="cursor:pointer"><span class="clickable-link">${p.country ? flagImg(p.country) : ""}${escHtml(p.user_name)}</span>${p.disqualified ? ` <span class="tourn-cell-disq">DQ</span>` : ""}</td>
     <td class="num">${p.elo != null ? Math.round(p.elo) : "—"}</td>
     ${showLic ? `<td>${isStaff ? `<input class="tourn-inp" value="${escHtml(p.license || "")}" onchange="_patchTournPlayer(${t.id},${p.user_id},{license:this.value})">` : escHtml(p.license || "")}</td>` : ""}
     ${showCards ? `<td class="num">${isStaff ? `<input class="tourn-inp" type="number" min="0" style="width:48px" value="${p.yellow_cards || 0}" onchange="_patchTournPlayer(${t.id},${p.user_id},{yellow_cards:parseInt(this.value)||0})">` : (p.yellow_cards ? "🟨".repeat(Math.min(p.yellow_cards, 5)) : "")}</td>` : ""}
-    ${showNotes ? `<td>${isStaff ? `<input class="tourn-inp tourn-inp-wide" value="${escHtml(p.notes || "")}" placeholder="e.g. Substitute of …" onchange="_patchTournPlayer(${t.id},${p.user_id},{notes:this.value})">` : `<span class="tourn-notes">${escHtml(p.notes || "")}</span>`}</td>` : ""}
+    ${showNotes ? `<td>${isStaff
+      ? `<input class="tourn-inp tourn-inp-wide" value="${escHtml(p.notes || "")}" placeholder="e.g. Substitute of …" onchange="_patchTournPlayer(${t.id},${p.user_id},{notes:this.value})">
+         <input class="tourn-inp tourn-inp-wide" style="margin-top:0.2rem" value="${escHtml(repNames(p))}" placeholder="Replaces (League slot): names, comma-separated" onchange="_patchTournReplaces(${t.id},${p.user_id},this.value)">`
+      : `<span class="tourn-notes">${escHtml(p.notes || "")}${(p.replaces || []).length ? `${p.notes ? "<br>" : ""}Replaces ${escHtml(repNames(p))}` : ""}</span>`}</td>` : ""}
     ${isStaff ? `<td><select class="tourn-inp" onchange="_patchTournPlayer(${t.id},${p.user_id},{status:this.value})">
       ${["active", "waiting", "withdrawn"].map(s => `<option value="${s}" ${(p.status || "active") === s ? "selected" : ""}>${s === "active" ? "Playing" : s === "waiting" ? "Waiting list" : "Withdrawn"}</option>`).join("")}
     </select></td>` : ""}
@@ -3300,10 +3305,21 @@ function _tournPlayersHtml(t, canEdit) {
   return btn + (html || `<p style="color:var(--text-muted)">No players registered yet.</p>`);
 }
 
+// "Replaces" takes names of players of this tournament; unknown names are refused
+async function _patchTournReplaces(tid, uid, text) {
+  const t = await API.tournaments.get(tid);
+  const norm = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const byName = Object.fromEntries(t.players.map(p => [norm(p.user_name), p.user_id]));
+  const names = text.split(",").map(s => s.trim()).filter(Boolean);
+  const bad = names.filter(n => !byName[norm(n)]);
+  if (bad.length) { alert(`Not in this tournament: ${bad.join(", ")}`); return; }
+  await _patchTournPlayer(tid, uid, { replaces: names.map(n => byName[norm(n)]) });
+}
+
 async function _patchTournPlayer(tid, uid, body) {
   try {
     await API.tournaments.patchPlayer(tid, uid, body);
-    if ("status" in body) _renderTournamentDetail(tid);
+    if ("status" in body || "replaces" in body) _renderTournamentDetail(tid);
   } catch (err) { alert(err.message || "Could not save."); }
 }
 
@@ -3335,6 +3351,53 @@ async function _saveTournRules(tid) {
     });
     _renderTournamentDetail(tid);
   } catch (err) { alert(err.message || "Could not save the rules."); }
+}
+
+// Admin: one-off import of stages, moderators, notes, rules… from the old Google Sheet.
+// The first call is a dry run; "Apply" writes exactly what the preview listed.
+async function _tournBackfill(tid, apply = false) {
+  const box = el(`tourn-backfill-${tid}`);
+  if (!box) return;
+  box.innerHTML = `<div class="tourn-bf"><div class="loader"><div class="spinner"></div> ${apply ? "Applying…" : "Comparing with the sheet…"}</div></div>`;
+  let r;
+  try { r = await API.tournaments.backfill(tid, apply); }
+  catch (err) { box.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  const LABEL = { "game stage": "Game stage", "game moderator": "Table moderator", "player notes": "Player notes",
+    "player license": "License", "player round": "Cup round", "player status": "Status", "player disqualified": "DISQ",
+    "player registered": "Added to the waiting list", "player replaces": "Replaces (League slot)", "substitution turn": "Substitution turn",
+    "substitution created": "Substitution recorded",
+    "tournament format": "Format", "tournament rules": "Rules" };
+  const groups = {};
+  r.changes.forEach(c => (groups[`${c.kind} ${c.field}`] ||= []).push(c));
+  const val = v => v == null || v === "" ? `<span style="color:var(--text-muted)">—</span>` : escHtml(String(v));
+  const list = (title, items, open) => items.length ? `<details ${open ? "open" : ""}><summary><strong>${title}</strong> (${items.length})</summary>
+      <ul class="tourn-bf-list">${items.map(x => `<li>${escHtml(x)}</li>`).join("")}</ul></details>` : "";
+  const head = r.applied
+    ? `<strong>✓ Applied ${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}.</strong>`
+    : r.changes.length
+      ? `<strong>${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}</strong> — nothing has been written yet.`
+      : `<strong>The site already matches ${escHtml(r.sheet)}.</strong>`;
+  box.innerHTML = `<div class="tourn-bf">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap">
+      <div>${head}</div>
+      <div style="display:flex;gap:0.4rem">
+        ${!r.applied && r.changes.length ? `<button class="btn btn-primary btn-sm" onclick="if(confirm('Apply ${r.changes.length} changes from the sheet?'))_tournBackfill(${tid}, true)">Apply ${r.changes.length} changes</button>` : ""}
+        <button class="btn btn-ghost btn-sm" onclick="el('tourn-backfill-${tid}').innerHTML=''">Close</button>
+      </div>
+    </div>
+    ${Object.entries(groups).map(([k, cs]) => `<details><summary>${escHtml(LABEL[k] || k)} (${cs.length})</summary>
+      <div class="table-wrap"><table class="standings-table tourn-mini"><tbody>
+        ${cs.map(c => `<tr><td>${escHtml(c.target)}</td><td>${val(c.old)}</td><td>→</td><td>${val(c.new)}</td></tr>`).join("")}
+      </tbody></table></div></details>`).join("")}
+    ${list("Results on the site that differ from the sheet (not changed)", r.checks, true)}
+    ${list("Could not be matched or applied", r.warnings, false)}
+  </div>`;
+  if (r.applied) {
+    const keep = box.innerHTML;
+    await _renderTournamentDetail(tid);
+    const nb = el(`tourn-backfill-${tid}`);
+    if (nb) nb.innerHTML = keep.replace(/<button class="btn btn-primary[^>]*>[^<]*<\/button>/, "");
+  }
 }
 
 async function _renderTournamentDetail(id) {
@@ -3435,7 +3498,7 @@ async function _renderTournamentDetail(id) {
               const standingCells = showStandingCols ? `
                 ${roundCell}
                 ${showTotalPtsCol  ? `<td class="num"><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>` : ""}
-                ${showAvgPtsCol    ? `<td class="num">${(st?.avg_points ?? 0).toFixed(1)}</td>`                    : ""}
+                ${showAvgPtsCol    ? `<td class="num">${(st?.avg_points ?? 0).toLocaleString("en-US", { maximumFractionDigits: 1 })}</td>` : ""}
                 ${showBuchholtzCol ? `<td class="num">${(st?.buchholtz ?? 0).toLocaleString()}</td>`               : ""}
                 ${showTotalVPCol   ? `<td class="num">${(st?.total_vp ?? 0).toLocaleString()}</td>`                : ""}
                 ${showAvgVPCol     ? `<td class="num">${(st?.avg_vp ?? 0).toFixed(2)}</td>`                        : ""}
@@ -3555,7 +3618,9 @@ async function _renderTournamentDetail(id) {
         &nbsp;·&nbsp; ${statusBadge(t.status)}
         ${t.game_count ? ` &nbsp;·&nbsp; ${t.completed_game_count}/${t.game_count} games played` : ""}
         ${isStaff ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.5rem;font-size:0.78rem" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='block'">✎ Edit description</button>` : ""}
+        ${isAdmin && ["IHISC", "IHISL", "IHIST"].includes(seriesCode) ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.3rem;font-size:0.78rem" onclick="_tournBackfill(${t.id})">⇪ Import from sheet</button>` : ""}
       </div>
+      <div id="tourn-backfill-${t.id}"></div>
       ${t.description ? `<p style="margin-bottom:0.5rem;white-space:pre-line">${escHtml(t.description)}</p>` : ""}
       ${editDescHtml}
       <div class="tourn-tabs">${tabs.map(([k, l]) => `<button class="tourn-tab ${k === tab ? "active" : ""}" onclick="_setTournTab('${k}')">${escHtml(l)}</button>`).join("")}</div>
