@@ -305,6 +305,7 @@ class GameCreate(BaseModel):
     external_id: str
     notes: Optional[str] = Field(None, max_length=5000)
     table_moderator_id: Optional[int] = None
+    stage: Optional[str] = Field(None, max_length=40)
 
     @model_validator(mode="after")
     def validate_game(self) -> "GameCreate":
@@ -347,6 +348,7 @@ class GamePatch(BaseModel):
     tournament_id: Optional[int] = None       # ≤0 means "friendly" (clear tournament)
     players: Optional[List[GamePlayerIn]] = None  # None = don't change players
     table_moderator_id: Optional[int] = None  # -1 = clear; positive int = set; None = no change
+    stage: Optional[str] = Field(None, max_length=40)   # "" = clear; None = no change
 
 
 class GameResult(BaseModel):
@@ -423,6 +425,7 @@ class GamePlayerOut(BaseModel):
 class SubstituteIn(BaseModel):
     faction: str
     in_user_id: int
+    turn: Optional[int] = None
 
 
 class SubstitutionOut(BaseModel):
@@ -433,6 +436,7 @@ class SubstitutionOut(BaseModel):
     in_user_id: int
     in_user_name: str
     seq: int
+    turn: Optional[int] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -460,6 +464,7 @@ class GameOut(BaseModel):
     edited_at: Optional[datetime] = None
     table_moderator_id: Optional[int] = None
     table_moderator_name: Optional[str] = None
+    stage: Optional[str] = None
     players: List[GamePlayerOut]
     substitutions: List[SubstitutionOut] = []
 
@@ -477,6 +482,8 @@ class TournamentCreate(BaseModel):
 
 class TournamentPatch(BaseModel):
     description: Optional[str] = None
+    rules: Optional[str] = None
+    format: Optional[Literal["cup", "league", "swiss", ""]] = None   # "" = from the series
 
 
 class TournamentOut(BaseModel):
@@ -507,15 +514,24 @@ class TournamentPlayerOut(BaseModel):
     final_position: Optional[int]
     disqualified: bool
     round: int = 1
+    status: str = "active"
+    notes: Optional[str] = None
+    license: Optional[str] = None
+    yellow_cards: int = 0
     joined_at: datetime
     games_count: int = 0
     wins_count: int = 0
+    elo: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
 
 class TournamentPlayerPatch(BaseModel):
     round: Optional[int] = None
+    status: Optional[Literal["active", "waiting", "withdrawn"]] = None
+    notes: Optional[str] = Field(None, max_length=2000)
+    license: Optional[str] = Field(None, max_length=120)
+    yellow_cards: Optional[int] = Field(None, ge=0, le=9)
 
 
 class TournamentStandingRow(BaseModel):
@@ -530,6 +546,11 @@ class TournamentStandingRow(BaseModel):
     total_vp: int = 0
     avg_vp: float = 0.0
     disqualified: bool = False
+    wins: int = 0
+    faults: int = 0                          # forfeits / removals (substituted out)
+    cells: dict = {}                         # stage -> table code, "BYE" or "DISQ"
+    notes: Optional[str] = None
+    rating: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -553,6 +574,11 @@ class TournamentDetailOut(BaseModel):
     standings: List[TournamentStandingRow] = []
     game_count: int = 0
     completed_game_count: int = 0
+    format: Optional[str] = None             # effective format: cup | league | swiss | None
+    rules: Optional[str] = None
+    stages: List[str] = []                   # stage names in play order
+    stage_tables: List[dict] = []            # per-stage standings (league groups, play-in, final)
+    schedule: List[dict] = []                # every table, by stage, pending ones included
 
     model_config = {"from_attributes": True}
 

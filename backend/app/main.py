@@ -234,6 +234,26 @@ def _migrate_schema():
                 conn.commit()
                 logger.info("Added columns to games.")
 
+    # Tournament structure (stages, formats, rules, roster notes)
+    with engine.connect() as conn:
+        altered = False
+        for table, col, ddl in [
+            ("games", "stage", "VARCHAR(40)"),
+            ("tournaments", "format", "VARCHAR(10)"),
+            ("tournaments", "rules", "TEXT"),
+            ("tournament_players", "status", "VARCHAR(12) NOT NULL DEFAULT 'active'"),
+            ("tournament_players", "notes", "TEXT"),
+            ("tournament_players", "license", "VARCHAR(120)"),
+            ("tournament_players", "yellow_cards", "INTEGER NOT NULL DEFAULT 0"),
+            ("game_substitutions", "turn", "INTEGER"),
+        ]:
+            if inspector.has_table(table) and col not in {c["name"] for c in inspector.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                altered = True
+        if altered:
+            conn.commit()
+            logger.info("Added tournament structure columns.")
+
     # Add final_position to game_players if missing
     if inspector.has_table("game_players"):
         gp_cols = {c["name"] for c in inspector.get_columns("game_players")}

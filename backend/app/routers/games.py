@@ -239,6 +239,7 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
             in_user_id=s.in_user_id,
             in_user_name=users_map[s.in_user_id].display_name if s.in_user_id in users_map else "?",
             seq=s.seq,
+            turn=s.turn,
             created_at=s.created_at,
         )
         for s in subs
@@ -282,6 +283,7 @@ def _game_out(game: models.Game, db: Session) -> schemas.GameOut:
         edited_at=game.edited_at,
         table_moderator_id=game.table_moderator_id,
         table_moderator_name=tm_name,
+        stage=game.stage,
         players=players_out,
         substitutions=substitutions_out,
     )
@@ -351,6 +353,7 @@ def create_game(
         tournament_id=data.tournament_id,
         notes=data.notes,
         table_moderator_id=table_mod_id,
+        stage=(data.stage or "").strip() or None,
     )
     db.add(game)
     db.flush()
@@ -583,6 +586,8 @@ def patch_game(
         game.external_id = data.external_id or None
     if data.tournament_id is not None:
         game.tournament_id = data.tournament_id if data.tournament_id > 0 else None
+    if data.stage is not None:
+        game.stage = data.stage.strip() or None
     if data.table_moderator_id is not None:
         if data.table_moderator_id <= 0:
             game.table_moderator_id = None
@@ -948,6 +953,7 @@ def add_substitution(
         in_user_id=data.in_user_id,
         substituted_by_id=moderator.id,
         seq=last_seq + 1,
+        turn=data.turn,
     )
     db.add(sub)
 

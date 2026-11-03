@@ -5,6 +5,7 @@ from typing import List, Optional
 
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
+from ..models import GAME_FACTIONS, GAME_ELO_ATTR
 
 router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
 
@@ -60,6 +61,10 @@ def _tp_out(tp: models.TournamentPlayer) -> schemas.TournamentPlayerOut:
         final_position=tp.final_position,
         disqualified=tp.disqualified,
         round=tp.round if tp.round is not None else 1,
+        status=tp.status or "active",
+        notes=tp.notes,
+        license=tp.license,
+        yellow_cards=tp.yellow_cards or 0,
         joined_at=tp.joined_at,
     )
 
@@ -68,6 +73,8 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     """Compute live standings: points, VP, avg, Buchholtz — sub-aware."""
     completed = [g for g in t.games if g.status == models.GameStatus.completed]
     tp_map    = {tp.user_id: tp for tp in t.players}
+    stages    = _ordered_stages(t)
+    faults    = _faults(t)
 
     # Phase 1 – per-player raw data
     # Points come from each game's own game_type — correct for multigame tournaments
@@ -101,7 +108,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
 
     # Phase 3 – Buchholtz + build rows
     rows = []
-    all_ids = {tp.user_id for tp in t.players} | set(pgames.keys())
+    all_ids = {tp.user_id for tp in t.players if (tp.status or "active") != "waiting"} | set(pgames.keys())
     for uid in all_ids:
         tp   = tp_map.get(uid)
         user = tp.user if tp else None
@@ -113,7 +120,15 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
         )
         avg_pts = round(st["pts"] / st["denom"], 1) if st["denom"] else 0.0
         avg_vp  = round(st["avg_vp"] / st["denom"], 1) if st["denom"] else 0.0
+        if user is None:
+            user = next((gp.user for g in t.games for gp in g.players if gp.user_id == uid), None)
         rows.append(schemas.TournamentStandingRow(
+            wins=sum(1 for e in pgames.get(uid, []) if e["position"] == 1),
+            faults=len(faults.get(uid, [])),
+            cells=_player_cells(t, uid, stages, tp, faults),
+            notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
+            rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
+                   if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
             user_id=uid,
             user_name=user.display_name if user else str(uid),
             country=user.country if user else None,
@@ -144,6 +159,169 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     return rows
 
 
+# ── Tournament structure: stages, schedule, per-format standings ───────────────
+# A game's stage ("Round 1a", "Group 2", "Play-In", "Final", "Round 3"…) places
+# it in the tournament. The Cup plays paired rounds to a final (average points,
+# then average VP), the League groups then a play-in and a final (total points,
+# then faults, VP, wins, places, fastest wins), the Trilogy a Swiss (total
+# points, Buchholz, VP). Formats come from the series unless one is set.
+
+_SERIES_FORMAT = {"IHISC": "cup", "IHISL": "league", "IHIST": "swiss"}
+
+
+def _format_of(t: models.Tournament) -> Optional[str]:
+    if t.format:
+        return t.format
+    return _SERIES_FORMAT.get((t.series.code or "").upper()) if t.series else None
+
+
+def _stage_key(name: str, first_seen: int):
+    """Play order of stage names: groups, rounds (1a, 1b, 2a…), play-ins,
+    semifinals, the final; anything else by first appearance."""
+    import re
+    n = (name or "").strip().lower()
+    num = re.search(r"(\d+)\s*([a-z])?\b", n)
+    k = (int(num.group(1)), num.group(2) or "") if num else (0, "")
+    for rank, word in enumerate(("group", "round", "play", "semi", "final")):
+        if n.startswith(word):
+            return (rank, k, first_seen)
+    return (9, k, first_seen)
+
+
+def _stage_number(name: str) -> Optional[int]:
+    import re
+    m = re.match(r"\s*round\s*(\d+)", (name or "").lower())
+    return int(m.group(1)) if m else None
+
+
+def _ordered_stages(t: models.Tournament) -> list[str]:
+    seen: dict = {}
+    for g in sorted(t.games, key=lambda g: g.id):
+        if g.stage and g.stage not in seen:
+            seen[g.stage] = len(seen)
+    return sorted(seen, key=lambda st: _stage_key(st, seen[st]))
+
+
+def _game_entries(t: models.Tournament) -> dict:
+    """Per player, one entry per completed game: stage, code, place, points, VP."""
+    out: dict = {}
+    for g in t.games:
+        if g.status != models.GameStatus.completed:
+            continue
+        g_pts = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        auto = (g.victory_type or "") in _AUTO_VICTORY_TYPES
+        ids = [gp.user_id for gp in g.players]
+        for gp in g.players:
+            won = gp.faction == g.winning_faction
+            out.setdefault(gp.user_id, []).append({
+                "stage": g.stage, "code": g.external_id or f"#{g.id}", "position": gp.final_position or 999,
+                "pts": g_pts.get(gp.final_position or 999, 0),
+                "vp": (gp.victory_points or 0) + (_AUTO_VICTORY_BONUS_VP if won and auto else 0),
+                "won": won, "turn": g.turn_ended, "opp_ids": [x for x in ids if x != gp.user_id],
+            })
+    return out
+
+
+def _faults(t: models.Tournament) -> dict:
+    """Who left which table (substituted out: a forfeit or a removal), per player."""
+    out: dict = {}
+    for g in t.games:
+        for s in g.substitutions:
+            out.setdefault(s.out_user_id, []).append((g, s))
+    return out
+
+
+def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
+    """What the sheets wrote by hand: substitutions in, forfeits out."""
+    bits = []
+    for g in sorted(t.games, key=lambda g: g.external_id or ""):
+        for s in g.substitutions:
+            when = f" in Turn {s.turn}" if s.turn else ""
+            code = g.external_id or f"#{g.id}"
+            if s.in_user_id == uid:
+                bits.append(f"Substitution in {code}{when}")
+            if s.out_user_id == uid:
+                bits.append(f"Left {code}-{s.faction.capitalize()}{when}")
+    return "; ".join(bits) or None
+
+
+def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict) -> dict:
+    """Per stage: the table code the player sits at, DISQ where they left it,
+    BYE where their round says they skipped that stage (Cup)."""
+    cells: dict = {}
+    for g in t.games:
+        if not g.stage:
+            continue
+        if any(gp.user_id == uid for gp in g.players):
+            cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
+    for g, s in faults.get(uid, []):
+        if g.stage:
+            cells.setdefault(g.stage, []).append("DISQ")
+    out = {st: " · ".join(v) for st, v in cells.items()}
+    rnd = (tp.round if tp and tp.round else 1)
+    for st in stages:
+        n = _stage_number(st)
+        if st not in out and n is not None and rnd > n:
+            out[st] = "BYE"
+    return out
+
+
+def _stage_table(t: models.Tournament, stage: str, entries: dict, faults: dict, users: dict) -> dict:
+    """Standings of one stage (a League group, the play-in, the final): points,
+    then fewer faults, VP, wins, 2nd/3rd… places and the fastest wins."""
+    games = [g for g in t.games if g.stage == stage]
+    ids = []
+    for g in games:
+        for gp in g.players:
+            if gp.user_id not in ids:
+                ids.append(gp.user_id)
+        for sub in g.substitutions:
+            if sub.out_user_id not in ids:
+                ids.append(sub.out_user_id)
+    rows = []
+    for uid in ids:
+        es = [e for e in entries.get(uid, []) if e["stage"] == stage]
+        places = [sum(1 for e in es if e["position"] == k) for k in range(1, 7)]
+        win_turns = sorted(e["turn"] or 99 for e in es if e["won"])
+        u = users.get(uid)
+        rows.append({
+            "user_id": uid, "user_name": u.display_name if u else str(uid), "country": u.country if u else None,
+            "games": len(es), "points": sum(e["pts"] for e in es), "total_vp": sum(e["vp"] for e in es),
+            "wins": places[0], "places": places,
+            "faults": sum(1 for g, _ in faults.get(uid, []) if g.stage == stage),
+        })
+        rows[-1]["_key"] = (-rows[-1]["points"], rows[-1]["faults"], -rows[-1]["total_vp"],
+                            *[-x for x in places], *win_turns)
+    rows.sort(key=lambda r: r["_key"])
+    for r in rows:
+        r.pop("_key")
+    done = sum(1 for g in games if g.status == models.GameStatus.completed)
+    return {"stage": stage, "rows": rows, "games": len(games), "completed": done}
+
+
+def _schedule(t: models.Tournament, stages: list) -> list:
+    """Every table of the tournament by stage, the ones still to play included."""
+    order = {st: i for i, st in enumerate(stages)}
+    out = []
+    for g in sorted(t.games, key=lambda g: (order.get(g.stage, 999), g.external_id or "", g.id)):
+        seats = GAME_FACTIONS.get(g.game_type or "his", [])
+        players = sorted(g.players, key=lambda gp: seats.index(gp.faction) if gp.faction in seats else 99)
+        out.append({
+            "id": g.id, "code": g.external_id or f"#{g.id}", "stage": g.stage, "game_type": g.game_type or "his",
+            "status": g.status.value if hasattr(g.status, "value") else str(g.status),
+            "turn": g.turn_ended, "victory_type": g.victory_type, "winning_faction": g.winning_faction,
+            "completed_at": g.completed_at.isoformat() if g.completed_at else None,
+            "moderator": g.table_moderator.display_name if g.table_moderator else None,
+            "players": [{"user_id": gp.user_id, "name": gp.user.display_name if gp.user else str(gp.user_id),
+                         "country": gp.user.country if gp.user else None, "faction": gp.faction,
+                         "position": gp.final_position, "vp": gp.victory_points} for gp in players],
+            "substitutions": [{"faction": sb.faction, "out": sb.out_user.display_name if sb.out_user else None,
+                               "in": sb.in_user.display_name if sb.in_user else None, "turn": sb.turn}
+                              for sb in g.substitutions],
+        })
+    return out
+
+
 def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
     """Auto-add any player who appeared in a tournament game but isn't registered. Returns True if rows were added."""
     registered = {tp.user_id for tp in t.players}
@@ -158,6 +336,18 @@ def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
 
 
 def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
+    fmt = _format_of(t)
+    stages = _ordered_stages(t)
+    entries = _game_entries(t)
+    faults = _faults(t)
+    users = {tp.user_id: tp.user for tp in t.players if tp.user}
+    for g in t.games:
+        for gp in g.players:
+            if gp.user:
+                users.setdefault(gp.user_id, gp.user)
+        for sb in g.substitutions:
+            if sb.out_user:
+                users.setdefault(sb.out_user_id, sb.out_user)
     game_count = len(t.games)
     completed = sum(1 for g in t.games if g.status == models.GameStatus.completed)
 
@@ -181,9 +371,14 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
             final_position=p.final_position,
             disqualified=p.disqualified,
             round=p.round if p.round is not None else 1,
+            status=p.status or "active",
+            notes=p.notes,
+            license=p.license,
+            yellow_cards=p.yellow_cards or 0,
             joined_at=p.joined_at,
             games_count=st["games"],
             wins_count=st["wins"],
+            elo=(getattr(p.user, GAME_ELO_ATTR.get(t.game_type or "his", "elo_rating"), None) if p.user else None),
         )
 
     return schemas.TournamentDetailOut(
@@ -205,6 +400,11 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         standings=_compute_standings(t),
         game_count=game_count,
         completed_game_count=completed,
+        format=fmt,
+        rules=t.rules,
+        stages=stages,
+        stage_tables=[_stage_table(t, st, entries, faults, users) for st in stages] if fmt == "league" else [],
+        schedule=_schedule(t, stages),
     )
 
 
@@ -471,6 +671,10 @@ def patch_tournament(
         raise HTTPException(status_code=404, detail="Tournament not found")
     if "description" in data.model_fields_set:
         t.description = data.description or None
+    if "rules" in data.model_fields_set:
+        t.rules = data.rules or None
+    if "format" in data.model_fields_set:
+        t.format = data.format or None
     db.commit()
     db.refresh(t)
     return _t_out(t)
@@ -482,9 +686,10 @@ def patch_tournament_player(
     user_id: int,
     data: schemas.TournamentPlayerPatch,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    _: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
-    """Admin can update per-player tournament attributes (e.g. round)."""
+    """Staff update per-player tournament attributes: round, status (active /
+    waiting list / withdrawn), notes, license and yellow cards."""
     tp = db.query(models.TournamentPlayer).filter(
         models.TournamentPlayer.tournament_id == tournament_id,
         models.TournamentPlayer.user_id == user_id,
@@ -495,6 +700,14 @@ def patch_tournament_player(
         if data.round < 1:
             raise HTTPException(status_code=400, detail="Round must be ≥ 1")
         tp.round = data.round
+    if data.status is not None:
+        tp.status = data.status
+    if "notes" in data.model_fields_set:
+        tp.notes = (data.notes or "").strip() or None
+    if "license" in data.model_fields_set:
+        tp.license = (data.license or "").strip() or None
+    if data.yellow_cards is not None:
+        tp.yellow_cards = data.yellow_cards
     db.commit()
     db.refresh(tp)
     return _tp_out(tp)

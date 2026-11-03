@@ -2554,3 +2554,33 @@ body.env-testing .nav-links { background-color: inherit; }
 .honour-medals { margin-left: .35rem; white-space: nowrap; }
 .honour-medal { margin-left: .1rem; cursor: help; font-size: .95rem; line-height: 1; display: inline-block; vertical-align: -0.1em; }
 .honour-medal small { font-size: .68rem; color: var(--text-muted); margin-left: .05rem; }
+
+/* ---- Tournament page: tabs, per-round cells, groups, schedule ---- */
+.tourn-tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin: 0.8rem 0 1rem; }
+.tourn-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 0.45rem 0.8rem; margin-bottom: -1px;
+  color: var(--text-muted); font: inherit; font-size: 0.92rem; cursor: pointer; }
+.tourn-tab:hover { color: var(--text); }
+.tourn-tab.active { color: var(--gold-light); border-bottom-color: var(--gold-light); font-weight: 600; }
+.tourn-stage-col { white-space: nowrap; font-size: 0.8rem; }
+.tourn-cell-disq { color: var(--error); font-weight: 600; }
+.tourn-cell-bye { color: var(--text-muted); font-style: italic; }
+.tourn-notes { font-size: 0.8rem; color: var(--text-muted); white-space: pre-line; }
+.tourn-stage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.8rem; }
+.tourn-stage-card { border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; background: var(--bg-card); min-width: 0; }
+.tourn-stage-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3rem; }
+.tourn-mini { font-size: 0.82rem; }
+.tourn-mini th.pos, .tourn-mini td.pos { width: 2rem; }
+.tourn-sched { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.6rem; }
+.tourn-sched-card { border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.6rem; background: var(--bg-card); cursor: pointer; min-width: 0; }
+.tourn-sched-card:hover { border-color: var(--gold-light); }
+.tourn-sched-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.3rem; }
+.tourn-seat { display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 0.4rem; font-size: 0.82rem; padding: 0.1rem 0; align-items: center; }
+.tourn-seat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tourn-seat.is-winner .tourn-seat-name { font-weight: 700; }
+.tourn-seat-res { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tourn-sub { color: var(--gold-dark); cursor: help; }
+.tourn-sched-meta { margin-top: 0.3rem; font-size: 0.78rem; color: var(--text-muted); }
+.tourn-rules { white-space: pre-line; line-height: 1.55; font-size: 0.92rem; }
+.tourn-inp { font-size: 0.82rem; padding: 0.15rem 0.3rem; max-width: 9rem; }
+.tourn-inp-wide { max-width: none; width: 100%; min-width: 10rem; }
+@media (max-width: 600px) { .tourn-stage-grid, .tourn-sched { grid-template-columns: 1fr; } }
