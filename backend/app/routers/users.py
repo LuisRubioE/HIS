@@ -99,6 +99,24 @@ def ranking(
     for u in users:
         u.last_game_at = last_game_map.get(u.id)
     result = [schemas.UserSummary.model_validate(u) for u in users]
+    # Podiums (1st-3rd) in tournaments that have finished, for the medals by each name.
+    pod_rows = (
+        db.query(models.TournamentPlayer.user_id, models.TournamentPlayer.final_position,
+                 models.Tournament.name, models.Tournament.ended_at)
+        .join(models.Tournament, models.Tournament.id == models.TournamentPlayer.tournament_id)
+        .filter(
+            models.Tournament.status == models.TournamentStatus.completed,
+            models.TournamentPlayer.final_position.between(1, 3),
+            models.TournamentPlayer.disqualified == False,  # noqa: E712
+        )
+        .order_by(models.TournamentPlayer.final_position, models.Tournament.ended_at)
+        .all()
+    )
+    honours: dict = {}
+    for uid, pos, name, _ in pod_rows:
+        honours.setdefault(uid, []).append({"position": pos, "name": name})
+    for r in result:
+        r.honours = honours.get(r.id, [])
     # Contact details (email) are visible only to authenticated viewers.
     if viewer is None:
         for r in result:

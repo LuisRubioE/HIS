@@ -1593,6 +1593,18 @@ function filterRanking() {
   renderRankingRows(filtered);
 }
 
+// Gold, silver and bronze by a name: its podiums in tournaments that have
+// finished; the tooltip names them.
+function honourMedals(honours) {
+  if (!honours || !honours.length) return "";
+  return `<span class="honour-medals">${[1, 2, 3].map(pos => {
+    const won = honours.filter(h => h.position === pos);
+    if (!won.length) return "";
+    const tip = won.map(h => h.name).join(" · ");
+    return `<span class="honour-medal" title="${escHtml(tip)}">${POSITION_MEDAL[pos]}${won.length > 1 ? `<small>×${won.length}</small>` : ""}</span>`;
+  }).join("")}</span>`;
+}
+
 function renderRankingRows(players) {
   const tbody = el("ranking-tbody");
   if (!tbody) return;
@@ -1614,7 +1626,7 @@ function renderRankingRows(players) {
       <td>
         <div class="player-name-cell">
           ${flagLgImg(u.country)}
-          <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+          <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}${honourMedals(u.honours)}</span>
         </div>
       </td>
       <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>

@@ -186,6 +186,8 @@ class UserSummary(BaseModel):
     last_game_at: Optional[datetime] = None
     last_login_at: Optional[datetime] = None
     tournaments_count: int = 0
+    # Podiums in completed tournaments (ranking page medals): [{position, name}]
+    honours: List[dict] = []
 
     @computed_field
     @property
