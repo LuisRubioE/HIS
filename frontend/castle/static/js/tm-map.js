@@ -371,7 +371,7 @@ function flipNasridHome(sp) {
     persist(`🏳 ${placeName(sp.id)}: Nasrid control marker placed (not a home space any more)`);
   }
 }
-function setController(place, power) {
+function setController(place, power, quiet) {
   const sp = spaceOf(place); if (!sp || !power) return;
   if (nasridHomeSpace(sp)) return setNasridHomeControl(sp, power);
   const before = controllerOf(place);
@@ -384,7 +384,7 @@ function setController(place, power) {
   const home = isHomeOf(sp, power);
   const needs = !!S.def.control[marker] && (!home || (!!SHAPE_OF[sp.type] && major));
   if (needs) S.markers.push({ kind: 'control', space: place, power: marker, shape: SHAPE_OF[sp.type] || 'hex' });
-  persist(`🏳 ${placeName(place)}: ${powerName(power)} control${home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
+  persist(quiet ? null : `🏳 ${placeName(place)}: ${powerName(power)} control${home ? ' (home)' : ''}${before && before !== power ? ` (was ${powerName(before)})` : ''}`);
 }
 // Whose troops a space builds by default: its controller's (Spain builds
 // Castilian outside Aragon's home spaces); off-board boxes their own power's.
@@ -1239,8 +1239,28 @@ function minorInfl(m, p, d) {
   persistVar('minors', `🤝 ${PLAYER_LABEL[p]} influence on ${powerName(m)} ${d > 0 ? 'rises' : 'falls'} ${before} → ${st.infl[p]}`);
   renderMinors(); draw();
 }
-// Set who controls a minor: pl is a player or '' for none. Returns true when it changed.
+// When a minor changes hands, the spaces its previous owner held (the minor
+// itself while inactive, else its ally) pass to the new owner; a space someone
+// else took stays as it is. The candidates are the minor's home spaces and any
+// space under the minor's own marker (the Papacy's). Returns the spaces moved.
+function transferMinorSpaces(m, fromPower, toPower) {
+  const norm = p => (SPANISH.has(p) ? 'spain' : p);
+  const from = norm(fromPower || m), to = toPower || m;
+  if (from === norm(to)) return [];
+  const moved = [];
+  S.def.spaces.forEach(sp => {
+    if (sp.home !== m && controlMarker(sp.id)?.power !== m) return;
+    if (norm(controllerOf(sp.id)) !== from) return;
+    setController(sp.id, to, true);
+    moved.push(placeName(sp.id));
+  });
+  if (moved.length) S.ctx.log(`🏳 ${powerName(m)}: ${moved.join(', ')} pass from ${powerName(fromPower || m)} to ${powerName(to)} control`);
+  return moved;
+}
+// Set who controls a minor: pl is a player or '' for none. Returns false when
+// nothing changed, else the spaces whose control passed to the new owner.
 function setMinorControl(m, pl) {
+  const prevPower = minorControl(m);
   if (m === 'papacy') {
     const v = PLAYERS.includes(pl) ? pl : 'none';
     if ((papacyAllyPlayer() || 'none') === v) return false;
@@ -1258,8 +1278,9 @@ function setMinorControl(m, pl) {
     st.control = pw;
     persistVar('minors');
   }
+  const moved = transferMinorSpaces(m, prevPower, minorControl(m));
   renderMinors(); draw();
-  return true;
+  return moved;
 }
 function openResolve(m) {
   const st = S.vars.minors.cur[m], name = powerName(m), pope = currentPope();
@@ -1332,12 +1353,13 @@ async function resolveMinor(m, mode, resolver, adj, pope) {
   if (mode === 'curia') { st.infl = J(st.init); st.resolved = false; }   // 21.7: back to the starting boxes
   else st.resolved = true;
   persistVar('minors');
-  setMinorControl(m, activates ? winner : '');
+  const moved = setMinorControl(m, activates ? winner : '') || [];
   const ctrl = ctrlLabel(minorControl(m));
   const why = mode === 'event' ? `event played by ${PLAYER_LABEL[resolver]}` : mode === 'pope' ? `new Pope ${(pope || currentPope()).name}` : mode === 'curia' ? 'Roman Curia' : 'all compete';
   S.ctx.log(`🤝 ${name} resolved (${why}): ${detail}. ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}. Control → ${ctrl}.`);
   renderMinors(); draw();
-  alert(`${name}: ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.\n\n${detail}`);
+  alert(`${name}: ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.`
+    + (moved.length ? `\nControl markers changed in: ${moved.join(', ')}.` : '') + `\n\n${detail}`);
 }
 
 // ── Weddings · Diplomacy (the printed board) ─────────────────────────────
@@ -2137,5 +2159,5 @@ export function tmBusy() {
   return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
 }
 // exposed for tests
-export const _tm = { solve, click: (id) => onPlaceClick(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
+export const _tm = { solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };
