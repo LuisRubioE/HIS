@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=40';
-import { renderTmMap, tmBusy } from './tm-map.js?v=36';
+import { CastleAPI, onMutation } from './castle-api.js?v=41';
+import { renderTmMap, tmBusy } from './tm-map.js?v=37';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8473,6 +8473,10 @@ function _formatLogEntryText(e) {
     case 'tm_nasrid_home_lost': return `🏳 Winter (18.2): ${(d.spaces || []).join(', ')} no longer Nasrid home space${(d.spaces || []).length === 1 ? '' : 's'}; the special Spanish marker turned to its normal side`;
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
     case 'tm_catalan_surrender':     return `🏳 Victory Phase, Turn ${d.turn}: ${esc(d.holder === 'aragon' || d.holder === 'castile' || d.holder === 'spain' ? 'Spain' : (d.holder || '?'))} holds Barcelona, so the Principality of Catalonia surrenders (22.1). ${d.units} Catalan unit${d.units === 1 ? '' : 's'} removed from the game (Anjou included)${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. France +${d.vp} VP (Barcelona: ${d.pairs} spaces in pairs, ${d.threes} in threes). Council of the Principality leaves the game.`;
+    case 'tm_beltranejos_surrender': return `🏳 ${d.why === 'tordesillas' ? 'Treaty of Tordesillas' : `Victory Phase, Turn ${d.turn}: the Beltranejos hold no key or strategic home space`}, so the Beltranejos faction surrenders for good (22.1). ${d.units || 0} unit counter${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ` and ${esc(d.leaders.join(', '))}` : ''} removed${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. Queen Joanna the Beltraneja leaves the game.`;
+    case 'tm_nasrid_surrender': return `🏳 Victory Phase, Turn ${d.turn}: ${d.case === 'declared' ? 'Spain declares' : 'the Nasrids hold none of their home keys:'} the Nasrid Kingdom surrenders (22.1). Spain +1 VP (Reconquest)${d.alhambra_vp ? `; Muslim +${d.alhambra_vp} VP (Alhambra, ${d.alhambra_spaces} Castilian or Aragonese home spaces)` : ''}${(d.to_spain || []).length ? `; to Spain: ${esc(d.to_spain.join(', '))}` : ''}${(d.to_north_africa || []).length ? `; to North Africa: ${esc(d.to_north_africa.join(', '))}` : ''}${(d.leaders || []).length ? `; ${esc(d.leaders.join(', '))} removed` : ''}${d.genoa ? '; Genoa deactivated' : ''}. The Sultans of Fez rule; the Nasrid cards leave the game. The Muslim player now moves up to four Nasrid land units to a North African home key (Power Boards tab).`;
+    case 'tm_nasrid_evacuation_done': return `🏳 Nasrid surrender: ${d.kept} Nasrid land unit${d.kept === 1 ? '' : 's'} kept in North Africa, ${d.removed} removed from the game${d.boabdil ? `; Boabdil goes to ${esc(d.key)}` : ''}.`;
+    case 'tm_nasrid_surrender_declared': return d.value ? '🏳 Spain declares the surrender of the Nasrid Kingdom (applies in this Victory Phase)' : '🏳 Spain withdraws its declaration of the Nasrid surrender';
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
@@ -8615,18 +8619,6 @@ const _TM_TOGGLES = [
     key: 'treaty_barcelona',
     label: 'Treaty of Barcelona',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
-    playerCanDeactivate: false,
-  },
-  {
-    key: 'nasrids_surrender',
-    label: 'Nasrids Surrender',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Nasrids have surrendered. Multiple cards will be permanently removed from the game. Are you sure?',
-    playerCanDeactivate: false,
-  },
-  {
-    key: 'beltranejos_surrender',
-    label: 'Beltranejos Surrender',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Beltranejos have surrendered. Queen Joanna the Beltraneja (TM-004) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: false,
   },
   {

@@ -1876,6 +1876,63 @@ function pushVP(vp) {
   S.ctx.api.updateVariables(S.game.id, { vp: want, vp_absolute: true }, S.ctx.faction()).catch(() => {});
 }
 function vpLog(t) { return `⭐ ${t}`; }
+// ── Surrenders (22.1) ────────────────────────────────────────────────────
+// The server checks and applies them in the Victory Determination Phase (and
+// the Beltranejos' at the Treaty of Tordesillas too); each power card says
+// whether its limited power has surrendered. Two steps are the players': Spain
+// may declare the Nasrid surrender with Granada and one other Nasrid key, and
+// after it the Muslim player moves up to four Nasrid land units to a North
+// African home key, then confirms.
+const SURRENDERS = { france: ['catalans_surrender', 'The Principality of Catalonia', 'when another major power holds Barcelona'],
+  portugal: ['beltranejos_surrender', 'The Beltranejos', 'when they hold no home key or strategic home space, or with the Treaty of Tordesillas'],
+  muslim: ['nasrids_surrender', 'The Nasrid Kingdom', 'when it holds none of Granada, Almería and Málaga, or when Spain declares it'] };
+const NASRID_KEYS = ['granada', 'almeria', 'malaga'];
+function nasridDeclarable() {
+  const sp = (k) => SPANISH.has(controllerOf(k));
+  return sp('granada') && (sp('almeria') || sp('malaga')) && NASRID_KEYS.some(k => controllerOf(k) === 'nasrid');
+}
+function surrenderBlock(p, gv, ro) {
+  let h = '';
+  const s = SURRENDERS[p];
+  if (s) {
+    const t = gv[`${s[0]}_turn`];
+    h += gv[s[0]]
+      ? `<div class="tm-surrender done">🏳 <strong>${s[1]} has surrendered</strong> (22.1)${t ? `, Turn ${t}` : ''}: out of the game.</div>`
+      : `<div class="tm-surrender">${s[1]}: not surrendered. CASTLE checks it in each Victory Phase (${s[2]}).</div>`;
+  }
+  if (p === 'muslim' && gv.tm_nasrid_evacuation) {
+    const ev = gv.tm_nasrid_evacuation, mk = (ev.morisco_keys || []).map(k => spaceOf(k)?.name || k);
+    const keys = ['fez', 'marrakech', 'tangier', 'tlemcen'].filter(k => playerOf(controllerOf(k)) === 'muslim');
+    h += `<div class="tm-surrender todo"><strong>Nasrid surrender, your step:</strong> on the map, move up to four Nasrid land units (regulars or cavalry) to a North African home key, then confirm. Boabdil goes to that key (unless he is a captive); every other Nasrid unit leaves the game.
+      ${mk.length ? `<div style="margin-top:.25rem">${ESC(mk.join(' and '))} ${mk.length > 1 ? 'were' : 'was'} still Nasrid: place up to two Morisco regulars there and apply steps a, b and c of the Morisco Uprising (20.1).</div>` : ''}
+      ${ro ? '' : `<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center"><select class="tm-evac-key">${(keys.length ? keys : ['fez', 'marrakech', 'tangier', 'tlemcen']).map(k => `<option value="${k}">${ESC(spaceOf(k)?.name || k)}</option>`).join('')}</select><button class="btn-primary btn-sm tm-evac-go">Confirm the evacuation</button></div>`}</div>`;
+  }
+  if (p === 'spain' && !gv.nasrids_surrender) {
+    if (gv.tm_nasrid_surrender_declared) {
+      h += `<div class="tm-surrender todo">🏳 <strong>Spain declares the Nasrid surrender</strong>: it applies in this turn's Victory Phase if Spain still holds Granada and one other Nasrid key.${ro ? '' : ' <button class="btn-ghost btn-sm tm-nas-declare" data-v="0">Withdraw</button>'}</div>`;
+    } else if (nasridDeclarable()) {
+      h += `<div class="tm-surrender">Spain holds Granada and one other Nasrid key: it may declare the Nasrid surrender (22.1), with a Morisco Uprising at once.${ro ? '' : ' <button class="btn-secondary btn-sm tm-nas-declare" data-v="1">Declare the Nasrid surrender</button>'}</div>`;
+    }
+  }
+  return h;
+}
+function wireSurrenders(wrap) {
+  wrap.querySelectorAll('.tm-nas-declare').forEach(b => b.addEventListener('click', async () => {
+    const v = b.dataset.v === '1';
+    if (v && !confirm('Declare the surrender of the Nasrid Kingdom? It applies in this turn\'s Victory Phase if Spain still holds Granada and one other Nasrid key (22.1).')) return;
+    b.disabled = true;
+    try { await S.ctx.api.tmNasridDeclare(S.game.id, v); S.ctx.reload(); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
+  wrap.querySelectorAll('.tm-evac-go').forEach(b => b.addEventListener('click', async () => {
+    const key = wrap.querySelector('.tm-evac-key')?.value;
+    if (!key || !confirm(`Every Nasrid unit outside the North African home keys leaves the game, and Boabdil goes to ${spaceOf(key)?.name || key}. Confirm?`)) return;
+    if (S.dirty) { alert('Your last moves on the map are still being saved: try again in a moment.'); return; }
+    b.disabled = true;
+    try { await S.ctx.api.tmNasridEvacuation(S.game.id, key); S.ctx.reload(); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
+}
 function renderVp() {
   const wrap = document.getElementById('tm-vp-body');
   if (!wrap || !S) return;
@@ -1908,8 +1965,7 @@ function renderVp() {
     const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
     const garrison = p === 'france' ? inBox('england_garrison') : [];
     const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
-      + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>`
-        + `<label class="tm-vp-flag" title="Checked by CASTLE in each Victory Phase: Barcelona held by another major power (22.1)"><input type="checkbox" disabled ${gv.catalans_surrender ? 'checked' : ''}> Catalonia surrendered</label>` : '');
+      + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
@@ -1922,6 +1978,7 @@ function renderVp() {
       <div class="pip-vp-cardsrow"><span>Fortresses still to place</span>
         <span>${ro ? '' : `<button class="pip-vp-ex" data-fort="-1" data-p="${p}" ${V.forts[p] <= 0 ? 'disabled' : ''}>−</button> `}<strong>${V.forts[p]}</strong>${ro ? '' : ` <button class="pip-vp-ex" data-fort="1" data-p="${p}">＋</button>`}</span></div>
       <div class="tm-vp-flags">${flags}</div>
+      ${surrenderBlock(p, gv, ro)}
       ${handBlock(p)}
       <div class="tm-hc" data-hc="${p}">${hcBlock(p)}</div>
       <div class="pip-vp-hand text-xs text-muted"><strong>Automatic victory (22.2):</strong> ${kb + (p === 'spain' ? 0 : heldHome.length)} of ${N + (p === 'spain' ? 0 : req.length)} keys${p === 'spain' ? '' : `, every home key among them`}.${notHeld.length ? ` Home keys not held: ${ESC(notHeld.join(', '))}.` : ''}</div>
@@ -1930,6 +1987,7 @@ function renderVp() {
   }).join('') + '</div>';
   const sum = document.getElementById('tm-vp-sum');
   if (sum) sum.innerHTML = PLAYERS.map(p => `<span class="tm-vp-chip">${swatch(MAIN_POWER[p])} ${PLAYER_LABEL[p]} <strong>${vp[p].total}</strong></span>`).join('');
+  wireSurrenders(wrap);
   if (ro) return;
   const redo = (label) => { persistVar('vp', label ? vpLog(label) : null); renderVp(); draw(); };
   wrap.querySelectorAll('[data-cors]').forEach(b => b.addEventListener('click', () => {

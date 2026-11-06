@@ -1943,3 +1943,6 @@ body.map-max-on { overflow: hidden; }
 .pip-aid-pages > a { display: block; width: 100%; max-width: 900px; }
 .pip-aid-page { width: 100%; max-width: 900px; height: auto; border: 1px solid var(--pip-rule, #d8cfbf); box-shadow: 0 1px 4px rgba(0,0,0,.12); background: #fff; scroll-margin-top: 4.5rem; }
 .ie-summary { margin: .4rem 0 .6rem; }
+.tm-surrender { font-size: .74rem; color: var(--text-muted, #777); margin: .3rem 0 .1rem; line-height: 1.35; }
+.tm-surrender.done { color: inherit; padding: .25rem .4rem; border-left: 3px solid #8a6d3b; background: rgba(138, 109, 59, .1); }
+.tm-surrender.todo { color: inherit; padding: .3rem .45rem; border: 1px solid #b3261e; border-radius: 4px; background: rgba(179, 38, 30, .06); }

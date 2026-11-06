@@ -829,31 +829,75 @@ _TM_TOGGLE_DEFS = {
         "card": "TM-118",
         "player_can_deactivate": False,
     },
-    "nasrids_surrender": {
-        "cards_to_remove": [
-            ("TM-084", True),   # (natural_id, compensate_if_in_hand)
-            ("TM-100", True),
-            ("TM-112", True),
-            ("TM-025", True),
-            ("TM-110", True),
-            ("TM-001", False),  # HC — no compensation
-        ],
-        "player_can_deactivate": False,
-    },
-    "beltranejos_surrender": {
-        "cards_to_remove": [
-            ("TM-004", False),  # HC — no compensation
-        ],
-        "player_can_deactivate": False,
-    },
-    # catalans_surrender: no longer a toggle; the server checks and applies
-    # it in each Victory Determination Phase (deck_engine._tm_catalan_surrender).
+    # The surrenders of the Nasrids, the Beltranejos and Catalonia are no longer
+    # toggles: the server checks and applies them (deck_engine._tm_*_surrender).
     "gibraltar_controlled_by_nasrids": {
         # Pure tracking toggle — no card side effects, freely reversible by
         # any player. Drives Boabdil's admin (0 → 1) when active.
         "player_can_deactivate": True,
     },
 }
+
+
+def _tm_plays(game, user, faction_name: str) -> bool:
+    """The user plays that faction here, or moderates the game, or is an admin."""
+    return any(p.user_id == user.id and p.faction in (faction_name, "moderator") for p in game.players) \
+        or user.role == getattr(his_models.UserRole, "admin", None)
+
+
+@router.post("/games/{game_id}/tm/nasrid-surrender-declare")
+def tm_nasrid_surrender_declare(
+    game_id: int, data: _ToggleIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Spain declares (or withdraws) the optional surrender of the Nasrid
+    Kingdom (22.1: Granada and one other Nasrid key); the Victory Phase applies
+    it if the condition still holds."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not _tm_plays(game, current_user, "spain"):
+        raise HTTPException(403, "Only the Spanish player (or the moderator) can declare it")
+    gv = dict(game.game_variables or {})
+    if gv.get("nasrids_surrender"):
+        raise HTTPException(400, "The Nasrid Kingdom has already surrendered")
+    if data.value:
+        gv["tm_nasrid_surrender_declared"] = True
+    else:
+        gv.pop("tm_nasrid_surrender_declared", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_nasrid_surrender_declared", {"value": bool(data.value)})
+    db.commit()
+    return {"ok": True, "declared": bool(data.value)}
+
+
+class _EvacIn(BaseModel):
+    key: str
+
+
+@router.post("/games/{game_id}/tm/nasrid-evacuation")
+def tm_nasrid_evacuation(
+    game_id: int, data: _EvacIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """After the Nasrid surrender the Muslim player has moved up to four Nasrid
+    land units to a North African home key: the rest leave the game."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not _tm_plays(game, current_user, "muslim"):
+        raise HTTPException(403, "Only the Muslim player (or the moderator) can confirm it")
+    try:
+        out = deck_engine.tm_nasrid_evacuation_done(db, game, data.key, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, **out}
 
 
 @router.post("/games/{game_id}/tm/toggle/{toggle_name}")

@@ -660,6 +660,7 @@ def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended
         tv["store"] = store
         gv["tm_vp"] = tv
     gv["catalans_surrender"] = True
+    gv["catalans_surrender_turn"] = ended
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
@@ -675,6 +676,201 @@ def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended
         "pairs": len(pairs), "threes": three_count, "vp": vp,
     })
     return True
+
+
+def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+
+
+def _tm_power_of_marker(d: dict, m: dict):
+    if m.get("kind") == "unit":
+        return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+    if m.get("kind") == "leader":
+        return (d["leaders"].get(m.get("id")) or {}).get("power")
+    return None
+
+
+def _tm_add_vp(gv: dict, player: str, items: list) -> None:
+    tv = dict(gv.get("tm_vp") or {})
+    store = dict(tv.get("store") or {})
+    store[player] = list(store.get(player) or []) + items
+    tv["store"] = store
+    gv["tm_vp"] = tv
+
+
+# ── TM 22.1: the Beltranejos faction (permanent surrender) ───────────────────
+# In the Victory Determination Phase when it controls no key or strategic home
+# space, and at once when the Treaty of Tordesillas event occurs.
+def _tm_beltranejos_beaten(b: _TmBoard) -> bool:
+    homes = [sid for sid, sp in b.spaces.items() if sp.get("home") == "beltranejos" and sp.get("type") in ("key", "strategic")]
+    return bool(homes) and not any(b.controller(sid) == "beltranejos" for sid in homes)
+
+
+def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
+                              user_id: Optional[int], user_name: str, why: str) -> bool:
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or gv.get("beltranejos_surrender"):
+        return False
+    d = _tm_board_def()
+    info = {"turn": ended, "why": why, "units": 0, "leaders": [], "handed": []}
+    if gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
+        b = _TmBoard(game, turn)
+        ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+        gone = [m for m in ms if _tm_power_of_marker(d, m) == "beltranejos"]
+        info["units"] = sum(1 for m in gone if m.get("kind") == "unit")
+        info["leaders"] = [(d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) for m in gone if m.get("kind") == "leader"]
+        ms = [m for m in ms if m not in gone]
+        handed = {}
+        # their control markers: the space goes to its home power (Castile for a Beltranejo home space)
+        for m in [m for m in ms if m.get("kind") == "control" and m.get("power") == "beltranejos"]:
+            home = (d["spaces"].get(m.get("space")) or {}).get("home")
+            handed[m["space"]] = "castile" if home in (None, "beltranejos") else home
+        # their home spaces with no marker are now Castilian home spaces, held by Castile
+        for sid, sp in d["spaces"].items():
+            if sp.get("home") == "beltranejos" and sid not in handed and b.controller(sid) == "beltranejos":
+                handed[sid] = "castile"
+        for sid, pw in handed.items():
+            _tm_set_control(ms, d, sid, pw)
+        info["handed"] = [[(d["spaces"].get(sid) or {}).get("name", sid), (d["powers"].get(pw) or {}).get("name", pw)] for sid, pw in handed.items()]
+        gv["tm_markers"] = ms
+    gv["beltranejos_surrender"] = True
+    gv["beltranejos_surrender_turn"] = ended
+    _tm_save_gv(db, game, gv)
+    tm_force_card_to_removed(db, game, "TM-004", user_id, user_name, reason="beltranejos_surrender",
+                             compensate=False, side_effects=False)
+    _log(db, game.id, turn, user_id, user_name, "tm_beltranejos_surrender", info)
+    return True
+
+
+# ── TM 22.1: the Nasrid Kingdom ───────────────────────────────────────────────
+# Automatic when the Nasrids hold none of their home keys (Spain holds all three,
+# or anyone else does: a power with no home key has surrendered). With Granada
+# and one other key Spanish, Spain may declare it (tm_nasrid_surrender_declared,
+# a button on the Spanish power board); the Victory Phase applies it if that
+# still holds. The Muslim player then moves up to four Nasrid land units (and
+# Boabdil) to a North African home key and confirms (tm_nasrid_evacuation);
+# the rest of the Nasrid units leave the game then.
+_TM_NASRID_KEYS = ("granada", "almeria", "malaga")
+_TM_NA_HOME_KEYS = ("fez", "marrakech", "tangier", "tlemcen")
+_TM_NASRID_CARDS = [("TM-084", True), ("TM-100", True), ("TM-112", True), ("TM-025", True),
+                    ("TM-110", True), ("TM-026", True), ("TM-001", False)]   # TM-026 El Zagal: a Muslim ruler card
+
+
+def _tm_nasrid_case(b: _TmBoard, gv: dict) -> Optional[str]:
+    held = [k for k in _TM_NASRID_KEYS if b.controller(k) == "nasrid"]
+    if not held:
+        return "keys"
+    spanish = lambda k: b.player_of(b.controller(k)) == "spain"
+    if gv.get("tm_nasrid_surrender_declared") and spanish("granada") and (spanish("almeria") or spanish("malaga")):
+        return "declared"
+    return None
+
+
+def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
+                         user_id: Optional[int], user_name: str, case: str) -> bool:
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or gv.get("nasrids_surrender"):
+        return False
+    d = _tm_board_def()
+    info = {"turn": ended, "case": case}
+    if gv.get("tm_board") and isinstance(gv.get("tm_markers"), list):
+        b = _TmBoard(game, turn)
+        ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+        _tm_add_vp(gv, "spain", [{"type": "vp_reconquista", "label": f"Reconquest (Nasrid surrender, Turn {ended})", "vp": 1}])
+        # the Alhambra: 1 VP per three Castilian or Aragonese home spaces the Muslim player holds
+        n = sum(2 if sid in ("zahara", "gibraltar") else 1 for sid, sp in d["spaces"].items()
+                if ({sp.get("home"), sp.get("home2")} & {"castile", "aragon"}) and b.player_of(b.controller(sid)) == "muslim")
+        info["alhambra_spaces"], info["alhambra_vp"] = n, n // 3
+        if n // 3:
+            _tm_add_vp(gv, "muslim", [{"type": "vp_alhambra", "label": f"Alhambra (Nasrid surrender, Turn {ended})", "vp": 1} for _ in range(n // 3)])
+        morisco_here = {m.get("space") for m in ms if (m.get("kind") == "piece" and m.get("type") == "moriscos_up")
+                        or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco")}
+        to_spain, to_na = [], []
+        for sid, sp in d["spaces"].items():
+            if b.controller(sid) != "nasrid":
+                continue
+            if {sp.get("home"), sp.get("home2")} & {"castile", "aragon", "nasrid"}:
+                if sid not in morisco_here:
+                    _tm_set_control(ms, d, sid, "castile")
+                    to_spain.append(sp.get("name", sid))
+            else:
+                _tm_set_control(ms, d, sid, "north_africa")
+                to_na.append(sp.get("name", sid))
+        info["to_spain"], info["to_north_africa"] = to_spain, to_na
+        gone = [m for m in ms if m.get("kind") == "leader" and _tm_power_of_marker(d, m) == "nasrid" and m.get("id") != "boabdil"]
+        info["leaders"] = [(d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")) for m in gone]
+        ms = [m for m in ms if m not in gone]
+        # Genoa, if allied to the Nasrids: deactivated, the Muslim influence with it gone
+        mins = gv.get("tm_minors")
+        if isinstance(mins, dict) and isinstance(mins.get("genoa"), dict) and mins["genoa"].get("control") == "nasrid":
+            g = dict(mins["genoa"])
+            g["control"] = None
+            for k in ("infl", "init"):
+                if isinstance(g.get(k), dict):
+                    g[k] = dict(g[k], muslim=0)
+            mins = dict(mins, genoa=g)
+            gv["tm_minors"] = mins
+            for sid, sp in d["spaces"].items():
+                if sp.get("home") == "genoa":
+                    ms = [m for m in ms if not (m.get("kind") == "control" and m.get("space") == sid and m.get("power") == "nasrid")]
+            info["genoa"] = True
+        gv["tm_markers"] = ms
+        gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"]}
+    gv["nasrids_surrender"] = True
+    gv["nasrids_surrender_turn"] = ended
+    gv.pop("tm_nasrid_surrender_declared", None)
+    _tm_save_gv(db, game, gv)
+    for natural_id, comp in _TM_NASRID_CARDS:
+        tm_force_card_to_removed(db, game, natural_id, user_id, user_name, reason="nasrids_surrender",
+                                 compensate=comp, side_effects=False)
+    _log(db, game.id, turn, user_id, user_name, "tm_nasrid_surrender", info)
+    _apply_ruler_succession(db, game, turn, user_id, user_name, faction="muslim",
+                            new_ruler="sultans_of_fez", reason="nasrids_surrender")
+    return True
+
+
+def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
+                              user_id: Optional[int], user_name: str) -> dict:
+    """The Muslim player has moved up to four Nasrid land units to a North
+    African home key: every other Nasrid unit leaves the game; Boabdil goes to
+    that key unless he is a captive."""
+    gv = dict(game.game_variables or {})
+    ev = gv.get("tm_nasrid_evacuation")
+    if not ev:
+        raise ValueError("No Nasrid evacuation is pending")
+    if key not in _TM_NA_HOME_KEYS:
+        raise ValueError("Choose a North African home key")
+    d = _tm_board_def()
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    nas = lambda m: m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "nasrid"
+    land = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("unit") in ("inf", "cav")
+    kept = [m for m in ms if nas(m) and land(m) and m.get("space") in _TM_NA_HOME_KEYS]
+    strength = sum(int(m.get("v") or 0) for m in kept)
+    if strength > 4:
+        raise ValueError(f"{strength} Nasrid land units stand in North African home keys: four at most may go there")
+    removed = [m for m in ms if nas(m) and m not in kept]
+    ms = [m for m in ms if m not in removed]
+    boab = next((m for m in ms if m.get("kind") == "leader" and m.get("id") == "boabdil"), None)
+    if boab is None:
+        ms.append({"kind": "leader", "space": key, "id": "boabdil"})
+        moved = True
+    elif not str(boab.get("space") or "").startswith("dungeon.") and boab.get("space") not in _TM_NA_HOME_KEYS:
+        boab["space"] = key
+        moved = True
+    else:
+        moved = False
+    gv["tm_markers"] = ms
+    gv.pop("tm_nasrid_evacuation", None)
+    _tm_save_gv(db, game, gv)
+    turn = game.current_turn or 1
+    _log(db, game.id, turn, user_id, user_name, "tm_nasrid_evacuation_done", {
+        "key": (d["spaces"].get(key) or {}).get("name", key), "kept": strength,
+        "removed": sum(int(m.get("v") or 0) for m in removed), "boabdil": moved,
+    })
+    return {"kept": strength, "removed": len(removed)}
 
 
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
@@ -4822,6 +5018,8 @@ def play_card(
         _tm_maybe_flip_toggle_for_card(
             db, game, card.card_natural_id, turn, user_id, user_name, card.name,
         )
+        if game.game_type_code == "tm" and card.card_natural_id == TM_TORDESILLAS_CARD:
+            _tm_beltranejos_surrender(db, game, turn, turn, user_id, user_name, why="tordesillas")
 
     # Mandatory-card ruler succession (VQ): some mandatory events change the
     # ruler of a faction when played. Fires before VQ-049 / VQ-063 intercept
@@ -6117,6 +6315,8 @@ def _tm_process_forced_cards(
             db, game, natural_id, old_turn, user_id, user_name, inst.card.name,
             reason="forced_winter_event",
         )
+        if natural_id == TM_TORDESILLAS_CARD:
+            _tm_beltranejos_surrender(db, game, old_turn, old_turn, user_id, user_name, why="tordesillas")
         if natural_id == TM_ALGIERS_CARD:
             halted = True
             _log(db, game.id, old_turn, user_id, user_name, "tm_algiers_interrupt", {
@@ -6292,6 +6492,21 @@ def _advance_turn(
         # than Catalonia holds Barcelona in the Victory Determination Phase.
         if _tm_catalan_surrender(db, game, new_turn, new_turn - 1, user_id, user_name):
             gv_tm = dict(game.game_variables or {})
+        if (game.game_variables or {}).get("tm_board") and isinstance((game.game_variables or {}).get("tm_markers"), list):
+            _b = _TmBoard(game, new_turn)
+            if _tm_beltranejos_beaten(_b) and _tm_beltranejos_surrender(
+                    db, game, new_turn, new_turn - 1, user_id, user_name, why="victory_phase"):
+                gv_tm = dict(game.game_variables or {})
+            _b = _TmBoard(game, new_turn)
+            _case = _tm_nasrid_case(_b, game.game_variables or {})
+            if _case and _tm_nasrid_surrender(db, game, new_turn, new_turn - 1, user_id, user_name, _case):
+                gv_tm = dict(game.game_variables or {})
+            elif (game.game_variables or {}).get("tm_nasrid_surrender_declared"):
+                # declared, but no longer possible: the declaration lapses
+                _gv = dict(game.game_variables or {})
+                _gv.pop("tm_nasrid_surrender_declared", None)
+                _tm_save_gv(db, game, _gv)
+                gv_tm = dict(game.game_variables or {})
         # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
         # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
         # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.
@@ -7499,7 +7714,7 @@ def _tm_assert_not_reserved_in_headlines(
 def tm_force_card_to_removed(
     db: Session, game: models.CastleGame, natural_id: str,
     user_id: int, user_name: str, reason: str = "forced",
-    compensate: bool = True,
+    compensate: bool = True, side_effects: bool = True,
 ) -> Optional[models.CastleGameCardInstance]:
     """Move the named TM card to the removed pile from wherever it is, unless
     it's already there. Logs ``forced_card_played``. Used for TM-025 Boabdil
@@ -7559,13 +7774,14 @@ def tm_force_card_to_removed(
                 "faction": compensate_player.faction,
                 "reason": reason,
             }, card_instance_id=replacement.id)
-    _tm_maybe_flip_toggle_for_card(
-        db, game, natural_id, turn, user_id, user_name, inst.card.name,
-    )
-    _tm_maybe_apply_succession_for_card(
-        db, game, natural_id, turn, user_id, user_name, inst.card.name,
-        reason=reason or "forced_card",
-    )
+    if side_effects:   # a surrender removes ruler cards without crowning their ruler
+        _tm_maybe_flip_toggle_for_card(
+            db, game, natural_id, turn, user_id, user_name, inst.card.name,
+        )
+        _tm_maybe_apply_succession_for_card(
+            db, game, natural_id, turn, user_id, user_name, inst.card.name,
+            reason=reason or "forced_card",
+        )
     return inst
 
 
