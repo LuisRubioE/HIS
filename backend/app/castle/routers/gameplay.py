@@ -997,8 +997,9 @@ def tm_resources_get(
         raise HTTPException(400, "TM only")
     d = deck_engine._tm_board_def()
     items = deck_engine.tm_resources_items(game)
-    names = {c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
-             for c in deck_engine.TM_COLONIES}
+    names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
+    names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
+                  for c in deck_engine.TM_COLONIES})
     return {"turn": game.current_turn or 1, "items": items, "names": names}
 
 

@@ -950,8 +950,9 @@ function _tmResSummary(d, names) {
   const mods = (d.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
   if (d.rolls) return d.rolls.map(r => `${r.dice.join('+')}${mods ? ` (${mods})` : ''} = ${r.total}: ${r.got ? `${r.got} naval resource${r.got > 1 ? 's' : ''}` : 'nothing'}`).join('; ')
     + (d.drew < d.won ? ` (only ${d.drew} left in the pool)` : '') + (d.note ? ` <span class="text-muted">(${esc(d.note)})</span>` : '');
-  if (d.blocked === false) return 'arrived in the Muslim Warehouse';
-  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.pilot ? ', Experienced Pilot' : ''}${d.blocked ? `, blocked: ${P(d.interceptor)} rolled` : ''}` : '';
+  const route = (pth) => (pth || []).map(N).join(' → ');
+  if (d.blocked === false) return `arrived in the Muslim Warehouse (${route(d.path)})`;
+  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.pilot ? ', Experienced Pilot' : ''}${d.blocked ? `, blocked (no free path of Muslim-controlled spaces): ${P(d.interceptor)} rolled` : ''}` : '';
   const ap = Object.entries(d.applied || {}).map(([c, o]) => `${N(c)} ${o === 'plundered' && d.interceptor ? `plundered by ${P(d.interceptor)}` : (_TM_RES_OUT[o] || o)}`);
   if (d.plundered_from) ap.unshift(`${N(d.plundered_from)} plundered by ${P(d.plunderer)}`);
   return `${head}${ap.length ? ': ' + ap.join(', ') : ''}`;
@@ -975,9 +976,11 @@ async function _tmRenderResources(box, game) {
       ctl = (it.subject ? `<label class="text-xs"><input type="checkbox" data-pilot="${i}"> I played Experienced Pilot this turn</label> ` : '')
         + `<button class="btn-primary btn-sm" data-roll="${i}">Roll 2D6</button>`;
     } else if (it.kind === 'caravan') {
-      what = it.must_block ? `${esc(it.label.replace('Caravan of ', ''))} is not under Muslim control: the caravan is blocked` : 'Arrives if a path of Muslim-controlled spaces, not shared with another caravan, reaches a controlled Atlantic home port (Tlemcen: a Berber port)';
-      ctl = (it.must_block ? '' : `<button class="btn-primary btn-sm" data-cv="${i}" data-blocked="0">It arrives</button> `)
-        + `<button class="btn-secondary btn-sm" data-cv="${i}" data-blocked="1">Blocked: ${P(it.interceptor)} rolls</button>`;
+      const dest = it.caravan === 'tlemcen' ? 'a Berber port' : 'an Atlantic home port';
+      what = it.path ? `Path to ${dest}: <strong>${it.path.map(N).join(' → ')}</strong> (no space shared with another caravan): it arrives`
+        : !it.key_held ? `${esc(it.label.replace('Caravan of ', ''))} is not under Muslim control: <strong>blocked</strong>, ${P(it.interceptor)} rolls on the Caravan Blocked column`
+        : `No path of Muslim-controlled spaces to ${dest} that the other caravans leave free: <strong>blocked</strong>, ${P(it.interceptor)} rolls on the Caravan Blocked column`;
+      ctl = `<button class="btn-primary btn-sm" data-cv="${i}">${it.path ? 'Send the caravan' : `Blocked: roll for ${P(it.interceptor)}`}</button>`;
     } else {
       what = mods || 'no modifier from the map';
       if (it.key === 'trade:france_ns') {
@@ -985,8 +988,11 @@ async function _tmRenderResources(box, game) {
         ctl = `<label class="text-xs">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `;
       }
       if (it.key === 'trade:mesta') {
-        what = '+1 per Cantabrian port under Spanish control with a LoC from the Mesta marker (not through another Cantabrian port)';
-        ctl = `<label class="text-xs">Ports <input type="number" min="0" max="6" value="0" data-ports="${i}" style="width:3.2rem"></label> <label class="text-xs"><input type="checkbox" data-brit="${i}" ${it.brittany ? 'checked' : ''}> War in Brittany active (roll twice)</label> `;
+        const paths = Object.entries(it.mesta_paths || {});
+        what = `Mesta marker in <strong>${N(it.mesta_from)}</strong>. ` + (it.mesta_blocked ? 'The Mesta space itself is not Spanish, or has unrest, plague or enemy units: no LoC.'
+          : paths.length ? `LoC to ${paths.length} Cantabrian port${paths.length > 1 ? 's' : ''} (+${paths.length}): ${paths.map(([pt, x]) => `${N(pt)} <span class="text-muted">(${x.map(N).join(' → ')})</span>`).join('; ')}`
+          : 'No LoC to a Spanish Cantabrian port (spaces Spanish, without enemy units, unrest or plague, not through another Cantabrian port): no modifier.');
+        ctl = `<label class="text-xs"><input type="checkbox" data-brit="${i}" ${it.brittany ? 'checked' : ''}> War in Brittany active (roll twice)</label> `;
       }
       ctl += `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`;
     }
@@ -997,7 +1003,7 @@ async function _tmRenderResources(box, game) {
       const left = pd.left || [];
       const choose = it.kind === 'caravan'
         ? `${left.map(o => `<button class="btn-primary btn-sm" data-pick="${i}" data-o="${o}">${o === 'eliminated' ? 'Eliminate it' : 'It remains'}</button>`).join(' ')}`
-        : `${pd.colonies.map((c, j) => `<label class="text-xs" style="margin-right:.5rem">${N(c)} <select data-asg="${i}" data-c="${c}">${[...new Set(left)].map(o => `<option value="${o}" ${o === left[j] ? 'selected' : ''}>${_TM_RES_OUT[o]}</option>`).join('')}</select></label>`).join('')} <button class="btn-primary btn-sm" data-asgo="${i}">Confirm</button>`;
+        : `${pd.colonies.map((c, j) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(c)} <select data-asg="${i}" data-c="${c}" style="width:auto;min-width:0;padding:.15rem .4rem">${[...new Set(left)].map(o => `<option value="${o}" ${o === left[j] ? 'selected' : ''}>${_TM_RES_OUT[o]}</option>`).join('')}</select></label>`).join('')} <button class="btn-primary btn-sm" data-asgo="${i}">Confirm</button>`;
       body = `<span class="text-xs">${_tmResSummary(pd, r.names)}. ${it.kind === 'caravan' ? 'The Muslim player chooses:' : `Place the results (${left.map(o => _TM_RES_OUT[o]).join(', ')}):`}</span>
         ${may(it) && (it.kind !== 'caravan' || isMod || activeFaction === 'muslim') ? `<div style="margin-top:.2rem">${choose}</div>` : '<span class="text-muted text-xs"> waiting.</span>'}`;
     } else body = `<span class="text-xs">${what}</span>${may(it) ? `<div style="margin-top:.2rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl}
@@ -1013,14 +1019,13 @@ async function _tmRenderResources(box, game) {
     const q = (sel) => box.querySelector(sel);
     if (q(`[data-pilot="${i}"]`)) opts.pilot = q(`[data-pilot="${i}"]`).checked;
     if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
-    if (q(`[data-ports="${i}"]`)) opts.ports = +q(`[data-ports="${i}"]`).value || 0;
     if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
     b.disabled = true;
     go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
   }));
   box.querySelectorAll('[data-cv]').forEach(b => b.addEventListener('click', () => {
     const it = r.items[+b.dataset.cv]; b.disabled = true;
-    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, { blocked: b.dataset.blocked === '1' })).finally(() => { b.disabled = false; });
+    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, {})).finally(() => { b.disabled = false; });
   }));
   box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
     const it = r.items[+b.dataset.pick];
@@ -8286,7 +8291,7 @@ function _formatLogEntryText(e) {
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
     case 'tm_resource_roll': case 'tm_resource_assigned': {
       const nm = {}; const t = (c) => (c || '').replace(/_/g, ' ').replace(/\b\w/g, x => x.toUpperCase());
-      Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : []).forEach(c => { nm[c] = t(c); });
+      Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : [], d.path || []).forEach(c => { nm[c] = t(c); });
       const who = (d.player || '').toUpperCase();
       return `🚢 ${esc(who)}, ${esc(d.label || '')} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
     }
@@ -8994,7 +8999,7 @@ function _winterHtmlTM(turn, last) {
     'Roll for disbanding militia (dice button) and remove the ones lost.',
     'Winter moves: return your land units to fortified spaces or home keys on the map (attrition if the path is not friendly). Naval squadrons back to port.',
     'Naos: return them to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea.',
-    'Resources panel (below): click <em>Roll</em> for each of your Ocean Zones and trades; the Muslim player says whether each caravan arrives or is blocked. If you have a fortress in a zone, place the results there. Do <u>not</u> move resources off the settlements by hand.',
+    'Resources panel (below): click <em>Roll</em> for each of your Ocean Zones and trades, and the Muslim player sends each caravan (CASTLE traces its path on the map). If you have a fortress in a zone, place the results there. Do <u>not</u> move resources off the settlements by hand.',
     'Reveal (play) every resource that does not give CP.',
   ];
   if (turn >= 3) you.push('Weddings tab: roll the weddings and the deaths of the children and suitors.');
@@ -9006,7 +9011,7 @@ function _winterHtmlTM(turn, last) {
     'Morisco Uprising rolls; Nasrid home spaces lost to Spain (special markers turned).',
     'Removing the Loaned, piracy and Admin −1/−2 markers; the end of alliances between major powers; the minors\' influence reset.',
     'The +1 regular of each power (where you chose in this panel).',
-    'Resource Return Table (18.8) when you click Roll: modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus), plunder from the Atlantic ports of Morocco, random allocation, and the resources moved to the Warehouses; French, Mesta and Ragusa trade draws.',
+    'Resource Return Table (18.8) when you click Roll: modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus), plunder from the Atlantic ports of Morocco, random allocation, and the resources moved to the Warehouses; caravan paths and the Mesta LoC traced on the map; French, Mesta and Ragusa trade draws.',
     'Roussillon: 1 VP to whoever holds both Perpignan and Ceret, only while held (VP tab).',
     'Surrenders of Catalonia, the Beltranejos and the Nasrids, with all their effects.',
     'VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; the VP record and the victory check.',

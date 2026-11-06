@@ -529,9 +529,10 @@ def _tm_board_def() -> dict:
                              "powers": d.get("powers", {}), "initial": d.get("initialMarkers", []),
                              "catalog": d.get("catalog", {}), "control": d.get("control", {}),
                              "leaders": {l["id"]: l for l in d.get("leaders", []) if isinstance(l, dict) and l.get("id")},
-                             "settlements": {x["id"]: x for x in d.get("settlements", []) if isinstance(x, dict) and x.get("id")}}
+                             "settlements": {x["id"]: x for x in d.get("settlements", []) if isinstance(x, dict) and x.get("id")},
+                             "edges": [(e["a"], e["b"], e.get("kind")) for e in d.get("edges", []) if isinstance(e, dict)]}
         except Exception:
-            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}, "settlements": {}}
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}, "settlements": {}, "edges": []}
     return _TM_BOARD_DEF
 
 
@@ -2024,8 +2025,138 @@ def _tm_res_state(gv: dict, turn: int) -> dict:
     return st if st.get("turn") == turn else {"turn": turn, "done": {}, "pending": {}}
 
 
+def _tm_caravan_reserved(st: dict) -> set:
+    """The spaces already used by the caravans that arrived this winter."""
+    out = set()
+    for k, v in (st.get("done") or {}).items():
+        if k.startswith("caravan:") and isinstance(v, dict) and v.get("path"):
+            out |= set(v["path"])
+    return out
+
+
 def _tm_res_player(game: models.CastleGame, faction: str):
     return next((p for p in game.players if p.faction == faction and p.status == "confirmed"), None)
+
+
+_TM_ATLANTIC_PORTS = ("tangier", "asilah", "sale", "anfa", "mazagan", "safi", "agadir")
+
+
+def _tm_land_adj() -> dict:
+    adj = {}
+    for a, b2, _k in _tm_board_def()["edges"]:
+        adj.setdefault(a, set()).add(b2)
+        adj.setdefault(b2, set()).add(a)
+    return adj
+
+
+def _tm_caravan_dests(b: "_TmBoard", name: str) -> set:
+    """Fez and Marrakesh go to a controlled Atlantic home port (Tangier to
+    Agadir); the Berber caravan of Tlemcen to a controlled Berber port."""
+    if name == "tlemcen":
+        cands = [sid for sid, sp in b.spaces.items() if sp.get("berber") and sp.get("ports") and b.in_play(sid)]
+    else:
+        cands = list(_TM_ATLANTIC_PORTS)
+    return {sid for sid in cands if b.player_of(b.controller(sid)) == "muslim"}
+
+
+def _tm_caravan_paths(b: "_TmBoard", name: str, cap: int = 4000) -> list:
+    """Every simple path of Muslim-controlled spaces from the caravan's key to
+    its first destination port, shortest first."""
+    adj = _tm_land_adj()
+    ok = lambda sid: b.player_of(b.controller(sid)) == "muslim" and b.in_play(sid)
+    dests = _tm_caravan_dests(b, name)
+    if not ok(name) or not dests:
+        return []
+    out, stack = [], [(name, [name])]
+    while stack and len(out) < cap:
+        node, path = stack.pop()
+        if node in dests and node != name:
+            out.append(path)
+            continue
+        for nb in sorted(adj.get(node, ())):
+            if nb not in path and ok(nb):
+                stack.append((nb, path + [nb]))
+    if name in dests:
+        out.append([name])
+    return sorted(out, key=len)
+
+
+def _tm_caravan_plan(b: "_TmBoard", order: list, reserved: set) -> dict:
+    """18.8: the caravan paths may not share any space. Route as many caravans
+    as possible, preferring the earlier ones in `order`; {name: path or None}."""
+    paths = {n: [p for p in _tm_caravan_paths(b, n) if not reserved.intersection(p)] for n in order}
+    best = {"key": (-1,), "plan": {n: None for n in order}}
+
+    def go(i, used, plan):
+        if i == len(order):
+            key = (sum(1 for n in order if plan[n]),) + tuple(1 if plan[n] else 0 for n in order)
+            if key > best["key"]:
+                best["key"], best["plan"] = key, dict(plan)
+            return
+        n = order[i]
+        for p in paths[n][:200]:
+            if not used.intersection(p):
+                plan[n] = p
+                go(i + 1, used | set(p), plan)
+                if best["key"][0] == len(order):
+                    return
+        plan[n] = None
+        go(i + 1, used, plan)
+
+    go(0, set(), {n: None for n in order})
+    return best["plan"]
+
+
+def _tm_mesta_ports(b: "_TmBoard") -> dict:
+    """18.8: the Cantabrian ports under Spanish control to which Spain traces
+    an LoC (12.1) from the Mesta marker, not through another Cantabrian port.
+    The spaces on the way must be Spanish, free of enemy units and of unrest
+    and plague; the port at the end only Spanish."""
+    m = next((x for x in b.markers if x.get("kind") == "mesta"), None)
+    if not m:
+        return {"from": None, "ports": [], "paths": {}}
+    start = m.get("space")
+    d = _tm_board_def()
+    ms = b.markers
+    cant = {sid for sid, sp in b.spaces.items() if "cantabrian" in (sp.get("ports") or [])}
+    bad = {x.get("space") for x in ms if x.get("kind") == "status" and x.get("type") in ("unrest", "plague")}
+
+    def enemy_in(sid):
+        for x in ms:
+            if x.get("space") != sid or x.get("kind") not in ("unit", "leader"):
+                continue
+            pw = _tm_power_of_marker(d, x)
+            pl = b.player_of(pw)
+            if pl == "spain":
+                continue
+            if _tm_at_war(ms, "spain", pw) or (pl and _tm_at_war(ms, "spain", pl)):
+                return True
+        return False
+
+    spanish = lambda sid: b.player_of(b.controller(sid)) == "spain"
+    passable = lambda sid: spanish(sid) and sid not in bad and not enemy_in(sid)
+    adj = _tm_land_adj()
+    if not passable(start):
+        return {"from": start, "ports": [], "paths": {}, "blocked_start": True}
+    prev, queue, found = {start: None}, [start], {}
+    while queue:
+        node = queue.pop(0)
+        for nb in sorted(adj.get(node, ())):
+            if nb in prev:
+                continue
+            if nb in cant:
+                if spanish(nb) and nb not in found:
+                    prev[nb] = node
+                    path, c = [], nb
+                    while c:
+                        path.append(c)
+                        c = prev[c]
+                    found[nb] = path[::-1]
+                continue
+            if passable(nb):
+                prev[nb] = node
+                queue.append(nb)
+    return {"from": start, "ports": sorted(found), "paths": found}
 
 
 def tm_resources_items(game: models.CastleGame) -> list:
@@ -2090,17 +2221,24 @@ def tm_resources_items(game: models.CastleGame) -> list:
             _, pl, oc = key.split(":", 2)
             items.append({"key": key, "kind": "naval", "player": pl, "zone": oc, "label": oc, "colonies": [], "mods": [],
                           "done": st["done"].get(key), "pending": st["pending"].get(key)})
-    # Caravans
+    # Caravans: the path of each one, traced on the map (no two share a space)
     if "muslim" in seated:
+        cv = []
         for name in ("marrakech", "fez", "tlemcen"):
             col = colonies.get(name) or {}
             key = f"caravan:{name}"
             if (col.get("owner") != "muslim" or not col.get("resource_id")) and key not in st["done"] and key not in st["pending"]:
                 continue
-            must_block = b.player_of(b.controller(name)) != "muslim"
+            cv.append(name)
+        open_cv = [n for n in cv if f"caravan:{n}" not in st["done"] and f"caravan:{n}" not in st["pending"]]
+        plan = _tm_caravan_plan(b, open_cv, _tm_caravan_reserved(st)) if open_cv else {}
+        for name in cv:
+            key = f"caravan:{name}"
             items.append({"key": key, "kind": "caravan", "player": "muslim", "caravan": name,
                           "label": f"Caravan of {(d['spaces'].get(name) or {}).get('name', name)}",
-                          "interceptor": _TM_CARAVAN_INTERCEPTOR[name], "must_block": must_block,
+                          "interceptor": _TM_CARAVAN_INTERCEPTOR[name],
+                          "key_held": b.player_of(b.controller(name)) == "muslim",
+                          "path": plan.get(name),
                           "done": st["done"].get(key), "pending": st["pending"].get(key)})
     # Trade
     if "france" in seated:
@@ -2112,8 +2250,12 @@ def tm_resources_items(game: models.CastleGame) -> list:
                       "mods": [], "etaples": bool((flags.get("france") or {}).get("etaples")),
                       "improvements": int(gv.get("tm_ns_improvements") or 0), "done": st["done"].get("trade:france_ns")})
     if "spain" in seated and any(m.get("kind") == "mesta" for m in b.markers):
+        loc = _tm_mesta_ports(b)
+        nm = lambda sid: (d["spaces"].get(sid) or {}).get("name", sid)
         items.append({"key": "trade:mesta", "kind": "trade", "player": "spain", "label": "Mesta trade",
-                      "mods": [], "brittany": any(m.get("space") == "war_brittany" for m in b.markers),
+                      "mods": [[f"LoC to {nm(p)}", 1] for p in loc["ports"]],
+                      "mesta_from": loc["from"], "mesta_paths": loc["paths"], "mesta_blocked": bool(loc.get("blocked_start")),
+                      "brittany": any(m.get("space") == "war_brittany" for m in b.markers),
                       "done": st["done"].get("trade:mesta")})
     rp = b.player_of(b.controller("ragusa"))
     if rp in seated:
@@ -2195,8 +2337,13 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         res["applied"] = dict(zip(cols, rest))
     elif item["kind"] == "caravan":
         name = item["caravan"]
-        blocked = bool(opts.get("blocked")) or item["must_block"]
+        b = _TmBoard(game, turn)
+        others = [it["caravan"] for it in tm_resources_items(game)
+                  if it["kind"] == "caravan" and it["caravan"] != name and not it.get("done") and not it.get("pending")]
+        path = _tm_caravan_plan(b, [name] + others, _tm_caravan_reserved(st)).get(name)
+        blocked = not path
         res["blocked"] = blocked
+        res["path"] = path
         if not blocked:
             _tm_res_move(db, game, name, "arrives", "muslim", uid, uname)
             res["results"] = ["arrives"]
@@ -2226,9 +2373,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
             elif n:
                 res["note"] = "the improvements count only after the Treaty of Etaples"
         if k == "mesta":
-            n = max(0, min(10, int(opts.get("ports") or 0)))
-            if n:
-                mods.append(["Cantabrian ports with a LoC", n])
+            res["mesta_paths"] = item.get("mesta_paths")
         times = 2 if k == "mesta" and (opts.get("brittany") if opts.get("brittany") is not None else item["brittany"]) else 1
         rolls, won = [], 0
         for _ in range(times):
