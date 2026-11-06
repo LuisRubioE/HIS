@@ -1960,23 +1960,15 @@ function surrenderBlock(p, gv, ro) {
       ${mk.length ? `<div style="margin-top:.25rem">${ESC(mk.join(' and '))} ${mk.length > 1 ? 'were' : 'was'} still Nasrid: place up to two Morisco regulars there and apply steps a, b and c of the Morisco Uprising (20.1).</div>` : ''}
       ${ro ? '' : `<div style="margin-top:.35rem;display:flex;gap:.4rem;align-items:center"><select class="tm-evac-key">${(keys.length ? keys : ['fez', 'marrakech', 'tangier', 'tlemcen']).map(k => `<option value="${k}">${ESC(spaceOf(k)?.name || k)}</option>`).join('')}</select><button class="btn-primary btn-sm tm-evac-go">Confirm the evacuation</button></div>`}</div>`;
   }
-  if (p === 'spain' && !gv.nasrids_surrender) {
-    if (gv.tm_nasrid_surrender_declared) {
-      h += `<div class="tm-surrender todo">🏳 <strong>Spain declares the Nasrid surrender</strong>: it applies in this turn's Victory Phase if Spain still holds Granada and one other Nasrid key.${ro ? '' : ' <button class="btn-ghost btn-sm tm-nas-declare" data-v="0">Withdraw</button>'}</div>`;
-    } else if (nasridDeclarable()) {
-      h += `<div class="tm-surrender">Spain holds Granada and one other Nasrid key: it may declare the Nasrid surrender (22.1), with a Morisco Uprising at once.${ro ? '' : ' <button class="btn-secondary btn-sm tm-nas-declare" data-v="1">Declare the Nasrid surrender</button>'}</div>`;
-    }
+  if (p === 'spain' && !gv.nasrids_surrender && nasridDeclarable()) {
+    const ch = gv.tm_nasrid_choice, now = ch && ch.turn === turnNow();
+    h += now
+      ? `<div class="tm-surrender todo">🏳 Spain has decided ${ch.compel ? '<strong>to compel</strong>' : '<strong>not to compel</strong>'} the Nasrid surrender in this turn's Victory Phase (22.1). It can change its mind until the turn advances (end-of-turn panel).</div>`
+      : `<div class="tm-surrender">Spain holds Granada and one other Nasrid key: at the end of this turn Spain decides whether the Nasrid Kingdom surrenders (22.1, with a Morisco Uprising at once). The turn cannot advance until it does.</div>`;
   }
   return h;
 }
 function wireSurrenders(wrap) {
-  wrap.querySelectorAll('.tm-nas-declare').forEach(b => b.addEventListener('click', async () => {
-    const v = b.dataset.v === '1';
-    if (v && !confirm('Declare the surrender of the Nasrid Kingdom? It applies in this turn\'s Victory Phase if Spain still holds Granada and one other Nasrid key (22.1).')) return;
-    b.disabled = true;
-    try { await S.ctx.api.tmNasridDeclare(S.game.id, v); S.ctx.reload(); }
-    catch (e) { alert(e.message); b.disabled = false; }
-  }));
   wrap.querySelectorAll('.tm-evac-go').forEach(b => b.addEventListener('click', async () => {
     const key = wrap.querySelector('.tm-evac-key')?.value;
     if (!key || !confirm(`Every Nasrid unit outside the North African home keys leaves the game, and Boabdil goes to ${spaceOf(key)?.name || key}. Confirm?`)) return;
@@ -2258,6 +2250,13 @@ async function loadDef() {
   return _def;
 }
 // The auto-refresh waits while a move is half-made or a save is out.
+// For the end-of-turn panel: does Spain have the Nasrid surrender to decide
+// (Granada and one other Nasrid key)? null when this game's map is not loaded.
+export function tmNasridOptional(gameId) {
+  if (!S || S.game.id !== gameId) return null;
+  return !(S.game.game_variables || {}).nasrids_surrender && nasridDeclarable();
+}
+
 export function tmBusy() {
   return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
 }

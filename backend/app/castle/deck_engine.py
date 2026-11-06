@@ -748,23 +748,42 @@ def _tm_beltranejos_surrender(db: Session, game: models.CastleGame, turn: int, e
 # ── TM 22.1: the Nasrid Kingdom ───────────────────────────────────────────────
 # Automatic when the Nasrids hold none of their home keys (Spain holds all three,
 # or anyone else does: a power with no home key has surrendered). With Granada
-# and one other key Spanish, Spain may declare it (tm_nasrid_surrender_declared,
-# a button on the Spanish power board); the Victory Phase applies it if that
-# still holds. The Muslim player then moves up to four Nasrid land units (and
-# Boabdil) to a North African home key and confirms (tm_nasrid_evacuation);
-# the rest of the Nasrid units leave the game then.
+# and one other key Spanish it is Spain's choice: at the end of the turn the
+# advance waits until Spain says yes or no (tm_nasrid_choice, for that turn).
+# The Muslim player then moves up to four Nasrid land units (and Boabdil) to a
+# North African home key and confirms (tm_nasrid_evacuation); the rest of the
+# Nasrid units leave the game then.
 _TM_NASRID_KEYS = ("granada", "almeria", "malaga")
 _TM_NA_HOME_KEYS = ("fez", "marrakech", "tangier", "tlemcen")
 _TM_NASRID_CARDS = [("TM-084", True), ("TM-100", True), ("TM-112", True), ("TM-025", True),
                     ("TM-110", True), ("TM-026", True), ("TM-001", False)]   # TM-026 El Zagal: a Muslim ruler card
 
 
-def _tm_nasrid_case(b: _TmBoard, gv: dict) -> Optional[str]:
+def tm_nasrid_optional(b: _TmBoard) -> bool:
+    """Spain holds Granada and one other Nasrid key, and the Nasrids still hold one."""
+    spanish = lambda k: b.player_of(b.controller(k)) == "spain"
+    return spanish("granada") and (spanish("almeria") or spanish("malaga")) \
+        and any(b.controller(k) == "nasrid" for k in _TM_NASRID_KEYS)
+
+
+def tm_nasrid_choice_pending(game: models.CastleGame) -> bool:
+    """The turn cannot end until Spain decides (22.1, optional surrender)."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or gv.get("nasrids_surrender") \
+            or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return False
+    turn = game.current_turn or 1
+    if (gv.get("tm_nasrid_choice") or {}).get("turn") == turn:
+        return False
+    return tm_nasrid_optional(_TmBoard(game, turn))
+
+
+def _tm_nasrid_case(b: _TmBoard, gv: dict, ended: int) -> Optional[str]:
     held = [k for k in _TM_NASRID_KEYS if b.controller(k) == "nasrid"]
     if not held:
         return "keys"
-    spanish = lambda k: b.player_of(b.controller(k)) == "spain"
-    if gv.get("tm_nasrid_surrender_declared") and spanish("granada") and (spanish("almeria") or spanish("malaga")):
+    choice = gv.get("tm_nasrid_choice") or {}
+    if choice.get("turn") == ended and choice.get("compel") and tm_nasrid_optional(b):
         return "declared"
     return None
 
@@ -788,6 +807,10 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
             _tm_add_vp(gv, "muslim", [{"type": "vp_alhambra", "label": f"Alhambra (Nasrid surrender, Turn {ended})", "vp": 1} for _ in range(n // 3)])
         morisco_here = {m.get("space") for m in ms if (m.get("kind") == "piece" and m.get("type") == "moriscos_up")
                         or (m.get("kind") == "unit" and _tm_power_of_marker(d, m) == "morisco")}
+        # Spain's choice with a Nasrid key still standing: Morisco regulars go there
+        # (22.1, at least one in that key), so it stays Nasrid
+        if case == "declared":
+            morisco_here |= {k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"}
         to_spain, to_na = [], []
         for sid, sp in d["spaces"].items():
             if b.controller(sid) != "nasrid":
@@ -821,7 +844,6 @@ def _tm_nasrid_surrender(db: Session, game: models.CastleGame, turn: int, ended:
         gv["tm_nasrid_evacuation"] = {"turn": ended, "morisco_keys": [k for k in ("malaga", "almeria") if b.controller(k) == "nasrid"]}
     gv["nasrids_surrender"] = True
     gv["nasrids_surrender_turn"] = ended
-    gv.pop("tm_nasrid_surrender_declared", None)
     _tm_save_gv(db, game, gv)
     for natural_id, comp in _TM_NASRID_CARDS:
         tm_force_card_to_removed(db, game, natural_id, user_id, user_name, reason="nasrids_surrender",
@@ -880,6 +902,8 @@ def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
 #                 surrendered: it may not build units until it regains one;
 #   temporary     the Beltranejos hold none of their home keys (Portugal holding
 #                 one counts while there is no Peace of Alcaçovas);
+#   optional      Spain holds Granada and one other Nasrid key: it chooses at
+#                 the end of the turn whether the Nasrids surrender;
 #   pending       the surrender that the coming Victory Phase will apply
 #                 (Catalonia without Barcelona, the Nasrids without their keys,
 #                 the Beltranejos without key or strategic home spaces).
@@ -913,6 +937,8 @@ def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
             out["catalonia"] = ["pending"]
     if not gv.get("nasrids_surrender") and not any(b.controller(k) == "nasrid" for k in _TM_NASRID_KEYS):
         out["nasrid"] = ["pending"]
+    elif not gv.get("nasrids_surrender") and tm_nasrid_optional(b):
+        out["nasrid"] = ["optional"]   # Spain chooses at the end of the turn
     return out
 
 
@@ -6596,14 +6622,8 @@ def _advance_turn(
                     db, game, new_turn, new_turn - 1, user_id, user_name, why="victory_phase"):
                 gv_tm = dict(game.game_variables or {})
             _b = _TmBoard(game, new_turn)
-            _case = _tm_nasrid_case(_b, game.game_variables or {})
+            _case = _tm_nasrid_case(_b, game.game_variables or {}, new_turn - 1)
             if _case and _tm_nasrid_surrender(db, game, new_turn, new_turn - 1, user_id, user_name, _case):
-                gv_tm = dict(game.game_variables or {})
-            elif (game.game_variables or {}).get("tm_nasrid_surrender_declared"):
-                # declared, but no longer possible: the declaration lapses
-                _gv = dict(game.game_variables or {})
-                _gv.pop("tm_nasrid_surrender_declared", None)
-                _tm_save_gv(db, game, _gv)
                 gv_tm = dict(game.game_variables or {})
             tm_watch_power_status(db, game, user_id, user_name)
             gv_tm = dict(game.game_variables or {})

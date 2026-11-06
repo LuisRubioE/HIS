@@ -310,8 +310,8 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });
   },
-  async tmNasridDeclare(gameId, value) {
-    return _request('POST', `/games/${gameId}/tm/nasrid-surrender-declare`, { value });
+  async tmNasridChoice(gameId, value) {
+    return _request('POST', `/games/${gameId}/tm/nasrid-surrender-choice`, { value });
   },
   async tmNasridEvacuation(gameId, key) {
     return _request('POST', `/games/${gameId}/tm/nasrid-evacuation`, { key });

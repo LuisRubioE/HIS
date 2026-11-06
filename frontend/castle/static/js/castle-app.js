@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=41';
-import { renderTmMap, tmBusy } from './tm-map.js?v=39';
+import { CastleAPI, onMutation } from './castle-api.js?v=42';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=40';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -2215,6 +2215,26 @@ function renderHand(cards, game) {
       winterDiv.innerHTML = `
         <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
+    }
+    // TM 22.1: Spain holds Granada and one other Nasrid key; the turn waits for its choice
+    const _nasLive = gtype === 'tm' ? tmNasridOptional(game.id) : null;   // null until the map has loaded
+    if (gtype === 'tm' && (_nasLive ?? ((gv.tm_power_status || {}).nasrid || []).includes('optional'))) {
+      const ch = gv.tm_nasrid_choice, now = ch && ch.turn === turn;
+      const canAnswer = isModerator || activeFaction === 'spain';
+      const box = el('div', 'tm-surrender todo');
+      box.style.marginTop = '.6rem';
+      box.innerHTML = `<strong>🏳 Nasrid surrender (22.1):</strong> Spain holds Granada and one other Nasrid key, so Spain chooses whether the Nasrid Kingdom surrenders in this Victory Phase (with a Morisco Uprising at once).
+        ${now ? `<div style="margin-top:.3rem">Spain's answer: <strong>${ch.compel ? 'compel the surrender' : 'let them hold out'}</strong>.</div>` : '<div style="margin-top:.3rem">The turn cannot advance until Spain answers.</div>'}
+        ${canAnswer ? `<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap">
+          <button class="btn-primary btn-sm" data-nas="1" ${now && ch.compel ? 'disabled' : ''}>Yes, compel the surrender</button>
+          <button class="btn-secondary btn-sm" data-nas="0" ${now && !ch.compel ? 'disabled' : ''}>No, let them hold out</button></div>`
+          : (now ? '' : '<div class="text-muted text-xs" style="margin-top:.3rem">Waiting for Spain.</div>')}
+        <p class="error-msg" id="nas-choice-error"></p>`;
+      winterDiv.appendChild(box);
+      box.querySelectorAll('[data-nas]').forEach(b => b.addEventListener('click', async () => {
+        try { await CastleAPI.tmNasridChoice(currentGameId, b.dataset.nas === '1'); await loadGameDetail(currentGameId); }
+        catch (e) { qs('#nas-choice-error', box).textContent = e.message; }
+      }));
     }
     sec.appendChild(winterDiv);
 
@@ -8444,9 +8464,11 @@ function _formatLogEntryText(e) {
       if (d.code === 'temporary') return d.on ? '⚠ The Beltranejos hold none of their home keys: temporary surrender (22.1); Portugal may not play cards as CP for Beltranejo units' : '✅ A Beltranejo home key is retaken: the Beltranejos are active again';
       if (d.power === 'beltranejos') return d.on ? '⚠ The Beltranejos hold no key or strategic home space: they surrender for good in the Victory Phase unless they retake one' : '✅ The Beltranejos hold a key or strategic home space again: no permanent surrender this turn';
       if (d.power === 'catalonia') return d.on ? '⚠ Barcelona is no longer Catalan: the Principality surrenders in the Victory Phase unless it retakes it (22.1)' : '✅ Catalonia holds Barcelona again: no surrender this turn';
+      if (d.power === 'nasrid' && d.code === 'optional') return d.on ? '🏳 Spain holds Granada and one other Nasrid key: at the end of the turn Spain chooses whether the Nasrid Kingdom surrenders (22.1)' : 'Spain no longer holds Granada and one other Nasrid key: no Nasrid surrender to choose this turn';
       if (d.power === 'nasrid') return d.on ? '⚠ The Nasrids hold none of their home keys: the Nasrid Kingdom surrenders in the Victory Phase (22.1)' : '✅ The Nasrids hold a home key again: no surrender this turn';
       return `${nm}: ${d.code}`;
     }
+    case 'tm_nasrid_surrender_choice': return d.compel ? `🏳 Spain chooses to compel the surrender of the Nasrid Kingdom in the Victory Phase of Turn ${d.turn}` : `🏳 Spain chooses not to compel the Nasrid surrender this turn (Turn ${d.turn})`;
     case 'tm_nasrid_surrender_declared': return d.value ? '🏳 Spain declares the surrender of the Nasrid Kingdom (applies in this Victory Phase)' : '🏳 Spain withdraws its declaration of the Nasrid surrender';
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;

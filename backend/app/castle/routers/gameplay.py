@@ -406,6 +406,12 @@ def advance_turn(
                 "Forced events must be applied before advancing the turn. "
                 "Use the 'Apply Forced Events' button first.",
             )
+        if deck_engine.tm_nasrid_choice_pending(game):
+            raise HTTPException(
+                400,
+                "Spain holds Granada and one other Nasrid key: Spain must decide whether the "
+                "Nasrid Kingdom surrenders (22.1) before the turn can advance.",
+            )
 
     # IE: on National Goals turns (1, 3, 5) every player must have chosen their
     # National Goal before the turn can advance (no effect during the war).
@@ -845,34 +851,34 @@ def _tm_plays(game, user, faction_name: str) -> bool:
         or user.role == getattr(his_models.UserRole, "admin", None)
 
 
-@router.post("/games/{game_id}/tm/nasrid-surrender-declare")
-def tm_nasrid_surrender_declare(
+@router.post("/games/{game_id}/tm/nasrid-surrender-choice")
+def tm_nasrid_surrender_choice(
     game_id: int, data: _ToggleIn,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    """Spain declares (or withdraws) the optional surrender of the Nasrid
-    Kingdom (22.1: Granada and one other Nasrid key); the Victory Phase applies
-    it if the condition still holds."""
+    """22.1: Spain holds Granada and one other Nasrid key, so whether the Nasrid
+    Kingdom surrenders in this turn's Victory Phase is Spain's choice. The turn
+    cannot advance until Spain answers; Spain may change its mind until then."""
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
     if not _tm_plays(game, current_user, "spain"):
-        raise HTTPException(403, "Only the Spanish player (or the moderator) can declare it")
+        raise HTTPException(403, "Only the Spanish player (or the moderator) can decide it")
     gv = dict(game.game_variables or {})
     if gv.get("nasrids_surrender"):
         raise HTTPException(400, "The Nasrid Kingdom has already surrendered")
-    if data.value:
-        gv["tm_nasrid_surrender_declared"] = True
-    else:
-        gv.pop("tm_nasrid_surrender_declared", None)
+    turn = game.current_turn or 1
+    if not deck_engine.tm_nasrid_optional(deck_engine._TmBoard(game, turn)):
+        raise HTTPException(400, "Spain does not hold Granada and one other Nasrid key")
+    gv["tm_nasrid_choice"] = {"turn": turn, "compel": bool(data.value)}
     game.game_variables = gv
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
-    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
-                     "tm_nasrid_surrender_declared", {"value": bool(data.value)})
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
+                     "tm_nasrid_surrender_choice", {"turn": turn, "compel": bool(data.value)})
     db.commit()
-    return {"ok": True, "declared": bool(data.value)}
+    return {"ok": True, "compel": bool(data.value)}
 
 
 class _EvacIn(BaseModel):
