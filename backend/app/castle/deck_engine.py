@@ -1100,6 +1100,9 @@ def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int
     return victory
 
 
+_TM_ITALY = ("naples", "rome", "ravenna", "milan", "genoa", "venice", "florence", "otranto")
+
+
 def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
                       user_id: Optional[int], user_name: str) -> Optional[dict]:
     gv0 = dict(game.game_variables or {})
@@ -1132,6 +1135,24 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
             _tm_add_vp(gv, "france", [{"type": "vp_barcelona_vp", "label": f"Barcelona held by Catalonia (Turn {ended})", "vp": 1}])
             _tm_save_gv(db, game, gv)
             _log(db, game.id, ended, user_id, user_name, "tm_barcelona_vp", {"turn": ended})
+    # 22.3 Lord of Italy (France, each Victory Phase): of Naples, Rome, Ravenna,
+    # Milan, Genoa, Venice, Florence and Otranto, 5 held give 1 VP, 6 or 7 give
+    # 2, all 8 give 3 the first time and 2 afterwards
+    gv = dict(game.game_variables or {})
+    if map_on:
+        bi = _TmBoard(game, ended)
+        held = [s for s in _TM_ITALY if bi.player_of(bi.controller(s)) == "france"]
+        done = {str(k): v for k, v in (gv.get("tm_italy_vp") or {}).items()}
+        if len(held) >= 5 and str(ended) not in done:
+            n = len(held)
+            vp = 1 if n == 5 else 2 if n < 8 else (2 if any(int(x.get("held") or 0) == 8 for x in done.values()) else 3)
+            done[str(ended)] = {"held": n, "vp": vp}
+            gv["tm_italy_vp"] = done
+            _tm_add_vp(gv, "france", [{"type": "vp_italy_master", "label": f"Lord of Italy, Turn {ended} ({n} of 8)", "vp": vp}])
+            _tm_save_gv(db, game, gv)
+            _log(db, game.id, ended, user_id, user_name, "tm_lord_of_italy", {
+                "turn": ended, "held": n, "vp": vp,
+                "spaces": [(_tm_board_def()["spaces"].get(s) or {}).get("name", s) for s in held]})
     # The record: each player's VP as the turn closes
     gv = dict(game.game_variables or {})
     after = _tm_server_vp(gv)

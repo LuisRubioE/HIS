@@ -1963,3 +1963,5 @@ body.map-max-on { overflow: hidden; }
 .tm-cb-f input { width: 3.4rem; padding: .1rem .25rem; }
 .tm-cb-row { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; margin: .2rem 0; font-size: .82rem; }
 .tm-cb-note { flex: 1; min-width: 9rem; padding: .1rem .3rem; }
+.tm-wi .tm-wi-h { font-weight: 700; font-size: .85rem; margin: .5rem 0 .15rem; }
+.tm-wi ol, .tm-wi ul { margin: 0 0 0 1.2rem; line-height: 1.6; }

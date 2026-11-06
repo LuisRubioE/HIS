@@ -2253,7 +2253,7 @@ function renderHand(cards, game) {
     } else {
       // Show Winter Instructions + End Turn reminder
       const instructions = _winterInstructions(gtype, turn);
-      winterDiv.innerHTML = `
+      winterDiv.innerHTML = instructions && instructions.tm ? _winterHtmlTM(turn, turn >= (game.max_turns || 7)) : `
         <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
     }
@@ -8187,6 +8187,7 @@ function _formatLogEntryText(e) {
       const row = (n, dice, h) => `${n} ${dice.length} dice [${dice.join(' ')}] ${h} hit${h === 1 ? '' : 's'}`;
       return `⚔ ${d.kind === 'field' ? 'Field battle' : 'Assault'}${at}: ${row(A, d.a_dice || [], d.a_hits)} · ${row(D, d.d_dice || [], d.d_hits)} → ${d.kind === 'field' ? `<strong>${d.winner === 'attacker' ? A : D} wins</strong>` : d.success ? `<strong>the assault succeeds</strong>` : '<strong>the assault fails</strong>'}${cards ? ` (${cards})` : ''}`;
     }
+    case 'tm_lord_of_italy': return `⭐ Victory Phase, Turn ${d.turn}: France holds ${d.held} of the 8 Italian spaces (${esc((d.spaces || []).join(', '))}): Lord of Italy, France +${d.vp} VP (22.3)`;
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
@@ -8864,31 +8865,47 @@ function _winterInstructionsVQ(turn) {
   return steps;
 }
 
+// TM: since most of the Winter, Victory and Card Draw upkeep runs on the
+// server, the panel says plainly what the players still do and what they must
+// NOT do by hand any more.
 function _winterInstructionsTM(turn) {
-  const steps = [];
-  steps.push('Roll for Military Order against Corsairs (if applicable).');
-  steps.push('Check for Loss of Nasrid Home Spaces (if applicable).');
-  steps.push('Discard unused resources in hands (if anyone still has resources in hand, discard them).');
-  steps.push('Check for death from Plague (if applicable).');
-  steps.push('Roll for disbanding Militias.');
-  steps.push('Winter movements (returning home, as usual, in Journal and update in Vassal). Remember to remove loaned markers and add +1R in a Home Key (possible exceptions for Nasrids, Tunis, Algiers, and powers who surrendered).');
-  steps.push('Morisco Uprising (if applicable).');
-  steps.push('Roll for Naos returning. Move loots to home if applicable. Naval units return.');
-  steps.push('Roll for return of resources, plunders and block. Move these resources accordingly (Naval and Caravan, don\'t forget the Caravans!).');
-  steps.push('Roll for Trade (Mesta, French and Ragusa). Draw resources from deck.');
-  steps.push('Reveal (play) all resources except those with CP.');
-  if (turn >= 3) {
-    steps.push('Roll for Weddings and Death of characters.');
-  }
-  steps.push('Check if Catalonia, Beltranejos and/or Nasrids surrenders.');
-  steps.push('Award VP for Barcelona, Reconquista, Nasrid Resistance and Lord of Italy (if applicable).');
-  steps.push('Check for victories.');
-  steps.push('If no victories yet, recalculate how many cards each power will receive and update if needed. <em>Important: this number is only cards (no resources), not including HC or Held Cards. Only cards for Charisma + other extras. Does not include France and Aragon variable cards.</em>');
-  steps.push('Add New personages (in Vassal), add fortresses. Roll for Mesta.');
-  steps.push('<strong style="color:var(--accent)">Click "End Turn" in CASTLE</strong> (and also in Vassal).');
-  steps.push('Roll for France and Aragon variable cards and draw more cards accordingly.');
-  steps.push('For each leader in a dungeon, draw a CP resource (click that button).');
-  return steps;
+  return { tm: true, turn };
+}
+function _winterHtmlTM(turn, last) {
+  const you = [
+    'Discard the resources still in your hand that you could not spend.',
+    'Roll for disbanding militia (dice button) and remove the ones lost.',
+    'Winter moves: return your land units to fortified spaces or home keys on the map (attrition if the path is not friendly). Naval squadrons back to port.',
+    'Naos: return them to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea.',
+    'Resources: roll the Resource Return Table for naval resources, plunder and blocked caravans, and move them.',
+    'Trade: roll for the Mesta, French Commercial Relations and Ragusa; draw the resources won.',
+    'Reveal (play) every resource that does not give CP.',
+  ];
+  if (turn >= 3) you.push('Weddings tab: roll the weddings and the deaths of the children and suitors.');
+  you.push('<strong>Answer this panel</strong>: <em>Apply Forced Events</em>, your winter replacement, and Spain the Nasrid surrender if it is asked.');
+  you.push('<strong style="color:var(--accent)">Click "End Turn"</strong>.');
+  const auto = [
+    'Military Orders against the corsairs (roll and corsair track).',
+    'Plague: the dice and removing the Plague markers.',
+    'Morisco Uprising rolls; Nasrid home spaces lost to Spain (special markers turned).',
+    'Removing the Loaned, piracy and Admin −1/−2 markers; the end of alliances between major powers; the minors\' influence reset.',
+    'The +1 regular of each power (where you chose in this panel).',
+    'Surrenders of Catalonia, the Beltranejos and the Nasrids, with all their effects.',
+    'VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; the VP record and the victory check.',
+    'TM-025 Boabdil\'s conditions.',
+    'New turn: France\'s and Aragon\'s extra-card rolls and the deal, fortress markers back to two, the Mesta marker, the new leaders (and the Berbers on Turn 4), empty settlements and caravans refilled.',
+  ];
+  const after = [
+    'Plague: remove the units the journal says each side lost (your choice which).',
+    'Morisco: add the militia the journal says.',
+    'A new leader went to the key of its power with most units: move it to another controlled home key if you prefer.',
+    'After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.',
+    'For each leader in a dungeon, draw a CP resource (button).',
+  ];
+  return `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}</div>
+    <div class="tm-wi"><div class="tm-wi-h">🙋 Your part, before End Turn</div><ol class="text-sm">${you.map(x => `<li>${x}</li>`).join('')}</ol>
+    <div class="tm-wi-h">⚙️ CASTLE does it when the turn ends: do <u>not</u> do these by hand</div><ul class="text-sm">${auto.map(x => `<li>${x}</li>`).join('')}</ul>
+    <div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">${after.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
 // ── TM Colonies / Caravans ───────────────────────────────────────────────────
