@@ -526,9 +526,11 @@ def _tm_board_def() -> dict:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             _TM_BOARD_DEF = {"spaces": {sp["id"]: sp for sp in d.get("spaces", [])},
-                             "powers": d.get("powers", {}), "initial": d.get("initialMarkers", [])}
+                             "powers": d.get("powers", {}), "initial": d.get("initialMarkers", []),
+                             "catalog": d.get("catalog", {}), "control": d.get("control", {}),
+                             "leaders": {l["id"]: l for l in d.get("leaders", []) if isinstance(l, dict) and l.get("id")}}
         except Exception:
-            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": []}
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}}
     return _TM_BOARD_DEF
 
 
@@ -589,6 +591,90 @@ class _TmBoard:
 
     def loyal_houses(self):
         return sum(1 for h, _, _ in _TM_NOBLES if h != "navarre" and self.noble_level(h) >= 5)
+
+
+# ── TM 22.1: Surrender of the Principality of Catalonia ─────────────────────
+# Checked in every Victory Determination Phase (the end of the turn) while the
+# map is in use: if a major power other than Catalonia holds Barcelona, the
+# Principality surrenders to the Spanish, and its effects are applied here.
+_TM_CAT_PAIR_SPACES = {"perpignan", "ceret", "gerona", "palamos", "tarragona"}
+_TM_SHAPE = {"key": "square", "strategic": "triangle"}
+
+
+def _tm_set_control(gv_markers: list, d: dict, sid: str, power: str) -> None:
+    """Hand a space to a power the way the map's setController does: the
+    marker takes the space's shape; a home power needs none, except a major
+    power on its own key or strategic space."""
+    sp = d["spaces"].get(sid) or {}
+    gv_markers[:] = [m for m in gv_markers if not (m.get("kind") == "control" and m.get("space") == sid)]
+    marker = "spain" if power in _TM_SPANISH else power
+    major = bool((d["powers"].get(power) or {}).get("player"))
+    home = power == sp.get("home") or (power in _TM_SPANISH and sp.get("home") in _TM_SPANISH)
+    shape = _TM_SHAPE.get(sp.get("type"))
+    if marker in d["control"] and (not home or (shape and major)):
+        gv_markers.append({"kind": "control", "space": sid, "power": marker, "shape": shape or "hex"})
+
+
+def _tm_catalan_surrender(db: Session, game: models.CastleGame, turn: int, ended: int,
+                          user_id: Optional[int], user_name: str) -> bool:
+    gv = dict(game.game_variables or {})
+    if gv.get("catalans_surrender") or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return False
+    b = _TmBoard(game, turn)
+    holder = b.controller("barcelona")
+    if holder == "catalonia" or not b.player_of(holder):
+        return False
+    d = _tm_board_def()
+    ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+
+    def power_of(m):
+        if m.get("kind") == "unit":
+            return (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        if m.get("kind") == "leader":
+            return "catalonia" if m.get("id") == "anjou" else (d["leaders"].get(m.get("id")) or {}).get("power")
+        return None
+
+    gone = [m for m in ms if power_of(m) == "catalonia"]
+    ms = [m for m in ms if power_of(m) != "catalonia"]
+    held = [sid for sid in d["spaces"] if b.controller(sid) == "catalonia"]
+    cat_home = lambda sp: "catalonia" in (sp.get("home"), sp.get("home2"))
+    aragon_home = lambda sp: "aragon" in (sp.get("home"), sp.get("home2"))
+    pairs = [sid for sid in held if sid in _TM_CAT_PAIR_SPACES or cat_home(d["spaces"][sid])]
+    threes = [sid for sid in held if sid not in pairs and aragon_home(d["spaces"][sid])]
+    three_count = sum(2 if d["spaces"][sid].get("type") == "key" else 1 for sid in threes)
+    vp = len(pairs) // 2 + three_count // 3
+    french = lambda sid: any(m.get("kind") == "unit" and m.get("space") == sid
+                             and (d["catalog"].get(m.get("ctype")) or {}).get("power") == "france" for m in ms)
+    handed = {}
+    for sid in held:
+        sp = d["spaces"][sid]
+        handed[sid] = ("france" if french(sid) else "aragon") if cat_home(sp) else (sp.get("home") or "independent")
+        _tm_set_control(ms, d, sid, handed[sid])
+
+    gv["tm_markers"] = ms
+    if vp:
+        tv = dict(gv.get("tm_vp") or {})
+        store = dict(tv.get("store") or {})
+        store["france"] = list(store.get("france") or []) + [
+            {"type": "vp_barcelona_vp", "label": f"Barcelona (Catalan surrender, Turn {ended})", "vp": 1} for _ in range(vp)]
+        tv["store"] = store
+        gv["tm_vp"] = tv
+    gv["catalans_surrender"] = True
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    # The Catalan Home card (Council of the Principality, France's) leaves the game
+    hc = db.query(models.CastleCard).filter(models.CastleCard.game_type_code == "tm",
+                                            models.CastleCard.card_natural_id == "TM-009").first()
+    if hc is not None and hc.home_card_faction == "france":
+        tm_force_card_to_removed(db, game, "TM-009", user_id, user_name, reason="catalans_surrender", compensate=False)
+    _log(db, game.id, turn, user_id, user_name, "tm_catalan_surrender", {
+        "turn": ended, "holder": holder, "units": len(gone),
+        "handed": [[d["spaces"][sid].get("name", sid), (d["powers"].get(p) or {}).get("name", p)] for sid, p in handed.items()],
+        "pairs": len(pairs), "threes": three_count, "vp": vp,
+    })
+    return True
 
 
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
@@ -6202,6 +6288,10 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
+        # 22.1: the Principality of Catalonia surrenders if a major power other
+        # than Catalonia holds Barcelona in the Victory Determination Phase.
+        if _tm_catalan_surrender(db, game, new_turn, new_turn - 1, user_id, user_name):
+            gv_tm = dict(game.game_variables or {})
         # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
         # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
         # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.

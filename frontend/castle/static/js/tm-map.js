@@ -1908,7 +1908,8 @@ function renderVp() {
     const dungeon = inBox('dungeon.' + p).filter(m => m.kind === 'leader').map(m => leaderOf(m.id)?.name || m.id);
     const garrison = p === 'france' ? inBox('england_garrison') : [];
     const flags = (CARD_FLAGS[p] || []).map(([k, nm]) => `<label class="tm-vp-flag"><input type="checkbox" data-flag="${k}" data-p="${p}" ${V.flags[p]?.[k] ? 'checked' : ''} ${ro ? 'disabled' : ''}> ${ESC(nm)}</label>`).join('')
-      + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>` : '');
+      + (p === 'france' ? `<label class="tm-vp-flag" title="The Treaty of Barcelona toggle (TM Variables)"><input type="checkbox" disabled ${gv.treaty_barcelona ? 'checked' : ''}> Treaty of Barcelona</label>`
+        + `<label class="tm-vp-flag" title="Checked by CASTLE in each Victory Phase: Barcelona held by another major power (22.1)"><input type="checkbox" disabled ${gv.catalans_surrender ? 'checked' : ''}> Catalonia surrendered</label>` : '');
     return `<div class="pip-vp-card">
       <div class="pip-vp-head">${pswatch(p)}<strong>${PLAYER_LABEL[p]}</strong><span class="pip-vp-total">${v.total} VP</span></div>
       <div class="pip-vp-lines">${lines}</div>
@@ -2155,57 +2156,6 @@ async function loadDef() {
   return _def;
 }
 // The auto-refresh waits while a move is half-made or a save is out.
-// ── Surrender of the Principality of Catalonia (22.1) ─────────────────────
-// Barcelona held by another major power in the Victory Determination Phase:
-//   · every Catalan unit leaves the game, the leader Anjou included;
-//   · every space under Catalan control is counted, then given back:
-//     a Catalan home space to France if French units stand in it, else to
-//     Aragon; any other space to its home power;
-//   · France scores 1 VP (Barcelona markers) per pair of those spaces among
-//     Roussillon (Perpignan, Ceret), Gerona, Palamós, Tarragona and the Catalan
-//     home spaces, and 1 VP per three among the other Aragonese home spaces
-//     (an Aragonese home key counts as two).
-// The card side (Catalan Home card out of the game) is the server's toggle.
-const CAT_PAIR_SPACES = ['perpignan', 'ceret', 'gerona', 'palamos', 'tarragona'];
-function catalanSurrenderPlan() {
-  const powerOfMarker = (m) => m.kind === 'unit' ? S.def.catalog[m.ctype]?.power
-    : m.kind === 'leader' ? (m.id === 'anjou' ? 'catalonia' : leaderOf(m.id)?.power) : null;
-  const gone = S.markers.filter(m => (m.kind === 'unit' || m.kind === 'leader') && powerOfMarker(m) === 'catalonia');
-  const held = S.def.spaces.filter(sp => controllerOf(sp.id) === 'catalonia');
-  const isCatHome = (sp) => sp.home === 'catalonia' || sp.home2 === 'catalonia';
-  const isAragonHome = (sp) => sp.home === 'aragon' || sp.home2 === 'aragon';
-  const pairSet = (sp) => CAT_PAIR_SPACES.includes(sp.id) || isCatHome(sp);
-  const pairs = held.filter(pairSet), threes = held.filter(sp => !pairSet(sp) && isAragonHome(sp));
-  const threeCount = threes.reduce((n, sp) => n + (sp.type === 'key' ? 2 : 1), 0);
-  const vp = Math.floor(pairs.length / 2) + Math.floor(threeCount / 3);
-  const french = (id) => S.markers.some(m => m.space === id && m.kind === 'unit' && S.def.catalog[m.ctype]?.power === 'france');
-  const to = held.map(sp => ({ id: sp.id, power: isCatHome(sp) ? (french(sp.id) ? 'france' : 'aragon') : (sp.home || 'independent') }));
-  const unitText = gone.length
-    ? gone.map(m => m.kind === 'leader' ? `${leaderOf(m.id)?.name || m.id} (leader)` : `${m.v} ${UNIT_LABEL[S.def.catalog[m.ctype]?.unit] || ''} in ${placeName(m.space)}`).join(', ')
-    : 'none on the map';
-  const text = [
-    `Catalan units removed from the game: ${unitText}.`,
-    `Spaces under Catalan control: ${held.length ? held.map(sp => sp.name).join(', ') : 'none'}.`,
-    `They pass to: ${to.length ? to.map(x => `${placeName(x.id)} → ${powerName(x.power)}`).join(', ') : '—'}.`,
-    `France: ${pairs.length} space${pairs.length !== 1 ? 's' : ''} counted in pairs (Roussillon, Gerona, Palamós, Tarragona, Catalan home) and ${threeCount} counted in threes (other Aragonese home spaces, keys ×2) → ${vp} VP (Barcelona markers).`,
-  ].join('\n');
-  const apply = () => {
-    S.markers = S.markers.filter(m => !gone.includes(m));
-    to.forEach(x => setController(x.id, x.power, true));
-    for (let i = 0; i < vp; i++) S.vars.vp.cur.store.france.push({ type: 'vp_barcelona_vp', label: 'Barcelona (Catalan surrender)', vp: pieceDef('vp_barcelona_vp').value || 1 });
-    persist(`🏳 Surrender of Catalonia (22.1): ${gone.length} Catalan unit${gone.length !== 1 ? 's' : ''} removed; ${to.map(x => `${placeName(x.id)} → ${powerName(x.power)}`).join(', ') || 'no spaces to hand back'}`);
-    if (vp) persistVar('vp', vpLog(`France +${vp} VP: Barcelona (Catalan surrender, ${pairs.length} in pairs, ${threeCount} in threes)`));
-    renderVp(); draw(); renderPanel();
-  };
-  return { text, apply, vp };
-}
-// For the "Catalans Surrender" toggle: the plan for this game's map, or null
-// when the TM map of that game is not loaded (or is read-only).
-export function tmCatalanSurrenderPlan(gameId) {
-  if (!S || S.game.id !== gameId || S.ctx.readOnly()) return null;
-  return catalanSurrenderPlan();
-}
-
 export function tmBusy() {
   return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
 }

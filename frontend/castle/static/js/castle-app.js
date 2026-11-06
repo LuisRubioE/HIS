@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=40';
-import { renderTmMap, tmBusy, tmCatalanSurrenderPlan } from './tm-map.js?v=35';
+import { renderTmMap, tmBusy } from './tm-map.js?v=36';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8472,6 +8472,7 @@ function _formatLogEntryText(e) {
     }
     case 'tm_nasrid_home_lost': return `🏳 Winter (18.2): ${(d.spaces || []).join(', ')} no longer Nasrid home space${(d.spaces || []).length === 1 ? '' : 's'}; the special Spanish marker turned to its normal side`;
     case 'tm_major_alliances_ended': return `🤝 End of turn (18.9): ${d.removed} alliance${d.removed === 1 ? '' : 's'} between major powers over`;
+    case 'tm_catalan_surrender':     return `🏳 Victory Phase, Turn ${d.turn}: ${esc(d.holder === 'aragon' || d.holder === 'castile' || d.holder === 'spain' ? 'Spain' : (d.holder || '?'))} holds Barcelona, so the Principality of Catalonia surrenders (22.1). ${d.units} Catalan unit${d.units === 1 ? '' : 's'} removed from the game (Anjou included)${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. France +${d.vp} VP (Barcelona: ${d.pairs} spaces in pairs, ${d.threes} in threes). Council of the Principality leaves the game.`;
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
     case 'tm_minors_reset':        return `🤝 Winter: influence on ${(d.minors || []).map(m => m.charAt(0).toUpperCase() + m.slice(1)).join(', ')} back to the starting boxes (resolved this turn)`;
@@ -8629,12 +8630,6 @@ const _TM_TOGGLES = [
     playerCanDeactivate: false,
   },
   {
-    key: 'catalans_surrender',
-    label: 'Catalans Surrender',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered (Barcelona held by another major power in the Victory Determination Phase). Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
-    playerCanDeactivate: false,
-  },
-  {
     key: 'gibraltar_controlled_by_nasrids',
     label: 'Gibraltar controlled by Nasrids',
     playerCanDeactivate: true,
@@ -8663,13 +8658,8 @@ function _wireTmToggles(container, game) {
       const key = input.dataset.toggle;
       const newVal = input.checked;
       const defn = _TM_TOGGLES.find(t => t.key === key);
-      // The Catalan surrender also changes the map (22.1): show what it will do
-      const catPlan = key === 'catalans_surrender' && newVal ? tmCatalanSurrenderPlan(currentGameId) : null;
       if (newVal && defn?.confirmOn) {
-        const extra = key !== 'catalans_surrender' ? ''
-          : catPlan ? `\n\nOn the map (22.1):\n${catPlan.text}`
-          : '\n\nThe TM map of this game is not open here, so only the card is removed: open the Map tab first to apply the map effects too.';
-        if (!confirm(defn.confirmOn + extra)) {
+        if (!confirm(defn.confirmOn)) {
           input.checked = !newVal;
           return;
         }
@@ -8682,7 +8672,6 @@ function _wireTmToggles(container, game) {
       }
       try {
         await CastleAPI.tmToggle(currentGameId, key, newVal, activeFaction);
-        if (catPlan) catPlan.apply();
         const [g2, log] = await Promise.all([
           CastleAPI.getGame(currentGameId),
           CastleAPI.getLog(currentGameId),

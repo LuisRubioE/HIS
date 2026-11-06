@@ -846,12 +846,8 @@ _TM_TOGGLE_DEFS = {
         ],
         "player_can_deactivate": False,
     },
-    "catalans_surrender": {
-        "cards_to_remove": [
-            ("TM-009", False),  # HC — no compensation
-        ],
-        "player_can_deactivate": False,
-    },
+    # catalans_surrender: no longer a toggle; the server checks and applies
+    # it in each Victory Determination Phase (deck_engine._tm_catalan_surrender).
     "gibraltar_controlled_by_nasrids": {
         # Pure tracking toggle — no card side effects, freely reversible by
         # any player. Drives Boabdil's admin (0 → 1) when active.
