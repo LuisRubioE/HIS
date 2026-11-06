@@ -8105,6 +8105,13 @@ function _formatLogEntryText(e) {
       return `🏆 ${esc(lab)}, Turn ${d.turn}: ${w.length > 1 ? `${esc(w.join(' and '))} tie and no earlier turn breaks it; the moderator decides` : `<strong>${esc(w[0] || '?')}</strong> wins`} (${esc(st)})`;
     }
     case 'tm_victory_reverted': return `↩️ The moderator reverts the ${esc(d.type || '')} victory of Turn ${d.turn}: the game goes on`;
+    case 'tm_forts_topped': return `🏰 Card Draw Phase, Turn ${d.turn}: fortress markers back to two (${Object.entries(d.added || {}).map(([p, n]) => `${esc(p.charAt(0).toUpperCase() + p.slice(1))} +${n}`).join(', ')})`;
+    case 'tm_mesta_placed': return `🐑 Card Draw Phase, Turn ${d.turn}: Mesta roll ${d.die}, the Mesta marker goes to ${esc(d.space || '?')} (8.2)`;
+    case 'tm_personages': {
+      const ls = (d.leaders || []).map(l => l.change === 'removed' ? `${esc(l.leader)} leaves` : `${esc(l.leader)} ${esc(l.change)}${l.space ? ` in ${esc(l.space)}` : ' (no home space under its control: placed when there is one)'}`);
+      if (d.berbers) ls.push('the Tlemcen Berbers enter (a regular in Tlemcen, militia in Oran and Bejaía)');
+      return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.change === 'enters') ? ' A new leader may be moved to any other key its power controls.' : ''}`;
+    }
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {

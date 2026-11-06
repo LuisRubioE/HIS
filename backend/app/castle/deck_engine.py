@@ -1173,6 +1173,108 @@ def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[in
     return v
 
 
+# ── TM 8.1 / 8.2: the Card Draw Phase upkeep ────────────────────────────────
+# Fortress markers back to two on every Player Card, the Mesta marker by a die
+# roll (from Turn 2), the army leaders of the 8.1 table, and the Tlemcen
+# Berbers on Turn 4 (20.2). New leaders go to a home space their power
+# controls (key, then fortified, then strategic); with none, they wait off
+# the map and the journal says so.
+_TM_MESTA_TABLE = {1: "arevalo", 2: "avila", 3: "atienza", 4: "talavera", 5: "calatrava", 6: "guadalajara"}
+_TM_LEADER_TABLE = {   # turn: [(action, leader, new leader or None, power of the new leader)]
+    3: [("remove", "john_ii", None, None), ("add", "gran_capitan", None, "castile"),
+        ("replace", "muley_hacen", "boabdil", "nasrid"), ("remove", "a_carrillo", None, None)],
+    4: [("replace", "isabella", "duke_alba", "castile"), ("replace", "ibn_yahya", "al_burgutali", "north_africa")],
+    5: [("remove", "el_zagal", None, None), ("add", "a_abdallah", None, "north_africa")],
+}
+
+
+def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
+    """Key, then fortified, then strategic (8.1); among equals, where most of
+    that power's units stand (the player may move the leader to another)."""
+    d = _tm_board_def()
+    rank = {"key": 0, "fortified": 1, "strategic": 2}
+    units = {}
+    for m in b.markers:
+        if m.get("kind") == "unit" and (d["catalog"].get(m.get("ctype")) or {}).get("power") == power:
+            units[m.get("space")] = units.get(m.get("space"), 0) + int(m.get("v") or 0)
+    spots = [(rank[sp.get("type")], -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
+             if sp.get("type") in rank and power in (sp.get("home"), sp.get("home2"))
+             and b.in_play(sid) and b.controller(sid) == power]
+    return min(spots)[2] if spots else None
+
+
+def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
+                         user_id: Optional[int], user_name: str) -> None:
+    import random
+    gv = dict(game.game_variables or {})
+    # 8.2: fortress markers back to two
+    tv = dict(gv.get("tm_vp") or {})
+    forts = dict(tv.get("forts") or {})
+    topped = {}
+    for p in _TM_PLAYERS:
+        cur = forts.get(p) if isinstance(forts.get(p), int) else 2
+        if cur < 2:
+            topped[p] = 2 - cur
+        forts[p] = max(cur, 2)
+    tv["forts"] = forts
+    gv["tm_vp"] = tv
+    if topped:
+        _log(db, game.id, turn, user_id, user_name, "tm_forts_topped", {"turn": turn, "added": topped})
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        _tm_save_gv(db, game, gv)
+        return
+    ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+    # 8.2: the Mesta marker, by a die roll on the table (Turn 1 is preset)
+    if turn >= 2:
+        die = random.randint(1, 6)
+        ms = [m for m in ms if m.get("kind") != "mesta"]
+        ms.append({"kind": "mesta", "space": _TM_MESTA_TABLE[die]})
+        _log(db, game.id, turn, user_id, user_name, "tm_mesta_placed", {
+            "turn": turn, "die": die, "space": _tm_board_def()["spaces"][_TM_MESTA_TABLE[die]].get("name")})
+    gv["tm_markers"] = ms
+    _tm_save_gv(db, game, gv)
+    # 8.1: the army leaders of the table
+    d = _tm_board_def()
+    b = _TmBoard(game, turn)
+    lname = lambda i: (d["leaders"].get(i) or {}).get("name", i)
+    sname = lambda s: (d["spaces"].get(s) or {}).get("name", s) if s else None
+    changes = []
+    on_map = lambda i: next((m for m in ms if m.get("kind") == "leader" and m.get("id") == i), None)
+    for action, lid, new_id, power in _TM_LEADER_TABLE.get(turn, []):
+        if power == "nasrid" and gv.get("nasrids_surrender"):
+            continue
+        old = on_map(lid)
+        if action in ("remove", "replace") and old is not None:
+            ms.remove(old)
+        if action == "remove":
+            if old is not None:
+                changes.append({"leader": lname(lid), "change": "removed"})
+            continue
+        nid = new_id or lid
+        if on_map(nid) is not None:
+            continue
+        captive = old is not None and str(old.get("space") or "").startswith("dungeon.")
+        where = old.get("space") if (action == "replace" and old is not None and not captive) else _tm_leader_home(b, power)
+        if where:
+            ms.append({"kind": "leader", "space": where, "id": nid})
+        changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
+                        "space": sname(where)})
+    # 20.2: the Tlemcen Berbers enter on Turn 4
+    berbers = False
+    if turn == 4 and not gv.get("tm_berbers_entered"):
+        ms += [{"kind": "unit", "space": "tlemcen", "ctype": "north_africa.inf.1", "v": 1, "face": "R"},
+               {"kind": "unit", "space": "oran", "ctype": "north_africa.inf.1", "v": 1, "face": "M"},
+               {"kind": "unit", "space": "bejaia", "ctype": "north_africa.inf.1", "v": 1, "face": "M"}]
+        gv = dict(game.game_variables or {})
+        gv["tm_berbers_entered"] = True
+        berbers = True
+    if changes or berbers:
+        gv = dict(game.game_variables or {}) if not berbers else gv
+        gv["tm_markers"] = ms
+        _tm_save_gv(db, game, gv)
+        _log(db, game.id, turn, user_id, user_name, "tm_personages", {"turn": turn, "leaders": changes, "berbers": berbers})
+
+
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
     """The checks a power makes in the Card Draw Phase: dicts with name,
     eligible, auto (no roll) and lo/hi (the winning range on one die)."""
@@ -6840,6 +6942,8 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": len(tmm) - len(kept)})
+        # 8.1 / 8.2 / 20.2: the new turn's Card Draw Phase upkeep
+        _tm_card_draw_upkeep(db, game, new_turn, user_id, user_name)
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.
