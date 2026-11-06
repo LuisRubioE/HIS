@@ -413,6 +413,13 @@ def advance_turn(
                 "Winter replacements (18.6): waiting for " + ", ".join(w.capitalize() for w in waiting)
                 + " to choose where their new units go (end-of-turn panel).",
             )
+        owed = deck_engine.tm_resources_pending(game)
+        if owed:
+            raise HTTPException(
+                400,
+                "Resources (18.8): still to roll: " + "; ".join(f"{p.capitalize()}, {lbl}" for p, lbl in owed)
+                + " (end-of-turn panel).",
+            )
         if deck_engine.tm_nasrid_choice_pending(game):
             raise HTTPException(
                 400,
@@ -958,6 +965,102 @@ def tm_replacements_post(
         raise HTTPException(400, str(e))
     db.commit()
     return {"ok": True, "done": bool(rep.get("done"))}
+
+
+class _ResIn(BaseModel):
+    key: str
+    opts: dict = {}
+    assign: dict = {}
+
+
+def _tm_res_item(game, key):
+    it = next((i for i in deck_engine.tm_resources_items(game) if i["key"] == key), None)
+    if not it:
+        raise HTTPException(400, "Nothing to roll there")
+    return it
+
+
+def _tm_res_may(game, user, it) -> bool:
+    who = [it["player"]] + ([it["interceptor"]] if it.get("interceptor") else [])
+    return any(_tm_plays(game, user, w) for w in who)
+
+
+@router.get("/games/{game_id}/tm/resources")
+def tm_resources_get(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """18.8: this winter's resource rolls, what the map gives each, and which are done."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    d = deck_engine._tm_board_def()
+    items = deck_engine.tm_resources_items(game)
+    names = {c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
+             for c in deck_engine.TM_COLONIES}
+    return {"turn": game.current_turn or 1, "items": items, "names": names}
+
+
+@router.post("/games/{game_id}/tm/resources/roll")
+def tm_resources_roll(
+    game_id: int, data: _ResIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    it = _tm_res_item(game, data.key)
+    if not _tm_res_may(game, current_user, it):
+        raise HTTPException(403, "That roll is not yours")
+    try:
+        res = deck_engine.tm_resources_roll(db, game, data.key, data.opts, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return res
+
+
+@router.post("/games/{game_id}/tm/resources/assign")
+def tm_resources_assign(
+    game_id: int, data: _ResIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    it = _tm_res_item(game, data.key)
+    if not _tm_plays(game, current_user, it["player"]):
+        raise HTTPException(403, "That choice is not yours")
+    try:
+        res = deck_engine.tm_resources_assign(db, game, data.key, data.assign, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return res
+
+
+@router.post("/games/{game_id}/tm/resources/by-hand")
+def tm_resources_by_hand(
+    game_id: int, data: _ResIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A roll already made at the table (or one that does not apply): mark it done."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    it = _tm_res_item(game, data.key)
+    if not _tm_res_may(game, current_user, it):
+        raise HTTPException(403, "That roll is not yours")
+    try:
+        deck_engine.tm_resources_by_hand(db, game, data.key, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True}
 
 
 class _CombatIn(BaseModel):

@@ -528,9 +528,10 @@ def _tm_board_def() -> dict:
             _TM_BOARD_DEF = {"spaces": {sp["id"]: sp for sp in d.get("spaces", [])},
                              "powers": d.get("powers", {}), "initial": d.get("initialMarkers", []),
                              "catalog": d.get("catalog", {}), "control": d.get("control", {}),
-                             "leaders": {l["id"]: l for l in d.get("leaders", []) if isinstance(l, dict) and l.get("id")}}
+                             "leaders": {l["id"]: l for l in d.get("leaders", []) if isinstance(l, dict) and l.get("id")},
+                             "settlements": {x["id"]: x for x in d.get("settlements", []) if isinstance(x, dict) and x.get("id")}}
         except Exception:
-            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}}
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}, "settlements": {}}
     return _TM_BOARD_DEF
 
 
@@ -1987,6 +1988,322 @@ TM_CARAVAN_INITIAL_OWNERS = {"marrakech": "muslim", "fez": "muslim"}
 TM_CARAVAN_VALID_OWNERS = {"muslim", "none"}
 # Caravans whose ownership is permanently locked (never editable).
 TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
+
+
+# ── TM 18.8: Resource Return and Foreign Trade ──────────────────────────────
+# Each winter every player rolls once per Ocean Zone where a settlement of his
+# holds a naval resource; the Muslim caravans arrive or are blocked; France
+# trades in the Mediterranean and the North Sea, Spain through the Mesta, and
+# whoever holds Ragusa trades there. The dice, the plunder and the moves of the
+# resources happen here; the turn waits until every roll is made (a moderator
+# can mark one as done by hand).
+_TM_PLUNDER_PORTS = {"tangier": 1, "asilah": 1, "sale": 1, "anfa": 2, "mazagan": 1, "safi": 1, "agadir": 1}
+_TM_RET_FREE = {"lo": ["eliminated"] * 3, "5": ["arrives", "eliminated", "remains"],
+                "7": ["arrives", "remains", "eliminated"], "hi": ["arrives"] * 3}
+_TM_RET_PLUNDER = {"lo": ["eliminated"] * 3, "5": ["plundered", "remains", "arrives"],
+                   "7": ["plundered", "arrives", "remains"], "hi": ["arrives"] * 3}
+_TM_CARAVAN_INTERCEPTOR = {"fez": "portugal", "marrakech": "portugal", "tlemcen": "spain"}
+
+
+def _tm_ret_row(total: int) -> str:
+    return "lo" if total <= 4 else "5" if total <= 6 else "7" if total <= 8 else "hi"
+
+
+def _tm_plunderer(b: "_TmBoard") -> Optional[str]:
+    pts = {}
+    for sid, n in _TM_PLUNDER_PORTS.items():
+        pl = b.player_of(b.controller(sid))
+        if pl:
+            pts[pl] = pts.get(pl, 0) + n
+    best = [p for p, n in pts.items() if n >= 5]
+    return best[0] if best else None
+
+
+def _tm_res_state(gv: dict, turn: int) -> dict:
+    st = gv.get("tm_resources") or {}
+    return st if st.get("turn") == turn else {"turn": turn, "done": {}, "pending": {}}
+
+
+def _tm_res_player(game: models.CastleGame, faction: str):
+    return next((p for p in game.players if p.faction == faction and p.status == "confirmed"), None)
+
+
+def tm_resources_items(game: models.CastleGame) -> list:
+    """The rolls of this winter (18.8), with what CASTLE reads from the map for each."""
+    gv = game.game_variables or {}
+    turn = game.current_turn or 1
+    if game.game_type_code != "tm" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return []
+    st = _tm_res_state(gv, turn)
+    d = _tm_board_def()
+    b = _TmBoard(game, turn)
+    seated = {p.faction for p in game.players if p.faction in _TM_PLAYERS and p.status == "confirmed"}
+    colonies = gv.get("colonies") or {}
+    flags = ((gv.get("tm_vp") or {}).get("flags") or {})
+    store = ((gv.get("tm_vp") or {}).get("store") or {})
+    has_vp = lambda p, t: any(isinstance(x, dict) and x.get("type") == t for x in (store.get(p) or []))
+    plunderer = _tm_plunderer(b)
+    canaries = [sid for sid, sp in d["spaces"].items() if sp.get("zone") == "Canarias"]
+    spain_canaries = bool(canaries) and all(b.player_of(b.controller(s)) == "spain" for s in canaries)
+    forts = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "fortress"}
+    items = []
+    # Naval resources, by player and Ocean Zone
+    zones = {}
+    for name, col in colonies.items():
+        if not isinstance(col, dict) or col.get("type") != "naval" or col.get("owner") not in seated:
+            continue
+        zones.setdefault((col["owner"], col.get("ocean")), []).append(name)
+    keys_seen = set()
+    for (pl, oc), names in sorted(zones.items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
+        key = f"naval:{pl}:{oc}"
+        with_res = sorted(n for n in names if colonies[n].get("resource_id"))
+        if not with_res and key not in st["done"] and key not in st["pending"]:
+            continue
+        keys_seen.add(key)
+        zn = int(str(oc).split("_")[-1]) if str(oc).split("_")[-1].isdigit() else 0
+        mods = []
+        escort = sum(1 for m in b.markers if m.get("kind") == "unit" and m.get("space") == oc and m.get("face") != "C"
+                     and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
+                     and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == pl)
+        if escort:
+            mods.append(["Naval escort in the zone", 2])
+        if (flags.get(pl) or {}).get("tech"):
+            mods.append(["Maritime Technology", 1])
+        if zn == 5 and pl == "portugal" and has_vp("portugal", "vp_voyages_p"):
+            mods.append(["Vasco da Gama in India", 1])
+        if zn == 7 and pl == "spain" and has_vp("spain", "vp_voyages_s"):
+            mods.append(["Columbus discovered the New World", 1])
+        subject, why = False, None
+        if plunderer and plunderer != pl and 1 <= zn <= 6:
+            if pl == "spain" and spain_canaries:
+                why = "Spain holds all the Canary Islands"
+            else:
+                subject = True
+        items.append({
+            "key": key, "kind": "naval", "player": pl, "zone": oc, "zone_n": zn,
+            "label": f"Ocean Zone {zn}" if zn else str(oc),
+            "colonies": with_res, "mods": mods, "subject": subject, "plunderer": plunderer if subject else None,
+            "exempt": why, "fortress": any(n in forts for n in names),
+            "done": st["done"].get(key), "pending": st["pending"].get(key)})
+    for key in list(st["done"]) + list(st["pending"]):
+        if key.startswith("naval:") and key not in keys_seen:
+            _, pl, oc = key.split(":", 2)
+            items.append({"key": key, "kind": "naval", "player": pl, "zone": oc, "label": oc, "colonies": [], "mods": [],
+                          "done": st["done"].get(key), "pending": st["pending"].get(key)})
+    # Caravans
+    if "muslim" in seated:
+        for name in ("marrakech", "fez", "tlemcen"):
+            col = colonies.get(name) or {}
+            key = f"caravan:{name}"
+            if (col.get("owner") != "muslim" or not col.get("resource_id")) and key not in st["done"] and key not in st["pending"]:
+                continue
+            must_block = b.player_of(b.controller(name)) != "muslim"
+            items.append({"key": key, "kind": "caravan", "player": "muslim", "caravan": name,
+                          "label": f"Caravan of {(d['spaces'].get(name) or {}).get('name', name)}",
+                          "interceptor": _TM_CARAVAN_INTERCEPTOR[name], "must_block": must_block,
+                          "done": st["done"].get(key), "pending": st["pending"].get(key)})
+    # Trade
+    if "france" in seated:
+        med = [[f"{(d['spaces'].get(s) or {}).get('name', s)} held", n] for s, n in (("genoa", 1), ("florence", 1), ("venice", 2))
+               if b.player_of(b.controller(s)) == "france"]
+        items.append({"key": "trade:france_med", "kind": "trade", "player": "france", "label": "French Mediterranean trade",
+                      "mods": med, "done": st["done"].get("trade:france_med")})
+        items.append({"key": "trade:france_ns", "kind": "trade", "player": "france", "label": "French North Sea trade",
+                      "mods": [], "etaples": bool((flags.get("france") or {}).get("etaples")),
+                      "improvements": int(gv.get("tm_ns_improvements") or 0), "done": st["done"].get("trade:france_ns")})
+    if "spain" in seated and any(m.get("kind") == "mesta" for m in b.markers):
+        items.append({"key": "trade:mesta", "kind": "trade", "player": "spain", "label": "Mesta trade",
+                      "mods": [], "brittany": any(m.get("space") == "war_brittany" for m in b.markers),
+                      "done": st["done"].get("trade:mesta")})
+    rp = b.player_of(b.controller("ragusa"))
+    if rp in seated:
+        ns = sum(1 for m in b.markers if m.get("kind") == "unit" and m.get("space") == "ragusa" and m.get("face") != "C"
+                 and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "ns"
+                 and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == rp)
+        items.append({"key": "trade:ragusa", "kind": "trade", "player": rp, "label": "Trade with Ragusa",
+                      "mods": [["Squadrons at Ragusa", min(2, ns)]] if ns else [], "done": st["done"].get("trade:ragusa")})
+    return items
+
+
+def tm_resources_pending(game: models.CastleGame) -> list:
+    """The rolls still owed this winter, as (player, label)."""
+    return [(it["player"], it["label"]) for it in tm_resources_items(game) if not it.get("done")]
+
+
+def _tm_res_save(db: Session, game: models.CastleGame, st: dict) -> None:
+    gv = dict(game.game_variables or {})
+    gv["tm_resources"] = st
+    _tm_save_gv(db, game, gv)
+
+
+def _tm_res_move(db, game, colony, outcome, owner, uid, uname, to=None):
+    """Move one resource off a settlement or caravan box: arrives (owner's
+    Warehouse), plundered (the plunderer's), eliminated (to be dealt again)."""
+    if outcome == "remains":
+        _log(db, game.id, game.current_turn or 1, uid, uname, "tm_res_move",
+             {"colony": colony, "outcome": "remains", "faction": owner})
+        return
+    target = _tm_res_player(game, to or owner) if outcome in ("arrives", "plundered") else None
+    _tm_colony_take_resource(db, game, colony, "in_hand" if target else "discarded", target, uid, uname,
+                             action_type="tm_res_move",
+                             extra_data={"outcome": outcome, "faction": owner, "to": (to or owner) if target else None},
+                             acting_faction=owner)
+
+
+def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict,
+                      uid: Optional[int], uname: str) -> dict:
+    turn = game.current_turn or 1
+    item = next((it for it in tm_resources_items(game) if it["key"] == key), None)
+    if not item:
+        raise ValueError("Nothing to roll there")
+    if item.get("done") or item.get("pending"):
+        raise ValueError("Already rolled this winter")
+    opts = opts or {}
+    gv = game.game_variables or {}
+    st = _tm_res_state(gv, turn)
+    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
+    res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "naval":
+        dice = roll2()
+        mods = list(item["mods"])
+        subject = item["subject"] and not opts.get("pilot")
+        if item["subject"] and opts.get("pilot"):
+            res["pilot"] = True
+        total = sum(dice) + sum(n for _, n in mods)
+        row = _tm_ret_row(total)
+        table = _TM_RET_PLUNDER if subject else _TM_RET_FREE
+        cols = list(item["colonies"])
+        results = table[row][:len(cols)]
+        res.update({"dice": dice, "mods": mods, "total": total, "subject": subject,
+                    "plunderer": item["plunderer"] if subject else None, "results": results})
+        rest = list(results)
+        if "plundered" in rest:   # 18.8: the random plunder comes first
+            rest.remove("plundered")
+            c = random.choice(cols)
+            cols.remove(c)
+            _tm_res_move(db, game, c, "plundered", item["player"], uid, uname, to=item["plunderer"])
+            res["plundered_from"] = c
+        if item["fortress"] and len(set(rest)) > 1:
+            st["pending"][key] = dict(res, left=rest, colonies=cols)
+            _tm_res_save(db, game, st)
+            _log(db, game.id, turn, uid, uname, "tm_resource_roll", dict(res, choose=True))
+            return st["pending"][key]
+        random.shuffle(cols)
+        for c, out in zip(cols, rest):
+            _tm_res_move(db, game, c, out, item["player"], uid, uname)
+        res["applied"] = dict(zip(cols, rest))
+    elif item["kind"] == "caravan":
+        name = item["caravan"]
+        blocked = bool(opts.get("blocked")) or item["must_block"]
+        res["blocked"] = blocked
+        if not blocked:
+            _tm_res_move(db, game, name, "arrives", "muslim", uid, uname)
+            res["results"] = ["arrives"]
+            res["applied"] = {name: "arrives"}
+        else:
+            dice = roll2()
+            total = sum(dice)
+            out = {"lo": "eliminated", "5": "remains", "7": "plundered", "hi": "choice"}[_tm_ret_row(total)]
+            res.update({"dice": dice, "total": total, "interceptor": item["interceptor"], "results": [out]})
+            if out == "choice":
+                st["pending"][key] = dict(res, left=["eliminated", "remains"], colonies=[name])
+                _tm_res_save(db, game, st)
+                _log(db, game.id, turn, uid, uname, "tm_resource_roll", dict(res, choose=True))
+                return st["pending"][key]
+            _tm_res_move(db, game, name, out, "muslim", uid, uname, to=item["interceptor"])
+            res["applied"] = {name: out}
+    else:
+        k = key.split(":", 1)[1]
+        mods = list(item["mods"])
+        if k == "france_ns":
+            n = max(0, min(4, int(opts.get("improvements") if opts.get("improvements") is not None else item["improvements"])))
+            g2 = dict(game.game_variables or {})
+            g2["tm_ns_improvements"] = n
+            _tm_save_gv(db, game, g2)
+            if n and item["etaples"]:
+                mods.append(["Trade improvements", n])
+            elif n:
+                res["note"] = "the improvements count only after the Treaty of Etaples"
+        if k == "mesta":
+            n = max(0, min(10, int(opts.get("ports") or 0)))
+            if n:
+                mods.append(["Cantabrian ports with a LoC", n])
+        times = 2 if k == "mesta" and (opts.get("brittany") if opts.get("brittany") is not None else item["brittany"]) else 1
+        rolls, won = [], 0
+        for _ in range(times):
+            dice = [random.randint(1, 6)] if k == "ragusa" else roll2()
+            total = sum(dice) + sum(n for _, n in mods)
+            if k == "france_med":
+                got = 0 if total <= 7 else 1 if total <= 11 else 2
+            elif k == "ragusa":
+                got = 0 if total <= 4 else 1 if total == 5 else 2
+            else:
+                got = 0 if total <= 9 else 1 if total <= 11 else 2
+            rolls.append({"dice": dice, "total": total, "got": got})
+            won += got
+        pl = _tm_res_player(game, item["player"])
+        drew = 0
+        for _ in range(won):
+            try:
+                draw_card(db, game, pl, uid, uname, deck_type="naval")
+                drew += 1
+            except ValueError:
+                break
+        res.update({"mods": mods, "rolls": rolls, "won": won, "drew": drew})
+    st["done"][key] = res
+    _tm_res_save(db, game, st)
+    _log(db, game.id, turn, uid, uname, "tm_resource_roll", res)
+    return res
+
+
+def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: dict,
+                        uid: Optional[int], uname: str) -> dict:
+    """The owner with a fortress in the zone places the results (18.8); the
+    Muslim player chooses for a blocked caravan on 9 or more."""
+    turn = game.current_turn or 1
+    gv = game.game_variables or {}
+    st = _tm_res_state(gv, turn)
+    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    p = st["pending"].get(key)
+    if not p:
+        raise ValueError("No choice is waiting there")
+    left, cols = list(p["left"]), list(p["colonies"])
+    if key.startswith("caravan:"):
+        ch = (assign or {}).get(cols[0])
+        if ch not in left:
+            raise ValueError("Choose eliminated or remains")
+        _tm_res_move(db, game, cols[0], ch, "muslim", uid, uname)
+        applied = {cols[0]: ch}
+    else:
+        want = [(assign or {}).get(c) for c in cols]
+        if sorted(want) != sorted(left):
+            raise ValueError("Give each resource one of the results: " + ", ".join(left))
+        for c, out in zip(cols, want):
+            _tm_res_move(db, game, c, out, p["player"], uid, uname)
+        applied = dict(zip(cols, want))
+    res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
+    res["applied"] = applied
+    res["chosen"] = True
+    st["pending"].pop(key, None)
+    st["done"][key] = res
+    _tm_res_save(db, game, st)
+    _log(db, game.id, turn, uid, uname, "tm_resource_assigned", res)
+    return res
+
+
+def tm_resources_by_hand(db: Session, game: models.CastleGame, key: str, uid: Optional[int], uname: str) -> None:
+    turn = game.current_turn or 1
+    item = next((it for it in tm_resources_items(game) if it["key"] == key), None)
+    if not item:
+        raise ValueError("Nothing to roll there")
+    gv = game.game_variables or {}
+    st = _tm_res_state(gv, turn)
+    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    st["pending"].pop(key, None)
+    st["done"][key] = {"key": key, "label": item["label"], "player": item["player"], "by_hand": True}
+    _tm_res_save(db, game, st)
+    _log(db, game.id, turn, uid, uname, "tm_resource_by_hand", {"label": item["label"], "player": item["player"]})
 
 
 # ── TM HC play limit ────────────────────────────────────────────────────────

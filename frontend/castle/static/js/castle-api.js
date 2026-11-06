@@ -319,6 +319,18 @@ const CastleAPI = {
   async tmReplacementsSubmit(gameId, faction, picks) {
     return _request('POST', `/games/${gameId}/tm/replacements`, { faction, picks });
   },
+  async tmResources(gameId) {
+    return _request('GET', `/games/${gameId}/tm/resources`);
+  },
+  async tmResourcesRoll(gameId, key, opts) {
+    return _request('POST', `/games/${gameId}/tm/resources/roll`, { key, opts: opts || {} });
+  },
+  async tmResourcesAssign(gameId, key, assign) {
+    return _request('POST', `/games/${gameId}/tm/resources/assign`, { key, assign });
+  },
+  async tmResourcesByHand(gameId, key) {
+    return _request('POST', `/games/${gameId}/tm/resources/by-hand`, { key });
+  },
   async tmVictoryRevert(gameId) {
     return _request('POST', `/games/${gameId}/tm/victory/revert`, {});
   },

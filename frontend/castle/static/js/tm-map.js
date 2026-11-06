@@ -1765,7 +1765,7 @@ const CARD_FLAGS = {
 };
 const VP_START = {
   store: { muslim: [{ type: 'vp_granada', label: 'Granada', vp: 1 }, { type: 'vp_anfa_m', label: 'Anfa (Muslim)', vp: 1 }],
-    portugal: [], spain: [], france: [{ type: 'vp_roussillon_f', label: 'Roussillon (France)', vp: 1 }] },
+    portugal: [], spain: [], france: [] },   // Roussillon is a status VP, read from the map (computeVP)
   cards: { muslim: [], portugal: [], spain: [], france: [] },   // France's setup +1 is the Perpignan card, computed below
   forts: { muslim: 2, portugal: 2, spain: 2, france: 2 },
   corsairs: 0, flags: {},
@@ -1774,13 +1774,20 @@ function vpFrom(raw) {
   const s = raw && typeof raw === 'object' ? raw : J(VP_START);
   const out = { store: {}, cards: {}, forts: {}, corsairs: Math.max(0, Math.min(12, Number(s.corsairs) || 0)), flags: {} };
   PLAYERS.forEach(p => {
-    out.store[p] = (s.store?.[p] || []).map(x => ({ type: x.type || null, label: String(x.label || ''), vp: Number(x.vp) || 0 }));
+    out.store[p] = (s.store?.[p] || []).filter(x => !ROUSSILLON_VP.has(x.type)).map(x => ({ type: x.type || null, label: String(x.label || ''), vp: Number(x.vp) || 0 }));
     out.cards[p] = (s.cards?.[p] || []).filter(m => m.note !== '1470 setup')
       .map(m => ({ sign: Number(m.sign) < 0 ? -1 : 1, note: String(m.note || ''), perm: !!m.perm }));
     out.forts[p] = Number.isInteger(s.forts?.[p]) ? s.forts[p] : 2;
     out.flags[p] = Object.assign({}, s.flags?.[p] || {});
   });
   return out;
+}
+// 20.6 / 20.7: whoever controls both Perpignan and Ceret gains 1 VP, only while
+// it holds them; computed from the map, so the old markers are left out.
+const ROUSSILLON_VP = new Set(['vp_roussillon_f', 'vp_roussillon_s']);
+function roussillonHolder() {
+  const a = playerOf(controllerOf('perpignan')), b = playerOf(controllerOf('ceret'));
+  return a && a === b && (a === 'spain' || a === 'france') ? a : null;
 }
 function vpLabel(t) { return (pieceDef(t).name || t).replace(/\s*\(-?\d+ VP\)$/, ''); }
 // Who may earn each VP marker that does not name its power, per 22.3 (Special
@@ -1806,7 +1813,7 @@ function vpTypesFor(pl) {
   const tag = { muslim: 'Muslim', spain: 'Spain', france: 'France', portugal: 'Portugal' }[pl];
   return Object.entries(S.def.pieces).filter(([t, pc]) => {
     if (pc.group !== 'vp') return false;
-    if (t === 'vp_nasrid_res') return false;   // the server adds it each Victory Phase
+    if (t === 'vp_nasrid_res' || ROUSSILLON_VP.has(t)) return false;   // the server adds Nasrid Resistance; Roussillon comes from the map
     if (t.startsWith('noble_vp_')) return pl === 'france';
     if (VP_OWNERS[t]) return VP_OWNERS[t].includes(pl);
     // a Leader Captive marker is the capturer's, and each player wins it once
@@ -1829,11 +1836,13 @@ function computeVP() {
     (two ? out[pl].home : sp.type === 'key' ? out[pl].keys : out[pl].strat).push(sp.name);
   });
   const nres = ((S.game.game_variables || {}).tm_nasrid_resistance || []).length;   // −1 per Victory Phase (server)
+  const rous = roussillonHolder();
   PLAYERS.forEach(p => {
+    out[p].roussillon = p === rous ? 1 : 0;
     out[p].items = (V.store[p] || []).reduce((t, x) => t + (Number(x.vp) || 0), 0);
     out[p].corsairs = p === 'muslim' ? V.corsairs : 0;
     out[p].nasrid = p === 'spain' ? -nres : 0;
-    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid;
+    out[p].total = out[p].base + out[p].items + out[p].corsairs + out[p].nasrid + out[p].roussillon;
   });
   return out;
 }
@@ -2118,6 +2127,7 @@ function renderVp() {
       const t5 = ((S.game.game_variables || {}).tm_nasrid_resistance || []);
       lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}${gv.nasrids_surrender ? `, ended: the Nasrids surrendered in Turn ${gv.nasrids_surrender_turn || '?'}` : ''}</span></span><span>${v.nasrid}</span></div>`;
     }
+    if (p === 'spain' || p === 'france') lines += `<div class="pip-vp-line" title="Both Perpignan and Ceret (20.6, 20.7): 1 VP while held"><span>Roussillon <span class="text-muted text-xs">${v.roussillon ? '(Perpignan and Ceret held)' : '(1 VP while holding Perpignan and Ceret)'}</span></span><span>${v.roussillon}</span></div>`;
     if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {
       const img = it.type && S.def.pieces[it.type] ? boardImg({ kind: 'piece', type: it.type }, 22) + ' ' : '';

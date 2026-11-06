@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=45';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=45';
+import { CastleAPI, onMutation } from './castle-api.js?v=46';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=46';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -936,6 +936,105 @@ async function _tmRenderReplacements(box, game) {
     b.disabled = true;
     try { await CastleAPI.tmReplacementsSubmit(game.id, f, picks); await loadGameDetail(currentGameId); }
     catch (e) { box.querySelector('.tm-repl-err').textContent = e.message; b.disabled = false; }
+  }));
+}
+
+// TM 18.8: the resource rolls of this winter. CASTLE reads the modifiers and
+// the plunder from the map, rolls, and moves the resources; the owner places
+// the results himself when he has a fortress in the zone.
+const _TM_RES_OUT = { arrives: 'arrives', eliminated: 'eliminated', remains: 'remains', plundered: 'plundered', choice: "Muslim player's choice" };
+function _tmResSummary(d, names) {
+  const N = (c) => esc(names[c] || c);
+  if (d.by_hand) return 'done by hand';
+  const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
+  const mods = (d.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
+  if (d.rolls) return d.rolls.map(r => `${r.dice.join('+')}${mods ? ` (${mods})` : ''} = ${r.total}: ${r.got ? `${r.got} naval resource${r.got > 1 ? 's' : ''}` : 'nothing'}`).join('; ')
+    + (d.drew < d.won ? ` (only ${d.drew} left in the pool)` : '') + (d.note ? ` <span class="text-muted">(${esc(d.note)})</span>` : '');
+  if (d.blocked === false) return 'arrived in the Muslim Warehouse';
+  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.pilot ? ', Experienced Pilot' : ''}${d.blocked ? `, blocked: ${P(d.interceptor)} rolled` : ''}` : '';
+  const ap = Object.entries(d.applied || {}).map(([c, o]) => `${N(c)} ${o === 'plundered' && d.interceptor ? `plundered by ${P(d.interceptor)}` : (_TM_RES_OUT[o] || o)}`);
+  if (d.plundered_from) ap.unshift(`${N(d.plundered_from)} plundered by ${P(d.plunderer)}`);
+  return `${head}${ap.length ? ': ' + ap.join(', ') : ''}`;
+}
+async function _tmRenderResources(box, game) {
+  let r;
+  try { r = await CastleAPI.tmResources(game.id); } catch (e) { box.innerHTML = ''; return; }
+  if (!r.items || !r.items.length) { box.innerHTML = ''; return; }
+  const P = (f) => f.charAt(0).toUpperCase() + f.slice(1);
+  const N = (c) => esc(r.names[c] || c);
+  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
+  const may = (it) => !isObserver && (isMod || activeFaction === it.player || (it.interceptor && activeFaction === it.interceptor));
+  const owed = r.items.filter(it => !it.done);
+  const row = (it, i) => {
+    const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
+    let what = '', ctl = '';
+    if (it.kind === 'naval') {
+      what = `${it.colonies.length} resource${it.colonies.length === 1 ? '' : 's'} (${it.colonies.map(N).join(', ') || '—'})${mods ? ` · ${mods}` : ''}`
+        + (it.subject ? ` · <strong>subject to plunder by ${P(it.plunderer)}</strong>` : it.exempt ? ` · not subject to plunder: ${esc(it.exempt)}` : '')
+        + (it.fortress ? ' · fortress in the zone: you place the results' : '');
+      ctl = (it.subject ? `<label class="text-xs"><input type="checkbox" data-pilot="${i}"> I played Experienced Pilot this turn</label> ` : '')
+        + `<button class="btn-primary btn-sm" data-roll="${i}">Roll 2D6</button>`;
+    } else if (it.kind === 'caravan') {
+      what = it.must_block ? `${esc(it.label.replace('Caravan of ', ''))} is not under Muslim control: the caravan is blocked` : 'Arrives if a path of Muslim-controlled spaces, not shared with another caravan, reaches a controlled Atlantic home port (Tlemcen: a Berber port)';
+      ctl = (it.must_block ? '' : `<button class="btn-primary btn-sm" data-cv="${i}" data-blocked="0">It arrives</button> `)
+        + `<button class="btn-secondary btn-sm" data-cv="${i}" data-blocked="1">Blocked: ${P(it.interceptor)} rolls</button>`;
+    } else {
+      what = mods || 'no modifier from the map';
+      if (it.key === 'trade:france_ns') {
+        what = `+1 per trade improvement (max 4)${it.etaples ? '' : ', but only after the Treaty of Étaples (not marked on the VP card)'}`;
+        ctl = `<label class="text-xs">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `;
+      }
+      if (it.key === 'trade:mesta') {
+        what = '+1 per Cantabrian port under Spanish control with a LoC from the Mesta marker (not through another Cantabrian port)';
+        ctl = `<label class="text-xs">Ports <input type="number" min="0" max="6" value="0" data-ports="${i}" style="width:3.2rem"></label> <label class="text-xs"><input type="checkbox" data-brit="${i}" ${it.brittany ? 'checked' : ''}> War in Brittany active (roll twice)</label> `;
+      }
+      ctl += `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`;
+    }
+    let body;
+    if (it.done) body = `<span class="text-xs">✔ ${_tmResSummary(it.done, r.names)}</span>`;
+    else if (it.pending) {
+      const pd = it.pending;
+      const left = pd.left || [];
+      const choose = it.kind === 'caravan'
+        ? `${left.map(o => `<button class="btn-primary btn-sm" data-pick="${i}" data-o="${o}">${o === 'eliminated' ? 'Eliminate it' : 'It remains'}</button>`).join(' ')}`
+        : `${pd.colonies.map((c, j) => `<label class="text-xs" style="margin-right:.5rem">${N(c)} <select data-asg="${i}" data-c="${c}">${[...new Set(left)].map(o => `<option value="${o}" ${o === left[j] ? 'selected' : ''}>${_TM_RES_OUT[o]}</option>`).join('')}</select></label>`).join('')} <button class="btn-primary btn-sm" data-asgo="${i}">Confirm</button>`;
+      body = `<span class="text-xs">${_tmResSummary(pd, r.names)}. ${it.kind === 'caravan' ? 'The Muslim player chooses:' : `Place the results (${left.map(o => _TM_RES_OUT[o]).join(', ')}):`}</span>
+        ${may(it) && (it.kind !== 'caravan' || isMod || activeFaction === 'muslim') ? `<div style="margin-top:.2rem">${choose}</div>` : '<span class="text-muted text-xs"> waiting.</span>'}`;
+    } else body = `<span class="text-xs">${what}</span>${may(it) ? `<div style="margin-top:.2rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl}
+        <button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button></div>` : ''}`;
+    return `<div class="tm-res-row" style="margin:.35rem 0;padding-top:.3rem;border-top:1px solid var(--border)"><strong>${P(it.player)} · ${esc(it.label)}</strong><br>${body}</div>`;
+  };
+  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🚢 Resources (18.8):</strong> CASTLE reads the modifiers and the plunder from the map, rolls and moves the resources (Warehouse = your hand). ${owed.length ? 'The turn waits until every roll is made.' : 'All rolled.'}
+    ${r.items.map(row).join('')}<p class="error-msg tm-res-err"></p></div>`;
+  const err = (e) => { box.querySelector('.tm-res-err').textContent = e.message; };
+  const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { err(e); } };
+  box.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.roll, it = r.items[i], opts = {};
+    const q = (sel) => box.querySelector(sel);
+    if (q(`[data-pilot="${i}"]`)) opts.pilot = q(`[data-pilot="${i}"]`).checked;
+    if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
+    if (q(`[data-ports="${i}"]`)) opts.ports = +q(`[data-ports="${i}"]`).value || 0;
+    if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
+    b.disabled = true;
+    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
+  }));
+  box.querySelectorAll('[data-cv]').forEach(b => b.addEventListener('click', () => {
+    const it = r.items[+b.dataset.cv]; b.disabled = true;
+    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, { blocked: b.dataset.blocked === '1' })).finally(() => { b.disabled = false; });
+  }));
+  box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+    const it = r.items[+b.dataset.pick];
+    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, { [it.caravan]: b.dataset.o }));
+  }));
+  box.querySelectorAll('[data-asgo]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.asgo, it = r.items[i], assign = {};
+    box.querySelectorAll(`[data-asg="${i}"]`).forEach(s => { assign[s.dataset.c] = s.value; });
+    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, assign));
+  }));
+  box.querySelectorAll('[data-hand]').forEach(b => b.addEventListener('click', () => {
+    const it = r.items[+b.dataset.hand];
+    if (!confirm(`Mark "${it.label}" (${it.player}) as rolled by hand? CASTLE will not roll it nor move its resources.`)) return;
+    go(() => CastleAPI.tmResourcesByHand(game.id, it.key));
   }));
 }
 
@@ -2263,6 +2362,13 @@ function renderHand(cards, game) {
       rb.style.marginTop = '.6rem';
       winterDiv.appendChild(rb);
       _tmRenderReplacements(rb, game);
+    }
+    // TM 18.8: resource return and trade rolls; the turn waits for them
+    if (gtype === 'tm') {
+      const rs = el('div', 'tm-res');
+      rs.style.marginTop = '.6rem';
+      winterDiv.appendChild(rs);
+      _tmRenderResources(rs, game);
     }
     // TM 22.1: Spain holds Granada and one other Nasrid key; the turn waits for its choice
     const _nasLive = gtype === 'tm' ? tmNasridOptional(game.id) : null;   // null until the map has loaded
@@ -8178,6 +8284,20 @@ function _formatLogEntryText(e) {
       return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
     }
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
+    case 'tm_resource_roll': case 'tm_resource_assigned': {
+      const nm = {}; const t = (c) => (c || '').replace(/_/g, ' ').replace(/\b\w/g, x => x.toUpperCase());
+      Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : []).forEach(c => { nm[c] = t(c); });
+      const who = (d.player || '').toUpperCase();
+      return `🚢 ${esc(who)}, ${esc(d.label || '')} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
+    }
+    case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
+    case 'tm_res_move': {
+      const cn = esc((d.colony || '?').replace(/_/g, ' ')).replace(/\b\w/g, c => c.toUpperCase());
+      if (d.outcome === 'remains') return `<span class="text-muted">🚢 The resource of <strong>${cn}</strong> remains there</span>`;
+      if (d.outcome === 'eliminated') return `🚢 The resource of <strong>${cn}</strong> is eliminated (back to the pool next turn)`;
+      if (d.outcome === 'plundered') return `🚢 The resource of <strong>${cn}</strong> is plundered: to ${f(d.to)}'s Warehouse`;
+      return `🚢 The resource of <strong>${cn}</strong> arrives at ${f(d.to)}'s Warehouse`;
+    }
     case 'tm_replacements_placed': return `🪖 Winter replacements placed (18.6): ${(d.placed || []).map(x => `${esc(x.power)} ${esc(x.kind)} in ${esc(x.space)}`).join(', ') || 'none'}${(d.short || []).length ? `; no counter left in the pool for ${esc(d.short.join(', '))}` : ''}`;
     case 'tm_combat': {
       const A = esc(d.attacker?.label || 'Attacker'), D = esc(d.defender?.label || 'Defender'), at = d.space ? ` in ${esc(d.space)}` : '';
@@ -8874,12 +8994,11 @@ function _winterHtmlTM(turn, last) {
     'Roll for disbanding militia (dice button) and remove the ones lost.',
     'Winter moves: return your land units to fortified spaces or home keys on the map (attrition if the path is not friendly). Naval squadrons back to port.',
     'Naos: return them to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea.',
-    'Resources: roll the Resource Return Table for naval resources, plunder and blocked caravans, and move them.',
-    'Trade: roll for the Mesta, French Commercial Relations and Ragusa; draw the resources won.',
+    'Resources panel (below): click <em>Roll</em> for each of your Ocean Zones and trades; the Muslim player says whether each caravan arrives or is blocked. If you have a fortress in a zone, place the results there. Do <u>not</u> move resources off the settlements by hand.',
     'Reveal (play) every resource that does not give CP.',
   ];
   if (turn >= 3) you.push('Weddings tab: roll the weddings and the deaths of the children and suitors.');
-  you.push('<strong>Answer this panel</strong>: <em>Apply Forced Events</em>, your winter replacement, and Spain the Nasrid surrender if it is asked.');
+  you.push('<strong>Answer this panel</strong>: <em>Apply Forced Events</em>, your winter replacement, your resource rolls, and Spain the Nasrid surrender if it is asked.');
   you.push('<strong style="color:var(--accent)">Click "End Turn"</strong>.');
   const auto = [
     'Military Orders against the corsairs (roll and corsair track).',
@@ -8887,6 +9006,8 @@ function _winterHtmlTM(turn, last) {
     'Morisco Uprising rolls; Nasrid home spaces lost to Spain (special markers turned).',
     'Removing the Loaned, piracy and Admin −1/−2 markers; the end of alliances between major powers; the minors\' influence reset.',
     'The +1 regular of each power (where you chose in this panel).',
+    'Resource Return Table (18.8) when you click Roll: modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus), plunder from the Atlantic ports of Morocco, random allocation, and the resources moved to the Warehouses; French, Mesta and Ragusa trade draws.',
+    'Roussillon: 1 VP to whoever holds both Perpignan and Ceret, only while held (VP tab).',
     'Surrenders of Catalonia, the Beltranejos and the Nasrids, with all their effects.',
     'VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; the VP record and the victory check.',
     'TM-025 Boabdil\'s conditions.',
