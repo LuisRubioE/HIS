@@ -328,6 +328,9 @@ const CastleAPI = {
   async tmResourcesAssign(gameId, key, assign) {
     return _request('POST', `/games/${gameId}/tm/resources/assign`, { key, assign });
   },
+  async tmPilot(gameId, forPlayer) {
+    return _request('POST', `/games/${gameId}/tm/pilot`, { for_player: forPlayer });
+  },
   async tmResourcesByHand(gameId, key) {
     return _request('POST', `/games/${gameId}/tm/resources/by-hand`, { key });
   },

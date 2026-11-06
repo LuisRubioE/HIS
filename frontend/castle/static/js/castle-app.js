@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=46';
+import { CastleAPI, onMutation } from './castle-api.js?v=47';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=46';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -947,85 +947,118 @@ function _tmResSummary(d, names) {
   const N = (c) => esc(names[c] || c);
   if (d.by_hand) return 'done by hand';
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
+  const route = (pth) => (pth || []).map(N).join(' → ');
   const mods = (d.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
+  if (d.plan) return Object.entries(d.plan).map(([c, pth]) => pth ? `${N(c)} arrives (${route(pth)})` : `${N(c)} blocked`).join('; ')
+    + (d.chosen ? ' <span class="text-muted">(Muslim player\'s choice)</span>' : '');
   if (d.rolls) return d.rolls.map(r => `${r.dice.join('+')}${mods ? ` (${mods})` : ''} = ${r.total}: ${r.got ? `${r.got} naval resource${r.got > 1 ? 's' : ''}` : 'nothing'}`).join('; ')
     + (d.drew < d.won ? ` (only ${d.drew} left in the pool)` : '') + (d.note ? ` <span class="text-muted">(${esc(d.note)})</span>` : '');
-  const route = (pth) => (pth || []).map(N).join(' → ');
-  if (d.blocked === false) return `arrived in the Muslim Warehouse (${route(d.path)})`;
-  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.pilot ? ', Experienced Pilot' : ''}${d.blocked ? `, blocked (no free path of Muslim-controlled spaces): ${P(d.interceptor)} rolled` : ''}` : '';
+  const head = d.dice ? `${d.dice.join('+')}${mods ? ` (${mods})` : ''} = ${d.total}${d.subject ? `, subject to plunder by ${P(d.plunderer)}` : ''}${d.blocked ? `, rolled by ${P(d.interceptor)} on the Caravan Blocked column` : ''}` : '';
   const ap = Object.entries(d.applied || {}).map(([c, o]) => `${N(c)} ${o === 'plundered' && d.interceptor ? `plundered by ${P(d.interceptor)}` : (_TM_RES_OUT[o] || o)}`);
   if (d.plundered_from) ap.unshift(`${N(d.plundered_from)} plundered by ${P(d.plunderer)}`);
   return `${head}${ap.length ? ': ' + ap.join(', ') : ''}`;
 }
+// Each player sees and answers only their own rolls (the owner of the zone,
+// the interceptor of a blocked caravan, the Muslim player's choices); the
+// moderator sees them all, by player.
 async function _tmRenderResources(box, game) {
   let r;
   try { r = await CastleAPI.tmResources(game.id); } catch (e) { box.innerHTML = ''; return; }
   if (!r.items || !r.items.length) { box.innerHTML = ''; return; }
-  const P = (f) => f.charAt(0).toUpperCase() + f.slice(1);
+  const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const N = (c) => esc(r.names[c] || c);
+  const route = (pth) => (pth || []).map(N).join(' → ');
   const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
-  const may = (it) => !isObserver && (isMod || activeFaction === it.player || (it.interceptor && activeFaction === it.interceptor));
+  const me = isObserver ? null : activeFaction;
+  const canAct = (it) => !isObserver && it.actor && (isMod || it.actor === me);
+  const mine = (it) => isMod || it.player === me || it.actor === me || (it.interceptor && it.interceptor === me);
   const owed = r.items.filter(it => !it.done);
-  const row = (it, i) => {
+  const waitingBy = {};
+  owed.forEach(it => { const w = it.actor || it.player; waitingBy[w] = (waitingBy[w] || 0) + 1; });
+  const rowBody = (it, i) => {
     const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
-    let what = '', ctl = '';
-    if (it.kind === 'naval') {
-      what = `${it.colonies.length} resource${it.colonies.length === 1 ? '' : 's'} (${it.colonies.map(N).join(', ') || '—'})${mods ? ` · ${mods}` : ''}`
-        + (it.subject ? ` · <strong>subject to plunder by ${P(it.plunderer)}</strong>` : it.exempt ? ` · not subject to plunder: ${esc(it.exempt)}` : '')
-        + (it.fortress ? ' · fortress in the zone: you place the results' : '');
-      ctl = (it.subject ? `<label class="text-xs"><input type="checkbox" data-pilot="${i}"> I played Experienced Pilot this turn</label> ` : '')
-        + `<button class="btn-primary btn-sm" data-roll="${i}">Roll 2D6</button>`;
-    } else if (it.kind === 'caravan') {
-      const dest = it.caravan === 'tlemcen' ? 'a Berber port' : 'an Atlantic home port';
-      what = it.path ? `Path to ${dest}: <strong>${it.path.map(N).join(' → ')}</strong> (no space shared with another caravan): it arrives`
-        : !it.key_held ? `${esc(it.label.replace('Caravan of ', ''))} is not under Muslim control: <strong>blocked</strong>, ${P(it.interceptor)} rolls on the Caravan Blocked column`
-        : `No path of Muslim-controlled spaces to ${dest} that the other caravans leave free: <strong>blocked</strong>, ${P(it.interceptor)} rolls on the Caravan Blocked column`;
-      ctl = `<button class="btn-primary btn-sm" data-cv="${i}">${it.path ? 'Send the caravan' : `Blocked: roll for ${P(it.interceptor)}`}</button>`;
-    } else {
-      what = mods || 'no modifier from the map';
-      if (it.key === 'trade:france_ns') {
-        what = `+1 per trade improvement (max 4)${it.etaples ? '' : ', but only after the Treaty of Étaples (not marked on the VP card)'}`;
-        ctl = `<label class="text-xs">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `;
-      }
-      if (it.key === 'trade:mesta') {
-        const paths = Object.entries(it.mesta_paths || {});
-        what = `Mesta marker in <strong>${N(it.mesta_from)}</strong>. ` + (it.mesta_blocked ? 'The Mesta space itself is not Spanish, or has unrest, plague or enemy units: no LoC.'
-          : paths.length ? `LoC to ${paths.length} Cantabrian port${paths.length > 1 ? 's' : ''} (+${paths.length}): ${paths.map(([pt, x]) => `${N(pt)} <span class="text-muted">(${x.map(N).join(' → ')})</span>`).join('; ')}`
-          : 'No LoC to a Spanish Cantabrian port (spaces Spanish, without enemy units, unrest or plague, not through another Cantabrian port): no modifier.');
-        ctl = `<label class="text-xs"><input type="checkbox" data-brit="${i}" ${it.brittany ? 'checked' : ''}> War in Brittany active (roll twice)</label> `;
-      }
-      ctl += `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`;
-    }
-    let body;
-    if (it.done) body = `<span class="text-xs">✔ ${_tmResSummary(it.done, r.names)}</span>`;
-    else if (it.pending) {
-      const pd = it.pending;
-      const left = pd.left || [];
+    if (it.done) return `<span class="text-xs">✔ ${_tmResSummary(it.done, r.names)}</span>`;
+    const act = canAct(it);
+    const hand = act ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
+    const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
+      : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+    if (it.pending) {
+      const pd = it.pending, left = pd.left || [];
       const choose = it.kind === 'caravan'
-        ? `${left.map(o => `<button class="btn-primary btn-sm" data-pick="${i}" data-o="${o}">${o === 'eliminated' ? 'Eliminate it' : 'It remains'}</button>`).join(' ')}`
+        ? left.map(o => `<button class="btn-primary btn-sm" data-pick="${i}" data-o="${o}">${o === 'eliminated' ? 'Eliminate it' : 'It remains in its box'}</button>`).join(' ')
         : `${pd.colonies.map((c, j) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(c)} <select data-asg="${i}" data-c="${c}" style="width:auto;min-width:0;padding:.15rem .4rem">${[...new Set(left)].map(o => `<option value="${o}" ${o === left[j] ? 'selected' : ''}>${_TM_RES_OUT[o]}</option>`).join('')}</select></label>`).join('')} <button class="btn-primary btn-sm" data-asgo="${i}">Confirm</button>`;
-      body = `<span class="text-xs">${_tmResSummary(pd, r.names)}. ${it.kind === 'caravan' ? 'The Muslim player chooses:' : `Place the results (${left.map(o => _TM_RES_OUT[o]).join(', ')}):`}</span>
-        ${may(it) && (it.kind !== 'caravan' || isMod || activeFaction === 'muslim') ? `<div style="margin-top:.2rem">${choose}</div>` : '<span class="text-muted text-xs"> waiting.</span>'}`;
-    } else body = `<span class="text-xs">${what}</span>${may(it) ? `<div style="margin-top:.2rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl}
-        <button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button></div>` : ''}`;
-    return `<div class="tm-res-row" style="margin:.35rem 0;padding-top:.3rem;border-top:1px solid var(--border)"><strong>${P(it.player)} · ${esc(it.label)}</strong><br>${body}</div>`;
+      return wrap(`${_tmResSummary(pd, r.names)}. ${it.kind === 'caravan' ? 'On 9 or more the Muslim player chooses:' : `You have a fortress in the zone: place the results (${left.map(o => _TM_RES_OUT[o]).join(', ')}).`}`, choose);
+    }
+    if (it.kind === 'naval') {
+      return wrap(`${it.colonies.length} resource${it.colonies.length === 1 ? '' : 's'} (${it.colonies.map(N).join(', ') || '—'})${mods ? ` · ${mods}` : ''}`
+        + (it.subject ? ` · <strong>subject to plunder by ${P(it.plunderer)}</strong>` : it.exempt ? ` · not subject to plunder: ${esc(it.exempt)}` : '')
+        + (it.fortress ? ' · fortress in the zone: you place the results' : ''),
+        `<button class="btn-primary btn-sm" data-roll="${i}">Roll 2D6</button>`);
+    }
+    if (it.kind === 'caravan_send') {
+      const opts = it.options || [];
+      const desc = (pl) => Object.entries(pl).map(([c, pth]) => pth ? `<strong>${N(c)}</strong> arrives (${route(pth)})`
+        : `<strong>${N(c)}</strong> blocked${it.key_held && !it.key_held[c] ? ' (not under Muslim control)' : ''}: ${P(it.interceptors[c])} rolls`).join('; ');
+      const what = opts.length > 1
+        ? `Not every caravan can reach its port: two of them need the same space. Choose which arrive:<div style="margin-top:.2rem">${opts.map((pl, k) => `<label class="text-xs" style="display:block;margin:.15rem 0"><input type="radio" name="tm-cv-opt" value="${k}" ${k === 0 ? 'checked' : ''}> ${desc(pl)}</label>`).join('')}</div>`
+        : `Paths of Muslim-controlled spaces, none sharing a space: ${desc(opts[0] || {})}`;
+      return wrap(what, `<button class="btn-primary btn-sm" data-send="${i}">Send the caravans</button>`);
+    }
+    if (it.kind === 'caravan') {
+      return wrap(`The caravan of ${N(it.caravan)} is blocked${it.key_held ? '' : ' (not under Muslim control)'}: roll on the Caravan Blocked column (2-4 eliminated, 5-6 remains, 7-8 plundered to you, 9+ the Muslim player chooses).`,
+        `<button class="btn-primary btn-sm" data-roll="${i}">Roll 2D6</button>`);
+    }
+    let what = mods || 'no modifier from the map', ctl = '';
+    if (it.key === 'trade:france_ns') {
+      what = `+1 per trade improvement (max 4)${it.etaples ? '' : ', but only after the Treaty of Étaples (not marked on the VP card)'}`;
+      ctl = `<label class="text-xs">Improvements <input type="number" min="0" max="4" value="${it.improvements || 0}" data-impr="${i}" style="width:3.2rem"></label> `;
+    }
+    if (it.key === 'trade:mesta') {
+      const paths = Object.entries(it.mesta_paths || {});
+      what = `Mesta marker in <strong>${N(it.mesta_from)}</strong>. ` + (it.mesta_blocked ? 'The Mesta space itself is not Spanish, or has unrest, plague or enemy units: no LoC.'
+        : paths.length ? `LoC to ${paths.length} Cantabrian port${paths.length > 1 ? 's' : ''} (+${paths.length}): ${paths.map(([pt, x]) => `${N(pt)} <span class="text-muted">(${route(x)})</span>`).join('; ')}`
+        : 'No LoC to a Spanish Cantabrian port (spaces Spanish, without enemy units, unrest or plague, not through another Cantabrian port): no modifier.');
+      ctl = `<label class="text-xs"><input type="checkbox" data-brit="${i}" ${it.brittany ? 'checked' : ''}> War in Brittany active (roll twice)</label> `;
+    }
+    return wrap(what, ctl + `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`);
   };
-  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🚢 Resources (18.8):</strong> CASTLE reads the modifiers and the plunder from the map, rolls and moves the resources (Warehouse = your hand). ${owed.length ? 'The turn waits until every roll is made.' : 'All rolled.'}
-    ${r.items.map(row).join('')}<p class="error-msg tm-res-err"></p></div>`;
+  const row = (it, i) => `<div class="tm-res-row" style="margin:.35rem 0;padding-top:.3rem;border-top:1px solid var(--border)"><strong>${esc(it.label)}</strong><br>${rowBody(it, i)}</div>`;
+  const shown = r.items.map((it, i) => [it, i]).filter(([it]) => mine(it));
+  const owner = (it) => it.actor || it.player;
+  let body;
+  if (isMod) {
+    const order = ['muslim', 'portugal', 'spain', 'france'];
+    body = order.map(p => {
+      const rows = shown.filter(([it]) => owner(it) === p);
+      return rows.length ? `<div style="margin-top:.5rem"><div class="tm-wi-h">${P(p)}${waitingBy[p] ? ` <span class="text-muted text-xs">(${waitingBy[p]} to do)</span>` : ''}</div>${rows.map(([it, i]) => row(it, i)).join('')}</div>` : '';
+    }).join('');
+  } else body = shown.map(([it, i]) => row(it, i)).join('') || '<div class="text-xs text-muted" style="margin-top:.3rem">Nothing for you to roll this winter.</div>';
+  const others = Object.entries(waitingBy).filter(([p]) => p !== me);
+  const pilot = r.pilot;
+  const pilotBox = pilot && !isObserver && (isMod || pilot.by === me)
+    ? `<div class="text-xs" style="margin-top:.35rem">🧭 Experienced Pilot (played by ${P(pilot.by)}) on behalf of <select id="tm-pilot-for" style="width:auto;padding:.1rem .3rem">${['muslim', 'portugal', 'spain', 'france'].map(p => `<option value="${p}" ${p === pilot.for ? 'selected' : ''}>${P(p)}</option>`).join('')}</select>: not subject to plunder this winter.</div>`
+    : pilot ? `<div class="text-xs text-muted" style="margin-top:.35rem">🧭 Experienced Pilot played this turn on behalf of ${P(pilot.for)}.</div>` : '';
+  const myOwed = owed.filter(it => it.actor === me).length;
+  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🚢 Resources (18.8):</strong> CASTLE reads the modifiers, the plunder and the caravan paths from the map, rolls and moves the resources (Warehouse = your hand).
+    ${isMod ? '' : myOwed ? ` <strong>You have ${myOwed} to do.</strong>` : ''} ${owed.length ? 'The turn waits until every roll is made.' : 'All rolled.'}
+    ${pilotBox}${body}
+    ${!isMod && others.length ? `<div class="text-xs text-muted" style="margin-top:.35rem">Waiting for: ${others.map(([p, n]) => `${P(p)} (${n})`).join(', ')}</div>` : ''}
+    <p class="error-msg tm-res-err"></p></div>`;
   const err = (e) => { box.querySelector('.tm-res-err').textContent = e.message; };
   const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { err(e); } };
   box.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.roll, it = r.items[i], opts = {};
     const q = (sel) => box.querySelector(sel);
-    if (q(`[data-pilot="${i}"]`)) opts.pilot = q(`[data-pilot="${i}"]`).checked;
     if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
     if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
     b.disabled = true;
     go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
   }));
-  box.querySelectorAll('[data-cv]').forEach(b => b.addEventListener('click', () => {
-    const it = r.items[+b.dataset.cv]; b.disabled = true;
-    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, {})).finally(() => { b.disabled = false; });
+  box.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
+    const it = r.items[+b.dataset.send];
+    const sel = box.querySelector('input[name="tm-cv-opt"]:checked');
+    b.disabled = true;
+    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, { choice: sel ? +sel.value : 0 })).finally(() => { b.disabled = false; });
   }));
   box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
     const it = r.items[+b.dataset.pick];
@@ -1038,9 +1071,10 @@ async function _tmRenderResources(box, game) {
   }));
   box.querySelectorAll('[data-hand]').forEach(b => b.addEventListener('click', () => {
     const it = r.items[+b.dataset.hand];
-    if (!confirm(`Mark "${it.label}" (${it.player}) as rolled by hand? CASTLE will not roll it nor move its resources.`)) return;
+    if (!confirm(`Mark "${it.label}" as rolled by hand? CASTLE will not roll it nor move its resources.`)) return;
     go(() => CastleAPI.tmResourcesByHand(game.id, it.key));
   }));
+  box.querySelector('#tm-pilot-for')?.addEventListener('change', (e) => go(() => CastleAPI.tmPilot(game.id, e.target.value)));
 }
 
 function _tmCtx(game) {
@@ -5851,7 +5885,13 @@ function buildHandCard(inst, game) {
         e.stopPropagation();
         const notesEl = div.querySelector('.play-notes');
         const notes = notesEl?.value || '';
-        await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), notes);
+        let target = null;
+        if (game.game_type_code === 'tm' && (c.card_natural_id === 'TM-075' || (c.name || '').trim().toLowerCase() === 'experienced pilot')) {
+          const pool = ['muslim', 'portugal', 'spain', 'france'].filter(f => (game.players || []).some(p => p.faction === f));
+          target = await pickFactionModal('Experienced Pilot: on behalf of which player?', pool, game);
+          if (!target) return;
+        }
+        await doPlayCard(inst.id, 'event', div.querySelector('.card-error'), notes, target);
       });
     }
   }
@@ -5908,10 +5948,10 @@ function buildHandCard(inst, game) {
   return div;
 }
 
-async function doPlayCard(instanceId, playType, errEl, notes = '') {
+async function doPlayCard(instanceId, playType, errEl, notes = '', target = null) {
   if (errEl) errEl.textContent = '';
   try {
-    await CastleAPI.playCard(currentGameId, instanceId, playType, notes, activeFaction);
+    await CastleAPI.playCard(currentGameId, instanceId, playType, notes, activeFaction, null, target);
     const [log, activeEvents] = await Promise.all([
       CastleAPI.getLog(currentGameId),
       CastleAPI.getActiveEvents(currentGameId).catch(() => []),
@@ -8291,10 +8331,12 @@ function _formatLogEntryText(e) {
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
     case 'tm_resource_roll': case 'tm_resource_assigned': {
       const nm = {}; const t = (c) => (c || '').replace(/_/g, ' ').replace(/\b\w/g, x => x.toUpperCase());
-      Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : [], d.path || []).forEach(c => { nm[c] = t(c); });
+      Object.keys(d.applied || {}).concat(d.plundered_from ? [d.plundered_from] : [], d.path || [], Object.keys(d.plan || {}),
+        ...Object.values(d.plan || {}).map(x => x || [])).forEach(c => { nm[c] = t(c); });
       const who = (d.player || '').toUpperCase();
       return `🚢 ${esc(who)}, ${esc(d.label || '')} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
     }
+    case 'tm_pilot': return `🧭 Experienced Pilot: ${f(d.by)} played it on behalf of ${f(d.for)}, who does not suffer Plunder this winter (18.8)`;
     case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
     case 'tm_res_move': {
       const cn = esc((d.colony || '?').replace(/_/g, ' ')).replace(/\b\w/g, c => c.toUpperCase());
@@ -8999,7 +9041,7 @@ function _winterHtmlTM(turn, last) {
     'Roll for disbanding militia (dice button) and remove the ones lost.',
     'Winter moves: return your land units to fortified spaces or home keys on the map (attrition if the path is not friendly). Naval squadrons back to port.',
     'Naos: return them to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea.',
-    'Resources panel (below): click <em>Roll</em> for each of your Ocean Zones and trades, and the Muslim player sends each caravan (CASTLE traces its path on the map). If you have a fortress in a zone, place the results there. Do <u>not</u> move resources off the settlements by hand.',
+    'Resources panel (below): click <em>Roll</em> for each of your Ocean Zones and trades, and the Muslim player sends the caravans (CASTLE traces their paths on the map; if two need the same port, he chooses which arrives). A blocked caravan is rolled by Portugal or Spain. If you have a fortress in a zone, place the results there. Do <u>not</u> move resources off the settlements by hand.',
     'Reveal (play) every resource that does not give CP.',
   ];
   if (turn >= 3) you.push('Weddings tab: roll the weddings and the deaths of the children and suitors.');

@@ -2025,13 +2025,19 @@ def _tm_res_state(gv: dict, turn: int) -> dict:
     return st if st.get("turn") == turn else {"turn": turn, "done": {}, "pending": {}}
 
 
-def _tm_caravan_reserved(st: dict) -> set:
-    """The spaces already used by the caravans that arrived this winter."""
-    out = set()
-    for k, v in (st.get("done") or {}).items():
-        if k.startswith("caravan:") and isinstance(v, dict) and v.get("path"):
-            out |= set(v["path"])
-    return out
+def tm_set_pilot(db: Session, game: models.CastleGame, turn: int, by: str, for_: str,
+                 user_id: Optional[int], user_name: str) -> None:
+    if for_ not in _TM_PLAYERS:
+        for_ = by
+    gv = dict(game.game_variables or {})
+    gv["tm_pilot"] = {"turn": turn, "by": by, "for": for_}
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_pilot", {"by": by, "for": for_, "faction": by})
+
+
+def _tm_pilot_for(gv: dict, turn: int) -> Optional[str]:
+    p = gv.get("tm_pilot") or {}
+    return p.get("for") if p.get("turn") == turn else None
 
 
 def _tm_res_player(game: models.CastleGame, faction: str):
@@ -2079,6 +2085,22 @@ def _tm_caravan_paths(b: "_TmBoard", name: str, cap: int = 4000) -> list:
     if name in dests:
         out.append([name])
     return sorted(out, key=len)
+
+
+def _tm_caravan_options(b: "_TmBoard", cv: list) -> list:
+    """The ways to send the caravans with the most of them arriving. More than
+    one means two caravans compete for a space (a port): the Muslim player
+    chooses which arrives."""
+    from itertools import combinations
+    for size in range(len(cv), 0, -1):
+        out = []
+        for sub in combinations(cv, size):
+            plan = _tm_caravan_plan(b, list(sub), set())
+            if all(plan.get(n) for n in sub):
+                out.append({n: plan.get(n) if n in sub else None for n in cv})
+        if out:
+            return out
+    return [{n: None for n in cv}]
 
 
 def _tm_caravan_plan(b: "_TmBoard", order: list, reserved: set) -> dict:
@@ -2208,6 +2230,8 @@ def tm_resources_items(game: models.CastleGame) -> list:
         if plunderer and plunderer != pl and 1 <= zn <= 6:
             if pl == "spain" and spain_canaries:
                 why = "Spain holds all the Canary Islands"
+            elif _tm_pilot_for(gv, turn) == pl:
+                why = "Experienced Pilot played on its behalf this turn"
             else:
                 subject = True
         items.append({
@@ -2221,25 +2245,30 @@ def tm_resources_items(game: models.CastleGame) -> list:
             _, pl, oc = key.split(":", 2)
             items.append({"key": key, "kind": "naval", "player": pl, "zone": oc, "label": oc, "colonies": [], "mods": [],
                           "done": st["done"].get(key), "pending": st["pending"].get(key)})
-    # Caravans: the path of each one, traced on the map (no two share a space)
+    # Caravans: sent together, each on a path of its own traced on the map
     if "muslim" in seated:
-        cv = []
-        for name in ("marrakech", "fez", "tlemcen"):
-            col = colonies.get(name) or {}
-            key = f"caravan:{name}"
-            if (col.get("owner") != "muslim" or not col.get("resource_id")) and key not in st["done"] and key not in st["pending"]:
-                continue
-            cv.append(name)
-        open_cv = [n for n in cv if f"caravan:{n}" not in st["done"] and f"caravan:{n}" not in st["pending"]]
-        plan = _tm_caravan_plan(b, open_cv, _tm_caravan_reserved(st)) if open_cv else {}
-        for name in cv:
-            key = f"caravan:{name}"
-            items.append({"key": key, "kind": "caravan", "player": "muslim", "caravan": name,
-                          "label": f"Caravan of {(d['spaces'].get(name) or {}).get('name', name)}",
-                          "interceptor": _TM_CARAVAN_INTERCEPTOR[name],
-                          "key_held": b.player_of(b.controller(name)) == "muslim",
-                          "path": plan.get(name),
-                          "done": st["done"].get(key), "pending": st["pending"].get(key)})
+        cname = lambda n: (d["spaces"].get(n) or {}).get("name", n)
+        sent = st["done"].get("caravans:send")
+        cv = [n for n in ("marrakech", "fez", "tlemcen")
+              if (colonies.get(n) or {}).get("owner") == "muslim" and (colonies.get(n) or {}).get("resource_id")]
+        if sent:
+            items.append({"key": "caravans:send", "kind": "caravan_send", "player": "muslim", "label": "Caravans",
+                          "done": sent})
+            for name, path in (sent.get("plan") or {}).items():
+                if path:
+                    continue
+                key = f"caravan:{name}"
+                dn, pend = st["done"].get(key), st["pending"].get(key)
+                items.append({"key": key, "kind": "caravan", "player": "muslim", "caravan": name,
+                              "label": f"Caravan of {cname(name)}", "interceptor": _TM_CARAVAN_INTERCEPTOR[name],
+                              "key_held": b.player_of(b.controller(name)) == "muslim",
+                              "actor": None if dn else ("muslim" if pend else _TM_CARAVAN_INTERCEPTOR[name]),
+                              "done": dn, "pending": pend})
+        elif cv:
+            items.append({"key": "caravans:send", "kind": "caravan_send", "player": "muslim", "label": "Caravans",
+                          "caravans": cv, "options": _tm_caravan_options(b, cv),
+                          "key_held": {n: b.player_of(b.controller(n)) == "muslim" for n in cv},
+                          "interceptors": {n: _TM_CARAVAN_INTERCEPTOR[n] for n in cv}, "done": None})
     # Trade
     if "france" in seated:
         med = [[f"{(d['spaces'].get(s) or {}).get('name', s)} held", n] for s, n in (("genoa", 1), ("florence", 1), ("venice", 2))
@@ -2264,6 +2293,9 @@ def tm_resources_items(game: models.CastleGame) -> list:
                  and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == rp)
         items.append({"key": "trade:ragusa", "kind": "trade", "player": rp, "label": "Trade with Ragusa",
                       "mods": [["Squadrons at Ragusa", min(2, ns)]] if ns else [], "done": st["done"].get("trade:ragusa")})
+    for it in items:   # who has to act now (the roll, or placing the results)
+        if "actor" not in it:
+            it["actor"] = None if it.get("done") else it["player"]
     return items
 
 
@@ -2309,9 +2341,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     if item["kind"] == "naval":
         dice = roll2()
         mods = list(item["mods"])
-        subject = item["subject"] and not opts.get("pilot")
-        if item["subject"] and opts.get("pilot"):
-            res["pilot"] = True
+        subject = item["subject"]
         total = sum(dice) + sum(n for _, n in mods)
         row = _tm_ret_row(total)
         table = _TM_RET_PLUNDER if subject else _TM_RET_FREE
@@ -2335,31 +2365,33 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         for c, out in zip(cols, rest):
             _tm_res_move(db, game, c, out, item["player"], uid, uname)
         res["applied"] = dict(zip(cols, rest))
+    elif item["kind"] == "caravan_send":
+        options = item["options"]
+        pick = opts.get("choice")
+        if len(options) > 1 and pick is None:
+            raise ValueError("Two caravans need the same space: choose which ones arrive")
+        pick = int(pick or 0)
+        if not 0 <= pick < len(options):
+            raise ValueError("Not one of the options")
+        plan = options[pick]
+        for name, path in plan.items():
+            if path:
+                _tm_res_move(db, game, name, "arrives", "muslim", uid, uname)
+        res.update({"plan": plan, "chosen": len(options) > 1,
+                    "arrived": [n for n, p in plan.items() if p], "blocked": [n for n, p in plan.items() if not p]})
     elif item["kind"] == "caravan":
         name = item["caravan"]
-        b = _TmBoard(game, turn)
-        others = [it["caravan"] for it in tm_resources_items(game)
-                  if it["kind"] == "caravan" and it["caravan"] != name and not it.get("done") and not it.get("pending")]
-        path = _tm_caravan_plan(b, [name] + others, _tm_caravan_reserved(st)).get(name)
-        blocked = not path
-        res["blocked"] = blocked
-        res["path"] = path
-        if not blocked:
-            _tm_res_move(db, game, name, "arrives", "muslim", uid, uname)
-            res["results"] = ["arrives"]
-            res["applied"] = {name: "arrives"}
-        else:
-            dice = roll2()
-            total = sum(dice)
-            out = {"lo": "eliminated", "5": "remains", "7": "plundered", "hi": "choice"}[_tm_ret_row(total)]
-            res.update({"dice": dice, "total": total, "interceptor": item["interceptor"], "results": [out]})
-            if out == "choice":
-                st["pending"][key] = dict(res, left=["eliminated", "remains"], colonies=[name])
-                _tm_res_save(db, game, st)
-                _log(db, game.id, turn, uid, uname, "tm_resource_roll", dict(res, choose=True))
-                return st["pending"][key]
-            _tm_res_move(db, game, name, out, "muslim", uid, uname, to=item["interceptor"])
-            res["applied"] = {name: out}
+        dice = roll2()
+        total = sum(dice)
+        out = {"lo": "eliminated", "5": "remains", "7": "plundered", "hi": "choice"}[_tm_ret_row(total)]
+        res.update({"blocked": True, "dice": dice, "total": total, "interceptor": item["interceptor"], "results": [out]})
+        if out == "choice":
+            st["pending"][key] = dict(res, left=["eliminated", "remains"], colonies=[name])
+            _tm_res_save(db, game, st)
+            _log(db, game.id, turn, uid, uname, "tm_resource_roll", dict(res, choose=True))
+            return st["pending"][key]
+        _tm_res_move(db, game, name, out, "muslim", uid, uname, to=item["interceptor"])
+        res["applied"] = {name: out}
     else:
         k = key.split(":", 1)[1]
         mods = list(item["mods"])
@@ -6344,6 +6376,12 @@ def play_card(
     # Vizier — if they have an HC in hand and Grand Vizier hasn't been played
     # publicly yet, pause and wait for their response (unless the Ottoman is
     # the one playing VQ-049 — they can't cancel their own event).
+    # TM-075 Experienced Pilot: played as event on behalf of a player, who
+    # does not suffer Plunder this winter (18.8); the resource panel reads it.
+    if play_type == "event" and game.game_type_code == "tm" and (
+            card.card_natural_id == "TM-075" or (card.name or "").strip().lower() == "experienced pilot"):
+        tm_set_pilot(db, game, turn, player.faction, pip_target or player.faction, user_id, user_name)
+
     if play_type == "event" and card.card_natural_id == "VQ-049":
         if player.faction != "ottoman" and _ottoman_can_intercept(db, game):
             _set_pending_grand_vizier(

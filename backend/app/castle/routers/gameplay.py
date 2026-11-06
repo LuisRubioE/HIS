@@ -981,8 +981,8 @@ def _tm_res_item(game, key):
 
 
 def _tm_res_may(game, user, it) -> bool:
-    who = [it["player"]] + ([it["interceptor"]] if it.get("interceptor") else [])
-    return any(_tm_plays(game, user, w) for w in who)
+    """Only the player who has to act now (or the moderator)."""
+    return _tm_plays(game, user, it.get("actor") or it["player"])
 
 
 @router.get("/games/{game_id}/tm/resources")
@@ -1000,7 +1000,38 @@ def tm_resources_get(
     names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
     names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
                   for c in deck_engine.TM_COLONIES})
-    return {"turn": game.current_turn or 1, "items": items, "names": names}
+    turn = game.current_turn or 1
+    pilot = (game.game_variables or {}).get("tm_pilot") or {}
+    return {"turn": turn, "items": items, "names": names,
+            "pilot": pilot if pilot.get("turn") == turn else None}
+
+
+class _PilotIn(BaseModel):
+    for_player: str
+
+
+@router.post("/games/{game_id}/tm/pilot")
+def tm_pilot_set(
+    game_id: int, data: _PilotIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """TM-075 Experienced Pilot: the player who played it (or the moderator)
+    corrects on whose behalf it was played this turn."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    turn = game.current_turn or 1
+    pilot = (game.game_variables or {}).get("tm_pilot") or {}
+    if pilot.get("turn") != turn:
+        raise HTTPException(400, "Experienced Pilot has not been played this turn")
+    if not _tm_plays(game, current_user, pilot.get("by")):
+        raise HTTPException(403, "Only the player who played it")
+    if data.for_player not in ("muslim", "portugal", "spain", "france"):
+        raise HTTPException(400, "Unknown player")
+    deck_engine.tm_set_pilot(db, game, turn, pilot.get("by"), data.for_player, current_user.id, current_user.display_name)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/games/{game_id}/tm/resources/roll")
@@ -1033,7 +1064,7 @@ def tm_resources_assign(
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
     it = _tm_res_item(game, data.key)
-    if not _tm_plays(game, current_user, it["player"]):
+    if not _tm_res_may(game, current_user, it):
         raise HTTPException(403, "That choice is not yours")
     try:
         res = deck_engine.tm_resources_assign(db, game, data.key, data.assign, current_user.id, current_user.display_name)
