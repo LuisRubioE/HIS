@@ -2215,27 +2215,18 @@ export async function renderTmMap(game, ctx) {
   const bar = host.querySelector('.pip-tabbar');
   const gv = game.game_variables || {};
   if (!gv.tm_board) {
-    // beta: off until the table switches it on; only the Map tab, with the switch
-    host.hidden = !ctx.canEnable();
-    bar.hidden = true;
-    showTab('map');
-    if (!host.hidden) {
-      document.getElementById('tm-board-body').hidden = true;
-      const off = document.getElementById('tm-board-off');
-      off.hidden = false;
-      off.querySelector('button').onclick = async () => {
-        const def = await loadDef();
-        await ctx.api.updateVariables(game.id, { game_variables: { tm_board: true, tm_markers: def.initialMarkers },
-          base: { tm_board: null, tm_markers: null } }, ctx.faction());
-        ctx.log('🗺 Map switched on, with the 1470 deployment');
-        ctx.reload();
-      };
+    // The map is always on: every game starts with it (deck_engine, 1470
+    // deployment). A game that somehow lacks it gets it here, once.
+    host.hidden = true; S = null;
+    if (!ctx.readOnly()) {
+      const def = await loadDef();
+      await ctx.api.updateVariables(game.id, { game_variables: { tm_board: true, tm_markers: def.initialMarkers },
+        base: { tm_board: null, tm_markers: null } }, ctx.faction()).catch(() => {});
+      ctx.reload();
     }
-    S = null;
     return;
   }
   host.hidden = false; bar.hidden = false;
-  document.getElementById('tm-board-off').hidden = true;
   document.getElementById('tm-board-body').hidden = false;
   const def = await loadDef();
   const server = gv.tm_markers || def.initialMarkers;
