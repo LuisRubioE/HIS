@@ -1030,18 +1030,14 @@ def tm_apply_forced_events(
     turn = game.current_turn or 1
     gv = dict(game.game_variables or {})
 
-    # Boabdil conditional check (T5/T6/T7)
+    # Boabdil conditional check (T5/T6/T7): the server reads it from the map
     if turn in deck_engine.TM_BOABDIL_TURNS:
         already_decided = gv.get("boabdil_last_decided_turn") == turn
         already_removed = deck_engine._tm_card_in_state(
             db, game, deck_engine.TM_BOABDIL_CARD, "removed",
         )
         if not already_decided and not already_removed:
-            return {
-                "requires": "boabdil_check",
-                "card_natural_id": deck_engine.TM_BOABDIL_CARD,
-                "current_turn": turn,
-            }
+            deck_engine.tm_boabdil_winter(db, game, turn, current_user.id, current_user.display_name)
 
     # Process all forced cards for this turn (skip already-removed).
     deck_engine._tm_process_forced_cards(db, game, turn, current_user.id, current_user.display_name)

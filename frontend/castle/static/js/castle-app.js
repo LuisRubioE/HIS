@@ -2222,11 +2222,7 @@ function renderHand(cards, game) {
       const errEl = qs('#forced-error', winterDiv);
       errEl.textContent = '';
       try {
-        const res = await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
-        if (res && res.requires === 'boabdil_check') {
-          openBoabdilModal(turn);
-          return;
-        }
+        await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);   // TM-025 Boabdil: checked by the server
         await loadGameDetail(currentGameId);
       } catch (e) { errEl.textContent = e.message; }
     });
@@ -2517,46 +2513,6 @@ async function _ieDetonateFlow() {
     await CastleAPI.ieDetonateWar(currentGameId, activeFaction);
     await loadGameDetail(currentGameId);
   } catch (e) { showErr('ie-war-error', e.message); }
-}
-
-function openBoabdilModal(turn) {
-  const overlay = el('div', 'overlay');
-  const box = el('div', 'overlay-box');
-  box.style.maxWidth = '460px';
-  box.innerHTML = `
-    <div class="overlay-header"><h3>Boabdil, emir of Granada — winter T${turn}</h3></div>
-    <p class="text-sm" style="margin:.5rem 0 1rem">
-      Have the conditions been met to trigger <strong>TM-025 Boabdil</strong>
-      this winter? Decide based on the current board state.
-    </p>
-    <div class="flex gap" style="justify-content:center;flex-wrap:wrap">
-      <button class="btn-primary" data-boabdil="yes">YES — trigger now</button>
-      <button class="btn-secondary" data-boabdil="no">NO — skip this turn</button>
-      <button class="btn-ghost" data-boabdil="back">NOT SURE (go back)</button>
-    </div>
-    <p class="error-msg" id="boabdil-error" style="margin-top:.6rem"></p>`;
-  overlay.appendChild(box);
-  document.body.appendChild(overlay);
-
-  const close = () => overlay.remove();
-  box.querySelectorAll('[data-boabdil]').forEach(btn => btn.addEventListener('click', async () => {
-    const choice = btn.dataset.boabdil;
-    if (choice === 'back') { close(); return; }
-    try {
-      await CastleAPI.tmBoabdilDecide(currentGameId, choice, activeFaction);
-      close();
-      // Re-call apply-forced-events to finish the remaining forced cards.
-      await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);
-      await loadGameDetail(currentGameId);
-    } catch (err) {
-      qs('#boabdil-error', box).textContent = err.message;
-    }
-  }));
-  // ESC and outside click are treated as GO BACK (does nothing).
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-  document.addEventListener('keydown', function esc(ev) {
-    if (ev.key === 'Escape') { close(); document.removeEventListener('keydown', esc); }
-  });
 }
 
 // ── Shown-to-me block (under the player's own hand) ──────────────────────────
@@ -8157,6 +8113,12 @@ function _formatLogEntryText(e) {
     }
     case 'tm_algiers_interrupt':      return `End Turn halted — <strong>Muslim must play 6 CP</strong> before the turn can advance`;
     case 'boabdil_skipped':           return `${f(d.faction || '')} declined to trigger <strong>TM-025 Boabdil</strong> this winter`;
+    case 'tm_boabdil_check': {
+      const nm = (k) => (k || '?').split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+      const h = d.held || {}, yn = (b) => b ? '✓' : '✗';
+      const when = d.via === 'winter' ? `winter check, Turn ${d.turn}` : 'played as an event';
+      return `🤴 TM-025 Boabdil (${when}): conditions ${d.met ? '<strong>met</strong>' : 'not met'}. Muslim ruler ${esc(nm(d.ruler))} ${d.ruler === 'el_zagal' ? '✓' : '(must be El Zagal)'}; Spain holds Loja ${yn(h.loja)}, Málaga ${yn(h.malaga)}, Granada ${yn(h.granada)} (Loja and Málaga, or Granada). ${d.met ? 'Boabdil becomes the Muslim ruler.' : d.via === 'winter' ? 'Checked again next winter.' : 'No change of ruler.'}`;
+    }
     case 'conditional_succession_pending':
       return `👑 <strong>${esc(d.card_natural_id || '?')}</strong> played — awaiting ${f(d.faction)}'s answer on whether the succession condition is met`;
     case 'conditional_succession_declined':

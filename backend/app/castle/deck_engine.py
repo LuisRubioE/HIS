@@ -938,6 +938,38 @@ def tm_watch_power_status(db: Session, game: models.CastleGame,
     _tm_save_gv(db, game, gv)
 
 
+# ── TM-025 Boabdil, Emir of Granada ─────────────────────────────────────────
+# "If El Zagal is the Muslim Ruler and the Loja and Malaga spaces or the Granada
+# space are controlled by the Spanish player, place this card as the ruler on
+# the Muslim Player Card. Recheck conditions for play each Winter from Turn 5 on
+# until it is played." The map answers it: nobody is asked any more.
+def tm_boabdil_check(game: models.CastleGame, turn: int) -> dict:
+    b = _TmBoard(game, turn)
+    held = {k: b.player_of(b.controller(k)) == "spain" for k in ("loja", "malaga", "granada")}
+    ruler = _current_ruler_key(game, "muslim")
+    met = ruler == "el_zagal" and ((held["loja"] and held["malaga"]) or held["granada"])
+    return {"met": bool(met), "ruler": ruler, "held": held}
+
+
+def tm_boabdil_winter(db: Session, game: models.CastleGame, turn: int,
+                      user_id: Optional[int], user_name: str) -> bool:
+    """The winter recheck (Turns 5-7): crown Boabdil if the conditions hold,
+    else leave the card for next winter. Returns whether he was crowned."""
+    chk = tm_boabdil_check(game, turn)
+    _log(db, game.id, turn, user_id, user_name, "tm_boabdil_check", dict(chk, turn=turn, via="winter"))
+    gv = dict(game.game_variables or {})
+    if chk["met"]:
+        tm_force_card_to_removed(db, game, TM_BOABDIL_CARD, user_id, user_name,
+                                 reason="boabdil_triggered", compensate=True, side_effects=False)
+        _apply_ruler_succession(db, game, turn, user_id, user_name, faction="muslim", new_ruler="boabdil",
+                                reason="boabdil_triggered", source_card=TM_BOABDIL_CARD)
+        gv = dict(game.game_variables or {})
+    gv["boabdil_last_decided_turn"] = turn
+    gv["boabdil_last_decision"] = "yes" if chk["met"] else "no"
+    _tm_save_gv(db, game, gv)
+    return chk["met"]
+
+
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
     """The checks a power makes in the Card Draw Phase: dicts with name,
     eligible, auto (no roll) and lo/hi (the winning range on one die)."""
@@ -5116,18 +5148,19 @@ def play_card(
             and _tm062_intercept_possible(db, game)
         )
         if succession and is_conditional:
-            # Conditional succession (e.g. TM-025 Boabdil): pause and ask the
-            # affected faction whether the card's conditions are met. Same
-            # yes/no flow the Winter recheck uses.
+            # Conditional succession (TM-025 Boabdil): the map says whether the
+            # card's conditions hold; the ruler changes only if they do.
             new_faction, new_ruler = succession
-            _set_pending_conditional_succession(
-                db, game, turn, user_id, user_name,
-                card_natural_id=card.card_natural_id,
-                card_instance_id=card_instance.id,
-                faction=new_faction,
-                new_ruler=new_ruler,
-                played_via="headlines" if from_headlines else "action",
-            )
+            chk = tm_boabdil_check(game, turn)
+            _log(db, game.id, turn, user_id, user_name, "tm_boabdil_check",
+                 dict(chk, turn=turn, via="headlines" if from_headlines else "event"),
+                 card_instance_id=card_instance.id)
+            if chk["met"]:
+                _apply_ruler_succession(
+                    db, game, turn, user_id, user_name,
+                    faction=new_faction, new_ruler=new_ruler,
+                    reason="conditional_succession", source_card=card.card_natural_id,
+                )
         elif succession and can_intercept:
             new_faction, new_ruler = succession
             _set_pending_witchcraft(
@@ -7488,46 +7521,6 @@ def _tm062_held_by_faction(db: Session, game: models.CastleGame, faction: str) -
         models.CastleGameCardInstance.held_by_player_id == player.id,
         models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
     ).first() is not None
-
-
-def _set_pending_conditional_succession(
-    db: Session,
-    game: models.CastleGame,
-    turn: int,
-    user_id: Optional[int],
-    user_name: str,
-    *,
-    card_natural_id: str,
-    card_instance_id: int,
-    faction: str,
-    new_ruler: str,
-    played_via: str,
-) -> None:
-    """Pause a play-as-event mandatory-succession card whose ruler change is
-    conditional on board state (currently just TM-025 Boabdil). The affected
-    faction is prompted yes/no on whether the card's conditions are met.
-    Only when they answer 'yes' does the ruler change fire — same shape as
-    the Winter Boabdil check, just triggered by an event play instead of by
-    the winter recheck. `played_via` records whether the card came out of a
-    Headlines resolve or a regular action-phase play (informational only)."""
-    gv = dict(game.game_variables or {})
-    gv["pending_conditional_succession"] = {
-        "card_natural_id": card_natural_id,
-        "card_instance_id": card_instance_id,
-        "faction": faction,
-        "new_ruler": new_ruler,
-        "played_via": played_via,
-    }
-    game.game_variables = gv
-    from sqlalchemy.orm.attributes import flag_modified
-    flag_modified(game, "game_variables")
-    db.flush()
-    _log(db, game.id, turn, user_id, user_name, "conditional_succession_pending", {
-        "faction": faction,
-        "new_ruler": new_ruler,
-        "card_natural_id": card_natural_id,
-        "played_via": played_via,
-    }, card_instance_id=card_instance_id)
 
 
 def _set_pending_witchcraft(
