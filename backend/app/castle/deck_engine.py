@@ -1398,6 +1398,64 @@ def _tm_place_replacements(db: Session, game: models.CastleGame, turn: int,
     _log(db, game.id, turn, user_id, user_name, "tm_replacements_placed", {"turn": turn, "placed": placed, "short": short})
 
 
+# ── TM 13.2, 13.3, 14, 15.1: combat, rolled on the server ───────────────────
+# The players give each side's forces (prefilled from the map) and any change
+# from Combat cards (extra dice, extra hits); the server rolls and applies the
+# rules, and the journal shows every die. Casualties and moves stay with the
+# players (the rules leave the choice of units to them).
+def _tm_combat_side(x: dict) -> dict:
+    g = lambda k: max(0, int(x.get(k) or 0))
+    return {"reg": g("reg"), "mil": g("mil"), "cav": g("cav"), "art": g("art"), "br": g("br"),
+            "charge": bool(x.get("charge")), "dice_adj": int(x.get("dice_adj") or 0),
+            "hits_adj": int(x.get("hits_adj") or 0), "label": str(x.get("label") or "")[:40],
+            "note": str(x.get("note") or "")[:200]}
+
+
+def _tm_hits(dice: list, four_src: int, adj: int) -> int:
+    fours = min(dice.count(4), (1 if four_src >= 2 else 0) + (1 if four_src >= 4 else 0))
+    return max(0, sum(1 for x in dice if x >= 5) + fours + adj)
+
+
+def tm_combat_roll(kind: str, att: dict, dfn: dict, strategic: bool = False, mod: int = 0) -> dict:
+    import math
+    import random
+    a, d = _tm_combat_side(att), _tm_combat_side(dfn)
+    roll = lambda n: [random.randint(1, 6) for _ in range(max(0, n))]
+    charge = lambda s: (1 + (s["cav"] - 1) // 2) if (s["charge"] and s["cav"] >= 1) else 0
+    out = {"kind": kind, "attacker": a, "defender": d}
+    if kind in ("intercept", "avoid"):
+        # 2D6 + the best Battle Rating; +1 / −1 for more cavalry than the other formation; 9+ succeeds
+        cav = 1 if a["cav"] > d["cav"] else -1 if a["cav"] < d["cav"] else 0
+        dice = roll(2)
+        total = sum(dice) + a["br"] + cav + int(mod or 0)
+        out.update({"dice": dice, "cav_mod": cav, "mod": int(mod or 0), "total": total, "success": total >= 9})
+        return out
+    if kind == "field":
+        a_n = a["reg"] + a["mil"] + a["cav"] + a["br"] + charge(a) + a["dice_adj"]
+        d_n = d["reg"] + d["mil"] + d["cav"] + d["br"] + 1 + (1 if strategic else 0) + charge(d) + d["dice_adj"]
+        a_src, d_src = a["reg"] + a["cav"], d["reg"] + d["cav"] + 1 + (1 if strategic else 0)
+    elif kind == "assault":
+        inf = a["reg"] + a["mil"]
+        defended = d["reg"] + d["mil"] + d["cav"] + d["art"] > 0
+        a_n = (math.ceil(inf / 2) + a["art"] if defended else inf + 2 * a["art"]) + a["br"] + a["dice_adj"]
+        d_n = d["reg"] + d["mil"] + d["br"] + 1 + d["dice_adj"]
+        a_src, d_src = 0, d["reg"] + 1
+        out["defended"] = defended
+    else:
+        raise ValueError("Unknown combat")
+    ad, dd = roll(a_n), roll(d_n)
+    ah, dh = _tm_hits(ad, a_src, a["hits_adj"]), _tm_hits(dd, d_src, d["hits_adj"])
+    out.update({"a_dice": ad, "d_dice": dd, "a_hits": ah, "d_hits": dh, "strategic": bool(strategic),
+                "a_charge": charge(a), "d_charge": charge(d)})
+    if kind == "field":
+        out["winner"] = "attacker" if ah > dh else "defender"
+    else:
+        d_units = d["reg"] + d["mil"] + d["cav"] + d["art"]
+        a_units = a["reg"] + a["mil"] + a["cav"] + a["art"]
+        out["success"] = ah >= 1 and d_units - ah <= 0 and a_units - dh > 0
+    return out
+
+
 # ── TM 8.1 / 8.2: the Card Draw Phase upkeep ────────────────────────────────
 # Fortress markers back to two on every Player Card, the Mesta marker by a die
 # roll (from Turn 2), the army leaders of the 8.1 table, and the Tlemcen

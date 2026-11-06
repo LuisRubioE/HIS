@@ -1956,3 +1956,10 @@ body.map-max-on { overflow: hidden; }
 .tm-vp-record th, .tm-vp-record td { padding: .15rem .55rem; border-bottom: 1px solid var(--border, #ddd); text-align: right; white-space: nowrap; }
 .tm-vp-record th:first-child, .tm-vp-record td:first-child { text-align: left; }
 .tm-repl select { width: auto; min-width: 9rem; padding: .15rem .4rem; }
+.tm-cb-side { border: 1px solid var(--border, #ccc); border-radius: 6px; padding: .35rem .5rem; margin: .4rem 0; font-size: .82rem; }
+.tm-cb-side legend { font-weight: 600; padding: 0 .25rem; }
+.tm-cb-side select, .tm-cb-row select { width: auto; padding: .1rem .3rem; }
+.tm-cb-f { display: inline-flex; align-items: center; gap: .2rem; margin: .15rem .5rem .15rem 0; font-size: .8rem; }
+.tm-cb-f input { width: 3.4rem; padding: .1rem .25rem; }
+.tm-cb-row { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; margin: .2rem 0; font-size: .82rem; }
+.tm-cb-note { flex: 1; min-width: 9rem; padding: .1rem .3rem; }

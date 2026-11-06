@@ -962,6 +962,40 @@ def tm_replacements_post(
     return {"ok": True, "done": bool(rep.get("done"))}
 
 
+class _CombatIn(BaseModel):
+    kind: str                     # field | assault | intercept | avoid
+    space: Optional[str] = None
+    attacker: dict
+    defender: dict = {}
+    strategic: bool = False
+    mod: int = 0
+
+
+@router.post("/games/{game_id}/tm/combat")
+def tm_combat(
+    game_id: int, data: _CombatIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Roll a TM battle, assault, interception or avoid-battle attempt on the
+    server (13.2, 13.3, 14, 15.1) and post it to the journal."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not any(p.user_id == current_user.id for p in game.players) \
+            and current_user.role != getattr(his_models.UserRole, "admin", None):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    d = deck_engine._tm_board_def()
+    res["space"] = (d["spaces"].get(data.space or "") or {}).get("name", data.space)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_combat", res)
+    db.commit()
+    return res
+
+
 class _EvacIn(BaseModel):
     key: str
 

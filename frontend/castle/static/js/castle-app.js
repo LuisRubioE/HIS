@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=44';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=42';
+import { CastleAPI, onMutation } from './castle-api.js?v=45';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=44';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8179,6 +8179,14 @@ function _formatLogEntryText(e) {
     }
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
     case 'tm_replacements_placed': return `🪖 Winter replacements placed (18.6): ${(d.placed || []).map(x => `${esc(x.power)} ${esc(x.kind)} in ${esc(x.space)}`).join(', ') || 'none'}${(d.short || []).length ? `; no counter left in the pool for ${esc(d.short.join(', '))}` : ''}`;
+    case 'tm_combat': {
+      const A = esc(d.attacker?.label || 'Attacker'), D = esc(d.defender?.label || 'Defender'), at = d.space ? ` in ${esc(d.space)}` : '';
+      const cards = [d.attacker?.note && `${A}: ${esc(d.attacker.note)}`, d.defender?.note && `${D}: ${esc(d.defender.note)}`].filter(Boolean).join('; ');
+      if (d.kind === 'intercept' || d.kind === 'avoid')
+        return `⚔ ${d.kind === 'intercept' ? 'Interception' : 'Avoid battle'}${at} by ${A}: ${(d.dice || []).join('+')} + leader ${d.attacker?.br || 0}${d.cav_mod ? ` ${d.cav_mod > 0 ? '+' : '−'}1 cavalry` : ''}${d.mod ? ` ${d.mod > 0 ? '+' : ''}${d.mod}` : ''} = <strong>${d.total}</strong>: ${d.success ? '<strong>succeeds</strong>' : 'fails'}${cards ? ` (${cards})` : ''}`;
+      const row = (n, dice, h) => `${n} ${dice.length} dice [${dice.join(' ')}] ${h} hit${h === 1 ? '' : 's'}`;
+      return `⚔ ${d.kind === 'field' ? 'Field battle' : 'Assault'}${at}: ${row(A, d.a_dice || [], d.a_hits)} · ${row(D, d.d_dice || [], d.d_hits)} → ${d.kind === 'field' ? `<strong>${d.winner === 'attacker' ? A : D} wins</strong>` : d.success ? `<strong>the assault succeeds</strong>` : '<strong>the assault fails</strong>'}${cards ? ` (${cards})` : ''}`;
+    }
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
