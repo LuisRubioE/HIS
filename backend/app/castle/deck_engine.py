@@ -873,6 +873,71 @@ def tm_nasrid_evacuation_done(db: Session, game: models.CastleGame, key: str,
     return {"kept": strength, "removed": len(removed)}
 
 
+# ── TM 22.1: who stands surrendered right now ─────────────────────────────────
+# Computed from the map every time it is saved (and at the turn's end), kept in
+# game_variables.tm_power_status, and every change goes to the journal once:
+#   no_home_keys  a major power holding none of its home keys counts as
+#                 surrendered: it may not build units until it regains one;
+#   temporary     the Beltranejos hold none of their home keys (Portugal holding
+#                 one counts while there is no Peace of Alcaçovas);
+#   pending       the surrender that the coming Victory Phase will apply
+#                 (Catalonia without Barcelona, the Nasrids without their keys,
+#                 the Beltranejos without key or strategic home spaces).
+_TM_SURRENDER_FLAG = {"catalonia": "catalans_surrender", "nasrid": "nasrids_surrender", "beltranejos": "beltranejos_surrender"}
+
+
+def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
+    out: dict = {}
+
+    def home_keys(pw):
+        return [sid for sid, sp in b.spaces.items() if sp.get("type") == "key"
+                and pw in (sp.get("home"), sp.get("home2")) and b.in_play(sid)]
+
+    for pw in ("castile", "aragon", "portugal", "north_africa"):
+        keys = home_keys(pw)
+        if keys and not any(b.controller(k) == pw for k in keys):
+            out[pw] = ["no_home_keys"]
+    if not gv.get("beltranejos_surrender"):
+        ok = {"beltranejos"} | (set() if gv.get("peace_alcacovas") else {"portugal"})
+        keys = home_keys("beltranejos")
+        codes = []
+        if keys and not any(b.controller(k) in ok for k in keys):
+            codes.append("temporary")
+        if _tm_beltranejos_beaten(b):
+            codes.append("pending")
+        if codes:
+            out["beltranejos"] = codes
+    if not gv.get("catalans_surrender"):
+        holder = b.controller("barcelona")
+        if holder != "catalonia" and b.player_of(holder):
+            out["catalonia"] = ["pending"]
+    if not gv.get("nasrids_surrender") and not any(b.controller(k) == "nasrid" for k in _TM_NASRID_KEYS):
+        out["nasrid"] = ["pending"]
+    return out
+
+
+def tm_watch_power_status(db: Session, game: models.CastleGame,
+                          user_id: Optional[int], user_name: str) -> None:
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return
+    new = tm_power_statuses(_TmBoard(game, game.current_turn or 1), gv)
+    old = gv.get("tm_power_status") or {}
+    if new == old:
+        return
+    turn = game.current_turn or 1
+    for pw in sorted(set(old) | set(new)):
+        before, after = set(old.get(pw) or []), set(new.get(pw) or [])
+        for code in sorted(after - before):
+            _log(db, game.id, turn, user_id, user_name, "tm_power_status", {"power": pw, "code": code, "on": True})
+        for code in sorted(before - after):
+            if gv.get(_TM_SURRENDER_FLAG.get(pw, "")):
+                continue   # the surrender itself has its own journal entry
+            _log(db, game.id, turn, user_id, user_name, "tm_power_status", {"power": pw, "code": code, "on": False})
+    gv["tm_power_status"] = new
+    _tm_save_gv(db, game, gv)
+
+
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
     """The checks a power makes in the Card Draw Phase: dicts with name,
     eligible, auto (no roll) and lo/hi (the winning range on one die)."""
@@ -6507,6 +6572,8 @@ def _advance_turn(
                 _gv.pop("tm_nasrid_surrender_declared", None)
                 _tm_save_gv(db, game, _gv)
                 gv_tm = dict(game.game_variables or {})
+            tm_watch_power_status(db, game, user_id, user_name)
+            gv_tm = dict(game.game_variables or {})
         # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
         # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
         # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.

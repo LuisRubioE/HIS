@@ -1891,15 +1891,68 @@ function nasridDeclarable() {
   const sp = (k) => SPANISH.has(controllerOf(k));
   return sp('granada') && (sp('almeria') || sp('malaga')) && NASRID_KEYS.some(k => controllerOf(k) === 'nasrid');
 }
+// Who stands surrendered right now (the server keeps the same reading in
+// tm_power_status and journals every change): a major power with none of its
+// home keys may not build; the Beltranejos' temporary surrender; the surrenders
+// the coming Victory Phase will apply.
+function homeKeysOf(pw) { return S.def.spaces.filter(sp => sp.type === 'key' && (sp.home === pw || sp.home2 === pw) && inPlay(sp)).map(sp => sp.id); }
+function powerStatus() {
+  const gv = S.game.game_variables || {}, out = {};
+  ['castile', 'aragon', 'portugal', 'north_africa'].forEach(pw => {
+    const k = homeKeysOf(pw);
+    if (k.length && !k.some(x => controllerOf(x) === pw)) out[pw] = ['no_home_keys'];
+  });
+  if (!gv.beltranejos_surrender) {
+    const ok = new Set(['beltranejos', ...(gv.peace_alcacovas ? [] : ['portugal'])]), k = homeKeysOf('beltranejos'), codes = [];
+    if (k.length && !k.some(x => ok.has(controllerOf(x)))) codes.push('temporary');
+    const ks = S.def.spaces.filter(sp => sp.home === 'beltranejos' && (sp.type === 'key' || sp.type === 'strategic'));
+    if (ks.length && !ks.some(sp => controllerOf(sp.id) === 'beltranejos')) codes.push('pending');
+    if (codes.length) out.beltranejos = codes;
+  }
+  if (!gv.catalans_surrender) { const h = controllerOf('barcelona'); if (h !== 'catalonia' && playerOf(h)) out.catalonia = ['pending']; }
+  if (!gv.nasrids_surrender && !NASRID_KEYS.some(k => controllerOf(k) === 'nasrid')) out.nasrid = ['pending'];
+  return out;
+}
+const STATUS_ON_CARD = { spain: ['castile', 'aragon'], portugal: ['portugal', 'beltranejos'], muslim: ['north_africa', 'nasrid'], france: ['catalonia'] };
+function statusText(pw, code, gv) {
+  if (code === 'no_home_keys') return `${powerName(pw)} holds none of its home keys: it counts as surrendered (22.1) and may build no units, land or naval, until it regains one (winter militia still come).`;
+  if (code === 'temporary') return `The Beltranejos hold none of their home keys: temporary surrender (22.1). Portugal may not play cards as CP for Beltranejo units (Joanna la Beltraneja as an event excepted) until Beltranejo${gv.peace_alcacovas ? '' : ' or Portuguese'} units retake a Beltranejo home key.`;
+  if (pw === 'beltranejos') return 'The Beltranejos hold no key or strategic home space: they surrender for good in this turn\'s Victory Phase unless they retake one.';
+  if (pw === 'catalonia') return `${powerName(controllerOf('barcelona'))} holds Barcelona: the Principality of Catalonia surrenders in this turn's Victory Phase unless it retakes it.`;
+  if (pw === 'nasrid') return 'The Nasrids hold none of Granada, Almería and Málaga: the Nasrid Kingdom surrenders in this turn\'s Victory Phase.';
+  return '';
+}
+// VP a surrender gave, from the markers it put on the power cards
+function surrenderVp(p, type) {
+  return (S.vars.vp.cur.store[p] || []).filter(x => x.type === type && /surrender/i.test(x.label)).reduce((t, x) => t + (Number(x.vp) || 0), 0);
+}
+const SURRENDER_VP = { france: ['vp_barcelona_vp', 'Barcelona markers'], muslim: ['vp_alhambra', 'Alhambra'] };
+function surrenderStrip(gv) {
+  const item = (key, name, extra) => gv[key]
+    ? `<span class="tm-surr-chip done">🏳 ${name}: surrendered, Turn ${gv[key + '_turn'] || '?'}${extra}</span>`
+    : `<span class="tm-surr-chip">${name}: holding out</span>`;
+  const fr = surrenderVp('france', 'vp_barcelona_vp'), al = surrenderVp('muslim', 'vp_alhambra'), rq = surrenderVp('spain', 'vp_reconquista');
+  return `<div class="tm-surr-strip"><span class="tm-lbl">Surrenders (22.1)</span>
+    ${item('catalans_surrender', 'Catalonia', gv.catalans_surrender ? ` · France +${fr} VP` : '')}
+    ${item('beltranejos_surrender', 'Beltranejos', '')}
+    ${item('nasrids_surrender', 'Nasrid Kingdom', gv.nasrids_surrender ? ` · Spain +${rq} VP, Muslim +${al} VP` : '')}</div>`;
+}
 function surrenderBlock(p, gv, ro) {
   let h = '';
   const s = SURRENDERS[p];
   if (s) {
-    const t = gv[`${s[0]}_turn`];
+    const t = gv[`${s[0]}_turn`], sv = SURRENDER_VP[p], n = sv ? surrenderVp(p, sv[0]) : 0;
     h += gv[s[0]]
-      ? `<div class="tm-surrender done">🏳 <strong>${s[1]} has surrendered</strong> (22.1)${t ? `, Turn ${t}` : ''}: out of the game.</div>`
+      ? `<div class="tm-surrender done">🏳 <strong>${s[1]} has surrendered</strong> (22.1)${t ? `, Turn ${t}` : ''}: out of the game.${sv ? ` ${PLAYER_LABEL[p]} scored <strong>${n} VP</strong> (${sv[1]}).` : ''}</div>`
       : `<div class="tm-surrender">${s[1]}: not surrendered. CASTLE checks it in each Victory Phase (${s[2]}).</div>`;
   }
+  if (p === 'spain' && gv.nasrids_surrender) {
+    h += `<div class="tm-surrender done">🏳 <strong>The Nasrid Kingdom surrendered</strong> (22.1)${gv.nasrids_surrender_turn ? `, Turn ${gv.nasrids_surrender_turn}` : ''}: Spain scored <strong>${surrenderVp('spain', 'vp_reconquista')} VP</strong> (Reconquest); no more Nasrid Resistance.</div>`;
+  }
+  const st = powerStatus();
+  (STATUS_ON_CARD[p] || []).forEach(pw => (st[pw] || []).forEach(code => {
+    h += `<div class="tm-surrender warn">⚠ ${statusText(pw, code, gv)}</div>`;
+  }));
   if (p === 'muslim' && gv.tm_nasrid_evacuation) {
     const ev = gv.tm_nasrid_evacuation, mk = (ev.morisco_keys || []).map(k => spaceOf(k)?.name || k);
     const keys = ['fez', 'marrakech', 'tangier', 'tlemcen'].filter(k => playerOf(controllerOf(k)) === 'muslim');
@@ -1939,7 +1992,7 @@ function renderVp() {
   loadHomeCards();
   const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
-  wrap.innerHTML = '<div class="pip-vp-grid">' + PLAYERS.map(p => {
+  wrap.innerHTML = surrenderStrip(gv) + '<div class="pip-vp-grid">' + PLAYERS.map(p => {
     const v = vp[p];
     const req = requiredHomeKeys(p), heldHome = req.filter(k => controllerOf(k) === MAIN_POWER[p]);
     const line = (label, list, each, extra = '') => `<div class="pip-vp-line" title="${ESC(list.join(', ') || 'none')}"><span>${label}${extra}</span><span>${list.length * each}</span></div>`;
@@ -1948,7 +2001,7 @@ function renderVp() {
     lines += line(`Strategic spaces <span class="text-muted text-xs">(1 VP each)</span>`, v.strat, 1, ` <span class="text-muted text-xs">${v.strat.length}</span>`);
     if (p === 'spain') {
       const t5 = ((S.game.game_variables || {}).tm_nasrid_resistance || []);
-      lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}</span></span><span>${v.nasrid}</span></div>`;
+      lines += `<div class="pip-vp-line"><span>Nasrid Resistance <span class="text-muted text-xs">${t5.length ? `(Turn ${t5.join(', ')})` : '(from Turn 5, while the Nasrids hold out)'}${gv.nasrids_surrender ? `, ended: the Nasrids surrendered in Turn ${gv.nasrids_surrender_turn || '?'}` : ''}</span></span><span>${v.nasrid}</span></div>`;
     }
     if (p === 'muslim') lines += `<div class="pip-vp-line"><span>Corsairs <button class="pip-vp-ex" data-cors="-1" ${ro || !V.corsairs ? 'disabled' : ''}>−</button> <button class="pip-vp-ex" data-cors="1" ${ro || V.corsairs >= 12 ? 'disabled' : ''}>＋</button></span><span>${V.corsairs} / 12</span></div>`;
     (V.store[p] || []).forEach((it, i) => {

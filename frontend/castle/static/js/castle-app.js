@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=41';
-import { renderTmMap, tmBusy } from './tm-map.js?v=37';
+import { renderTmMap, tmBusy } from './tm-map.js?v=38';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8476,6 +8476,15 @@ function _formatLogEntryText(e) {
     case 'tm_beltranejos_surrender': return `🏳 ${d.why === 'tordesillas' ? 'Treaty of Tordesillas' : `Victory Phase, Turn ${d.turn}: the Beltranejos hold no key or strategic home space`}, so the Beltranejos faction surrenders for good (22.1). ${d.units || 0} unit counter${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ` and ${esc(d.leaders.join(', '))}` : ''} removed${(d.handed || []).length ? `; ${d.handed.map(([s, p]) => `${esc(s)} → ${esc(p)}`).join(', ')}` : ''}. Queen Joanna the Beltraneja leaves the game.`;
     case 'tm_nasrid_surrender': return `🏳 Victory Phase, Turn ${d.turn}: ${d.case === 'declared' ? 'Spain declares' : 'the Nasrids hold none of their home keys:'} the Nasrid Kingdom surrenders (22.1). Spain +1 VP (Reconquest)${d.alhambra_vp ? `; Muslim +${d.alhambra_vp} VP (Alhambra, ${d.alhambra_spaces} Castilian or Aragonese home spaces)` : ''}${(d.to_spain || []).length ? `; to Spain: ${esc(d.to_spain.join(', '))}` : ''}${(d.to_north_africa || []).length ? `; to North Africa: ${esc(d.to_north_africa.join(', '))}` : ''}${(d.leaders || []).length ? `; ${esc(d.leaders.join(', '))} removed` : ''}${d.genoa ? '; Genoa deactivated' : ''}. The Sultans of Fez rule; the Nasrid cards leave the game. The Muslim player now moves up to four Nasrid land units to a North African home key (Power Boards tab).`;
     case 'tm_nasrid_evacuation_done': return `🏳 Nasrid surrender: ${d.kept} Nasrid land unit${d.kept === 1 ? '' : 's'} kept in North Africa, ${d.removed} removed from the game${d.boabdil ? `; Boabdil goes to ${esc(d.key)}` : ''}.`;
+    case 'tm_power_status': {
+      const nm = { castile: 'Castile', aragon: 'Aragon', portugal: 'Portugal', north_africa: 'North Africa', beltranejos: 'The Beltranejos', catalonia: 'Catalonia', nasrid: 'The Nasrid Kingdom' }[d.power] || d.power;
+      if (d.code === 'no_home_keys') return d.on ? `⚠ ${nm} has lost all its home keys: it counts as surrendered (22.1) and may build no units until it regains one` : `✅ ${nm} holds a home key again: it may build units again`;
+      if (d.code === 'temporary') return d.on ? '⚠ The Beltranejos hold none of their home keys: temporary surrender (22.1); Portugal may not play cards as CP for Beltranejo units' : '✅ A Beltranejo home key is retaken: the Beltranejos are active again';
+      if (d.power === 'beltranejos') return d.on ? '⚠ The Beltranejos hold no key or strategic home space: they surrender for good in the Victory Phase unless they retake one' : '✅ The Beltranejos hold a key or strategic home space again: no permanent surrender this turn';
+      if (d.power === 'catalonia') return d.on ? '⚠ Barcelona is no longer Catalan: the Principality surrenders in the Victory Phase unless it retakes it (22.1)' : '✅ Catalonia holds Barcelona again: no surrender this turn';
+      if (d.power === 'nasrid') return d.on ? '⚠ The Nasrids hold none of their home keys: the Nasrid Kingdom surrenders in the Victory Phase (22.1)' : '✅ The Nasrids hold a home key again: no surrender this turn';
+      return `${nm}: ${d.code}`;
+    }
     case 'tm_nasrid_surrender_declared': return d.value ? '🏳 Spain declares the surrender of the Nasrid Kingdom (applies in this Victory Phase)' : '🏳 Spain withdraws its declaration of the Nasrid surrender';
     case 'tm_nasrid_resistance':   return `⭐ Victory Phase, Turn ${d.turn}: the Nasrids still resist; Spain takes a −1 VP marker (Nasrid Resistance)`;
     case 'tm_card_markers_cleared': return `🎴 Cards dealt: ${d.removed} temporary card marker${d.removed === 1 ? '' : 's'} taken off the player cards`;
