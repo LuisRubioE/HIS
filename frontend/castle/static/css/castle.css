@@ -1950,3 +1950,8 @@ body.map-max-on { overflow: hidden; }
 .tm-surr-strip { display: flex; flex-wrap: wrap; gap: .35rem .6rem; align-items: center; font-size: .78rem; margin: 0 0 .6rem; }
 .tm-surr-chip { padding: .15rem .5rem; border-radius: 999px; border: 1px solid var(--border, #ccc); color: var(--text-muted, #777); }
 .tm-surr-chip.done { color: inherit; border-color: #8a6d3b; background: rgba(138, 109, 59, .12); font-weight: 600; }
+.tm-victory { font-size: .9rem; padding: .5rem .7rem; margin: 0 0 .6rem; border: 2px solid #b8862e; border-radius: 6px; background: rgba(184, 134, 46, .14); display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.tm-vp-record { margin: 0 0 .6rem; font-size: .78rem; overflow-x: auto; }
+.tm-vp-record table { border-collapse: collapse; margin-bottom: .2rem; width: auto; }
+.tm-vp-record th, .tm-vp-record td { padding: .15rem .55rem; border-bottom: 1px solid var(--border, #ddd); text-align: right; white-space: nowrap; }
+.tm-vp-record th:first-child, .tm-vp-record td:first-child { text-align: left; }

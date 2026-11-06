@@ -855,6 +855,8 @@ def update_variables(
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending
             deck_engine.tm_watch_power_status(db, game, current_user.id, current_user.display_name)
+            # 22.2: an automatic military victory ends the game at once
+            deck_engine.tm_watch_autowin(db, game, current_user.id, current_user.display_name)
         changes["game_variables"] = data.game_variables
         # Store previous values so the log can show "X → Y"
         changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}

@@ -1937,6 +1937,31 @@ function surrenderStrip(gv) {
     ${item('beltranejos_surrender', 'Beltranejos', '')}
     ${item('nasrids_surrender', 'Nasrid Kingdom', gv.nasrids_surrender ? ` · Spain +${rq} VP, Muslim +${al} VP` : '')}</div>`;
 }
+// ── Victory (22.2, 22.4) ─────────────────────────────────────────────────
+// The server records each player's VP when a turn closes (tm_vp_record),
+// checks the Standard, Domination and Time Limit victories then, and the
+// automatic military victory on every map save (tm_victory). A moderator can
+// revert a victory that came from a mistake.
+const VICTORY_LABEL = { standard: 'Standard Victory (48 VP from Turn 4)', domination: 'Domination Victory (7 VP ahead of every other player)',
+  time_limit: 'Time Limit Victory (most VP after Turn 7)', automatic: 'Automatic Military Victory (22.2)' };
+function victoryBlock(gv) {
+  const v = gv.tm_victory, rec = gv.tm_vp_record || {};
+  let h = '';
+  if (v) {
+    const w = (v.winners || []).map(x => PLAYER_LABEL[x] || x);
+    h += `<div class="tm-victory"><span>🏆 <strong>${ESC(VICTORY_LABEL[v.type] || v.type)}</strong>, Turn ${v.turn}: ${w.length > 1
+      ? `${ESC(w.join(' and '))} tie, and no earlier turn breaks it (22.4): the moderator decides.`
+      : `<strong>${ESC(w[0] || '?')}</strong> wins.`}</span>
+      ${S.ctx.canEnable() ? `<button class="btn-ghost btn-sm tm-vic-revert" title="The victory came from a mistake on the map or in the VP: the game goes on">Revert (moderator)</button>` : ''}</div>`;
+  }
+  const turns = Object.keys(rec).map(Number).filter(n => n > 0).sort((a, b) => a - b);
+  if (turns.length) {
+    h += `<div class="tm-vp-record"><table><thead><tr><th>VP when the turn closed</th>${turns.map(t => `<th>T${t}</th>`).join('')}</tr></thead><tbody>
+      ${PLAYERS.map(p => `<tr><td>${pswatch(p)} ${PLAYER_LABEL[p]}</td>${turns.map(t => `<td>${rec[t]?.[p] ?? '—'}</td>`).join('')}</tr>`).join('')}
+      </tbody></table><div class="text-muted text-xs">Victory (22.4), checked by CASTLE when each turn closes: from Turn 4, 48 VP (Standard) or 7 VP ahead of every other player (Domination); after Turn 7, the most VP. Ties go to whoever led on the previous turn.</div></div>`;
+  }
+  return h;
+}
 function surrenderBlock(p, gv, ro) {
   let h = '';
   const s = SURRENDERS[p];
@@ -1969,6 +1994,12 @@ function surrenderBlock(p, gv, ro) {
   return h;
 }
 function wireSurrenders(wrap) {
+  wrap.querySelectorAll('.tm-vic-revert').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Revert this victory? The game goes on, and this victory is not declared again for this turn. Fix the mistake on the map or in the VP first.')) return;
+    b.disabled = true;
+    try { await S.ctx.api.tmVictoryRevert(S.game.id); S.ctx.reload(); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
   wrap.querySelectorAll('.tm-evac-go').forEach(b => b.addEventListener('click', async () => {
     const key = wrap.querySelector('.tm-evac-key')?.value;
     if (!key || !confirm(`Every Nasrid unit outside the North African home keys leaves the game, and Boabdil goes to ${spaceOf(key)?.name || key}. Confirm?`)) return;
@@ -1984,7 +2015,7 @@ function renderVp() {
   loadHomeCards();
   const V = S.vars.vp.cur, vp = computeVP(), ro = S.ctx.readOnly(), gv = S.game.game_variables || {};
   const fmt = (n) => `${n >= 0 ? '+' : ''}${n}`;
-  wrap.innerHTML = surrenderStrip(gv) + '<div class="pip-vp-grid">' + PLAYERS.map(p => {
+  wrap.innerHTML = victoryBlock(gv) + surrenderStrip(gv) + '<div class="pip-vp-grid">' + PLAYERS.map(p => {
     const v = vp[p];
     const req = requiredHomeKeys(p), heldHome = req.filter(k => controllerOf(k) === MAIN_POWER[p]);
     const line = (label, list, each, extra = '') => `<div class="pip-vp-line" title="${ESC(list.join(', ') || 'none')}"><span>${label}${extra}</span><span>${list.length * each}</span></div>`;

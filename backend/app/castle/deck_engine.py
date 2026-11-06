@@ -996,6 +996,183 @@ def tm_boabdil_winter(db: Session, game: models.CastleGame, turn: int,
     return chk["met"]
 
 
+# ── TM 22.3 / 22.4: the Victory Determination Phase ─────────────────────────
+# Run when the turn closes, before anything of the new turn. VP: each player's
+# current_vp is what the map computes (the client keeps it in step); the server
+# adds what it awards itself in this phase. The record of every turn's VP
+# (tm_vp_record) breaks ties. A moderator can revert a declared victory
+# (tm_victory_overruled), and it is then not declared again for that turn.
+_TM_PLAYERS = ("muslim", "portugal", "spain", "france")
+_TM_MAIN_POWER = {"muslim": "north_africa", "portugal": "portugal", "spain": "spain", "france": "france"}
+_TM_MAIN_HOME_KEYS = {"muslim": ("marrakech", "fez", "tangier", "tlemcen", "algiers"),
+                      "portugal": ("ceuta", "coimbra", "oporto", "lisbon"),
+                      "france": ("bordeaux", "orleans", "lyon", "marseille"), "spain": ()}
+_TM_SQUARE_BOXES = {"muslim": 7, "spain": 15, "france": 8, "portugal": 7}   # the last box is Autowin
+
+
+def _tm_server_vp(gv: dict) -> dict:
+    """The VP the server itself awards or tracks: the markers on the cards and Nasrid Resistance."""
+    store = ((gv.get("tm_vp") or {}).get("store") or {})
+    out = {p: sum(int(x.get("vp") or 0) for x in (store.get(p) or []) if isinstance(x, dict)) for p in _TM_PLAYERS}
+    out["spain"] -= len(gv.get("tm_nasrid_resistance") or [])
+    return out
+
+
+def _tm_tiebreak(record: dict, cands: list, before: int) -> list:
+    for t in range(before - 1, 0, -1):
+        rec = record.get(str(t))
+        if not rec or len(cands) < 2:
+            continue
+        best = max(int(rec.get(f) or 0) for f in cands)
+        cands = [f for f in cands if int(rec.get(f) or 0) == best]
+    return cands
+
+
+def _tm_check_victory(record: dict, ended: int, last_turn: int) -> Optional[dict]:
+    vp = {f: int(v or 0) for f, v in (record.get(str(ended)) or {}).items()}
+    if not vp:
+        return None
+    top = max(vp.values())
+    leaders = [f for f, v in vp.items() if v == top]
+    if ended >= 4 and top >= 48:
+        return {"type": "standard", "winners": _tm_tiebreak(record, leaders, ended)}
+    if ended >= 4 and len(leaders) == 1 and all(top >= v + 7 for f, v in vp.items() if f != leaders[0]):
+        return {"type": "domination", "winners": leaders}
+    if ended >= last_turn:
+        return {"type": "time_limit", "winners": _tm_tiebreak(record, leaders, ended)}
+    return None
+
+
+def tm_autowin_players(game: models.CastleGame) -> list:
+    """22.2: the players who hold every key they need: all their square control
+    markers on the map and, but for Spain, every home key of their main power;
+    none of those keys with Unrest or Plague."""
+    gv = game.game_variables or {}
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return []
+    b = _TmBoard(game, game.current_turn or 1)
+    blocked = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    out = []
+    for pl in _TM_PLAYERS:
+        homes = _TM_MAIN_HOME_KEYS[pl]
+        req = [k for k in homes if b.in_play(k) and (k != "algiers" or b.controller(k) == "north_africa")]
+        if any(b.controller(k) != _TM_MAIN_POWER[pl] or k in blocked for k in req):
+            continue
+        beyond = sum(1 for sid, sp in b.spaces.items() if sp.get("type") == "key" and b.in_play(sid)
+                     and sid not in homes and sid not in blocked and b.player_of(b.controller(sid)) == pl)
+        if beyond >= _TM_SQUARE_BOXES[pl]:
+            out.append(pl)
+    return out
+
+
+def _tm_declare_victory(db: Session, game: models.CastleGame, turn: int, user_id: Optional[int], user_name: str,
+                        victory: dict, standings: dict) -> dict:
+    gv = dict(game.game_variables or {})
+    victory = dict(victory, turn=turn, standings=standings)
+    gv["tm_victory"] = victory
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_victory", victory)
+    return victory
+
+
+def _tm_overruled(gv: dict, kind: str, turn: int, player: Optional[str] = None) -> bool:
+    return any(o.get("turn") == turn and (o.get("type") == kind or (kind != "automatic" and o.get("type") != "automatic"))
+               and (player is None or o.get("player") in (None, player))
+               for o in (gv.get("tm_victory_overruled") or []) if isinstance(o, dict))
+
+
+def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str) -> Optional[dict]:
+    """On every map save: an automatic military victory ends the game at once."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or game.status != "active" or gv.get("tm_victory"):
+        return None
+    turn = game.current_turn or 1
+    winners = [pl for pl in tm_autowin_players(game) if not _tm_overruled(gv, "automatic", turn, pl)]
+    if not winners:
+        return None
+    vp = {p.faction: int(p.current_vp or 0) for p in game.players if p.faction in _TM_PLAYERS}
+    if len(winners) > 1:   # two at once: the one with the most VP
+        best = max(vp.get(w, 0) for w in winners)
+        winners = [w for w in winners if vp.get(w, 0) == best]
+    victory = _tm_declare_victory(db, game, turn, user_id, user_name, {"type": "automatic", "winners": winners}, vp)
+    game.status = "completed"
+    game.completed_at = datetime.now(timezone.utc)
+    return victory
+
+
+def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
+                      user_id: Optional[int], user_name: str) -> Optional[dict]:
+    gv0 = dict(game.game_variables or {})
+    if gv0.get("tm_victory"):
+        return None
+    before = _tm_server_vp(gv0)
+    map_on = bool(gv0.get("tm_board")) and isinstance(gv0.get("tm_markers"), list)
+    # 22.1 surrenders: Catalonia, the Beltranejos, the Nasrid Kingdom
+    _tm_catalan_surrender(db, game, ended, ended, user_id, user_name)
+    if map_on:
+        if _tm_beltranejos_beaten(_TmBoard(game, ended)):
+            _tm_beltranejos_surrender(db, game, ended, ended, user_id, user_name, why="victory_phase")
+        case = _tm_nasrid_case(_TmBoard(game, ended), game.game_variables or {}, ended)
+        if case:
+            _tm_nasrid_surrender(db, game, ended, ended, user_id, user_name, case)
+    gv = dict(game.game_variables or {})
+    # 22.3 Nasrid Resistance: Spain −1 VP each Victory Phase from Turn 5 while they hold out
+    if ended >= 5 and not gv.get("nasrids_surrender"):
+        nres = [int(x) for x in (gv.get("tm_nasrid_resistance") or []) if str(x).isdigit()]
+        if ended not in nres:
+            gv["tm_nasrid_resistance"] = nres + [ended]
+            _tm_save_gv(db, game, gv)
+            _log(db, game.id, ended, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+    # 22.3 France: 1 VP each turn the Principality of Catalonia holds Barcelona
+    gv = dict(game.game_variables or {})
+    if map_on and not gv.get("catalans_surrender") and _TmBoard(game, ended).controller("barcelona") == "catalonia":
+        done = [int(x) for x in (gv.get("tm_barcelona_vp_turns") or []) if str(x).isdigit()]
+        if ended not in done:
+            gv["tm_barcelona_vp_turns"] = done + [ended]
+            _tm_add_vp(gv, "france", [{"type": "vp_barcelona_vp", "label": f"Barcelona held by Catalonia (Turn {ended})", "vp": 1}])
+            _tm_save_gv(db, game, gv)
+            _log(db, game.id, ended, user_id, user_name, "tm_barcelona_vp", {"turn": ended})
+    # The record: each player's VP as the turn closes
+    gv = dict(game.game_variables or {})
+    after = _tm_server_vp(gv)
+    standings = {}
+    for p in game.players:
+        if p.faction in _TM_PLAYERS:
+            p.current_vp = int(p.current_vp or 0) + after[p.faction] - before[p.faction]
+            standings[p.faction] = p.current_vp
+    record = dict(gv.get("tm_vp_record") or {})
+    record[str(ended)] = standings
+    gv["tm_vp_record"] = record
+    _tm_save_gv(db, game, gv)
+    # 22.4: is there a winner?
+    if _tm_overruled(gv, "phase", ended):
+        return None
+    victory = _tm_check_victory(record, ended, game.max_turns or 7)
+    if not victory:
+        return None
+    return _tm_declare_victory(db, game, ended, user_id, user_name, victory, standings)
+
+
+def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str) -> dict:
+    """A moderator undoes a declared victory (a mistake on the map, a wrong VP
+    count): the game is active again and that victory is not declared again for
+    that turn (for that player, if it was automatic)."""
+    gv = dict(game.game_variables or {})
+    v = gv.get("tm_victory")
+    if not v:
+        raise ValueError("No victory has been declared")
+    over = list(gv.get("tm_victory_overruled") or [])
+    over.append({"type": "automatic" if v.get("type") == "automatic" else "phase", "turn": v.get("turn"),
+                 "player": (v.get("winners") or [None])[0] if v.get("type") == "automatic" else None})
+    gv["tm_victory_overruled"] = over
+    gv.pop("tm_victory", None)
+    _tm_save_gv(db, game, gv)
+    game.status = "active"
+    game.completed_at = None
+    _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_victory_reverted", v)
+    return v
+
+
 def _tm_card_checks(b: _TmBoard, faction: str, turn: int) -> list:
     """The checks a power makes in the Card Draw Phase: dicts with name,
     eligible, auto (no roll) and lo/hi (the winning range on one die)."""
@@ -6542,10 +6719,24 @@ def _advance_turn(
     the turn was NOT advanced (e.g. TM-033 Algiers interrupt fired) and
     callers should treat the End Turn request as a no-op transition.
     """
+    # TM: the Victory Determination Phase of the turn that is closing (22.1,
+    # 22.3, 22.4): surrenders, VP awarded then, the record and the winner.
+    victory = None
+    if game.game_type_code == "tm":
+        victory = _tm_victory_phase(db, game, old_turn, user_id, user_name)
+
     # End-of-turn VP snapshot for the turn that is closing (all game types).
     # Logged before any branch so it covers normal advance, the IE Great War
     # track, and the max-turns game-completion path alike.
     _log_vp_recap(db, game, old_turn, user_id, user_name)
+
+    if victory:
+        game.status = "completed"
+        game.completed_at = datetime.now(timezone.utc)
+        _log(db, game.id, old_turn, user_id, user_name, "game_completed", {
+            "reason": "tm_victory", "turns_played": old_turn, "victory": victory,
+        })
+        return {"halted": False, "completed": True, "current_turn": old_turn, "victory": victory}
 
     # Imperial Elegy: once the Great War has been detonated, turns follow the
     # dedicated war track (no diplomacy, no automatic deals).
@@ -6612,33 +6803,10 @@ def _advance_turn(
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "tm_minors_reset", {"minors": reset})
-        # 22.1: the Principality of Catalonia surrenders if a major power other
-        # than Catalonia holds Barcelona in the Victory Determination Phase.
-        if _tm_catalan_surrender(db, game, new_turn, new_turn - 1, user_id, user_name):
-            gv_tm = dict(game.game_variables or {})
-        if (game.game_variables or {}).get("tm_board") and isinstance((game.game_variables or {}).get("tm_markers"), list):
-            _b = _TmBoard(game, new_turn)
-            if _tm_beltranejos_beaten(_b) and _tm_beltranejos_surrender(
-                    db, game, new_turn, new_turn - 1, user_id, user_name, why="victory_phase"):
-                gv_tm = dict(game.game_variables or {})
-            _b = _TmBoard(game, new_turn)
-            _case = _tm_nasrid_case(_b, game.game_variables or {}, new_turn - 1)
-            if _case and _tm_nasrid_surrender(db, game, new_turn, new_turn - 1, user_id, user_name, _case):
-                gv_tm = dict(game.game_variables or {})
-            tm_watch_power_status(db, game, user_id, user_name)
-            gv_tm = dict(game.game_variables or {})
-        # 22.3 Nasrid Resistance: Spain takes a −1 VP marker in each Victory
-        # Phase from Turn 5 while the Nasrid Kingdom has not surrendered. The
-        # turns are kept in tm_nasrid_resistance; the Power Boards tab counts them.
-        ended = new_turn - 1
-        if ended >= 5 and not gv_tm.get("nasrids_surrender"):
-            nres = [int(x) for x in (gv_tm.get("tm_nasrid_resistance") or []) if str(x).isdigit()]
-            if ended not in nres:
-                gv_tm["tm_nasrid_resistance"] = nres + [ended]
-                game.game_variables = gv_tm
-                from sqlalchemy.orm.attributes import flag_modified
-                flag_modified(game, "game_variables")
-                _log(db, game.id, new_turn, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+        # (the Victory Determination Phase of the turn that ended ran before the
+        # advance: _tm_victory_phase)
+        tm_watch_power_status(db, game, user_id, user_name)
+        gv_tm = dict(game.game_variables or {})
         # 18.2: a Nasrid home space Spain took this turn and still holds loses
         # its home property: its special Spanish control marker (the Arabic
         # seal) turns to the normal side. Spain can only take one at war.

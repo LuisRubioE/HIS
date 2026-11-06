@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=42';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=40';
+import { CastleAPI, onMutation } from './castle-api.js?v=43';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=42';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8097,7 +8097,15 @@ function _formatLogEntryText(e) {
   switch (e.action_type) {
     case 'game_started':     return `Game started — ${d.player_count} players, ${d.initial_deck_size} cards in deck`;
     case 'game_created':     return 'Game created';
-    case 'game_completed':   return `Game completed after ${d.turns_played} turns`;
+    case 'game_completed':   return d.reason === 'tm_victory' ? `🏆 Game over after Turn ${d.turns_played}` : `Game completed after ${d.turns_played} turns`;
+    case 'tm_victory': {
+      const lab = { standard: 'Standard Victory (48 VP)', domination: 'Domination Victory (7 VP ahead)', time_limit: 'Time Limit Victory (end of Turn 7)', automatic: 'Automatic Military Victory (22.2)' }[d.type] || d.type;
+      const w = (d.winners || []).map(x => x.charAt(0).toUpperCase() + x.slice(1));
+      const st = Object.entries(d.standings || {}).sort((a, b) => b[1] - a[1]).map(([f, v]) => `${f.charAt(0).toUpperCase() + f.slice(1)} ${v}`).join(' · ');
+      return `🏆 ${esc(lab)}, Turn ${d.turn}: ${w.length > 1 ? `${esc(w.join(' and '))} tie and no earlier turn breaks it; the moderator decides` : `<strong>${esc(w[0] || '?')}</strong> wins`} (${esc(st)})`;
+    }
+    case 'tm_victory_reverted': return `↩️ The moderator reverts the ${esc(d.type || '')} victory of Turn ${d.turn}: the game goes on`;
+    case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
       const rows = (d.standings || []).map(s =>

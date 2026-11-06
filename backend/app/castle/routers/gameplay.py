@@ -881,6 +881,30 @@ def tm_nasrid_surrender_choice(
     return {"ok": True, "compel": bool(data.value)}
 
 
+@router.post("/games/{game_id}/tm/victory/revert")
+def tm_victory_revert(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The moderator undoes a declared victory that came from a mistake (a wrong
+    control marker, a VP miscount): the game goes on, and that victory is not
+    declared again for the same turn."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players) \
+        or current_user.role == getattr(his_models.UserRole, "admin", None)
+    if not is_mod:
+        raise HTTPException(403, "Only the moderator can revert a victory")
+    try:
+        v = deck_engine.tm_revert_victory(db, game, current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "reverted": v}
+
+
 class _EvacIn(BaseModel):
     key: str
 
