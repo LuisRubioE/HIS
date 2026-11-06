@@ -855,6 +855,8 @@ def update_variables(
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending
             deck_engine.tm_watch_power_status(db, game, current_user.id, current_user.display_name)
+            # Gibraltar, Muley Hacén's war, the Peace of Alcaçovas (read from the map)
+            deck_engine.tm_watch_treaties(db, game, current_user.id, current_user.display_name)
             # 22.2: an automatic military victory ends the game at once
             deck_engine.tm_watch_autowin(db, game, current_user.id, current_user.display_name)
         changes["game_variables"] = data.game_variables

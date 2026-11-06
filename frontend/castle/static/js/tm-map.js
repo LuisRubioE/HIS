@@ -1903,7 +1903,7 @@ function derivedCardMarkers(pl) {
   const gv = S.game.game_variables || {}, busy = (id) => S.markers.some(m => m.space === id), out = [];
   const lost = (keys, who) => keys.filter(k => inPlay(spaceOf(k)) && !heldBy(who, k)).map(k => spaceOf(k).name);
   if (pl === 'muslim') {
-    if (gv.gibraltar_controlled_by_nasrids) out.push({ sign: 1, note: 'Gibraltar taken before Zahara (permanent)' });
+    if (gv.gibraltar_before_zahara || gv.gibraltar_controlled_by_nasrids) out.push({ sign: 1, note: 'Gibraltar taken before Zahara (permanent)' });
     else if (heldBy('muslim', 'ceuta')) out.push({ sign: 1, note: 'Ceuta held by a Muslim power' });
     const l = lost(NA_KEYS, 'muslim');
     if (l.length >= 2) out.push({ sign: -1, note: `North African home keys lost: ${l.join(', ')}` });

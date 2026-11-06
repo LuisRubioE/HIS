@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=45';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=44';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=45';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -1947,7 +1947,7 @@ function _effectiveRuler(game, faction) {
   }
 
   if (game.game_type_code === 'tm' && key === 'boabdil') {
-    if (game.game_variables?.gibraltar_controlled_by_nasrids) {
+    if (game.game_variables?.tm_gibraltar_nasrid) {   // while the Nasrids hold Gibraltar (server, from the map)
       admin = 1;
       modifiers.push('Gibraltar held by Nasrids: admin → 1');
     }
@@ -8188,6 +8188,9 @@ function _formatLogEntryText(e) {
       return `⚔ ${d.kind === 'field' ? 'Field battle' : 'Assault'}${at}: ${row(A, d.a_dice || [], d.a_hits)} · ${row(D, d.d_dice || [], d.d_hits)} → ${d.kind === 'field' ? `<strong>${d.winner === 'attacker' ? A : D} wins</strong>` : d.success ? `<strong>the assault succeeds</strong>` : '<strong>the assault fails</strong>'}${cards ? ` (${cards})` : ''}`;
     }
     case 'tm_lord_of_italy': return `⭐ Victory Phase, Turn ${d.turn}: France holds ${d.held} of the 8 Italian spaces (${esc((d.spaces || []).join(', '))}): Lord of Italy, France +${d.vp} VP (22.3)`;
+    case 'tm_gibraltar_before_zahara': return '🏰 The Muslim player takes Gibraltar before Muley Hacén Seizes Zahara (20.1): +2 VP (Gibraltar marker) and a permanent +1 Card marker; from now on Muslim Naos get +1 on the Terra Incognita table in zones 1, 2, 3, A and B, and the Muslim player gets a fifth settlement marker.';
+    case 'tm_war_before_zahara': return '⚔ Spain and the Nasrid Kingdom are at war on the Diplomatic Status Display before Muley Hacén Seizes Zahara was played: the card leaves the game';
+    case 'tm_alcacovas_broken': return '⚔ Portugal and Spain are at war again on the Diplomatic Status Display: the Peace of Alcaçovas is broken; the Treaty of Tordesillas leaves the game, and they may again found settlements and enter the Canaries freely';
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
@@ -8685,18 +8688,17 @@ function _formatLogEntryText(e) {
 }
 
 // ── TM Toggles ──────────────────────────────────────────────────────────────
+// Only the agreements players make at the table stay as toggles. Muley Hacén
+// Seizes Zahara (the card, or Spain and the Nasrids at war on the map before
+// it) and Gibraltar (current control, and taken before Zahara) are read by the
+// server; so is a Peace of Alcaçovas broken by a new war between Portugal and
+// Spain on the Diplomatic Status Display.
 const _TM_TOGGLES = [
   {
-    key: 'muley_hacen_zahara',
-    label: 'Muley Hacen seizes Zahara',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Spain and the Nasrid Kingdom go to war BEFORE this card is played (e.g. if a Muslim power conquers Rome before that). Are you sure this is the case?',
-    playerCanDeactivate: false,
-  },
-  {
     key: 'peace_alcacovas',
-    label: 'Peace of Alcaçovas',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if Portugal and Spain sign the Peace of Alcaçovas during the diplomacy phase. Are you sure?',
-    confirmOff: 'WARNING: This option should only be used if the Peace of Alcaçovas has been broken. This action is TOTALLY IRREVERSIBLE — the Treaty of Tordesillas (TM-031) will be permanently removed from the game. Are you sure?',
+    label: 'Peace of Alcaçovas (signed by agreement)',
+    confirmOn: 'Turn this on only if Portugal and Spain sign the Peace of Alcaçovas by agreement in the Diplomacy Phase (the card does it by itself). It cannot be undone. CASTLE takes their war counter off the Diplomatic Status Display; if a war counter between them goes back later, CASTLE treats the peace as broken and the Treaty of Tordesillas leaves the game. Sign it?',
+    confirmOff: 'WARNING: CASTLE already breaks the peace by itself when Portugal and Spain are at war again on the Diplomatic Status Display. Use this only to correct the game. This is TOTALLY IRREVERSIBLE: the Treaty of Tordesillas (TM-031) leaves the game. Are you sure?',
     playerCanDeactivate: true,
   },
   {
@@ -8704,11 +8706,6 @@ const _TM_TOGGLES = [
     label: 'Treaty of Barcelona',
     confirmOn: 'WARNING: This action is NOT reversible. This should only be used if France signs the Treaty of Barcelona without using the card (during the diplomacy phase, spring deployment, or extending the turn). Are you sure?',
     playerCanDeactivate: false,
-  },
-  {
-    key: 'gibraltar_controlled_by_nasrids',
-    label: 'Gibraltar controlled by Nasrids',
-    playerCanDeactivate: true,
   },
 ];
 

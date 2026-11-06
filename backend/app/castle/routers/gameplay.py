@@ -829,6 +829,8 @@ class _ToggleIn(BaseModel):
 
 
 _TM_TOGGLE_DEFS = {
+    # muley_hacen_zahara is no longer a player toggle: the card flips it, and
+    # a war between Spain and the Nasrids on the map before it (tm_watch_treaties)
     "muley_hacen_zahara": {
         "card": "TM-022",
         "player_can_deactivate": False,
@@ -844,11 +846,7 @@ _TM_TOGGLE_DEFS = {
     },
     # The surrenders of the Nasrids, the Beltranejos and Catalonia are no longer
     # toggles: the server checks and applies them (deck_engine._tm_*_surrender).
-    "gibraltar_controlled_by_nasrids": {
-        # Pure tracking toggle — no card side effects, freely reversible by
-        # any player. Drives Boabdil's admin (0 → 1) when active.
-        "player_can_deactivate": True,
-    },
+    # gibraltar_controlled_by_nasrids: read from the map now (tm_watch_treaties)
 }
 
 

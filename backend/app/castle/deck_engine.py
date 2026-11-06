@@ -942,6 +942,70 @@ def tm_power_statuses(b: _TmBoard, gv: dict) -> dict:
     return out
 
 
+# ── TM treaties and Gibraltar, read from the map ────────────────────────────
+# Wars are the "Allied / At war" counters turned to their war side in the
+# Diplomatic Status Display (dip.<power>.<power>).
+#   · Gibraltar (20.1): Boabdil's Admin Rating is 1 while the Nasrids hold it
+#     (tm_gibraltar_nasrid); the Muslim player taking it before Muley Hacén
+#     Seizes Zahara gets permanent benefits (gibraltar_before_zahara: the 2 VP
+#     marker now, the +1 Card marker, +1 on Terra Incognita in zones 1, 2, 3, A
+#     and B, a fifth settlement);
+#   · Spain and the Nasrids at war before TM-022 is played: the card leaves the
+#     game (muley_hacen_zahara), as the old toggle did;
+#   · Peace of Alcaçovas: Portugal and Spain at war again breaks it (TM-031
+#     Treaty of Tordesillas leaves the game), as the old "off" toggle did.
+def _tm_at_war(ms: list, a: str, b: str) -> bool:
+    return any(m.get("kind") == "piece" and m.get("type") == "allied" and m.get("face") == "back"
+               and m.get("space") in (f"dip.{a}.{b}", f"dip.{b}.{a}") for m in ms)
+
+
+def tm_watch_treaties(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str) -> None:
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return
+    b = _TmBoard(game, game.current_turn or 1)
+    ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+    turn = game.current_turn or 1
+    changed = False
+    holder = b.controller("gibraltar")
+    if bool(gv.get("tm_gibraltar_nasrid")) != (holder == "nasrid"):
+        gv["tm_gibraltar_nasrid"] = holder == "nasrid"
+        changed = True
+    if not gv.get("muley_hacen_zahara") and not gv.get("gibraltar_before_zahara") \
+            and not gv.get("gibraltar_controlled_by_nasrids") and b.player_of(holder) == "muslim":
+        gv["gibraltar_before_zahara"] = True
+        _tm_add_vp(gv, "muslim", [{"type": "vp_gibraltar", "label": "Gibraltar before Muley Hacén Seizes Zahara", "vp": 2}])
+        changed = True
+        _log(db, game.id, turn, user_id, user_name, "tm_gibraltar_before_zahara", {"holder": holder})
+    if changed:
+        _tm_save_gv(db, game, gv)
+    if not gv.get("muley_hacen_zahara") and _tm_at_war(ms, "spain", "nasrid"):
+        _log(db, game.id, turn, user_id, user_name, "tm_war_before_zahara", {})
+        tm_activate_toggle(db, game, "muley_hacen_zahara", "TM-022", user_id, user_name)
+    gv = dict(game.game_variables or {})
+    if gv.get("peace_alcacovas") and _tm_at_war(ms, "portugal", "spain"):
+        gv["peace_alcacovas"] = False
+        gv["peace_alcacovas_locked"] = True
+        _tm_save_gv(db, game, gv)
+        _log(db, game.id, turn, user_id, user_name, "tm_alcacovas_broken", {})
+        tm_force_card_to_removed(db, game, "TM-031", user_id, user_name, reason="peace_alcacovas_broken")
+
+
+def tm_peace_signed_cleanup(db: Session, game: models.CastleGame) -> None:
+    """The Peace of Alcaçovas ends the war between Portugal and Spain: take
+    their war counter off the Diplomatic Status Display (so that a later war
+    counter means the peace is broken)."""
+    gv = dict(game.game_variables or {})
+    ms = gv.get("tm_markers")
+    if not isinstance(ms, list):
+        return
+    kept = [m for m in ms if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied"
+                                  and m.get("face") == "back" and m.get("space") in ("dip.portugal.spain", "dip.spain.portugal"))]
+    if len(kept) != len(ms):
+        gv["tm_markers"] = kept
+        _tm_save_gv(db, game, gv)
+
+
 def tm_watch_power_status(db: Session, game: models.CastleGame,
                           user_id: Optional[int], user_name: str) -> None:
     gv = dict(game.game_variables or {})
@@ -1609,7 +1673,7 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
             n += -1 if (m.get("sign") or 0) < 0 else 1
     lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and not b.held_by(who, k))
     if faction == "muslim":
-        if b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
+        if b.gv.get("gibraltar_before_zahara") or b.gv.get("gibraltar_controlled_by_nasrids") or b.held_by("muslim", "ceuta"):
             n += 1
         if lost(_TM_NA_KEYS, "muslim") >= 2:
             n -= 1
@@ -6782,7 +6846,7 @@ def _effective_ruler(game: models.CastleGame, faction: str) -> Optional[dict]:
     # Conditional rules
     gv = game.game_variables or {}
     if game.game_type_code == "tm" and key == "boabdil":
-        if gv.get("gibraltar_controlled_by_nasrids"):
+        if gv.get("tm_gibraltar_nasrid"):   # while the Nasrids hold Gibraltar (read from the map)
             admin = 1
             modifiers.append("Gibraltar held by Nasrids: admin → 1")
 
@@ -6939,6 +7003,8 @@ def _tm_maybe_flip_toggle_for_card(
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
+    if toggle_key == "peace_alcacovas":
+        tm_peace_signed_cleanup(db, game)
     _log(db, game.id, turn, user_id, user_name, "toggle_auto_activated", {
         "toggle": toggle_key,
         "card_natural_id": card_natural_id,
@@ -8342,6 +8408,10 @@ def tm_activate_toggle(
         "from_state": from_state,
         "compensated_faction": compensate_player.faction if compensate_player else None,
     })
+    if toggle_key == "peace_alcacovas":
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        tm_peace_signed_cleanup(db, game)
 
 
 def _tm_assert_not_reserved_in_headlines(
