@@ -1281,6 +1281,123 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
         _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", info)
 
 
+# ── TM 18.6: Winter replacements, asked of every player at once ─────────────
+# Each major power (Catalonia and the Beltranejos too) adds one regular to a
+# home key it controls that is not in unrest (the North African Alliance: any
+# Fez or Berber home key in play; the Nasrids may take a cavalry instead). A
+# power that has surrendered but stays in play (no home key) gets a militia in
+# a fortified or strategic space it controls. Every player picks for each of
+# their powers, or "none" if they already placed it by hand; once all four have
+# answered the units are placed together, and the turn waits for that.
+_TM_PLAYER_POWERS = {"muslim": ("north_africa", "nasrid"), "portugal": ("portugal", "beltranejos"),
+                     "spain": ("castile", "aragon"), "france": ("france", "catalonia")}
+
+
+def tm_replacement_options(game: models.CastleGame) -> dict:
+    gv = game.game_variables or {}
+    d = _tm_board_def()
+    b = _TmBoard(game, game.current_turn or 1)
+    unrest = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "unrest"}
+    gone = {p for p, flag in _TM_SURRENDER_FLAG.items() if gv.get(flag)}
+    out = {}
+    for pl, powers in _TM_PLAYER_POWERS.items():
+        mine = {}
+        for pw in powers:
+            if pw in gone:
+                continue
+            keys = [sid for sid, sp in d["spaces"].items() if sp.get("type") == "key" and pw in (sp.get("home"), sp.get("home2"))
+                    and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
+            if keys:
+                kinds = ["regular", "cavalry"] if pw == "nasrid" else ["regular"]
+                mine[pw] = {"spaces": sorted(keys), "kinds": kinds}
+            elif pw not in ("catalonia", "beltranejos", "nasrid"):
+                spots = [sid for sid, sp in d["spaces"].items() if sp.get("type") in ("fortified", "strategic")
+                         and b.in_play(sid) and b.controller(sid) == pw and sid not in unrest]
+                if spots:
+                    mine[pw] = {"spaces": sorted(spots), "kinds": ["militia"]}
+        out[pl] = mine
+    return out
+
+
+def tm_replacements_pending(game: models.CastleGame) -> list:
+    """The players who still owe their winter replacement choice this turn."""
+    gv = game.game_variables or {}
+    if game.game_type_code != "tm" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return []
+    turn = game.current_turn or 1
+    if turn >= (game.max_turns or 7):
+        return []
+    rep = gv.get("tm_replacements") or {}
+    if rep.get("turn") == turn and rep.get("done"):
+        return []
+    picks = rep.get("picks") if rep.get("turn") == turn else {}
+    seated = {p.faction for p in game.players if p.faction in _TM_PLAYER_POWERS}
+    return [pl for pl in _TM_PLAYER_POWERS if pl in seated and pl not in (picks or {})]
+
+
+def tm_replacements_submit(db: Session, game: models.CastleGame, faction: str, picks: dict,
+                           user_id: Optional[int], user_name: str) -> dict:
+    """Record one player's choice; when all have answered, place the units."""
+    if faction not in _TM_PLAYER_POWERS:
+        raise ValueError("Unknown player")
+    turn = game.current_turn or 1
+    opts = tm_replacement_options(game).get(faction, {})
+    clean = {}
+    for pw, o in opts.items():
+        pick = (picks or {}).get(pw) or {}
+        space, kind = pick.get("space"), pick.get("kind") or o["kinds"][0]
+        if space in (None, "", "none"):
+            clean[pw] = None
+            continue
+        if space not in o["spaces"] or kind not in o["kinds"]:
+            raise ValueError(f"{pw}: not a valid choice")
+        clean[pw] = {"space": space, "kind": kind}
+    gv = dict(game.game_variables or {})
+    rep = dict(gv.get("tm_replacements") or {})
+    if rep.get("turn") != turn:
+        rep = {"turn": turn, "picks": {}}
+    if rep.get("done"):
+        raise ValueError("The replacements of this winter have already been placed")
+    rep["picks"] = dict(rep.get("picks") or {}, **{faction: clean})
+    gv["tm_replacements"] = rep
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_replacement_chosen", {"faction": faction})
+    if not tm_replacements_pending(game):
+        _tm_place_replacements(db, game, turn, user_id, user_name)
+    return dict((game.game_variables or {}).get("tm_replacements") or {})
+
+
+def _tm_place_replacements(db: Session, game: models.CastleGame, turn: int,
+                           user_id: Optional[int], user_name: str) -> None:
+    d = _tm_board_def()
+    gv = dict(game.game_variables or {})
+    rep = dict(gv.get("tm_replacements") or {})
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    placed, short = [], []
+    for pl, powers in (rep.get("picks") or {}).items():
+        for pw, pick in (powers or {}).items():
+            if not pick:
+                continue
+            if pick["kind"] == "cavalry":
+                ctype, unit = f"{pw}.cav.2-1", {"v": 1}
+            else:
+                ctype, unit = f"{pw}.inf.1", {"v": 1, "face": "M" if pick["kind"] == "militia" else "R"}
+            cat = d["catalog"].get(ctype)
+            used = sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ctype)
+            name = (d["spaces"].get(pick["space"]) or {}).get("name", pick["space"])
+            pname = (d["powers"].get(pw) or {}).get("name", pw)
+            if not cat or used >= int(cat.get("count") or 0):
+                short.append(f"{pname} ({name})")
+                continue
+            ms.append(dict({"kind": "unit", "space": pick["space"], "ctype": ctype}, **unit))
+            placed.append({"power": pname, "kind": pick["kind"], "space": name})
+    gv["tm_markers"] = ms
+    rep["done"] = True
+    gv["tm_replacements"] = rep
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_replacements_placed", {"turn": turn, "placed": placed, "short": short})
+
+
 # ── TM 8.1 / 8.2: the Card Draw Phase upkeep ────────────────────────────────
 # Fortress markers back to two on every Player Card, the Mesta marker by a die
 # roll (from Turn 2), the army leaders of the 8.1 table, and the Tlemcen

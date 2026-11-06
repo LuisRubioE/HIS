@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=43';
+import { CastleAPI, onMutation } from './castle-api.js?v=44';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=42';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -898,6 +898,47 @@ function _userBusy() {
   return false;
 }
 // What the Tanto Monta map needs from the app.
+// 18.6: each player picks where the winter regular of each power goes (or none,
+// if already placed by hand); the moderator may answer for anyone.
+async function _tmRenderReplacements(box, game) {
+  let r;
+  try { r = await CastleAPI.tmReplacements(game.id); } catch (e) { box.innerHTML = ''; return; }
+  const P = (f) => f.charAt(0).toUpperCase() + f.slice(1);
+  const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
+  if (r.done) {
+    box.innerHTML = `<div class="tm-surrender done">🪖 Winter replacements (18.6) placed on the map for every player.</div>`;
+    return;
+  }
+  const mine = isMod ? r.pending : r.pending.filter(f => f === activeFaction);
+  const form = (f) => {
+    const powers = r.options[f] || {};
+    const rows = Object.entries(powers).map(([pw, o]) => `<div style="display:flex;gap:.4rem;align-items:center;margin:.2rem 0;flex-wrap:wrap">
+        <span style="min-width:7.5rem">${esc(r.power_names[pw] || pw)}</span>
+        <select data-f="${f}" data-pw="${pw}" class="tm-repl-space">
+          ${o.spaces.map(s => `<option value="${s}">${esc(r.names[s] || s)}</option>`).join('')}
+          <option value="none">None (already placed by hand)</option>
+        </select>
+        ${o.kinds.length > 1 ? `<select data-f="${f}" data-pw="${pw}" class="tm-repl-kind">${o.kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>` : `<span class="text-muted text-xs">${o.kinds[0]}</span>`}
+      </div>`).join('');
+    return `<div class="tm-repl-form" data-f="${f}" style="margin-top:.35rem"><strong>${P(f)}</strong>${rows || ' <span class="text-muted text-xs">no power can take a replacement</span>'}
+      <button class="btn-primary btn-sm tm-repl-go" data-f="${f}" style="margin-top:.25rem">Confirm ${P(f)}'s replacements</button></div>`;
+  };
+  box.innerHTML = `<div class="tm-surrender todo"><strong>🪖 Winter replacements (18.6):</strong> each power adds one regular to a home key it controls (not in unrest); the Nasrids may take a cavalry; a power with no home key, a militia. Everyone answers now; the units are placed when all have, and the turn waits for it.
+    <div style="margin-top:.3rem">Answered: ${r.answered.length ? esc(r.answered.map(P).join(', ')) : 'nobody yet'} · waiting for: ${esc(r.pending.map(P).join(', ')) || '—'}</div>
+    ${mine.map(form).join('')}
+    <p class="error-msg tm-repl-err"></p></div>`;
+  box.querySelectorAll('.tm-repl-go').forEach(b => b.addEventListener('click', async () => {
+    const f = b.dataset.f, picks = {};
+    box.querySelectorAll(`.tm-repl-space[data-f="${f}"]`).forEach(s => {
+      const k = box.querySelector(`.tm-repl-kind[data-f="${f}"][data-pw="${s.dataset.pw}"]`);
+      picks[s.dataset.pw] = { space: s.value, kind: k ? k.value : (r.options[f][s.dataset.pw].kinds[0]) };
+    });
+    b.disabled = true;
+    try { await CastleAPI.tmReplacementsSubmit(game.id, f, picks); await loadGameDetail(currentGameId); }
+    catch (e) { box.querySelector('.tm-repl-err').textContent = e.message; b.disabled = false; }
+  }));
+}
+
 function _tmCtx(game) {
   return {
     api: CastleAPI,
@@ -2215,6 +2256,13 @@ function renderHand(cards, game) {
       winterDiv.innerHTML = `
         <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
+    }
+    // TM 18.6: winter replacements, every player at once; placed when all have answered
+    if (gtype === 'tm' && turn < (game.max_turns || 7)) {
+      const rb = el('div', 'tm-repl');
+      rb.style.marginTop = '.6rem';
+      winterDiv.appendChild(rb);
+      _tmRenderReplacements(rb, game);
     }
     // TM 22.1: Spain holds Granada and one other Nasrid key; the turn waits for its choice
     const _nasLive = gtype === 'tm' ? tmNasridOptional(game.id) : null;   // null until the map has loaded
@@ -8129,6 +8177,8 @@ function _formatLogEntryText(e) {
       if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
       return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
     }
+    case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
+    case 'tm_replacements_placed': return `🪖 Winter replacements placed (18.6): ${(d.placed || []).map(x => `${esc(x.power)} ${esc(x.kind)} in ${esc(x.space)}`).join(', ') || 'none'}${(d.short || []).length ? `; no counter left in the pool for ${esc(d.short.join(', '))}` : ''}`;
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {

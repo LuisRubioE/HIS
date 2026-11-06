@@ -310,6 +310,12 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/toggle/${toggleName}${q}`, { value });
   },
+  async tmReplacements(gameId) {
+    return _request('GET', `/games/${gameId}/tm/replacements`);
+  },
+  async tmReplacementsSubmit(gameId, faction, picks) {
+    return _request('POST', `/games/${gameId}/tm/replacements`, { faction, picks });
+  },
   async tmVictoryRevert(gameId) {
     return _request('POST', `/games/${gameId}/tm/victory/revert`, {});
   },

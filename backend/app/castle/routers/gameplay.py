@@ -406,6 +406,13 @@ def advance_turn(
                 "Forced events must be applied before advancing the turn. "
                 "Use the 'Apply Forced Events' button first.",
             )
+        waiting = deck_engine.tm_replacements_pending(game)
+        if waiting:
+            raise HTTPException(
+                400,
+                "Winter replacements (18.6): waiting for " + ", ".join(w.capitalize() for w in waiting)
+                + " to choose where their new units go (end-of-turn panel).",
+            )
         if deck_engine.tm_nasrid_choice_pending(game):
             raise HTTPException(
                 400,
@@ -903,6 +910,56 @@ def tm_victory_revert(
         raise HTTPException(400, str(e))
     db.commit()
     return {"ok": True, "reverted": v}
+
+
+@router.get("/games/{game_id}/tm/replacements")
+def tm_replacements_get(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """18.6: every player's options, who has answered, and whether they are placed."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    gv = game.game_variables or {}
+    rep = gv.get("tm_replacements") or {}
+    turn = game.current_turn or 1
+    mine = rep if rep.get("turn") == turn else {}
+    opts = deck_engine.tm_replacement_options(game)
+    d = deck_engine._tm_board_def()
+    names = {sid: (d["spaces"].get(sid) or {}).get("name", sid)
+             for powers in opts.values() for o in powers.values() for sid in o["spaces"]}
+    pnames = {pw: (d["powers"].get(pw) or {}).get("name", pw) for powers in opts.values() for pw in powers}
+    return {"turn": turn, "options": opts, "names": names, "power_names": pnames,
+            "answered": sorted((mine.get("picks") or {}).keys()), "done": bool(mine.get("done")),
+            "pending": deck_engine.tm_replacements_pending(game)}
+
+
+class _ReplIn(BaseModel):
+    faction: str
+    picks: dict
+
+
+@router.post("/games/{game_id}/tm/replacements")
+def tm_replacements_post(
+    game_id: int, data: _ReplIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """One player's winter replacement choice (the moderator may answer for anyone)."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not _tm_plays(game, current_user, data.faction):
+        raise HTTPException(403, "You can only answer for your own power")
+    try:
+        rep = deck_engine.tm_replacements_submit(db, game, data.faction, data.picks,
+                                                 current_user.id, current_user.display_name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"ok": True, "done": bool(rep.get("done"))}
 
 
 class _EvacIn(BaseModel):

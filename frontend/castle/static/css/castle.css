@@ -1955,3 +1955,4 @@ body.map-max-on { overflow: hidden; }
 .tm-vp-record table { border-collapse: collapse; margin-bottom: .2rem; width: auto; }
 .tm-vp-record th, .tm-vp-record td { padding: .15rem .55rem; border-bottom: 1px solid var(--border, #ddd); text-align: right; white-space: nowrap; }
 .tm-vp-record th:first-child, .tm-vp-record td:first-child { text-align: left; }
+.tm-repl select { width: auto; min-width: 9rem; padding: .15rem .4rem; }
