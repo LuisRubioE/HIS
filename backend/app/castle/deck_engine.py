@@ -1173,6 +1173,114 @@ def tm_revert_victory(db: Session, game: models.CastleGame, user_id: Optional[in
     return v
 
 
+# ── TM 18: the Winter Phase upkeep (run before the Victory Phase) ───────────
+#   18.2 Military Orders: Spain rolls a die for each of Badis, Melilla, Oran,
+#        Bejaia and Algiers it controls with a Military Order unit there; each
+#        5 or 6 takes one off the Muslim corsair piracy track;
+#   18.4 the Loaned markers come off the naval units;
+#   18.5 plague: a die for each land or naval unit in a space with Plague (a 1
+#        kills one, the owner's choice) and one for each leader there (a 1: ill,
+#        on the Turn Track until two turns later); then the Plague markers go;
+#   20.1 Morisco effects: a Morisco regular in a Nasrid non-key home space under
+#        a Nasrid marker restores it (marker off) and brings two militia; each
+#        Morisco Uprising marker rolls, 4-6 it goes (with the Nasrid marker) and
+#        the space is Nasrid home again with one militia;
+#   18.9 the piracy markers go; 18.10 the −1/−2 Admin markers go.
+# Where the rules leave a choice to the player (which unit dies, which militia
+# counter) the journal says what is due.
+_TM_ORDER_SPACES = ("badis", "melilla", "oran", "bejaia", "algiers")
+
+
+def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
+                      user_id: Optional[int], user_name: str) -> None:
+    import random
+    gv = dict(game.game_variables or {})
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)) or gv.get("tm_winter_done_turn") == turn:
+        return   # once per turn (a reverted victory re-runs the advance)
+    gv["tm_winter_done_turn"] = turn
+    _tm_save_gv(db, game, gv)
+    gv = dict(gv)
+    d = _tm_board_def()
+    b = _TmBoard(game, turn)
+    ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
+    roll = lambda n: [random.randint(1, 6) for _ in range(n)]
+    sname = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    upower = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("power")
+    info: dict = {"turn": turn}
+    # 18.2 Military Orders against the corsairs
+    spaces = [s for s in _TM_ORDER_SPACES if b.in_play(s) and b.player_of(b.controller(s)) == "spain"
+              and any(m.get("kind") == "unit" and m.get("space") == s
+                      and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "order" for m in ms)]
+    if spaces:
+        dice = roll(len(spaces))
+        hits = sum(1 for x in dice if x >= 5)
+        tv = dict(gv.get("tm_vp") or {})
+        before = max(0, min(12, int(tv.get("corsairs") or 0)))
+        tv["corsairs"] = max(0, before - hits)
+        gv["tm_vp"] = tv
+        info["orders"] = {"spaces": [sname(s) for s in spaces], "dice": dice, "hits": hits, "before": before, "after": tv["corsairs"]}
+    # 18.5 plague
+    plague = []
+    for sid in sorted({m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"}):
+        per = {}
+        for m in ms:
+            if m.get("space") == sid and m.get("kind") == "unit":
+                pl = b.player_of(upower(m)) or upower(m)
+                per[pl] = per.get(pl, 0) + int(m.get("v") or 0)
+        rows = []
+        for pl, n in sorted(per.items()):
+            dice = roll(n)
+            rows.append({"who": pl, "units": n, "dice": dice, "lost": dice.count(1)})
+        ill = []
+        for m in ms:
+            if m.get("space") == sid and m.get("kind") == "leader":
+                x = roll(1)[0]
+                if x == 1:
+                    ill.append((d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")))
+        plague.append({"space": sname(sid), "rolls": rows, "ill": ill})
+    if plague:
+        ms = [m for m in ms if not (m.get("kind") == "status" and m.get("type") == "plague")]
+        info["plague"] = plague
+        info["back_turn"] = turn + 2
+    # 20.1 Morisco effects in winter
+    morisco = []
+    nasrid_marker = lambda s: next((m for m in ms if m.get("kind") == "control" and m.get("space") == s and m.get("power") == "nasrid"), None)
+    for sid, sp in d["spaces"].items():
+        if sp.get("home") == "nasrid" and not sp.get("home2") and sp.get("type") != "key" \
+                and any(m.get("kind") == "unit" and m.get("space") == sid and upower(m) == "morisco" for m in ms):
+            mk = nasrid_marker(sid)
+            if mk is not None:
+                ms.remove(mk)
+                morisco.append({"space": sname(sid), "what": "regular", "militia": 2})
+    for up in [m for m in ms if m.get("kind") == "piece" and m.get("type") == "moriscos_up"]:
+        x = roll(1)[0]
+        sid = up.get("space")
+        if x >= 4:
+            ms.remove(up)
+            mk = nasrid_marker(sid)
+            if mk is not None:
+                ms.remove(mk)
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 1})
+        else:
+            morisco.append({"space": sname(sid), "what": "uprising", "die": x, "militia": 0})
+    if morisco:
+        info["morisco"] = morisco
+        info["caravan"] = bool(gv.get("nasrids_surrender")) and any(m.get("kind") == "unit" and upower(m) == "morisco" for m in ms)
+    # 18.4 Loaned markers, 18.9 piracy markers, 18.10 Admin markers
+    gone = {}
+    for kind, pre in (("loans", "loan_"), ("piracy", "pirate_"), ("admin", "admin_")):
+        n = sum(1 for m in ms if m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))
+        if n:
+            gone[kind] = n
+            ms = [m for m in ms if not (m.get("kind") == "piece" and str(m.get("type") or "").startswith(pre))]
+    if gone:
+        info["removed"] = gone
+    if len(info) > 1:
+        gv["tm_markers"] = ms
+        _tm_save_gv(db, game, gv)
+        _log(db, game.id, turn, user_id, user_name, "tm_winter_upkeep", info)
+
+
 # ── TM 8.1 / 8.2: the Card Draw Phase upkeep ────────────────────────────────
 # Fortress markers back to two on every Player Card, the Mesta marker by a die
 # roll (from Turn 2), the army leaders of the 8.1 table, and the Tlemcen
@@ -6825,6 +6933,7 @@ def _advance_turn(
     # 22.3, 22.4): surrenders, VP awarded then, the record and the winner.
     victory = None
     if game.game_type_code == "tm":
+        _tm_winter_upkeep(db, game, old_turn, user_id, user_name)
         victory = _tm_victory_phase(db, game, old_turn, user_id, user_name)
 
     # End-of-turn VP snapshot for the turn that is closing (all game types).

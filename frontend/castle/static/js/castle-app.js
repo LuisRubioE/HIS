@@ -8112,6 +8112,23 @@ function _formatLogEntryText(e) {
       if (d.berbers) ls.push('the Tlemcen Berbers enter (a regular in Tlemcen, militia in Oran and Bejaía)');
       return `👑 Card Draw Phase, Turn ${d.turn} (8.1): ${ls.join('; ')}.${(d.leaders || []).some(l => l.change === 'enters') ? ' A new leader may be moved to any other key its power controls.' : ''}`;
     }
+    case 'tm_winter_upkeep': {
+      const P = (s) => esc((s || '?').charAt(0).toUpperCase() + (s || '?').slice(1));
+      const out = [];
+      if (d.orders) out.push(`Military Orders (18.2) in ${esc(d.orders.spaces.join(', '))}: ${d.orders.dice.join(', ')}, ${d.orders.hits} hit${d.orders.hits === 1 ? '' : 's'}; Muslim corsairs ${d.orders.before} → ${d.orders.after}`);
+      (d.plague || []).forEach(p => {
+        const r = p.rolls.map(x => `${P(x.who)} ${x.units} unit${x.units === 1 ? '' : 's'}: ${x.dice.join(', ')}${x.lost ? ` → <strong>loses ${x.lost}</strong> (owner's choice)` : ''}`).join('; ');
+        out.push(`Plague in ${esc(p.space)} (18.5): ${r || 'no units'}${p.ill.length ? `; <strong>${esc(p.ill.join(', '))} falls ill</strong>: to the Turn Track, back in Turn ${d.back_turn}` : ''}; the Plague marker comes off`);
+      });
+      (d.morisco || []).forEach(m => out.push(m.what === 'regular'
+        ? `Moriscos in ${esc(m.space)} (20.1): Nasrid home again; <strong>add 2 Morisco militia</strong> there`
+        : m.militia ? `Morisco Uprising in ${esc(m.space)}: ${m.die}, the marker comes off and it is a Nasrid home space again; <strong>add 1 Morisco militia</strong>` : `Morisco Uprising in ${esc(m.space)}: ${m.die}, it holds`));
+      if (d.caravan) out.push('Moriscos on the map after the Nasrid surrender: <strong>the Muslim player draws a caravan resource</strong>');
+      const r = d.removed || {};
+      const rm = [r.loans && `${r.loans} Loaned`, r.piracy && `${r.piracy} piracy`, r.admin && `${r.admin} Admin −1/−2`].filter(Boolean);
+      if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
+      return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
+    }
     case 'tm_barcelona_vp': return `⭐ Victory Phase, Turn ${d.turn}: the Principality of Catalonia holds Barcelona; France +1 VP (22.3)`;
     case 'turn_started':     return `── Turn ${d.turn} started ──`;
     case 'turn_vp_recap': {
