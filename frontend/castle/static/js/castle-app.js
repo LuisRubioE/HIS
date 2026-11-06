@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=40';
-import { renderTmMap, tmBusy } from './tm-map.js?v=34';
+import { renderTmMap, tmBusy, tmCatalanSurrenderPlan } from './tm-map.js?v=35';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -8631,7 +8631,7 @@ const _TM_TOGGLES = [
   {
     key: 'catalans_surrender',
     label: 'Catalans Surrender',
-    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered. Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
+    confirmOn: 'WARNING: This action is NOT reversible. This should only be used if the Catalans have surrendered (Barcelona held by another major power in the Victory Determination Phase). Council of the Principality (TM-009) will be permanently removed from the game. Are you sure?',
     playerCanDeactivate: false,
   },
   {
@@ -8663,8 +8663,13 @@ function _wireTmToggles(container, game) {
       const key = input.dataset.toggle;
       const newVal = input.checked;
       const defn = _TM_TOGGLES.find(t => t.key === key);
+      // The Catalan surrender also changes the map (22.1): show what it will do
+      const catPlan = key === 'catalans_surrender' && newVal ? tmCatalanSurrenderPlan(currentGameId) : null;
       if (newVal && defn?.confirmOn) {
-        if (!confirm(defn.confirmOn)) {
+        const extra = key !== 'catalans_surrender' ? ''
+          : catPlan ? `\n\nOn the map (22.1):\n${catPlan.text}`
+          : '\n\nThe TM map of this game is not open here, so only the card is removed: open the Map tab first to apply the map effects too.';
+        if (!confirm(defn.confirmOn + extra)) {
           input.checked = !newVal;
           return;
         }
@@ -8677,6 +8682,7 @@ function _wireTmToggles(container, game) {
       }
       try {
         await CastleAPI.tmToggle(currentGameId, key, newVal, activeFaction);
+        if (catPlan) catPlan.apply();
         const [g2, log] = await Promise.all([
           CastleAPI.getGame(currentGameId),
           CastleAPI.getLog(currentGameId),
