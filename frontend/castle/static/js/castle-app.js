@@ -943,9 +943,12 @@ async function _tmRenderReplacements(box, game) {
 // the plunder from the map, rolls, and moves the resources; the owner places
 // the results himself when he has a fortress in the zone.
 const _TM_RES_OUT = { arrives: 'arrives', eliminated: 'eliminated', remains: 'remains', plundered: 'plundered', choice: "Muslim player's choice" };
+function _tmResPend(d) { const o = Object.assign({}, d); o.lost = 0; delete o.removed; return Object.assign(o, { _pend: d.lost }); }
 function _tmResSummary(d, names) {
   const N = (c) => esc(names[c] || c);
   if (d.by_hand) return 'done by hand';
+  if (d._pend != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')})`;
+  if (d.lost != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')}): ${d.lost ? `${d.lost} militia disbanded${Object.keys(d.removed || {}).length ? ` (${Object.entries(d.removed).map(([k, n]) => `${N(k)} ${n}`).join(', ')})` : ''}` : 'no militia disbanded'}`;
   if (d.discarded != null) return `${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded${d.kept ? `, ${d.kept} kept` : ''}`;
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const route = (pth) => (pth || []).map(N).join(' → ');
@@ -983,6 +986,16 @@ async function _tmRenderResources(box, game) {
     const hand = act ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
       : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+    if (it.kind === 'disband' && it.pending) {
+      const pd = it.pending;
+      return wrap(`${_tmResSummary(_tmResPend(pd), r.names)}: <strong>${pd.lost} militia disband</strong>. Choose which (from the spaces where they could):
+        <div style="margin-top:.2rem">${Object.entries(it.eligible || {}).map(([sid, n]) => `<label class="text-xs" style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .6rem .15rem 0">${N(sid)} <input type="number" min="0" max="${n}" value="0" data-mil="${i}" data-s="${sid}" style="width:3.2rem;padding:.1rem .3rem"> <span class="text-muted">of ${n}</span></label>`).join('')}</div>`,
+        `<button class="btn-primary btn-sm" data-milgo="${i}">Disband them</button>`);
+    }
+    if (it.kind === 'disband') {
+      return wrap(`${it.count} militia could disband (the ones not in the Canaries, not with a leader of yours and not in a home key): ${Object.entries(it.eligible).map(([sid, n]) => `${N(sid)} ${n}`).join(', ')}. Do it <strong>before</strong> moving your units home.`,
+        `<button class="btn-primary btn-sm" data-roll="${i}">Roll ${it.count}D6</button>`);
+    }
     if (it.pending) {
       const pd = it.pending, left = pd.left || [];
       const choose = it.kind === 'caravan'
@@ -1047,7 +1060,7 @@ async function _tmRenderResources(box, game) {
     ? `<div class="text-xs" style="margin-top:.35rem">🧭 Experienced Pilot (played by ${P(pilot.by)}) on behalf of <select id="tm-pilot-for" style="width:auto;padding:.1rem .3rem">${['muslim', 'portugal', 'spain', 'france'].map(p => `<option value="${p}" ${p === pilot.for ? 'selected' : ''}>${P(p)}</option>`).join('')}</select>: not subject to plunder this winter.</div>`
     : pilot ? `<div class="text-xs text-muted" style="margin-top:.35rem">🧭 Experienced Pilot played this turn on behalf of ${P(pilot.for)}.</div>` : '';
   const myOwed = owed.filter(it => it.actor === me).length;
-  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🚢 Resources (18.8):</strong> CASTLE reads the modifiers, the plunder and the caravan paths from the map, rolls and moves the resources (Warehouse = your hand).
+  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🎲 Winter rolls (18.3, 18.5, 18.8):</strong> CASTLE reads the map, rolls, and moves the militia and the resources (Warehouse = your hand).
     ${isMod ? '' : myOwed ? ` <strong>You have ${myOwed} to do.</strong>` : ''} ${owed.length ? 'The turn waits until every roll is made.' : 'All rolled.'}
     ${pilotBox}${body}
     ${!isMod && others.length ? `<div class="text-xs text-muted" style="margin-top:.35rem">Waiting for: ${others.map(([p, n]) => `${P(p)} (${n})`).join(', ')}</div>` : ''}
@@ -1061,6 +1074,11 @@ async function _tmRenderResources(box, game) {
     if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
     b.disabled = true;
     go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
+  }));
+  box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
+    const i = +b.dataset.milgo, it = r.items[i], assign = {};
+    box.querySelectorAll(`[data-mil="${i}"]`).forEach(x => { if (+x.value > 0) assign[x.dataset.s] = +x.value; });
+    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, assign));
   }));
   box.querySelectorAll('[data-disc]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.disc, it = r.items[i];
@@ -8351,6 +8369,10 @@ function _formatLogEntryText(e) {
       return `🚢 ${esc(who)}, ${esc(d.label || '')} (18.8): ${_tmResSummary(d, nm)}${d.choose ? (d.kind === 'caravan' || (d.key || '').startsWith('caravan:') ? '; the Muslim player chooses' : '; the owner places the results (fortress)') : ''}`;
     }
     case 'tm_pilot': return `🧭 Experienced Pilot: ${f(d.by)} played it on behalf of ${f(d.for)}, who does not suffer Plunder this winter (18.8)`;
+    case 'tm_militia_disband': {
+      const rm = Object.entries(d.removed || {}).map(([k, n]) => `${esc((d.names || {})[k] || k)} ${n}`).join(', ');
+      return `🎲 ${f(d.faction)} rolled ${(d.dice || []).length} dice for disbanding militia (18.5): ${(d.dice || []).join(' ')}; ${d.lost ? (d.choose ? `${d.lost} to disband, the player chooses which` : `${d.lost} disbanded${rm ? ` (${rm})` : ''}`) : 'none disbanded'}`;
+    }
     case 'tm_resources_discarded': return `🚢 ${f(d.faction)} discarded ${d.discarded} unused resource${d.discarded === 1 ? '' : 's'} (18.3)${d.kept ? `, kept ${d.kept} received this winter` : ''}`;
     case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
     case 'tm_res_move': {
@@ -9056,11 +9078,11 @@ function _winterHtmlTM(turn, last, fac, isMod) {
   const only = (who, text) => (isMod || who.includes(fac)) ? [(isMod ? `<span class="text-muted">${who.map(w => P[w]).join(', ')}:</span> ` : '') + text] : [];
   const you = [
     '<strong>Forced Events</strong> (18.1): if the panel shows them, click <em>Apply Forced Events</em>.',
-    '<strong>Discard unused resources</strong> (18.3): in the Resources panel below, before anything arrives.',
-    '<strong>Land units</strong> (18.5): roll for disbanding militia (dice button) and remove the losses; move your units back to fortified spaces or home keys (attrition if the path is not friendly).',
+    '<strong>Discard unused resources</strong> (18.3): in the Winter rolls panel below, before anything arrives.',
+    '<strong>Land units</strong> (18.5): first <em>Disbanding militia</em> in the panel below (CASTLE rolls and removes them; if they could come from several spaces, you choose which); then move your units back to fortified spaces or home keys (attrition if the path is not friendly).',
     '<strong>Replacement</strong> (18.6): choose where your new regular goes (panel below).',
     '<strong>Naos and squadrons</strong> (18.7): Naos to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea; squadrons back to port (loaned ones to their owner\'s port).',
-    '<strong>Resources</strong> (18.8), Resources panel below. Only your rows appear there:',
+    '<strong>Resources</strong> (18.8), Winter rolls panel below. Only your rows appear there:',
   ];
   const res = [].concat(
     ['Click <em>Roll</em> for each Ocean Zone where you have resources; with a fortress in the zone you then place the results.'],
@@ -9077,7 +9099,7 @@ function _winterHtmlTM(turn, last, fac, isMod) {
   after.push(...only(['spain'], '<strong>Nasrid surrender</strong>: answer in the panel if Spain is asked.'));
   after.push('<strong style="color:var(--accent)">Click "End Turn"</strong>. It waits until every player has answered the panel.');
   const auto = [
-    'When you click in the Resources panel: the dice, the modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus, Genoa, Florence, Venice, squadrons at Ragusa), the plunder by whoever holds 5 Moroccan Atlantic ports (not if Spain holds all the Canaries, or for the player of an Experienced Pilot), the caravan paths and the Mesta LoC traced on the map, and the resources moved to each Warehouse.',
+    'When you click in the Winter rolls panel: the militia dice and the militia removed; for the resources, the dice, the modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus, Genoa, Florence, Venice, squadrons at Ragusa), the plunder by whoever holds 5 Moroccan Atlantic ports (not if Spain holds all the Canaries, or for the player of an Experienced Pilot), the caravan paths and the Mesta LoC traced on the map, and the resources moved to each Warehouse.',
     'At End Turn: Military Orders against the corsairs; Plague dice; Morisco Uprising; Nasrid home spaces lost to Spain; Loaned, piracy and Admin markers removed; alliances between major powers ended; the minors reset; the new regulars placed.',
     'At End Turn: surrenders of Catalonia, the Beltranejos and the Nasrids; VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; Roussillon while held; the victory check; TM-025 Boabdil.',
     'Next turn: France\'s and Aragon\'s extra-card rolls and the deal, fortress markers back to two, the Mesta marker, the new leaders (the Berbers on Turn 4), settlements and caravans refilled.',

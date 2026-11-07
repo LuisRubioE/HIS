@@ -417,7 +417,7 @@ def advance_turn(
         if owed:
             raise HTTPException(
                 400,
-                "Resources (18.8): still to roll: " + "; ".join(f"{p.capitalize()}, {lbl}" for p, lbl in owed)
+                "Winter rolls (18.3, 18.5, 18.8): still to do: " + "; ".join(f"{p.capitalize()}, {lbl}" for p, lbl in owed)
                 + " (end-of-turn panel).",
             )
         if deck_engine.tm_nasrid_choice_pending(game):

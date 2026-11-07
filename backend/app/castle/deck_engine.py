@@ -2204,6 +2204,62 @@ def _tm_res_snapshot(db: Session, game: models.CastleGame, st: dict) -> None:
         st["pre"] = {f: [r.id for r in rs] for f, rs in _tm_hand_resources(db, game).items()}
 
 
+# 18.5 Disbanding Militia: one die per militia that is not in the Canaries, on
+# a Foreign War card, in a formation with a leader or in a home key; each 1
+# disbands one, the owner choosing which.
+def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
+    d = _tm_board_def()
+    led = {}
+    for m in b.markers:
+        if m.get("kind") == "leader":
+            led.setdefault(m.get("space"), set()).add(b.player_of((d["leaders"].get(m.get("id")) or {}).get("power")))
+    out = {}
+    for m in b.markers:
+        cat = d["catalog"].get(m.get("ctype")) or {}
+        if m.get("kind") != "unit" or m.get("face") != "M" or cat.get("unit") != "inf":
+            continue
+        pw = cat.get("power")
+        if b.player_of(pw) != pl:
+            continue
+        sid = m.get("space")
+        sp = d["spaces"].get(sid)
+        if not sp or sp.get("zone") == "Canarias" or pl in led.get(sid, set()):
+            continue
+        hs = (sp.get("home"), sp.get("home2"))
+        if sp.get("type") == "key" and (pw in hs or (pw in _TM_SPANISH and any(h in _TM_SPANISH for h in hs))):
+            continue
+        out[sid] = out.get(sid, 0) + int(m.get("v") or 1)
+    return out
+
+
+def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard") -> int:
+    """Take n militia off a space, breaking a counter into smaller ones."""
+    d = _tm_board_def()
+    mine = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == "M"
+            and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "inf"
+            and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == pl]
+    mine.sort(key=lambda m: int(m.get("v") or 1))
+    done = 0
+    for m in mine:
+        if done >= n:
+            break
+        v = int(m.get("v") or 1)
+        take = min(v, n - done)
+        ms.remove(m)
+        done += take
+        rest, pw = v - take, (d["catalog"].get(m.get("ctype")) or {}).get("power")
+        for den in (6, 4, 2, 1):
+            while rest >= den:
+                ct = f"{pw}.inf.{den}"
+                cat = d["catalog"].get(ct)
+                used = sum(1 for x in ms if x.get("kind") == "unit" and x.get("ctype") == ct)
+                if not cat or (den > 1 and used >= int(cat.get("count") or 0)):
+                    break
+                ms.append({"kind": "unit", "space": sid, "ctype": ct, "v": den, "face": "M"})
+                rest -= den
+    return done
+
+
 def tm_resources_items(game: models.CastleGame) -> list:
     """The rolls of this winter (18.8), with what CASTLE reads from the map for each."""
     gv = game.game_variables or {}
@@ -2238,6 +2294,17 @@ def tm_resources_items(game: models.CastleGame) -> list:
         items.append({"key": key, "kind": "discard", "player": pl, "label": "Discard unused resources (18.3)",
                       "cards": [{"id": r.id, "name": r.card.name, "cp": r.card.ops_value} for r in cards],
                       "done": st["done"].get(key)})
+    # 18.5 Disbanding militia
+    for pl in _TM_PLAYERS:
+        if pl not in seated:
+            continue
+        key = f"disband:{pl}"
+        elig = _tm_militia_eligible(b, pl)
+        if not elig and key not in st["done"] and key not in st["pending"]:
+            continue
+        items.append({"key": key, "kind": "disband", "player": pl, "label": "Disbanding militia (18.5)",
+                      "eligible": elig, "count": sum(elig.values()),
+                      "done": st["done"].get(key), "pending": st["pending"].get(key)})
     # Naval resources, by player and Ocean Zone
     zones = {}
     for name, col in colonies.items():
@@ -2376,6 +2443,35 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "disband":
+        elig = item["eligible"]
+        dice = [random.randint(1, 6) for _ in range(item["count"])]
+        lost = sum(1 for x in dice if x == 1)
+        res.update({"dice": dice, "lost": lost, "eligible": elig})
+        if lost and len(elig) > 1 and lost < item["count"]:
+            st["pending"][key] = dict(res, left=[], colonies=[])
+            _tm_res_save(db, game, st)
+            _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=item["player"], choose=True))
+            return st["pending"][key]
+        removed = {}
+        if lost:
+            g2 = dict(game.game_variables or {})
+            ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
+            b = _TmBoard(game, turn)
+            left = lost
+            for sid, n in elig.items():
+                k = _tm_remove_militia(ms, item["player"], sid, min(n, left), b)
+                if k:
+                    removed[sid] = k
+                left -= k
+            g2["tm_markers"] = ms
+            _tm_save_gv(db, game, g2)
+        res["removed"] = removed
+        st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=item["player"],
+             names={k: (_tm_board_def()["spaces"].get(k) or {}).get("name", k) for k in removed}))
+        return res
     if item["kind"] == "discard":
         keep = {int(x) for x in (opts.get("keep") or []) if str(x).isdigit()}
         ids = [c["id"] for c in item["cards"] if c["id"] not in keep]
@@ -2498,6 +2594,27 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     if not p:
         raise ValueError("No choice is waiting there")
     left, cols = list(p["left"]), list(p["colonies"])
+    if key.startswith("disband:"):
+        pl = key.split(":", 1)[1]
+        b = _TmBoard(game, turn)
+        elig = _tm_militia_eligible(b, pl)
+        want = {k: int(v or 0) for k, v in (assign or {}).items() if int(v or 0) > 0}
+        if sum(want.values()) != p["lost"] or any(k not in elig or v > elig[k] for k, v in want.items()):
+            raise ValueError(f"Choose {p['lost']} militia among the ones that could disband")
+        g2 = dict(game.game_variables or {})
+        ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
+        removed = {sid: _tm_remove_militia(ms, pl, sid, n, b) for sid, n in want.items()}
+        g2["tm_markers"] = ms
+        _tm_save_gv(db, game, g2)
+        res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
+        res.update(removed=removed, chosen=True)
+        st = dict(_tm_res_state(game.game_variables or {}, turn), turn=turn)
+        st["done"] = dict(st.get("done") or {}, **{key: res})
+        st["pending"] = {k: v for k, v in (st.get("pending") or {}).items() if k != key}
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_militia_disband", dict(res, faction=pl,
+             names={k: (_tm_board_def()["spaces"].get(k) or {}).get("name", k) for k in removed}))
+        return res
     if key.startswith("caravan:"):
         ch = (assign or {}).get(cols[0])
         if ch not in left:
