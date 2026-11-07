@@ -947,6 +947,10 @@ function _tmResPend(d) { const o = Object.assign({}, d); o.lost = 0; delete o.re
 function _tmResSummary(d, names) {
   const N = (c) => esc(names[c] || c);
   if (d.by_hand) return 'done by hand';
+  if (d.spaces) {
+    const nm = (k) => esc((d.names || {})[k] || names[k] || k);
+    return Object.entries(d.spaces).map(([k, x]) => `${nm(k)}: ${x.dice.length ? x.dice.join(' ') : 'no units'}${x.lost ? `, <strong>${x.lost} lost</strong>${x.removed ? ' (removed)' : ' (remove them by hand)'}` : ''}${x.ill.length ? `; <strong>${esc(x.ill.join(', '))} falls ill</strong>, back on Turn ${d.back}` : ''}`).join('; ');
+  }
   if (d._pend != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')})`;
   if (d.lost != null) return `${(d.dice || []).length} dice (${(d.dice || []).join(' ')}): ${d.lost ? `${d.lost} militia disbanded${Object.keys(d.removed || {}).length ? ` (${Object.entries(d.removed).map(([k, n]) => `${N(k)} ${n}`).join(', ')})` : ''}` : 'no militia disbanded'}`;
   if (d.discarded != null) return `${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded${d.kept ? `, ${d.kept} kept` : ''}`;
@@ -986,6 +990,15 @@ async function _tmRenderResources(box, game) {
     const hand = act ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
       : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+    if (it.kind === 'plague' && it.pending) {
+      const man = Object.entries(it.pending.manual || {}).map(([k, n]) => `${N(k)} ${n}`).join(', ');
+      return wrap(`${_tmResSummary(it.pending, r.names)}.<br>You have more than one kind of unit there: <strong>remove on the map the units lost (${man}), your choice which</strong>, then confirm.`,
+        `<button class="btn-primary btn-sm" data-plok="${i}">Done, I removed them</button>`);
+    }
+    if (it.kind === 'plague') {
+      return wrap(`Your units in spaces with Plague: ${Object.entries(it.exposure).map(([k, e]) => `${N(k)} (${e.units} unit${e.units === 1 ? '' : 's'}${e.leaders.length ? `, ${e.leaders.length} leader${e.leaders.length > 1 ? 's' : ''}` : ''})`).join('; ')}. One die per unit, each 1 kills one; one die per leader, a 1 sends him to quarantine for two turns. <strong>Roll this first</strong>, before disbanding militia or moving any unit.`,
+        `<button class="btn-primary btn-sm" data-roll="${i}">Roll for the Plague</button>`);
+    }
     if (it.kind === 'disband' && it.pending) {
       const pd = it.pending;
       return wrap(`${_tmResSummary(_tmResPend(pd), r.names)}: <strong>${pd.lost} militia disband</strong>. Choose which (from the spaces where they could):
@@ -1074,6 +1087,10 @@ async function _tmRenderResources(box, game) {
     if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
     b.disabled = true;
     go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
+  }));
+  box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => {
+    const it = r.items[+b.dataset.plok];
+    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, {}));
   }));
   box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.milgo, it = r.items[i], assign = {};
@@ -8358,6 +8375,7 @@ function _formatLogEntryText(e) {
       const r = d.removed || {};
       const rm = [r.loans && `${r.loans} Loaned`, r.piracy && `${r.piracy} piracy`, r.admin && `${r.admin} Admin −1/−2`].filter(Boolean);
       if (rm.length) out.push(`markers removed: ${rm.join(', ')}`);
+      if (d.plague_removed) out.push('Plague markers removed');
       return `❄️ Winter Phase, Turn ${d.turn}: ${out.join(' · ')}`;
     }
     case 'tm_replacement_chosen': return `🪖 ${esc((d.faction || '?').charAt(0).toUpperCase() + (d.faction || '?').slice(1))} has chosen its winter replacements (18.6)`;
@@ -8373,6 +8391,11 @@ function _formatLogEntryText(e) {
       const rm = Object.entries(d.removed || {}).map(([k, n]) => `${esc((d.names || {})[k] || k)} ${n}`).join(', ');
       return `🎲 ${f(d.faction)} rolled ${(d.dice || []).length} dice for disbanding militia (18.5): ${(d.dice || []).join(' ')}; ${d.lost ? (d.choose ? `${d.lost} to disband, the player chooses which` : `${d.lost} disbanded${rm ? ` (${rm})` : ''}`) : 'none disbanded'}`;
     }
+    case 'tm_plague_roll': {
+      const sum = _tmResSummary(d, d.names || {});
+      return `☠️ ${f(d.faction)} rolled for the Plague (18.5): ${sum}`;
+    }
+    case 'tm_plague_removed': return `☠️ ${f(d.faction)} removed the units lost to the Plague (${Object.entries(d.manual || {}).map(([k, n]) => `${esc(k)} ${n}`).join(', ')})`;
     case 'tm_resources_discarded': return `🚢 ${f(d.faction)} discarded ${d.discarded} unused resource${d.discarded === 1 ? '' : 's'} (18.3)${d.kept ? `, kept ${d.kept} received this winter` : ''}`;
     case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
     case 'tm_res_move': {
@@ -9079,7 +9102,7 @@ function _winterHtmlTM(turn, last, fac, isMod) {
   const you = [
     '<strong>Forced Events</strong> (18.1): if the panel shows them, click <em>Apply Forced Events</em>.',
     '<strong>Discard unused resources</strong> (18.3): in the Winter rolls panel below, before anything arrives.',
-    '<strong>Land units</strong> (18.5): first <em>Disbanding militia</em> in the panel below (CASTLE rolls and removes them; if they could come from several spaces, you choose which); then move your units back to fortified spaces or home keys (attrition if the path is not friendly).',
+    '<strong>Land units</strong> (18.5), in this exact order and <u>before moving anything</u>: (a) <em>Plague</em> in the panel below, if you have units or leaders in a Plague space; (b) <em>Disbanding militia</em> in the panel (CASTLE rolls and removes them; if they could come from several spaces, you choose which); (c) only then move your units back to fortified spaces or home keys (attrition if the path is not friendly). Moving units first changes who rolls: do not.',
     '<strong>Replacement</strong> (18.6): choose where your new regular goes (panel below).',
     '<strong>Naos and squadrons</strong> (18.7): Naos to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea; squadrons back to port (loaned ones to their owner\'s port).',
     '<strong>Resources</strong> (18.8), Winter rolls panel below. Only your rows appear there:',
@@ -9099,13 +9122,12 @@ function _winterHtmlTM(turn, last, fac, isMod) {
   after.push(...only(['spain'], '<strong>Nasrid surrender</strong>: answer in the panel if Spain is asked.'));
   after.push('<strong style="color:var(--accent)">Click "End Turn"</strong>. It waits until every player has answered the panel.');
   const auto = [
-    'When you click in the Winter rolls panel: the militia dice and the militia removed; for the resources, the dice, the modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus, Genoa, Florence, Venice, squadrons at Ragusa), the plunder by whoever holds 5 Moroccan Atlantic ports (not if Spain holds all the Canaries, or for the player of an Experienced Pilot), the caravan paths and the Mesta LoC traced on the map, and the resources moved to each Warehouse.',
-    'At End Turn: Military Orders against the corsairs; Plague dice; Morisco Uprising; Nasrid home spaces lost to Spain; Loaned, piracy and Admin markers removed; alliances between major powers ended; the minors reset; the new regulars placed.',
+    'When you click in the Winter rolls panel: the Plague dice (units lost removed when there is no choice, leaders to quarantine and back two turns later), the militia dice and the militia removed; for the resources, the dice, the modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus, Genoa, Florence, Venice, squadrons at Ragusa), the plunder by whoever holds 5 Moroccan Atlantic ports (not if Spain holds all the Canaries, or for the player of an Experienced Pilot), the caravan paths and the Mesta LoC traced on the map, and the resources moved to each Warehouse.',
+    'At End Turn: Military Orders against the corsairs; Plague markers removed; Morisco Uprising; Nasrid home spaces lost to Spain; Loaned, piracy and Admin markers removed; alliances between major powers ended; the minors reset; the new regulars placed.',
     'At End Turn: surrenders of Catalonia, the Beltranejos and the Nasrids; VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; Roussillon while held; the victory check; TM-025 Boabdil.',
     'Next turn: France\'s and Aragon\'s extra-card rolls and the deal, fortress markers back to two, the Mesta marker, the new leaders (the Berbers on Turn 4), settlements and caravans refilled.',
   ];
   const later = [
-    'Plague: remove the units the journal says each side lost (your choice which).',
     'Morisco: add the militia the journal says.',
     'A new leader went to the key of its power with most units: move it to another controlled home key if you prefer.',
     'After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.',

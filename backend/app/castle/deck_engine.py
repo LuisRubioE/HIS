@@ -1306,9 +1306,13 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
         tv["corsairs"] = max(0, before - hits)
         gv["tm_vp"] = tv
         info["orders"] = {"spaces": [sname(s) for s in spaces], "dice": dice, "hits": hits, "before": before, "after": tv["corsairs"]}
-    # 18.5 plague
+    # 18.5 plague: the dice are rolled by each player in the Winter rolls panel
+    # (before disbanding and moving home); here only the markers come off. A
+    # space nobody rolled for (a game mid-winter when this changed) is rolled here.
+    st_res = _tm_res_state(gv, turn)
+    rolled = {k.split(":", 1)[1] for k in (st_res.get("done") or {}) if k.startswith("plague:")}
     plague = []
-    for sid in sorted({m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"}):
+    for sid in sorted({m.get("space") for m in ms if m.get("kind") == "status" and m.get("type") == "plague"}) if not rolled else []:
         per = {}
         for m in ms:
             if m.get("space") == sid and m.get("kind") == "unit":
@@ -1325,8 +1329,11 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
                 if x == 1:
                     ill.append((d["leaders"].get(m.get("id")) or {}).get("name", m.get("id")))
         plague.append({"space": sname(sid), "rolls": rows, "ill": ill})
-    if plague:
+    had = any(m.get("kind") == "status" and m.get("type") == "plague" for m in ms)
+    if had:
         ms = [m for m in ms if not (m.get("kind") == "status" and m.get("type") == "plague")]
+        info["plague_removed"] = True
+    if plague:
         info["plague"] = plague
         info["back_turn"] = turn + 2
     # 20.1 Morisco effects in winter
@@ -1629,6 +1636,27 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
             ms.append({"kind": "leader", "space": where, "id": nid})
         changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
                         "space": sname(where)})
+    # 18.5: leaders back from the Plague quarantine, two turns later (8.1)
+    gone_by_table = {lid for t, rows in _TM_LEADER_TABLE.items() if t <= turn
+                     for action, lid, _n, _p in rows if action in ("remove", "replace")}
+    quarantine = list(gv.get("tm_quarantine") or [])
+    keep_q = []
+    for q in quarantine:
+        if int(q.get("back") or 0) > turn:
+            keep_q.append(q)
+            continue
+        lid = q.get("id")
+        if lid in gone_by_table or on_map(lid) is not None:
+            continue
+        where = _tm_leader_home(b, q.get("power"))
+        if where:
+            ms.append({"kind": "leader", "space": where, "id": lid})
+        changes.append({"leader": lname(lid), "change": "back from the Plague", "space": sname(where)})
+    if len(keep_q) != len(quarantine):
+        gv = dict(game.game_variables or {})
+        gv["tm_quarantine"] = keep_q
+        gv["tm_markers"] = ms
+        _tm_save_gv(db, game, gv)
     # 20.2: the Tlemcen Berbers enter on Turn 4
     berbers = False
     if turn == 4 and not gv.get("tm_berbers_entered"):
@@ -2232,10 +2260,37 @@ def _tm_militia_eligible(b: "_TmBoard", pl: str) -> dict:
     return out
 
 
-def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard") -> int:
-    """Take n militia off a space, breaking a counter into smaller ones."""
+def _tm_plague_exposure(b: "_TmBoard", pl: str) -> dict:
+    """18.5: the player's units (land and naval) and leaders in each space
+    with a Plague marker; whether the losses can be taken without a choice
+    (one kind of infantry only)."""
     d = _tm_board_def()
-    mine = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == "M"
+    out = {}
+    for sid in sorted({m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "plague"}):
+        units, groups, leaders = 0, set(), []
+        for m in b.markers:
+            if m.get("space") != sid:
+                continue
+            if m.get("kind") == "unit":
+                cat = d["catalog"].get(m.get("ctype")) or {}
+                if b.player_of(cat.get("power")) == pl:
+                    units += int(m.get("v") or 1)
+                    groups.add((cat.get("power"), cat.get("unit"), m.get("face")))
+            elif m.get("kind") == "leader":
+                if b.player_of((d["leaders"].get(m.get("id")) or {}).get("power")) == pl:
+                    leaders.append(m.get("id"))
+        if units or leaders:
+            g = next(iter(groups)) if len(groups) == 1 else None
+            out[sid] = {"units": units, "leaders": leaders,
+                        "auto": bool(g and g[1] == "inf"), "face": g[2] if g else None}
+    return out
+
+
+def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard", face: str = "M") -> int:
+    """Take n infantry points (militia unless face says otherwise) off a space,
+    breaking a counter into smaller ones."""
+    d = _tm_board_def()
+    mine = [m for m in ms if m.get("kind") == "unit" and m.get("space") == sid and m.get("face") == face
             and (d["catalog"].get(m.get("ctype")) or {}).get("unit") == "inf"
             and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == pl]
     mine.sort(key=lambda m: int(m.get("v") or 1))
@@ -2255,7 +2310,7 @@ def _tm_remove_militia(ms: list, pl: str, sid: str, n: int, b: "_TmBoard") -> in
                 used = sum(1 for x in ms if x.get("kind") == "unit" and x.get("ctype") == ct)
                 if not cat or (den > 1 and used >= int(cat.get("count") or 0)):
                     break
-                ms.append({"kind": "unit", "space": sid, "ctype": ct, "v": den, "face": "M"})
+                ms.append({"kind": "unit", "space": sid, "ctype": ct, "v": den, "face": face})
                 rest -= den
     return done
 
@@ -2294,6 +2349,16 @@ def tm_resources_items(game: models.CastleGame) -> list:
         items.append({"key": key, "kind": "discard", "player": pl, "label": "Discard unused resources (18.3)",
                       "cards": [{"id": r.id, "name": r.card.name, "cp": r.card.ops_value} for r in cards],
                       "done": st["done"].get(key)})
+    # 18.5 Plague, first of all
+    for pl in _TM_PLAYERS:
+        if pl not in seated:
+            continue
+        key = f"plague:{pl}"
+        exp = _tm_plague_exposure(b, pl)
+        if not exp and key not in st["done"] and key not in st["pending"]:
+            continue
+        items.append({"key": key, "kind": "plague", "player": pl, "label": "Plague (18.5)", "exposure": exp,
+                      "done": st["done"].get(key), "pending": st["pending"].get(key)})
     # 18.5 Disbanding militia
     for pl in _TM_PLAYERS:
         if pl not in seated:
@@ -2443,6 +2508,45 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "plague":
+        pl = item["player"]
+        dd = _tm_board_def()
+        g2 = dict(game.game_variables or {})
+        ms = [m for m in (g2.get("tm_markers") or []) if isinstance(m, dict)]
+        b = _TmBoard(game, turn)
+        spaces, manual = {}, {}
+        quarantine = list(g2.get("tm_quarantine") or [])
+        for sid, e in item["exposure"].items():
+            dice = [random.randint(1, 6) for _ in range(e["units"])]
+            lost = dice.count(1)
+            row = {"dice": dice, "lost": lost, "ill": []}
+            if lost and e["auto"]:
+                row["removed"] = _tm_remove_militia(ms, pl, sid, lost, b, face=e["face"])
+            elif lost:
+                manual[sid] = lost
+            for lid in e["leaders"]:
+                x = random.randint(1, 6)
+                row.setdefault("leader_dice", {})[lid] = x
+                if x == 1:
+                    mk = next((m for m in ms if m.get("kind") == "leader" and m.get("id") == lid), None)
+                    if mk is not None:
+                        ms.remove(mk)
+                    quarantine.append({"id": lid, "back": turn + 2,
+                                       "power": (dd["leaders"].get(lid) or {}).get("power")})
+                    row["ill"].append((dd["leaders"].get(lid) or {}).get("name", lid))
+            spaces[sid] = row
+        g2["tm_markers"] = ms
+        g2["tm_quarantine"] = quarantine
+        _tm_save_gv(db, game, g2)
+        names = {k: (dd["spaces"].get(k) or {}).get("name", k) for k in spaces}
+        res.update({"spaces": spaces, "names": names, "manual": manual, "back": turn + 2})
+        if manual:
+            st["pending"][key] = dict(res, left=[], colonies=[])
+        else:
+            st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_plague_roll", dict(res, faction=pl))
+        return res
     if item["kind"] == "disband":
         elig = item["eligible"]
         dice = [random.randint(1, 6) for _ in range(item["count"])]
@@ -2594,6 +2698,15 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     if not p:
         raise ValueError("No choice is waiting there")
     left, cols = list(p["left"]), list(p["colonies"])
+    if key.startswith("plague:"):
+        res = {k: v for k, v in p.items() if k not in ("left", "colonies")}
+        res["confirmed"] = True
+        st["pending"].pop(key, None)
+        st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_plague_removed", {"faction": key.split(":", 1)[1],
+             "manual": {res["names"].get(k, k): n for k, n in (res.get("manual") or {}).items()}})
+        return res
     if key.startswith("disband:"):
         pl = key.split(":", 1)[1]
         b = _TmBoard(game, turn)
