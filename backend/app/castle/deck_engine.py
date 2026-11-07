@@ -2181,6 +2181,29 @@ def _tm_mesta_ports(b: "_TmBoard") -> dict:
     return {"from": start, "ports": sorted(found), "paths": found}
 
 
+def _tm_hand_resources(db: Session, game: models.CastleGame) -> dict:
+    """The naval and caravan resources in each player's Warehouse (hand)."""
+    from sqlalchemy.orm import joinedload as _jl
+    pid = {p.id: p.faction for p in game.players if p.faction in _TM_PLAYERS}
+    rows = db.query(models.CastleGameCardInstance).options(_jl(models.CastleGameCardInstance.card)).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.deck_type.in_(("naval", "caravan")),
+        models.CastleGameCardInstance.held_by_player_id.in_(list(pid) or [-1])).all()
+    out = {}
+    for r in rows:
+        out.setdefault(pid[r.held_by_player_id], []).append(r)
+    return out
+
+
+def _tm_res_snapshot(db: Session, game: models.CastleGame, st: dict) -> None:
+    """18.3 comes before 18.8: the first time a resource moves this winter,
+    note which resources each player already held, so that 'discard unused
+    resources' never takes the ones that have just arrived."""
+    if "pre" not in st:
+        st["pre"] = {f: [r.id for r in rs] for f, rs in _tm_hand_resources(db, game).items()}
+
+
 def tm_resources_items(game: models.CastleGame) -> list:
     """The rolls of this winter (18.8), with what CASTLE reads from the map for each."""
     gv = game.game_variables or {}
@@ -2200,6 +2223,21 @@ def tm_resources_items(game: models.CastleGame) -> list:
     spain_canaries = bool(canaries) and all(b.player_of(b.controller(s)) == "spain" for s in canaries)
     forts = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "fortress"}
     items = []
+    # 18.3 Discard unused resources: what each player held before the winter's arrivals
+    from sqlalchemy.orm import object_session
+    db_ = object_session(game)
+    hand = _tm_hand_resources(db_, game) if db_ is not None else {}
+    pre = st.get("pre")
+    for pl in _TM_PLAYERS:
+        if pl not in seated:
+            continue
+        key = f"discard:{pl}"
+        cards = [r for r in hand.get(pl, []) if pre is None or r.id in (pre.get(pl) or [])]
+        if not cards and key not in st["done"]:
+            continue
+        items.append({"key": key, "kind": "discard", "player": pl, "label": "Discard unused resources (18.3)",
+                      "cards": [{"id": r.id, "name": r.card.name, "cp": r.card.ops_value} for r in cards],
+                      "done": st["done"].get(key)})
     # Naval resources, by player and Ocean Zone
     zones = {}
     for name, col in colonies.items():
@@ -2335,9 +2373,23 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     opts = opts or {}
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
-    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] == "discard":
+        keep = {int(x) for x in (opts.get("keep") or []) if str(x).isdigit()}
+        ids = [c["id"] for c in item["cards"] if c["id"] not in keep]
+        for inst in db.query(models.CastleGameCardInstance).filter(models.CastleGameCardInstance.id.in_(ids or [-1])).all():
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.played_at = datetime.now(timezone.utc)
+        db.flush()
+        res.update({"discarded": len(ids), "kept": len(item["cards"]) - len(ids)})
+        st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_resources_discarded", dict(res, faction=item["player"]))
+        return res
+    _tm_res_snapshot(db, game, st)
     if item["kind"] == "naval":
         dice = roll2()
         mods = list(item["mods"])
@@ -2441,7 +2493,7 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
     turn = game.current_turn or 1
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
-    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     p = st["pending"].get(key)
     if not p:
         raise ValueError("No choice is waiting there")
@@ -2476,7 +2528,7 @@ def tm_resources_by_hand(db: Session, game: models.CastleGame, key: str, uid: Op
         raise ValueError("Nothing to roll there")
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
-    st = {"turn": turn, "done": dict(st.get("done") or {}), "pending": dict(st.get("pending") or {})}
+    st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     st["pending"].pop(key, None)
     st["done"][key] = {"key": key, "label": item["label"], "player": item["player"], "by_hand": True}
     _tm_res_save(db, game, st)

@@ -997,6 +997,9 @@ def tm_resources_get(
         raise HTTPException(400, "TM only")
     d = deck_engine._tm_board_def()
     items = deck_engine.tm_resources_items(game)
+    for it in items:   # a Warehouse is private: others see only how many
+        if it["kind"] == "discard" and not _tm_plays(game, current_user, it["player"]):
+            it["cards"] = [{"hidden": True} for _ in it.get("cards") or []]
     names = {sid: sp.get("name", sid) for sid, sp in d["spaces"].items()}
     names.update({c: (d["settlements"].get(c) or d["spaces"].get(c) or {}).get("name") or c.replace("_", " ").title()
                   for c in deck_engine.TM_COLONIES})
