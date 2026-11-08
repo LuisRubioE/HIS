@@ -995,6 +995,8 @@ def tm_resources_get(
     game = _game_or_404(db, game_id)
     if game.game_type_code != "tm":
         raise HTTPException(400, "TM only")
+    if deck_engine.tm_winter_start(db, game, current_user.id, current_user.display_name):
+        db.commit()          # everyone had passed by another way: start the Winter now
     d = deck_engine._tm_board_def()
     items = deck_engine.tm_resources_items(game)
     for it in items:   # a Warehouse is private: others see only how many
@@ -1005,8 +1007,38 @@ def tm_resources_get(
                   for c in deck_engine.TM_COLONIES})
     turn = game.current_turn or 1
     pilot = (game.game_variables or {}).get("tm_pilot") or {}
+    gv = game.game_variables or {}
+    st = gv.get("tm_resources") or {}
+    st = st if st.get("turn") == turn else {}
     return {"turn": turn, "items": items, "names": names,
-            "pilot": pilot if pilot.get("turn") == turn else None}
+            "pilot": pilot if pilot.get("turn") == turn else None,
+            "started": gv.get("tm_winter_started_turn") == turn, "auto_res": bool(st.get("auto_res")),
+            "algiers": bool(st.get("algiers")), "ns_improvements": int(gv.get("tm_ns_improvements") or 0)}
+
+
+class _ImprIn(BaseModel):
+    n: int
+
+
+@router.post("/games/{game_id}/tm/ns-improvements")
+def tm_ns_improvements(
+    game_id: int, data: _ImprIn,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """France's North Sea trade improvement markers (0-4), read by the Winter trade roll."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not _tm_plays(game, current_user, "france"):
+        raise HTTPException(403, "Only France or the moderator")
+    gv = dict(game.game_variables or {})
+    gv["tm_ns_improvements"] = max(0, min(4, int(data.n)))
+    deck_engine._tm_save_gv(db, game, gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_ns_improvements", {"n": gv["tm_ns_improvements"]})
+    db.commit()
+    return {"ok": True, "n": gv["tm_ns_improvements"]}
 
 
 class _PilotIn(BaseModel):

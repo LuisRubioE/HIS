@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=47';
+import { CastleAPI, onMutation } from './castle-api.js?v=48';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=46';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -981,7 +981,7 @@ function _tmResKit(r, game) {
   const MANUAL = {
     home: ['On the map, move your land units back to fortified spaces or home keys (one unit may stay in each controlled strategic space; units in the Canaries may stay). A stack whose path crosses or ends on a space not friendly or in unrest loses half its units. Leaders go with their units.', 'Done: my units are home'],
     fleet: ['On the map: each Nao goes to one of your settlements or to the Built Naos box, or rolls the Navigation Check to stay at sea; naval squadrons go back to ports of the Main Map (loaned ones to a port of their owner).', 'Done: Naos and squadrons placed'],
-    reveal: ['What arrived this winter: a VP resource goes on your card (VP tab, ＋ Add VP); a card draw becomes a +1 Card marker (VP tab, the card arrives next turn); a unit goes to a controlled home space (key, then fortified, then strategic). CP resources stay in your hand for next turn.', 'Done: revealed'],
+    algiers: ['TM-033 Algiers Regency: the Muslim player now has up to 6 CP for naval moves and piracy (even in a sea already used). Play them on the map, then confirm.', 'Done: 6 CP played'],
   };
   const rowBody = (it, i, locked, brief) => {
     const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
@@ -1057,7 +1057,7 @@ function _tmResKit(r, game) {
     }
     return wrap(what, ctl + `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`);
   };
-  const SOLO = ['discard', 'plague', 'disband', 'home', 'fleet', 'reveal'];
+  const SOLO = ['discard', 'plague', 'disband', 'home', 'fleet', 'algiers'];
   const row = (it, i, locked, who) => {
     const head = [who ? P(it.actor || it.player) : '', SOLO.includes(it.kind) ? '' : esc(it.label)].filter(Boolean).join(' · ');
     return `<div class="tm-res-row">${head ? `<strong>${head}</strong><br>` : ''}${rowBody(it, i, locked, who)}</div>`;
@@ -1142,24 +1142,28 @@ async function _tmRenderWinter(box, game) {
   const S = [];
   const you = (o) => S.push(Object.assign({ type: 'you' }, o));
   const auto = (o) => S.push(Object.assign({ type: 'auto', when: 'at End Turn' }, o));
-  you({ id: 'forced', rule: '18.1', title: 'Mandatory events due this turn', who: 'Any player or the moderator',
-    state: () => forcedPending ? 'todo' : 'done',
-    body: () => forcedPending ? `<span class="text-xs">${_tmPendingForcedList(turn).map(esc).join(', ')}</span><div style="margin-top:.25rem"><button class="btn-primary btn-sm" id="tm-apply-forced">Apply Forced Events</button></div>`
-      : '<span class="text-xs">✔ None left to apply this turn.</span>' });
+  // A step CASTLE runs by itself, where a player only acts if a choice is left to him
+  const mixed = (o) => S.push(Object.assign({ type: 'you', autoStep: true }, o));
+  const START = 'when the last player passed';
+  mixed({ id: 'forced', rule: '18.1', title: 'Mandatory events due this turn', when: START, kinds: r.algiers ? ['algiers'] : [],
+    who: r.algiers ? 'Then the Muslim player plays the 6 CP of the Algiers Regency' : '',
+    body: r.algiers ? null : () => '<span class="text-xs">Played and removed by CASTLE, with the new rulers and Popes. Their map effects that name a choice (units to place, a port) are in the journal.</span>' });
   auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', desc: 'Military Orders roll against the corsairs; Nasrid home spaces held by Spain lose their home status.' });
-  you({ id: 'discard', rule: '18.3', title: 'Discard unused resources', kinds: ['discard'], who: 'Each player who still holds resources' });
+  mixed({ id: 'discard', rule: '18.3', title: 'Discard unused resources', when: START, kinds: ['discard'], who: 'CASTLE discards every resource still in a hand' });
   auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
-  you({ id: 'plague', rule: '18.5', title: 'Plague', kinds: ['plague'], who: 'Each player with units or leaders in a Plague space', note: 'Before moving any unit.' });
-  you({ id: 'disband', rule: '18.5', title: 'Disbanding militia', kinds: ['disband'], who: 'Each player with militia that could disband', note: 'Before moving any unit.' });
+  mixed({ id: 'plague', rule: '18.5', title: 'Plague', when: START, kinds: ['plague'], who: 'CASTLE rolls; a player removes the losses only if they could be of more than one kind' });
+  mixed({ id: 'disband', rule: '18.5', title: 'Disbanding militia', when: START, kinds: ['disband'], who: 'CASTLE rolls and removes; a player chooses only if they could come from several spaces' });
   you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map' });
   if (!last) you({ id: 'repl', rule: '18.6', title: 'New regular for each power', who: 'Every player chooses; CASTLE places them when all have answered',
     state: (p) => !rep ? 'na' : rep.done ? 'done' : (rep.pending || []).includes(p) ? 'todo' : (rep.answered || []).includes(p) ? 'wait' : 'na',
     body: () => '<div class="tm-repl"></div>' });
   auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects' });
   you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
-  you({ id: 'res', rule: '18.8', title: 'Resources and trade', kinds: ['naval', 'caravan_send', 'caravan', 'trade'], who: 'Each player with settlements, caravans or trade; Portugal or Spain for a blocked caravan', extra: () => kit.pilotBox,
-    note: 'CASTLE reads the modifiers, the plunder and the paths from the map, rolls, and moves the resources to the hands. Do not move resources by hand.' });
-  you({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', kinds: ['reveal'], who: 'Each player who received resources this winter' });
+  mixed({ id: 'res', rule: '18.8', title: 'Resources and trade', when: 'when every player has finished step 10', kinds: ['naval', 'caravan_send', 'caravan', 'trade'],
+    who: 'CASTLE rolls everything; a player chooses only with a fortress in the zone, two caravans needing the same port, or 9+ on a blocked caravan',
+    extra: () => kit.pilotBox + ((isMod || me === 'france') && !r.auto_res && players.includes('france')
+      ? `<div class="text-xs" style="margin-top:.3rem">France, North Sea trade improvements (counted after the Treaty of Étaples): <input type="number" min="0" max="4" value="${r.ns_improvements || 0}" id="tm-ns-impr" style="width:3.2rem"> <button class="btn-ghost btn-sm" id="tm-ns-save">Save</button></div>` : '') });
+  auto({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', when: 'as each resource arrives', desc: 'VP onto the player card, a card draw as a +1 Card marker, units to a controlled home space (key, fortified, strategic, unfortified); CP stay in the hand for next turn.' });
   auto({ id: 'alliances', rule: '18.9, 18.10', title: 'End of alliances; diplomacy reset', desc: 'Alliances between major powers end; piracy and Admin markers come off; the minor powers resolved this turn are reset.' });
   if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings and the deaths of the children and suitors, and check whether France is isolated, in the Weddings tab.</span>' });
   if (nasAsked) you({ id: 'nasrid', rule: '22.1', title: 'Nasrid surrender: Spain decides', who: 'Spain',
@@ -1203,15 +1207,21 @@ async function _tmRenderWinter(box, game) {
     const mine = me && s.st[me];
     const isNow = myNow === s;
     const myLocked = !isMod && mine === 'todo' && !isNow;
-    const status = isMod ? '' : isNow ? '▶ your step now' : mine === 'done' ? '✔ done' : mine === 'wait' ? '⏳ waiting for another player' : mine === 'todo' ? 'after your steps above' : '– nothing for you';
+    const autoPending = s.autoStep && players.every(p => s.st[p] !== 'todo') && players.some(p => s.st[p] === 'wait');
+    const autoDone = s.autoStep && players.every(p => s.st[p] === 'done' || s.st[p] === 'na');
+    const status = s.autoStep && !isNow && mine !== 'todo'
+      ? (autoDone ? '✔ done by CASTLE' : autoPending ? `automatic, ${esc(s.when)}` : mine === 'wait' ? '⏳ waiting for another player' : '✔ done by CASTLE')
+      : isMod ? '' : isNow ? (s.autoStep ? '▶ your choice now' : '▶ your step now') : mine === 'done' ? '✔ done' : mine === 'wait' ? '⏳ waiting for another player' : mine === 'todo' ? 'after your steps above' : '– nothing for you';
     const cls = isMod ? (players.some(p => s.st[p] === 'todo') ? 'now' : 'done') : isNow ? 'now' : mine === 'done' || mine === 'na' ? 'done' : 'later';
     const open = isMod ? players.some(p => s.st[p] === 'todo' || s.st[p] === 'wait') : (isNow || mine === 'wait');
     const body = s.body ? s.body() : rowsFor(s, myLocked);
     const manualNote = isMod && (s.kinds || []).length === 1 && kit.MANUAL[s.kinds[0]] ? `<div class="text-xs" style="margin-bottom:.15rem">${kit.MANUAL[s.kinds[0]][0]}</div>` : '';
-    const showBody = open || (s.body && s.id !== 'forced' && !myLocked) || (!isMod && mine === 'done' && body);
-    return `<div class="tm-step ${cls}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 Players</span><span class="tm-step-t">${esc(s.title)}</span>${rule}${status ? `<span class="tm-step-st">${status}</span>` : ''}</div>
-      <div class="tm-step-who text-xs"><span class="text-muted">${esc(s.who)}</span> ${chips(s)}</div>
-      ${showBody ? `<div class="tm-step-b">${s.note && open ? `<div class="text-xs" style="margin-bottom:.15rem"><em>${esc(s.note)}</em></div>` : ''}${open ? manualNote : ''}${body || ''}${s.extra && open ? s.extra() : ''}</div>` : ''}</div>`;
+    const showBody = open || (s.body && !myLocked) || (!isMod && mine === 'done' && body) || (s.extra && !r.auto_res);
+    const badge = s.autoStep ? `<span class="tm-badge auto">⚙️ CASTLE</span>${players.some(p => s.st[p] === 'todo') || (s.kinds || []).some(k => ['algiers'].includes(k)) ? '<span class="tm-badge you">🙋 if a choice is left</span>' : ''}` : '<span class="tm-badge you">🙋 Players</span>';
+    const showChips = !s.autoStep || players.some(p => s.st[p] === 'todo');
+    return `<div class="tm-step ${cls}${s.autoStep && !isNow && !open ? ' auto' : ''}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span>${badge}<span class="tm-step-t">${esc(s.title)}</span>${rule}${status ? `<span class="tm-step-st">${status}</span>` : ''}</div>
+      ${s.who || showChips ? `<div class="tm-step-who text-xs"><span class="text-muted">${esc(s.who)}</span> ${showChips ? chips(s) : ''}</div>` : ''}
+      ${showBody ? `<div class="tm-step-b">${s.note && open ? `<div class="text-xs" style="margin-bottom:.15rem"><em>${esc(s.note)}</em></div>` : ''}${open ? manualNote : ''}${body || ''}${s.extra && (open || !r.auto_res) ? s.extra() : ''}</div>` : ''}</div>`;
   };
   // the banner: where this player (or each player) is now
   let banner;
@@ -1233,6 +1243,10 @@ async function _tmRenderWinter(box, game) {
   kit.wire(box);
   const replBox = box.querySelector('.tm-repl');
   if (replBox) _tmRenderReplacements(replBox, game);
+  box.querySelector('#tm-ns-save')?.addEventListener('click', async () => {
+    try { await CastleAPI.tmNsImprovements(game.id, +box.querySelector('#tm-ns-impr').value || 0); await loadGameDetail(currentGameId); }
+    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+  });
   box.querySelector('#tm-apply-forced')?.addEventListener('click', async () => {
     try { await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
     catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
@@ -8467,6 +8481,10 @@ function _formatLogEntryText(e) {
       return `☠️ ${f(d.faction)} rolled for the Plague (18.5): ${sum}`;
     }
     case 'tm_plague_removed': return `☠️ ${f(d.faction)} removed the units lost to the Plague (${Object.entries(d.manual || {}).map(([k, n]) => `${esc(k)} ${n}`).join(', ')})`;
+    case 'tm_winter_started': return `❄️ Winter of Turn ${d.turn}: every player has passed; CASTLE applies the forced events, discards the unused resources and rolls the Plague and the militia`;
+    case 'tm_resources_auto': return `🚢 Every player has placed Naos and squadrons: CASTLE rolls the resource return and the trade (18.8)`;
+    case 'tm_resource_revealed': return `🚢 ${f(d.faction)} reveals ${esc(d.card || '')}: ${esc(d.effect || '')}${d.space ? ` in ${esc(d.space)}` : ''}`;
+    case 'tm_ns_improvements': return `🚢 France's North Sea trade improvements: ${d.n}`;
     case 'tm_resources_discarded': return `🚢 ${f(d.faction)} discarded ${d.discarded} unused resource${d.discarded === 1 ? '' : 's'} (18.3)${d.kept ? `, kept ${d.kept} received this winter` : ''}`;
     case 'tm_resource_by_hand': return `🚢 ${esc((d.player || '').toUpperCase())}, ${esc(d.label || '')}: marked as rolled by hand`;
     case 'tm_res_move': {

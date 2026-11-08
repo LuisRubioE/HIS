@@ -1865,6 +1865,7 @@ def _auto_pass_if_hand_empty(db, game, player, turn, user_id, user_name) -> None
         _log(db, game.id, turn, user_id, user_name, "player_passed", {
             "faction": player.faction, "auto": True,
         })
+        tm_winter_start(db, game, user_id, user_name)
 
 
 # ── TM-specific constants ────────────────────────────────────────────────────
@@ -2026,7 +2027,7 @@ TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
 # whoever holds Ragusa trades there. The dice, the plunder and the moves of the
 # resources happen here; the turn waits until every roll is made (a moderator
 # can mark one as done by hand).
-_TM_WINTER_RANK = {"discard": 1, "plague": 2, "disband": 3, "home": 4, "fleet": 5, "naval": 6, "caravan_send": 6,
+_TM_WINTER_RANK = {"algiers": 0.5, "discard": 1, "plague": 2, "disband": 3, "home": 4, "fleet": 5, "naval": 6, "caravan_send": 6,
                    "caravan": 6, "trade": 6, "reveal": 7}
 _TM_PLUNDER_PORTS = {"tangier": 1, "asilah": 1, "sale": 1, "anfa": 2, "mazagan": 1, "safi": 1, "agadir": 1}
 _TM_RET_FREE = {"lo": ["eliminated"] * 3, "5": ["arrives", "eliminated", "remains"],
@@ -2336,21 +2337,17 @@ def tm_resources_items(game: models.CastleGame) -> list:
     spain_canaries = bool(canaries) and all(b.player_of(b.controller(s)) == "spain" for s in canaries)
     forts = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "fortress"}
     items = []
-    # 18.3 Discard unused resources: what each player held before the winter's arrivals
-    from sqlalchemy.orm import object_session
-    db_ = object_session(game)
-    hand = _tm_hand_resources(db_, game) if db_ is not None else {}
-    pre = st.get("pre")
+    # 18.1 Algiers Regency (TM-033): the Muslim player's 6 CP of naval moves and piracy
+    if st.get("algiers") and "muslim" in seated:
+        items.append({"key": "algiers:muslim", "kind": "algiers", "player": "muslim",
+                      "label": "Algiers Regency: 6 CP of naval moves and piracy (18.1)",
+                      "done": st["done"].get("algiers:muslim")})
+    # 18.3 Discard unused resources: done by CASTLE when the Winter starts
     for pl in _TM_PLAYERS:
-        if pl not in seated:
-            continue
         key = f"discard:{pl}"
-        cards = [r for r in hand.get(pl, []) if pre is None or r.id in (pre.get(pl) or [])]
-        if not cards and key not in st["done"]:
-            continue
-        items.append({"key": key, "kind": "discard", "player": pl, "label": "Discard unused resources (18.3)",
-                      "cards": [{"id": r.id, "name": r.card.name, "cp": r.card.ops_value} for r in cards],
-                      "done": st["done"].get(key)})
+        if key in st["done"]:
+            items.append({"key": key, "kind": "discard", "player": pl, "label": "Discard unused resources (18.3)",
+                          "done": st["done"][key]})
     # 18.5 Plague, first of all
     for pl in _TM_PLAYERS:
         if pl not in seated:
@@ -2466,34 +2463,21 @@ def tm_resources_items(game: models.CastleGame) -> list:
         items.append({"key": "trade:ragusa", "kind": "trade", "player": rp, "label": "Trade with Ragusa",
                       "mods": [["Squadrons at Ragusa", min(2, ns)]] if ns else [], "done": st["done"].get("trade:ragusa")})
     # The steps done on the map, which each player confirms so that everyone
-    # sees where the winter stands: land units home (18.5), Naos and squadrons
-    # (18.7), and revealing what arrived (18.8), for those who received any.
-    got = set()
-    for k, v in (st.get("done") or {}).items():
-        if not isinstance(v, dict) or v.get("by_hand"):
-            continue
-        if k.startswith("naval:") and "arrives" in (v.get("applied") or {}).values():
-            got.add(v.get("player"))
-        if v.get("plundered_from") and v.get("plunderer"):
-            got.add(v["plunderer"])
-        if k == "caravans:send" and v.get("arrived"):
-            got.add("muslim")
-        if k.startswith("caravan:") and "plundered" in (v.get("applied") or {}).values():
-            got.add(v.get("interceptor"))
-        if k.startswith("trade:") and int(v.get("drew") or 0) > 0:
-            got.add(v.get("player"))
+    # sees where the winter stands: land units home (18.5), Naos and squadrons (18.7).
     for pl in _TM_PLAYERS:
         if pl not in seated:
             continue
-        steps = [("home", "Land units back home (18.5)"), ("fleet", "Naos and naval squadrons (18.7)")]
-        if pl in got or f"reveal:{pl}" in st["done"]:
-            steps.append(("reveal", "Reveal what arrived (18.8)"))
-        for kind, label in steps:
+        for kind, label in (("home", "Land units back home (18.5)"), ("fleet", "Naos and naval squadrons (18.7)")):
             key = f"{kind}:{pl}"
             items.append({"key": key, "kind": kind, "player": pl, "label": label, "done": st["done"].get(key)})
     for it in items:   # who has to act now (the roll, or placing the results)
         if "actor" not in it:
             it["actor"] = None if it.get("done") else it["player"]
+        # 18.8 is rolled by CASTLE once every player has placed Naos and squadrons; until then nobody acts.
+        if not st.get("auto_res") and it["kind"] in ("naval", "trade", "caravan_send", "caravan") \
+                and not it.get("done") and not it.get("pending"):
+            it["actor"] = None
+            it["auto_wait"] = True
     return items
 
 
@@ -2516,14 +2500,16 @@ def _tm_res_move(db, game, colony, outcome, owner, uid, uname, to=None):
              {"colony": colony, "outcome": "remains", "faction": owner})
         return
     target = _tm_res_player(game, to or owner) if outcome in ("arrives", "plundered") else None
-    _tm_colony_take_resource(db, game, colony, "in_hand" if target else "discarded", target, uid, uname,
-                             action_type="tm_res_move",
-                             extra_data={"outcome": outcome, "faction": owner, "to": (to or owner) if target else None},
-                             acting_faction=owner)
+    inst = _tm_colony_take_resource(db, game, colony, "in_hand" if target else "discarded", target, uid, uname,
+                                    action_type="tm_res_move",
+                                    extra_data={"outcome": outcome, "faction": owner, "to": (to or owner) if target else None},
+                                    acting_faction=owner)
+    if target is not None:
+        _tm_reveal_resource(db, game, inst, to or owner, uid, uname)
 
 
 def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict,
-                      uid: Optional[int], uname: str) -> dict:
+                      uid: Optional[int], uname: str, auto: bool = False) -> dict:
     turn = game.current_turn or 1
     item = next((it for it in tm_resources_items(game) if it["key"] == key), None)
     if not item:
@@ -2532,25 +2518,27 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         raise ValueError("Already rolled this winter")
     # Rule 18 order, for each player: forced events, discard, Plague, militia,
     # units home, Naos and squadrons, resources, reveal.
-    gv0 = game.game_variables or {}
-    if TM_FORCED_CARDS_BY_TURN.get(turn) and gv0.get("forced_events_applied_turn") != turn:
-        raise ValueError("First apply the Forced Events (18.1)")
-    rank = _TM_WINTER_RANK.get(item["kind"], 0)
-    first = next((it for it in tm_resources_items(game) if it.get("actor") == item.get("actor") and not it.get("done")
-                  and _TM_WINTER_RANK.get(it["kind"], 0) < rank), None)
-    if first:
-        raise ValueError(f"First: {first['label']}")
+    if not auto:
+        if item.get("auto_wait"):
+            raise ValueError("CASTLE rolls this by itself once every player has placed Naos and squadrons (18.7)")
+        rank = _TM_WINTER_RANK.get(item["kind"], 0)
+        first = next((it for it in tm_resources_items(game) if it.get("actor") == item.get("actor") and not it.get("done")
+                      and _TM_WINTER_RANK.get(it["kind"], 0) < rank), None)
+        if first:
+            raise ValueError(f"First: {first['label']}")
     opts = opts or {}
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
     res = {"key": key, "label": item["label"], "player": item["player"]}
-    if item["kind"] in ("home", "fleet", "reveal"):
+    if item["kind"] in ("home", "fleet", "algiers"):
         res["confirmed"] = True
         st["done"][key] = res
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_winter_step_done", {"faction": item["player"], "label": item["label"]})
+        if item["kind"] == "fleet":
+            _tm_auto_resources(db, game, uid, uname)
         return res
     if item["kind"] == "plague":
         pl = item["player"]
@@ -2675,6 +2663,13 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
                 _tm_res_move(db, game, name, "arrives", "muslim", uid, uname)
         res.update({"plan": plan, "chosen": len(options) > 1,
                     "arrived": [n for n, p in plan.items() if p], "blocked": [n for n, p in plan.items() if not p]})
+        st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_resource_roll", res)
+        for it in tm_resources_items(game):     # Portugal or Spain roll for a blocked caravan: CASTLE does it
+            if it["kind"] == "caravan" and not it.get("done") and not it.get("pending"):
+                tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
+        return res
     elif item["kind"] == "caravan":
         name = item["caravan"]
         dice = roll2()
@@ -2719,8 +2714,9 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         drew = 0
         for _ in range(won):
             try:
-                draw_card(db, game, pl, uid, uname, deck_type="naval")
+                got = draw_card(db, game, pl, uid, uname, deck_type="naval")
                 drew += 1
+                _tm_reveal_resource(db, game, got, item["player"], uid, uname)
             except ValueError:
                 break
         res.update({"mods": mods, "rolls": rolls, "won": won, "drew": drew})
@@ -2750,6 +2746,7 @@ def tm_resources_assign(db: Session, game: models.CastleGame, key: str, assign: 
         _tm_res_save(db, game, st)
         _log(db, game.id, turn, uid, uname, "tm_plague_removed", {"faction": key.split(":", 1)[1],
              "manual": {res["names"].get(k, k): n for k, n in (res.get("manual") or {}).items()}})
+        _tm_auto_disband(db, game, key.split(":", 1)[1], uid, uname)
         return res
     if key.startswith("disband:"):
         pl = key.split(":", 1)[1]
@@ -2807,6 +2804,184 @@ def tm_resources_by_hand(db: Session, game: models.CastleGame, key: str, uid: Op
     st["done"][key] = {"key": key, "label": item["label"], "player": item["player"], "by_hand": True}
     _tm_res_save(db, game, st)
     _log(db, game.id, turn, uid, uname, "tm_resource_by_hand", {"label": item["label"], "player": item["player"]})
+    if item["kind"] == "plague":
+        _tm_auto_disband(db, game, item["player"], uid, uname)
+    if item["kind"] == "fleet":
+        _tm_auto_resources(db, game, uid, uname)
+
+
+
+# ── TM Winter, run by CASTLE ────────────────────────────────────────────────
+# The moment the last player passes, CASTLE resolves what needs no choice, in
+# the order of rule 18: the forced events (18.1), unused resources discarded
+# (18.3), the Plague dice (18.5) and the militia dice (18.5). The players then
+# only make the choices and the map moves; once all have placed their Naos and
+# squadrons (18.7) CASTLE rolls the resource return and the trade (18.8) and
+# reveals what arrives.
+_TM_RES_UNITS = {"muslim": "north_africa", "portugal": "portugal", "spain": "castile", "france": "france"}
+
+
+def tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> bool:
+    """Safe to call after any pass: does nothing unless every player has passed
+    and the Winter has not started yet. A failure is logged and rolled back, so
+    that it never prevents a player from passing."""
+    if game.game_type_code != "tm":
+        return False
+    try:
+        with db.begin_nested():
+            return _tm_winter_start(db, game, uid, uname)
+    except Exception as exc:   # noqa: BLE001
+        db.expire(game)
+        _log(db, game.id, game.current_turn or 1, uid, uname, "tm_winter_start_failed", {"error": str(exc)[:300]})
+        return False
+
+
+def _tm_winter_start(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> bool:
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        return False
+    turn = game.current_turn or 1
+    if gv.get("tm_winter_started_turn") == turn:
+        return False
+    confirmed = [p for p in game.players if p.status == "confirmed" and p.faction != "moderator"]
+    if not confirmed or not all(p.passed_current_turn for p in confirmed):
+        return False
+    gv["tm_winter_started_turn"] = turn
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, uid, uname, "tm_winter_started", {"turn": turn})
+    # 18.1 the forced events (TM-025 Boabdil's conditions are read from the map)
+    algiers = False
+    if gv.get("forced_events_applied_turn") != turn:
+        if turn in TM_BOABDIL_TURNS and gv.get("boabdil_last_decided_turn") != turn \
+                and not _tm_card_in_state(db, game, TM_BOABDIL_CARD, "removed"):
+            tm_boabdil_winter(db, game, turn, uid, uname)
+        algiers = _tm_process_forced_cards(db, game, turn, uid, uname)
+        gv = dict(game.game_variables or {})
+        gv["forced_events_applied_turn"] = turn
+        _tm_save_gv(db, game, gv)
+    st = _tm_res_state(game.game_variables or {}, turn)
+    st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}), started=True)
+    if algiers:
+        st["algiers"] = True
+    # 18.3 every resource still in a hand was not spent in the Action Phase
+    for f, cards in _tm_hand_resources(db, game).items():
+        for inst in cards:
+            inst.state = "discarded"
+            inst.held_by_player_id = None
+            inst.played_at = datetime.now(timezone.utc)
+        db.flush()
+        st["done"][f"discard:{f}"] = {"key": f"discard:{f}", "label": "Discard unused resources (18.3)",
+                                     "player": f, "discarded": len(cards), "kept": 0, "auto": True}
+        _log(db, game.id, turn, uid, uname, "tm_resources_discarded", {"faction": f, "discarded": len(cards), "auto": True})
+    _tm_res_save(db, game, st)
+    # 18.5 the Plague dice, then the militia dice (after a Plague choice, when it is made)
+    for it in tm_resources_items(game):
+        if it["kind"] == "plague" and not it.get("done") and not it.get("pending"):
+            tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
+    for f in _TM_PLAYERS:
+        _tm_auto_disband(db, game, f, uid, uname)
+    return True
+
+
+def _tm_auto_disband(db: Session, game: models.CastleGame, faction: str, uid: Optional[int], uname: str) -> None:
+    items = {it["key"]: it for it in tm_resources_items(game)}
+    pl = items.get(f"plague:{faction}")
+    if pl and not pl.get("done"):
+        return            # the Plague losses first (18.5)
+    it = items.get(f"disband:{faction}")
+    if it and not it.get("done") and not it.get("pending"):
+        tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
+
+
+def _tm_auto_resources(db: Session, game: models.CastleGame, uid: Optional[int], uname: str) -> None:
+    """18.8 once every player has placed Naos and squadrons (18.7)."""
+    turn = game.current_turn or 1
+    st = _tm_res_state(game.game_variables or {}, turn)
+    if st.get("auto_res"):
+        return
+    items = tm_resources_items(game)
+    if any(it["kind"] == "fleet" and not it.get("done") for it in items):
+        return
+    st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}), auto_res=True)
+    _tm_res_save(db, game, st)
+    _log(db, game.id, turn, uid, uname, "tm_resources_auto", {"turn": turn})
+    for it in tm_resources_items(game):
+        if it.get("done") or it.get("pending"):
+            continue
+        if it["kind"] in ("naval", "trade") or (it["kind"] == "caravan_send" and len(it.get("options") or []) <= 1):
+            tm_resources_roll(db, game, it["key"], {}, uid, uname, auto=True)
+
+
+def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str,
+                        uid: Optional[int], uname: str) -> None:
+    """Reveal a resource as it reaches a Warehouse in Winter (18.8): VP onto the
+    player's card, a card draw as a +1 Card marker for next turn, units to a
+    controlled home space (key, fortified, strategic, then unfortified); CP stay
+    in the hand for next turn."""
+    import re as _re
+    if inst is None or faction not in _TM_PLAYERS:
+        return
+    name = (inst.card.name or "").strip()
+    turn = game.current_turn or 1
+    info = {"faction": faction, "card": name}
+    m = _re.match(r"^\+(\d+)\s*VP", name)
+    if m:
+        n = int(m.group(1))
+        gv = dict(game.game_variables or {})
+        _tm_add_vp(gv, faction, [{"type": None, "label": f"Resource: {name}", "vp": n}])
+        _tm_save_gv(db, game, gv)
+        inst.state, inst.held_by_player_id = "removed", None
+        info["effect"] = f"+{n} VP"
+    elif name.lower().startswith("draw card"):
+        gv = dict(game.game_variables or {})
+        tv = dict(gv.get("tm_vp") or {})
+        cards = dict(tv.get("cards") or {})
+        cards[faction] = list(cards.get(faction) or []) + [{"sign": 1, "note": "Resource: draw a card", "perm": False}]
+        tv["cards"] = cards
+        gv["tm_vp"] = tv
+        _tm_save_gv(db, game, gv)
+        inst.state, inst.held_by_player_id = "discarded", None
+        info["effect"] = "+1 Card marker"
+    else:
+        m = _re.match(r"^(\d+)\s+(Regular|Militias?|Cavalry)", name, _re.I)
+        if not m:
+            return          # CP: stays in the hand
+        n, kind = int(m.group(1)), m.group(2).lower()
+        pw = _TM_RES_UNITS[faction]
+        d = _tm_board_def()
+        b = _TmBoard(game, turn)
+        rank = {"key": 0, "fortified": 1, "strategic": 2, "simple": 3}
+        units = {}
+        for mk in b.markers:
+            if mk.get("kind") == "unit" and (d["catalog"].get(mk.get("ctype")) or {}).get("power") == pw:
+                units[mk.get("space")] = units.get(mk.get("space"), 0) + int(mk.get("v") or 1)
+        spots = sorted((rank.get(sp.get("type"), 4), -units.get(sid, 0), sid) for sid, sp in b.spaces.items()
+                       if pw in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and b.controller(sid) == pw)
+        inst.state, inst.held_by_player_id = "discarded", None
+        if not spots:
+            info["effect"] = "lost: no controlled home space"
+        else:
+            where = spots[0][2]
+            gv = dict(game.game_variables or {})
+            ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
+            used = lambda ct: sum(1 for x in ms if x.get("kind") == "unit" and x.get("ctype") == ct)
+            placed = 0
+            for _ in range(n):
+                if kind.startswith("cav"):
+                    ct, extra = f"{pw}.cav.2-1", {"v": 1}
+                else:
+                    ct, extra = f"{pw}.inf.1", {"v": 1, "face": "M" if kind.startswith("mil") else "R"}
+                cat = d["catalog"].get(ct)
+                if not cat or used(ct) >= int(cat.get("count") or 0):
+                    break
+                ms.append(dict({"kind": "unit", "space": where, "ctype": ct}, **extra))
+                placed += 1
+            gv["tm_markers"] = ms
+            _tm_save_gv(db, game, gv)
+            info["space"] = (d["spaces"].get(where) or {}).get("name", where)
+            info["effect"] = f"{placed} {kind} placed" + ("" if placed == n else f" ({n - placed} lost: none left in the pool)")
+    db.flush()
+    _log(db, game.id, turn, uid, uname, "tm_resource_revealed", info)
 
 
 # ── TM HC play limit ────────────────────────────────────────────────────────
@@ -7802,6 +7977,7 @@ def end_turn(
         _pip_set_court_intrigues_markers(game, player.faction, court_excess)
     db.flush()
     _log(db, game.id, turn, user_id, user_name, "player_passed", {"faction": player.faction})
+    tm_winter_start(db, game, user_id, user_name)
     if court_excess:
         _log(db, game.id, turn, user_id, user_name, "pip_court_intrigues_pass", {
             "faction": player.faction, "excess": court_excess, "admin": admin,
@@ -9147,6 +9323,8 @@ def unpass_turn(
         raise ValueError("Game is not active")
     if not player.passed_current_turn:
         raise ValueError("You have not passed yet")
+    if game.game_type_code == "tm" and (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1):
+        raise ValueError("The Winter has started: the Action Phase is over")
     turn = _current_turn(db, game.id)
     player.passed_current_turn = False
     if game.game_type_code == "pip":
