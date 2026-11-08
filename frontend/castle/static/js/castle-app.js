@@ -1177,7 +1177,7 @@ async function _tmRenderWinter(box, game) {
   const nowOf = (p) => youSteps.find(s => s.st[p] === 'todo');
   const ready = !forcedPending && youSteps.every(s => players.every(p => s.st[p] !== 'todo' && s.st[p] !== 'wait'));
   S.push({ id: 'end', type: 'end', title: 'End Turn', who: 'Any player or the moderator' });
-  auto({ id: 'next', when: 'when the next turn starts', rule: '8', title: 'Card Draw of the next turn', desc: 'The Aragonese and French extra-card rolls and the deal, fortress markers back to two, the Mesta marker, new leaders, settlements and caravans refilled.' });
+  auto({ id: 'next', when: 'when the next turn starts', rule: '8', title: 'Card Draw of the next turn', desc: 'The Aragonese and French extra-card rolls and the deal, fortress markers back to two, the Mesta marker, new leaders, the spent resources mixed back into their pools, settlements and caravans refilled (Tlemcen from Turn 4), and a CP resource for each leader still in a dungeon (8.4).' });
   S.forEach((s, k) => { s.n = k + 1; });
   const myNow = me && players.includes(me) ? nowOf(me) : null;
   const CHIP = { done: ['✔', 'done'], todo: ['●', 'to do'], wait: ['⏳', 'waiting'], na: ['–', 'nothing to do'] };
@@ -1238,8 +1238,7 @@ async function _tmRenderWinter(box, game) {
     <div class="tm-wi"><div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">
       <li>Morisco: add the militia the journal says.</li>
       <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
-      <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li>
-      <li>For each leader in a dungeon, draw a CP resource (button).</li></ul></div>`;
+      <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li></ul></div>`;
   kit.wire(box);
   const replBox = box.querySelector('.tm-repl');
   if (replBox) _tmRenderReplacements(replBox, game);
@@ -3741,7 +3740,6 @@ const _PIP_VP_MAJ = ['seljuk', 'byzantium', 'hre', 'normandy', 'papacy'];
 const PIP_VP_TYPES = [
   { label: 'Trade route award (1 VP)', vp: 1,  powers: _PIP_VP_MAJ },
   { label: 'Trade route award (2 VP)', vp: 2,  powers: _PIP_VP_MAJ },
-  { label: 'Cathedral controlled',     vp: 1,  powers: _PIP_VP_MAJ },
   { label: 'Pentarchy: 3 sees',        vp: 1,  powers: _PIP_VP_MAJ },
   { label: 'Pentarchy: 4 sees',        vp: 2,  powers: _PIP_VP_MAJ },
   { label: 'Plunder hit',              vp: 1,  powers: ['seljuk', 'byzantium', 'hre', 'normandy'] },
@@ -3864,15 +3862,25 @@ function _pipFortressCount() {
   });
   return Math.min(9, n);
 }
+// Cathedrals: 1 VP each to whoever controls its space, counted from the map
+// (the 'Cathedral controlled' entries added by hand before are no longer counted).
+const _PIP_CATHEDRAL_MANUAL = 'Cathedral controlled';
+function _pipCathedralSpaces(power) {
+  if (!_pipBoardDef) return [];
+  const ids = new Set((_pipBoardDef.cities || []).map(c => c.id));
+  return [...new Set((_pipMarkers || []).filter(m => m && m.kind === 'cathedral' && ids.has(m.city)).map(m => m.city))]
+    .filter(c => _pipCurrentControl(c) === power);
+}
+function _pipCathedralVp(power) { return _pipCathedralSpaces(power).length; }
 function _pipKeysVp(power) {
   const info = _pipVpFor(power, (_pipKeyCounts()[power] || 0));
   if (!info) return 0;
   if (info.autowin) { const t = _PIP_VP_TABLE[power]; return t[t.length - 1][1]; }
   return info.vp;
 }
-function _pipStoreSum(power) { return (_pipVp.store[power] || []).reduce((s, x) => s + (Number(x.vp) || 0), 0); }
+function _pipStoreSum(power) { return (_pipVp.store[power] || []).reduce((s, x) => s + (x.label === _PIP_CATHEDRAL_MANUAL ? 0 : (Number(x.vp) || 0)), 0); }
 function _pipTotalVp(power) {
-  return _pipKeysVp(power) + (power === 'normandy' ? _pipFortressCount() : 0) + (power === 'papacy' ? _pipVp.excom : 0) + _pipStoreSum(power);
+  return _pipKeysVp(power) + (power === 'normandy' ? _pipFortressCount() : 0) + (power === 'papacy' ? _pipVp.excom : 0) + _pipCathedralVp(power) + _pipStoreSum(power);
 }
 // Recompute + persist each major's total VP. Returns the list of "Power a→b"
 // changes so the caller can journal them (the map path logs the auto VP shift
@@ -4004,7 +4012,9 @@ function _pipRenderVp() {
     if (p === 'byzantium') lines += `<div class="pip-vp-line pip-gf ${_pipFlags().greek_fire ? 'on' : ''}"><span title="PIP-046: Byzantine squadrons also hit on a 4, even when loaned; not other powers' units loaned to Byzantium">🔥 Greek Fire <button class="pip-gf-btn" title="${_pipFlags().greek_fire ? 'Take the marker off the card' : 'Put the marker on the card (PIP-046)'}">${_pipFlags().greek_fire ? '✕' : '＋'}</button></span><span>${_pipFlags().greek_fire ? 'squadrons hit on 4+' : 'not yet'}</span></div>`;
     if (p === 'normandy') lines += `<div class="pip-vp-line"><span>Fortresses <span class="text-muted text-xs">(from map)</span></span><span>${_pipFortressCount()} / 9</span></div>`;
     if (p === 'papacy') lines += `<div class="pip-vp-line"><span>Excommunications <button class="pip-vp-ex" data-d="-1">−</button> <button class="pip-vp-ex" data-d="1">＋</button></span><span>${_pipVp.excom} / 12</span></div><div class="pip-vp-line text-muted text-xs" style="justify-content:flex-start"><span>The Schism (excommunicating the Patriarch of Constantinople) does not count here — no VP.</span></div>`;
+    { const cs = _pipCathedralSpaces(p); if (cs.length) lines += `<div class="pip-vp-line"><span title="${esc(cs.map(c => (_pipCityById(c) || {}).name || c).join(', '))}">⛪ Cathedrals <span class="text-muted text-xs">(from map)</span></span><span>${cs.length}</span></div>`; }
     (_pipVp.store[p] || []).forEach((it, i) => {
+      if (it.label === _PIP_CATHEDRAL_MANUAL) { lines += `<div class="pip-vp-line item text-muted"><span><s>${esc(it.label)}</s> <span class="text-xs">now counted from the map, not added</span> <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span>0</span></div>`; return; }
       lines += `<div class="pip-vp-line item"><span>${esc(it.label)} <button class="pip-vp-del" data-p="${esc(p)}" data-i="${i}" title="Remove">✕</button></span><span><input class="pip-vp-amt" data-p="${esc(p)}" data-i="${i}" type="number" value="${it.vp}" /></span></div>`;
     });
     const cmArr = _pipVp.cards[p] || [], net = _pipCardMarkerNet(p), kc = _pipKeysCards(p), rb = _pipRulerBonus(p), hand = _pipHandSize(p);
@@ -8697,10 +8707,10 @@ function _formatLogEntryText(e) {
     case 'toggle_auto_activated':    return `<strong>'${esc((d.toggle||'').replace(/_/g,' '))}'</strong> activated automatically — ${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} was played as event`;
     case 'toggle_card_removed':      return `${esc(d.card_natural_id||'')} ${esc(d.card_name||'?')} removed from the game${d.from_faction ? ` (was in ${f(d.from_faction)}'s hand)` : ''}`;
     case 'toggle_compensation_draw': return `[AUTO] ${f(d.faction)} drew a replacement card`;
-    case 'draw_cp_resource':         return `${f(d.faction)} drew a CP resource to hand${(d.skipped||[]).length ? ` (skipped ${d.skipped.length} × 0CP)` : ''}`;
+    case 'draw_cp_resource':         return `${d.reason ? `⚙️ Card Draw (8.4): ${esc(d.reason)}: ` : ''}${f(d.faction)} drew a CP resource to the Warehouse${(d.skipped||[]).length ? ` (${d.skipped.length} non-CP back to the pool)` : ''}`;
     case 'draw_naval_to_loot':       return `${f(d.faction)} drew a random naval resource into their loot`;
-    case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (returned to deck)</span>`;
-    case 'draw_cp_resource_failed':  return `<span class="text-muted">${f(d.faction)} tried to draw a CP resource but none found in deck</span>`;
+    case 'draw_cp_resource_skip':    return `<span class="text-muted">${f(d.faction)} revealed 0-CP naval: ${esc(d.card_name || '?')} (back to the pool)</span>`;
+    case 'draw_cp_resource_failed':  return `<span class="text-muted">${d.reason ? `${esc(d.reason)}: ` : ''}${f(d.faction)} tried to draw a CP resource but there is none left in the pool</span>`;
     case 'colony_owner_changed': {
       const cn = esc((d.colony||'?').replace(/_/g,' ')).replace(/\b\w/g, c => c.toUpperCase());
       return `${f(d.actor_faction || d.new_owner)} changed <strong>${cn}</strong> owner: ${f(d.old_owner)} → ${f(d.new_owner)}${d.fortress_removed ? ' (its fortress is removed)' : ''}`;

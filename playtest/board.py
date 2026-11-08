@@ -183,6 +183,11 @@ class Board:
                 n += 1
         return min(9, n)
 
+    def cathedral_count(self, markers: list, power: str) -> int:
+        """1 VP per Cathedral to whoever controls its space (counted from the map)."""
+        spaces = {m.get("city") for m in markers if m.get("kind") == "cathedral" and m.get("city") in self.cities}
+        return sum(1 for c in spaces if self.control(markers, c) == power)
+
     def total_vp(self, game_vars: dict) -> dict:
         markers = game_vars.get("pip_markers") or []
         store = game_vars.get("pip_vp_store") or {}
@@ -193,7 +198,9 @@ class Board:
             k = keys[p]
             tbl = _VP_TABLE[p]
             key_vp = tbl[-1][1] if k >= _AUTOWIN[p] else tbl[k][1]
-            vp = key_vp + sum(int(x.get("vp") or 0) for x in (store.get(p) or []) if isinstance(x, dict))
+            vp = key_vp + sum(int(x.get("vp") or 0) for x in (store.get(p) or [])
+                              if isinstance(x, dict) and x.get("label") != "Cathedral controlled")
+            vp += self.cathedral_count(markers, p)
             if p == "normandy":
                 vp += self.fortress_count_normandy(markers)
             if p == "papacy":

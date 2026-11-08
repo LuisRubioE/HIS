@@ -663,7 +663,7 @@ class Playtest:
                 f"dealing Turn {nxt} hands. Everything else is for you and the players BEFORE advancing: removing loaned "
                 "squadrons and Harald Hardrada, disbanding mercenaries (dice), returning naval units to ports and land "
                 "units/leaders to fortified spaces (attrition), adding 1 regular to each friendly-controlled capital, plague, "
-                "trade routes, Madrasas and Cathedrals, stem and Pentarchy VP. Ask each power for its choices with "
+                "trade routes, Madrasas and Cathedrals (Cathedral VP counts itself from the map: never add it), stem and Pentarchy VP. Ask each power for its choices with "
                 "ask_player, or do the unambiguous ones yourself.\n"
                 "Step 15, VICTORY CHECK (PIP aid, Victory): 25 VP or more (most VP wins, ties broken by the previous turn); "
                 "from Turn 4, domination (at least 5 VP ahead of everyone); the automatic victories. "

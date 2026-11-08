@@ -102,8 +102,8 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
   asks the HRE with ask_player; it never picks them itself.
 - (005) A Cathedral costs 4 CP and the HRE may build at most ONE per turn (3 on the board).
   Count the card's CP after Poor Harvests (-1) before buying it. Each Cathedral is worth 1 VP to
-  whoever controls its space: add it with add_vp 'Cathedral controlled' when you build it (and
-  remove it if the space changes hands or the Cathedral burns).
+  whoever controls its space. CASTLE counts it from the map by itself (also when the space
+  changes hands or the Cathedral is removed): never add it with add_vp.
 - (005) Read the end of the event text: "Remove from the game if..." conditions apply even when
   the event did little (Overseas Expedition with nothing in Italy). If the card must be removed,
   say so; the moderator moves it with '/admin/move-card'.

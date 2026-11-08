@@ -704,69 +704,13 @@ def tm_draw_cp_resource(
         raise HTTPException(400, "This action is only available in TM games")
     player = _get_player(db, game_id, current_user.id, faction)
     turn = game.current_turn or 1
-    max_attempts = 50
-    drawn_card = None
-    discarded_names = []
-    for _ in range(max_attempts):
-        inst = (
-            deck_engine._lock_deck_rows(
-                db.query(castle_models.CastleGameCardInstance)
-                .options(joinedload(castle_models.CastleGameCardInstance.card))
-                .filter(
-                    castle_models.CastleGameCardInstance.game_id == game.id,
-                    castle_models.CastleGameCardInstance.deck_type == "naval",
-                    castle_models.CastleGameCardInstance.state == "in_deck",
-                )
-                .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
-            )
-            .first()
-        )
-        if not inst:
-            break
-        if (inst.card.ops_value or 0) > 0:
-            inst.state = "in_hand"
-            inst.held_by_player_id = player.id
-            inst.drawn_at = __import__('datetime').datetime.now(__import__('datetime').timezone.utc)
-            db.flush()
-            drawn_card = inst
-            break
-        discarded_names.append(f"{inst.card.name} (0 CP)")
-        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
-                         "draw_cp_resource_skip", {
-                             "faction": player.faction,
-                             "card_name": inst.card.name,
-                             "card_natural_id": inst.card.card_natural_id,
-                         }, card_instance_id=inst.id)
-        # Return to bottom of deck
-        max_order = db.query(
-            __import__('sqlalchemy').func.max(castle_models.CastleGameCardInstance.draw_order)
-        ).filter(
-            castle_models.CastleGameCardInstance.game_id == game.id,
-            castle_models.CastleGameCardInstance.deck_type == "naval",
-            castle_models.CastleGameCardInstance.state == "in_deck",
-        ).scalar() or 0
-        inst.draw_order = max_order + 1
-        db.flush()
-
-    if drawn_card:
-        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
-                         "draw_cp_resource", {
-                             "faction": player.faction,
-                             "skipped": discarded_names,
-                         }, card_instance_id=drawn_card.id)
-        # Reshuffle naval deck
-        deck_engine.reshuffle_deck(db, game, current_user.id, current_user.display_name, deck_type="naval")
-    else:
-        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name,
-                         "draw_cp_resource_failed", {
-                             "faction": player.faction,
-                             "reason": "no CP resource found in deck",
-                         })
+    drawn_card, skipped = deck_engine.tm_draw_cp_resource(
+        db, game, player, turn, current_user.id, current_user.display_name)
     db.commit()
     return {
         "ok": drawn_card is not None,
         "card_name": drawn_card.card.name if drawn_card else None,
-        "skipped": discarded_names,
+        "skipped": [f"{n} (0 CP)" for n in skipped],
     }
 
 

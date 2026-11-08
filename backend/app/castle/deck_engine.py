@@ -3155,6 +3155,93 @@ def _tm_refill_colonies(
         db.flush()
 
 
+def tm_draw_cp_resource(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    turn: int, user_id: Optional[int], user_name: str,
+    reason: Optional[str] = None, reshuffle: bool = True,
+):
+    """Draw naval resources until one that awards CP comes up (8.4, 18.8).
+    The others are shown in the log and go back to the reserve (the
+    bottom of the pool, reshuffled afterwards). The CP one goes to the
+    player's Warehouse. Returns (instance or None, skipped names)."""
+    from sqlalchemy import func
+    pool = lambda: db.query(models.CastleGameCardInstance).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.deck_type == "naval",
+        models.CastleGameCardInstance.state == "in_deck",
+    )
+    skipped = []
+    drawn = None
+    has_cp = pool().join(models.CastleCard).filter(models.CastleCard.ops_value > 0).count() > 0
+    for _ in range(pool().count() if has_cp else 0):
+        inst = _lock_deck_rows(
+            pool().order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+        ).first()
+        if not inst:
+            break
+        if (inst.card.ops_value or 0) > 0:
+            inst.state = "in_hand"
+            inst.held_by_player_id = player.id
+            inst.drawn_at = datetime.now(timezone.utc)
+            db.flush()
+            drawn = inst
+            break
+        skipped.append(inst.card.name)
+        _log(db, game.id, turn, user_id, user_name, "draw_cp_resource_skip", {
+            "faction": player.faction, "card_name": inst.card.name,
+            "card_natural_id": inst.card.card_natural_id,
+        }, card_instance_id=inst.id)
+        bottom = pool().with_entities(func.max(models.CastleGameCardInstance.draw_order)).scalar() or 0
+        inst.draw_order = bottom + 1
+        db.flush()
+    data = {"faction": player.faction, "skipped": [f"{n} (0 CP)" for n in skipped]}
+    if reason:
+        data["reason"] = reason
+    if drawn:
+        _log(db, game.id, turn, user_id, user_name, "draw_cp_resource", data, card_instance_id=drawn.id)
+        if reshuffle:
+            reshuffle_deck(db, game, user_id, user_name, deck_type="naval")
+    else:
+        _log(db, game.id, turn, user_id, user_name, "draw_cp_resource_failed", data)
+    return drawn, skipped
+
+
+def _tm_dungeon_cp_resources(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str,
+) -> dict:
+    """8.4, last paragraph: for each leader still in a player's dungeon,
+    that player draws a CP resource. Once per turn."""
+    gv = dict(game.game_variables or {})
+    if game.game_type_code != "tm" or gv.get("tm_dungeon_cp_turn") == turn:
+        return {}
+    ms = gv.get("tm_markers") if isinstance(gv.get("tm_markers"), list) else []
+    d = _tm_board_def()
+    out = {}
+    for f in _TM_PLAYERS:
+        captives = [m for m in ms if isinstance(m, dict) and m.get("kind") == "leader"
+                    and m.get("space") == f"dungeon.{f}"]
+        if not captives:
+            continue
+        pl = _tm_res_player(game, f)
+        if not pl:
+            continue
+        got = []
+        for m in captives:
+            lname = (d["leaders"].get(m.get("id")) or {}).get("name", m.get("id"))
+            inst, _sk = tm_draw_cp_resource(db, game, pl, turn, user_id, user_name,
+                                            reason=f"{lname} in the dungeon (8.4)", reshuffle=False)
+            if inst:
+                got.append(inst.card.name)
+        out[f] = got
+    if out:
+        reshuffle_deck(db, game, user_id, user_name, deck_type="naval")
+    gv = dict(game.game_variables or {})
+    gv["tm_dungeon_cp_turn"] = turn
+    _tm_save_gv(db, game, gv)
+    return out
+
+
 def _resolve_actor_faction(
     db: Session, game: models.CastleGame,
     user_id: Optional[int],
@@ -8543,6 +8630,8 @@ def _advance_turn(
     # TM: auto-refill colonies/caravans that have an owner but no resource.
     if game.game_type_code == "tm":
         _tm_refill_colonies(db, game, new_turn, user_id, user_name)
+        # 8.4: a CP resource for each leader still held in a dungeon.
+        _tm_dungeon_cp_resources(db, game, new_turn, user_id, user_name)
 
     return {"halted": False, "current_turn": new_turn}
 
