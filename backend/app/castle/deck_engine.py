@@ -2026,6 +2026,8 @@ TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
 # whoever holds Ragusa trades there. The dice, the plunder and the moves of the
 # resources happen here; the turn waits until every roll is made (a moderator
 # can mark one as done by hand).
+_TM_WINTER_RANK = {"discard": 1, "plague": 2, "disband": 3, "home": 4, "fleet": 5, "naval": 6, "caravan_send": 6,
+                   "caravan": 6, "trade": 6, "reveal": 7}
 _TM_PLUNDER_PORTS = {"tangier": 1, "asilah": 1, "sale": 1, "anfa": 2, "mazagan": 1, "safi": 1, "agadir": 1}
 _TM_RET_FREE = {"lo": ["eliminated"] * 3, "5": ["arrives", "eliminated", "remains"],
                 "7": ["arrives", "remains", "eliminated"], "hi": ["arrives"] * 3}
@@ -2463,6 +2465,32 @@ def tm_resources_items(game: models.CastleGame) -> list:
                  and b.player_of((d["catalog"].get(m.get("ctype")) or {}).get("power")) == rp)
         items.append({"key": "trade:ragusa", "kind": "trade", "player": rp, "label": "Trade with Ragusa",
                       "mods": [["Squadrons at Ragusa", min(2, ns)]] if ns else [], "done": st["done"].get("trade:ragusa")})
+    # The steps done on the map, which each player confirms so that everyone
+    # sees where the winter stands: land units home (18.5), Naos and squadrons
+    # (18.7), and revealing what arrived (18.8), for those who received any.
+    got = set()
+    for k, v in (st.get("done") or {}).items():
+        if not isinstance(v, dict) or v.get("by_hand"):
+            continue
+        if k.startswith("naval:") and "arrives" in (v.get("applied") or {}).values():
+            got.add(v.get("player"))
+        if v.get("plundered_from") and v.get("plunderer"):
+            got.add(v["plunderer"])
+        if k == "caravans:send" and v.get("arrived"):
+            got.add("muslim")
+        if k.startswith("caravan:") and "plundered" in (v.get("applied") or {}).values():
+            got.add(v.get("interceptor"))
+        if k.startswith("trade:") and int(v.get("drew") or 0) > 0:
+            got.add(v.get("player"))
+    for pl in _TM_PLAYERS:
+        if pl not in seated:
+            continue
+        steps = [("home", "Land units back home (18.5)"), ("fleet", "Naos and naval squadrons (18.7)")]
+        if pl in got or f"reveal:{pl}" in st["done"]:
+            steps.append(("reveal", "Reveal what arrived (18.8)"))
+        for kind, label in steps:
+            key = f"{kind}:{pl}"
+            items.append({"key": key, "kind": kind, "player": pl, "label": label, "done": st["done"].get(key)})
     for it in items:   # who has to act now (the roll, or placing the results)
         if "actor" not in it:
             it["actor"] = None if it.get("done") else it["player"]
@@ -2502,12 +2530,28 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         raise ValueError("Nothing to roll there")
     if item.get("done") or item.get("pending"):
         raise ValueError("Already rolled this winter")
+    # Rule 18 order, for each player: forced events, discard, Plague, militia,
+    # units home, Naos and squadrons, resources, reveal.
+    gv0 = game.game_variables or {}
+    if TM_FORCED_CARDS_BY_TURN.get(turn) and gv0.get("forced_events_applied_turn") != turn:
+        raise ValueError("First apply the Forced Events (18.1)")
+    rank = _TM_WINTER_RANK.get(item["kind"], 0)
+    first = next((it for it in tm_resources_items(game) if it.get("actor") == item.get("actor") and not it.get("done")
+                  and _TM_WINTER_RANK.get(it["kind"], 0) < rank), None)
+    if first:
+        raise ValueError(f"First: {first['label']}")
     opts = opts or {}
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
     roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
     res = {"key": key, "label": item["label"], "player": item["player"]}
+    if item["kind"] in ("home", "fleet", "reveal"):
+        res["confirmed"] = True
+        st["done"][key] = res
+        _tm_res_save(db, game, st)
+        _log(db, game.id, turn, uid, uname, "tm_winter_step_done", {"faction": item["player"], "label": item["label"]})
+        return res
     if item["kind"] == "plague":
         pl = item["player"]
         dd = _tm_board_def()

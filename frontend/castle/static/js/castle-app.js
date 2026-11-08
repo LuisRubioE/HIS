@@ -969,34 +969,35 @@ function _tmResSummary(d, names) {
 // Each player sees and answers only their own rolls (the owner of the zone,
 // the interceptor of a blocked caravan, the Muslim player's choices); the
 // moderator sees them all, by player.
-async function _tmRenderResources(box, game) {
-  let r;
-  try { r = await CastleAPI.tmResources(game.id); } catch (e) { box.innerHTML = ''; return; }
-  if (!r.items || !r.items.length) { box.innerHTML = ''; return; }
+// The rows of the Winter steps that CASTLE rolls or that a player confirms
+// (discard, Plague, militia, units home, Naos, resources, reveal). Built once
+// per render from /tm/resources; wire() hooks every button in the container.
+function _tmResKit(r, game) {
   const P = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1) : '';
   const N = (c) => esc(r.names[c] || c);
   const route = (pth) => (pth || []).map(N).join(' → ');
   const isMod = (game.players || []).some(p => p.user_id === currentUser?.id && p.faction === 'moderator') || currentUser?.role === 'admin';
   const me = isObserver ? null : activeFaction;
-  const canAct = (it) => !isObserver && it.actor && (isMod || it.actor === me);
-  const mine = (it) => isMod || it.player === me || it.actor === me || (it.interceptor && it.interceptor === me);
-  const owed = r.items.filter(it => !it.done);
-  const waitingBy = {};
-  owed.forEach(it => { const w = it.actor || it.player; waitingBy[w] = (waitingBy[w] || 0) + 1; });
-  const rowBody = (it, i) => {
+  const MANUAL = {
+    home: ['On the map, move your land units back to fortified spaces or home keys (one unit may stay in each controlled strategic space; units in the Canaries may stay). A stack whose path crosses or ends on a space not friendly or in unrest loses half its units. Leaders go with their units.', 'Done: my units are home'],
+    fleet: ['On the map: each Nao goes to one of your settlements or to the Built Naos box, or rolls the Navigation Check to stay at sea; naval squadrons go back to ports of the Main Map (loaned ones to a port of their owner).', 'Done: Naos and squadrons placed'],
+    reveal: ['What arrived this winter: a VP resource goes on your card (VP tab, ＋ Add VP); a card draw becomes a +1 Card marker (VP tab, the card arrives next turn); a unit goes to a controlled home space (key, then fortified, then strategic). CP resources stay in your hand for next turn.', 'Done: revealed'],
+  };
+  const rowBody = (it, i, locked, brief) => {
     const mods = (it.mods || []).map(([l, n]) => `${esc(l)} +${n}`).join(', ');
-    if (it.done) return `<span class="text-xs">✔ ${_tmResSummary(it.done, r.names)}</span>`;
-    const act = canAct(it);
-    const hand = act ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
+    if (it.done) return `<span class="text-xs">✔ ${it.done.confirmed && MANUAL[it.kind] ? 'done' : _tmResSummary(it.done, r.names)}</span>`;
+    const act = !locked && !isObserver && it.actor && (isMod || it.actor === me);
+    const hand = act && !MANUAL[it.kind] ? `<button class="btn-ghost btn-sm" data-hand="${i}" title="Already rolled at the table, or it does not apply">Done by hand</button>` : '';
     const wrap = (what, ctl) => `<span class="text-xs">${what}</span>${act ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">${ctl} ${hand}</div>`
-      : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+      : locked ? '<div class="text-muted text-xs">Not yet: finish the steps above first.</div>' : `<div class="text-muted text-xs">Waiting for ${P(it.actor)}.</div>`}`;
+    if (MANUAL[it.kind]) return wrap(brief ? '' : MANUAL[it.kind][0], `<button class="btn-primary btn-sm" data-roll="${i}">${MANUAL[it.kind][1]}</button>`);
     if (it.kind === 'plague' && it.pending) {
       const man = Object.entries(it.pending.manual || {}).map(([k, n]) => `${N(k)} ${n}`).join(', ');
       return wrap(`${_tmResSummary(it.pending, r.names)}.<br>You have more than one kind of unit there: <strong>remove on the map the units lost (${man}), your choice which</strong>, then confirm.`,
         `<button class="btn-primary btn-sm" data-plok="${i}">Done, I removed them</button>`);
     }
     if (it.kind === 'plague') {
-      return wrap(`Your units in spaces with Plague: ${Object.entries(it.exposure).map(([k, e]) => `${N(k)} (${e.units} unit${e.units === 1 ? '' : 's'}${e.leaders.length ? `, ${e.leaders.length} leader${e.leaders.length > 1 ? 's' : ''}` : ''})`).join('; ')}. One die per unit, each 1 kills one; one die per leader, a 1 sends him to quarantine for two turns. <strong>Roll this first</strong>, before disbanding militia or moving any unit.`,
+      return wrap(`Your units in spaces with Plague: ${Object.entries(it.exposure).map(([k, e]) => `${N(k)} (${e.units} unit${e.units === 1 ? '' : 's'}${e.leaders.length ? `, ${e.leaders.length} leader${e.leaders.length > 1 ? 's' : ''}` : ''})`).join('; ')}. One die per unit, each 1 kills one; one die per leader, a 1 sends him to quarantine for two turns.`,
         `<button class="btn-primary btn-sm" data-roll="${i}">Roll for the Plague</button>`);
     }
     if (it.kind === 'disband' && it.pending) {
@@ -1006,7 +1007,7 @@ async function _tmRenderResources(box, game) {
         `<button class="btn-primary btn-sm" data-milgo="${i}">Disband them</button>`);
     }
     if (it.kind === 'disband') {
-      return wrap(`${it.count} militia could disband (the ones not in the Canaries, not with a leader of yours and not in a home key): ${Object.entries(it.eligible).map(([sid, n]) => `${N(sid)} ${n}`).join(', ')}. Do it <strong>before</strong> moving your units home.`,
+      return wrap(`${it.count} militia could disband (not in the Canaries, not with a leader of yours, not in a home key): ${Object.entries(it.eligible).map(([sid, n]) => `${N(sid)} ${n}`).join(', ')}.`,
         `<button class="btn-primary btn-sm" data-roll="${i}">Roll ${it.count}D6</button>`);
     }
     if (it.pending) {
@@ -1019,7 +1020,7 @@ async function _tmRenderResources(box, game) {
     if (it.kind === 'discard') {
       const own = !(it.cards[0] || {}).hidden;
       if (!own) return wrap(`${it.cards.length} resource${it.cards.length === 1 ? '' : 's'} to discard.`, '');
-      return wrap(`Resources still in your Warehouse (hand) that you could not spend in the Action Phase are discarded now, <strong>before</strong> the new ones arrive. Tick one only if it reached you during this Winter (a Nao's loot, a ransom).
+      return wrap(`Resources still in your hand that you could not spend in the Action Phase. Tick one only if it reached you during this Winter (a Nao's loot, a ransom).
         <div style="margin-top:.2rem">${it.cards.map(c => `<label class="text-xs" style="display:block"><input type="checkbox" data-keep="${i}" value="${c.id}"> keep ${esc(c.name)} <span class="text-muted">(${c.cp} CP)</span></label>`).join('')}</div>`,
         `<button class="btn-primary btn-sm" data-disc="${i}">Discard ${it.cards.length === 1 ? 'it' : 'them'}</button>`);
     }
@@ -1056,74 +1057,195 @@ async function _tmRenderResources(box, game) {
     }
     return wrap(what, ctl + `<button class="btn-primary btn-sm" data-roll="${i}">Roll</button>`);
   };
-  const row = (it, i) => `<div class="tm-res-row" style="margin:.35rem 0;padding-top:.3rem;border-top:1px solid var(--border)"><strong>${esc(it.label)}</strong><br>${rowBody(it, i)}</div>`;
-  const shown = r.items.map((it, i) => [it, i]).filter(([it]) => mine(it));
-  const owner = (it) => it.actor || it.player;
-  let body;
-  if (isMod) {
-    const order = ['muslim', 'portugal', 'spain', 'france'];
-    body = order.map(p => {
-      const rows = shown.filter(([it]) => owner(it) === p);
-      return rows.length ? `<div style="margin-top:.5rem"><div class="tm-wi-h">${P(p)}${waitingBy[p] ? ` <span class="text-muted text-xs">(${waitingBy[p]} to do)</span>` : ''}</div>${rows.map(([it, i]) => row(it, i)).join('')}</div>` : '';
-    }).join('');
-  } else body = shown.map(([it, i]) => row(it, i)).join('') || '<div class="text-xs text-muted" style="margin-top:.3rem">Nothing for you to roll this winter.</div>';
-  const others = Object.entries(waitingBy).filter(([p]) => p !== me);
+  const SOLO = ['discard', 'plague', 'disband', 'home', 'fleet', 'reveal'];
+  const row = (it, i, locked, who) => {
+    const head = [who ? P(it.actor || it.player) : '', SOLO.includes(it.kind) ? '' : esc(it.label)].filter(Boolean).join(' · ');
+    return `<div class="tm-res-row">${head ? `<strong>${head}</strong><br>` : ''}${rowBody(it, i, locked, who)}</div>`;
+  };
   const pilot = r.pilot;
   const pilotBox = pilot && !isObserver && (isMod || pilot.by === me)
     ? `<div class="text-xs" style="margin-top:.35rem">🧭 Experienced Pilot (played by ${P(pilot.by)}) on behalf of <select id="tm-pilot-for" style="width:auto;padding:.1rem .3rem">${['muslim', 'portugal', 'spain', 'france'].map(p => `<option value="${p}" ${p === pilot.for ? 'selected' : ''}>${P(p)}</option>`).join('')}</select>: not subject to plunder this winter.</div>`
     : pilot ? `<div class="text-xs text-muted" style="margin-top:.35rem">🧭 Experienced Pilot played this turn on behalf of ${P(pilot.for)}.</div>` : '';
-  const myOwed = owed.filter(it => it.actor === me).length;
-  box.innerHTML = `<div class="tm-surrender ${owed.length ? 'todo' : 'done'}"><strong>🎲 Winter rolls (18.3, 18.5, 18.8):</strong> CASTLE reads the map, rolls, and moves the militia and the resources (Warehouse = your hand).
-    ${isMod ? '' : myOwed ? ` <strong>You have ${myOwed} to do.</strong>` : ''} ${owed.length ? 'The turn waits until every roll is made.' : 'All rolled.'}
-    ${pilotBox}${body}
-    ${!isMod && others.length ? `<div class="text-xs text-muted" style="margin-top:.35rem">Waiting for: ${others.map(([p, n]) => `${P(p)} (${n})`).join(', ')}</div>` : ''}
-    <p class="error-msg tm-res-err"></p></div>`;
-  const err = (e) => { box.querySelector('.tm-res-err').textContent = e.message; };
-  const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { err(e); } };
-  box.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.roll, it = r.items[i], opts = {};
-    const q = (sel) => box.querySelector(sel);
-    if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
-    if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
-    b.disabled = true;
-    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
+  const wire = (box) => {
+    const err = (e) => { const x = box.querySelector('.tm-res-err'); if (x) x.textContent = e.message; else alert(e.message); };
+    const go = async (fn) => { try { await fn(); await loadGameDetail(currentGameId); } catch (e) { err(e); } };
+    box.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.roll, it = r.items[i], opts = {};
+      const q = (sel) => box.querySelector(sel);
+      if (q(`[data-impr="${i}"]`)) opts.improvements = +q(`[data-impr="${i}"]`).value || 0;
+      if (q(`[data-brit="${i}"]`)) opts.brittany = q(`[data-brit="${i}"]`).checked;
+      b.disabled = true;
+      go(() => CastleAPI.tmResourcesRoll(game.id, it.key, opts)).finally(() => { b.disabled = false; });
+    }));
+    box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => go(() => CastleAPI.tmResourcesAssign(game.id, r.items[+b.dataset.plok].key, {}))));
+    box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.milgo, assign = {};
+      box.querySelectorAll(`[data-mil="${i}"]`).forEach(x => { if (+x.value > 0) assign[x.dataset.s] = +x.value; });
+      go(() => CastleAPI.tmResourcesAssign(game.id, r.items[i].key, assign));
+    }));
+    box.querySelectorAll('[data-disc]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.disc;
+      const keep = [...box.querySelectorAll(`[data-keep="${i}"]:checked`)].map(x => +x.value);
+      b.disabled = true;
+      go(() => CastleAPI.tmResourcesRoll(game.id, r.items[i].key, { keep })).finally(() => { b.disabled = false; });
+    }));
+    box.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
+      const sel = box.querySelector('input[name="tm-cv-opt"]:checked');
+      b.disabled = true;
+      go(() => CastleAPI.tmResourcesRoll(game.id, r.items[+b.dataset.send].key, { choice: sel ? +sel.value : 0 })).finally(() => { b.disabled = false; });
+    }));
+    box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+      const it = r.items[+b.dataset.pick];
+      go(() => CastleAPI.tmResourcesAssign(game.id, it.key, { [it.caravan]: b.dataset.o }));
+    }));
+    box.querySelectorAll('[data-asgo]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.asgo, assign = {};
+      box.querySelectorAll(`[data-asg="${i}"]`).forEach(s => { assign[s.dataset.c] = s.value; });
+      go(() => CastleAPI.tmResourcesAssign(game.id, r.items[i].key, assign));
+    }));
+    box.querySelectorAll('[data-hand]').forEach(b => b.addEventListener('click', () => {
+      const it = r.items[+b.dataset.hand];
+      if (!confirm(`Mark "${it.label}" as done by hand? CASTLE will not roll it nor move anything.`)) return;
+      go(() => CastleAPI.tmResourcesByHand(game.id, it.key));
+    }));
+    box.querySelector('#tm-pilot-for')?.addEventListener('change', (e) => go(() => CastleAPI.tmPilot(game.id, e.target.value)));
+  };
+  return { row, wire, pilotBox, P, isMod, me, MANUAL };
+}
+
+// TM Winter as a sequence of numbered steps in the order of rule 18, then the
+// Marriage and Victory phases: each step says whether CASTLE does it (and
+// when) or the players do, its state for every player, and where each player
+// is now. The buttons of a step live inside it; a player's later steps stay
+// locked until their earlier ones are done.
+async function _tmRenderWinter(box, game) {
+  const turn = game.current_turn ?? 1, last = turn >= (game.max_turns || 7), gv = game.game_variables || {};
+  let r = { items: [], names: {} }, rep = null;
+  try {
+    [r, rep] = await Promise.all([CastleAPI.tmResources(game.id), last ? Promise.resolve(null) : CastleAPI.tmReplacements(game.id)]);
+  } catch (e) { box.innerHTML = `<p class="error-msg">Could not load the winter: ${esc(e.message)}</p>`; return; }
+  const kit = _tmResKit(r, game);
+  const { P, isMod, me } = kit;
+  const players = ['muslim', 'portugal', 'spain', 'france'].filter(f => (game.players || []).some(p => p.faction === f));
+  const forcedPending = gv.forced_events_applied_turn !== turn && _tmHasPendingForcedEvents(turn);
+  const nasLive = tmNasridOptional(game.id);
+  const nasAsked = nasLive ?? ((gv.tm_power_status || {}).nasrid || []).includes('optional');
+  const nasDone = !!(gv.tm_nasrid_choice && gv.tm_nasrid_choice.turn === turn);
+  const indexed = r.items.map((it, i) => [it, i]);
+  const rel = (kinds, p) => indexed.filter(([it]) => kinds.includes(it.kind) && (it.player === p || it.actor === p));
+  const itemState = (kinds) => (p) => {
+    const xs = rel(kinds, p);
+    if (!xs.length) return 'na';
+    if (xs.some(([it]) => !it.done && it.actor === p)) return 'todo';
+    return xs.some(([it]) => !it.done) ? 'wait' : 'done';
+  };
+  const S = [];
+  const you = (o) => S.push(Object.assign({ type: 'you' }, o));
+  const auto = (o) => S.push(Object.assign({ type: 'auto', when: 'at End Turn' }, o));
+  you({ id: 'forced', rule: '18.1', title: 'Mandatory events due this turn', who: 'Any player or the moderator',
+    state: () => forcedPending ? 'todo' : 'done',
+    body: () => forcedPending ? `<span class="text-xs">${_tmPendingForcedList(turn).map(esc).join(', ')}</span><div style="margin-top:.25rem"><button class="btn-primary btn-sm" id="tm-apply-forced">Apply Forced Events</button></div>`
+      : '<span class="text-xs">✔ None left to apply this turn.</span>' });
+  auto({ id: 'orders', rule: '18.2', title: 'Military Orders; Nasrid home spaces', desc: 'Military Orders roll against the corsairs; Nasrid home spaces held by Spain lose their home status.' });
+  you({ id: 'discard', rule: '18.3', title: 'Discard unused resources', kinds: ['discard'], who: 'Each player who still holds resources' });
+  auto({ id: 'loans', rule: '18.4', title: 'Loaned markers removed from naval units' });
+  you({ id: 'plague', rule: '18.5', title: 'Plague', kinds: ['plague'], who: 'Each player with units or leaders in a Plague space', note: 'Before moving any unit.' });
+  you({ id: 'disband', rule: '18.5', title: 'Disbanding militia', kinds: ['disband'], who: 'Each player with militia that could disband', note: 'Before moving any unit.' });
+  you({ id: 'home', rule: '18.5', title: 'Land units back home', kinds: ['home'], who: 'Every player, on the map' });
+  if (!last) you({ id: 'repl', rule: '18.6', title: 'New regular for each power', who: 'Every player chooses; CASTLE places them when all have answered',
+    state: (p) => !rep ? 'na' : rep.done ? 'done' : (rep.pending || []).includes(p) ? 'todo' : (rep.answered || []).includes(p) ? 'wait' : 'na',
+    body: () => '<div class="tm-repl"></div>' });
+  auto({ id: 'morisco', rule: '18.6', title: 'Morisco Uprising effects' });
+  you({ id: 'fleet', rule: '18.7', title: 'Naos and naval squadrons', kinds: ['fleet'], who: 'Every player, on the map' });
+  you({ id: 'res', rule: '18.8', title: 'Resources and trade', kinds: ['naval', 'caravan_send', 'caravan', 'trade'], who: 'Each player with settlements, caravans or trade; Portugal or Spain for a blocked caravan', extra: () => kit.pilotBox,
+    note: 'CASTLE reads the modifiers, the plunder and the paths from the map, rolls, and moves the resources to the hands. Do not move resources by hand.' });
+  you({ id: 'reveal', rule: '18.8', title: 'Reveal what arrived', kinds: ['reveal'], who: 'Each player who received resources this winter' });
+  auto({ id: 'alliances', rule: '18.9, 18.10', title: 'End of alliances; diplomacy reset', desc: 'Alliances between major powers end; piracy and Admin markers come off; the minor powers resolved this turn are reset.' });
+  if (turn >= 3) S.push({ id: 'weddings', type: 'info', rule: '19', title: 'Royal weddings (Marriage phase)', who: 'The players concerned, Weddings tab', body: () => '<span class="text-xs">Resolve the weddings and the deaths of the children and suitors, and check whether France is isolated, in the Weddings tab.</span>' });
+  if (nasAsked) you({ id: 'nasrid', rule: '22.1', title: 'Nasrid surrender: Spain decides', who: 'Spain',
+    state: (p) => p !== 'spain' ? 'na' : nasDone ? 'done' : 'todo',
+    body: () => `<span class="text-xs">Spain holds Granada and one other Nasrid key: compel the surrender now (with a Morisco Uprising at once), or let them hold out.${nasDone ? ` Spain's answer: <strong>${gv.tm_nasrid_choice.compel ? 'compel the surrender' : 'let them hold out'}</strong>.` : ''}</span>
+      ${(isMod || me === 'spain') ? `<div style="margin-top:.25rem;display:flex;gap:.4rem;flex-wrap:wrap"><button class="btn-primary btn-sm" data-nas="1" ${nasDone && gv.tm_nasrid_choice.compel ? 'disabled' : ''}>Yes, compel the surrender</button><button class="btn-secondary btn-sm" data-nas="0" ${nasDone && !gv.tm_nasrid_choice.compel ? 'disabled' : ''}>No, let them hold out</button></div>` : ''}` });
+  auto({ id: 'victory', rule: '22', title: 'Victory Determination', desc: 'Surrenders of Catalonia, the Beltranejos and the Nasrids; VP for Barcelona, Lord of Italy, Roussillon, Reconquest and Nasrid Resistance; the VP record and the victory check; TM-025 Boabdil.' });
+  // state of every player-step for each player
+  S.forEach(s => { if (s.type === 'you') s.st = Object.fromEntries(players.map(p => [p, s.state ? s.state(p) : itemState(s.kinds)(p)])); });
+  const youSteps = S.filter(s => s.type === 'you');
+  const nowOf = (p) => youSteps.find(s => s.st[p] === 'todo');
+  const ready = !forcedPending && youSteps.every(s => players.every(p => s.st[p] !== 'todo' && s.st[p] !== 'wait'));
+  S.push({ id: 'end', type: 'end', title: 'End Turn', who: 'Any player or the moderator' });
+  auto({ id: 'next', when: 'when the next turn starts', rule: '8', title: 'Card Draw of the next turn', desc: 'The Aragonese and French extra-card rolls and the deal, fortress markers back to two, the Mesta marker, new leaders, settlements and caravans refilled.' });
+  S.forEach((s, k) => { s.n = k + 1; });
+  const myNow = me && players.includes(me) ? nowOf(me) : null;
+  const CHIP = { done: ['✔', 'done'], todo: ['●', 'to do'], wait: ['⏳', 'waiting'], na: ['–', 'nothing to do'] };
+  const chips = (s) => players.map(p => {
+    const st = s.st[p], isNow = nowOf(p) === s;
+    return `<span class="tm-chip ${st}${isNow ? ' now' : ''}" title="${P(p)}: ${isNow ? 'is here now' : CHIP[st][1]}">${P(p)} ${isNow ? '▶' : CHIP[st][0]}</span>`;
+  }).join('');
+  const rowsFor = (s, locked) => {
+    let xs = indexed.filter(([it]) => (s.kinds || []).includes(it.kind));
+    if (!isMod) xs = xs.filter(([it]) => it.player === me || it.actor === me);
+    return xs.map(([it, i]) => kit.row(it, i, locked && !isMod, isMod)).join('');
+  };
+  const stepHtml = (s) => {
+    const rule = s.rule ? `<span class="tm-step-rule">${esc(s.rule)}</span>` : '';
+    if (s.type === 'auto') {
+      return `<div class="tm-step auto"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge auto">⚙️ CASTLE</span><span class="tm-step-t">${esc(s.title)}</span>${rule}<span class="tm-step-st">automatic, ${esc(s.when)}</span></div>${s.desc ? `<div class="tm-step-who text-xs text-muted">${esc(s.desc)}</div>` : ''}</div>`;
+    }
+    if (s.type === 'info') {
+      return `<div class="tm-step info"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 Players</span><span class="tm-step-t">${esc(s.title)}</span>${rule}<span class="tm-step-st">${esc(s.who)}</span></div><div class="tm-step-b">${s.body()}</div></div>`;
+    }
+    if (s.type === 'end') {
+      const can = !isObserver;
+      return `<div class="tm-step ${ready ? 'now' : 'later'}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 ${esc(s.who)}</span><span class="tm-step-t">End Turn</span><span class="tm-step-st">${ready ? '▶ now' : 'when every step above is done'}</span></div>
+        <div class="tm-step-b"><span class="text-xs">${ready ? 'Everything above is done. End Turn runs the automatic steps (⚙️) and starts the next turn.' : 'It stays locked until every player has done their steps above.'}</span>
+        ${ready && can ? '<div style="margin-top:.25rem"><button class="btn-primary btn-sm" id="tm-winter-end" style="background:var(--accent);color:#fff">End Turn →</button></div>' : ''}</div></div>`;
+    }
+    const mine = me && s.st[me];
+    const isNow = myNow === s;
+    const myLocked = !isMod && mine === 'todo' && !isNow;
+    const status = isMod ? '' : isNow ? '▶ your step now' : mine === 'done' ? '✔ done' : mine === 'wait' ? '⏳ waiting for another player' : mine === 'todo' ? 'after your steps above' : '– nothing for you';
+    const cls = isMod ? (players.some(p => s.st[p] === 'todo') ? 'now' : 'done') : isNow ? 'now' : mine === 'done' || mine === 'na' ? 'done' : 'later';
+    const open = isMod ? players.some(p => s.st[p] === 'todo' || s.st[p] === 'wait') : (isNow || mine === 'wait');
+    const body = s.body ? s.body() : rowsFor(s, myLocked);
+    const manualNote = isMod && (s.kinds || []).length === 1 && kit.MANUAL[s.kinds[0]] ? `<div class="text-xs" style="margin-bottom:.15rem">${kit.MANUAL[s.kinds[0]][0]}</div>` : '';
+    const showBody = open || (s.body && s.id !== 'forced' && !myLocked) || (!isMod && mine === 'done' && body);
+    return `<div class="tm-step ${cls}"><div class="tm-step-h"><span class="tm-step-n">${s.n}</span><span class="tm-badge you">🙋 Players</span><span class="tm-step-t">${esc(s.title)}</span>${rule}${status ? `<span class="tm-step-st">${status}</span>` : ''}</div>
+      <div class="tm-step-who text-xs"><span class="text-muted">${esc(s.who)}</span> ${chips(s)}</div>
+      ${showBody ? `<div class="tm-step-b">${s.note && open ? `<div class="text-xs" style="margin-bottom:.15rem"><em>${esc(s.note)}</em></div>` : ''}${open ? manualNote : ''}${body || ''}${s.extra && open ? s.extra() : ''}</div>` : ''}</div>`;
+  };
+  // the banner: where this player (or each player) is now
+  let banner;
+  if (ready) banner = `<strong>Every player has done their part.</strong> Next: step ${S.find(s => s.id === 'end').n}, End Turn.`;
+  else if (isMod || !myNow) {
+    const where = players.map(p => { const s = nowOf(p); return `${P(p)}: ${s ? `step ${s.n}, ${esc(s.title)}` : 'done'}`; }).join(' · ');
+    banner = `${!isMod && me && players.includes(me) ? '<strong>Your part is done.</strong> ' : ''}Where each player is: ${where}.`;
+  } else banner = `<strong>You are at step ${myNow.n}: ${esc(myNow.title)}.</strong> ${players.filter(p => p !== me && nowOf(p)).map(p => `${P(p)} at step ${nowOf(p).n}`).join(', ') || 'The others are done.'}`;
+  box.innerHTML = `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}${!isMod && me && players.includes(me) ? ` · ${P(me)}` : ''}</div>
+    <div class="tm-wbanner text-sm">${banner}</div>
+    <div class="tm-legend text-xs text-muted">⚙️ CASTLE does it by itself: do <u>not</u> do it by hand. 🙋 A player does it here or on the map. All players go through their steps at the same time, each in this order.</div>
+    <div class="tm-steps">${S.map(stepHtml).join('')}</div>
+    <p class="error-msg tm-res-err"></p>
+    <div class="tm-wi"><div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">
+      <li>Morisco: add the militia the journal says.</li>
+      <li>A new leader, or one back from the Plague, went to the key of its power with most units: move it to another controlled home key if you prefer.</li>
+      <li>After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.</li>
+      <li>For each leader in a dungeon, draw a CP resource (button).</li></ul></div>`;
+  kit.wire(box);
+  const replBox = box.querySelector('.tm-repl');
+  if (replBox) _tmRenderReplacements(replBox, game);
+  box.querySelector('#tm-apply-forced')?.addEventListener('click', async () => {
+    try { await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
+    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+  });
+  box.querySelectorAll('[data-nas]').forEach(b => b.addEventListener('click', async () => {
+    try { await CastleAPI.tmNasridChoice(currentGameId, b.dataset.nas === '1'); await loadGameDetail(currentGameId); }
+    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
   }));
-  box.querySelectorAll('[data-plok]').forEach(b => b.addEventListener('click', () => {
-    const it = r.items[+b.dataset.plok];
-    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, {}));
-  }));
-  box.querySelectorAll('[data-milgo]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.milgo, it = r.items[i], assign = {};
-    box.querySelectorAll(`[data-mil="${i}"]`).forEach(x => { if (+x.value > 0) assign[x.dataset.s] = +x.value; });
-    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, assign));
-  }));
-  box.querySelectorAll('[data-disc]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.disc, it = r.items[i];
-    const keep = [...box.querySelectorAll(`[data-keep="${i}"]:checked`)].map(x => +x.value);
-    b.disabled = true;
-    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, { keep })).finally(() => { b.disabled = false; });
-  }));
-  box.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
-    const it = r.items[+b.dataset.send];
-    const sel = box.querySelector('input[name="tm-cv-opt"]:checked');
-    b.disabled = true;
-    go(() => CastleAPI.tmResourcesRoll(game.id, it.key, { choice: sel ? +sel.value : 0 })).finally(() => { b.disabled = false; });
-  }));
-  box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
-    const it = r.items[+b.dataset.pick];
-    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, { [it.caravan]: b.dataset.o }));
-  }));
-  box.querySelectorAll('[data-asgo]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.asgo, it = r.items[i], assign = {};
-    box.querySelectorAll(`[data-asg="${i}"]`).forEach(s => { assign[s.dataset.c] = s.value; });
-    go(() => CastleAPI.tmResourcesAssign(game.id, it.key, assign));
-  }));
-  box.querySelectorAll('[data-hand]').forEach(b => b.addEventListener('click', () => {
-    const it = r.items[+b.dataset.hand];
-    if (!confirm(`Mark "${it.label}" as rolled by hand? CASTLE will not roll it nor move its resources.`)) return;
-    go(() => CastleAPI.tmResourcesByHand(game.id, it.key));
-  }));
-  box.querySelector('#tm-pilot-for')?.addEventListener('change', (e) => go(() => CastleAPI.tmPilot(game.id, e.target.value)));
+  box.querySelector('#tm-winter-end')?.addEventListener('click', async () => {
+    if (!confirm('End the turn for everyone?')) return;
+    try { await CastleAPI.advanceTurn(currentGameId, activeFaction); await loadGameDetail(currentGameId); }
+    catch (e) { box.querySelector('.tm-res-err').textContent = e.message; }
+  });
 }
 
 function _tmCtx(game) {
@@ -2423,71 +2545,20 @@ function renderHand(cards, game) {
     const gtype = game.game_type_code;
     const turn = game.current_turn ?? 1;
     const gv = game.game_variables || {};
-    const forcedApplied = gv.forced_events_applied_turn === turn;
 
-    // TM: check if there are pending forced events for this turn
-    const hasPendingForced = gtype === 'tm' && !forcedApplied && _tmHasPendingForcedEvents(turn);
-
-    if (hasPendingForced) {
-      // Show forced events that need applying before End Turn
-      const pendingList = _tmPendingForcedList(turn);
-      winterDiv.innerHTML = `
-        <div class="section-title" style="border-color:var(--accent)">⚡ Forced Events — Turn ${turn}</div>
-        <p class="text-sm" style="margin-bottom:.5rem">The following forced events must be applied before ending the turn:</p>
-        <ul class="text-sm" style="margin-left:1.2rem;margin-bottom:.75rem">${pendingList.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
-        <button class="btn-primary btn-sm" id="apply-forced-btn" style="background:var(--accent);color:#fff">Apply Forced Events</button>
-        <p class="error-msg" id="forced-error"></p>`;
+    if (gtype === 'tm') {
+      // TM: the whole winter as numbered steps (who does what, and when)
+      winterDiv.innerHTML = '<div class="section-title" style="border-color:var(--accent)">❄️ Winter</div><p class="text-muted text-sm">Loading…</p>';
+      _tmRenderWinter(winterDiv, game);
     } else {
-      // Show Winter Instructions + End Turn reminder
+      // Other games: their winter instructions
       const instructions = _winterInstructions(gtype, turn);
-      winterDiv.innerHTML = instructions && instructions.tm ? _winterHtmlTM(turn, turn >= (game.max_turns || 7), activeFaction, isModerator) : `
+      winterDiv.innerHTML = `
         <div class="section-title" style="border-color:var(--accent)">❄️ Winter Instructions — Turn ${turn}</div>
         <ol class="text-sm" style="margin-left:1.2rem;line-height:1.7">${instructions.map(s => `<li>${s}</li>`).join('')}</ol>`;
     }
-    // TM 18.6: winter replacements, every player at once; placed when all have answered
-    if (gtype === 'tm' && turn < (game.max_turns || 7)) {
-      const rb = el('div', 'tm-repl');
-      rb.style.marginTop = '.6rem';
-      winterDiv.appendChild(rb);
-      _tmRenderReplacements(rb, game);
-    }
-    // TM 18.8: resource return and trade rolls; the turn waits for them
-    if (gtype === 'tm') {
-      const rs = el('div', 'tm-res');
-      rs.style.marginTop = '.6rem';
-      winterDiv.appendChild(rs);
-      _tmRenderResources(rs, game);
-    }
-    // TM 22.1: Spain holds Granada and one other Nasrid key; the turn waits for its choice
-    const _nasLive = gtype === 'tm' ? tmNasridOptional(game.id) : null;   // null until the map has loaded
-    if (gtype === 'tm' && (_nasLive ?? ((gv.tm_power_status || {}).nasrid || []).includes('optional'))) {
-      const ch = gv.tm_nasrid_choice, now = ch && ch.turn === turn;
-      const canAnswer = isModerator || activeFaction === 'spain';
-      const box = el('div', 'tm-surrender todo');
-      box.style.marginTop = '.6rem';
-      box.innerHTML = `<strong>🏳 Nasrid surrender (22.1):</strong> Spain holds Granada and one other Nasrid key, so Spain chooses whether the Nasrid Kingdom surrenders in this Victory Phase (with a Morisco Uprising at once).
-        ${now ? `<div style="margin-top:.3rem">Spain's answer: <strong>${ch.compel ? 'compel the surrender' : 'let them hold out'}</strong>.</div>` : '<div style="margin-top:.3rem">The turn cannot advance until Spain answers.</div>'}
-        ${canAnswer ? `<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap">
-          <button class="btn-primary btn-sm" data-nas="1" ${now && ch.compel ? 'disabled' : ''}>Yes, compel the surrender</button>
-          <button class="btn-secondary btn-sm" data-nas="0" ${now && !ch.compel ? 'disabled' : ''}>No, let them hold out</button></div>`
-          : (now ? '' : '<div class="text-muted text-xs" style="margin-top:.3rem">Waiting for Spain.</div>')}
-        <p class="error-msg" id="nas-choice-error"></p>`;
-      winterDiv.appendChild(box);
-      box.querySelectorAll('[data-nas]').forEach(b => b.addEventListener('click', async () => {
-        try { await CastleAPI.tmNasridChoice(currentGameId, b.dataset.nas === '1'); await loadGameDetail(currentGameId); }
-        catch (e) { qs('#nas-choice-error', box).textContent = e.message; }
-      }));
-    }
     sec.appendChild(winterDiv);
 
-    qs('#apply-forced-btn', winterDiv)?.addEventListener('click', async () => {
-      const errEl = qs('#forced-error', winterDiv);
-      errEl.textContent = '';
-      try {
-        await CastleAPI.tmApplyForcedEvents(currentGameId, activeFaction);   // TM-025 Boabdil: checked by the server
-        await loadGameDetail(currentGameId);
-      } catch (e) { errEl.textContent = e.message; }
-    });
   }
 
   if (!cards.length && !isModerator) {
@@ -9094,50 +9165,6 @@ function _winterInstructionsVQ(turn) {
 // NOT do by hand any more.
 function _winterInstructionsTM(turn) {
   return { tm: true, turn };
-}
-function _winterHtmlTM(turn, last, fac, isMod) {
-  // In the order of rule 18; every player does their part at the same time.
-  const P = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' };
-  const only = (who, text) => (isMod || who.includes(fac)) ? [(isMod ? `<span class="text-muted">${who.map(w => P[w]).join(', ')}:</span> ` : '') + text] : [];
-  const you = [
-    '<strong>Forced Events</strong> (18.1): if the panel shows them, click <em>Apply Forced Events</em>.',
-    '<strong>Discard unused resources</strong> (18.3): in the Winter rolls panel below, before anything arrives.',
-    '<strong>Land units</strong> (18.5), in this exact order and <u>before moving anything</u>: (a) <em>Plague</em> in the panel below, if you have units or leaders in a Plague space; (b) <em>Disbanding militia</em> in the panel (CASTLE rolls and removes them; if they could come from several spaces, you choose which); (c) only then move your units back to fortified spaces or home keys (attrition if the path is not friendly). Moving units first changes who rolls: do not.',
-    '<strong>Replacement</strong> (18.6): choose where your new regular goes (panel below).',
-    '<strong>Naos and squadrons</strong> (18.7): Naos to a settlement or the Built Naos box, or roll the Navigation Check to stay at sea; squadrons back to port (loaned ones to their owner\'s port).',
-    '<strong>Resources</strong> (18.8), Winter rolls panel below. Only your rows appear there:',
-  ];
-  const res = [].concat(
-    ['Click <em>Roll</em> for each Ocean Zone where you have resources; with a fortress in the zone you then place the results.'],
-    only(['muslim'], 'Click <em>Send the caravans</em>; if two need the same port, choose which arrives. On 9+ in a blocked caravan\'s roll, choose eliminated or remains.'),
-    only(['portugal'], 'Roll for a blocked caravan of Fez or Marrakesh if the panel gives you one (7-8: it is yours).'),
-    only(['spain'], 'Roll for a blocked caravan of Tlemcen if the panel gives you one; roll the Mesta (tick the War in Brittany if it is active).'),
-    only(['france'], 'Roll the Mediterranean and the North Sea trade (enter your trade improvements).'),
-    ['Do <u>not</u> move resources off the settlements or caravan boxes by hand.'],
-  );
-  const after = [
-    '<strong>Reveal</strong> what arrived: VP resources onto your card (VP tab); a card draw to the Turn Track with a +1 Card marker; units to a controlled home space (key, then fortified, then strategic). CP resources stay in your hand for next turn.',
-  ];
-  if (turn >= 3) after.push('<strong>Weddings</strong> tab: roll the weddings and the deaths of the children and suitors.');
-  after.push(...only(['spain'], '<strong>Nasrid surrender</strong>: answer in the panel if Spain is asked.'));
-  after.push('<strong style="color:var(--accent)">Click "End Turn"</strong>. It waits until every player has answered the panel.');
-  const auto = [
-    'When you click in the Winter rolls panel: the Plague dice (units lost removed when there is no choice, leaders to quarantine and back two turns later), the militia dice and the militia removed; for the resources, the dice, the modifiers (escort squadron, Maritime Technology, Vasco da Gama, Columbus, Genoa, Florence, Venice, squadrons at Ragusa), the plunder by whoever holds 5 Moroccan Atlantic ports (not if Spain holds all the Canaries, or for the player of an Experienced Pilot), the caravan paths and the Mesta LoC traced on the map, and the resources moved to each Warehouse.',
-    'At End Turn: Military Orders against the corsairs; Plague markers removed; Morisco Uprising; Nasrid home spaces lost to Spain; Loaned, piracy and Admin markers removed; alliances between major powers ended; the minors reset; the new regulars placed.',
-    'At End Turn: surrenders of Catalonia, the Beltranejos and the Nasrids; VP for Barcelona, Lord of Italy, Reconquest, Alhambra and Nasrid Resistance; Roussillon while held; the victory check; TM-025 Boabdil.',
-    'Next turn: France\'s and Aragon\'s extra-card rolls and the deal, fortress markers back to two, the Mesta marker, the new leaders (the Berbers on Turn 4), settlements and caravans refilled.',
-  ];
-  const later = [
-    'Morisco: add the militia the journal says.',
-    'A new leader went to the key of its power with most units: move it to another controlled home key if you prefer.',
-    'After a Nasrid surrender, the Muslim player confirms the evacuation on the Power Boards tab.',
-    'For each leader in a dungeon, draw a CP resource (button).',
-  ];
-  return `<div class="section-title" style="border-color:var(--accent)">❄️ Winter, Turn ${turn}${last ? ' (last turn)' : ''}${!isMod && P[fac] ? ` · ${P[fac]}` : ''}</div>
-    <div class="tm-wi"><div class="tm-wi-h">🙋 Your part, in this order (all players at the same time)</div>
-    <ol class="text-sm">${you.map((x, k) => `<li>${x}${k === you.length - 1 ? `<ul style="margin:.1rem 0 .3rem 1rem;list-style:disc">${res.map(y => `<li>${y}</li>`).join('')}</ul>` : ''}</li>`).join('')}${after.map(x => `<li>${x}</li>`).join('')}</ol>
-    <div class="tm-wi-h">⚙️ CASTLE does this: do <u>not</u> do it by hand</div><ul class="text-sm">${auto.map(x => `<li>${x}</li>`).join('')}</ul>
-    <div class="tm-wi-h">👀 After End Turn, read the journal and</div><ul class="text-sm">${later.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
 }
 
 // ── TM Colonies / Caravans ───────────────────────────────────────────────────
