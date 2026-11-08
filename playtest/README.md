@@ -38,13 +38,21 @@ Fases cubiertas: en el Turno 1, Batalla de Civitate, diplomacia limitada 1, Dina
 
 La cuenta admin solo se usa para crear las 6 cuentas de bots, comprobar que la partida no exista ya y crear la partida. Las contraseñas de los bots son aleatorias en cada partida (si las cuentas ya existen, el admin les pone la nueva) y nunca se escriben en los logs; `PLAYTEST_BOT_PASSWORD` fija una si quieres entrar como un bot.
 
-Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_EVERY` (cada cuántos impulsos revisa el moderador: `5` por defecto, una vez por ronda de las cinco potencias; `1` tras cada impulso, más hallazgos y más gasto; `0` solo en el Invierno), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 100 millones por defecto; el Turno 1 gasta unos 8 millones, unos 11 dólares; una partida entera de seis turnos, con turnos más largos que el primero, debería quedar entre 60 y 100 dólares), `PLAYTEST_LAST_TURN` (hasta qué turno jugar, 6 por defecto; `1` para jugar solo el Turno 1 como antes), `PLAYTEST_DIPLOMACY_ROUNDS` (2), `PLAYTEST_MAX_FLOOR_CALLS` (2500), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
+Opcionales: `PLAYTEST_BOT_PASSWORD`, `PLAYTEST_PLAYER_MODEL` (por defecto `claude-sonnet-5-5`), `PLAYTEST_MODERATOR_MODEL` (por defecto `claude-opus-5-5`), `PLAYTEST_REVIEW_EVERY` (cada cuántos impulsos revisa el moderador: `5` por defecto, una vez por ronda de las cinco potencias; `1` tras cada impulso, más hallazgos y más gasto; `0` solo en el Invierno), `PLAYTEST_MAX_TOTAL_TOKENS` (tope de gasto en tokens ponderados, 100 millones por defecto; el Turno 1 gasta unos 8 millones, unos 11 dólares; una partida entera de seis turnos, con turnos más largos que el primero, debería quedar entre 60 y 100 dólares), `PLAYTEST_LAST_TURN` (hasta qué turno jugar, 6 por defecto; `1` para jugar solo el Turno 1 como antes), `PLAYTEST_DIPLOMACY_ROUNDS` (2), `PLAYTEST_MAX_FLOOR_CALLS` (2500), `PLAYTEST_NEGOTIATION_ROUNDS` (4), `PLAYTEST_REPORT_LANGUAGE`, `PLAYTEST_BOT_EMAIL_BASE`, `PLAYTEST_MAX_OUTPUT_TOKENS` (16000 por defecto: tope de salida de cada llamada; estos modelos siempre razonan y el razonamiento cuenta dentro del tope, así que con 4000 el moderador se quedaba sin presupuesto pensando el Invierno), `PLAYTEST_MODERATOR_EFFORT` (`medium` por defecto) y `PLAYTEST_PLAYER_EFFORT` (vacío: el valor por defecto del modelo), `PLAYTEST_HIS_FULL` (`1` para dar a los agentes el reglamento de HIS completo; por defecto se omiten los capítulos que PIP no usa: cartas de potencia, Reforma, Nuevo Mundo, potencias mayores y menores de HIS y victoria, lo que reduce en un tercio el contexto que se relee en cada llamada).
 
 5. Despliega. El servicio crea las cuentas de los bots (como `tu+pipbot-seljuk@...`, sin enviar correos), crea la partida, juega y publica los informes. Al terminar se detiene solo.
 
 En el diario de la partida quedan también los dictámenes del moderador (⚖️ RULING) y, al final, un recuento de errores (🧮 Error tally): revisiones con problema, consultas al moderador y acciones que el servidor rechazó, por jugador.
 
 Para otra partida: cambia `PLAYTEST_GAME_NAME` y vuelve a desplegar.
+
+## Reanudar una partida interrumpida
+
+Si una partida se corta a medias (un redespliegue del servicio, un reinicio de Railway, una fase que se atascó), pon `PLAYTEST_RESUME=1` con el mismo `PLAYTEST_GAME_NAME` y vuelve a desplegar. El arnés vuelve a entrar con las mismas cuentas de bots y continúa desde la última fase que anunció en el diario («▶ Turn N · Phase: …»), o desde el principio del turno si este ya avanzó. Durante esa primera fase avisa a cada agente de que la sesión se reanudó, para que lea el diario y no repita lo ya hecho. La memoria de los agentes (cuadernos, negociaciones privadas) no se conserva entre sesiones.
+
+Quita `PLAYTEST_RESUME` cuando termine: con la variable puesta, cada despliegue retoma la partida si no ha acabado, y eso cuesta dinero.
+
+Para que los despliegues de la web (cada subida a `develop`) no corten una partida en curso, desactiva los despliegues automáticos de este servicio en Railway.
 
 ## Seguridad
 

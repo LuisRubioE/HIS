@@ -46,6 +46,14 @@ class Config:
     # Weighted like the bill (see Budget.weighted). Turn 1 takes about 8 million (about $11); a whole game, 6 turns, several times that.
     max_total_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_TOTAL_TOKENS", "100000000")))
     max_agent_steps: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_AGENT_STEPS", "40")))
+    # Output budget of each model call. These models always think, and the thinking counts against it:
+    # 4000 was too little for the moderator's Winter (it ran out while still planning, and never advanced).
+    max_output_tokens: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_OUTPUT_TOKENS", "16000")))
+    # Reasoning effort per seat ('' = the model's default: medium on Opus 5.5, high on Sonnet 5.5).
+    moderator_effort: str = field(default_factory=lambda: _env("PLAYTEST_MODERATOR_EFFORT", "medium"))
+    player_effort: str = field(default_factory=lambda: _env("PLAYTEST_PLAYER_EFFORT"))
+    # Continue the game called PLAYTEST_GAME_NAME if it already exists, from the phase it was in.
+    resume: bool = field(default_factory=lambda: _env("PLAYTEST_RESUME").lower() in ("1", "true", "yes"))
     max_floor_calls: int = field(default_factory=lambda: int(_env("PLAYTEST_MAX_FLOOR_CALLS", "2500")))
     negotiation_rounds: int = field(default_factory=lambda: int(_env("PLAYTEST_NEGOTIATION_ROUNDS", "4")))
     # Rounds of open (all-to-all) secret talks in each Diplomacy Phase from Turn 2 on.

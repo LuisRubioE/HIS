@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import re
 from types import SimpleNamespace
 
@@ -42,7 +43,7 @@ def _hand_iids(text: str, include_home=False) -> list[int]:
 
 
 class _Messages:
-    def create(self, model, max_tokens, system, messages, tools=None):
+    def create(self, model, max_tokens, system, messages, tools=None, **_ignored):
         user = _text(messages)
         task = user.split("YOUR TASK NOW:", 1)[-1]
         me = re.search(r"You are (the MODERATOR|[^.]+)\.", user)
@@ -148,6 +149,8 @@ class _Messages:
             return _resp([_use("castle_post", {"path": "/pip/conclave/declare", "body": {"power": fac, "count": 0}}),
                           _use("done", {"summary": "no discards"})])
         if "WINTER PHASE" in task:
+            if step == 1 and os.getenv("PLAYTEST_FAKE_SKIP_ADVANCE"):   # test: a moderator that never advances
+                return done("winter chores done")
             if step == 1:
                 return _resp([_use("castle_post", {"path": "/advance-turn"})])
             if step == 3:

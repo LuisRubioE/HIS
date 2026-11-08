@@ -94,7 +94,8 @@ class AgentRunner:
     """Runs one agent 'floor': a fresh conversation with a shared (cached) system prompt."""
 
     def __init__(self, client: Any, model: str, system_blocks: list[dict], tools: list[dict],
-                 budget: Budget, tx: Transcript, seat: str, max_steps: int, max_tokens: int = 4000):
+                 budget: Budget, tx: Transcript, seat: str, max_steps: int, max_tokens: int = 16000,
+                 effort: str | None = None):
         self.client = client
         self.model = model
         self.system = system_blocks
@@ -104,6 +105,7 @@ class AgentRunner:
         self.seat = seat
         self.max_steps = max_steps
         self.max_tokens = max_tokens
+        self.effort = effort
 
     def _create(self, messages: list, tools: list | None) -> Any:
         delay = 5
@@ -112,6 +114,13 @@ class AgentRunner:
                 kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=self.system, messages=messages)
                 if tools:
                     kwargs["tools"] = tools
+                if self.effort:
+                    kwargs["output_config"] = {"effort": self.effort}
+                # Thinking is always on with these models and counts against max_tokens; a large budget
+                # needs streaming to stay clear of HTTP timeouts.
+                if self.max_tokens > 16000 and hasattr(self.client.messages, "stream"):
+                    with self.client.messages.stream(**kwargs) as st:
+                        return st.get_final_message()
                 return self.client.messages.create(**kwargs)
             except Exception as exc:   # rate limits, overload, network
                 status = getattr(exc, "status_code", None)
@@ -145,6 +154,7 @@ class AgentRunner:
             self.max_tokens = max_tokens
         messages: list = [{"role": "user", "content": user_text}]
         final_text = ""
+        cut = 0   # responses in a row cut at max_tokens without a tool call (thinking ate the budget)
         for step in range(self.max_steps):
             self.budget.check()
             self._move_cache_breakpoint(messages)
@@ -164,13 +174,28 @@ class AgentRunner:
                 self.tx.info(f"{self.seat}: the model declined this request (refusal{', ' + str(why) if why else ''}); floor ended")
                 return final_text or "(the model declined this request)"
             if not uses:
-                if not use_tools:
-                    return final_text
                 if resp.stop_reason == "max_tokens":
-                    messages.append({"role": "user", "content": "Your answer was cut off. Continue, and call `done` when finished."})
+                    cut += 1
+                    out_tok = getattr(resp.usage, "output_tokens", None)
+                    self.tx.info(f"{self.seat}: response cut at max_tokens ({out_tok} output tokens) "
+                                 f"with {'no text' if not texts else 'text'} and no tool call (step {step + 1})")
+                else:
+                    cut = 0
+                if not use_tools:
+                    if final_text or resp.stop_reason != "max_tokens" or cut >= 3:
+                        return final_text
+                    messages.append({"role": "user", "content": "Your answer was cut off before you wrote it. "
+                                     "Stop deliberating and write the answer now, concisely."})
+                    continue
+                if resp.stop_reason == "max_tokens":
+                    messages.append({"role": "user", "content": (
+                        "Your answer was cut off. Continue, and call `done` when finished." if cut < 2 else
+                        "You were cut off again while still deliberating. Stop planning: make your next tool call "
+                        "now, one step at a time, and call `done` when finished.")})
                 else:
                     messages.append({"role": "user", "content": "Please continue; you must finish by calling the `done` tool."})
                 continue
+            cut = 0
             results = []
             finished = None
             for u in uses:

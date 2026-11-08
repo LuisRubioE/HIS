@@ -48,6 +48,8 @@ class Playtest:
         self.tools = tools
         self._asking: set[str] = set()
         self.winner: str | None = None        # the moderator's 'VICTORY: …' line, once someone has won
+        self.resumed = False                  # PLAYTEST_RESUME: continuing a game an earlier run left unfinished
+        self.resume_hint: str | None = None   # told to every seat during the phase the run resumes in
 
     # ── setup ───────────────────────────────────────────────────────────────
     def setup(self) -> None:
@@ -59,10 +61,16 @@ class Playtest:
         if me.get("role") != "admin":
             raise CastleError(f"{cfg.admin_email} is not an admin on {cfg.base_url} (role={me.get('role')})")
         existing = self.admin.get("/games/all", log=False)
-        if isinstance(existing, list) and any(x.get("name") == cfg.game_name and x.get("game_type_code") == "pip"
-                                              for x in existing):
+        found = next((x for x in existing if x.get("name") == cfg.game_name and x.get("game_type_code") == "pip"),
+                     None) if isinstance(existing, list) else None
+        if found and not cfg.resume:
             raise AlreadyRan(f"A PIP game called '{cfg.game_name}' already exists, so this run was already done. "
-                             "To launch a new playtest, change PLAYTEST_GAME_NAME.")
+                             "To launch a new playtest, change PLAYTEST_GAME_NAME; to continue that game, set "
+                             "PLAYTEST_RESUME=1.")
+        if found and found.get("status") == "completed":
+            raise AlreadyRan(f"The PIP game '{cfg.game_name}' is already finished; nothing to resume.")
+        if cfg.resume and not found:
+            raise AlreadyRan(f"PLAYTEST_RESUME is set but there is no PIP game called '{cfg.game_name}' to resume.")
         for seat in MAJORS + ["moderator"]:
             email = cfg.bot_email(seat)
             r = self.admin.post("/api/users/", {"first_name": "PIP Bot", "last_name": POWER_NAMES[seat].split(" (")[0],
@@ -88,6 +96,9 @@ class Playtest:
                                   f"change PLAYTEST_BOT_PASSWORD or reset that user's password.") from exc
             self.seats[seat] = Seat(seat, c, self.board)
             time.sleep(1)
+        if found:
+            self._attach(found["id"])
+            return
         players = [{"faction": s, "user_id": self.seats[s].c.user_id} for s in MAJORS + ["moderator"]]
         g = self.admin.post("/games", {"game_type_code": "pip", "name": cfg.game_name, "max_turns": 6, "players": players})
         if g.get("error") == 409:
@@ -117,6 +128,41 @@ class Playtest:
         span = "Turn 1" if cfg.last_turn == 1 else f"Turns 1 to {cfg.last_turn}" if cfg.last_turn < 6 else "the whole game"
         self.mod.c.message(f"🤖 Automated playtest: five AI players and an AI moderator will play {span}. "
                            "Each player applies the rules; reports for the designer will be posted at the end.", "moderator")
+
+    def _attach(self, game_id: int) -> None:
+        """PLAYTEST_RESUME: take the seats of the existing game with the bot accounts."""
+        self.game_id = game_id
+        self.admin.game_id = game_id
+        for s in self.seats.values():
+            s.c.game_id = game_id
+            s.ask_handler = self.ask
+            s.private_handler = self.deliver_private
+        g = self.mod.c.game()
+        seated = {p.get("faction"): p.get("user_id") for p in g.get("players", [])}
+        wrong = [f for f in MAJORS + ["moderator"] if seated.get(f) != self.seats[f].c.user_id]
+        if wrong:
+            raise CastleError(f"Cannot resume '{self.cfg.game_name}': these seats are not held by the bot accounts: {wrong}")
+        self.resumed = True
+        self.tx.info(f"Resuming game id={game_id} name='{self.cfg.game_name}' at Turn {g.get('current_turn')}")
+
+    def resume_point(self) -> tuple[int, str | None]:
+        """Where an interrupted run stopped: the last '▶ Turn N · Phase: X' it posted, unless the turn has
+        moved on since (then the start of the current turn)."""
+        g = self.mod.c.game()
+        cur = g.get("current_turn") or 1
+        log = self.mod.c.get(self.mod.c.g("/log"), log=False)
+        last = None
+        for e in (log if isinstance(log, list) else []):
+            txt = ((e.get("action_data") or {}).get("text") or "")
+            if txt.startswith("▶ Turn ") and " · Phase: " in txt:
+                head, _, phase = txt[2:].partition(" · Phase: ")
+                try:
+                    last = (int(head.split()[1]), phase.strip())
+                except (IndexError, ValueError):
+                    continue
+        if not last or last[0] != cur:
+            return cur, None
+        return last
 
     @property
     def mod(self) -> Seat:
@@ -153,7 +199,9 @@ class Playtest:
         role = MODERATOR_ROLE if seat == "moderator" else player_role(seat)
         system = self.system_blocks + [{"type": "text", "text": role}]
         model = self.cfg.moderator_model if seat == "moderator" else self.cfg.player_model
-        return AgentRunner(self.client, model, system, self.tools, self.budget, self.tx, seat, self.cfg.max_agent_steps)
+        effort = (self.cfg.moderator_effort if seat == "moderator" else self.cfg.player_effort) or None
+        return AgentRunner(self.client, model, system, self.tools, self.budget, self.tx, seat, self.cfg.max_agent_steps,
+                           max_tokens=self.cfg.max_output_tokens, effort=effort)
 
     def floor(self, seat: str, instruction: str, include_state: bool = True) -> str:
         self.floors += 1
@@ -173,6 +221,8 @@ class Playtest:
             parts.append("CURRENT STATE:\n" + s.state_text())
             if seat != "moderator":
                 parts.append("YOUR HAND:\n" + s.hand_text())
+        if self.resume_hint:
+            parts.append("NOTE: " + self.resume_hint)
         parts.append("YOUR TASK NOW:\n" + instruction)
         self.tx.info(f"floor #{self.floors} → {seat}: {instruction.splitlines()[0][:150]}")
         try:
@@ -629,6 +679,31 @@ class Playtest:
                 self.winner = verdict.strip()[:300]
                 return
         g = self.mod.c.game()
+        if not advanced(g) and not self.winner:
+            # The moderator did the Winter chores but never advanced (Game 005, Turn 2). A short, focused
+            # request first; then the harness advances itself unless someone may have won.
+            verdict = self.floor("moderator", (
+                f"The Winter of Turn {turn} is not finished: the turn has not advanced. Look only at what is still "
+                "missing in the journal, do it, then do the victory check. If nobody has won, call castle_post "
+                "'/advance-turn' now, once. If someone has won, do not advance and start your done summary with "
+                "'VICTORY: <power> (<how>)'."), include_state=False)
+            if verdict.strip().upper().startswith("VICTORY"):
+                self.winner = verdict.strip()[:300]
+                return
+            g = self.mod.c.game()
+            if not advanced(g):
+                vps = {p.get("faction"): int(p.get("current_vp") or 0) for p in g.get("players", []) if p.get("faction") in MAJORS}
+                top = max(vps.values() or [0])
+                if top >= 25 or last:
+                    self.note(f"Winter of Turn {turn}: the moderator did not advance and someone may have won "
+                              f"(VP {vps}); the harness did not advance it either")
+                else:
+                    r = self.mod.c.post(self.mod.c.g("/advance-turn"), {}, {"faction": "moderator"})
+                    self.note(f"Winter of Turn {turn}: the moderator did not advance the turn; the harness did "
+                              f"({'ok' if not (isinstance(r, dict) and 'error' in r) else r})")
+                    self.mod.c.message(f"🤖 Harness: the moderator did not end Winter of Turn {turn}; the harness "
+                                       "advanced the turn (no one has 25 VP).", "moderator")
+        g = self.mod.c.game()
         if advanced(g) and g.get("status") != "completed":
             self.resolve_pauses(winter=True)
         g = self.mod.c.game()
@@ -739,6 +814,7 @@ class Playtest:
             except Exception as exc:
                 self.note(f"Turn {turn} phase '{name}' crashed: {exc.__class__.__name__}: {exc}")
                 self.tx.info(traceback.format_exc())
+            self.resume_hint = None
             gate = gates.get(name)
             if gate and not gate():
                 self.note(f"Stopping the session: Turn {turn} phase '{name}' did not complete, and the next phases depend on it")
@@ -786,7 +862,7 @@ class Playtest:
                       + "\n\nFINAL GAME STATE:\n" + final_state[:20000]
                       + "\n\nYOUR FINAL HAND:\n" + s.hand_text())
             try:
-                txt = self._runner(f).run(prompt, s.execute, use_tools=False, max_tokens=8000)
+                txt = self._runner(f).run(prompt, s.execute, use_tools=False, max_tokens=24000)
             except Exception as exc:
                 txt = f"(report failed: {exc})\n\nIssues recorded:\n{json.dumps(s.issues, ensure_ascii=False, indent=1)}"
             player_reports[f] = txt
@@ -802,9 +878,11 @@ class Playtest:
                       + "\n\nPLAYER REPORTS:\n" + "\n\n".join(f"### {POWER_NAMES[f]}\n{t}" for f, t in player_reports.items())
                       + "\n\nRECENT JOURNAL:\n" + self.mod.log_text(150))
         try:
-            mod_txt = self._runner("moderator").run(mod_prompt, self.mod.execute, use_tools=False, max_tokens=16000)
+            mod_txt = self._runner("moderator").run(mod_prompt, self.mod.execute, use_tools=False, max_tokens=48000)
         except Exception as exc:
             mod_txt = f"(moderator report failed: {exc})"
+        if not (mod_txt or "").strip():
+            mod_txt = "(the moderator wrote no report: its answer came back empty)"
         self.tx.save("report_moderator.md", f"# Informe del moderador\n\n{mod_txt}\n")
         played = (self.mod.c.game().get("current_turn") or 1)
         full = [f"# Playtest automático de Primus Inter Pares — {'Turno 1' if played <= 1 else f'Turnos 1 a {played}'}\n",
@@ -854,6 +932,22 @@ class Playtest:
             self.preflight()
         self.setup()
         self.build_context()
+        start_turn, start_phase = 1, None
+        if self.resumed:
+            start_turn, start_phase = self.resume_point()
+            where = f"Turn {start_turn}" + (f", phase '{start_phase}'" if start_phase else ", from its first phase")
+            self.resume_hint = (f"This automated session was interrupted and has just resumed at {where}. Your memory "
+                                "of earlier turns is gone: read the journal and the state before acting, and do not "
+                                "redo anything the journal shows as already done.")
+            self.mod.c.message(f"🤖 Automated playtest resumed at {where}.", "moderator")
+            self.tx.info(f"Resuming at {where}")
+
+        def from_phase(phases: list, turn: int) -> list:
+            if turn != start_turn or not start_phase:
+                return phases
+            names = [n for n, _ in phases]
+            return phases[names.index(start_phase):] if start_phase in names else phases
+
         t1 = [("civitate", self.phase_civitate),
               ("limited diplomacy 1", lambda: self.phase_limited_diplomacy(1)),
               ("macedonian dynasty", self.phase_macedonian),
@@ -872,8 +966,9 @@ class Playtest:
             "limited diplomacy 2": lambda: self.t1().get("step") == "done",
             "action phase": all_passed,
         }
-        if self.run_phases(1, t1, gates):
-            for turn in range(2, self.cfg.last_turn + 1):
+        ok = self.run_phases(1, from_phase(t1, 1), gates) if start_turn == 1 else True
+        if ok:
+            for turn in range(max(2, start_turn), self.cfg.last_turn + 1):
                 g = self.mod.c.game()
                 if self.winner or g.get("status") == "completed" or (g.get("current_turn") or 1) != turn:
                     break
@@ -882,7 +977,7 @@ class Playtest:
                           ("edicts", self.phase_edicts),
                           ("action phase", lambda: self.phase_actions(review_every=self.cfg.review_every)),
                           ("winter", lambda t=turn: self.phase_winter(t))]
-                if not self.run_phases(turn, phases, {"action phase": all_passed}):
+                if not self.run_phases(turn, from_phase(phases, turn), {"action phase": all_passed}):
                     break
         if self.winner:
             self.tx.info(f"Winner: {self.winner}")
