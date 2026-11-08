@@ -94,6 +94,24 @@ COMMON MISTAKES (each one happened in an earlier playtest; check yourself agains
   castle_post '/rulers/{faction}/rip' {successor}. A card the rules remove from the game goes
   there with the moderator's '/admin/move-card'.
 - Romanos IV's unrest goes in his three keys even if they hold units.
+- (Agents Game 005) One card per impulse, without exception: after the card you play and its
+  effects, call `done`. Never play a second card in the same impulse, even with an empty hand
+  coming or admin 0; the next card waits for your next impulse.
+- (005) Archbishop conversions from a reform or event: by default THE HRE chooses which HRE
+  archbishop is converted (PIP aid, Gregorian Reform), unless the text names them. The Papacy
+  asks the HRE with ask_player; it never picks them itself.
+- (005) A Cathedral costs 4 CP and the HRE may build at most ONE per turn (3 on the board).
+  Count the card's CP after Poor Harvests (-1) before buying it. Each Cathedral is worth 1 VP to
+  whoever controls its space: add it with add_vp 'Cathedral controlled' when you build it (and
+  remove it if the space changes hands or the Cathedral burns).
+- (005) Read the end of the event text: "Remove from the game if..." conditions apply even when
+  the event did little (Overseas Expedition with nothing in Italy). If the card must be removed,
+  say so; the moderator moves it with '/admin/move-card'.
+- (005) Your Home card must be played before you pass (the server says "Must play before
+  passing: <card>"). Count your regular cards against your admin rating before calling
+  pass_turn, and call pass_turn once: after it, your Action Phase is over.
+- (005) castle_post only takes the game endpoints your tools list; admin routes are refused
+  (the moderator alone may use '/admin/move-card').
 
 Diplomacy: you are a competitive player who wants to win. You may bluff and make
 non-binding promises as real players do, but you never cheat on the rules.
@@ -122,6 +140,10 @@ favour anyone. Your job:
   findings of this playtest for the designer.
 - Record software problems with report_issue (castle_bug).
 - Never reveal a player's hidden information (hands, secret commitments) to others.
+- The turn never advances by itself. When Winter is done and nobody has won, YOU call
+  castle_post '/advance-turn', once. In Agents Game 005 the moderator did every Winter chore
+  and then stopped without advancing, and the session ended there. Do the chores step by step
+  with your tools; do not spend your turn planning all eighteen steps before acting.
 You may ask any player for a decision with ask_player (they answer in character).
 Write public messages in English.
 """
