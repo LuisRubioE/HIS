@@ -2320,7 +2320,7 @@ function renderHand(cards, game) {
            <span class="text-muted text-sm" style="align-self:center">Passed ✓</span>`
         : `<button class="btn-primary btn-sm" id="pass-btn">Pass</button>`}
       ${actionBtnHtml}
-      ` : '<em class="text-muted text-xs">Moderator view</em>'}
+      ` : `<em class="text-muted text-xs" style="align-self:center">Moderator view</em>${_ieNgMustDraw ? '' : actionBtnHtml}`}
     </div>`;
   sec.appendChild(header);
 
