@@ -298,13 +298,8 @@ def _advance(db, game, st, uid, uname):
             de._log(db, game.id, turn, uid, uname, "tm_dipl_war_started", {"turn": turn})
     if st["stage"] == "war":
         w = st["war"]
-        while w["step"] == "declare" and w["idx"] < len(w["order"]):
-            pl = w["order"][w["idx"]]
-            if any(o["cost"] is not None for o in dow_options(db, game, pl)):
-                break
-            de._log(db, game.id, turn, uid, uname, "tm_dow_none", {"faction": pl, "auto": True})
-            w["done"].append(pl)
-            w["idx"] += 1
+        # Every player takes his turn, even with nothing to declare: a turn
+        # that also carries the Espionage question must look like any other.
         if w["step"] == "declare" and w["idx"] >= len(w["order"]):
             st["stage"] = "done"
             de._log(db, game.id, turn, uid, uname, "tm_dipl_done", {"turn": turn})
@@ -519,8 +514,10 @@ def _payment_cards(db, game, player: str) -> list:
     return out
 
 
-def declare(db: Session, game, player: str, decls: list, pay: list, uid=None, uname="") -> dict:
-    """decls: [{'by': power, 'target': power}], [] for none. pay: card ids."""
+def declare(db: Session, game, player: str, decls: list, pay: list, uid=None, uname="",
+            espionage: Optional[dict] = None) -> dict:
+    """decls: [{'by': power, 'target': power}], [] for none. pay: card ids.
+    espionage: the holder's private answer {use, target}, given with his turn."""
     st = state(db, game)
     if not st or st["stage"] != "war" or st["war"]["step"] != "declare":
         raise ValueError("The War Segment is not waiting for declarations")
@@ -528,6 +525,17 @@ def declare(db: Session, game, player: str, decls: list, pay: list, uid=None, un
     if w["order"][w["idx"]] != player:
         raise ValueError(f"It is {NAMES[w['order'][w['idx']]]}'s turn to declare")
     turn = game.current_turn or 1
+    from . import tm_espionage
+    if tm_espionage.holder(db, game) == player:
+        e = espionage or {}
+        use = bool(e.get("use"))
+        if use:
+            esp_inst = tm_espionage._inst(db, game)
+            if esp_inst and esp_inst.id in (pay or []):
+                raise ValueError("You cannot pay with Espionage and also play it before the Headlines")
+        tm_espionage.decide(db, game, player, use, e.get("target") if use else None)
+        st = state(db, game)
+        w = st["war"]
     if not decls:
         de._log(db, game.id, turn, uid, uname, "tm_dow_none", {"faction": player})
         w["done"].append(player)
@@ -738,4 +746,7 @@ def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
         if me and st["stage"] == "war" and w.get("step") == "declare" and cur == me:
             out["war"]["options"] = dow_options(db, game, me)
             out["war"]["pay_cards"] = _payment_cards(db, game, me)
+            from . import tm_espionage
+            if tm_espionage.holder(db, game) == me:
+                out["war"]["espionage"] = {"opponents": [f for f in ORDER if f != me and de._tm_res_player(game, f)]}
     return out

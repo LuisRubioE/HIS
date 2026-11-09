@@ -108,7 +108,12 @@ def ready(db: Session, game) -> bool:
     if not h:
         return True
     dec = _decision(game, h)
-    return bool(dec) and not dec.get("use")
+    if not dec:
+        # never wait for it (a wait would tell everyone someone holds it):
+        # on Turn 2+ the answer came with the holder's declarations of war,
+        # and no answer means no
+        return _turn(game) > 1 and _rest_done(db, game)
+    return not dec.get("use")
 
 
 def maybe_run(db: Session, game, uid=None, uname="system") -> bool:
@@ -181,7 +186,7 @@ def forced_instance(game) -> Optional[int]:
 def view(db: Session, game, me: Optional[str]) -> dict:
     out = {"open": window_open(db, game), "public": _public(game)}
     h = holder(db, game)
-    if ask_now(db, game) and not out["public"] and me and h == me:
+    if _turn(game) == 1 and ask_now(db, game) and not out["public"] and me and h == me:
         dec = _decision(game, me)
         out["mine"] = {"decided": bool(dec), "use": bool(dec and dec.get("use")), "target": (dec or {}).get("target"),
                        "opponents": [f for f in ORDER if f != me and de._tm_res_player(game, f)]}
@@ -202,7 +207,7 @@ def view(db: Session, game, me: Optional[str]) -> dict:
         if i and p and i.state == "in_hand" and i.held_by_player_id == p.id:
             out["forced"] = True
     # someone (unnamed) still has to decide, and only the Headlines are left
-    out["waiting"] = bool(out["open"] and not pub and h and not ready(db, game) and _rest_done(db, game))
+    out["waiting"] = bool(_turn(game) == 1 and out["open"] and not pub and h and not ready(db, game))
     return out
 
 

@@ -8137,7 +8137,11 @@ async function renderTmDiplomacySegments(game) {
         ${no.length ? `<details class="text-xs" style="margin:.25rem 0"><summary>Not possible (${no.length})</summary>${no.map(o => `<div>${esc(nm(o.by))} → ${esc(nm(o.target))}: ${esc(o.why_not)}</div>`).join('')}</details>` : ''}
         <div class="text-sm" style="margin-top:.35rem"><strong>Pay with</strong> <span class="text-xs text-muted">(cost <span class="tmd-cost">0</span> CP · chosen <span class="tmd-paid">0</span> CP)</span></div>
         ${(w.pay_cards || []).map(c => `<label class="tm-resp-row"><input type="checkbox" class="tmd-pay" value="${c.id}" data-cp="${c.cp}" data-wp="${c.war_prep ? 1 : 0}"> ${esc(c.name)} · ${c.cp} CP${c.resource ? ' <span class="text-xs text-muted">(resource)</span>' : ''}${c.war_prep ? ' <span class="text-xs">(pays every war)</span>' : ''}</label>`).join('') || '<p class="text-xs text-muted">No card can pay.</p>'}
-        <div style="display:flex;gap:.35rem;margin-top:.4rem"><button class="btn-primary btn-sm tmd-declare">Declare</button><button class="btn-secondary btn-sm tmd-nodow">No declarations</button></div>`;
+        ${w.espionage ? `<div class="tms-wpbox text-sm"><strong>🕵️ Espionage</strong> <span class="text-xs text-muted">(only you see this)</span>: play it just before the Headlines? You see an opponent's hand, keep one card and give him Espionage.
+          <div class="tm-resp-row" style="margin-top:.2rem"><label><input type="radio" name="tmd-esp" value="0" checked> No</label>
+          <label><input type="radio" name="tmd-esp" value="1"> Yes, against</label> <select class="tme-target tmd-esp-target">${w.espionage.opponents.map(f => `<option value="${esc(f)}">${esc(nm(f))}</option>`).join('')}</select></div>
+          <div class="text-xs text-muted">Your answer goes with your declarations; it cannot be changed later.</div></div>` : ''}
+        <div style="display:flex;gap:.35rem;margin-top:.4rem"><button class="btn-primary btn-sm tmd-declare">Declare</button><button class="btn-secondary btn-sm tmd-nodow">${legal.length ? 'No declarations' : 'Continue: no declarations'}</button></div>`;
     } else if (w.step === 'muslim_join') {
       h += me === 'muslim' ? `<p class="text-sm">${esc(nm(w.cur.declarer_power))} declared war on one of your powers. Bring ${esc(nm(w.cur.other))} into the war too, for free (9.4)?</p>
         <button class="btn-primary btn-sm tmd-join" data-y="1">Yes</button> <button class="btn-secondary btn-sm tmd-join" data-y="0">No</button>` : '<p class="text-sm text-muted">Waiting for the Muslim player: does his other power join the war?</p>';
@@ -8179,12 +8183,17 @@ async function renderTmDiplomacySegments(game) {
     if (p) p.textContent = wp ? 'all (War Preparations)' : paid;
   };
   sec.querySelectorAll('.tmd-dow, .tmd-pay').forEach(x => x.addEventListener('change', recalc));
+  const espAns = () => {
+    if (!qs('input[name=tmd-esp]', sec)) return null;
+    const use = qs('input[name=tmd-esp]:checked', sec)?.value === '1';
+    return { use, target: use ? qs('.tmd-esp-target', sec).value : null };
+  };
   qs('.tmd-declare', sec)?.addEventListener('click', () => {
     const decls = [...sec.querySelectorAll('.tmd-dow:checked')].map(x => ({ by: x.dataset.by, target: x.dataset.t }));
     if (!decls.length) return err({ message: 'Tick at least one declaration, or press "No declarations".' });
-    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value) });
+    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value), espionage: espAns() });
   });
-  qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [] }));
+  qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [], espionage: espAns() }));
   sec.querySelectorAll('.tmd-join').forEach(b => b.addEventListener('click', () => act('muslim-join', { yes: b.dataset.y === '1' })));
   sec.querySelectorAll('.tmd-int').forEach(b => b.addEventListener('click', () => act('intervene', { yes: b.dataset.y === '1' })));
   qs('.tmd-skipall', sec)?.addEventListener('click', async () => {
@@ -8207,7 +8216,7 @@ async function renderTmEspionage(game) {
   if (v.mine) {
     const m = v.mine;
     h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage <span class="text-xs text-muted">(only you see this)</span></div>
-      <p class="text-sm">You hold <strong>Espionage</strong>. Decide now, during the declarations of war: play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
+      <p class="text-sm">You hold <strong>Espionage</strong>. Play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
       <div class="tm-resp-row text-sm"><label><input type="radio" name="tme-use" value="0" ${m.decided && !m.use ? 'checked' : ''}> No</label>
         <label><input type="radio" name="tme-use" value="1" ${m.use ? 'checked' : ''}> Yes, against</label>
         <select class="tme-target">${m.opponents.map(f => `<option value="${esc(f)}" ${m.target === f ? 'selected' : ''}>${esc(P(f))}</option>`).join('')}</select>

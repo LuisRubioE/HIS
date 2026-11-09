@@ -1505,6 +1505,7 @@ class _TmDiplIn(BaseModel):
     decls: list = []
     pay_ids: list = []
     yes: bool = False
+    espionage: Optional[dict] = None
 
 
 def _tm_dipl_actor(db, game_id, faction, user):
@@ -1568,7 +1569,7 @@ def tm_diplomacy_declare(game_id: int, data: _TmDiplIn, faction: Optional[str] =
                          db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
     """9.4: the current player's declarations of war ([] for none) and the cards that pay them."""
     return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.declare(
-        db, g, f, data.decls, data.pay_ids, current_user.id, current_user.display_name))
+        db, g, f, data.decls, data.pay_ids, current_user.id, current_user.display_name, data.espionage))
 
 
 @router.post("/games/{game_id}/tm/diplomacy/muslim-join")
