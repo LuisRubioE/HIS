@@ -10,11 +10,16 @@ def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
     hold TM-062). We replace it with a count so the UI can still show progress."""
     if not isinstance(gv, dict):
         return gv
+    if "tm_resp_cfg" in gv:
+        # TM response-card settings: private to each holder (own endpoint)
+        gv = {k: v for k, v in gv.items() if k != "tm_resp_cfg"}
     pending = gv.get("pending_witchcraft")
-    if isinstance(pending, dict) and "no_responses" in pending:
+    if isinstance(pending, dict) and ("no_responses" in pending or "waiting" in pending):
         gv = {**gv}
         p = {**pending}
-        p["no_responses_count"] = len(p.pop("no_responses") or [])
+        if "no_responses" in p:
+            p["no_responses_count"] = len(p.pop("no_responses") or [])
+        p.pop("waiting", None)   # who is being asked stays secret
         gv["pending_witchcraft"] = p
     return gv
 

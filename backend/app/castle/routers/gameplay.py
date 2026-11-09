@@ -76,7 +76,7 @@ def _get_player(
         # non-triggering players decide whether to cancel the event.
         raise HTTPException(
             400,
-            "Game is waiting for the Witchcraft response — no actions allowed until resolved",
+            "Paused for a possible response card: no actions until it is resolved",
         )
     if game and (game.game_variables or {}).get("pending_conditional_succession"):
         # TM conditional succession (e.g. TM-025 Boabdil): the affected
@@ -927,6 +927,52 @@ def _tm_res_item(game, key):
 def _tm_res_may(game, user, it) -> bool:
     """Only the player who has to act now (or the moderator)."""
     return _tm_plays(game, user, it.get("actor") or it["player"])
+
+
+class _TmResponseCfgIn(BaseModel):
+    mode: str
+    targets: dict = {}
+
+
+@router.get("/games/{game_id}/tm/response-config")
+def tm_response_config_get(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The caller's own response cards (now only TM-062 Witchcraft): whether it
+    holds one, how it is set, and whether a pause is waiting on it. Private:
+    no other player can read it."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    player = _get_player(db, game_id, current_user.id, faction, allow_during_pause=True)
+    out = deck_engine.tm_response_config(db, game, player)
+    db.commit()
+    return out
+
+
+@router.post("/games/{game_id}/tm/response-config")
+def tm_response_config_post(
+    game_id: int,
+    data: _TmResponseCfgIn,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Set the caller's response card: 'none' (never pause) or 'pause' with
+    {card id: 'any' | faction}. Silent: nothing goes to the journal."""
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    player = _get_player(db, game_id, current_user.id, faction, allow_during_pause=True)
+    try:
+        out = deck_engine.tm_response_config_set(db, game, player, data.mode, data.targets)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return out
 
 
 @router.get("/games/{game_id}/tm/resources")

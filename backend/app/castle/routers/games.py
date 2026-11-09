@@ -747,7 +747,8 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
         for p in game.players
     )
     blob = _json.dumps(
-        [game.current_turn, game.status, max_seq, game.game_variables or {}, players],
+        [game.current_turn, game.status, max_seq,
+         {k: v for k, v in (game.game_variables or {}).items() if k != "tm_resp_cfg"}, players],
         sort_keys=True, separators=(",", ":"), default=str,
     )
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
@@ -782,6 +783,8 @@ def update_variables(
     # Update game_variables (e.g. catholic_league)
     if data.game_variables is not None:
         old_vars = dict(game.game_variables or {})
+        # private server-side state: never written by clients
+        data.game_variables.pop("tm_resp_cfg", None)
 
         # PIP board state has one fixed shape per key; refuse writes that don't
         # match instead of storing data the server would ignore or crash on.
@@ -3871,26 +3874,21 @@ def tm090_ruler_falls_ill(
     # onward, but only if TM-062 is currently in someone's hand. Pause the
     # effect and wait for the non-triggering players' decision before applying
     # the debuff.
-    can_intercept = turn >= 3 and deck_engine._tm062_intercept_possible(db, game)
-    if can_intercept:
-        deck_engine._set_pending_witchcraft(
-            db, game, turn, current_user.id, current_user.display_name,
-            card_natural_id="TM-090",
-            card_instance_id=inst.id,
-            triggering_player=player,
-            deferred={
-                "kind": "tm090_ruler_falls_ill",
-                "target_faction": target,
-            },
-        )
-    else:
-        deck_engine._apply_tm090_ruler_falls_ill(
-            db, game, turn, current_user.id, current_user.display_name,
-            target_faction=target,
-        )
+    # Response cards: pause only if a holder of TM-062 Witchcraft set it to
+    # pause for this card (and this player); otherwise it resolves at once.
+    paused = deck_engine.tm_open_response_window(
+        db, game, turn, current_user.id, current_user.display_name,
+        card_natural_id="TM-090",
+        card_instance_id=inst.id,
+        triggering_player=player,
+        deferred={
+            "kind": "tm090_ruler_falls_ill",
+            "target_faction": target,
+        },
+    )
 
     db.commit()
-    return {"ok": True, "target_faction": target, "pending_witchcraft": can_intercept}
+    return {"ok": True, "target_faction": target, "pending_witchcraft": paused}
 
 
 # ── TM-062 Witchcraft response ───────────────────────────────────────────────
@@ -3921,6 +3919,8 @@ def witchcraft_response(
         raise HTTPException(400, "faction required")
     if fnorm == pending.get("player_faction"):
         raise HTTPException(403, "The triggering player cannot respond to Witchcraft")
+    if pending.get("mode") == "config" and fnorm != pending.get("waiting"):
+        raise HTTPException(403, "Nothing to answer")
 
     # The caller must own the responding faction (or be the moderator/admin).
     caller_owns = any(
@@ -3997,6 +3997,23 @@ def witchcraft_response(
         flag_modified(game, "game_variables")
         db.commit()
         return {"ok": True, "used": True}
+
+    if pending.get("mode") == "config":
+        # The only player asked lets the event resolve.
+        deck_engine._fire_witchcraft_deferred(
+            db, game, turn, current_user.id, current_user.display_name,
+            pending.get("deferred") or {},
+        )
+        _append_log(db, game_id, current_user, "tm_response_none", {
+            "cancelled_card": pending.get("card_natural_id"),
+        })
+        gv = dict(game.game_variables or {})
+        gv.pop("pending_witchcraft", None)
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.commit()
+        return {"ok": True, "used": False, "all_declined": True}
 
     # Decline branch. Deliberately no per-faction log or push — publicly
     # naming who declined would leak whether that player holds Witchcraft

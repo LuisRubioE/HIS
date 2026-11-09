@@ -1995,3 +1995,10 @@ body.map-max-on { overflow: hidden; }
 .tm-step-b { margin: .25rem 0 .05rem 1.8rem; }
 .tm-step-b .tm-res-row { margin: .3rem 0; padding-top: .25rem; border-top: 1px solid var(--border); }
 .tm-step-b .tm-res-row:first-child { border-top: 0; padding-top: 0; }
+
+/* TM response cards (Witchcraft settings) */
+.tm-resp-opt { display: block; margin: .45rem 0 .2rem; font-size: .9rem; cursor: pointer; }
+.tm-resp-list { margin: .2rem 0 0 1.4rem; display: flex; flex-direction: column; gap: .35rem; }
+.tm-resp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .85rem; }
+.tm-resp-row select { max-width: 100%; }
+.tm-resp-list.dim { opacity: .5; }

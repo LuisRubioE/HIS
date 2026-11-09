@@ -6899,8 +6899,7 @@ def play_card(
             (succession is not None or pope_key is not None)
             and not from_headlines
             and not _is_mandatory(card)
-            and turn >= 3
-            and _tm062_intercept_possible(db, game)
+            and card.card_natural_id in TM_RESPONSE_EVENTS
         )
         if succession and is_conditional:
             # Conditional succession (TM-025 Boabdil): the map says whether the
@@ -6918,7 +6917,7 @@ def play_card(
                 )
         elif succession and can_intercept:
             new_faction, new_ruler = succession
-            _set_pending_witchcraft(
+            tm_open_response_window(
                 db, game, turn, user_id, user_name,
                 card_natural_id=card.card_natural_id,
                 card_instance_id=card_instance.id,
@@ -6931,7 +6930,7 @@ def play_card(
                 },
             )
         elif pope_key and can_intercept:
-            _set_pending_witchcraft(
+            tm_open_response_window(
                 db, game, turn, user_id, user_name,
                 card_natural_id=card.card_natural_id,
                 card_instance_id=card_instance.id,
@@ -9310,6 +9309,149 @@ def _set_pending_witchcraft(
         "faction": triggering_player.faction,
         "card_natural_id": card_natural_id,
     }, card_instance_id=card_instance_id)
+
+
+# ── TM response cards (for now only TM-062 Witchcraft) ──────────────────────
+# A holder configures the card in private: (A) never pause, or (B) pause for
+# some automated events, played by any player or by one in particular. The
+# game pauses only when the holder asked for it; everyone else sees an
+# anonymous "paused for a possible response card".
+TM_RESPONSE_EVENTS = ("TM-090",)      # automated non-mandatory events it can answer
+_TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
+
+
+def _tm062_inst(db: Session, game: models.CastleGame):
+    return db.query(models.CastleGameCardInstance).join(
+        models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleCard.card_natural_id == TM_WITCHCRAFT_CARD,
+    ).first()
+
+
+def tm_response_targets(db: Session, game: models.CastleGame) -> list:
+    """The events a response card can be set to pause for: the automated,
+    non-mandatory ones that are not in the removed pile."""
+    rows = db.query(models.CastleGameCardInstance).join(
+        models.CastleCard, models.CastleGameCardInstance.card_id == models.CastleCard.id,
+    ).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleCard.card_natural_id.in_(TM_RESPONSE_EVENTS),
+    ).all()
+    out = []
+    for nid in TM_RESPONSE_EVENTS:
+        insts = [r for r in rows if r.card.card_natural_id == nid]
+        if not insts or all(r.state == "removed" for r in insts) or _is_mandatory(insts[0].card):
+            continue
+        out.append({"id": nid, "name": insts[0].card.name})
+    return out
+
+
+def _tm_resp_stamp(inst) -> str:
+    return f"{inst.id}:{inst.drawn_at.isoformat() if inst.drawn_at else ''}"
+
+
+def _tm_resp_cfg_of(db: Session, game: models.CastleGame, faction: str):
+    """(holds, cfg) for a faction. A config is valid only for the copy of the
+    card it was made for: once the card leaves that hand it is forgotten."""
+    inst = _tm062_inst(db, game)
+    pl = _tm_res_player(game, faction)
+    holds = bool(inst and pl and inst.state == "in_hand" and inst.held_by_player_id == pl.id)
+    cfg = ((game.game_variables or {}).get(_TM_RESP_KEY) or {}).get(faction)
+    if not holds or not cfg or cfg.get("stamp") != _tm_resp_stamp(inst):
+        cfg = None
+    return holds, inst, cfg
+
+
+def tm_response_config(db: Session, game: models.CastleGame, player: models.CastleGamePlayer) -> dict:
+    holds, inst, cfg = _tm_resp_cfg_of(db, game, player.faction)
+    gv = game.game_variables or {}
+    store = gv.get(_TM_RESP_KEY) or {}
+    if player.faction in store and not cfg:
+        # stale: the card left this hand since it was configured
+        gv = dict(gv)
+        st = dict(store)
+        st.pop(player.faction, None)
+        gv[_TM_RESP_KEY] = st
+        _tm_save_gv(db, game, gv)
+    pend = gv.get("pending_witchcraft") or {}
+    return {
+        "holds": holds,
+        "card": {"id": TM_WITCHCRAFT_CARD, "name": inst.card.name if inst else "Witchcraft"} if holds else None,
+        "configured": bool(cfg),
+        "mode": (cfg or {}).get("mode", "none"),
+        "targets": (cfg or {}).get("targets", {}),
+        "options": tm_response_targets(db, game) if holds else [],
+        "opponents": [p.faction for p in game.players
+                      if p.status == "confirmed" and p.faction in _TM_PLAYERS and p.faction != player.faction],
+        "pending_mine": bool(pend.get("mode") == "config" and pend.get("waiting") == player.faction),
+    }
+
+
+def tm_response_config_set(db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+                           mode: str, targets: dict) -> dict:
+    holds, inst, _cfg = _tm_resp_cfg_of(db, game, player.faction)
+    if not holds:
+        raise ValueError("You do not hold a response card")
+    if mode not in ("none", "pause"):
+        raise ValueError("mode must be 'none' or 'pause'")
+    valid = {t["id"] for t in tm_response_targets(db, game)}
+    others = {p.faction for p in game.players if p.status == "confirmed" and p.faction in _TM_PLAYERS} - {player.faction}
+    clean = {}
+    for nid, who in (targets or {}).items():
+        if nid not in valid:
+            raise ValueError(f"{nid} cannot be answered by a response card")
+        if who != "any" and who not in others:
+            raise ValueError(f"Unknown player: {who}")
+        clean[nid] = who
+    if mode == "pause" and not clean:
+        raise ValueError("Pick at least one card to pause for")
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get(_TM_RESP_KEY) or {})
+    st[player.faction] = {"stamp": _tm_resp_stamp(inst), "mode": mode, "targets": clean if mode == "pause" else {}}
+    gv[_TM_RESP_KEY] = st
+    _tm_save_gv(db, game, gv)
+    return tm_response_config(db, game, player)
+
+
+def tm_open_response_window(
+    db: Session, game: models.CastleGame, turn: int,
+    user_id: Optional[int], user_name: str, *,
+    card_natural_id: str, card_instance_id: int,
+    triggering_player: models.CastleGamePlayer, deferred: dict,
+) -> bool:
+    """An automated event is about to resolve. Pause only if the holder of a
+    response card set it to pause for this card (and this player); otherwise
+    resolve it at once. Returns True when the game is paused."""
+    waiting = None
+    for f in _TM_PLAYERS:
+        if f == triggering_player.faction:
+            continue
+        holds, _inst, cfg = _tm_resp_cfg_of(db, game, f)
+        if not (holds and cfg and cfg.get("mode") == "pause"):
+            continue
+        who = (cfg.get("targets") or {}).get(card_natural_id)
+        if who == "any" or who == triggering_player.faction:
+            waiting = f
+            break
+    if not waiting:
+        _fire_witchcraft_deferred(db, game, turn, user_id, user_name, deferred)
+        return False
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = {
+        "mode": "config",
+        "card_natural_id": card_natural_id,
+        "card_instance_id": card_instance_id,
+        "player_id": triggering_player.id,
+        "player_faction": triggering_player.faction,
+        "waiting": waiting,          # scrubbed from API responses
+        "deferred": deferred,
+    }
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_response_pause", {
+        "faction": triggering_player.faction, "card_natural_id": card_natural_id,
+    }, card_instance_id=card_instance_id)
+    return True
 
 
 def _fire_witchcraft_deferred(

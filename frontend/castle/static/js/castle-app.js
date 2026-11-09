@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=48';
+import { CastleAPI, onMutation } from './castle-api.js?v=49';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=46';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -1488,7 +1488,10 @@ async function loadGameDetail(gameId, opts = {}) {
     // keyed by the pending card instance. If that state is lost the backend
     // treats a repeat decline as a no-op.
     const wcPending = game.game_variables?.pending_witchcraft;
-    if (wcPending) {
+    // TM response cards: the holder's private settings, the anonymous pause,
+    // and the blocking prompt for the one player who is asked.
+    if (game.game_type_code === 'tm') _tmRenderResponseCards(game, wcPending).catch(() => {});
+    if (wcPending && wcPending.mode !== 'config') {
       renderWitchcraftBanner(wcPending);
       const wcKey = `wc:${currentGameId}:${currentUser?.id ?? ''}:${wcPending.card_instance_id ?? wcPending.card_natural_id ?? ''}`;
       const isTriggering = activeFaction === wcPending.player_faction;
@@ -7973,6 +7976,109 @@ async function openWitchcraftModal(pending, hand, wcKey) {
   qs('#wc-decline', box)?.addEventListener('click', () => respond(false));
 }
 
+// ── TM response cards (for now only TM-062 Witchcraft) ──────────────────────
+// Each holder sets the card in private: never pause (default), or pause for
+// some automated events, played by any player or by one in particular. The
+// game pauses only for a holder who asked; everyone sees the same anonymous
+// "paused for a possible response card", and only the holder is prompted.
+const _tmFacName = (f) => f ? f.charAt(0).toUpperCase() + f.slice(1).replace('_', ' ') : '?';
+async function _tmRenderResponseCards(game, pending) {
+  document.getElementById('tm-resp-banner')?.remove();
+  document.getElementById('wc-banner')?.remove();
+  const info = qs('#info-section');
+  const cardName = (nid) => nid === 'TM-090' ? 'TM-090 Ruler Falls Ill' : nid;
+  if (pending && pending.mode === 'config') {
+    const b = el('div', 'panel mb');
+    b.id = 'wc-banner';
+    b.style.cssText = 'border:1px solid var(--warning);background:rgba(240,165,0,.07)';
+    b.innerHTML = `<div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">⏸ Paused for a possible response card</div>
+      <p class="text-sm">${esc(_tmFacName(pending.player_faction))} played <strong>${esc(cardName(pending.card_natural_id))}</strong>. The game waits until it is decided whether a response card is played against it.</p>`;
+    info?.prepend(b);
+  }
+  if (isObserver || !activeFaction || activeFaction === 'moderator') return;
+  let cfg;
+  try { cfg = await CastleAPI.tmResponseConfig(game.id, activeFaction); } catch { return; }
+  if (pending && pending.mode === 'config' && cfg.pending_mine && !document.querySelector('#wc-modal')) {
+    _tmOpenResponsePrompt(pending, cardName);
+  }
+  if (!cfg.holds) return;
+  const box = el('div', 'panel mb');
+  box.id = 'tm-resp-banner';
+  const summary = cfg.mode === 'pause'
+    ? Object.entries(cfg.targets).map(([nid, who]) => `${esc(cardName(nid))} (${who === 'any' ? 'any player' : 'only ' + esc(_tmFacName(who))})`).join(', ')
+    : '';
+  if (!cfg.configured) {
+    box.style.cssText = 'border:2px solid var(--warning);background:rgba(240,165,0,.10)';
+    box.innerHTML = `<div class="section-title" style="color:var(--warning);border-bottom:none;margin-bottom:.25rem">⚠️ Attention: you have a response card to set up</div>
+      <p class="text-sm"><strong>${esc(cfg.card.name)}</strong> is in your hand. Until you set it up, the game will <u>not</u> pause for it.</p>
+      <button class="btn-primary btn-sm" id="tm-resp-open">Set up ${esc(cfg.card.name)}</button>`;
+  } else {
+    box.innerHTML = `<div class="text-sm">🪄 <strong>${esc(cfg.card.name)}</strong> (only you see this): ${cfg.mode === 'pause' ? `pause for ${summary}` : 'I will not use it (no pause)'}
+      <button class="btn-ghost btn-sm" id="tm-resp-open">Change</button></div>`;
+  }
+  info?.prepend(box);
+  qs('#tm-resp-open', box)?.addEventListener('click', () => _tmOpenResponseConfig(game, cfg, cardName));
+}
+
+function _tmOpenResponseConfig(game, cfg, cardName) {
+  document.getElementById('tm-resp-modal')?.remove();
+  const ov = el('div', 'overlay'); ov.id = 'tm-resp-modal';
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '540px';
+  const opts = cfg.options || [];
+  const whoSel = (nid) => `<select class="tm-resp-who" data-nid="${esc(nid)}"><option value="any">played by any player</option>${cfg.opponents.map(f =>
+    `<option value="${esc(f)}" ${cfg.targets[nid] === f ? 'selected' : ''}>played only by ${esc(_tmFacName(f))}</option>`).join('')}</select>`;
+  box.innerHTML = `<div class="overlay-header"><h3>🪄 ${esc(cfg.card.name)}: response card</h3></div>
+    <p class="text-xs text-muted">Only you see this. You can change it at any time. The game never pauses when you play one of these cards yourself.</p>
+    <label class="tm-resp-opt"><input type="radio" name="tm-resp-mode" value="none" ${cfg.mode !== 'pause' ? 'checked' : ''}> <strong>A)</strong> I will not use it</label>
+    <label class="tm-resp-opt"><input type="radio" name="tm-resp-mode" value="pause" ${cfg.mode === 'pause' ? 'checked' : ''}> <strong>B)</strong> Pause so I can use it against these cards:</label>
+    <div class="tm-resp-list">${opts.length ? opts.map(o => `<div class="tm-resp-row"><label><input type="checkbox" class="tm-resp-card" value="${esc(o.id)}" ${cfg.targets[o.id] ? 'checked' : ''}> ${esc(o.id)} ${esc(o.name)}</label> ${whoSel(o.id)}</div>`).join('')
+      : '<p class="text-sm text-muted">No automated event it can answer is in play now.</p>'}</div>
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem"><button class="btn-primary btn-sm" id="tm-resp-save">Save</button><button class="btn-ghost btn-sm" id="tm-resp-cancel">Cancel</button></div>
+    <p class="error-msg" id="tm-resp-err"></p>`;
+  ov.appendChild(box); document.body.appendChild(ov);
+  const sync = () => {
+    const pause = qs('input[name=tm-resp-mode]:checked', box)?.value === 'pause';
+    qs('.tm-resp-list', box)?.classList.toggle('dim', !pause);
+  };
+  box.querySelectorAll('input[name=tm-resp-mode]').forEach(r => r.addEventListener('change', sync));
+  box.querySelectorAll('.tm-resp-card').forEach(c => c.addEventListener('change', () => {
+    if (c.checked) { const r = qs('input[name=tm-resp-mode][value=pause]', box); r.checked = true; sync(); }
+  }));
+  sync();
+  qs('#tm-resp-cancel', box).addEventListener('click', () => ov.remove());
+  qs('#tm-resp-save', box).addEventListener('click', async () => {
+    const mode = qs('input[name=tm-resp-mode]:checked', box).value;
+    const targets = {};
+    if (mode === 'pause') box.querySelectorAll('.tm-resp-card:checked').forEach(c => {
+      targets[c.value] = qs(`.tm-resp-who[data-nid="${c.value}"]`, box).value;
+    });
+    try {
+      await CastleAPI.tmSetResponseConfig(game.id, mode, targets, activeFaction);
+      ov.remove();
+      _tmRenderResponseCards(game, game.game_variables?.pending_witchcraft).catch(() => {});
+    } catch (e) { qs('#tm-resp-err', box).textContent = e.message; }
+  });
+}
+
+function _tmOpenResponsePrompt(pending, cardName) {
+  // Blocking: no way to close it but to decide.
+  const ov = el('div', 'overlay'); ov.id = 'wc-modal';
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '500px';
+  box.innerHTML = `<div class="overlay-header"><h3>🪄 Your response card</h3></div>
+    <p class="text-sm">${esc(_tmFacName(pending.player_faction))} just played <strong>${esc(cardName(pending.card_natural_id))}</strong>. You set <strong>Witchcraft</strong> to pause for it. The game waits for your decision.</p>
+    <p class="text-muted text-xs">If you play it, both cards are discarded and the event does not resolve.</p>
+    <div class="flex gap-sm flex-wrap" style="margin-top:.75rem"><button class="btn-primary btn-sm" id="wc-use">Play Witchcraft: cancel it</button><button class="btn-secondary btn-sm" id="wc-decline">Let it resolve</button></div>
+    <p class="error-msg" id="wc-error"></p>`;
+  ov.appendChild(box); document.body.appendChild(ov);
+  const respond = async (use) => {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await CastleAPI.witchcraftResponse(currentGameId, use, activeFaction); ov.remove(); await loadGameDetail(currentGameId); }
+    catch (e) { qs('#wc-error', box).textContent = e.message; box.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  qs('#wc-use', box).addEventListener('click', () => respond(true));
+  qs('#wc-decline', box).addEventListener('click', () => respond(false));
+}
+
 // ── TM conditional succession (e.g. TM-025 Boabdil) ─────────────────────────
 
 function renderConditionalSuccessionBanner(pending) {
@@ -8360,6 +8466,8 @@ const ACTION_EMOJI = {
   witchcraft_used: '🪄',
   witchcraft_decline: '🪄',
   witchcraft_declined_all: '🪄',
+  tm_response_pause: '⏸',
+  tm_response_none: '🪄',
   toggle_activated: '🔔',
   toggle_deactivated: '🔕',
   toggle_auto_activated: '🔔',
@@ -8684,6 +8792,10 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'tm_response_pause':
+      return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}: paused for a possible response card`;
+    case 'tm_response_none':
+      return `No response card was played: ${esc(d.cancelled_card || '')} resolves`;
     case 'witchcraft_declined_all':
       return `Everyone declined Witchcraft — ${esc(d.cancelled_card || '')} resolves`;
     case 'pope_succession': {

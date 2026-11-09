@@ -381,6 +381,14 @@ const CastleAPI = {
       instance_id: instanceId, target_faction: targetFaction, notes,
     });
   },
+  async tmResponseConfig(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/response-config${q}`);
+  },
+  async tmSetResponseConfig(gameId, mode, targets, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/response-config${q}`, { mode, targets });
+  },
   async witchcraftResponse(gameId, use, faction) {
     return _request('POST', `/games/${gameId}/events/witchcraft-response`, { use, faction });
   },
