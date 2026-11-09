@@ -2,6 +2,11 @@
 
 Documento de diseño. Estado: **propuesta**. Base: `develop` en `8511b78`.
 
+Decisiones ya tomadas:
+
+- La grabación (`record`) se activa en **todos los tipos de juego**, no solo en Tanto Monta. Es previsible que PIP e IE sigan el mismo camino que TM y que se añadan juegos nuevos.
+- VQ probablemente saldrá de CASTLE cuando exista en Rally the Troops. El diseño debe permitir retirar un tipo de juego sin perder su historia (5.9).
+
 ## 1. Contexto y objetivo
 
 CASTLE quiere ir automatizando Tanto Monta hasta poder hacer cumplir sus reglas, como hace Rally the Troops. Ese camino exige tres capacidades que hoy no existen:
@@ -47,6 +52,8 @@ Lo que la Fase 0 **no** hace: no vuelve puro el motor, no hace cumplir ninguna r
 | D7 | Para las ediciones libres se guarda el **efecto** (el cambio realmente aplicado tras la fusión a tres vías), no solo la intención | Una edición libre se puede volver a aplicar aunque `merge3` cambie en el futuro |
 | D8 | Solo se registran los comandos **aplicados**. Si la petición falla y se revierte, el comando desaparece con ella | Simplicidad. Los rechazos se cuentan en los logs del servidor |
 | D9 | `castle_games` gana un `state_version` que sube con cada comando | Base para el control optimista de concurrencia de fases posteriores y para un token de sincronización más barato |
+| D10 | Se graba en todos los tipos de juego. Lo que cambia de un juego a otro (tablas de fases propias, ediciones libres, claves privadas) se declara en un **registro de tipos de juego** y no se reparte en condicionales (5.8) | Añadir un juego nuevo, o retirar VQ, toca una entrada del registro y no el mecanismo de grabación |
+| D11 | La revelación de la semilla y la apertura de una época nueva se deciden en **un solo punto**: el `before_commit` detecta el paso de `status` a `completed` y `rng_for` abre época nueva si la última ya está revelada | No depende de enganchar cada camino que termina o reactiva una partida, ni de los que se añadan en el futuro |
 
 ## 4. El generador de azar
 
@@ -137,8 +144,12 @@ CREATE TABLE castle_game_rng (
 ```
 
 - **Al crear la semilla** se escribe en el diario `rng_committed {epoch, commitment}`, que es público.
-- **Al terminar la partida** (`status = completed`) se escribe `rng_revealed {epoch, seed_hex}`. Con la semilla, cualquier jugador puede recalcular todos los dados de esa época.
-- **Si la partida se reactiva** (`tm_revert_victory`, restauración de una partida borrada), se abre la época `n + 1` con semilla nueva y se publica su compromiso. La época revelada ya no se usa.
+- **Al terminar la partida** se escribe `rng_revealed {epoch, seed_hex}`. Con la semilla, cualquier jugador puede recalcular todos los dados de esa época.
+- **Si la partida se reactiva**, se abre la época `n + 1` con semilla nueva y se publica su compromiso. La época revelada ya no se usa.
+- **Dónde se decide (D11).** El `before_commit` compara el `status` del inicio del comando con el del final. Si pasó a `completed`, revela la época actual. `rng_for` nunca entrega una época revelada: si la última lo está, crea la siguiente. Así no importa por qué camino termine o se reactive una partida. Los caminos conocidos hoy, como referencia para las pruebas:
+  - terminan la partida: `tm_watch_autowin` (victoria automática de TM), `_advance_war_turn` (fin de la guerra en IE), y `_advance_turn` por victoria o por límite de turnos;
+  - la reactiva: `tm_revert_victory`;
+  - `restore_deleted_game` no necesita época nueva, porque borrar no revela la semilla.
 - La semilla **nunca** sale por la API ni entra en `game_variables`, y los endpoints de administración no la exponen mientras no esté revelada. Hay que añadir `castle_game_rng` a `BACKUP_TABLES`; los respaldos ya van cifrados.
 
 ### 4.4 Pruebas hechas a la implementación de referencia
@@ -163,6 +174,8 @@ Se ejecutaron en un entorno aislado, sin tocar el repositorio:
 | `deck_engine.py`, funciones comunes, VQ e IE | 11 | **Barajado del mazo** (`_shuffle_deck`, `reshuffle_deck`), descarte al azar, tableros de España y Portugal, National Goals |
 
 En cada llamada se revisa además que la lista venga **ordenada**. Una prueba automática (5.7) impide que vuelva a aparecer `import random` dentro de `backend/app/castle/`, salvo en `rng.py`.
+
+Orden de las tandas: primero las funciones **comunes** (barajado del mazo y descarte al azar), porque las usan los cuatro juegos; luego TM, PIP e IE; **VQ al final**. Aunque VQ vaya a salir, sus llamadas también se migran: son pocas, y una excepción en la prueba de `random` sería una puerta abierta para el siguiente juego.
 
 ## 5. El registro de comandos
 
@@ -297,6 +310,43 @@ Hoy el repositorio no tiene pruebas. Se añade `backend/tests/` con pytest y SQL
   - una petición que falla no deja comando;
   - la cadena `hash_before`/`hash_after` es continua.
 
+### 5.8 Registro de tipos de juego
+
+La grabación es común a todos los juegos, pero cada juego aporta piezas propias. Para no llenar el mecanismo de condicionales `if game.game_type_code == ...`, se declaran en un registro, `backend/app/castle/game_types.py`:
+
+```python
+@dataclass(frozen=True)
+class GameTypeSpec:
+    code: str                                   # "tm", "pip", "ie", "vq", ...
+    name: str                                   # "Tanto Monta"
+    free_edit_verbs: frozenset[str]             # verbs recorded as kind="free_edit"
+    private_gv_keys: frozenset[str]             # never sent to clients, e.g. {"tm_esp_private"}
+    fingerprint_extra: Callable[[Session, CastleGame], dict] | None = None
+    retired: bool = False                       # still readable, no new games (5.9)
+
+GAME_TYPES: dict[str, GameTypeSpec] = {
+    "tm":  GameTypeSpec("tm",  "Tanto Monta", ...),
+    "pip": GameTypeSpec("pip", "Primus Inter Pares", ...),
+    "ie":  GameTypeSpec("ie",  "Imperial Elegy", ...),
+    "vq":  GameTypeSpec("vq",  "Virgin Queen", ...),
+}
+```
+
+- **`fingerprint_extra`** añade a la huella el estado que solo existe en un juego, por ejemplo las tablas de edictos de PIP o de headlines de TM. La huella común (5.2) cubre lo compartido.
+- **`private_gv_keys`** recoge en un solo lugar las claves que hoy oculta `_scrub_game_variables`. En la Fase 0 solo se usa para no exponerlas si algún día los comandos se muestran por la API (por ejemplo, en un visor de repeticiones). En la Fase 1 se convierte en la base de la vista por lista blanca.
+- **Un juego nuevo** necesita una entrada en el registro y nada más para quedar grabado desde su primera partida. Una prueba comprueba que todo `game_type_code` que exista en `castle_games` tenga su entrada.
+
+### 5.9 Retirada de un tipo de juego (previsto para VQ)
+
+`castle_commands`, `castle_snapshots` y `castle_game_rng` borran en cascada con la partida. Si un día se borran las partidas de VQ, se pierde su historia. Por eso, retirar un tipo de juego sigue estos pasos:
+
+1. Marcar `retired=True` en el registro. No se pueden crear partidas nuevas de ese tipo, pero las existentes se pueden leer.
+2. Revelar la semilla de las partidas que queden abiertas, ya que no se van a jugar más.
+3. Exportar cada partida (fila de la partida, jugadores, cartas, diario, comandos, fotos y semillas) a un archivo JSON cifrado con la misma clave de los respaldos (`BACKUP_ENCRYPTION_KEY`).
+4. Solo entonces, si se quiere, borrar las partidas de la base.
+
+El script de exportación entra en el PR 5 (sección 7), porque comparte formato con los respaldos.
+
 ## 6. Volumen estimado
 
 No tengo cifras reales de producción, así que esto es una estimación que **hay que medir**. La medida es fácil: `SELECT game_id, count(*) FROM castle_action_log GROUP BY game_id` da el orden de magnitud de las acciones por partida.
@@ -311,9 +361,9 @@ Cada paso es un PR independiente sobre `develop`.
 |---|---|---|
 | 1 | `castle/rng.py` y `test_rng.py`, sin conectar a nada | Pruebas en verde |
 | 2 | Tablas `castle_game_rng`, `castle_commands` y `castle_snapshots`; columna `state_version`; las tres tablas en `BACKUP_TABLES` | Arranque limpio en SQLite y en Postgres de staging; respaldo y restauración incluyen las tablas |
-| 3 | `state_fingerprint`, `command_context`, los oyentes `before_commit` y `after_flush`, la foto `genesis` y `X-Castle-Request-Id` en `castle-api.js`. Detrás de `CASTLE_COMMANDS=off\|record` | Una partida de staging completa con `record`, sin cambios visibles y con `chain_ok` siempre verdadero salvo causas conocidas |
-| 4 | Migración de las 37 llamadas al generador, en tandas: dados y headlines; Tanto Monta; PIP; VQ e IE. Cada tanda revisa el orden de las listas | `test_no_stdlib_random.py` en verde; el arnés de bots juega una partida de PIP sin errores |
-| 5 | Compromiso y revelación de la semilla, épocas en las reactivaciones y `_heal_orphan_committed_cards` como comando | Una partida terminada publica su semilla; un script de verificación recalcula los dados del diario |
+| 3 | Registro de tipos de juego (5.8), `state_fingerprint`, `command_context`, los oyentes `before_commit` y `after_flush`, la foto `genesis` y `X-Castle-Request-Id` en `castle-api.js`. Detrás de `CASTLE_COMMANDS=off\|record`, que en `record` graba **los cuatro juegos** | Una partida de staging de cada juego (TM, PIP, IE y VQ) con `record`, sin cambios visibles y con `chain_ok` siempre verdadero salvo causas conocidas |
+| 4 | Migración de las 37 llamadas al generador, en tandas: funciones comunes y dados; TM; PIP; IE; VQ. Cada tanda revisa el orden de las listas | `test_no_stdlib_random.py` en verde; el arnés de bots juega una partida de PIP sin errores |
+| 5 | Compromiso y revelación de la semilla con épocas, decididas en un solo punto (D11); `_heal_orphan_committed_cards` como comando; script de exportación para retirar un tipo de juego (5.9) | Una partida terminada por cada uno de los cinco caminos conocidos publica su semilla; una victoria revertida abre época nueva; un script de verificación recalcula los dados del diario |
 | 6 (opcional) | Línea base de Alembic, marcada sobre la base de producción | Migraciones posteriores sin DDL a mano en `main.py` |
 
 ## 8. Riesgos y preguntas abiertas
@@ -322,8 +372,8 @@ Cada paso es un PR independiente sobre `develop`.
 2. **Ids y marcas de tiempo.** Al volver a ejecutar comandos en otra base, los ids y las horas no coinciden. Para eso están `created_rows` y la exclusión de `*_at`, pero la traducción de ids es trabajo de la Fase 1.
 3. **Orden de las consultas.** Cualquier código que dependa del orden de filas sin `ORDER BY`, aunque no use azar, rompe la reproducibilidad. La migración del PR 4 revisa los casos ligados al azar; los demás saldrán como divergencias de huella en la Fase 1.
 4. **Fuentes de no determinismo además del azar**: `datetime.now()` usado en decisiones (hay 39 usos en el motor, la mayoría para marcar horas) y el catálogo de cartas reimportado a mitad de partida (cubierto por `env.catalog`).
-5. **Revelar la semilla.** Si alguna partida "terminada" puede volver a activarse por un camino distinto de los dos conocidos, revelaría una semilla en uso. Las épocas lo resuelven siempre que **todo** camino de reactivación pase por `rng_for` antes de tirar. Hay que confirmar la lista completa de esos caminos.
-6. **Decisión pendiente**: ¿se activa `record` también para VQ, PIP e IE desde el principio, o solo para Tanto Monta? Recomiendo todos, porque el costo marginal es bajo y la historia grabada vale para todos.
+5. **Revelar la semilla.** Queda cubierto por D11: la revelación se decide al ver el cambio de `status` y `rng_for` nunca entrega una época revelada, sea cual sea el camino. El único hueco sería código que tire dados **sin** pasar por `rng_for`, y eso lo impide la prueba de `random`.
+6. **Grabar los cuatro juegos multiplica el volumen.** La estimación de la sección 6 es por partida; el total depende de cuántas partidas haya en curso de cada juego. Se mide en staging durante el PR 3.
 
 ## 9. Lo que habilita la Fase 0
 
