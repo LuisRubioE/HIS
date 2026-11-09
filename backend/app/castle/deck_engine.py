@@ -2913,7 +2913,7 @@ def _tm_auto_resources(db: Session, game: models.CastleGame, uid: Optional[int],
 
 
 def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str,
-                        uid: Optional[int], uname: str) -> None:
+                        uid: Optional[int], uname: str, now: bool = False) -> None:
     """Reveal a resource as it reaches a Warehouse in Winter (18.8): VP onto the
     player's card, a card draw as a +1 Card marker for next turn, units to a
     controlled home space (key, fortified, strategic, then unfortified); CP stay
@@ -2932,6 +2932,15 @@ def _tm_reveal_resource(db: Session, game: models.CastleGame, inst, faction: str
         _tm_save_gv(db, game, gv)
         inst.state, inst.held_by_player_id = "removed", None
         info["effect"] = f"+{n} VP"
+    elif name.lower().startswith("draw card") and now:
+        # outside the Winter the card is drawn at once (6.3)
+        inst.state, inst.held_by_player_id = "discarded", None
+        pl = _tm_res_player(game, faction)
+        try:
+            drawn = draw_card(db, game, pl, uid, uname, "main") if pl else None
+            info["effect"] = "a card drawn" if drawn else "no card left to draw"
+        except ValueError:
+            info["effect"] = "no card left to draw"
     elif name.lower().startswith("draw card"):
         gv = dict(game.game_variables or {})
         tv = dict(gv.get("tm_vp") or {})
@@ -8356,6 +8365,8 @@ def _advance_turn(
                 if isinstance(mv, dict) and mv.get("resolved"):
                     if isinstance(mv.get("init"), dict):
                         mv["infl"] = dict(mv["init"])
+                    for bp in mv.get("banned") or []:     # 9.4: no marker after declaring war on it
+                        mv.setdefault("infl", {})[bp] = 0
                     mv["resolved"] = False
                     reset.append(mk)
             if reset:
@@ -8403,6 +8414,12 @@ def _advance_turn(
                 _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": len(tmm) - len(kept)})
         # 8.1 / 8.2 / 20.2: the new turn's Card Draw Phase upkeep
         _tm_card_draw_upkeep(db, game, new_turn, user_id, user_name)
+        # 9.4: the Diplomacy Chart as the turn starts, to know later which
+        # peace was made in this turn's negotiations
+        from . import tm_diplomacy as _tmd
+        gv_s = dict(game.game_variables or {})
+        gv_s["tm_dip_start"] = dict(_tmd.chart_snapshot(game), turn=new_turn)
+        _tm_save_gv(db, game, gv_s)
 
     # PIP: all committed religious leaders / archbishops reset to uncommitted
     # at the turn's end.

@@ -142,7 +142,11 @@ def _diplomacy_ready_to_yield_to_headlines(
     if turn == 1:
         return True  # TM Turn 1 has no diplomacy
     phase = _diplomacy_phase_for_turn(db, game, turn)
-    return bool(phase and phase.status == "completed")
+    if not (phase and phase.status == "completed"):
+        return False
+    # then the Ransom and War Segments (9.3, 9.4)
+    from .. import tm_diplomacy
+    return tm_diplomacy.done(db, game)
 
 
 def _get_or_create_phase(

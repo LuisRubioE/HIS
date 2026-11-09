@@ -381,6 +381,14 @@ const CastleAPI = {
       instance_id: instanceId, target_faction: targetFaction, notes,
     });
   },
+  async tmDiplomacy(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/diplomacy${q}`);
+  },
+  async tmDiplomacyAct(gameId, what, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/diplomacy/${what}${q}`, body || {});
+  },
   async tmResponseConfig(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/response-config${q}`);

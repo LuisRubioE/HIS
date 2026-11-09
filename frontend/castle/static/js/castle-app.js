@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=49';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=46';
+import { CastleAPI, onMutation } from './castle-api.js?v=50';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -1455,6 +1455,7 @@ async function loadGameDetail(gameId, opts = {}) {
 
     // Headlines phase panel (TM-only)
     if (game.game_type_code === 'tm') {
+      renderTmDiplomacySegments(game).catch(() => {});
       renderHeadlinesPanel(game).catch(() => {});
     }
     // Edict phase panel (PIP-only). Call it ALWAYS — it self-hides and clears its
@@ -8082,6 +8083,114 @@ function _tmOpenResponsePrompt(pending, cardName) {
   qs('#wc-decline', box).addEventListener('click', () => respond(false));
 }
 
+// ── TM Diplomacy Phase after the negotiations: Ransom and War (9.3, 9.4) ────
+async function renderTmDiplomacySegments(game) {
+  const sec = qs('#tm-dipl-section');
+  if (!sec) return;
+  if (game.game_type_code !== 'tm' || (game.current_turn || 1) < 2 || game.status !== 'active') { sec.hidden = true; sec.innerHTML = ''; return; }
+  let v;
+  try { v = await CastleAPI.tmDiplomacy(game.id, activeFaction && activeFaction !== 'moderator' ? activeFaction : null); } catch { sec.hidden = true; return; }
+  if (!v || !v.stage || v.stage === 'done') { sec.hidden = true; sec.innerHTML = ''; return; }
+  const N = v.names || {}, nm = (p) => N[p] || _tmFacName(p);
+  const me = activeFaction, isMod = me === 'moderator';
+  const chip = (txt, st) => `<span class="tm-chip ${st}">${txt}</span>`;
+  const anyOpen = v.captives.some(c => c.status === 'open');
+  let h = `<div class="section-title" style="border-color:var(--accent)">⚖️ Diplomacy Phase, Turn ${v.turn}: Ransom and War</div>
+    <div class="tm-steps-chips" style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .5rem">${chip('1 · Negotiations ✓', 'done')}${chip('2 · Ransom (9.3)', v.stage === 'ransom' ? 'now' : 'done')}${chip('3 · Declarations of war (9.4)', v.stage === 'war' ? 'now' : 'later')}${chip('Then: Headlines', 'later')}</div>`;
+  if (v.stage === 'ransom') {
+    h += `<div class="text-xs text-muted" style="margin-bottom:.35rem">Everyone at once. The owner of a captured leader may ransom him with one resource (the captor takes it at random) or one card he picks (not a Home card); the leader goes to a home key his power controls. Then the captor of a leader still captive may roll one die + his Battle Rating: on 5+ he draws a resource or puts Unrest in up to three home spaces of the leader's power.</div>`;
+    if (!v.captives.length) h += '<p class="text-sm text-muted">No leader is captive.</p>';
+    v.captives.forEach(c => {
+      const who = `<strong>${esc(c.name)}</strong> <span class="text-xs text-muted">(${esc(nm(c.power))}, battle ${c.battle})</span> in ${esc(nm(c.captor))}'s dungeon`;
+      let body = '';
+      const r = c.roll;
+      const rollTxt = r === 'skip' ? 'no roll' : r ? `rolled ${r.die} + ${r.battle} = ${r.total}${r.ok ? ' ✔' : ' (no benefit)'}${r.choice ? ` → ${r.choice === 'resource' ? 'a resource' : 'Unrest'}` : ''}` : '';
+      if (c.status === 'ransomed') body = '✔ ransomed';
+      else if (c.status === 'released') body = '✔ released';
+      else if (c.status === 'open' && c.owner === me) {
+        body = `<div class="tm-row"><label class="text-xs">Back to <select class="tmd-key">${(c.keys || []).map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label></div>
+          <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.25rem">
+            <button class="btn-primary btn-sm tmd-pay-res" data-l="${esc(c.id)}" ${v.has_resource ? '' : 'disabled title="You have no resource"'}>Pay a resource (at random)</button>
+            <select class="tmd-card">${(v.ransom_cards || []).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+            <button class="btn-primary btn-sm tmd-pay-card" data-l="${esc(c.id)}" ${(v.ransom_cards || []).length ? '' : 'disabled'}>Pay this card</button>
+            <button class="btn-secondary btn-sm tmd-keep" data-l="${esc(c.id)}">Leave him captive</button></div>`;
+      } else if (c.status === 'open') body = `<span class="text-muted">waiting for ${esc(nm(c.owner))}</span>`;
+      else if (c.status === 'kept') {
+        if (c.captor === me && !anyOpen && r == null) body = `<button class="btn-primary btn-sm tmd-roll" data-l="${esc(c.id)}">Roll d6 + ${c.battle}</button> <button class="btn-ghost btn-sm tmd-skip" data-l="${esc(c.id)}">No roll</button>`;
+        else if (c.captor === me && r && r.ok && !r.choice) body = `${esc(rollTxt)}: <button class="btn-primary btn-sm tmd-res" data-l="${esc(c.id)}" ${c.pool ? '' : 'disabled title="The naval pool is empty"'}>Draw a resource</button>
+            <span class="text-xs">or Unrest in up to 3:</span> ${(c.unrest_options || []).map(o => `<label class="text-xs"><input type="checkbox" class="tmd-un" value="${esc(o.id)}"> ${esc(o.name)}</label>`).join(' ')} <button class="btn-secondary btn-sm tmd-unrest" data-l="${esc(c.id)}">Place Unrest</button>`;
+        else body = rollTxt ? esc(rollTxt) : (anyOpen ? 'stays captive (the captor rolls once every ransom is answered)' : `<span class="text-muted">waiting for ${esc(nm(c.captor))}'s roll</span>`);
+        if (c.captor === me && r == null) body += ` <button class="btn-ghost btn-sm tmd-release" data-l="${esc(c.id)}" title="Agreed in the negotiations: he goes home for free">Release him</button>`;
+      }
+      h += `<div class="tm-step" style="padding:.35rem .5rem;margin:.25rem 0"><div class="text-sm">${who}${c.owner ? ` · owner ${esc(nm(c.owner))}` : ''}</div><div class="text-sm" style="margin-top:.2rem">${body}</div></div>`;
+    });
+  } else if (v.stage === 'war') {
+    const w = v.war || {};
+    h += `<div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. Each pays with cards or CP resources (never Home cards or Mandatory Events; War Preparations pays them all). A war on a minor resolves it at once: the other Activate powers roll and the winner intervenes or leaves it isolated; the declarer's influence on it is gone for good.</div>
+      <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(w.order || []).map(p => chip(esc(nm(p)), (w.done || []).includes(p) ? 'done' : p === w.current ? 'now' : 'later')).join('')}</div>`;
+    if (w.step === 'declare' && w.current === me && w.options) {
+      const legal = w.options.filter(o => o.cost != null), no = w.options.filter(o => o.cost == null);
+      h += `<div class="text-sm"><strong>Your declarations of war</strong></div>
+        ${legal.length ? legal.map((o, i) => `<label class="tm-resp-row"><input type="checkbox" class="tmd-dow" data-by="${o.by}" data-t="${o.target}" data-c="${o.cost}"> ${esc(nm(o.by))} → <strong>${esc(nm(o.target))}</strong>${o.minor ? ' <span class="text-xs text-muted">(minor)</span>' : ''} · ${o.cost} CP</label>`).join('') : '<p class="text-sm text-muted">None possible.</p>'}
+        ${no.length ? `<details class="text-xs" style="margin:.25rem 0"><summary>Not possible (${no.length})</summary>${no.map(o => `<div>${esc(nm(o.by))} → ${esc(nm(o.target))}: ${esc(o.why_not)}</div>`).join('')}</details>` : ''}
+        <div class="text-sm" style="margin-top:.35rem"><strong>Pay with</strong> <span class="text-xs text-muted">(cost <span class="tmd-cost">0</span> CP · chosen <span class="tmd-paid">0</span> CP)</span></div>
+        ${(w.pay_cards || []).map(c => `<label class="tm-resp-row"><input type="checkbox" class="tmd-pay" value="${c.id}" data-cp="${c.cp}" data-wp="${c.war_prep ? 1 : 0}"> ${esc(c.name)} · ${c.cp} CP${c.resource ? ' <span class="text-xs text-muted">(resource)</span>' : ''}${c.war_prep ? ' <span class="text-xs">(pays every war)</span>' : ''}</label>`).join('') || '<p class="text-xs text-muted">No card can pay.</p>'}
+        <div style="display:flex;gap:.35rem;margin-top:.4rem"><button class="btn-primary btn-sm tmd-declare">Declare</button><button class="btn-secondary btn-sm tmd-nodow">No declarations</button></div>`;
+    } else if (w.step === 'muslim_join') {
+      h += me === 'muslim' ? `<p class="text-sm">${esc(nm(w.cur.declarer_power))} declared war on one of your powers. Bring ${esc(nm(w.cur.other))} into the war too, for free (9.4)?</p>
+        <button class="btn-primary btn-sm tmd-join" data-y="1">Yes</button> <button class="btn-secondary btn-sm tmd-join" data-y="0">No</button>` : '<p class="text-sm text-muted">Waiting for the Muslim player: does his other power join the war?</p>';
+    } else if (w.step === 'intervene') {
+      const c = w.cur, rolls = (c.rolls || []).map(r => `${esc(nm(r.faction))} ${r.die}+${r.infl}=${r.total}`).join(' · ');
+      h += `<p class="text-sm">War on <strong>${esc(nm(c.minor))}</strong>: ${rolls}. <strong>${esc(nm(c.winner))}</strong> wins.</p>`
+        + (c.winner === me ? `<p class="text-sm">Intervene (${esc(nm(c.minor))} becomes your ally and you are at war with ${esc(nm(c.declarer_power))}), or leave it isolated?</p>
+          <button class="btn-primary btn-sm tmd-int" data-y="1">Intervene</button> <button class="btn-secondary btn-sm tmd-int" data-y="0">Leave it isolated</button>` : `<p class="text-sm text-muted">Waiting for ${esc(nm(c.winner))}'s choice.</p>`);
+    } else h += `<p class="text-sm text-muted">Waiting for ${esc(nm(w.current))} to declare.</p>`;
+  }
+  if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tmd-skipall" title="Close both segments: the players did them by hand">Moderator: close by hand</button></div>`;
+  h += '<p class="error-msg tmd-err"></p>';
+  sec.hidden = false;
+  sec.innerHTML = `<div class="panel">${h}</div>`;
+  const err = (e) => { const x = qs('.tmd-err', sec); if (x) x.textContent = e.message || String(e); };
+  const act = async (what, body) => {
+    sec.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await CastleAPI.tmDiplomacyAct(game.id, what, body, me); await loadGameDetail(game.id); }
+    catch (e) { err(e); sec.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  const row = (b) => b.closest('.tm-step');
+  sec.querySelectorAll('.tmd-pay-res').forEach(b => b.addEventListener('click', () => act('ransom', { leader: b.dataset.l, action: 'pay', pay: 'resource', key: qs('.tmd-key', row(b))?.value })));
+  sec.querySelectorAll('.tmd-pay-card').forEach(b => b.addEventListener('click', () => act('ransom', { leader: b.dataset.l, action: 'pay', pay: 'card', card_id: +qs('.tmd-card', row(b)).value, key: qs('.tmd-key', row(b))?.value })));
+  sec.querySelectorAll('.tmd-keep').forEach(b => b.addEventListener('click', () => act('ransom', { leader: b.dataset.l, action: 'keep' })));
+  sec.querySelectorAll('.tmd-release').forEach(b => b.addEventListener('click', () => { if (confirm('Release him for free (as agreed in the negotiations)?')) act('ransom', { leader: b.dataset.l, action: 'release' }); }));
+  sec.querySelectorAll('.tmd-roll').forEach(b => b.addEventListener('click', () => act('benefit', { leader: b.dataset.l, action: 'roll' })));
+  sec.querySelectorAll('.tmd-skip').forEach(b => b.addEventListener('click', () => act('benefit', { leader: b.dataset.l, action: 'skip' })));
+  sec.querySelectorAll('.tmd-res').forEach(b => b.addEventListener('click', () => act('benefit', { leader: b.dataset.l, action: 'resource' })));
+  sec.querySelectorAll('.tmd-unrest').forEach(b => b.addEventListener('click', () => act('benefit', { leader: b.dataset.l, action: 'unrest', spaces: [...row(b).querySelectorAll('.tmd-un:checked')].map(x => x.value) })));
+  const recalc = () => {
+    const per = {};
+    sec.querySelectorAll('.tmd-dow:checked').forEach(x => { per[x.dataset.t] = Math.max(per[x.dataset.t] || 0, +x.dataset.c); });
+    const cost = Object.values(per).reduce((a, b) => a + b, 0);
+    const pays = [...sec.querySelectorAll('.tmd-pay:checked')];
+    const wp = pays.some(x => x.dataset.wp === '1');
+    const paid = pays.reduce((a, x) => a + +x.dataset.cp, 0);
+    const c = qs('.tmd-cost', sec), p = qs('.tmd-paid', sec);
+    if (c) c.textContent = cost;
+    if (p) p.textContent = wp ? 'all (War Preparations)' : paid;
+  };
+  sec.querySelectorAll('.tmd-dow, .tmd-pay').forEach(x => x.addEventListener('change', recalc));
+  qs('.tmd-declare', sec)?.addEventListener('click', () => {
+    const decls = [...sec.querySelectorAll('.tmd-dow:checked')].map(x => ({ by: x.dataset.by, target: x.dataset.t }));
+    if (!decls.length) return err({ message: 'Tick at least one declaration, or press "No declarations".' });
+    act('declare', { decls, pay_ids: [...sec.querySelectorAll('.tmd-pay:checked')].map(x => +x.value) });
+  });
+  qs('.tmd-nodow', sec)?.addEventListener('click', () => act('declare', { decls: [] }));
+  sec.querySelectorAll('.tmd-join').forEach(b => b.addEventListener('click', () => act('muslim-join', { yes: b.dataset.y === '1' })));
+  sec.querySelectorAll('.tmd-int').forEach(b => b.addEventListener('click', () => act('intervene', { yes: b.dataset.y === '1' })));
+  qs('.tmd-skipall', sec)?.addEventListener('click', async () => {
+    if (!confirm('Close the Ransom and War Segments for this turn (done by hand)?')) return;
+    try { await CastleAPI.tmDiplomacyAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
+  });
+}
+
 // ── TM conditional succession (e.g. TM-025 Boabdil) ─────────────────────────
 
 function renderConditionalSuccessionBanner(pending) {
@@ -8795,6 +8904,19 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)}). If it was the card of an impulse, that player gets just 2 CP of actions and cannot extend it.`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
+    case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
+    case 'tm_dipl_done': return `⚖️ Ransom and War Segments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Headline Phase opens`;
+    case 'tm_ransom_paid': return `💰 ${f(d.faction)} ransoms <strong>${esc(d.leader)}</strong> from ${f(d.captor)} with ${d.type === 'card' ? `the card ${esc(d.card || '')}` : 'a resource (taken at random)'}; he goes to ${esc(d.space || '?')}`;
+    case 'tm_ransom_declined': return `${f(d.faction)} leaves <strong>${esc(d.leader)}</strong> captive`;
+    case 'tm_leader_released': return `🕊 ${f(d.faction)} releases <strong>${esc(d.leader)}</strong> (agreed); he goes to ${esc(d.space || '?')}`;
+    case 'tm_captive_roll': return `🎲 ${f(d.faction)}, captive ${esc(d.leader)}: ${d.die} + ${d.battle} = ${d.total} → ${d.ok ? 'extra benefit' : 'nothing'}`;
+    case 'tm_captive_benefit': return `${f(d.faction)} takes ${d.choice === 'resource' ? 'a resource from the pool' : `Unrest in ${esc((d.spaces || []).join(', '))}`} for captive ${esc(d.leader)}`;
+    case 'tm_dow': return `⚔️ ${f(d.faction)} declares war: ${(d.wars || []).map(x => `${esc(x.by)} → <strong>${esc(x.target)}</strong>`).join(', ')} (${d.cost} CP; paid with ${esc((d.paid || []).join(', ') || 'nothing')}${d.war_preparations ? ', War Preparations' : ''})`;
+    case 'tm_dow_none': return `${f(d.faction)} declares no war${d.auto ? ' (none possible)' : ''}`;
+    case 'tm_dow_muslim_join': return `${f('muslim')} ${d.join ? 'brings' : 'does not bring'} ${esc(d.power)} into the war against ${esc(d.against)}`;
+    case 'tm_minor_dow_resolved': return `🤝 War on ${esc(d.minor)}: ${(d.rolls || []).map(r => `${esc(r.faction)} ${r.die}+${r.infl}=${r.total}`).join(' · ') || 'nobody rolls'}${d.winner ? ` → ${f(d.winner)} wins` : ''}`;
+    case 'tm_minor_intervention': return `${f(d.faction)} ${d.intervene ? `intervenes: ${esc(d.minor)} becomes its ally, at war with ${esc(d.against)}${(d.spaces || []).length ? ` (${esc(d.spaces.join(', '))} pass to it)` : ''}` : `leaves ${esc(d.minor)} isolated against ${esc(d.against)}`}`;
     case 'tm_response_pause':
       return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':

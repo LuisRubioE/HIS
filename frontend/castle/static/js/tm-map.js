@@ -1223,7 +1223,11 @@ function minorsFrom(raw) {
       const v = src.infl && src.infl[p];
       infl[p] = Number.isInteger(v) ? Math.max(0, Math.min(6, v)) : init[p];
     });
+    // 9.4: a player who declared war on this minor has no marker on it for the rest of the game
+    const banned = Array.isArray(src.banned) ? src.banned.filter(p => PLAYERS.includes(p)) : [];
+    banned.forEach(p => { infl[p] = 0; });
     out[m] = { infl, resolved: !!src.resolved, init };
+    if (banned.length) out[m].banned = banned;
     if (m !== 'papacy') out[m].control = typeof src.control === 'string' && S.def.powers[src.control] ? src.control : null;
   });
   return out;
@@ -1283,6 +1287,7 @@ function renderMinors() {
       const tag = `<span class="pip-minor-tag ${canAct ? 'act' : 'deact'}" title="${canAct ? 'Can activate' : 'Can only deactivate'}">${canAct ? 'ACT' : 'DE'}</span>`;
       const nm = `<span class="tm-minor-pl">${PLAYER_LABEL[p]}</span>`;
       if (st.resolved) return `<div class="pip-minor-maj resolved">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">—</span></div>`;
+      if ((st.banned || []).includes(p)) return `<div class="pip-minor-maj resolved" title="Declared war on it: no marker for the rest of the game (9.4)">${pswatch(p)}${tag}${nm}<span class="pip-minor-val cleared">⚔ out</span></div>`;
       return `<div class="pip-minor-maj">${pswatch(p)}${tag}${nm}
         <button class="pip-minor-inf" data-m="${m}" data-p="${p}" data-d="-1" ${inf <= 0 || ro ? 'disabled' : ''}>−</button>
         <span class="pip-minor-val">${inf}</span>
@@ -1325,6 +1330,7 @@ function renderMinors() {
 function minorInfl(m, p, d) {
   const st = S.vars.minors.cur[m];
   if (st.resolved) return;
+  if ((st.banned || []).includes(p)) { S.ctx.notify(`${PLAYER_LABEL[p]} declared war on ${powerName(m)}: no influence on it for the rest of the game (9.4).`); return; }
   const before = st.infl[p];
   st.infl[p] = Math.max(0, Math.min(6, before + d));
   if (st.infl[p] === before) return;

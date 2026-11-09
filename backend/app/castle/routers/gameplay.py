@@ -1483,3 +1483,110 @@ def tm_conditional_succession(
     db.commit()
     db.refresh(game)
     return {"ok": True, "decision": decision}
+
+
+# ── TM Diplomacy Phase: Ransom and War Segments (9.3, 9.4) ─────────────────
+
+class _TmDiplIn(BaseModel):
+    leader: Optional[str] = None
+    action: Optional[str] = None
+    pay: Optional[str] = None
+    card_id: Optional[int] = None
+    key: Optional[str] = None
+    spaces: list = []
+    decls: list = []
+    pay_ids: list = []
+    yes: bool = False
+
+
+def _tm_dipl_actor(db, game_id, faction, user):
+    from .. import tm_diplomacy
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    f = (faction or "").strip().lower()
+    if f not in tm_diplomacy.ORDER or not _tm_plays(game, user, f):
+        raise HTTPException(403, "You do not play that power")
+    return game, f, tm_diplomacy
+
+
+@router.get("/games/{game_id}/tm/diplomacy")
+def tm_diplomacy_get(
+    game_id: int,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """This turn's Ransom and War Segments, as the caller sees them."""
+    from .. import tm_diplomacy
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    f = (faction or "").strip().lower()
+    me = f if f in tm_diplomacy.ORDER and _tm_plays(game, current_user, f) else None
+    out = tm_diplomacy.view(db, game, me)
+    db.commit()
+    return out or {"stage": None}
+
+
+def _tm_dipl_post(game_id, faction, db, user, fn):
+    game, f, tmd = _tm_dipl_actor(db, game_id, faction, user)
+    try:
+        fn(game, f, tmd)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tmd.view(db, game, f) or {"stage": None}
+
+
+@router.post("/games/{game_id}/tm/diplomacy/ransom")
+def tm_diplomacy_ransom(game_id: int, data: _TmDiplIn, faction: Optional[str] = Query(None),
+                        db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """9.3: pay a ransom (resource or card), keep him captive, or (captor) release him."""
+    return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.ransom(
+        db, g, f, data.leader, data.action, data.pay, data.card_id, data.key, current_user.id, current_user.display_name))
+
+
+@router.post("/games/{game_id}/tm/diplomacy/benefit")
+def tm_diplomacy_benefit(game_id: int, data: _TmDiplIn, faction: Optional[str] = Query(None),
+                         db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """9.3: the captor's roll for a leader still captive, and what he takes on 5+."""
+    return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.benefit(
+        db, g, f, data.leader, data.action, data.spaces, current_user.id, current_user.display_name))
+
+
+@router.post("/games/{game_id}/tm/diplomacy/declare")
+def tm_diplomacy_declare(game_id: int, data: _TmDiplIn, faction: Optional[str] = Query(None),
+                         db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """9.4: the current player's declarations of war ([] for none) and the cards that pay them."""
+    return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.declare(
+        db, g, f, data.decls, data.pay_ids, current_user.id, current_user.display_name))
+
+
+@router.post("/games/{game_id}/tm/diplomacy/muslim-join")
+def tm_diplomacy_muslim_join(game_id: int, data: _TmDiplIn, faction: Optional[str] = Query(None),
+                             db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """9.4 1a: the Muslim brings his other power into a war declared on one of them."""
+    return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.muslim_join(
+        db, g, f, data.yes, current_user.id, current_user.display_name))
+
+
+@router.post("/games/{game_id}/tm/diplomacy/intervene")
+def tm_diplomacy_intervene(game_id: int, data: _TmDiplIn, faction: Optional[str] = Query(None),
+                           db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """9.4 step 4: the winner of the minor's resolution intervenes or leaves it isolated."""
+    return _tm_dipl_post(game_id, faction, db, current_user, lambda g, f, t: t.intervene(
+        db, g, f, data.yes, current_user.id, current_user.display_name))
+
+
+@router.post("/games/{game_id}/tm/diplomacy/skip")
+def tm_diplomacy_skip(game_id: int, db: Session = Depends(get_db),
+                      current_user: his_models.User = Depends(get_castle_user)):
+    """Moderator: close the Ransom and War Segments (done by hand)."""
+    from .. import tm_diplomacy
+    game = _game_or_404(db, game_id)
+    if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "Moderator only")
+    tm_diplomacy.skip(db, game, current_user.id, current_user.display_name)
+    db.commit()
+    return {"ok": True}
