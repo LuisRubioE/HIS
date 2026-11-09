@@ -8251,19 +8251,26 @@ async function renderTmSpring(game) {
     const key = () => row.keys[+keySel.value];
     const refreshDest = () => {
       const k = key();
-      const n = [...itemsBox.querySelectorAll('.tms-it:checked')].reduce((a, x) => a + (+x.dataset.n || 0), 0);
+      const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (x.dataset.art === '1' ? 0 : +x.value || 0), 0);
       const land = new Set(k.land_only);
       destSel.innerHTML = k.dests.filter(d => n <= 5 || land.has(d.id)).map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
         || '<option value="">(nowhere to go)</option>';
     };
     const fillItems = () => {
-      itemsBox.innerHTML = key().items.map(x => `<label class="tm-resp-row"><input type="checkbox" class="tms-it" value="${x.i}" data-n="${x.n || 0}" checked> ${esc(x.label)}</label>`).join('');
-      itemsBox.querySelectorAll('.tms-it').forEach(c => c.addEventListener('change', refreshDest));
+      const k = key();
+      itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}" data-art="${c.unit === 'art' ? 1 : 0}">${[0, ...c.options].map(n =>
+          `<option value="${n}" ${n === c.total ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.total} ${esc(c.label)}${c.options.length < c.total ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
+        + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('');
+      itemsBox.querySelectorAll('.tms-n, .tms-ld').forEach(c => c.addEventListener('change', refreshDest));
       refreshDest();
     };
     keySel.addEventListener('change', fillItems); fillItems();
-    qs('.tms-go', box).addEventListener('click', () => act('deploy', { power: row.power, origin: key().id,
-      picks: [...itemsBox.querySelectorAll('.tms-it:checked')].map(x => +x.value), dest: destSel.value }));
+    qs('.tms-go', box).addEventListener('click', () => {
+      const units = {};
+      itemsBox.querySelectorAll('.tms-n').forEach(x => { if (+x.value > 0) units[x.dataset.cls] = +x.value; });
+      act('deploy', { power: row.power, origin: key().id, units,
+        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value });
+    });
     qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
     qs('.tms-hand', box).addEventListener('click', () => { if (confirm(`Mark ${row.name}'s deployment as done by hand on the map?`)) act('deploy', { power: row.power, by_hand: true }); });
   });
@@ -8991,7 +8998,7 @@ function _formatLogEntryText(e) {
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
     case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⛵ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
-      : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${d.units} unit${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
+      : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
     case 'tm_dipl_done': return `⚖️ Ransom and War Segments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Headline Phase opens`;

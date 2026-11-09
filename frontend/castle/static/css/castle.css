@@ -2002,3 +2002,4 @@ body.map-max-on { overflow: hidden; }
 .tm-resp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .85rem; }
 .tm-resp-row select { max-width: 100%; }
 .tm-resp-list.dim { opacity: .5; }
+.tm-resp-row select.tms-n { width: 4.5rem; min-width: 0; flex: 0 0 auto; }

@@ -134,6 +134,132 @@ def _count(units):
     return n, cav
 
 
+# ── denominations: the map's solver (tm-map.js solve/remake), server side ──
+# A stack of one class (power, unit type, face) is re-made from its counters
+# plus those left in the pool, with as few counters as possible; a split is
+# allowed only if counters exist for both sides.
+
+def _cls(m) -> Optional[str]:
+    c = _d()["catalog"].get(m.get("ctype")) or {}
+    if not c:
+        return None
+    face = (m.get("face") or ("S" if c.get("unit") == "ns" else "R")) if c.get("unit") in ("inf", "ns") else ""
+    return f"{c.get('power')}|{c.get('unit')}|{face}"
+
+
+def _kinds(cls: str) -> list:
+    power, unit, face = cls.split("|")
+    cat = _d()["catalog"]
+    ks = [(ct, c) for ct, c in cat.items() if c.get("power") == power and c.get("unit") == unit
+          and (unit != "ns" or any(f.get("face") == face for f in c.get("faces") or []))]
+    plain = [(ct, c) for ct, c in ks if not c.get("special")]
+    if plain:
+        ks = plain
+    return [{"ct": ct, "values": sorted({f.get("v") for f in c.get("faces") or []
+                                         if not face or not f.get("face") or f.get("face") == face})}
+            for ct, c in ks]
+
+
+def _solve(kinds: list, avail: list, targets: list):
+    memo = {}
+    n = len(kinds)
+
+    def rec(i, rem):
+        if all(r == 0 for r in rem):
+            return (0, [])
+        if i == n:
+            return None
+        key = (i, tuple(rem))
+        if key in memo:
+            return memo[key]
+        best = rec(i + 1, rem)
+        slots = [(t, v) for t in range(len(rem)) for v in kinds[i]["values"]]
+        cap = avail[i]
+        cnt = [0] * len(slots)
+
+        def walk(si, used, r):
+            nonlocal best
+            if si == len(slots):
+                if used == 0:
+                    return
+                sub = rec(i + 1, r)
+                if sub and (best is None or sub[0] + used < best[0]):
+                    picks = list(sub[1])
+                    for k, (t, v) in enumerate(slots):
+                        picks += [(t, kinds[i]["ct"], v)] * cnt[k]
+                    best = (sub[0] + used, picks)
+                return
+            t, v = slots[si]
+            c = 0
+            while used + c <= cap and c * v <= r[t]:
+                cnt[si] = c
+                r2 = list(r)
+                r2[t] -= c * v
+                walk(si + 1, used + c, r2)
+                c += 1
+            cnt[si] = 0
+
+        walk(0, 0, list(rem))
+        memo[key] = best
+        return best
+
+    res = rec(0, list(targets))
+    if not res:
+        return None
+    out = [[] for _ in targets]
+    for t, ct, v in res[1]:
+        out[t].append((ct, v))
+    return out
+
+
+def _remake(ms: list, cls: str, plan: list):
+    """plan = [(place, total)]: the class stacks at those places re-made to
+    those totals. Returns the new marker list, or None if the pool can't."""
+    kinds = _kinds(cls)
+    places = {p for p, _t in plan}
+    current = [m for m in ms if m.get("kind") == "unit" and _cls(m) == cls and m.get("space") in places]
+    cat = _d()["catalog"]
+    on_board = lambda ct: sum(1 for m in ms if m.get("kind") == "unit" and m.get("ctype") == ct)
+    avail = [int((cat.get(k["ct"]) or {}).get("count") or 0) - on_board(k["ct"])
+             + sum(1 for m in current if m.get("ctype") == k["ct"]) for k in kinds]
+    sets = _solve(kinds, avail, [t for _p, t in plan])
+    if sets is None:
+        return None
+    face = cls.split("|")[2]
+    ids = {id(m) for m in current}
+    nxt = [m for m in ms if id(m) not in ids]
+    for (place, _t), picks in zip(plan, sets):
+        for ct, v in picks:
+            m = {"kind": "unit", "space": place, "ctype": ct, "v": v}
+            if face:
+                m["face"] = face
+            nxt.append(m)
+    return nxt
+
+
+def _classes_at(game, power: str, origin: str, ms: list) -> list:
+    """The unit classes of a formation at origin: [{cls, total, label, options}]."""
+    d = _d()
+    out = {}
+    for m in ms:
+        if m.get("space") != origin or not _is_land_unit(m):
+            continue
+        up = _upower(m)
+        if up != power and not (up in dip.MINORS and _friendly(game, power, up)):
+            continue
+        c = _cls(m)
+        out[c] = out.get(c, 0) + int(m.get("v") or 1)
+    rows = []
+    for c, tot in out.items():
+        pw, unit, face = c.split("|")
+        kind = {"inf": "militia" if face == "M" else "regulars", "cav": "cavalry", "art": "artillery"}.get(unit, unit)
+        opts = [k for k in range(1, tot + 1)
+                if k == tot or _remake(ms, c, [(origin, tot - k), ("__away__", k)]) is not None]
+        rows.append({"cls": c, "total": tot, "unit": unit, "options": opts,
+                     "label": f"{NAMES.get(pw, (d['powers'].get(pw) or {}).get('name', pw))} {kind}"})
+    return sorted(rows, key=lambda r: r["label"])
+
+
 def destinations(game, power: str, origin: str, n_units: int) -> dict:
     """Every legal destination from origin: {space: 'land'|'sea'}."""
     d = _d()
@@ -324,9 +450,9 @@ def naval_move(db: Session, game, player: str, frm: Optional[str], to: Optional[
     return st
 
 
-def deploy(db: Session, game, player: str, power: str, origin: Optional[str], picks: list, dest: Optional[str],
-           by_hand: bool = False, uid=None, uname="") -> dict:
-    """picks: indexes of the markers at origin (as listed by view)."""
+def deploy(db: Session, game, player: str, power: str, origin: Optional[str], units: dict, leaders: list,
+           dest: Optional[str], by_hand: bool = False, uid=None, uname="") -> dict:
+    """units: {class: how many}, leaders: leader ids, both at origin."""
     st = state(game)
     if not st or st["stage"] != "troops" or _current(st) != player:
         raise ValueError("Not your Spring Deployment now")
@@ -338,35 +464,49 @@ def deploy(db: Session, game, player: str, power: str, origin: Optional[str], pi
     if origin and not by_hand:
         if origin not in home_keys_with_troops(game, power):
             raise ValueError("Start from a home key of that power with troops")
-        cands = _formation_candidates(game, power, origin)
-        chosen = [cands[i] for i in sorted(set(picks or [])) if 0 <= i < len(cands)]
-        if not chosen:
+        gv = dict(game.game_variables or {})
+        ms = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+        classes = {r["cls"]: r for r in _classes_at(game, power, origin, ms)}
+        amounts = {c: int(n) for c, n in (units or {}).items() if int(n or 0) > 0}
+        for c, n in amounts.items():
+            if c not in classes or n > classes[c]["total"]:
+                raise ValueError("Those units are not there")
+            if n not in classes[c]["options"]:
+                raise ValueError(f"{classes[c]['label']}: the pool has no counters to send {n} of {classes[c]['total']}; "
+                                 f"possible: {', '.join(map(str, classes[c]['options']))}")
+        lids = [l for l in (leaders or []) if any(m.get("kind") == "leader" and m.get("id") == l and m.get("space") == origin
+                                                and _upower(m) == power for m in ms)]
+        if not amounts and not lids:
             raise ValueError("Pick the units and leaders that move")
-        leaders = [m for m in chosen if m.get("kind") == "leader"]
-        units = [m for m in chosen if m.get("kind") == "unit"]
-        n, cav = _count(units)
-        lim, bonus = formation_limit(leaders, units)
+        n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
+        cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
+        lim, bonus = formation_limit([{"id": l} for l in lids], [])
         if n > lim + (bonus if cav else 0):
             raise ValueError(f"Too many units: {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
         dests = destinations(game, power, origin, n)
         if dest not in dests:
             raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)}")
-        gv = dict(game.game_variables or {})
-        ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
-        ids = {id(m) for m in chosen}
-        keyset = [(m.get("kind"), m.get("ctype"), m.get("id"), m.get("v"), m.get("face")) for m in chosen]
-        moved = 0
+        for c, k in amounts.items():
+            tot = classes[c]["total"]
+            here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == c)
+            nxt = _remake(ms, c, [(origin, tot - k), (dest, here + k)])
+            if nxt is None:      # merging with the stack there needs other counters: keep them apart
+                nxt = _remake(ms, c, [(origin, tot - k), ("__away__", k)])
+                if nxt is None:
+                    raise ValueError(f"{classes[c]['label']}: the pool has no counters for that split")
+                for m in nxt:
+                    if m.get("space") == "__away__":
+                        m["space"] = dest
+            ms = nxt
         for m in ms:
-            k = (m.get("kind"), m.get("ctype"), m.get("id"), m.get("v"), m.get("face"))
-            if m.get("space") == origin and k in keyset:
-                keyset.remove(k)
+            if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
                 m["space"] = dest
-                moved += 1
         gv["tm_markers"] = ms
         de._tm_save_gv(db, game, gv)
         de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
             "faction": player, "power": NAMES.get(power, power), "from": nm(origin), "to": nm(dest),
-            "units": n, "leaders": [(d["leaders"].get(l.get("id")) or {}).get("name", l.get("id")) for l in leaders],
+            "units": n, "detail": [f"{k} {classes[c]['label']}" for c, k in amounts.items()],
+            "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids],
             "by_sea": dests.get(dest) == "sea"})
     else:
         de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
@@ -410,22 +550,15 @@ def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
             if st["done"].get(f"troops:{p}"):
                 continue
             keys = []
+            ms = _ms(game)
             for k in home_keys_with_troops(game, p):
-                cands = _formation_candidates(game, p, k)
-                items = []
-                for i, m in enumerate(cands):
-                    if m.get("kind") == "leader":
-                        L = d["leaders"].get(m.get("id")) or {}
-                        items.append({"i": i, "label": f"{L.get('name', m.get('id'))} (leader, command {L.get('command')})", "leader": True})
-                    else:
-                        c = d["catalog"].get(m.get("ctype")) or {}
-                        kind = {"inf": "regular" if m.get("face") != "M" else "militia", "cav": "cavalry", "art": "artillery"}.get(c.get("unit"), c.get("unit"))
-                        items.append({"i": i, "label": f"{int(m.get('v') or 1)} {kind} ({NAMES.get(c.get('power'), c.get('power'))})",
-                                      "n": int(m.get("v") or 1), "cav": c.get("unit") == "cav"})
-                n_all, _cav = _count([m for m in cands if m.get("kind") == "unit"])
+                classes = _classes_at(game, p, k, ms)
+                leaders = [{"id": m.get("id"), "label": f"{(d['leaders'].get(m.get('id')) or {}).get('name', m.get('id'))} (command {(d['leaders'].get(m.get('id')) or {}).get('command')})",
+                            "command": (d["leaders"].get(m.get("id")) or {}).get("command")}
+                           for m in ms if m.get("kind") == "leader" and m.get("space") == k and _upower(m) == p]
                 dests = destinations(game, p, k, 1)
                 dests5 = destinations(game, p, k, 6)
-                keys.append({"id": k, "name": nm(k), "items": items,
+                keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
                              "dests": [{"id": s, "name": nm(s), "sea": how == "sea"} for s, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
                              "land_only": sorted(dests5)})
             rows.append({"power": p, "name": NAMES.get(p, p), "keys": keys})
