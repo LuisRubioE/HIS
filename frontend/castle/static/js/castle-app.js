@@ -8213,15 +8213,18 @@ async function renderTmEspionage(game) {
   const P = (f) => _tmFacName(f);
   const pub = v.public;
   let h = '';
-  if (v.mine) {
-    const m = v.mine;
-    h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage <span class="text-xs text-muted">(only you see this)</span></div>
-      <p class="text-sm">You hold <strong>Espionage</strong>. Play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
-      <div class="tm-resp-row text-sm"><label><input type="radio" name="tme-use" value="0" ${m.decided && !m.use ? 'checked' : ''}> No</label>
-        <label><input type="radio" name="tme-use" value="1" ${m.use ? 'checked' : ''}> Yes, against</label>
-        <select class="tme-target">${m.opponents.map(f => `<option value="${esc(f)}" ${m.target === f ? 'selected' : ''}>${esc(P(f))}</option>`).join('')}</select>
-        <button class="btn-primary btn-sm tme-save">Save</button></div>
-      <p class="text-xs text-muted">${m.decided ? `Saved: <strong>${m.use ? 'yes, against ' + esc(P(m.target)) : 'no'}</strong>. You can change it until the Headlines.` : 'Not decided yet: the Headlines wait for your answer.'} If you say yes, it is announced and played when only the Headlines are left.</p>`;
+  if (v.t1) {
+    const t = v.t1;
+    h += `<div class="section-title" style="border-color:var(--accent)">🎴 Turn 1: ready for the Headlines?</div>
+      <p class="text-sm">Each player confirms before the Headline Phase opens.</p>
+      <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${t.players.map(f => `<span class="tm-chip ${t.ready.includes(f) ? 'done' : 'later'}">${t.ready.includes(f) ? '✓ ' : ''}${esc(P(f))}</span>`).join('')}</div>`;
+    if (me && t.players.includes(me) && !t.me_ready) {
+      if (t.espionage) h += `<div class="tms-wpbox text-sm"><strong>🕵️ Espionage</strong> <span class="text-xs text-muted">(only you see this)</span>: play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.
+        <div class="tm-resp-row" style="margin-top:.2rem"><label><input type="radio" name="tme-use" value="0" checked> No</label>
+        <label><input type="radio" name="tme-use" value="1"> Yes, against</label> <select class="tme-target">${t.espionage.opponents.map(f => `<option value="${esc(f)}">${esc(P(f))}</option>`).join('')}</select></div>
+        <div class="text-xs text-muted">Your answer goes with your "ready"; it cannot be changed later.</div></div>`;
+      h += `<button class="btn-primary btn-sm tme-ready">Ready for the Headlines</button>`;
+    } else if (me && t.me_ready) h += `<p class="text-sm text-muted">You are ready. Waiting for the others.</p>`;
   }
   if (pub && pub.stage === 'pick') {
     h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage</div>
@@ -8230,16 +8233,14 @@ async function renderTmEspionage(game) {
       + v.hand.map(c => `<div class="tm-resp-row text-sm"><button class="btn-secondary btn-sm tme-pick" data-id="${c.id}" ${c.home ? 'disabled title="Home cards cannot be taken"' : ''}>Take</button> ${esc(c.name)} <span class="text-xs text-muted">(${esc(c.nid)} · ${c.cp} CP${c.home ? ' · Home card' : ''})</span></div>`).join('')
       + (v.hand.every(c => c.home) ? `<p class="text-sm">Nothing in that hand can be taken. <button class="btn-primary btn-sm tme-pick" data-id="">Close: no exchange</button></p>` : '');
   }
-  if (v.waiting && !v.mine) h += `<p class="text-sm text-muted">⏳ Waiting for a last decision before the Headlines.</p>`;
   if (v.forced) h += `<div class="tms-wpbox text-sm">🕵️ <strong>The Espionage you received</strong>: play it for CP in your first impulse, or as the support card of your headline. It can never be played as an event.</div>`;
   if (!h) { sec.hidden = true; sec.innerHTML = ''; return; }
   sec.hidden = false;
   sec.innerHTML = `<div class="panel">${h}<p class="error-msg tme-err"></p></div>`;
   const err = (e) => { const x = qs('.tme-err', sec); if (x) x.textContent = e.message || String(e); };
-  qs('.tme-save', sec)?.addEventListener('click', async () => {
+  qs('.tme-ready', sec)?.addEventListener('click', async () => {
     const use = qs('input[name=tme-use]:checked', sec)?.value === '1';
-    if (!qs('input[name=tme-use]:checked', sec)) return err({ message: 'Choose No or Yes.' });
-    try { await CastleAPI.tmEspionageAct(game.id, 'decide', { use, target: use ? qs('.tme-target', sec).value : null }, me); await loadGameDetail(game.id); }
+    try { await CastleAPI.tmEspionageAct(game.id, 't1-ready', { use, target: use ? qs('.tme-target', sec).value : null }, me); await loadGameDetail(game.id); }
     catch (e) { err(e); }
   });
   sec.querySelectorAll('.tme-pick').forEach(b => b.addEventListener('click', async () => {
@@ -9064,6 +9065,7 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)}). If it was the card of an impulse, that player gets just 2 CP of actions and cannot extend it.`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'tm_t1_ready': return `🎴 ${f(d.faction)} is ready for the Headlines`;
     case 'tm_espionage_played': return `🕵️ ${f(d.faction)} plays <strong>Espionage</strong> on ${f(d.target)}, just before the Headlines`;
     case 'tm_espionage_taken': return d.nothing ? `🕵️ ${f(d.faction)} finds nothing to take in ${f(d.target)}'s hand (only Home cards): no exchange, Espionage is discarded` : `🕵️ ${f(d.faction)} keeps a card from ${f(d.target)}'s hand; ${f(d.target)} receives Espionage (only for CP in the first impulse or to support the headline)`;
     case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;

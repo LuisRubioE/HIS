@@ -1726,3 +1726,18 @@ def tm_espionage_pick(game_id: int, data: _TmEspIn, faction: Optional[str] = Que
         raise HTTPException(400, str(exc))
     db.commit()
     return tm_espionage.view(db, game, f)
+
+
+@router.post("/games/{game_id}/tm/espionage/t1-ready")
+def tm_t1_ready(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
+                db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """Turn 1: this player is ready for the Headlines (the Espionage holder answers with it)."""
+    from .. import tm_espionage
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    try:
+        tm_espionage.t1_ready(db, game, f, {"use": data.use, "target": data.target},
+                              current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tm_espionage.view(db, game, f)

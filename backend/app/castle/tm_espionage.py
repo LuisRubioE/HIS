@@ -104,16 +104,17 @@ def ready(db: Session, game) -> bool:
     pub = _public(game)
     if pub:
         return pub.get("stage") == "done"
+    # Everything before the Headlines must be over: on Turn 2+ the Diplomacy
+    # Phase (the holder answered with his declarations of war), on Turn 1
+    # every player's "ready for the Headlines" (the holder answered with it).
+    # Never wait for the holder alone: that would tell everyone he exists.
+    if not _rest_done(db, game):
+        return False
     h = holder(db, game)
     if not h:
         return True
     dec = _decision(game, h)
-    if not dec:
-        # never wait for it (a wait would tell everyone someone holds it):
-        # on Turn 2+ the answer came with the holder's declarations of war,
-        # and no answer means no
-        return _turn(game) > 1 and _rest_done(db, game)
-    return not dec.get("use")
+    return not (dec and dec.get("use"))     # no answer means no
 
 
 def maybe_run(db: Session, game, uid=None, uname="system") -> bool:
@@ -186,10 +187,13 @@ def forced_instance(game) -> Optional[int]:
 def view(db: Session, game, me: Optional[str]) -> dict:
     out = {"open": window_open(db, game), "public": _public(game)}
     h = holder(db, game)
-    if _turn(game) == 1 and ask_now(db, game) and not out["public"] and me and h == me:
-        dec = _decision(game, me)
-        out["mine"] = {"decided": bool(dec), "use": bool(dec and dec.get("use")), "target": (dec or {}).get("target"),
-                       "opponents": [f for f in ORDER if f != me and de._tm_res_player(game, f)]}
+    if _turn(game) == 1 and out["open"] and not out["public"]:
+        players = [f for f in ORDER if de._tm_res_player(game, f)]
+        done = _t1_ready(game)
+        out["t1"] = {"players": players, "ready": [f for f in players if f in done],
+                     "me_ready": bool(me and me in done)}
+        if me and h == me and me not in done:
+            out["t1"]["espionage"] = {"opponents": [f for f in players if f != me]}
     pub = out["public"]
     if pub and pub.get("stage") == "pick" and me == pub.get("by"):
         tg = de._tm_res_player(game, pub["target"])
@@ -206,15 +210,39 @@ def view(db: Session, game, me: Optional[str]) -> dict:
         p = de._tm_res_player(game, me)
         if i and p and i.state == "in_hand" and i.held_by_player_id == p.id:
             out["forced"] = True
-    # someone (unnamed) still has to decide, and only the Headlines are left
-    out["waiting"] = bool(_turn(game) == 1 and out["open"] and not pub and h and not ready(db, game))
     return out
 
 
+def _t1_ready(game) -> list:
+    r = (game.game_variables or {}).get("tm_t1_ready") or {}
+    return list(r.get("players") or []) if r.get("turn") == 1 else []
+
+
+def t1_ready(db: Session, game, faction: str, espionage: Optional[dict], uid=None, uname="") -> dict:
+    """Turn 1: each player confirms he is ready for the Headlines; the holder
+    of Espionage gives his answer with it, so his turn looks like the others'."""
+    if _turn(game) != 1 or not window_open(db, game) or _public(game):
+        raise ValueError("Nothing to confirm now")
+    if holder(db, game) == faction:
+        e = espionage or {}
+        use = bool(e.get("use"))
+        decide(db, game, faction, use, e.get("target") if use else None)
+    gv = dict(game.game_variables or {})
+    done = _t1_ready(game)
+    if faction not in done:
+        done.append(faction)
+    gv["tm_t1_ready"] = {"turn": 1, "players": done}
+    de._tm_save_gv(db, game, gv)
+    de._log(db, game.id, 1, uid, uname, "tm_t1_ready", {"faction": faction})
+    maybe_run(db, game, uid, uname)
+    return view(db, game, faction)
+
+
 def _rest_done(db, game) -> bool:
-    """Is everything before the Headlines over (the Diplomacy Phase, if any)?"""
+    """Is everything before the Headlines over (the Diplomacy Phase, or on
+    Turn 1 every player ready)?"""
     if _turn(game) == 1:
-        return True
+        return all(f in _t1_ready(game) for f in ORDER if de._tm_res_player(game, f))
     from . import tm_diplomacy
     ph = db.query(models.CastleDiplomacyPhase).filter(
         models.CastleDiplomacyPhase.game_id == game.id,
