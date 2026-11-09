@@ -8207,7 +8207,7 @@ async function renderTmEspionage(game) {
   if (v.mine) {
     const m = v.mine;
     h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage <span class="text-xs text-muted">(only you see this)</span></div>
-      <p class="text-sm">You hold <strong>Espionage</strong>. Play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
+      <p class="text-sm">You hold <strong>Espionage</strong>. Decide now, during the declarations of war: play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
       <div class="tm-resp-row text-sm"><label><input type="radio" name="tme-use" value="0" ${m.decided && !m.use ? 'checked' : ''}> No</label>
         <label><input type="radio" name="tme-use" value="1" ${m.use ? 'checked' : ''}> Yes, against</label>
         <select class="tme-target">${m.opponents.map(f => `<option value="${esc(f)}" ${m.target === f ? 'selected' : ''}>${esc(P(f))}</option>`).join('')}</select>

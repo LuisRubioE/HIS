@@ -70,9 +70,23 @@ def window_open(db, game) -> bool:
     return game.game_type_code == "tm" and game.status == "active" and not _headlines_open(db, game)
 
 
+def ask_now(db, game) -> bool:
+    """When the holder is asked: in the War Segment (the declarations of war,
+    which come just before the Headlines), or on Turn 1, which has no
+    Diplomacy Phase, before the Headlines."""
+    if not window_open(db, game):
+        return False
+    if _turn(game) == 1:
+        return True
+    st = (game.game_variables or {}).get("tm_dipl") or {}
+    return st.get("turn") == _turn(game) and st.get("stage") in ("war", "done")
+
+
 def decide(db: Session, game, faction: str, use: bool, target: Optional[str]) -> dict:
-    if not window_open(db, game) or _public(game):
+    if _public(game) or not window_open(db, game):
         raise ValueError("Too late to decide: the Headlines have come")
+    if not ask_now(db, game):
+        raise ValueError("Espionage is decided during the declarations of war")
     if holder(db, game) != faction:
         raise ValueError("You do not hold Espionage")
     if use and (target not in ORDER or target == faction or not de._tm_res_player(game, target)):
@@ -167,7 +181,7 @@ def forced_instance(game) -> Optional[int]:
 def view(db: Session, game, me: Optional[str]) -> dict:
     out = {"open": window_open(db, game), "public": _public(game)}
     h = holder(db, game)
-    if out["open"] and not out["public"] and me and h == me:
+    if ask_now(db, game) and not out["public"] and me and h == me:
         dec = _decision(game, me)
         out["mine"] = {"decided": bool(dec), "use": bool(dec and dec.get("use")), "target": (dec or {}).get("target"),
                        "opponents": [f for f in ORDER if f != me and de._tm_res_player(game, f)]}
