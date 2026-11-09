@@ -260,8 +260,10 @@ def _classes_at(game, power: str, origin: str, ms: list) -> list:
     return sorted(rows, key=lambda r: r["label"])
 
 
-def destinations(game, power: str, origin: str, n_units: int) -> dict:
-    """Every legal destination from origin: {space: 'land'|'sea'}."""
+def destinations(game, power: str, origin: str, n_units: int, warprep: bool = False) -> dict:
+    """Every legal destination from origin: {space: 'land'|'sea'}. With War
+    Preparations (TM-097) the formation may cross passes, take more than five
+    units by sea and cross a Sea Zone where other powers have fleets."""
     d = _d()
     b = de._TmBoard(game, game.current_turn or 1)
     ms = _ms(game)
@@ -272,7 +274,7 @@ def destinations(game, power: str, origin: str, n_units: int) -> dict:
             units_at.setdefault(m["space"], set()).add(_upower(m))
     adj = {}
     for a, c, kind in d["edges"]:
-        if kind == "pass":
+        if kind == "pass" and not warprep:
             continue
         adj.setdefault(a, set()).add(c)
         adj.setdefault(c, set()).add(a)
@@ -285,6 +287,8 @@ def destinations(game, power: str, origin: str, n_units: int) -> dict:
         return all(_friendly(game, power, p) for p in units_at.get(sid, set()) if p)
 
     def sea_open(z):
+        if warprep:
+            return True
         ports = [sid for sid, sp in d["spaces"].items() if z in (sp.get("ports") or [])]
         own = any(_is_squadron(m) and _friendly(game, power, _upower(m)) and _player_of(_upower(m)) == _player_of(power)
                   and (m.get("space") == z or m.get("space") in ports) for m in ms)
@@ -307,7 +311,7 @@ def destinations(game, power: str, origin: str, n_units: int) -> dict:
     while dq:
         s, used = dq.popleft()
         nxt = [(t, used) for t in adj.get(s, ())]
-        if not used and n_units <= 5:
+        if not used and (n_units <= 5 or warprep):
             for z in (d["spaces"].get(s) or {}).get("ports") or []:
                 if not sea_open(z):
                     continue
@@ -325,6 +329,39 @@ def destinations(game, power: str, origin: str, n_units: int) -> dict:
     out.pop(origin, None)
     # the destination may not hold enemy units (ok_space already demands friendly ones)
     return out
+
+
+# ── War Preparations (TM-097), the one card played in this segment ──────────
+WAR_PREP = "TM-097"
+
+
+def _war_prep_inst(db, game, player: str):
+    pl = de._tm_res_player(game, player)
+    if not pl:
+        return None
+    return db.query(models.CastleGameCardInstance).join(models.CastleCard).filter(
+        models.CastleGameCardInstance.game_id == game.id,
+        models.CastleGameCardInstance.state == "in_hand",
+        models.CastleGameCardInstance.held_by_player_id == pl.id,
+        models.CastleCard.card_natural_id == WAR_PREP).first()
+
+
+def _regular_keys(game, player: str) -> list:
+    """The keys where War Preparations may add its regular: keys a power of
+    this player controls (the regular is of that power)."""
+    d = _d()
+    b = de._TmBoard(game, game.current_turn or 1)
+    out = []
+    for sid, sp in d["spaces"].items():
+        if sp.get("type") != "key" or not b.in_play(sid):
+            continue
+        c = b.controller(sid)
+        if _player_of(c) != player:
+            continue
+        pw = "castile" if c == "spain" else c
+        if f"{pw}.inf.1" in d["catalog"]:
+            out.append((sid, pw))
+    return sorted(out, key=lambda x: (d["spaces"][x[0]].get("name") or x[0]))
 
 
 # ── Naval Escort: what may go where ─────────────────────────────────────────
@@ -451,7 +488,8 @@ def naval_move(db: Session, game, player: str, frm: Optional[str], to: Optional[
 
 
 def deploy(db: Session, game, player: str, power: str, origin: Optional[str], units: dict, leaders: list,
-           dest: Optional[str], by_hand: bool = False, uid=None, uname="") -> dict:
+           dest: Optional[str], by_hand: bool = False, uid=None, uname="",
+           war_prep: bool = False, wp_key: Optional[str] = None) -> dict:
     """units: {class: how many}, leaders: leader ids, both at origin."""
     st = state(game)
     if not st or st["stage"] != "troops" or _current(st) != player:
@@ -483,7 +521,15 @@ def deploy(db: Session, game, player: str, power: str, origin: Optional[str], un
         lim, bonus = formation_limit([{"id": l} for l in lids], [])
         if n > lim + (bonus if cav else 0):
             raise ValueError(f"Too many units: {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
-        dests = destinations(game, power, origin, n)
+        wp = None
+        if war_prep:
+            wp = _war_prep_inst(db, game, player)
+            if not wp:
+                raise ValueError("You do not hold War Preparations")
+            keys = dict(_regular_keys(game, player))
+            if wp_key not in keys:
+                raise ValueError("Pick a key you control for the War Preparations regular")
+        dests = destinations(game, power, origin, n, warprep=bool(wp))
         if dest not in dests:
             raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)}")
         for c, k in amounts.items():
@@ -501,9 +547,33 @@ def deploy(db: Session, game, player: str, power: str, origin: Optional[str], un
         for m in ms:
             if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
                 m["space"] = dest
+        added = None
+        if wp:
+            # the card: +1 regular on a key, then a card drawn (it goes to the discard pile)
+            rp = dict(_regular_keys(game, player))[wp_key]
+            c = f"{rp}|inf|R"
+            here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == wp_key and _cls(m) == c)
+            nxt = _remake(ms, c, [(wp_key, here + 1)])
+            if nxt is not None:
+                ms = nxt
+                added = nm(wp_key)
         gv["tm_markers"] = ms
         de._tm_save_gv(db, game, gv)
+        if wp:
+            from datetime import datetime, timezone
+            wp.state, wp.held_by_player_id = "discarded", None
+            wp.played_at = datetime.now(timezone.utc)
+            db.flush()
+            pl = de._tm_res_player(game, player)
+            try:
+                drew = de.draw_card(db, game, pl, uid, uname, "main") is not None
+            except ValueError:
+                drew = False
+            de._log(db, game.id, turn, uid, uname, "tm_war_preparations", {
+                "faction": player, "power": NAMES.get(power, power), "regular": added, "drew": drew},
+                card_instance_id=wp.id)
         de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
+            "war_preparations": bool(wp),
             "faction": player, "power": NAMES.get(power, power), "from": nm(origin), "to": nm(dest),
             "units": n, "detail": [f"{k} {classes[c]['label']}" for c, k in amounts.items()],
             "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids],
@@ -545,6 +615,9 @@ def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
         o = naval_options(game, me)
         out["naval"] = {k: [{"id": s, "name": nm(s)} for s in v] for k, v in o.items()}
     if me and me == cur and st["stage"] == "troops":
+        has_wp = _war_prep_inst(db, game, me) is not None
+        if has_wp:
+            out["war_prep"] = {"keys": [{"id": k, "name": nm(k), "power": NAMES.get(pw, pw)} for k, pw in _regular_keys(game, me)]}
         rows = []
         for p in deploy_powers(game, me):
             if st["done"].get(f"troops:{p}"):
@@ -557,10 +630,12 @@ def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
                             "command": (d["leaders"].get(m.get("id")) or {}).get("command")}
                            for m in ms if m.get("kind") == "leader" and m.get("space") == k and _upower(m) == p]
                 dests = destinations(game, p, k, 1)
+                dests_wp = destinations(game, p, k, 99, warprep=True) if has_wp else {}
                 dests5 = destinations(game, p, k, 6)
                 keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
                              "dests": [{"id": s, "name": nm(s), "sea": how == "sea"} for s, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
-                             "land_only": sorted(dests5)})
+                             "land_only": sorted(dests5),
+                             "dests_wp": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests_wp.items(), key=lambda x: nm(x[0]))]})
             rows.append({"power": p, "name": NAMES.get(p, p), "keys": keys})
         out["troops"] = rows
     return out

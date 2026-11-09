@@ -1611,6 +1611,8 @@ class _TmSpringIn(BaseModel):
     leaders: list = []
     dest: Optional[str] = None
     by_hand: bool = False
+    war_prep: bool = False
+    wp_key: Optional[str] = None
 
 
 @router.get("/games/{game_id}/tm/spring")
@@ -1648,7 +1650,7 @@ def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Q
     game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
     try:
         tm_spring.deploy(db, game, f, data.power, data.origin, data.units, data.leaders, data.dest, data.by_hand,
-                         current_user.id, current_user.display_name)
+                         current_user.id, current_user.display_name, data.war_prep, data.wp_key)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

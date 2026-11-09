@@ -8207,7 +8207,7 @@ async function renderTmSpring(game) {
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
     <div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. ${v.stage === 'naval'
       ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
-      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach.'}</div>
+      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach. War Preparations, if you hold it, can be played here to widen one deployment.'}</div>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
   if (v.current !== me || (!v.naval && !v.troops)) {
     h += `<p class="text-sm text-muted">Waiting for ${esc(pl(v.current))}. The Action Phase starts when everyone has deployed.</p>`;
@@ -8221,8 +8221,11 @@ async function renderTmSpring(game) {
       h += `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm"><strong>${esc(row.name)}</strong></div>
         <div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
         <div class="tms-items"></div>
+        ${v.war_prep ? `<div class="tms-wpbox"><label class="text-sm"><input type="checkbox" class="tms-wp"> Play <strong>War Preparations</strong> for this deployment</label>
+          <div class="text-xs text-muted">Passes allowed, more than 5 units by sea, through other powers' fleets. You also add 1 regular in
+          <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select> and then draw 1 card.</div></div>` : ''}
         <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>
-        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem"><button class="btn-primary btn-sm tms-go">Deploy</button><button class="btn-secondary btn-sm tms-none">No deployment</button><button class="btn-ghost btn-sm tms-hand" title="War Preparations, The Rise of France or Crown of Aragon lift some restrictions: move it on the map yourself">Moved by hand (a card allows it)</button></div></div>`;
+        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem"><button class="btn-primary btn-sm tms-go">Deploy</button><button class="btn-secondary btn-sm tms-none">No deployment</button></div></div>`;
     });
   }
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
@@ -8253,8 +8256,12 @@ async function renderTmSpring(game) {
       const k = key();
       const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (x.dataset.art === '1' ? 0 : +x.value || 0), 0);
       const land = new Set(k.land_only);
-      destSel.innerHTML = k.dests.filter(d => n <= 5 || land.has(d.id)).map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
+      const wp = qs('.tms-wp', box)?.checked;
+      const list = wp ? (k.dests_wp || []) : k.dests.filter(d => n <= 5 || land.has(d.id));
+      const keep = destSel.value;
+      destSel.innerHTML = list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
         || '<option value="">(nowhere to go)</option>';
+      if (list.some(d => d.id === keep)) destSel.value = keep;
     };
     const fillItems = () => {
       const k = key();
@@ -8265,14 +8272,16 @@ async function renderTmSpring(game) {
       refreshDest();
     };
     keySel.addEventListener('change', fillItems); fillItems();
+    qs('.tms-wp', box)?.addEventListener('change', refreshDest);
     qs('.tms-go', box).addEventListener('click', () => {
       const units = {};
       itemsBox.querySelectorAll('.tms-n').forEach(x => { if (+x.value > 0) units[x.dataset.cls] = +x.value; });
+      const wp = !!qs('.tms-wp', box)?.checked;
       act('deploy', { power: row.power, origin: key().id, units,
-        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value });
+        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value,
+        war_prep: wp, wp_key: wp ? qs('.tms-wpkey', box).value : null });
     });
     qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
-    qs('.tms-hand', box).addEventListener('click', () => { if (confirm(`Mark ${row.name}'s deployment as done by hand on the map?`)) act('deploy', { power: row.power, by_hand: true }); });
   });
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;
@@ -8997,6 +9006,7 @@ function _formatLogEntryText(e) {
     case 'tm_spring_troops': return `🌱 Troop Deployment Segment`;
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
     case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⛵ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
+    case 'tm_war_preparations': return `⚔️ ${f(d.faction)} plays <strong>War Preparations</strong> for ${esc(d.power)}'s Spring deployment${d.regular ? `: +1 regular in ${esc(d.regular)}` : ' (no regular left in the pool)'}; ${d.drew === false ? 'no card left to draw' : 'draws 1 card'}`;
     case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
       : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${(d.detail || []).length ? esc(d.detail.join(', ')) : `${d.units} unit${d.units === 1 ? '' : 's'}`}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
