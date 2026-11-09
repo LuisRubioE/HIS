@@ -2005,3 +2005,4 @@ body.map-max-on { overflow: hidden; }
 .tm-resp-row select.tms-n { width: 4.5rem; min-width: 0; flex: 0 0 auto; }
 .tms-wpbox { margin: .3rem 0; padding: .3rem .45rem; border: 1px dashed var(--border); border-radius: 4px; }
 .tms-wpbox select.tms-wpkey { width: auto; min-width: 0; display: inline-block; font-size: .8rem; padding: .1rem .3rem; }
+.tm-resp-row select.tme-target { width: auto; min-width: 0; flex: 0 0 auto; }

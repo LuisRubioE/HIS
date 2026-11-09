@@ -1672,3 +1672,55 @@ def tm_spring_skip(game_id: int, db: Session = Depends(get_db),
     tm_spring.skip_all(db, game, current_user.id, current_user.display_name)
     db.commit()
     return {"ok": True}
+
+
+# ── TM-074 Espionage, just before the Headlines ────────────────────────────
+
+class _TmEspIn(BaseModel):
+    use: bool = False
+    target: Optional[str] = None
+    card_id: Optional[int] = None
+
+
+@router.get("/games/{game_id}/tm/espionage")
+def tm_espionage_get(game_id: int, faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """What the caller may do with Espionage now. Runs a 'yes' once only the
+    Headlines are left. The holder's decision is private."""
+    from .. import tm_espionage
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    tm_espionage.maybe_run(db, game, current_user.id, current_user.display_name)
+    f = (faction or "").strip().lower()
+    me = f if f in tm_espionage.ORDER and _tm_plays(game, current_user, f) else None
+    out = tm_espionage.view(db, game, me)
+    db.commit()
+    return out
+
+
+@router.post("/games/{game_id}/tm/espionage/decide")
+def tm_espionage_decide(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
+                        db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from .. import tm_espionage
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    try:
+        tm_espionage.decide(db, game, f, data.use, data.target)
+        tm_espionage.maybe_run(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tm_espionage.view(db, game, f)
+
+
+@router.post("/games/{game_id}/tm/espionage/pick")
+def tm_espionage_pick(game_id: int, data: _TmEspIn, faction: Optional[str] = Query(None),
+                      db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from .. import tm_espionage
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    try:
+        tm_espionage.pick(db, game, f, data.card_id, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tm_espionage.view(db, game, f)

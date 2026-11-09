@@ -748,7 +748,7 @@ def _compute_sync_token(db: Session, game: castle_models.CastleGame) -> str:
     )
     blob = _json.dumps(
         [game.current_turn, game.status, max_seq,
-         {k: v for k, v in (game.game_variables or {}).items() if k != "tm_resp_cfg"}, players],
+         {k: v for k, v in (game.game_variables or {}).items() if k not in ("tm_resp_cfg", "tm_esp_private")}, players],
         sort_keys=True, separators=(",", ":"), default=str,
     )
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
@@ -785,6 +785,7 @@ def update_variables(
         old_vars = dict(game.game_variables or {})
         # private server-side state: never written by clients
         data.game_variables.pop("tm_resp_cfg", None)
+        data.game_variables.pop("tm_esp_private", None)
 
         # PIP board state has one fixed shape per key; refuse writes that don't
         # match instead of storing data the server would ignore or crash on.

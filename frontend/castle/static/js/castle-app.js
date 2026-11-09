@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=51';
+import { CastleAPI, onMutation } from './castle-api.js?v=52';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -1456,6 +1456,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // Headlines phase panel (TM-only)
     if (game.game_type_code === 'tm') {
       renderTmDiplomacySegments(game).catch(() => {});
+      renderTmEspionage(game).catch(() => {});
       renderTmSpring(game).catch(() => {});
       renderHeadlinesPanel(game).catch(() => {});
     }
@@ -8192,6 +8193,53 @@ async function renderTmDiplomacySegments(game) {
   });
 }
 
+// ── TM-074 Espionage, just before the Headlines ─────────────────────────────
+async function renderTmEspionage(game) {
+  const sec = qs('#tm-esp-section');
+  if (!sec) return;
+  if (game.game_type_code !== 'tm' || game.status !== 'active') { sec.hidden = true; sec.innerHTML = ''; return; }
+  const me = activeFaction && activeFaction !== 'moderator' ? activeFaction : null;
+  let v;
+  try { v = await CastleAPI.tmEspionage(game.id, me); } catch { sec.hidden = true; return; }
+  const P = (f) => _tmFacName(f);
+  const pub = v.public;
+  let h = '';
+  if (v.mine) {
+    const m = v.mine;
+    h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage <span class="text-xs text-muted">(only you see this)</span></div>
+      <p class="text-sm">You hold <strong>Espionage</strong>. Play it just before the Headlines? You see an opponent's hand, keep one card (not a Home card) and give him Espionage, which he may then play only for CP in his first impulse or as the support card of his headline.</p>
+      <div class="tm-resp-row text-sm"><label><input type="radio" name="tme-use" value="0" ${m.decided && !m.use ? 'checked' : ''}> No</label>
+        <label><input type="radio" name="tme-use" value="1" ${m.use ? 'checked' : ''}> Yes, against</label>
+        <select class="tme-target">${m.opponents.map(f => `<option value="${esc(f)}" ${m.target === f ? 'selected' : ''}>${esc(P(f))}</option>`).join('')}</select>
+        <button class="btn-primary btn-sm tme-save">Save</button></div>
+      <p class="text-xs text-muted">${m.decided ? `Saved: <strong>${m.use ? 'yes, against ' + esc(P(m.target)) : 'no'}</strong>. You can change it until the Headlines.` : 'Not decided yet: the Headlines wait for your answer.'} If you say yes, it is announced and played when only the Headlines are left.</p>`;
+  }
+  if (pub && pub.stage === 'pick') {
+    h += `<div class="section-title" style="border-color:var(--accent)">🕵️ Espionage</div>
+      <p class="text-sm"><strong>${esc(P(pub.by))}</strong> plays Espionage on <strong>${esc(P(pub.target))}</strong>: ${esc(P(pub.by))} looks at ${esc(P(pub.target))}'s hand and keeps one card; ${esc(P(pub.target))} receives Espionage. The Headlines come next.</p>`;
+    if (v.hand) h += `<div class="text-sm" style="margin-top:.3rem"><strong>${esc(P(pub.target))}'s hand: pick the card you keep</strong></div>`
+      + v.hand.map(c => `<div class="tm-resp-row text-sm"><button class="btn-secondary btn-sm tme-pick" data-id="${c.id}" ${c.home ? 'disabled title="Home cards cannot be taken"' : ''}>Take</button> ${esc(c.name)} <span class="text-xs text-muted">(${esc(c.nid)} · ${c.cp} CP${c.home ? ' · Home card' : ''})</span></div>`).join('')
+      + (v.hand.every(c => c.home) ? `<p class="text-sm">Nothing in that hand can be taken. <button class="btn-primary btn-sm tme-pick" data-id="">Close: no exchange</button></p>` : '');
+  }
+  if (v.waiting && !v.mine) h += `<p class="text-sm text-muted">⏳ Waiting for a last decision before the Headlines.</p>`;
+  if (v.forced) h += `<div class="tms-wpbox text-sm">🕵️ <strong>The Espionage you received</strong>: play it for CP in your first impulse, or as the support card of your headline. It can never be played as an event.</div>`;
+  if (!h) { sec.hidden = true; sec.innerHTML = ''; return; }
+  sec.hidden = false;
+  sec.innerHTML = `<div class="panel">${h}<p class="error-msg tme-err"></p></div>`;
+  const err = (e) => { const x = qs('.tme-err', sec); if (x) x.textContent = e.message || String(e); };
+  qs('.tme-save', sec)?.addEventListener('click', async () => {
+    const use = qs('input[name=tme-use]:checked', sec)?.value === '1';
+    if (!qs('input[name=tme-use]:checked', sec)) return err({ message: 'Choose No or Yes.' });
+    try { await CastleAPI.tmEspionageAct(game.id, 'decide', { use, target: use ? qs('.tme-target', sec).value : null }, me); await loadGameDetail(game.id); }
+    catch (e) { err(e); }
+  });
+  sec.querySelectorAll('.tme-pick').forEach(b => b.addEventListener('click', async () => {
+    if (b.dataset.id && !confirm('Keep this card and give Espionage away?')) return;
+    try { await CastleAPI.tmEspionageAct(game.id, 'pick', { card_id: b.dataset.id ? +b.dataset.id : null }, me); await loadGameDetail(game.id); }
+    catch (e) { err(e); }
+  }));
+}
+
 // ── TM Spring Phase: Naval Escort and Troop Deployment (10) ─────────────────
 async function renderTmSpring(game) {
   const sec = qs('#tm-spring-section');
@@ -9002,6 +9050,8 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)}). If it was the card of an impulse, that player gets just 2 CP of actions and cannot extend it.`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'tm_espionage_played': return `🕵️ ${f(d.faction)} plays <strong>Espionage</strong> on ${f(d.target)}, just before the Headlines`;
+    case 'tm_espionage_taken': return d.nothing ? `🕵️ ${f(d.faction)} finds nothing to take in ${f(d.target)}'s hand (only Home cards): no exchange, Espionage is discarded` : `🕵️ ${f(d.faction)} keeps a card from ${f(d.target)}'s hand; ${f(d.target)} receives Espionage (only for CP in the first impulse or to support the headline)`;
     case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;
     case 'tm_spring_troops': return `🌱 Troop Deployment Segment`;
     case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;

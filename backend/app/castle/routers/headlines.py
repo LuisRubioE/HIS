@@ -139,14 +139,16 @@ def _diplomacy_ready_to_yield_to_headlines(
     db: Session, game: castle_models.CastleGame, turn: int,
 ) -> bool:
     """True iff Headlines is allowed to open for the given turn."""
+    from .. import tm_espionage
     if turn == 1:
-        return True  # TM Turn 1 has no diplomacy
+        # TM Turn 1 has no diplomacy; Espionage may still be played first
+        return tm_espionage.ready(db, game)
     phase = _diplomacy_phase_for_turn(db, game, turn)
     if not (phase and phase.status == "completed"):
         return False
-    # then the Ransom and War Segments (9.3, 9.4)
+    # then the Ransom and War Segments (9.3, 9.4), and Espionage just before
     from .. import tm_diplomacy
-    return tm_diplomacy.done(db, game)
+    return tm_diplomacy.done(db, game) and tm_espionage.ready(db, game)
 
 
 def _get_or_create_phase(
@@ -595,6 +597,10 @@ def submit(
         card_type = inst.card.card_type
         if (card_type or "") not in allowed:
             raise HTTPException(400, f"{slot} card type '{card_type}' is not allowed in this slot")
+        if slot == "Headline":
+            from .. import tm_espionage
+            if tm_espionage.forced_instance(game) == inst.id:
+                raise HTTPException(400, "The Espionage you received can only support your headline or be played for CP, never as its event")
 
     if existing is not None:
         existing.headline_card_instance_id = headline_inst.id

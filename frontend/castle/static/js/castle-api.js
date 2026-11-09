@@ -381,6 +381,14 @@ const CastleAPI = {
       instance_id: instanceId, target_faction: targetFaction, notes,
     });
   },
+  async tmEspionage(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/espionage${q}`);
+  },
+  async tmEspionageAct(gameId, what, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/espionage/${what}${q}`, body || {});
+  },
   async tmSpring(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/tm/spring${q}`);

@@ -6744,6 +6744,10 @@ def play_card(
         _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     card = card_instance.card
+    if game.game_type_code == "tm" and play_type == "event":
+        from . import tm_espionage
+        if tm_espionage.forced_instance(game) == card_instance.id:
+            raise ValueError("The Espionage you received can only be played for CP or to support your headline, never as an event")
     forced_dual = _pip_forced_dual(game, card, player)
     # PIP aid (Cards): an event never happens twice in the same turn; a card
     # whose event already fired this turn (e.g. retrieved from the discard) is
