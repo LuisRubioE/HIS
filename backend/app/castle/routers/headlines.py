@@ -499,6 +499,9 @@ def _complete_phase(
         db, game.id, phase.turn_number, None, "system",
         "headlines_phase_completed", {"turn": phase.turn_number},
     )
+    # 10: the Naval Escort and Troop Deployment Segments come next
+    from .. import tm_spring
+    tm_spring.start(db, game)
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────

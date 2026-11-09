@@ -246,6 +246,11 @@ def play_card(
     if not inst:
         raise HTTPException(404, "Card instance not found in this game")
 
+    # TM Spring Phase (10): the Action Phase waits for the deployments.
+    from .. import tm_spring as _tms
+    if game.game_type_code == "tm" and _tms.active(game):
+        raise HTTPException(400, "The Spring deployments are not over yet: the Action Phase has not started")
+
     # TM response cards: a holder may have asked to pause for this event.
     if (inst.state == "in_hand" and inst.held_by_player_id == player.id
             and deck_engine.tm_hold_play_for_response(
@@ -317,6 +322,9 @@ def end_turn(
             400,
             "The Headlines phase is still in progress — you cannot pass until it has finished.",
         )
+    from .. import tm_spring as _tms
+    if game.game_type_code == "tm" and _tms.active(game):
+        raise HTTPException(400, "The Spring deployments are not over yet: you cannot pass until they are.")
 
     try:
         deck_engine.end_turn(db, game, player, current_user.id, current_user.display_name)
@@ -1588,5 +1596,72 @@ def tm_diplomacy_skip(game_id: int, db: Session = Depends(get_db),
     if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
         raise HTTPException(403, "Moderator only")
     tm_diplomacy.skip(db, game, current_user.id, current_user.display_name)
+    db.commit()
+    return {"ok": True}
+
+
+# ── TM Spring Phase: Naval Escort and Troop Deployment (10) ────────────────
+
+class _TmSpringIn(BaseModel):
+    frm: Optional[str] = None
+    to: Optional[str] = None
+    power: Optional[str] = None
+    origin: Optional[str] = None
+    picks: list = []
+    dest: Optional[str] = None
+    by_hand: bool = False
+
+
+@router.get("/games/{game_id}/tm/spring")
+def tm_spring_get(game_id: int, faction: Optional[str] = Query(None),
+                  db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    from .. import tm_spring
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    f = (faction or "").strip().lower()
+    me = f if f in tm_spring.ORDER and _tm_plays(game, current_user, f) else None
+    return tm_spring.view(db, game, me) or {"stage": None}
+
+
+@router.post("/games/{game_id}/tm/spring/naval")
+def tm_spring_naval(game_id: int, data: _TmSpringIn, faction: Optional[str] = Query(None),
+                    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """10, Naval Escort: one squadron home port -> explored Ocean Zone or back (frm empty: none)."""
+    from .. import tm_spring
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    try:
+        tm_spring.naval_move(db, game, f, data.frm, data.to, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tm_spring.view(db, game, f) or {"stage": None}
+
+
+@router.post("/games/{game_id}/tm/spring/deploy")
+def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Query(None),
+                     db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
+    """10, Troop Deployment: one formation of a power from a home key (origin empty: none;
+    by_hand: moved on the map because a card lifts the restrictions)."""
+    from .. import tm_spring
+    game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
+    try:
+        tm_spring.deploy(db, game, f, data.power, data.origin, data.picks, data.dest, data.by_hand,
+                         current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return tm_spring.view(db, game, f) or {"stage": None}
+
+
+@router.post("/games/{game_id}/tm/spring/skip")
+def tm_spring_skip(game_id: int, db: Session = Depends(get_db),
+                   current_user: his_models.User = Depends(get_castle_user)):
+    """Moderator: close the Spring deployments (done by hand)."""
+    from .. import tm_spring
+    game = _game_or_404(db, game_id)
+    if not any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players):
+        raise HTTPException(403, "Moderator only")
+    tm_spring.skip_all(db, game, current_user.id, current_user.display_name)
     db.commit()
     return {"ok": True}

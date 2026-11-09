@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=50';
+import { CastleAPI, onMutation } from './castle-api.js?v=51';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=5';
 
@@ -1456,6 +1456,7 @@ async function loadGameDetail(gameId, opts = {}) {
     // Headlines phase panel (TM-only)
     if (game.game_type_code === 'tm') {
       renderTmDiplomacySegments(game).catch(() => {});
+      renderTmSpring(game).catch(() => {});
       renderHeadlinesPanel(game).catch(() => {});
     }
     // Edict phase panel (PIP-only). Call it ALWAYS — it self-hides and clears its
@@ -8191,6 +8192,87 @@ async function renderTmDiplomacySegments(game) {
   });
 }
 
+// ── TM Spring Phase: Naval Escort and Troop Deployment (10) ─────────────────
+async function renderTmSpring(game) {
+  const sec = qs('#tm-spring-section');
+  if (!sec) return;
+  if (game.game_type_code !== 'tm' || game.status !== 'active') { sec.hidden = true; sec.innerHTML = ''; return; }
+  let v;
+  try { v = await CastleAPI.tmSpring(game.id, activeFaction && activeFaction !== 'moderator' ? activeFaction : null); } catch { sec.hidden = true; return; }
+  if (!v || !v.stage || v.stage === 'done') { sec.hidden = true; sec.innerHTML = ''; return; }
+  const me = activeFaction, isMod = me === 'moderator';
+  const chip = (txt, st) => `<span class="tm-chip ${st}">${txt}</span>`;
+  const pl = (p) => _tmFacName(p);
+  let h = `<div class="section-title" style="border-color:var(--accent)">🌱 Spring Phase, Turn ${v.turn}: Naval Escort and Troop Deployment</div>
+    <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
+    <div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. ${v.stage === 'naval'
+      ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
+      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach.'}</div>
+    <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
+  if (v.current !== me || (!v.naval && !v.troops)) {
+    h += `<p class="text-sm text-muted">Waiting for ${esc(pl(v.current))}. The Action Phase starts when everyone has deployed.</p>`;
+  } else if (v.naval) {
+    const o = v.naval;
+    h += `<div class="tm-row text-sm">Squadron from <select class="tms-from">${o.out.map(x => `<option value="${esc(x.id)}" data-k="out">${esc(x.name)}</option>`).join('')}${o.back.map(x => `<option value="${esc(x.id)}" data-k="back">${esc(x.name)}</option>`).join('')}</select>
+      to <select class="tms-to"></select></div>
+      <div style="display:flex;gap:.35rem;margin-top:.35rem"><button class="btn-primary btn-sm tms-nav">Move it</button><button class="btn-secondary btn-sm tms-nonav">No escort</button></div>`;
+  } else if (v.troops) {
+    v.troops.forEach((row, ri) => {
+      h += `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm"><strong>${esc(row.name)}</strong></div>
+        <div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
+        <div class="tms-items"></div>
+        <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>
+        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem"><button class="btn-primary btn-sm tms-go">Deploy</button><button class="btn-secondary btn-sm tms-none">No deployment</button><button class="btn-ghost btn-sm tms-hand" title="War Preparations, The Rise of France or Crown of Aragon lift some restrictions: move it on the map yourself">Moved by hand (a card allows it)</button></div></div>`;
+    });
+  }
+  if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
+  h += '<p class="error-msg tms-err"></p>';
+  sec.hidden = false;
+  sec.innerHTML = `<div class="panel">${h}</div>`;
+  const err = (e) => { const x = qs('.tms-err', sec); if (x) x.textContent = e.message || String(e); };
+  const act = async (what, body) => {
+    sec.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await CastleAPI.tmSpringAct(game.id, what, body, me); await loadGameDetail(game.id); }
+    catch (e) { err(e); sec.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  if (v.naval) {
+    const from = qs('.tms-from', sec), to = qs('.tms-to', sec);
+    const fill = () => {
+      const k = from.selectedOptions[0]?.dataset.k;
+      to.innerHTML = (k === 'back' ? v.naval.ports : v.naval.oceans).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    };
+    from?.addEventListener('change', fill); if (from) fill();
+    qs('.tms-nav', sec)?.addEventListener('click', () => act('naval', { frm: from.value, to: to.value }));
+    qs('.tms-nonav', sec)?.addEventListener('click', () => act('naval', {}));
+  }
+  if (v.troops) sec.querySelectorAll('.tm-step[data-ri]').forEach(box => {
+    const row = v.troops[+box.dataset.ri];
+    const keySel = qs('.tms-key', box), itemsBox = qs('.tms-items', box), destSel = qs('.tms-dest', box);
+    const key = () => row.keys[+keySel.value];
+    const refreshDest = () => {
+      const k = key();
+      const n = [...itemsBox.querySelectorAll('.tms-it:checked')].reduce((a, x) => a + (+x.dataset.n || 0), 0);
+      const land = new Set(k.land_only);
+      destSel.innerHTML = k.dests.filter(d => n <= 5 || land.has(d.id)).map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
+        || '<option value="">(nowhere to go)</option>';
+    };
+    const fillItems = () => {
+      itemsBox.innerHTML = key().items.map(x => `<label class="tm-resp-row"><input type="checkbox" class="tms-it" value="${x.i}" data-n="${x.n || 0}" checked> ${esc(x.label)}</label>`).join('');
+      itemsBox.querySelectorAll('.tms-it').forEach(c => c.addEventListener('change', refreshDest));
+      refreshDest();
+    };
+    keySel.addEventListener('change', fillItems); fillItems();
+    qs('.tms-go', box).addEventListener('click', () => act('deploy', { power: row.power, origin: key().id,
+      picks: [...itemsBox.querySelectorAll('.tms-it:checked')].map(x => +x.value), dest: destSel.value }));
+    qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
+    qs('.tms-hand', box).addEventListener('click', () => { if (confirm(`Mark ${row.name}'s deployment as done by hand on the map?`)) act('deploy', { power: row.power, by_hand: true }); });
+  });
+  qs('.tms-skipall', sec)?.addEventListener('click', async () => {
+    if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;
+    try { await CastleAPI.tmSpringAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
+  });
+}
+
 // ── TM conditional succession (e.g. TM-025 Boabdil) ─────────────────────────
 
 function renderConditionalSuccessionBanner(pending) {
@@ -8904,6 +8986,12 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)}). If it was the card of an impulse, that player gets just 2 CP of actions and cannot extend it.`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
+    case 'tm_spring_started': return `🌱 Spring Phase, Turn ${d.turn}: Naval Escort, then Troop Deployment, one player after another`;
+    case 'tm_spring_troops': return `🌱 Troop Deployment Segment`;
+    case 'tm_spring_done': return `🌱 Spring deployments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Action Phase starts`;
+    case 'tm_naval_escort': return d.skip ? `${f(d.faction)}: no Naval Escort` : `⛵ ${f(d.faction)} Naval Escort: a squadron from ${esc(d.from)} to ${esc(d.to)}`;
+    case 'tm_spring_deploy': return d.skip ? `${f(d.faction)}: no Spring deployment for ${esc(d.power)}` : d.by_hand ? `${f(d.faction)}: ${esc(d.power)} deployed by hand (a card allows it)`
+      : `🌱 ${f(d.faction)} deploys ${esc(d.power)}: ${d.units} unit${d.units === 1 ? '' : 's'}${(d.leaders || []).length ? ' with ' + esc(d.leaders.join(', ')) : ''} from ${esc(d.from)} to ${esc(d.to)}${d.by_sea ? ' (by sea)' : ''}`;
     case 'tm_dipl_started': return `⚖️ Diplomacy Phase, Turn ${d.turn}: the negotiations are over; now the Ransom Segment${d.captives ? ` (${d.captives} leader${d.captives === 1 ? '' : 's'} captive)` : ''}, then the declarations of war`;
     case 'tm_dipl_war_started': return `⚔️ War Segment (9.4): declarations of war, in impulse order`;
     case 'tm_dipl_done': return `⚖️ Ransom and War Segments over${d.by_hand ? ' (closed by the moderator)' : ''}: the Headline Phase opens`;
