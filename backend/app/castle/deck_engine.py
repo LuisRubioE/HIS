@@ -6899,7 +6899,7 @@ def play_card(
             (succession is not None or pope_key is not None)
             and not from_headlines
             and not _is_mandatory(card)
-            and card.card_natural_id in TM_RESPONSE_EVENTS
+            and False   # response cards pause the whole play before it happens (tm_response_should_pause)
         )
         if succession and is_conditional:
             # Conditional succession (TM-025 Boabdil): the map says whether the
@@ -9316,7 +9316,17 @@ def _set_pending_witchcraft(
 # some automated events, played by any player or by one in particular. The
 # game pauses only when the holder asked for it; everyone else sees an
 # anonymous "paused for a possible response card".
-TM_RESPONSE_EVENTS = ("TM-090",)      # automated non-mandatory events it can answer
+# Events CASTLE resolves by itself when played in the Action Phase, which a
+# response card can be set to pause for (Witchcraft cancels any card played by
+# another player in the Action Phase, Mandatory Events included).
+TM_RESPONSE_EVENTS = (
+    "TM-090",                                   # Ruler Falls Ill (own endpoint)
+    "TM-075",                                   # Experienced Pilot
+    "TM-015", "TM-027", "TM-032", "TM-039", "TM-041",       # new Popes
+    "TM-018", "TM-020", "TM-025", "TM-026", "TM-035", "TM-037", "TM-038", "TM-040",  # new rulers
+    "TM-022", "TM-106", "TM-118",               # Muley Hacén, Alcaçovas, Barcelona
+    "TM-031",                                   # Treaty of Tordesillas
+)
 _TM_RESP_KEY = "tm_resp_cfg"          # private: scrubbed from every API response
 
 
@@ -9341,7 +9351,7 @@ def tm_response_targets(db: Session, game: models.CastleGame) -> list:
     out = []
     for nid in TM_RESPONSE_EVENTS:
         insts = [r for r in rows if r.card.card_natural_id == nid]
-        if not insts or all(r.state == "removed" for r in insts) or _is_mandatory(insts[0].card):
+        if not insts or all(r.state == "removed" for r in insts):
             continue
         out.append({"id": nid, "name": insts[0].card.name})
     return out
@@ -9414,6 +9424,50 @@ def tm_response_config_set(db: Session, game: models.CastleGame, player: models.
     return tm_response_config(db, game, player)
 
 
+def _tm_response_waiting(db: Session, game: models.CastleGame, card_natural_id: str, trigger_faction: str):
+    for f in _TM_PLAYERS:
+        if f == trigger_faction:
+            continue
+        holds, _inst, cfg = _tm_resp_cfg_of(db, game, f)
+        if not (holds and cfg and cfg.get("mode") == "pause"):
+            continue
+        who = (cfg.get("targets") or {}).get(card_natural_id)
+        if who == "any" or who == trigger_faction:
+            return f
+    return None
+
+
+def tm_hold_play_for_response(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    inst: models.CastleGameCardInstance, play_type: str, notes: str,
+    pip_target: Optional[str], user_id: Optional[int], user_name: str,
+) -> bool:
+    """Action Phase, card played as an event that CASTLE resolves by itself:
+    if a response-card holder asked to pause for it, hold the whole play and
+    ask him (returns True). The card stays in hand until it is decided."""
+    nid = inst.card.card_natural_id if inst.card else None
+    if (game.game_type_code != "tm" or play_type != "event" or nid not in TM_RESPONSE_EVENTS
+            or nid == "TM-090"
+            or (game.game_variables or {}).get("tm_winter_started_turn") == (game.current_turn or 1)):
+        return False
+    waiting = _tm_response_waiting(db, game, nid, player.faction)
+    if not waiting:
+        return False
+    turn = game.current_turn or 1
+    gv = dict(game.game_variables or {})
+    gv["pending_witchcraft"] = {
+        "mode": "config", "card_natural_id": nid, "card_name": inst.card.name, "card_instance_id": inst.id,
+        "player_id": player.id, "player_faction": player.faction, "waiting": waiting,
+        "deferred": {"kind": "replay_play", "instance_id": inst.id, "player_id": player.id,
+                     "play_type": play_type, "notes": notes, "pip_target": pip_target},
+    }
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_response_pause", {
+        "faction": player.faction, "card_natural_id": nid, "card_name": inst.card.name,
+    }, card_instance_id=inst.id)
+    return True
+
+
 def tm_open_response_window(
     db: Session, game: models.CastleGame, turn: int,
     user_id: Optional[int], user_name: str, *,
@@ -9423,17 +9477,7 @@ def tm_open_response_window(
     """An automated event is about to resolve. Pause only if the holder of a
     response card set it to pause for this card (and this player); otherwise
     resolve it at once. Returns True when the game is paused."""
-    waiting = None
-    for f in _TM_PLAYERS:
-        if f == triggering_player.faction:
-            continue
-        holds, _inst, cfg = _tm_resp_cfg_of(db, game, f)
-        if not (holds and cfg and cfg.get("mode") == "pause"):
-            continue
-        who = (cfg.get("targets") or {}).get(card_natural_id)
-        if who == "any" or who == triggering_player.faction:
-            waiting = f
-            break
+    waiting = _tm_response_waiting(db, game, card_natural_id, triggering_player.faction)
     if not waiting:
         _fire_witchcraft_deferred(db, game, turn, user_id, user_name, deferred)
         return False
@@ -9441,6 +9485,7 @@ def tm_open_response_window(
     gv["pending_witchcraft"] = {
         "mode": "config",
         "card_natural_id": card_natural_id,
+        "card_name": "Ruler Falls Ill" if card_natural_id == "TM-090" else card_natural_id,
         "card_instance_id": card_instance_id,
         "player_id": triggering_player.id,
         "player_faction": triggering_player.faction,
@@ -9465,6 +9510,16 @@ def _fire_witchcraft_deferred(
     """When every non-triggering player declines TM-062, resolve the held
     effect according to its kind."""
     kind = (deferred or {}).get("kind")
+    if kind == "replay_play":
+        # The whole play was held; nobody cancelled it: play it now.
+        inst = db.query(models.CastleGameCardInstance).filter(
+            models.CastleGameCardInstance.id == deferred["instance_id"]).first()
+        pl = db.query(models.CastleGamePlayer).filter(
+            models.CastleGamePlayer.id == deferred["player_id"]).first()
+        if inst and pl and inst.state == "in_hand" and inst.held_by_player_id == pl.id:
+            play_card(db, game, pl, inst, deferred.get("play_type") or "event", user_id, user_name,
+                      deferred.get("notes") or "", pip_target=deferred.get("pip_target"))
+        return
     if kind == "ruler_succession":
         _apply_ruler_succession(
             db, game, turn, user_id, user_name,

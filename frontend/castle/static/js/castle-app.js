@@ -7986,7 +7986,9 @@ async function _tmRenderResponseCards(game, pending) {
   document.getElementById('tm-resp-banner')?.remove();
   document.getElementById('wc-banner')?.remove();
   const info = qs('#info-section');
-  const cardName = (nid) => nid === 'TM-090' ? 'TM-090 Ruler Falls Ill' : nid;
+  const names = { 'TM-090': 'Ruler Falls Ill' };
+  if (pending && pending.card_name) names[pending.card_natural_id] = pending.card_name;
+  const cardName = (nid) => names[nid] ? `${nid} ${names[nid]}` : nid;
   if (pending && pending.mode === 'config') {
     const b = el('div', 'panel mb');
     b.id = 'wc-banner';
@@ -8002,6 +8004,7 @@ async function _tmRenderResponseCards(game, pending) {
     _tmOpenResponsePrompt(pending, cardName);
   }
   if (!cfg.holds) return;
+  (cfg.options || []).forEach(o => { names[o.id] = o.name; });
   const box = el('div', 'panel mb');
   box.id = 'tm-resp-banner';
   const summary = cfg.mode === 'pause'
@@ -8789,11 +8792,11 @@ function _formatLogEntryText(e) {
     case 'witchcraft_pending':
       return `${f(d.faction)} played ${esc(d.card_natural_id || '')} — awaiting TM-062 Witchcraft response`;
     case 'witchcraft_used':
-      return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
+      return `${f(d.faction)} used TM-062 Witchcraft to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)}). If it was the card of an impulse, that player gets just 2 CP of actions and cannot extend it.`;
     case 'witchcraft_decline':
       return `${f(d.faction)} declined to use Witchcraft against ${esc(d.cancelled_card || '')}`;
     case 'tm_response_pause':
-      return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}: paused for a possible response card`;
+      return `⏸ ${f(d.faction)} played ${esc(d.card_natural_id || '')}${d.card_name ? ' ' + esc(d.card_name) : ''}: paused for a possible response card`;
     case 'tm_response_none':
       return `No response card was played: ${esc(d.cancelled_card || '')} resolves`;
     case 'witchcraft_declined_all':

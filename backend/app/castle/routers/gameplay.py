@@ -246,6 +246,15 @@ def play_card(
     if not inst:
         raise HTTPException(404, "Card instance not found in this game")
 
+    # TM response cards: a holder may have asked to pause for this event.
+    if (inst.state == "in_hand" and inst.held_by_player_id == player.id
+            and deck_engine.tm_hold_play_for_response(
+                db, game, player, inst, data.play_type, data.notes or "",
+                data.pip_target, current_user.id, current_user.display_name)):
+        db.commit()
+        db.refresh(inst)
+        return inst
+
     try:
         deck_engine.play_card(
             db, game, player, inst,
