@@ -8207,7 +8207,7 @@ async function renderTmSpring(game) {
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0 .4rem">${chip('Headlines ✓', 'done')}${chip('Naval Escort', v.stage === 'naval' ? 'now' : 'done')}${chip('Troop Deployment', v.stage === 'troops' ? 'now' : 'later')}${chip('Then: Action Phase', 'later')}</div>
     <div class="text-xs text-muted" style="margin-bottom:.35rem">One player after another, in impulse order. ${v.stage === 'naval'
       ? 'Naval Escort: a power with an explored Ocean Zone may send one squadron from a home port to it, or bring one back to a home port, with no Navigation Check.'
-      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach. War Preparations, if you hold it, can be played here to widen one deployment.'}</div>
+      : 'Troop Deployment: each major power with a home key may move one formation from a home key to a friendly-controlled space, free: friendly spaces all the way, no unrest, plague or pass, at most one Sea Zone crossed port to port with five units at most. CASTLE lists only the places it can reach. A leader who commands two powers may take units of both. War Preparations, if you hold it, is played here first.'}</div>
     <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem">${(v.order || []).map(p => chip(esc(pl(p)), p === v.current ? 'now' : 'later')).join('')}</div>`;
   if (v.current !== me || (!v.naval && !v.troops)) {
     h += `<p class="text-sm text-muted">Waiting for ${esc(pl(v.current))}. The Action Phase starts when everyone has deployed.</p>`;
@@ -8217,16 +8217,18 @@ async function renderTmSpring(game) {
       to <select class="tms-to"></select></div>
       <div style="display:flex;gap:.35rem;margin-top:.35rem"><button class="btn-primary btn-sm tms-nav">Move it</button><button class="btn-secondary btn-sm tms-nonav">No escort</button></div>`;
   } else if (v.troops) {
+    if (v.war_prep) h += `<div class="tms-wpbox"><div class="text-sm"><strong>War Preparations</strong> is in your hand. Play it first: 1 regular on a key you control, then one deployment may cross passes, take more than 5 units by sea and cross a Sea Zone with other powers' fleets; then you draw 1 card.</div>
+      <div class="text-xs" style="margin-top:.25rem">Regular in <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select>
+      · for the deployment of <select class="tms-wppow">${v.war_prep.powers.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+      <button class="btn-secondary btn-sm tms-wpplay">Play War Preparations</button></div></div>`;
     v.troops.forEach((row, ri) => {
-      h += `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm"><strong>${esc(row.name)}</strong></div>
-        <div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
+      h += `<div class="tm-step" style="padding:.4rem .5rem;margin:.3rem 0" data-ri="${ri}"><div class="text-sm"><strong>${esc(row.name)}</strong>${row.war_prep ? ' <span class="tm-chip now">War Preparations</span>' : ''}</div>
+        ${row.keys.length ? `<div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
         <div class="tms-items"></div>
-        ${v.war_prep ? `<div class="tms-wpbox"><label class="text-sm"><input type="checkbox" class="tms-wp"> Play <strong>War Preparations</strong> for this deployment</label>
-          <div class="text-xs text-muted">Passes allowed, more than 5 units by sea, through other powers' fleets. You also add 1 regular in
-          <select class="tms-wpkey">${v.war_prep.keys.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.power)})</option>`).join('')}</select> and then draw 1 card.</div></div>` : ''}
-        <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>
-        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem"><button class="btn-primary btn-sm tms-go">Deploy</button><button class="btn-secondary btn-sm tms-none">No deployment</button></div></div>`;
+        <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>` : '<p class="text-sm text-muted">No troops left to deploy.</p>'}
+        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem">${row.keys.length ? '<button class="btn-primary btn-sm tms-go">Deploy</button>' : ''}<button class="btn-secondary btn-sm tms-none">No deployment</button></div></div>`;
     });
+    if (v.troops.length > 1) h += `<p class="text-xs text-muted">Your deployments are simultaneous: troops that arrive with one cannot leave again with the other.</p>`;
   }
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
@@ -8248,16 +8250,18 @@ async function renderTmSpring(game) {
     qs('.tms-nav', sec)?.addEventListener('click', () => act('naval', { frm: from.value, to: to.value }));
     qs('.tms-nonav', sec)?.addEventListener('click', () => act('naval', {}));
   }
+  qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec).value }));
   if (v.troops) sec.querySelectorAll('.tm-step[data-ri]').forEach(box => {
     const row = v.troops[+box.dataset.ri];
+    qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
+    if (!row.keys.length) return;
     const keySel = qs('.tms-key', box), itemsBox = qs('.tms-items', box), destSel = qs('.tms-dest', box);
     const key = () => row.keys[+keySel.value];
     const refreshDest = () => {
       const k = key();
       const n = [...itemsBox.querySelectorAll('.tms-n')].reduce((a, x) => a + (x.dataset.art === '1' ? 0 : +x.value || 0), 0);
       const land = new Set(k.land_only);
-      const wp = qs('.tms-wp', box)?.checked;
-      const list = wp ? (k.dests_wp || []) : k.dests.filter(d => n <= 5 || land.has(d.id));
+      const list = k.dests.filter(d => row.war_prep || n <= 5 || land.has(d.id));
       const keep = destSel.value;
       destSel.innerHTML = list.map(d => `<option value="${esc(d.id)}">${esc(d.name)}${d.sea && !(land.has(d.id)) ? ' *' : ''}</option>`).join('')
         || '<option value="">(nowhere to go)</option>';
@@ -8266,22 +8270,18 @@ async function renderTmSpring(game) {
     const fillItems = () => {
       const k = key();
       itemsBox.innerHTML = k.classes.map(c => `<div class="tm-resp-row"><select class="tms-n" data-cls="${esc(c.cls)}" data-art="${c.unit === 'art' ? 1 : 0}">${[0, ...c.options].map(n =>
-          `<option value="${n}" ${n === c.total ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.total} ${esc(c.label)}${c.options.length < c.total ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
+          `<option value="${n}" ${n === (c.needs_multi ? 0 : c.avail) ? 'selected' : ''}>${n}</option>`).join('')}</select> of ${c.avail} ${esc(c.label)}${c.avail < c.total ? ` <span class="text-xs text-muted">(${c.total - c.avail} arrived this Spring: they stay)</span>` : ''}${c.needs_multi ? ' <span class="text-xs text-muted">(only with a leader who commands both powers)</span>' : ''}${c.options.length < c.avail ? ` <span class="text-xs text-muted">(other amounts need counters the pool lacks)</span>` : ''}</div>`).join('')
         + k.leaders.map(l => `<label class="tm-resp-row"><input type="checkbox" class="tms-ld" value="${esc(l.id)}" checked> ${esc(l.label)}</label>`).join('');
       itemsBox.querySelectorAll('.tms-n, .tms-ld').forEach(c => c.addEventListener('change', refreshDest));
       refreshDest();
     };
     keySel.addEventListener('change', fillItems); fillItems();
-    qs('.tms-wp', box)?.addEventListener('change', refreshDest);
     qs('.tms-go', box).addEventListener('click', () => {
       const units = {};
       itemsBox.querySelectorAll('.tms-n').forEach(x => { if (+x.value > 0) units[x.dataset.cls] = +x.value; });
-      const wp = !!qs('.tms-wp', box)?.checked;
       act('deploy', { power: row.power, origin: key().id, units,
-        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value,
-        war_prep: wp, wp_key: wp ? qs('.tms-wpkey', box).value : null });
+        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value });
     });
-    qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
   });
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;

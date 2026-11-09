@@ -1649,8 +1649,12 @@ def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Q
     from .. import tm_spring
     game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
     try:
-        tm_spring.deploy(db, game, f, data.power, data.origin, data.units, data.leaders, data.dest, data.by_hand,
-                         current_user.id, current_user.display_name, data.war_prep, data.wp_key)
+        if data.war_prep:
+            tm_spring.play_war_preparations(db, game, f, data.power, data.wp_key,
+                                            current_user.id, current_user.display_name)
+        else:
+            tm_spring.deploy(db, game, f, data.power, data.origin, data.units, data.leaders, data.dest, data.by_hand,
+                             current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()
