@@ -109,9 +109,71 @@ function setControl(id, power) {
   persist(`🏳 ${sp.name}: ${power ? powerName(power) : 'uncontrolled'} control (was ${before.who ? powerName(before.who) : 'uncontrolled'})`);
 }
 
+// ── keys on the player displays (3.2.1) ──────────────────────────────────
+// Territorial keys: controlled keys (squares and stars) with a land connection
+// back to the capital through the player's own spaces (never neutral or
+// allied ones); colonial keys: the others. RU and AU count all as territorial;
+// OT counts its Arab and Egyptian keys apart (33.6), and Tunisia and Tripoli
+// only if it reaches them by land. German unification spaces are always
+// territorial for GE (33.1); India is two colonial keys for the UK (33.2). A
+// key under a pacification marker does not count until pacified (12.x).
+// Checked against the 1850s setup: every printed track position comes out.
+const IE_CAPITAL = { germany: 'berlin', uk: 'london', france: 'paris', austria: 'vienna', russia: 'st_petersburg', ottoman: 'istanbul' };
+let _landAdj = null;
+function landAdj() {
+  if (_landAdj) return _landAdj;
+  _landAdj = {};
+  (S.def.edges || []).forEach(e => { (_landAdj[e.a] = _landAdj[e.a] || new Set()).add(e.b); (_landAdj[e.b] = _landAdj[e.b] || new Set()).add(e.a); });
+  return _landAdj;
+}
+function keyCounts(p) {
+  const own = (id) => controlInfo(id)?.who === p;
+  const reach = new Set(), cap = IE_CAPITAL[p], adj = landAdj();
+  if (cap && own(cap)) {
+    const q = [cap]; reach.add(cap);
+    while (q.length) { const x = q.shift(); (adj[x] || []).forEach(y => { if (!reach.has(y) && spaceOf(y) && own(y)) { reach.add(y); q.push(y); } }); }
+  }
+  const pac = new Set(S.markers.filter(m => m.type === 'pacification').map(m => m.space));
+  let t = 0, c = 0;
+  S.def.spaces.forEach(sp => {
+    if (!['key', 'capital', 'subcapital'].includes(sp.type) || sp.outOfPlay || !own(sp.id) || pac.has(sp.id)) return;
+    if (p === 'ottoman') {
+      if ((sp.id === 'tunisia' || sp.id === 'tripoli') && !reach.has(sp.id)) return;
+      if ((sp.nat || []).includes('arab') || sp.egyptian) c++; else t++;
+    } else if (p === 'austria' || p === 'russia') t++;
+    else if (p === 'germany' && sp.unif === 'germany') t++;
+    else if (reach.has(sp.id)) t++;
+    else c += (p === 'uk' && sp.id === 'india') ? 2 : 1;
+  });
+  return { t, c };
+}
+// Move the key markers on the player displays to what the map says. Returns
+// the changes, for the journal.
+function syncKeyTracks() {
+  const out = [];
+  PLAYERS.forEach(p => {
+    const k = keyCounts(p);
+    [['tkeys', k.t, 'territorial'], ['ckeys', k.c, 'colonial']].forEach(([kind, n, label]) => {
+      const t = `${p}_${kind}`, m = S.markers.find(x => x.type === t);
+      const cells = trackCells(t);
+      if (!m || !cells || !cells.length) return;
+      const top = +cells[cells.length - 1].split('.').pop();
+      const want = `pd.${p}.${kind}.${Math.max(0, Math.min(top, n))}`;
+      if (m.space !== want && cells.includes(want)) {
+        const was = trackAt(t);
+        m.space = want;
+        out.push(`${powerName(p)} ${label} keys ${was ?? '?'} → ${Math.min(top, n)}`);
+      }
+    });
+  });
+  return out;
+}
+
 // ── saving ────────────────────────────────────────────────────────────────
 function persist(label) {
   if (!S || S.ctx.readOnly()) return;
+  const keys = syncKeyTracks();
+  if (keys.length) label = (label ? label + ' · ' : '') + '🔑 ' + keys.join(', ');
   S.dirty = true;
   draw();
   if (label) S.ctx.log(label);
