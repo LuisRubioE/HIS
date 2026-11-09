@@ -586,87 +586,106 @@ def play_war_preparations(db: Session, game, player: str, power: str, key: str, 
     return state(game)
 
 
-def deploy(db: Session, game, player: str, power: str, origin: Optional[str], units: dict, leaders: list,
-           dest: Optional[str], by_hand: bool = False, uid=None, uname="") -> dict:
-    """units: {class: how many}, leaders: leader ids, both at origin."""
+def _check_plan(db, game, st, player: str, plan: dict, ms: list) -> dict:
+    """Validate one deployment against the board as it stood before any of
+    this player's deployments. Returns what to execute."""
+    d = _d()
+    nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    power, origin, dest = plan.get("power"), plan.get("origin"), plan.get("dest")
+    if origin not in home_keys_with_troops(game, power, st):
+        raise ValueError(f"{NAMES.get(power, power)}: start from one of its home keys with troops")
+    classes = {r["cls"]: r for r in _classes_at(game, power, origin, ms, st)}
+    amounts = {c: int(n) for c, n in (plan.get("units") or {}).items() if int(n or 0) > 0}
+    for c, n in amounts.items():
+        if c not in classes or n > classes[c]["avail"]:
+            raise ValueError(f"{NAMES.get(power, power)}: those units are not in {nm(origin)}")
+        if n not in classes[c]["options"]:
+            raise ValueError(f"{classes[c]['label']}: the pool has no counters to send {n} of {classes[c]['total']}; "
+                             f"possible: {', '.join(map(str, classes[c]['options']))}")
+    allowed = set(_leaders_at(game, power, origin, ms, st))
+    lids = [l for l in (plan.get("leaders") or []) if l in allowed]
+    if not amounts and not lids:
+        raise ValueError(f"{NAMES.get(power, power)}: pick the units and leaders that move, or no deployment")
+    comp = COMPANION.get(power)
+    if any(classes[c]["needs_multi"] for c in amounts) and not any({power, comp} <= MULTI.get(l, set()) for l in lids):
+        names = ", ".join(sorted({(d["leaders"].get(l) or {}).get("name", l) for l, ps in MULTI.items() if {power, comp} <= ps}))
+        raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers ({names})")
+    n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
+    cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
+    lim, bonus = formation_limit([{"id": l} for l in lids], [])
+    if n > lim + (bonus if cav else 0):
+        raise ValueError(f"{NAMES.get(power, power)}: too many units, {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
+    wp_on = st.get("wp_power") == power
+    dests = destinations(game, power, origin, n, warprep=wp_on)
+    if dest not in dests:
+        raise ValueError(f"{NAMES.get(power, power)}: {nm(dest)} cannot be reached from {nm(origin)}")
+    return {"power": power, "origin": origin, "dest": dest, "amounts": amounts, "lids": lids, "n": n,
+            "classes": classes, "wp": wp_on, "by_sea": dests.get(dest) == "sea"}
+
+
+def deploy_all(db: Session, game, player: str, plans: list, uid=None, uname="") -> dict:
+    """The player's deployments, one per power still to deploy, given together
+    and run together (10: they are simultaneous). Each plan: {power, origin,
+    units, leaders, dest} or {power, skip: True}. All are checked against the
+    board as it was, so troops arriving with one never leave with the other,
+    while those already at a key may still leave from it."""
     st = state(game)
     if not st or st["stage"] != "troops" or _current(st) != player:
         raise ValueError("Not your Spring Deployment now")
-    if power not in deploy_powers(game, player) or st["done"].get(f"troops:{power}"):
-        raise ValueError("That power has deployed already")
+    todo = [p for p in deploy_powers(game, player) if not st["done"].get(f"troops:{p}")]
+    by_power = {p.get("power"): p for p in plans or []}
+    if set(by_power) != set(todo):
+        raise ValueError("Give one answer for each of your powers: " + ", ".join(NAMES.get(p, p) for p in todo))
     turn = game.current_turn or 1
     d = _d()
     nm = lambda s: (d["spaces"].get(s) or {}).get("name", s)
-    moved_cls, moved_lids, final_dest = {}, [], None
-    if origin and not by_hand:
-        if origin not in home_keys_with_troops(game, power, st):
-            raise ValueError("Start from a home key of that power with troops that have not deployed yet")
-        gv = dict(game.game_variables or {})
-        ms = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
-        classes = {r["cls"]: r for r in _classes_at(game, power, origin, ms, st)}
-        amounts = {c: int(n) for c, n in (units or {}).items() if int(n or 0) > 0}
-        for c, n in amounts.items():
-            if c not in classes or n > classes[c]["avail"]:
-                raise ValueError("Those units are not there, or deployed already this Spring")
-            if n not in classes[c]["options"]:
-                raise ValueError(f"{classes[c]['label']}: the pool has no counters to send {n} of {classes[c]['total']}; "
-                                 f"possible: {', '.join(map(str, classes[c]['options']))}")
-        allowed = set(_leaders_at(game, power, origin, ms, st))
-        lids = [l for l in (leaders or []) if l in allowed]
-        if not amounts and not lids:
-            raise ValueError("Pick the units and leaders that move")
-        comp = COMPANION.get(power)
-        if any(classes[c]["needs_multi"] for c in amounts) and not any({power, comp} <= MULTI.get(l, set()) for l in lids):
-            names = ", ".join(sorted({(d["leaders"].get(l) or {}).get("name", l) for l, ps in MULTI.items() if {power, comp} <= ps}))
-            raise ValueError(f"{NAMES.get(comp, comp)} units go only with a leader who commands both powers ({names})")
-        n = sum(v for c, v in amounts.items() if c.split("|")[1] != "art")
-        cav = sum(v for c, v in amounts.items() if c.split("|")[1] == "cav")
-        lim, bonus = formation_limit([{"id": l} for l in lids], [])
-        if n > lim + (bonus if cav else 0):
-            raise ValueError(f"Too many units: {n} (the leaders allow {lim}{' plus one cavalry' if bonus else ''})")
-        wp_on = st.get("wp_power") == power
-        dests = destinations(game, power, origin, n, warprep=wp_on)
-        if dest not in dests:
-            raise ValueError(f"{nm(dest)} cannot be reached from {nm(origin)}")
-        for c, k in amounts.items():
-            tot = classes[c]["total"]
-            here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == dest and _cls(m) == c)
-            nxt = _remake(ms, c, [(origin, tot - k), (dest, here + k)])
-            if nxt is None:      # merging with the stack there needs other counters: keep them apart
-                nxt = _remake(ms, c, [(origin, tot - k), ("__away__", k)])
+    gv = dict(game.game_variables or {})
+    ms0 = [dict(m) for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    checked = [_check_plan(db, game, st, player, by_power[p], ms0) for p in todo if not by_power[p].get("skip")]
+    # the same counters or leaders may not leave twice
+    use = {}
+    for c in checked:
+        for cls, k in c["amounts"].items():
+            key = (c["origin"], cls)
+            use[key] = use.get(key, 0) + k
+            if use[key] > c["classes"][cls]["avail"]:
+                raise ValueError(f"{c['classes'][cls]['label']} in {nm(c['origin'])}: more sent than there are")
+    lids_all = [l for c in checked for l in c["lids"]]
+    if len(lids_all) != len(set(lids_all)):
+        raise ValueError("A leader can lead only one deployment")
+    ms = ms0
+    for c in checked:
+        for cls, k in c["amounts"].items():
+            tot = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["origin"] and _cls(m) == cls)
+            here = sum(int(m.get("v") or 1) for m in ms if m.get("kind") == "unit" and m.get("space") == c["dest"] and _cls(m) == cls)
+            nxt = _remake(ms, cls, [(c["origin"], tot - k), (c["dest"], here + k)])
+            if nxt is None:
+                nxt = _remake(ms, cls, [(c["origin"], tot - k), ("__away__", k)])
                 if nxt is None:
-                    raise ValueError(f"{classes[c]['label']}: the pool has no counters for that split")
+                    raise ValueError(f"{c['classes'][cls]['label']}: the pool has no counters for that split")
                 for m in nxt:
                     if m.get("space") == "__away__":
-                        m["space"] = dest
+                        m["space"] = c["dest"]
             ms = nxt
         for m in ms:
-            if m.get("kind") == "leader" and m.get("id") in lids and m.get("space") == origin:
-                m["space"] = dest
-        gv["tm_markers"] = ms
-        de._tm_save_gv(db, game, gv)
-        moved_cls, moved_lids, final_dest = amounts, lids, dest
-        de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
-            "war_preparations": wp_on,
-            "faction": player, "power": NAMES.get(power, power), "from": nm(origin), "to": nm(dest),
-            "units": n, "detail": [f"{k} {classes[c]['label']}" for c, k in amounts.items()],
-            "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in lids],
-            "by_sea": dests.get(dest) == "sea"})
-    else:
-        de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
-            "faction": player, "power": NAMES.get(power, power), "skip": not by_hand, "by_hand": by_hand})
+            if m.get("kind") == "leader" and m.get("id") in c["lids"] and m.get("space") == c["origin"]:
+                m["space"] = c["dest"]
+    gv["tm_markers"] = ms
+    de._tm_save_gv(db, game, gv)
+    for p in todo:
+        c = next((x for x in checked if x["power"] == p), None)
+        if c:
+            de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {
+                "war_preparations": c["wp"], "faction": player, "power": NAMES.get(p, p),
+                "from": nm(c["origin"]), "to": nm(c["dest"]), "units": c["n"],
+                "detail": [f"{k} {c['classes'][cls]['label']}" for cls, k in c["amounts"].items()],
+                "leaders": [(d["leaders"].get(l) or {}).get("name", l) for l in c["lids"]], "by_sea": c["by_sea"]})
+        else:
+            de._log(db, game.id, turn, uid, uname, "tm_spring_deploy", {"faction": player, "power": NAMES.get(p, p), "skip": True})
     st = dict(state(game))
     st["done"] = dict(st.get("done") or {})
-    st["done"][f"troops:{power}"] = True
-    if final_dest:
-        # the two deployments of a player are simultaneous: what arrived stays put
-        mv = dict(st.get("moved") or {})
-        here = dict(mv.get(final_dest) or {})
-        for c, k in moved_cls.items():
-            here[c] = int(here.get(c) or 0) + k
-        mv[final_dest] = here
-        st["moved"] = mv
-        st["moved_leaders"] = sorted(set(st.get("moved_leaders") or []) | set(moved_lids))
+    for p in todo:
+        st["done"][f"troops:{p}"] = True
     _advance(db, game, st, uid, uname)
     return st
 
@@ -719,6 +738,7 @@ def view(db: Session, game, me: Optional[str]) -> Optional[dict]:
                 keys.append({"id": k, "name": nm(k), "classes": classes, "leaders": leaders,
                              "dests": [{"id": s2, "name": nm(s2), "sea": how == "sea"} for s2, how in sorted(dests.items(), key=lambda x: nm(x[0]))],
                              "land_only": sorted(dests5)})
+            keys.sort(key=lambda k: (not k["dests"], k["name"]))     # keys with somewhere to go first
             rows.append({"power": p, "name": NAMES.get(p, p), "keys": keys, "war_prep": wp_on})
         out["troops"] = rows
     return out

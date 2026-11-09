@@ -1613,6 +1613,7 @@ class _TmSpringIn(BaseModel):
     by_hand: bool = False
     war_prep: bool = False
     wp_key: Optional[str] = None
+    plans: list = []
 
 
 @router.get("/games/{game_id}/tm/spring")
@@ -1644,8 +1645,9 @@ def tm_spring_naval(game_id: int, data: _TmSpringIn, faction: Optional[str] = Qu
 @router.post("/games/{game_id}/tm/spring/deploy")
 def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Query(None),
                      db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user)):
-    """10, Troop Deployment: one formation of a power from a home key (origin empty: none;
-    by_hand: moved on the map because a card lifts the restrictions)."""
+    """10, Troop Deployment: all of the player's deployments at once ({plans:
+    [{power, origin, units, leaders, dest} | {power, skip}]}), or War
+    Preparations first ({war_prep, power, wp_key})."""
     from .. import tm_spring
     game, f, _t = _tm_dipl_actor(db, game_id, faction, current_user)
     try:
@@ -1653,8 +1655,7 @@ def tm_spring_deploy(game_id: int, data: _TmSpringIn, faction: Optional[str] = Q
             tm_spring.play_war_preparations(db, game, f, data.power, data.wp_key,
                                             current_user.id, current_user.display_name)
         else:
-            tm_spring.deploy(db, game, f, data.power, data.origin, data.units, data.leaders, data.dest, data.by_hand,
-                             current_user.id, current_user.display_name)
+            tm_spring.deploy_all(db, game, f, data.plans, current_user.id, current_user.display_name)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit()

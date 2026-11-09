@@ -8274,9 +8274,10 @@ async function renderTmSpring(game) {
         ${row.keys.length ? `<div class="tm-row text-sm">From <select class="tms-key">${row.keys.map((k, ki) => `<option value="${ki}">${esc(k.name)}</option>`).join('')}</select></div>
         <div class="tms-items"></div>
         <div class="tm-row text-sm">To <select class="tms-dest"></select> <span class="text-xs text-muted">(* crosses a Sea Zone)</span></div>` : '<p class="text-sm text-muted">No troops left to deploy.</p>'}
-        <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.3rem">${row.keys.length ? '<button class="btn-primary btn-sm tms-go">Deploy</button>' : ''}<button class="btn-secondary btn-sm tms-none">No deployment</button></div></div>`;
+        ${row.keys.length ? `<label class="text-sm" style="display:block;margin-top:.25rem"><input type="checkbox" class="tms-skip"> No deployment for ${esc(row.name)}</label>` : ''}</div>`;
     });
-    if (v.troops.length > 1) h += `<p class="text-xs text-muted">Your deployments are simultaneous: troops that arrive with one cannot leave again with the other.</p>`;
+    h += `${v.troops.length > 1 ? `<p class="text-xs text-muted">Your deployments are simultaneous: set them all, then confirm. Troops that arrive with one cannot leave again with the other; those already at a key can.</p>` : ''}
+      <button class="btn-primary btn-sm tms-confirm">${v.troops.length > 1 ? 'Confirm my deployments' : 'Confirm'}</button>`;
   }
   if (isMod) h += `<div style="margin-top:.5rem"><button class="btn-ghost btn-sm tms-skipall">Moderator: close by hand</button></div>`;
   h += '<p class="error-msg tms-err"></p>';
@@ -8299,10 +8300,10 @@ async function renderTmSpring(game) {
     qs('.tms-nonav', sec)?.addEventListener('click', () => act('naval', {}));
   }
   qs('.tms-wpplay', sec)?.addEventListener('click', () => act('deploy', { war_prep: true, power: qs('.tms-wppow', sec).value, wp_key: qs('.tms-wpkey', sec).value }));
+  const collect = [];
   if (v.troops) sec.querySelectorAll('.tm-step[data-ri]').forEach(box => {
     const row = v.troops[+box.dataset.ri];
-    qs('.tms-none', box).addEventListener('click', () => act('deploy', { power: row.power }));
-    if (!row.keys.length) return;
+    if (!row.keys.length) { collect.push(() => ({ power: row.power, skip: true })); return; }
     const keySel = qs('.tms-key', box), itemsBox = qs('.tms-items', box), destSel = qs('.tms-dest', box);
     const key = () => row.keys[+keySel.value];
     const refreshDest = () => {
@@ -8324,13 +8325,17 @@ async function renderTmSpring(game) {
       refreshDest();
     };
     keySel.addEventListener('change', fillItems); fillItems();
-    qs('.tms-go', box).addEventListener('click', () => {
+    const skip = qs('.tms-skip', box);
+    skip.addEventListener('change', () => { box.querySelectorAll('.tms-key, .tms-n, .tms-ld, .tms-dest').forEach(x => { x.disabled = skip.checked; }); });
+    collect.push(() => {
+      if (skip.checked) return { power: row.power, skip: true };
       const units = {};
       itemsBox.querySelectorAll('.tms-n').forEach(x => { if (+x.value > 0) units[x.dataset.cls] = +x.value; });
-      act('deploy', { power: row.power, origin: key().id, units,
-        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value });
+      return { power: row.power, origin: key().id, units,
+        leaders: [...itemsBox.querySelectorAll('.tms-ld:checked')].map(x => x.value), dest: destSel.value };
     });
   });
+  qs('.tms-confirm', sec)?.addEventListener('click', () => act('deploy', { plans: collect.map(f => f()) }));
   qs('.tms-skipall', sec)?.addEventListener('click', async () => {
     if (!confirm('Close the Spring deployments for this turn (done by hand)?')) return;
     try { await CastleAPI.tmSpringAct(game.id, 'skip', {}, null); await loadGameDetail(game.id); } catch (e) { err(e); }
