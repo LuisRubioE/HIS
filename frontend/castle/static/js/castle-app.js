@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation } from './castle-api.js?v=52';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
-import { renderIeMap, ieBusy } from './ie-map.js?v=6';
+import { renderIeMap, ieBusy } from './ie-map.js?v=7';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
