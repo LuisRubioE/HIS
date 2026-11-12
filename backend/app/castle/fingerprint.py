@@ -21,7 +21,7 @@ import hashlib
 import json
 from typing import Any, Dict, Tuple
 
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import inspect as sa_inspect, select
 from sqlalchemy.orm import Session
 
 from . import models as m
@@ -47,8 +47,24 @@ def _row(obj) -> Dict[str, Any]:
     return out
 
 
+def _columns(model) -> list:
+    return [c for c in model.__table__.columns if not c.key.endswith("_at") and c.key not in _SKIP]
+
+
+# Plain Core selects, not ORM objects: a fingerprint reads ~300 card rows twice
+# per command, and building ORM objects for them was most of its cost.
 def _rows(db: Session, model, *filters) -> list:
-    return [_row(o) for o in db.query(model).filter(*filters).order_by(model.id).all()]
+    t = model.__table__
+    stmt = select(*_columns(model)).where(*filters).order_by(t.c.id)
+    return [dict(r._mapping) for r in db.execute(stmt)]
+
+
+def _child_rows(db: Session, model, phase_model, gid: int) -> list:
+    """Rows of a phase's child table for one game, in one query."""
+    t, pt = model.__table__, phase_model.__table__
+    stmt = (select(*_columns(model)).join(pt, pt.c.id == t.c.phase_id)
+            .where(pt.c.game_id == gid).order_by(t.c.id))
+    return [dict(r._mapping) for r in db.execute(stmt)]
 
 
 def state_document(db: Session, game: m.CastleGame) -> Dict[str, Any]:
@@ -56,29 +72,22 @@ def state_document(db: Session, game: m.CastleGame) -> Dict[str, Any]:
     g = _row(game)
     g["deleted"] = game.deleted_at is not None
 
-    dip_ids = [r.id for r in db.query(m.CastleDiplomacyPhase.id).filter(m.CastleDiplomacyPhase.game_id == gid)]
-    hl_ids = [r.id for r in db.query(m.CastleHeadlinesPhase.id).filter(m.CastleHeadlinesPhase.game_id == gid)]
-    ed_ids = [r.id for r in db.query(m.CastleEdictPhase.id).filter(m.CastleEdictPhase.game_id == gid)]
-
-    rng = (
-        db.query(m.CastleGameRng)
-        .filter(m.CastleGameRng.game_id == gid)
-        .order_by(m.CastleGameRng.epoch)
-        .all()
-    )
+    rt = m.CastleGameRng.__table__
+    rng = db.execute(select(rt.c.epoch, rt.c.counter, rt.c.revealed_at)
+                     .where(rt.c.game_id == gid).order_by(rt.c.epoch)).all()
     doc = {
         "schema": FINGERPRINT_SCHEMA,
         "game": g,
-        "state": _rows(db, m.CastleGameState, m.CastleGameState.game_id == gid),
-        "players": _rows(db, m.CastleGamePlayer, m.CastleGamePlayer.game_id == gid),
-        "cards": _rows(db, m.CastleGameCardInstance, m.CastleGameCardInstance.game_id == gid),
-        "shown": _rows(db, m.CastleShownCard, m.CastleShownCard.game_id == gid),
-        "diplomacy": _rows(db, m.CastleDiplomacyPhase, m.CastleDiplomacyPhase.game_id == gid),
-        "proposals": _rows(db, m.CastleDiplomacyProposal, m.CastleDiplomacyProposal.phase_id.in_(dip_ids)) if dip_ids else [],
-        "headlines": _rows(db, m.CastleHeadlinesPhase, m.CastleHeadlinesPhase.game_id == gid),
-        "headline_picks": _rows(db, m.CastleHeadlinesSubmission, m.CastleHeadlinesSubmission.phase_id.in_(hl_ids)) if hl_ids else [],
-        "edicts": _rows(db, m.CastleEdictPhase, m.CastleEdictPhase.game_id == gid),
-        "edict_picks": _rows(db, m.CastleEdictSubmission, m.CastleEdictSubmission.phase_id.in_(ed_ids)) if ed_ids else [],
+        "state": _rows(db, m.CastleGameState, m.CastleGameState.__table__.c.game_id == gid),
+        "players": _rows(db, m.CastleGamePlayer, m.CastleGamePlayer.__table__.c.game_id == gid),
+        "cards": _rows(db, m.CastleGameCardInstance, m.CastleGameCardInstance.__table__.c.game_id == gid),
+        "shown": _rows(db, m.CastleShownCard, m.CastleShownCard.__table__.c.game_id == gid),
+        "diplomacy": _rows(db, m.CastleDiplomacyPhase, m.CastleDiplomacyPhase.__table__.c.game_id == gid),
+        "proposals": _child_rows(db, m.CastleDiplomacyProposal, m.CastleDiplomacyPhase, gid),
+        "headlines": _rows(db, m.CastleHeadlinesPhase, m.CastleHeadlinesPhase.__table__.c.game_id == gid),
+        "headline_picks": _child_rows(db, m.CastleHeadlinesSubmission, m.CastleHeadlinesPhase, gid),
+        "edicts": _rows(db, m.CastleEdictPhase, m.CastleEdictPhase.__table__.c.game_id == gid),
+        "edict_picks": _child_rows(db, m.CastleEdictSubmission, m.CastleEdictPhase, gid),
         "rng": [{"epoch": r.epoch, "counter": int(r.counter), "revealed": r.revealed_at is not None} for r in rng],
     }
     extra = spec_for(game.game_type_code).fingerprint_extra
