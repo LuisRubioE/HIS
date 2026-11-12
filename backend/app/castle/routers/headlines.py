@@ -409,8 +409,8 @@ def _roll_d6_for_rank2(
     es = dict(phase.extra_state or {})
     if "rank2_d6" in es:
         return  # already rolled
-    import random
-    roll = random.randint(1, 6)
+    from ..rng import rng_for
+    roll = rng_for(db, game).die(why="TM Headlines rank 2")
     if roll >= 5:
         message = "Congratulations. You gain 1 VP (don't forget to add it here and in the board)."
         outcome = "vp"

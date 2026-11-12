@@ -5,7 +5,7 @@ Every mutation appends an immutable log entry and flushes (does NOT commit).
 Callers are responsible for db.commit().
 """
 import contextlib
-import random
+from .rng import rng_for
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -1280,7 +1280,6 @@ _TM_ORDER_SPACES = ("badis", "melilla", "oran", "bejaia", "algiers")
 
 def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
                       user_id: Optional[int], user_name: str) -> None:
-    import random
     gv = dict(game.game_variables or {})
     if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)) or gv.get("tm_winter_done_turn") == turn:
         return   # once per turn (a reverted victory re-runs the advance)
@@ -1290,7 +1289,7 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     d = _tm_board_def()
     b = _TmBoard(game, turn)
     ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
-    roll = lambda n: [random.randint(1, 6) for _ in range(n)]
+    roll = lambda n: rng_for(db, game).dice(n, why="TM 18 Winter upkeep")
     sname = lambda s: (d["spaces"].get(s) or {}).get("name", s)
     upower = lambda m: (d["catalog"].get(m.get("ctype")) or {}).get("power")
     info: dict = {"turn": turn}
@@ -1510,11 +1509,10 @@ def _tm_hits(dice: list, four_src: int, adj: int) -> int:
     return max(0, sum(1 for x in dice if x >= 5) + fours + adj)
 
 
-def tm_combat_roll(kind: str, att: dict, dfn: dict, strategic: bool = False, mod: int = 0) -> dict:
+def tm_combat_roll(kind: str, att: dict, dfn: dict, strategic: bool = False, mod: int = 0, *, rng) -> dict:
     import math
-    import random
     a, d = _tm_combat_side(att), _tm_combat_side(dfn)
-    roll = lambda n: [random.randint(1, 6) for _ in range(max(0, n))]
+    roll = lambda n: rng.dice(max(0, n), why=f"TM combat: {kind}")
     charge = lambda s: (1 + (s["cav"] - 1) // 2) if (s["charge"] and s["cav"] >= 1) else 0
     out = {"kind": kind, "attacker": a, "defender": d}
     if kind in ("intercept", "avoid"):
@@ -1582,7 +1580,6 @@ def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
 
 def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
                          user_id: Optional[int], user_name: str) -> None:
-    import random
     gv = dict(game.game_variables or {})
     # 8.2: fortress markers back to two
     tv = dict(gv.get("tm_vp") or {})
@@ -1603,7 +1600,7 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     ms = [m for m in gv["tm_markers"] if isinstance(m, dict)]
     # 8.2: the Mesta marker, by a die roll on the table (Turn 1 is preset)
     if turn >= 2:
-        die = random.randint(1, 6)
+        die = rng_for(db, game).die(why="TM 8.2 Mesta")
         ms = [m for m in ms if m.get("kind") != "mesta"]
         ms.append({"kind": "mesta", "space": _TM_MESTA_TABLE[die]})
         _log(db, game.id, turn, user_id, user_name, "tm_mesta_placed", {
@@ -1749,7 +1746,7 @@ def _tm_card_draw(db: Session, game: models.CastleGame, turn: int,
         for c in _tm_card_checks(b, fac, turn):
             if c.get("auto") or not c["eligible"]:
                 continue
-            die = random.randint(1, 6)
+            die = rng_for(db, game).die(why=f"TM card draw: {fac}")
             ok = c["lo"] <= die <= c["hi"]
             n += 1 if ok else 0
             rolls.append({"name": c["name"], "die": die, "need": f"{c['lo']}" if c["lo"] == c["hi"] else f"{c['lo']}-{c['hi']}", "ok": ok})
@@ -2530,7 +2527,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     gv = game.game_variables or {}
     st = _tm_res_state(gv, turn)
     st = dict(st, turn=turn, done=dict(st.get("done") or {}), pending=dict(st.get("pending") or {}))
-    roll2 = lambda: [random.randint(1, 6), random.randint(1, 6)]
+    roll2 = lambda: rng_for(db, game).dice(2, why=f"TM 18.8 {key}")
     res = {"key": key, "label": item["label"], "player": item["player"]}
     if item["kind"] in ("home", "fleet", "algiers"):
         res["confirmed"] = True
@@ -2549,7 +2546,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         spaces, manual = {}, {}
         quarantine = list(g2.get("tm_quarantine") or [])
         for sid, e in item["exposure"].items():
-            dice = [random.randint(1, 6) for _ in range(e["units"])]
+            dice = rng_for(db, game).dice(e["units"], why=f"TM 18.5 plague: {sid}")
             lost = dice.count(1)
             row = {"dice": dice, "lost": lost, "ill": []}
             if lost and e["auto"]:
@@ -2557,7 +2554,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
             elif lost:
                 manual[sid] = lost
             for lid in e["leaders"]:
-                x = random.randint(1, 6)
+                x = rng_for(db, game).die(why=f"TM 18.5 plague, leader {lid}")
                 row.setdefault("leader_dice", {})[lid] = x
                 if x == 1:
                     mk = next((m for m in ms if m.get("kind") == "leader" and m.get("id") == lid), None)
@@ -2581,7 +2578,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         return res
     if item["kind"] == "disband":
         elig = item["eligible"]
-        dice = [random.randint(1, 6) for _ in range(item["count"])]
+        dice = rng_for(db, game).dice(item["count"], why=f"TM 18.5 militia: {key}")
         lost = sum(1 for x in dice if x == 1)
         res.update({"dice": dice, "lost": lost, "eligible": elig})
         if lost and len(elig) > 1 and lost < item["count"]:
@@ -2636,7 +2633,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         rest = list(results)
         if "plundered" in rest:   # 18.8: the random plunder comes first
             rest.remove("plundered")
-            c = random.choice(cols)
+            c = rng_for(db, game).choice(cols, why="TM 18.8 plunder")
             cols.remove(c)
             _tm_res_move(db, game, c, "plundered", item["player"], uid, uname, to=item["plunderer"])
             res["plundered_from"] = c
@@ -2645,7 +2642,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
             _tm_res_save(db, game, st)
             _log(db, game.id, turn, uid, uname, "tm_resource_roll", dict(res, choose=True))
             return st["pending"][key]
-        random.shuffle(cols)
+        cols = rng_for(db, game).shuffled(cols, why="TM 18.8 resource return")
         for c, out in zip(cols, rest):
             _tm_res_move(db, game, c, out, item["player"], uid, uname)
         res["applied"] = dict(zip(cols, rest))
@@ -2700,7 +2697,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         times = 2 if k == "mesta" and (opts.get("brittany") if opts.get("brittany") is not None else item["brittany"]) else 1
         rolls, won = [], 0
         for _ in range(times):
-            dice = [random.randint(1, 6)] if k == "ragusa" else roll2()
+            dice = rng_for(db, game).dice(1, why="TM 18.8 Ragusa") if k == "ragusa" else roll2()
             total = sum(dice) + sum(n for _, n in mods)
             if k == "france_med":
                 got = 0 if total <= 7 else 1 if total <= 11 else 2
@@ -3513,7 +3510,7 @@ def _tm_ocean_random_action(
     ]
     if not eligible:
         raise ValueError(f"No resources in {ocean} for {faction}")
-    chosen_name = random.choice(eligible)
+    chosen_name = rng_for(db, game).choice(eligible, why=f"TM ocean {ocean}")
     return _tm_colony_take_resource(
         db, game, chosen_name, target_state, target_player,
         user_id, user_name, action_type,
@@ -3999,7 +3996,6 @@ def _pip_t1_macedonian_commit(db, game, faction, card_instance_id, user_id, user
 
 
 def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
-    import random
     st = dict((game.game_variables or {}).get("pip_turn1") or {})
     mac = dict(st.get("macedonian") or {})
     present = [f for f in PIP_CLASH_DISCARDERS if _pip_player(game, f)]
@@ -4018,7 +4014,7 @@ def _pip_t1_macedonian_roll(db, game, user_id, user_name) -> None:
         if inst is not None and inst.card is not None:
             discards[f] = {"card_name": inst.card.name,
                            "card_natural_id": inst.card.card_natural_id, "cp": cp}
-        die = random.randint(1, 6)
+        die = rng_for(db, game).die(why=f"PIP Macedonian Dynasty: {f}")
         rolls[f] = die
         cps[f] = cp
         totals[f] = die + 2 * cp
@@ -4312,7 +4308,6 @@ def _pip_chivalry_submit(db, game, faction, choice, card_instance_id, user_id, u
 
 
 def _pip_chivalry_resolve(db, game, user_id, user_name):
-    import random
     con = dict((game.game_variables or {}).get("pip_chivalry") or {})
     subs = dict(con.get("submissions") or {})
     turn = con.get("turn")
@@ -4327,7 +4322,7 @@ def _pip_chivalry_resolve(db, game, user_id, user_name):
             models.CastleGameCardInstance.held_by_player_id == player.id,
         ).first()
         cp = _pip_card_cp(inst.card) if inst and inst.card else 0
-        die = random.randint(1, 6)
+        die = rng_for(db, game).die(why=f"PIP Chivalry: {faction}")
         results[faction] = {"die": die, "cp": cp, "total": die + cp,
                             "card_name": inst.card.name if inst and inst.card else None}
         if inst is not None:
@@ -4403,16 +4398,15 @@ PIP_POPE_AVAIL = {
 }
 
 
-def _pip_ruler_mortality_roll(ruler_key: str, winter_turn: int):
+def _pip_ruler_mortality_roll(ruler_key: str, winter_turn: int, rng):
     """(has_check, died, die, threshold) for this ruler's Winter mortality check.
     die is None for an automatic death (threshold ≥ 6). has_check is False when
     the ruler has no mortality entry this Winter."""
-    import random
     for (t, mx) in PIP_RULER_MORTALITY.get(ruler_key, []):
         if t == winter_turn:
             if mx >= 6:
                 return (True, True, None, mx)
-            d = random.randint(1, 6)
+            d = rng.die(why=f"PIP mortality: {ruler_key}")
             return (True, d <= mx, d, mx)   # dies on 1..mx
     return (False, False, None, None)
 
@@ -4505,9 +4499,8 @@ def _pip_open_conclave(db, game, dead_pope, winter_turn, user_id, user_name, ret
     con = {"active": True, "dead_pope": dead_pope, "new_turn": new_turn,
            "candidates": candidates, "reformed": reformed, "retire_dead": retire}
     if not reformed:
-        import random
-        pope_die = random.randint(1, 6)
-        hre_die = random.randint(1, 6)
+        pope_die = rng_for(db, game).die(why="PIP conclave: Pope")
+        hre_die = rng_for(db, game).die(why="PIP conclave: HRE")
         con["mode"] = "simple"
         con["pope_die"] = pope_die
         con["hre_die"] = hre_die
@@ -4938,7 +4931,7 @@ def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
         cur = rulers.get(faction) or PIP_INITIAL_RULERS.get(faction)
         if not cur:
             continue
-        has_check, died, die, thr = _pip_ruler_mortality_roll(cur, old_turn)
+        has_check, died, die, thr = _pip_ruler_mortality_roll(cur, old_turn, rng_for(db, game))
         if not has_check:
             continue
         # Publish the mortality roll (survived or died) so it's in the journal.
@@ -5101,7 +5094,6 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     """Roll every power's dice (base + Simoniac discards); each 5-6 is a vote.
     The votes are then assigned in secret (see _pip_conclave_assign). After a
     failed vote the same dice are rolled again from scratch."""
-    import random
     con = _pip_conclave_require_complex(game)
     if con.get("sub") not in ("setup", "reroll"):
         raise ValueError("The votes of this round are still being assigned")
@@ -5112,9 +5104,9 @@ def _pip_conclave_roll(db, game, user_id, user_name) -> None:
     base = con.get("dice") or {}
     disc = (con.get("discards") or {}) if con.get("simoniac") else {}
     votes, rolls = {}, {}
-    for p in _PIP_MAJOR_FACTIONS:
+    for p in sorted(_PIP_MAJOR_FACTIONS):
         n = int(base.get(p, 0)) + int(disc.get(p, 0))
-        faces = [random.randint(1, 6) for _ in range(n)]
+        faces = rng_for(db, game).dice(n, why=f"PIP conclave votes: {p}")
         rolls[p] = faces
         votes[p] = sum(1 for d in faces if d >= 5)
     con["votes"] = votes
@@ -5327,8 +5319,9 @@ def _ie_shuffle_ng(
     if player is not None:
         q = q.filter(models.CastleGameCardInstance.held_by_player_id == player.id)
     cards = q.all()
+    cards = sorted(cards, key=lambda i: i.id)
     positions = list(range(1, len(cards) + 1))
-    random.shuffle(positions)
+    positions = rng_for(db, game).shuffled(positions, why="IE National Goals shuffle")
     for inst, pos in zip(cards, positions):
         inst.draw_order = pos
     db.flush()
@@ -6025,7 +6018,7 @@ def _tm_deal_initial_resources(
                 "deck_type": deck_type,
             })
             continue
-        chosen = random.choice(candidates)
+        chosen = rng_for(db, game).choice(candidates, key=lambda i: i.id, why=f"TM initial resource: {player.faction}")
         chosen.state = "in_hand"
         chosen.held_by_player_id = player.id
         chosen.drawn_at = datetime.now(timezone.utc)
@@ -6048,14 +6041,16 @@ def _shuffle_deck(db: Session, game_id: int) -> None:
             models.CastleGameCardInstance.state == "in_deck",
         ).all()
     ]
-    for dt in deck_types:
+    game = db.get(models.CastleGame, game_id)
+    for dt in sorted(deck_types):
         in_deck = db.query(models.CastleGameCardInstance).filter(
             models.CastleGameCardInstance.game_id == game_id,
             models.CastleGameCardInstance.state == "in_deck",
             models.CastleGameCardInstance.deck_type == dt,
         ).all()
+        in_deck = sorted(in_deck, key=lambda i: i.id)
         positions = list(range(1, len(in_deck) + 1))
-        random.shuffle(positions)
+        positions = rng_for(db, game).shuffled(positions, why=f"shuffle {dt} deck")
         for inst, pos in zip(in_deck, positions):
             inst.draw_order = pos
     db.flush()
@@ -6153,7 +6148,7 @@ def steal_from_portuguese_board(
     )
     if not available:
         raise ValueError("No treasures on the Portuguese board")
-    inst = random.choice(available)
+    inst = rng_for(db, game).choice(available, key=lambda i: i.id, why="steal from the Portuguese board")
     turn = _current_turn(db, game.id)
     inst.state = "in_hand"
     inst.held_by_player_id = player.id
@@ -6261,7 +6256,7 @@ def steal_from_portuguese_board_to_loot(
     )
     if not available:
         raise ValueError("No treasures on the Portuguese board")
-    inst = random.choice(available)
+    inst = rng_for(db, game).choice(available, key=lambda i: i.id, why="steal from the Portuguese board")
     turn = _current_turn(db, game.id)
     inst.state = "stored_loot"
     inst.held_by_player_id = player.id
@@ -6361,7 +6356,7 @@ def distribute_from_spain_board_to_faction(
     if not unprotected:
         raise ValueError("No unprotected treasures on Spain's board to distribute")
 
-    card = random.choice(unprotected)
+    card = rng_for(db, game).choice(unprotected, key=lambda i: i.id, why="Spain board distribution")
     turn = _current_turn(db, game.id)
     card.state = "stored_loot"
     card.held_by_player_id = target_player.id
@@ -6401,7 +6396,7 @@ def take_random_from_spain_board_to_hand(
     if not unprotected:
         raise ValueError("No unprotected treasures on Spain's board")
 
-    card = random.choice(unprotected)
+    card = rng_for(db, game).choice(unprotected, key=lambda i: i.id, why="Spain board to hand")
     turn = _current_turn(db, game.id)
     card.state = "in_hand"
     # held_by stays Spain
@@ -7205,7 +7200,7 @@ def random_discard_from_hand(
         eligible = [i for i in eligible if i.id not in reserved_ids]
     if not eligible:
         raise ValueError(f"No eligible {deck_type} cards to discard")
-    inst = random.choice(eligible)
+    inst = rng_for(db, game).choice(eligible, key=lambda i: i.id, why="random discard")
     turn = _current_turn(db, game.id)
     inst.state = "discarded"
     inst.held_by_player_id = None
@@ -8800,7 +8795,7 @@ def add_treasure_to_board(
     )
     if not available:
         raise ValueError("No treasures remaining in the treasure deck")
-    inst = random.choice(available)
+    inst = rng_for(db, game).choice(available, key=lambda i: i.id, why="treasure to the board")
     turn = _current_turn(db, game.id)
     inst.state = "on_board"
     inst.held_by_player_id = spain_player.id
@@ -8905,7 +8900,7 @@ def _refill_pt_board(
     for _ in range(needed):
         if not available:
             break
-        inst = random.choice(available)
+        inst = rng_for(db, game).choice(available, key=lambda i: i.id, why="refill the Portuguese board")
         available.remove(inst)
         inst.state = "on_board_pt"
         inst.held_by_player_id = None
@@ -8952,7 +8947,7 @@ def _refill_spain_board(
     for _ in range(needed):
         if not available:
             break
-        inst = random.choice(available)
+        inst = rng_for(db, game).choice(available, key=lambda i: i.id, why="refill Spain's board")
         available.remove(inst)
         inst.state = "on_board"
         inst.held_by_player_id = spain_player.id
@@ -9919,8 +9914,9 @@ def reshuffle_deck(
             models.CastleGameCardInstance.state == "in_deck",
             models.CastleGameCardInstance.deck_type == deck_type,
         ).all()
+        in_deck = sorted(in_deck, key=lambda i: i.id)
         positions = list(range(1, len(in_deck) + 1))
-        random.shuffle(positions)
+        positions = rng_for(db, game).shuffled(positions, why=f"reshuffle {deck_type} deck")
         for inst, pos in zip(in_deck, positions):
             inst.draw_order = pos
         db.flush()

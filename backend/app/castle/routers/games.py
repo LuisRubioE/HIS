@@ -1,7 +1,7 @@
 """
 CASTLE game management — create, list, get, log, and all game-level actions.
 """
-import random
+from ..rng import rng_for
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
@@ -1374,7 +1374,7 @@ def roll_dice(
     else:
         caller_faction = owned_factions[0] if owned_factions else None
 
-    results = [random.randint(1, sides) for _ in range(count)]
+    results = rng_for(db, game).dice(count, sides, why=(data.comment or "dice roll")[:80])
     total = sum(results)
 
     entry = _append_log(db, game_id, current_user, "dice_roll", {
@@ -1803,7 +1803,7 @@ def give_card(
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]
         if not eligible:
             raise HTTPException(400, "No eligible cards to give")
-        inst = random.choice(eligible)
+        inst = rng_for(db, game).choice(eligible, key=lambda i: i.id, why="give a random card")
     else:
         if not data.card_instance_id:
             raise HTTPException(400, "card_instance_id required when random=False")
@@ -3537,7 +3537,7 @@ def _resolve_polish_election(
     for f in eligible:
         sub = submissions.get(f) or {}
         if not sub.get("pass") and sub.get("card_instance_id"):
-            roll = random.randint(1, 6)
+            roll = rng_for(db, game).die(why=f"Polish election: {f}")
             rolls[f]  = roll
             scores[f] = sub["ops_value"] + roll
             # Move committed card to discard — HCs go to hc_discarded to preserve ownership

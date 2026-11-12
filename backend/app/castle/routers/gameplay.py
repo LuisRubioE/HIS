@@ -12,6 +12,7 @@ from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
 from .. import models as castle_models, deck_engine
+from ..rng import rng_for
 from ..schemas import (
     CastleCardInstanceOut,
     CastleDeckStateOut,
@@ -755,7 +756,6 @@ def tm_draw_naval_to_loot(
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 
-    import random as _rand
     from datetime import datetime as _dt, timezone as _tz
 
     candidates = (
@@ -770,7 +770,7 @@ def tm_draw_naval_to_loot(
     if not candidates:
         return {"ok": False, "reason": "no_naval_in_deck"}
 
-    inst = _rand.choice(candidates)
+    inst = rng_for(db, game).choice(candidates, key=lambda i: i.id, why="TM naval resource to loot")
     inst.state = "stored_loot"
     inst.held_by_player_id = player.id
     inst.loot_container = container_val
@@ -1161,7 +1161,8 @@ def tm_combat(
             and current_user.role != getattr(his_models.UserRole, "admin", None):
         raise HTTPException(403, "You are not in this game")
     try:
-        res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod)
+        res = deck_engine.tm_combat_roll(data.kind, data.attacker, data.defender, data.strategic, data.mod,
+                                         rng=rng_for(db, game))
     except ValueError as e:
         raise HTTPException(400, str(e))
     d = deck_engine._tm_board_def()

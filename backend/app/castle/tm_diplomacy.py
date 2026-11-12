@@ -24,7 +24,7 @@ The Headline Phase opens only when both segments are over.
 State: game_variables.tm_dipl (this turn's), tm_dip_start (the chart at the
 start of the turn, to know the peace made in the negotiations).
 """
-import random
+from .rng import rng_for
 import re
 from typing import Optional
 
@@ -383,7 +383,7 @@ def ransom(db: Session, game, player: str, lid: str, action: str, pay: Optional[
                 res = Q.filter(models.CastleGameCardInstance.deck_type.in_(("naval", "caravan"))).all()
                 if not res:
                     raise ValueError("You have no resource")
-                inst = random.choice(res)
+                inst = rng_for(db, game).choice(res, key=lambda i: i.id, why="TM 9.3 ransom resource")
                 paid = {"type": "resource"}
             elif pay == "card":
                 inst = Q.filter(models.CastleGameCardInstance.id == card_id).first()
@@ -426,7 +426,7 @@ def benefit(db: Session, game, player: str, lid: str, action: str, spaces: Optio
         if action == "skip":
             c["roll"] = "skip"
         else:
-            die = random.randint(1, 6)
+            die = rng_for(db, game).die(why=f"TM 9.3 captive {lid}")
             tot = die + c["battle"]
             c["roll"] = {"die": die, "battle": c["battle"], "total": tot, "ok": tot >= 5}
             de._log(db, game.id, turn, uid, uname, "tm_captive_roll", {
@@ -634,7 +634,7 @@ def _next_minor(db, game, st, uid, uname):
             continue
         rolls = []
         for p in comps:
-            die = random.randint(1, 6)
+            die = rng_for(db, game).die(why=f"TM 9.4 intervention in {m}: {p}")
             rolls.append({"faction": p, "die": die, "infl": mins[m]["infl"].get(p, 0),
                           "total": die + mins[m]["infl"].get(p, 0)})
         best = max(r["total"] for r in rolls)
