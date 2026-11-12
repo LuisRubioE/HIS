@@ -406,5 +406,4 @@ Herramientas:
 Hallazgos ajenos a la Fase 0, que no se tocaron:
 
 - La aplicación no arranca sobre una base vacía: la migración de `main.py` da por hecho que las tablas ya existen. Las pruebas crean las tablas antes de arrancar.
-- Algunos endpoints confirman la transacción dos veces en una misma petición; después de la primera confirmación ya no tienen el bloqueo de la partida. El registrador lo trata como un solo comando.
 
