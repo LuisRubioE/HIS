@@ -415,6 +415,8 @@ Completado después:
 - **Los cuatro caminos que terminan una partida** (victoria automática de TM, fase de victoria de TM, fin de la Gran Guerra de IE, último turno) y el botón real de revertir la victoria de TM tienen pruebas.
 - **Integración continua**: `.github/workflows/castle-tests.yml` ejecuta las pruebas en SQLite y en Postgres 16 en cada push y cada pull request.
 
+- **Oculto a los jugadores por ahora**: las líneas del diario que sellan y revelan la semilla, y la auditoría de dados, solo las ven los administradores mientras `CASTLE_DICE_SEAL_PUBLIC` no esté activado. El sello se sigue haciendo y guardando.
+
 Decidido no hacer:
 
 - **Unificar el token de sincronización con la huella** (sección 5.2). El token decide cuándo se refresca la pantalla de los jugadores y hoy funciona; la huella pesa más y depende de que la grabación esté activa. El beneficio no compensa el riesgo.

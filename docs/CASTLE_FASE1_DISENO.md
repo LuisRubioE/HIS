@@ -1,6 +1,6 @@
 # CASTLE Fase 1: reproducir las partidas y aislar las reglas
 
-Documento de diseño. Estado: **propuesta, revisada** (orden de fases y marco común para todos los juegos). Base: `develop` en `9399636` (Fase 0 completa). Continúa `docs/CASTLE_FASE0_DISENO.md`.
+Documento de diseño. Estado: **propuesta, revisada** (orden de fases, marco común para todos los juegos, partidas en curso y visibilidad). Base: `develop` en `9399636` (Fase 0 completa). Continúa `docs/CASTLE_FASE0_DISENO.md`.
 
 ## 1. Objetivo
 
@@ -13,7 +13,9 @@ Lo que la Fase 1 **no** hace: no hace cumplir ninguna regla nueva, no cambia lo 
 
 ## 2. Por qué en este orden
 
-Separar las reglas sin un reproductor es operar a ciegas: no hay forma de demostrar que el código nuevo hace lo mismo que el viejo. Con el reproductor, cada paso de la separación se valida contra todas las partidas reales grabadas hasta ese día. Por eso el reproductor va primero y necesita historia grabada: conviene empezar con unas semanas de partidas de staging y, mejor aún, de producción.
+Separar las reglas sin un reproductor es operar a ciegas: no hay forma de demostrar que el código nuevo hace lo mismo que el viejo. Con el reproductor, cada paso de la separación se valida contra todas las partidas reales grabadas hasta ese día. Por eso el reproductor va primero, y necesita historia grabada.
+
+Las partidas reales se juegan en **producción**; en staging hay muy pocas (alguna con jugadores reales, con fines de prueba, y las de los bots). Así que el reproductor se puede construir y probar con staging, pero **la mayor parte de los casos de prueba vendrá de producción, cuando la Fase 0 llegue allí**.
 
 ## 3. Lo que hay hoy (verificado en el código)
 
@@ -168,7 +170,30 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 3. **Todos los casos congelados deben seguir reproduciéndose sin divergencias**, de todos los juegos, no solo del que se tocó: así se detecta si un cambio en lo común rompe otro juego.
 4. Pruebas unitarias de la fase sobre el estado en memoria, sin base de datos, en milisegundos.
 
-## 8. Plan de entrega
+## 8. Las partidas en curso, los cambios de código y lo que ven los jugadores
+
+### 8.1 Las partidas en curso
+
+- **El reproductor no toca las partidas en juego.** Trabaja siempre sobre una copia en una base temporal y nunca escribe en la base real.
+- **Una partida empezada antes de la Fase 0** se reproduce desde su foto `genesis`, que es su estado justo antes de su primera acción grabada. Lo que se jugó antes de esa acción no se puede reproducir, pero la partida sigue jugándose con normalidad.
+- **Separar las reglas cambia el código, no los datos** (E7). Una partida en curso sigue exactamente igual: la siguiente jugada la resuelve el código nuevo, que solo se publica después de comprobar, reproduciendo las partidas grabadas, que hace lo mismo que el viejo.
+- **La única excepción que toca datos es el diario como estado** (sección 6): una revisión de Alembic calcula, desde el diario de cada partida en curso, los datos nuevos. Se ensaya antes sobre una copia y se valida reproduciendo.
+
+### 8.2 Cuando se corrige un error o se cambia una regla
+
+- **La partida real no cambia.** Lo jugado queda como se jugó y, desde ese momento, se juega con el código corregido. CASTLE no reescribe la historia de las partidas en curso (Rally the Troops sí puede, con `rtt patch`; aquí no se hará en esta fase).
+- **Al reproducir con el código nuevo (modo regresión), los casos afectados divergen exactamente en la primera acción en la que el cambio altera el resultado.** Eso no es un fallo: es información. Dice qué partidas y qué jugadas afecta el cambio.
+  - **Si es el efecto buscado**, se vuelve a congelar ese caso desde esa acción, con un comando que actualiza las huellas esperadas, y se explica en el commit.
+  - **Si no se esperaba**, se ha encontrado un error nuevo antes que los jugadores.
+- **En modo fidelidad** (con el código original de cada partida), la corrección no influye.
+- En la práctica: después de un cambio, la integración continua dice qué casos cambian; quien hizo el cambio confirma que es lo esperado y los actualiza.
+
+### 8.3 Lo que ven los jugadores
+
+- **La Fase 1 es invisible para los jugadores**: el reproductor es una herramienta de línea de comandos, y separar las reglas es una reorganización interna que no cambia ni la pantalla ni el comportamiento.
+- **De la Fase 0, desde ahora los jugadores no ven nada.** Las líneas del diario que sellan y revelan la semilla, y la auditoría de dados (con el enlace a la página de verificación), solo las ven los administradores, mientras `CASTLE_DICE_SEAL_PUBLIC` no esté activado en el entorno. El sello se sigue haciendo y guardando, así que activarlo más adelante no pierde nada.
+
+## 9. Plan de entrega
 
 | PR | Contenido | Criterio de aceptación |
 |---|---|---|
@@ -183,14 +208,14 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 | 9 | Acción: la mecánica de cartas común | Ídem |
 | 10 | Invierno: TM, PIP e IE, por pasos, con el robo de cartas del turno siguiente | Ídem |
 
-Los PR 1 y 2 pueden empezar ya. El 3 necesita algunas semanas de partidas grabadas en staging. Del 6 en adelante conviene tener también partidas de producción.
+Los PR 1 y 2 pueden empezar ya, con las partidas de staging. El 3 y los siguientes necesitan bastante historia grabada, y como las partidas reales se juegan en producción, **necesitan que la Fase 0 esté en producción unas semanas antes**.
 
-## 9. Riesgos y preguntas abiertas
+## 10. Riesgos y preguntas abiertas
 
 1. **Efectos fuera de la base durante la reproducción**: notificaciones push y correos. La base temporal no tiene suscripciones push y el reproductor desactiva el correo, pero hay que comprobarlo endpoint por endpoint.
 2. **Comandos que dependen de la hora.** Si alguno de los 39 usos de `datetime.now` decide algo (por ejemplo, plazos), divergirá. El PR 3 los encontrará.
 3. **Divergencias legítimas en modo regresión.** Cuando se corrige una regla a propósito, las partidas antiguas divergen. El reproductor debe permitir marcar un caso como "cambio aceptado" a partir de un comando, igual que `rtt patch` en Rally the Troops.
 4. **Coste en la integración continua.** Muchos casos largos ralentizan cada push. Se puede reproducir un subconjunto en cada push y todos cada noche.
-5. **Decidido:** los casos de prueba se toman de partidas de staging (las de prueba y las de los bots), anonimizados, y se guardan en el repositorio.
+5. **Decidido:** los casos de prueba se guardan en el repositorio, **siempre anonimizados** (sin nombres, correos ni textos libres). Al principio salen de staging, donde hay pocas partidas: las de los bots y alguna con jugadores reales con fines de prueba. Cuando la Fase 0 esté en producción, saldrán sobre todo de allí.
 6. **Decidido:** el orden es el del turno, Diplomacia, Primavera, Acción, Invierno, y el diseño vale para todos los juegos (7).
 7. **Por confirmar:** la secuencia completa del turno de IE (7.1).

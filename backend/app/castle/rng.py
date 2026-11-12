@@ -209,5 +209,17 @@ def reveal_current_epoch(db: Session, game) -> Optional[dict]:
     return data
 
 
+# Whether players see the dice seal: the journal lines that seal and reveal a
+# game's seed, and the dice audit. Off until the owner decides to show it
+# (CASTLE_DICE_SEAL_PUBLIC=1 in the environment); admins always see it. The
+# seal is made and kept either way, so switching it on later loses nothing.
+SEAL_LOG_TYPES = frozenset({"rng_committed", "rng_revealed"})
+
+
+def seal_public() -> bool:
+    import os
+    return os.getenv("CASTLE_DICE_SEAL_PUBLIC", "0").strip().lower() in ("1", "true", "on", "yes")
+
+
 def verify_seed(seed_hex: str, commitment_hex: str) -> bool:
     return commitment(bytes.fromhex(seed_hex)) == commitment_hex

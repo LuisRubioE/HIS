@@ -11,6 +11,11 @@ from app.castle import models as cm
 from app.castle.verify_rng import verify_audit
 from tests.test_seed_lifecycle import _finish_vq_game
 
+@pytest.fixture(autouse=True)
+def _seal_public(monkeypatch):
+    monkeypatch.setenv("CASTLE_DICE_SEAL_PUBLIC", "1")
+
+
 JS = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "castle" / "static" / "js" / "castle-dice-verify.js"
 
 

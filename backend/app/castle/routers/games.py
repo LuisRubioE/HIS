@@ -467,7 +467,11 @@ def get_game_log(
     # Redact card names from draw_card entries the user didn't draw themselves
     _SECRET_TYPES = {"draw_card"}
     result = []
+    from ..rng import SEAL_LOG_TYPES, seal_public
+    hide_seal = not is_admin and not seal_public()
     for entry in entries:
+        if hide_seal and entry.action_type in SEAL_LOG_TYPES:
+            continue
         if entry.action_type in _SECRET_TYPES and not is_mod and not is_admin:
             entry_faction = (entry.action_data or {}).get("faction")
             if entry_faction not in my_factions:
@@ -2579,8 +2583,11 @@ def dice_audit(
     has been revealed, the seed and every recorded draw with its position. A
     series still in play shows only its seal: its draws stay private."""
     game = _get_game_or_404(db, game_id)
-    if not any(p.user_id == current_user.id for p in game.players) \
-            and current_user.role != his_models.UserRole.admin:
+    from ..rng import seal_public
+    is_admin = current_user.role == his_models.UserRole.admin
+    if not seal_public() and not is_admin:
+        raise HTTPException(404, "Not found")      # not shown to players yet
+    if not any(p.user_id == current_user.id for p in game.players) and not is_admin:
         raise HTTPException(403, "You are not in this game")
     rows = (db.query(castle_models.CastleGameRng)
             .filter(castle_models.CastleGameRng.game_id == game_id)

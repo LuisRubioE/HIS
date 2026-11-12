@@ -125,3 +125,19 @@ def test_seed_entries_are_never_pushed(new_game, db, monkeypatch):
     rng_mod.reveal_current_epoch(db, game)
     db.rollback()
     assert not [t for t in pushed if t.startswith("rng_")]
+
+
+def test_players_do_not_see_the_seal_until_it_is_switched_on(new_game, admin_api, player_api, db, monkeypatch):
+    """CASTLE_DICE_SEAL_PUBLIC off (the default): the seal is made and kept,
+    but only admins see its journal lines and the dice audit."""
+    monkeypatch.delenv("CASTLE_DICE_SEAL_PUBLIC", raising=False)
+    g = new_game("tm")
+    assert _log(db, g["id"], "rng_committed")                       # made and kept
+    types = lambda api: {e["action_type"] for e in api("GET", f"/games/{g['id']}/log").json()}
+    assert "rng_committed" not in types(player_api("p1"))
+    assert "rng_committed" in types(admin_api)
+    assert player_api("p1")("GET", f"/games/{g['id']}/dice-audit", ok=False).status_code == 404
+    assert admin_api("GET", f"/games/{g['id']}/dice-audit").status_code == 200
+    monkeypatch.setenv("CASTLE_DICE_SEAL_PUBLIC", "1")
+    assert "rng_committed" in types(player_api("p1"))
+    assert player_api("p1")("GET", f"/games/{g['id']}/dice-audit").status_code == 200
