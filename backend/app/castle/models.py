@@ -1,6 +1,8 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, UniqueConstraint, JSON, Index
+from sqlalchemy import (Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, Text,
+                        UniqueConstraint, JSON, Index, LargeBinary)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from sqlalchemy.sql import func, text
 
 from ..database import Base
 
@@ -20,6 +22,8 @@ class CastleGame(Base):
     updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     completed_at    = Column(DateTime(timezone=True), nullable=True)
     deleted_at      = Column(DateTime(timezone=True), nullable=True)
+    # Phase 0: bumped by every recorded command (castle/commands.py).
+    state_version   = Column(Integer, nullable=False, default=0, server_default="0")
 
     created_by  = relationship("User", foreign_keys=[created_by_id])
     players     = relationship("CastleGamePlayer", back_populates="game", cascade="all, delete-orphan")
@@ -319,3 +323,93 @@ class CastleEdictSubmission(Base):
     phase   = relationship("CastleEdictPhase", back_populates="submissions")
     player  = relationship("CastleGamePlayer", foreign_keys=[player_id])
     card    = relationship("CastleGameCardInstance", foreign_keys=[card_instance_id])
+
+
+# ── Phase 0: deterministic randomness and the command log ────────────────────
+# See docs/CASTLE_FASE0_DISENO.md. JSONB on Postgres, JSON elsewhere (SQLite).
+_JSONB = JSON().with_variant(JSONB(), "postgresql")
+# SQLite only autoincrements an INTEGER PRIMARY KEY, not a BIGINT one.
+_BIGID = BigInteger().with_variant(Integer(), "sqlite")
+
+
+class CastleGameRng(Base):
+    """The secret seed of one game, per epoch (castle/rng.py).
+
+    The seed never leaves the server while the epoch is in use: it is not in
+    game_variables and no endpoint returns it. Its commitment (sha256 of the
+    seed) is published in the journal when the epoch opens, and the seed itself
+    when the game ends, so players can check every roll. A game that is reopened
+    after it ended continues in a new epoch with a new seed."""
+    __tablename__ = "castle_game_rng"
+    __table_args__ = (
+        UniqueConstraint("game_id", "epoch", name="uq_castle_game_rng_game_epoch"),
+    )
+
+    id          = Column(Integer, primary_key=True)
+    game_id     = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    epoch       = Column(Integer, nullable=False, default=0)
+    seed        = Column(LargeBinary, nullable=False)          # 32 bytes
+    commitment  = Column(String(64), nullable=False)           # sha256(seed), hex
+    counter     = Column(BigInteger, nullable=False, default=0)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    revealed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class CastleCommand(Base):
+    """One state-changing request on one game (castle/commands.py).
+
+    Unlike castle_action_log (a narrative for people), this is the machine
+    record: what was asked, by whom, which random values it consumed and the
+    fingerprint of the game state before and after. Written in the same
+    transaction as the change itself."""
+    __tablename__ = "castle_commands"
+    __table_args__ = (
+        UniqueConstraint("game_id", "seq", name="uq_castle_commands_game_seq"),
+        Index("uq_castle_commands_game_request", "game_id", "request_id", unique=True,
+              postgresql_where=text("request_id IS NOT NULL"),
+              sqlite_where=text("request_id IS NOT NULL")),
+    )
+
+    id            = Column(_BIGID, primary_key=True, autoincrement=True)
+    game_id       = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    seq           = Column(Integer, nullable=False)        # 1..n per game, no gaps
+    kind          = Column(String(12), nullable=False)     # action|free_edit|moderator|system|admin
+    verb          = Column(String(80), nullable=False)     # "<router>.<endpoint>"
+    http_method   = Column(String(8), nullable=False)
+    route         = Column(String(200), nullable=False)    # path template
+    args          = Column(_JSONB, nullable=False, default=dict)
+    effect        = Column(_JSONB, nullable=True)          # what changed in game_variables
+    actor_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_role    = Column(String(30), nullable=True)
+    request_id    = Column(String(64), nullable=True)
+    state_version = Column(Integer, nullable=False)
+    hash_before   = Column(String(64), nullable=True)
+    hash_after    = Column(String(64), nullable=True)
+    chain_ok      = Column(Boolean, nullable=True)
+    rng_epoch     = Column(Integer, nullable=True)
+    rng_from      = Column(BigInteger, nullable=True)
+    rng_to        = Column(BigInteger, nullable=True)
+    rng_draws     = Column(_JSONB, nullable=True)
+    created_rows  = Column(_JSONB, nullable=True)
+    log_seq_from  = Column(Integer, nullable=True)
+    log_seq_to    = Column(Integer, nullable=True)
+    env           = Column(_JSONB, nullable=False, default=dict)
+    duration_ms   = Column(Integer, nullable=True)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CastleSnapshot(Base):
+    """The full fingerprint document of a game at one point of its history:
+    before its first recorded command (genesis), at each new turn, or on demand."""
+    __tablename__ = "castle_snapshots"
+    __table_args__ = (
+        Index("idx_castle_snapshots_game", "game_id", "command_seq"),
+    )
+
+    id          = Column(_BIGID, primary_key=True, autoincrement=True)
+    game_id     = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
+    command_seq = Column(Integer, nullable=False)   # state AFTER this command (0 = before the first)
+    reason      = Column(String(12), nullable=False)  # genesis | turn | manual
+    state       = Column(_JSONB, nullable=False)
+    state_hash  = Column(String(64), nullable=False)
+    created_at  = Column(DateTime(timezone=True), server_default=func.now())

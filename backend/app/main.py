@@ -865,6 +865,18 @@ def _migrate_schema():
 
     Base.metadata.create_all(bind=engine)
 
+    # v22 (CASTLE Phase 0): castle_game_rng, castle_commands and castle_snapshots
+    # are new tables, created above by create_all on every database. The one
+    # change to an existing table is the command counter on castle_games.
+    _cg_cols = {c["name"] for c in sa_inspect(engine).get_columns("castle_games")}
+    if "state_version" not in _cg_cols:
+        with engine.connect() as conn:
+            conn.execute(text(
+                "ALTER TABLE castle_games ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0"
+            ))
+            conn.commit()
+        logger.info("Added state_version column to castle_games.")
+
     # Seed HIS achievements catalogue on first run
     with engine.connect() as conn:
         ach_count = conn.execute(text("SELECT COUNT(*) FROM achievements")).scalar()
@@ -907,6 +919,7 @@ def _migrate_schema():
             "castle_games", "castle_game_players", "castle_game_state",
             "castle_cards", "castle_game_card_instances", "castle_action_log",
             "castle_shown_cards",
+            "castle_game_rng", "castle_commands", "castle_snapshots",
             "cities",
             "pending_registrations",
             "achievements", "user_achievements",

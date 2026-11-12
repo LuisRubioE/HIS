@@ -703,6 +703,11 @@ BACKUP_TABLES = [
     "castle_headlines_submissions",
     "castle_edict_phases",
     "castle_edict_submissions",
+    # CASTLE Phase 0 (docs/CASTLE_FASE0_DISENO.md). castle_game_rng holds the
+    # secret seeds: backups are always encrypted, so they stay secret.
+    "castle_game_rng",
+    "castle_commands",
+    "castle_snapshots",
 ]
 # NOTE on compatibility: build_backup_dict skips tables missing from the DB, and
 # restore uses tables.get(table, []) + a has_table() guard, so a NEW server can
