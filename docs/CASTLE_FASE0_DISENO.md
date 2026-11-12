@@ -1,6 +1,6 @@
 # CASTLE Fase 0: azar determinista y registro de comandos
 
-Documento de diseño. Estado: **propuesta**. Base: `develop` en `8511b78`.
+Documento de diseño. Estado: **implementada** (PR 1 a 5; el 6, Alembic, queda pendiente). Diseño sobre `develop` en `8511b78`, implementación sobre `548d119`. Lo que cambió al implementarla está en la sección 10.
 
 Decisiones ya tomadas:
 
@@ -382,3 +382,29 @@ Cada paso es un PR independiente sobre `develop`.
 - **Un corpus de partidas reales**, grabado desde el primer día, para las pruebas de regresión y la reejecución de la Fase 1.
 - **Detección de escrituras fuera de banda** mediante la cadena de huellas.
 - **Base para la Fase 1**: el núcleo puro solo tendrá que recibir `(estado, comando, generador)` en lugar de `(db, game)`, y su resultado podrá compararse con las huellas ya grabadas.
+
+## 10. Estado de la implementación
+
+Código: `backend/app/castle/rng.py`, `commands.py`, `fingerprint.py`, `effect.py`, `game_types.py`, `verify_rng.py`, `retire_game_type.py`. Pruebas: `backend/tests/` (pytest; SQLite por defecto, Postgres con `CASTLE_TEST_DATABASE_URL`). Se ejecutan con `cd backend && pip install -r requirements-dev.txt && pytest`.
+
+Diferencias con el diseño:
+
+- `castle_game_rng` lleva una columna `id` y la unicidad va en `(game_id, epoch)`. Así encaja con la resincronización de secuencias de los respaldos, que asume una columna `id`.
+- **La creación de una partida es su primer comando** (`kind = "setup"`, `games.create_game`), porque ahí se hacen los primeros barajados. Para las partidas nuevas, la foto `genesis` es el estado tras ese comando (`command_seq = 1`). Para las partidas anteriores a la Fase 0, es el estado antes de su primer comando registrado (`command_seq = 0`).
+- **Un comando sin cambios no se graba**: si la huella no cambia y no hubo tiradas, no hay fila. Los mensajes del chat no son comandos.
+- **Un fallo del registrador no bloquea la partida**: se escribe en un savepoint; si falla, el cambio se confirma sin su comando, el error queda en el log del servidor y el siguiente comando muestra `chain_ok = false`.
+- **La huella se lee con consultas Core**, no con objetos ORM. En una partida de tamaño real (unas 300 cartas, un tablero de 23 KB), la grabación añade unos 22 ms por escritura en un Postgres local, con un máximo de 59 ms. En Railway hay que sumar la latencia de red de unas 20 consultas.
+- **Orden no determinista corregido además del previsto**: los dados del cónclave de PIP recorrían un `frozenset`, cuyo orden cambia entre procesos de Python, y el barajado recorría los tipos de mazo tal como los devolvía un `DISTINCT` sin orden.
+- **`sample` anota también el tamaño de la población** (`sample/k/n`), para que la verificación pueda repetirlo.
+- **Las restauraciones de respaldo** no necesitan foto `manual`: el respaldo incluye las tablas de comandos y fotos, así que la cadena se restaura coherente con el estado.
+
+Herramientas:
+
+- `python -m app.castle.verify_rng GAME_ID ...` repite todas las tiradas desde la semilla y comprueba valores, contadores y compromiso. Lee la semilla de la base, así que la usa quien opera el servidor. Para que un jugador pudiera verificar solo con el diario, este tendría que publicar la posición del contador de cada tirada; queda para una fase posterior.
+- `python -m app.castle.retire_game_type CODE --out FICHERO [--reveal-open]` aplica la sección 5.9.
+
+Hallazgos ajenos a la Fase 0, que no se tocaron:
+
+- La aplicación no arranca sobre una base vacía: la migración de `main.py` da por hecho que las tablas ya existen. Las pruebas crean las tablas antes de arrancar.
+- Algunos endpoints confirman la transacción dos veces en una misma petición; después de la primera confirmación ya no tienen el bloqueo de la partida. El registrador lo trata como un solo comando.
+
