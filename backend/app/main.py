@@ -1034,9 +1034,27 @@ def _bootstrap_admin():
         db.close()
 
 
+def _alembic_upgrade():
+    """Apply the Alembic revisions not applied yet (docs/MIGRATIONS.md).
+
+    Runs after _migrate_schema(), which still creates and evolves everything up
+    to the baseline revision. On a database with no Alembic history this only
+    records the baseline (it changes no table); after that, each new revision
+    runs once. A failing revision stops the start-up, as a failing
+    _migrate_schema() does: the app must not run on a schema it does not expect."""
+    from alembic import command
+    from alembic.config import Config
+    cfg = Config(os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic.ini"))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "head")
+    logger.info("Alembic: database at head.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _migrate_schema()
+    _alembic_upgrade()
     _bootstrap_admin()
     yield
 
