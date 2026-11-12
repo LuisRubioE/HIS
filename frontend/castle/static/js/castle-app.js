@@ -8829,8 +8829,10 @@ function _formatLogEntryText(e) {
       return `🏆 ${esc(lab)}, Turn ${d.turn}: ${w.length > 1 ? `${esc(w.join(' and '))} tie and no earlier turn breaks it; the moderator decides` : `<strong>${esc(w[0] || '?')}</strong> wins`} (${esc(st)})`;
     }
     // Phase 0: the game's dice seed (docs/CASTLE_FASE0_DISENO.md)
-    case 'rng_committed': return `🎲 Dice seed sealed${d.epoch ? ` (new series ${d.epoch})` : ''}: fingerprint <code>${esc(String(d.commitment || '').slice(0, 16))}…</code>`;
-    case 'rng_revealed':  return `🎲 Dice seed revealed${d.epoch ? ` (series ${d.epoch})` : ''}: every roll of this game can now be checked (${d.draws} values drawn)`;
+    // The seal is the SHA-256 of the seed: it reveals nothing about the rolls,
+    // it only proves at the end that the seed was not changed during the game.
+    case 'rng_committed': return `🎲 ${d.epoch ? 'The game was reopened: its new dice are sealed' : "This game's dice are sealed"} (seal <code>${esc(String(d.commitment || '').slice(0, 8))}…</code>). The seed will be revealed when the game ends, so anyone can check every roll.`;
+    case 'rng_revealed':  return `🎲 The dice seed is revealed (seal <code>${esc(String(d.commitment || '').slice(0, 8))}…</code>): every roll of this game can now be checked against the seal published at the start.`;
     case 'tm_victory_reverted': return `↩️ The moderator reverts the ${esc(d.type || '')} victory of Turn ${d.turn}: the game goes on`;
     case 'tm_forts_topped': return `🏰 Card Draw Phase, Turn ${d.turn}: fortress markers back to two (${Object.entries(d.added || {}).map(([p, n]) => `${esc(p.charAt(0).toUpperCase() + p.slice(1))} +${n}`).join(', ')})`;
     case 'tm_mesta_placed': return `🐑 Card Draw Phase, Turn ${d.turn}: Mesta roll ${d.die}, the Mesta marker goes to ${esc(d.space || '?')} (8.2)`;
