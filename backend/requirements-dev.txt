@@ -1,3 +1,5 @@
--r requirements.txt
-pytest
-httpx
+# The production dependencies are the repository root's requirements.txt (what
+# Railway installs); backend/requirements.txt lacks some of them.
+-r ../requirements.txt
+pytest==9.2.0
+httpx==0.28.1
