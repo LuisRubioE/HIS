@@ -1,13 +1,13 @@
 # CASTLE Fase 1: reproducir las partidas y aislar las reglas
 
-Documento de diseño. Estado: **propuesta**. Base: `develop` en `9399636` (Fase 0 completa). Continúa `docs/CASTLE_FASE0_DISENO.md`.
+Documento de diseño. Estado: **propuesta, revisada** (orden de fases y marco común para todos los juegos). Base: `develop` en `9399636` (Fase 0 completa). Continúa `docs/CASTLE_FASE0_DISENO.md`.
 
 ## 1. Objetivo
 
 La Fase 0 graba cada partida: comandos, tiradas, huellas del estado y fotos. La Fase 1 usa esa grabación para dos fines, por este orden:
 
 1. **Reproducir.** Volver a ejecutar la historia de una partida real y comprobar, comando a comando, que se llega exactamente al mismo estado. Es la herramienta que mide si CASTLE es determinista, que convierte cada partida jugada en una prueba de regresión y que protege cualquier refactorización posterior.
-2. **Aislar las reglas de Tanto Monta.** Separar las reglas del almacenamiento: funciones que reciben un estado y devuelven otro, sin tocar la base de datos, empezando por un subsistema. Es el primer paso real hacia hacer cumplir las reglas.
+2. **Aislar las reglas, fase a fase del turno, con un marco común a todos los juegos.** Separar las reglas del almacenamiento: funciones que reciben un estado y devuelven otro, sin tocar la base de datos. Tanto Monta hace de piloto, pero el marco sirve para todos los juegos de CASTLE y para los que lleguen. Es el primer paso real hacia hacer cumplir las reglas.
 
 Lo que la Fase 1 **no** hace: no hace cumplir ninguna regla nueva, no cambia lo que ve el jugador y no cambia dónde se guardan los datos.
 
@@ -23,7 +23,7 @@ Separar las reglas sin un reproductor es operar a ciegas: no hay forma de demost
 | Los argumentos de más de 4 KB se guardan como huella (`$digest`), no enteros | Un comando así no se puede volver a ejecutar tal cual. Para las ediciones libres hay `effect`; para el resto, hay que medir si ocurre (sección 5.6) |
 | **El motor lee el diario para decidir** en tres sitios: `_tm_resolve_count` (TM), `_pip_event_fired_this_turn` (PIP) y `_ottoman_can_intercept` (VQ) | El diario es estado, pero la huella lo excluye y las fotos no lo guardan. Hay que resolverlo (sección 6) |
 | Los módulos más recientes de TM (`tm_spring.py`, `tm_diplomacy.py`, `tm_espionage.py`) ya tienen su propio estado en `game_variables` y casi no consultan la base | Son el mejor punto de partida para separar reglas (sección 7) |
-| `tm_spring.py`: 744 líneas, 1 consulta, ningún dado | El candidato más sencillo |
+| `tm_spring.py`: 744 líneas, 1 consulta, ningún dado | La parte más fácil de separar cuando llegue la Primavera |
 | El Invierno de TM vive en `deck_engine.py` (9 900 líneas) | Se deja para después |
 | 39 usos de `datetime.now` en el motor, casi todos para marcar horas (`played_at`, `drawn_at`) | Excluidos de la huella. Hay que confirmar que ninguno decide nada |
 
@@ -38,7 +38,9 @@ Separar las reglas sin un reproductor es operar a ciegas: no hay forma de demost
 | E5 | Dos modos: **fidelidad** (con el código del commit grabado en `env.code`) y **regresión** (con el código actual) | Fidelidad mide si CASTLE es determinista. Regresión responde si el código de hoy sigue jugando igual las partidas de ayer, y señala qué cambió cuando se corrige una regla a propósito |
 | E6 | Las partidas grabadas se convierten en **casos de prueba congelados**, ejecutados por la integración continua | Cada partida jugada protege el código a partir de entonces |
 | E7 | Las reglas se separan **sin cambiar el almacenamiento**: un adaptador lee de la base un estado en memoria y otro escribe el resultado | Mover los datos a un único documento JSONB es una decisión aparte y arriesgada; se puede tomar más adelante con el reproductor ya funcionando |
-| E8 | El primer subsistema separado es **el Despliegue de Primavera de TM** (`tm_spring.py`); después la Diplomacia; el Invierno, al final | De menos a más riesgo. La Primavera no tira dados y casi no consulta la base |
+| E8 | La unidad de trabajo es **la fase del turno**, en el orden en que se juega: Diplomacia, Primavera, Acción, Invierno | Es como piensan los jugadores y el reglamento, y cada fase tiene un principio y un final claros donde comparar el estado |
+| E8b | **Todo lo que comparten los juegos va a un marco común** (`castle/games/common/`); cada juego aporta solo lo suyo (`castle/games/<juego>/`). La secuencia de fases de cada juego se declara en su entrada del registro de tipos de juego | Es la decisión D10 de la Fase 0 llevada a las reglas: un juego nuevo añade su secuencia y sus fases, no reescribe el mecanismo |
+| E8c | En cada fase, **primero la parte común** (por ejemplo, la diplomacia que usan todos los juegos), **luego TM como piloto**, luego PIP e IE | Lo común beneficia a todos los juegos a la vez, y el piloto de TM valida el marco antes de extenderlo |
 | E9 | Lo que el motor lee del diario pasa a **estado explícito** | El diario debe volver a ser solo narración |
 
 ## 5. El reproductor
@@ -104,34 +106,67 @@ Los tres sitios donde el motor decide leyendo el diario:
 
 Para las partidas en curso, cada dato nuevo se **calcula una vez desde el diario** con una revisión de Alembic. Mientras tanto, el reproductor copia el diario inicial (5.2), de modo que funciona aunque esto no esté hecho.
 
-## 7. Separar las reglas: primero la Primavera de TM
+## 7. Separar las reglas: un marco común, fase a fase
 
-### 7.1 Forma
+### 7.1 Las fases de cada juego
+
+Cada juego declara su secuencia de fases en su entrada de `castle/game_types.py`. Lo que hay hoy en el código y en el arnés de bots:
+
+| Juego | Secuencia del turno | Automatizado hoy |
+|---|---|---|
+| **TM** | Robo de cartas (8) → **Diplomacia** (9: negociación, rescates 9.3, guerras 9.4) → **Primavera** (10: Espionaje antes de las Headlines, Headlines, escolta naval, despliegue de tropas) → **Acción** → **Invierno** (18) → Victoria (22) | Robo, rescates y guerras, Headlines, escolta y despliegue, Invierno y Victoria. De la Acción, solo la mecánica de cartas (jugar, descartar, pasar); los movimientos del mapa son ediciones libres |
+| **PIP** | Turno 1: Batalla de Civitate, diplomacia limitada, Dinastía Macedonia. Cada turno: **Diplomacia** (desde el Turno 2) → **Primavera** (despliegue) → Edictos → **Acción** → **Invierno** (mortalidad de gobernantes, Cónclave, Romano IV) | Apertura del Turno 1, Edictos, Cónclave, mortalidad. De la Acción, la mecánica de cartas |
+| **IE** | Preparación (reparto y descarte por estabilidad, 10) → **Diplomacia** → **Acción** → ... ; Objetivos Nacionales en los turnos 1, 3 y 5; la Gran Guerra con su propio contador de turnos | Reparto, Objetivos Nacionales, contador de la Gran Guerra. La secuencia completa de IE está **por confirmar** con usted |
+| **VQ** | Se grabará y se podrá reproducir como las demás, pero **no se separan sus reglas**: va a salir de CASTLE | |
+
+### 7.2 El marco común
 
 ```python
-# backend/app/castle/games/tm/spring.py  (reglas puras: sin db, sin hora, sin random)
-def options(state: TmState, player: str) -> SpringOptions: ...
-def apply(state: TmState, player: str, action: SpringAction) -> tuple[TmState, list[Event]]: ...
+# castle/games/common/phase.py
+class Phase(Protocol):
+    name: str                                            # "diplomacy", "spring", ...
+    def options(self, state, role) -> dict: ...          # qué puede hacer este rol ahora
+    def apply(self, state, role, action, rng) -> tuple[state, list[Event]]: ...
+    def done(self, state) -> bool: ...                    # ¿se puede pasar a la siguiente?
 
-# backend/app/castle/games/tm/adapter.py  (lo único que toca la base)
-def load(db, game) -> TmState: ...
-def save(db, game, state: TmState, events: list[Event]) -> None: ...
+# castle/games/common/adapter.py
+class StateAdapter(Protocol):
+    def load(self, db, game): ...                        # de la base a un estado en memoria
+    def save(self, db, game, state, events) -> None: ... # del estado a la base, y Event al diario
 ```
 
-- `TmState` es un objeto en memoria con lo que la regla necesita: marcadores del mapa, estado de la Primavera, relaciones diplomáticas y la carta War Preparations (dónde está y quién la tiene).
-- Los `Event` son las líneas del diario que hoy escribe `tm_spring.py`; el adaptador las convierte en entradas del diario.
-- Los endpoints de `gameplay.py` no cambian: llaman a `load`, `apply` y `save` en lugar de a las funciones actuales.
+- **Funciones puras**: `apply` no recibe la base de datos, no lee la hora y recibe el generador de azar como argumento.
+- **Los `Event`** son las líneas del diario que hoy escribe cada fase. El adaptador las convierte en entradas del diario, con la misma forma que ahora para que el cliente no cambie.
+- **Los endpoints no cambian**: siguen recibiendo las mismas peticiones y llaman a `load`, `apply` y `save`.
+- **Cada juego tiene su propio estado en memoria** (`TmState`, `PipState`, `IeState`), con una base común: jugadores, cartas, turno, fase.
 
-### 7.2 Cómo se demuestra que no cambia nada
+### 7.3 El orden de trabajo
 
-1. **Antes de tocar nada**, se congelan como casos de prueba todas las partidas de staging que hayan pasado por una Primavera.
-2. La Primavera se reescribe sobre `TmState`.
-3. **Todos los casos congelados deben seguir reproduciéndose sin divergencias.**
-4. Pruebas unitarias de la regla 10 del reglamento sobre `TmState`, sin base de datos, en milisegundos.
+En cada paso, primero lo común, luego TM como piloto, luego PIP e IE:
 
-### 7.3 Después
+1. **Diplomacia.**
+   - **Común:** la ronda de propuestas del panel de Diplomacia (`routers/diplomacy.py`), que usan todos los juegos con variaciones por juego.
+   - **TM:** rescates y declaraciones de guerra (`tm_diplomacy.py`, con dados).
+   - **PIP:** la diplomacia limitada del Turno 1.
+2. **Primavera.**
+   - **TM:** el Espionaje, las Headlines (`routers/headlines.py`, que hoy mezcla ruta y reglas), la escolta naval y el despliegue (`tm_spring.py`).
+   - **PIP:** el despliegue y los Edictos.
+3. **Acción.** Es la fase con menos automatización: solo existe la mecánica de cartas, común a todos los juegos (jugar por CP o por evento, descartar, pasar, mantener la mano).
+   - En la Fase 1 se separa esa mecánica común.
+   - **Los movimientos, combates y asedios no están automatizados, y escribirlos es trabajo nuevo, no una separación**: corresponde a la Fase 2, que será la de hacer cumplir las reglas.
+4. **Invierno.**
+   - **TM:** el Invierno (regla 18) y la Victoria (22), por pasos.
+   - **PIP:** la mortalidad, el Cónclave y Romano IV.
+   - **IE:** lo que corresponda, según se confirme la secuencia.
 
-La Diplomacia (`tm_diplomacy.py`, con dados: recibe el generador como argumento) y luego el Invierno, troceado por pasos de la regla 18. Cada uno en su propio PR, validado igual.
+El robo de cartas del principio del turno (común a todos, con variantes como el de TM, 8) va con el Invierno, porque es la transición de un turno al siguiente.
+
+### 7.4 Cómo se demuestra que no cambia nada
+
+1. **Antes de tocar una fase**, se congelan como casos de prueba las partidas de staging que hayan pasado por ella.
+2. La fase se reescribe sobre el marco común.
+3. **Todos los casos congelados deben seguir reproduciéndose sin divergencias**, de todos los juegos, no solo del que se tocó: así se detecta si un cambio en lo común rompe otro juego.
+4. Pruebas unitarias de la fase sobre el estado en memoria, sin base de datos, en milisegundos.
 
 ## 8. Plan de entrega
 
@@ -142,9 +177,11 @@ La Diplomacia (`tm_diplomacy.py`, con dados: recibe el generador como argumento)
 | 3 | Reproducción de todas las partidas de staging (modo fidelidad) | Informe con cada divergencia y su causa |
 | 4 | Corrección de las causas de no determinismo que salgan en el PR 3, más el diario como estado (6) | Las partidas de staging se reproducen sin divergencias |
 | 5 | Casos congelados en el repositorio y en la integración continua | La integración continua reproduce todos los casos en cada push |
-| 6 | Primavera de TM separada (7) | Casos congelados y pruebas unitarias en verde |
-| 7 | Diplomacia de TM separada | Ídem |
-| 8 | Invierno de TM separado, por pasos | Ídem |
+| 6 | Marco común (7.2) y registro de la secuencia de fases de cada juego (7.1) | Sin cambios de comportamiento: todos los casos congelados en verde |
+| 7 | Diplomacia: lo común, después TM, después PIP | Casos congelados de todos los juegos y pruebas unitarias en verde |
+| 8 | Primavera: TM (Espionaje, Headlines, escolta, despliegue), después PIP (despliegue, Edictos) | Ídem |
+| 9 | Acción: la mecánica de cartas común | Ídem |
+| 10 | Invierno: TM, PIP e IE, por pasos, con el robo de cartas del turno siguiente | Ídem |
 
 Los PR 1 y 2 pueden empezar ya. El 3 necesita algunas semanas de partidas grabadas en staging. Del 6 en adelante conviene tener también partidas de producción.
 
@@ -154,5 +191,6 @@ Los PR 1 y 2 pueden empezar ya. El 3 necesita algunas semanas de partidas grabad
 2. **Comandos que dependen de la hora.** Si alguno de los 39 usos de `datetime.now` decide algo (por ejemplo, plazos), divergirá. El PR 3 los encontrará.
 3. **Divergencias legítimas en modo regresión.** Cuando se corrige una regla a propósito, las partidas antiguas divergen. El reproductor debe permitir marcar un caso como "cambio aceptado" a partir de un comando, igual que `rtt patch` en Rally the Troops.
 4. **Coste en la integración continua.** Muchos casos largos ralentizan cada push. Se puede reproducir un subconjunto en cada push y todos cada noche.
-5. **Pregunta para usted:** ¿acepta guardar en el repositorio casos de partidas reales, anonimizados (sin nombres, correos ni textos libres)? Si no, quedarían cifrados fuera del repositorio, como los respaldos, y la integración continua no podría usarlos.
-6. **Pregunta para usted:** el orden propuesto para TM es Primavera, Diplomacia, Invierno. ¿Prefiere otro según lo que más le preocupe en las partidas reales?
+5. **Decidido:** los casos de prueba se toman de partidas de staging (las de prueba y las de los bots), anonimizados, y se guardan en el repositorio.
+6. **Decidido:** el orden es el del turno, Diplomacia, Primavera, Acción, Invierno, y el diseño vale para todos los juegos (7).
+7. **Por confirmar:** la secuencia completa del turno de IE (7.1).
