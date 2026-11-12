@@ -1,6 +1,6 @@
 # CASTLE Fase 0: azar determinista y registro de comandos
 
-Documento de diseño. Estado: **implementada** (PR 1 a 5; el 6, Alembic, queda pendiente). Diseño sobre `develop` en `8511b78`, implementación sobre `548d119`. Lo que cambió al implementarla está en la sección 10.
+Documento de diseño. Estado: **implementada** (PR 1 a 6). Diseño sobre `develop` en `8511b78`, implementación sobre `548d119`. Lo que cambió al implementarla está en la sección 10.
 
 Decisiones ya tomadas:
 
@@ -406,4 +406,22 @@ Herramientas:
 Hallazgos ajenos a la Fase 0, que no se tocaron:
 
 - La aplicación no arranca sobre una base vacía: la migración de `main.py` da por hecho que las tablas ya existen. Las pruebas crean las tablas antes de arrancar.
+
+Completado después:
+
+- **Alembic (PR 6)**: ver `docs/MIGRATIONS.md`. La revisión inicial no cambia nada; el arranque la registra sola.
+- **Fotos manuales**: `POST /api/castle/games/{id}/admin/snapshot` (moderador o administrador). Devuelve solo la huella; la foto no sale del servidor.
+- **Verificación por los jugadores**: `GET /api/castle/games/{id}/dice-audit` entrega, solo para las series ya reveladas, la semilla y cada tirada con su posición. La página `/castle/verify.html?game=ID`, enlazada desde la línea del diario que revela la semilla, recalcula todo en el navegador del jugador. `verify_rng --audit` hace lo mismo sin base de datos.
+- **Los cuatro caminos que terminan una partida** (victoria automática de TM, fase de victoria de TM, fin de la Gran Guerra de IE, último turno) y el botón real de revertir la victoria de TM tienen pruebas.
+- **Integración continua**: `.github/workflows/castle-tests.yml` ejecuta las pruebas en SQLite y en Postgres 16 en cada push y cada pull request.
+
+Decidido no hacer:
+
+- **Unificar el token de sincronización con la huella** (sección 5.2). El token decide cuándo se refresca la pantalla de los jugadores y hoy funciona; la huella pesa más y depende de que la grabación esté activa. El beneficio no compensa el riesgo.
+
+Pendiente de quien opera staging y producción:
+
+- Medir en Railway la latencia que añade la grabación y el volumen de `castle_commands` (sección 6).
+- Comprobar que `env.code` no salga `unknown` (`SELECT DISTINCT env->>'code' FROM castle_commands`).
+- Si se quiere, una partida completa del arnés de bots (tiene coste).
 
