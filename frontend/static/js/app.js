@@ -282,7 +282,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays", "page-map"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -8113,7 +8113,7 @@ async function _applyEnvBanner() {
 }
 
 // ============================================================
-// Players map (/map): every member in the city of their profile.
+// Players map (/map, members only): every member in the city of their profile.
 // A player is drawn at the centre of their city and the map stops at a zoom
 // where whole cities are told apart, so it never reaches street level.
 // Nearby cities merge into one numbered circle until there is room for them.
@@ -8168,12 +8168,9 @@ function _pmapPlace(c) {
   return c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name;
 }
 
-function _pmapPlayersHtml(c, signedIn) {
-  if (signedIn && c.players) {
-    return `<div class="pmap-chips">${c.players.map(p =>
-      `<a class="pmap-chip" href="/players/${p.id}" data-nav>${escHtml(p.name)}</a>`).join("")}</div>`;
-  }
-  return `<p class="pmap-anon">${c.count} player${c.count === 1 ? "" : "s"} · <a href="#" onclick="openLoginModal();return false;">sign in</a> to see who</p>`;
+function _pmapPlayersHtml(c) {
+  return `<div class="pmap-chips">${(c.players || []).map(p =>
+    `<a class="pmap-chip" href="/players/${p.id}" data-nav>${escHtml(p.name)}</a>`).join("")}</div>`;
 }
 
 async function loadPlayersMap() {
@@ -8188,8 +8185,7 @@ async function loadPlayersMap() {
   }
   const n = data.cities.length;
   el("pmap-sub").innerHTML = `<b>${data.total} player${data.total === 1 ? "" : "s"}</b> in <b>${n} cit${n === 1 ? "y" : "ies"}</b>. ` +
-    `Everyone appears in the city of their profile, at the city's centre: never a more precise location.` +
-    (data.signed_in ? "" : ` Names are shown to signed-in members.`);
+    `Everyone appears in the city of their profile, at the city's centre: never a more precise location.`;
 
   if (!_pmap) {
     box.innerHTML = "";
@@ -8219,7 +8215,7 @@ async function loadPlayersMap() {
   _pmap.markers = {};
   data.cities.forEach(c => {
     const m = L.marker([c.lat, c.lon], { icon: _pmapIcon(c.count, false), count: c.count, title: _pmapPlace(c), keyboard: true });
-    m.bindPopup(() => `<div class="pmap-pop"><strong>${escHtml(_pmapPlace(c))}</strong>${_pmapPlayersHtml(c, data.signed_in)}</div>`, { maxWidth: 280 });
+    m.bindPopup(() => `<div class="pmap-pop"><strong>${escHtml(_pmapPlace(c))}</strong>${_pmapPlayersHtml(c)}</div>`, { maxWidth: 280 });
     m.on("click", () => { const s = el("pmap-center"); if (s) { s.value = String(c.id); _pmapNear(false); } });
     _pmap.markers[c.id] = m;
     _pmap.cluster.addLayer(m);
@@ -8256,7 +8252,7 @@ function _pmapNear(fly) {
     <div class="pmap-res">
       <div class="pmap-res-h"><button type="button" class="pmap-res-city" onclick="_pmapShowCity(${h.x.id})">${escHtml(_pmapPlace(h.x))}</button>
         <span class="pmap-km">${h.d < 1 ? "here" : Math.round(h.d) + " km"}</span></div>
-      ${_pmapPlayersHtml(h.x, data.signed_in)}
+      ${_pmapPlayersHtml(h.x)}
     </div>`).join("");
   _pmap.ring = L.circle([c.lat, c.lon], { radius: r * 1000, className: "pmap-ring", interactive: false }).addTo(map);
   if (fly) map.fitBounds(_pmap.ring.getBounds(), { padding: [20, 20] });

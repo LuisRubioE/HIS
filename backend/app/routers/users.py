@@ -64,12 +64,11 @@ def community_players(db: Session = Depends(get_db)):
 @router.get("/map")
 def players_map(
     db: Session = Depends(get_db),
-    viewer: Optional[models.User] = Depends(auth_utils.get_optional_user),
+    viewer: models.User = Depends(auth_utils.get_current_user),
 ):
-    """Public: every active member whose city has coordinates, grouped by city.
-    A player is always placed at the centre of their city, never anywhere more
-    precise. Names are shown only to signed-in members (the city is asked in the
-    members-only part of the registration form); visitors get the counts."""
+    """Members only: every active member whose city has coordinates, grouped by
+    city. A player is always placed at the centre of their city, never anywhere
+    more precise (the city is asked in the members-only part of registration)."""
     rows = (
         db.query(models.User.id, models.User.first_name, models.User.last_name, models.City)
         .join(models.City, models.City.id == models.User.city_id)
@@ -84,19 +83,11 @@ def players_map(
             "lat": round(city.lat, 4), "lon": round(city.lon, 4), "count": 0, "players": [],
         })
         c["count"] += 1
-        if viewer is not None:
-            c["players"].append({"id": uid, "name": f"{first} {last}".strip()})
+        c["players"].append({"id": uid, "name": f"{first} {last}".strip()})
     out = sorted(cities.values(), key=lambda c: (-c["count"], c["name"]))
     for c in out:
         c["players"].sort(key=lambda p: p["name"].lower())
-        if viewer is None:
-            del c["players"]
-    return {
-        "cities": out,
-        "total": sum(c["count"] for c in out),
-        "signed_in": viewer is not None,
-        "my_city_id": viewer.city_id if viewer is not None else None,
-    }
+    return {"cities": out, "total": sum(c["count"] for c in out), "my_city_id": viewer.city_id}
 
 
 @router.get("/ranking", response_model=List[schemas.UserSummary])

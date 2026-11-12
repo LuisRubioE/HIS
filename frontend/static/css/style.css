@@ -2630,7 +2630,6 @@ body.env-testing .nav-links { background-color: inherit; }
 .pmap-chip { font-size: .82rem; padding: .1rem .55rem; border-radius: 999px; background: var(--rubric-wash); color: var(--ink); text-decoration: none; border: 1px solid transparent; }
 .pmap-chip:hover { border-color: var(--rubric); }
 .pmap-map a.pmap-chip { color: var(--ink); }
-.pmap-anon { margin: 0; font-size: .85rem; color: var(--ink-faint); }
 .pmap-pop strong { display: block; font: 600 1.05rem var(--serif); margin-bottom: .35rem; }
 .pmap-map .leaflet-popup-content-wrapper, .pmap-map .leaflet-popup-tip { background: var(--vellum); color: var(--ink); }
 .pmap-map .leaflet-popup-content { margin: .7rem .85rem; font-family: var(--sans); }
@@ -2638,6 +2637,4 @@ body.env-testing .nav-links { background-color: inherit; }
 :root[data-theme="dark"] .pmap-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
 :root[data-theme="dark"] .pmap-map .leaflet-control-zoom a, :root[data-theme="dark"] .pmap-map .leaflet-control-attribution { background: var(--vellum); color: var(--ink); }
 :root[data-theme="dark"] .pmap-map .leaflet-control-attribution a { color: var(--leaf-bright); }
-.home-community-map { margin: var(--s4) 0 0; text-align: center; }
-.home-community-map a { font-weight: 600; }
 .reg-map-note { margin: .45rem 0 0; font-size: .8rem; color: var(--ink-faint); line-height: 1.45; }
