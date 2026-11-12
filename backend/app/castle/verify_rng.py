@@ -1,6 +1,10 @@
 """Check every random value of a game against its seed.
 
     cd backend && python -m app.castle.verify_rng GAME_ID [GAME_ID ...]
+    cd backend && python -m app.castle.verify_rng --audit AUDIT.json
+
+The second form needs no database: it checks the public audit of a finished
+game (GET /api/castle/games/{id}/dice-audit), as a player can.
 
 Reads DATABASE_URL. For every recorded command that drew random values, the
 draws are made again from (seed, epoch, rng_from) and compared with what the
@@ -98,7 +102,45 @@ def verify_game(db: Session, game_id: int) -> dict:
     return {"game_id": game_id, "commands": len(commands), "draws": n_draws, "problems": problems}
 
 
+def verify_audit(audit: dict) -> dict:
+    """Check a game's dice from its public audit (GET /games/{id}/dice-audit),
+    with no access to the database: what a player can do on their own."""
+    problems: List[str] = []
+    epochs = {e["epoch"]: e for e in audit.get("epochs", [])}
+    for e in epochs.values():
+        if e.get("revealed") and commitment(bytes.fromhex(e["seed"])) != e["commitment"]:
+            problems.append(f"epoch {e['epoch']}: the seed does not match the seal published at the start")
+    last_to: dict = {}
+    n = 0
+    for c in audit.get("commands", []):
+        e = epochs.get(c["epoch"])
+        if not e or not e.get("revealed"):
+            problems.append(f"command {c['seq']}: its seed has not been revealed")
+            continue
+        if c["epoch"] in last_to and c["from"] != last_to[c["epoch"]]:
+            problems.append(f"command {c['seq']}: starts at {c['from']}, the previous one ended at {last_to[c['epoch']]}")
+        last_to[c["epoch"]] = c["to"]
+        rng = GameRng(bytes.fromhex(e["seed"]), c["epoch"], c["from"])
+        n += len(c["draws"])
+        problems += [f"command {c['seq']} ({c['verb']}): {p}" for p in replay_draws(rng, c["draws"])]
+        if rng.counter != c["to"]:
+            problems.append(f"command {c['seq']} ({c['verb']}): the draws end at {rng.counter}, recorded {c['to']}")
+    for ep, to in last_to.items():
+        if epochs[ep].get("counter") is not None and epochs[ep]["counter"] != to:
+            problems.append(f"epoch {ep}: the last roll ends at {to}, the seed was used up to {epochs[ep]['counter']}")
+    return {"commands": len(audit.get("commands", [])), "draws": n, "problems": problems}
+
+
 def main(argv: List[str]) -> int:
+    if argv[:1] == ["--audit"] and len(argv) == 2:
+        import json
+        with open(argv[1], encoding="utf-8") as f:
+            r = verify_audit(json.load(f))
+        print(f"{r['commands']} commands with random values, {r['draws']} draws: "
+              + ("OK" if not r["problems"] else f"{len(r['problems'])} PROBLEM(S)"))
+        for p in r["problems"]:
+            print("   -", p)
+        return 1 if r["problems"] else 0
     from ..database import SessionLocal
     from .. import models as _his_models  # noqa: F401 - registers User for the CASTLE mappers
     if not argv:

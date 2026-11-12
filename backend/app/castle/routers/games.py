@@ -2568,6 +2568,44 @@ def admin_move_card(
     return inst
 
 
+@router.get("/games/{game_id}/dice-audit")
+def dice_audit(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Everything a player needs to check the dice of a finished game on their
+    own (docs/CASTLE_FASE0_DISENO.md, 4.3): for each series of dice whose seed
+    has been revealed, the seed and every recorded draw with its position. A
+    series still in play shows only its seal: its draws stay private."""
+    game = _get_game_or_404(db, game_id)
+    if not any(p.user_id == current_user.id for p in game.players) \
+            and current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "You are not in this game")
+    rows = (db.query(castle_models.CastleGameRng)
+            .filter(castle_models.CastleGameRng.game_id == game_id)
+            .order_by(castle_models.CastleGameRng.epoch).all())
+    revealed = [r.epoch for r in rows if r.revealed_at is not None]
+    cmds = []
+    if revealed:
+        cmds = (db.query(castle_models.CastleCommand)
+                .filter(castle_models.CastleCommand.game_id == game_id,
+                        castle_models.CastleCommand.rng_epoch.in_(revealed))
+                .order_by(castle_models.CastleCommand.seq).all())
+    return {
+        "game_id": game_id,
+        "epochs": [{"epoch": r.epoch, "commitment": r.commitment,
+                    "revealed": r.revealed_at is not None,
+                    "seed": bytes(r.seed).hex() if r.revealed_at is not None else None,
+                    "counter": int(r.counter) if r.revealed_at is not None else None}
+                   for r in rows],
+        "commands": [{"seq": c.seq, "verb": c.verb, "epoch": c.rng_epoch,
+                      "from": int(c.rng_from), "to": int(c.rng_to), "draws": c.rng_draws or []}
+                     for c in cmds if c.rng_from is not None and c.rng_to is not None
+                     and c.rng_to != c.rng_from],
+    }
+
+
 @router.post("/games/{game_id}/admin/snapshot")
 def admin_snapshot(
     game_id: int,

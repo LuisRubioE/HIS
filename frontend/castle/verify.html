@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CASTLE · Check the dice</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #222; }
+    h1 { font-size: 1.4rem; margin-bottom: .2rem; }
+    .sub { color: #666; margin-top: 0; }
+    .verdict { padding: .8rem 1rem; border-radius: 6px; margin: 1.2rem 0; font-weight: 600; }
+    .ok { background: #e7f5ea; border: 1px solid #9ccfa8; }
+    .bad { background: #fbeaea; border: 1px solid #e0a3a3; }
+    .wait { background: #f2f2f2; border: 1px solid #ccc; font-weight: 400; }
+    code { font-size: .85em; word-break: break-all; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+    details { margin-top: 1.2rem; }
+    a { color: #1f5fa8; }
+  </style>
+</head>
+<body>
+  <h1>🎲 Check the dice</h1>
+  <p class="sub">Your browser makes every roll of this game again from the seed revealed at the end,
+    and checks the seed against the seal published at the start. Nothing here trusts the server.</p>
+  <div id="verdict" class="verdict wait">Checking…</div>
+  <div id="detail"></div>
+  <p><a href="/castle/">← Back to CASTLE</a></p>
+
+  <script type="module">
+    import { verifyAudit } from '/castle/static/js/castle-dice-verify.js?v=1';
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const verdict = document.getElementById('verdict');
+    const detail = document.getElementById('detail');
+    const show = (cls, html) => { verdict.className = `verdict ${cls}`; verdict.innerHTML = html; };
+
+    const gameId = Number(new URLSearchParams(location.search).get('game'));
+    (async () => {
+      if (!gameId) { show('bad', 'No game given.'); return; }
+      if (!globalThis.crypto?.subtle) { show('bad', 'This browser cannot run the check (it needs a secure https page).'); return; }
+      const res = await fetch(`/api/castle/games/${gameId}/dice-audit`, { credentials: 'include' });
+      if (!res.ok) { show('bad', res.status === 401 ? 'Log in to CASTLE first.' : `Could not load the game (${res.status}).`); return; }
+      const audit = await res.json();
+      const revealed = audit.epochs.filter(e => e.revealed);
+      if (!revealed.length) { show('wait', 'The seed of this game has not been revealed yet: the dice can be checked once the game ends.'); return; }
+
+      const r = await verifyAudit(audit);
+      if (r.problems.length) {
+        show('bad', `✘ ${r.problems.length} problem(s) found in ${r.draws} random draws:`);
+        detail.innerHTML = '<ul>' + r.problems.map(p => `<li>${esc(p)}</li>`).join('') + '</ul>';
+      } else {
+        const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+        show('ok', `✔ ${n(r.draws, 'random draw', 'random draws')} (dice, shuffles, random cards) in ${n(r.commands, 'action', 'actions')}: every one matches the revealed seed, and the seed matches its seal.`);
+      }
+      const seeds = audit.epochs.map(e => `<tr><td>${e.epoch}</td><td><code>${esc(e.commitment)}</code></td><td>${e.revealed ? `<code>${esc(e.seed)}</code>` : '<em>not revealed yet</em>'}</td></tr>`).join('');
+      const rows = audit.commands.map(c => `<tr><td>${c.seq}</td><td>${esc(c.verb)}</td><td>${c.draws.map(d => esc(`${d[0] || '?'}: ${d[2] ?? (d[1].startsWith('shuffle/') ? `shuffled ${d[1].split('/')[1]} cards` : d[1])}`)).join('<br>')}</td></tr>`).join('');
+      detail.innerHTML += `<details><summary>Seals and seeds</summary><table><tr><th>Series</th><th>Seal (start)</th><th>Seed (end)</th></tr>${seeds}</table></details>`
+        + `<details><summary>Every draw</summary><table><tr><th>Action</th><th>What</th><th>Draws</th></tr>${rows}</table></details>`;
+    })().catch(e => show('bad', `The check could not run: ${esc(e.message)}`));
+  </script>
+</body>
+</html>
