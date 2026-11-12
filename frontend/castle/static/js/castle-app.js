@@ -1924,7 +1924,7 @@ function renderPlayers(game) {
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
-        ${showAdmin ? '<th title="Industrialization track — accumulated CP">Ind.</th>' : ''}
+        ${showAdmin ? '<th title="Industrialization CP spent this turn (added to the end-phase roll; back to 0 each turn)">Ind. CP</th>' : ''}
         ${showAdmin ? '<th title="Chained CP waiting to be spent this turn (cards chained)">Chain</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
@@ -6867,9 +6867,10 @@ function renderInfoPanel(game, deckState) {
         ${isTM ? `<button class="btn-ghost btn-sm" id="draw-naval-to-loot-btn" title="Draw a random naval resource from the deck and stash it in your loot (nao) — card identity stays secret">Draw naval to loot</button>` : ''}
       </div>
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.5rem">
-        <span class="text-sm">Industrialization: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
-        <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for industrialization" />
-        <button class="btn-ghost btn-sm" id="ind-add-btn" title="Add the CP you played to your Industrialization track">+ Add CP</button>
+        <span class="text-sm" title="CP you have spent on Industrialization this turn. In the end phase they are added to your Industrialization die roll; they go back to 0 at the end of the turn. This is not your Industrialization level.">Industrialization CP this turn: <strong id="ind-current">${(_iePlayer?.extra_state || {}).industrialization ?? 0}</strong></span>
+        <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for Industrialization" />
+        <button class="btn-ghost btn-sm" id="ind-add-btn" style="white-space:nowrap" title="Add these CP to this turn's Industrialization CP">+ Add</button>
+        <button class="btn-ghost btn-sm" id="ind-remove-btn" style="white-space:nowrap" title="Take these CP off this turn's Industrialization CP (to correct a mistake)">− Remove</button>
       </div>` : ''}
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
@@ -6895,14 +6896,16 @@ function renderInfoPanel(game, deckState) {
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     });
 
-    qs('#ind-add-btn', actDiv)?.addEventListener('click', async () => {
-      const delta = parseInt(qs('#ind-delta', actDiv).value, 10);
-      if (!Number.isFinite(delta) || delta === 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP to add.'; return; }
+    const _indChange = async (sign) => {
+      const cp = Math.abs(parseInt(qs('#ind-delta', actDiv).value, 10));
+      if (!Number.isFinite(cp) || cp === 0) { qs('#action-panel-error', actDiv).textContent = 'Enter the CP.'; return; }
       try {
-        await CastleAPI.ieIndustrialization(currentGameId, delta, activeFaction);
+        await CastleAPI.ieIndustrialization(currentGameId, sign * cp, activeFaction);
         await loadGameDetail(currentGameId);
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
-    });
+    };
+    qs('#ind-add-btn', actDiv)?.addEventListener('click', () => _indChange(1));
+    qs('#ind-remove-btn', actDiv)?.addEventListener('click', () => _indChange(-1));
 
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
       if (!confirm('Discard a random card (non-HC) from your main hand?')) return;
@@ -9369,9 +9372,9 @@ function _formatLogEntryText(e) {
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
-      return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} Industrialization (total ${d.total})`;
+      return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} this turn's Industrialization CP (now ${d.total})`;
     case 'ie_industrialization_reset':
-      return `[AUTO] ${f(d.faction)}'s Industrialization track reset to 0 at end of turn (was ${d.previous_total})`;
+      return `[AUTO] ${f(d.faction)}'s Industrialization CP back to 0 at the end of the turn (was ${d.previous_total})`;
     case 'ie_chain_added':
       return `${f(d.faction)} chained a card (${d.cp} CP) — chain now ${d.chain_cp} CP (${d.chain_count}/2)`;
     case 'ie_chain_cleared':
