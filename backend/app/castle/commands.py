@@ -51,6 +51,7 @@ from .locking import lock_game
 logger = logging.getLogger(__name__)
 
 _CTX_KEY = "castle_cmd"
+_READ_KEY = "castle_read"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 ARG_VALUE_LIMIT = 4096          # bytes of canonical JSON before a value is digested
 ENV_SCHEMA = 1
@@ -124,10 +125,14 @@ def begin_command(db: Session, game: m.CastleGame, *, verb: str, http_method: st
                          args=args, actor_user_id=actor_user_id, actor_role=actor_role,
                          request_id=request_id, kind_hint=kind, setup=setup)
     if not setup:
-        ctx.gv_before = json.loads(canonical(game.game_variables or {}))
-        ctx.status_before = game.status
-        ctx.turn_before = game.current_turn
+        # Everything "before" is read from the database (the fingerprint
+        # document), which also holds when the command is opened just before
+        # a write is flushed (_open_on_write).
         ctx.hash_before, ctx.doc_before = state_fingerprint(db, game)
+        g = ctx.doc_before["game"]
+        ctx.gv_before = g.get("game_variables") or {}
+        ctx.status_before = g.get("status")
+        ctx.turn_before = g.get("current_turn")
         ctx.rng_epoch_before, ctx.rng_counter_before = _rng_position(db, game.id)
     db.info[_CTX_KEY] = ctx
     return ctx
@@ -237,10 +242,18 @@ async def request_body(request: Request) -> bytes:
 
 def command_context(request: Request, body: bytes = Depends(request_body),
                     db: Session = Depends(get_db)) -> None:
-    """Router dependency: the game's row lock, then the command's context."""
-    if request.method in _READ_METHODS:
-        return
+    """Router dependency: the game's row lock, then the command's context.
+
+    A read (GET) costs nothing: it only notes what it is, and becomes a command
+    if, and when, it is about to write (_open_on_write)."""
     raw = request.path_params.get("game_id")
+    if request.method in _READ_METHODS:
+        if raw is not None and recording_enabled():
+            try:
+                db.info[_READ_KEY] = (int(raw), request)
+            except (TypeError, ValueError):
+                pass
+        return
     if raw is None:
         return
     try:
@@ -439,6 +452,43 @@ def _record(db: Session, ctx: CommandContext) -> None:
         _snapshot(db, game.id, row.seq, "turn", doc_after, hash_after)
         ctx.snap_turns.add(game.current_turn)
     db.flush()
+
+
+# Tables whose rows are a game's state (the journal is not: a read that only
+# writes to the journal is not a command).
+_STATE_TABLES = _TRACKED_TABLES | {"castle_games", "castle_game_rng"}
+
+
+@event.listens_for(Session, "before_flush")
+def _open_on_write(session: Session, flush_context, instances) -> None:
+    """A read that is about to write to a game's state becomes a command
+    (kind "read"): lock the game, take the state before from the database,
+    which does not have the change yet, and record it like any other."""
+    if session.info.get(_CTX_KEY) is not None:
+        return
+    read = session.info.get(_READ_KEY)
+    if read is None:
+        return
+    touched = [o for o in list(session.new) + list(session.dirty) + list(session.deleted)
+               if getattr(o, "__tablename__", None) in _STATE_TABLES]
+    if not touched:
+        return
+    game_id, request = read
+    session.info.pop(_READ_KEY, None)
+    try:
+        with session.no_autoflush:
+            lock_game(session, game_id)
+            game = session.get(m.CastleGame, game_id)
+            if game is None:
+                return
+            args = _request_args(request, b"")
+            user_id, role = _actor(session, request, game, None)
+            begin_command(session, game, verb=_verb_of(request), http_method=request.method,
+                          route=_route_of(request), args=args, actor_user_id=user_id, actor_role=role,
+                          request_id=None, kind="read")
+    except Exception:          # noqa: BLE001 - recording never blocks the game
+        logger.exception("CASTLE read command failed (game %s)", game_id)
+        session.info.pop(_CTX_KEY, None)
 
 
 @event.listens_for(Session, "after_flush")

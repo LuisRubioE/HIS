@@ -441,7 +441,8 @@ def benefit(db: Session, game, player: str, lid: str, action: str, spaces: Optio
                 models.CastleGameCardInstance.game_id == game.id,
                 models.CastleGameCardInstance.deck_type == "naval",
                 models.CastleGameCardInstance.state == "in_deck",
-            ).order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())).first()
+            ).order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)).first()
             if not inst:
                 raise ValueError("The naval pool is empty")
             inst.state, inst.held_by_player_id = "in_hand", pl.id

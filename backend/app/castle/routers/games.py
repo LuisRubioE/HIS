@@ -2419,7 +2419,8 @@ def get_deck_cards(
             castle_models.CastleGameCardInstance.state == "in_deck",
             castle_models.CastleGameCardInstance.deck_type == deck_type,
         )
-        .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
+        .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  castle_models.CastleGameCardInstance.id)
         .all()
     )
 
@@ -3377,7 +3378,8 @@ def _nostradamus_draw_preview(db: Session, game, player, current_user) -> list:
                 castle_models.CastleGameCardInstance.state == "in_deck",
                 castle_models.CastleGameCardInstance.deck_type == "main",
             )
-            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(castle_models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  castle_models.CastleGameCardInstance.id)
             .limit(n)
         )
         .all()

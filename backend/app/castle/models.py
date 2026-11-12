@@ -26,7 +26,10 @@ class CastleGame(Base):
     state_version   = Column(Integer, nullable=False, default=0, server_default="0")
 
     created_by  = relationship("User", foreign_keys=[created_by_id])
-    players     = relationship("CastleGamePlayer", back_populates="game", cascade="all, delete-orphan")
+    # Ordered: code walks the players to deal cards in turn, so their order must
+    # not depend on how the database happens to return the rows.
+    players     = relationship("CastleGamePlayer", back_populates="game", cascade="all, delete-orphan",
+                               order_by="CastleGamePlayer.id")
     state       = relationship("CastleGameState", back_populates="game", uselist=False, cascade="all, delete-orphan")
     action_logs = relationship("CastleActionLog", back_populates="game", cascade="all, delete-orphan")
 
@@ -373,7 +376,7 @@ class CastleCommand(Base):
     id            = Column(_BIGID, primary_key=True, autoincrement=True)
     game_id       = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
     seq           = Column(Integer, nullable=False)        # 1..n per game, no gaps
-    kind          = Column(String(12), nullable=False)     # action|free_edit|moderator|system|admin
+    kind          = Column(String(12), nullable=False)     # action|free_edit|moderator|system|admin|read|setup
     verb          = Column(String(80), nullable=False)     # "<router>.<endpoint>"
     http_method   = Column(String(8), nullable=False)
     route         = Column(String(200), nullable=False)    # path template

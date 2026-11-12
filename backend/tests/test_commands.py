@@ -174,3 +174,35 @@ def test_manual_snapshot(new_game, admin_api, player_api, db):
     assert len(_cmds(db, g["id"])) == last.seq
     # Players cannot.
     assert player_api("p1")("POST", f"/games/{g['id']}/admin/snapshot", ok=False).status_code == 403
+
+
+def test_a_read_that_writes_is_recorded(new_game, admin_api, player_api, db):
+    """Some reads write (a phase created on first look, a self-heal). Such a
+    write is recorded as a command of kind "read", so the chain stays whole and
+    a replay can make it again by reading again."""
+    g = new_game("tm")
+    # A game from before colonies existed: reading them seeds them.
+    game = db.get(cm.CastleGame, g["id"])
+    gv = dict(game.game_variables or {})
+    gv.pop("colonies", None)
+    game.game_variables = gv
+    db.commit()
+    before = len(_cmds(db, g["id"]))
+    player_api("p1")("GET", f"/games/{g['id']}/tm/colonies")
+    cmds = _cmds(db, g["id"])
+    assert len(cmds) == before + 1
+    c = cmds[-1]
+    assert (c.kind, c.http_method, c.verb) == ("read", "GET", "colonies.get_colonies")
+    assert c.actor_role == "muslim"
+    assert "colonies" in db.get(cm.CastleGame, g["id"]).game_variables
+    # A second read writes nothing, so it records nothing.
+    player_api("p1")("GET", f"/games/{g['id']}/tm/colonies")
+    assert len(_cmds(db, g["id"])) == before + 1
+
+
+def test_plain_reads_record_nothing(new_game, admin_api, db):
+    g = new_game("pip")
+    before = len(_cmds(db, g["id"]))
+    for path in ("", "/log", "/sync-token", "/discard"):
+        admin_api("GET", f"/games/{g['id']}{path}")
+    assert len(_cmds(db, g["id"])) == before

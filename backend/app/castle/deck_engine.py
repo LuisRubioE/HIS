@@ -1807,7 +1807,8 @@ def _auto_draw_for_players(
                         models.CastleGameCardInstance.deck_type == "main",
                         models.CastleGameCardInstance.state == "in_deck",
                     )
-                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
                 )
                 .all()
             )
@@ -3129,7 +3130,8 @@ def _tm_refill_colonies(
                     models.CastleGameCardInstance.deck_type == deck_type,
                     models.CastleGameCardInstance.state == "in_deck",
                 )
-                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
             )
             .first()
         )
@@ -3181,7 +3183,8 @@ def tm_draw_cp_resource(
     has_cp = pool().join(models.CastleCard).filter(models.CastleCard.ops_value > 0).count() > 0
     for _ in range(pool().count() if has_cp else 0):
         inst = _lock_deck_rows(
-            pool().order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            pool().order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         ).first()
         if not inst:
             break
@@ -3379,7 +3382,8 @@ def _tm_refill_single_colony(
                 models.CastleGameCardInstance.deck_type == deck_type,
                 models.CastleGameCardInstance.state == "in_deck",
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         )
         .first()
     )
@@ -3603,7 +3607,8 @@ def _vq_initial_setup(
                     models.CastleGameCardInstance.deck_type == "treasures",
                     models.CastleGameCardInstance.state == "in_deck",
                 )
-                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
             )
             .first()
         )
@@ -5421,7 +5426,8 @@ def ie_ng_draw(
                 models.CastleGameCardInstance.state == "in_deck",
                 models.CastleGameCardInstance.held_by_player_id == player.id,
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         )
         .all()
     )
@@ -6074,7 +6080,8 @@ def _deal_board_treasures(
                 models.CastleGameCardInstance.deck_type == "treasures",
                 models.CastleGameCardInstance.state == "in_deck",
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         )
         .all()
     )
@@ -6107,7 +6114,8 @@ def _deal_portuguese_board_treasures(
                 models.CastleGameCardInstance.deck_type == "treasures",
                 models.CastleGameCardInstance.state == "in_deck",
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         )
         .all()
     )
@@ -6217,7 +6225,8 @@ def fill_portuguese_board(
                 models.CastleGameCardInstance.deck_type == "treasures",
                 models.CastleGameCardInstance.state == "in_deck",
             )
-            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+            .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
         )
         .first()
     )
@@ -9691,7 +9700,8 @@ def tm_activate_toggle(
                         models.CastleGameCardInstance.deck_type == "main",
                         models.CastleGameCardInstance.state == "in_deck",
                     )
-                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                    .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
                 )
                 .first()
             )
@@ -9797,7 +9807,8 @@ def tm_force_card_to_removed(
                     models.CastleGameCardInstance.deck_type == "main",
                     models.CastleGameCardInstance.state == "in_deck",
                 )
-                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast())
+                .order_by(models.CastleGameCardInstance.draw_order.asc().nullslast(),
+                  models.CastleGameCardInstance.id)
             )
             .first()
         )

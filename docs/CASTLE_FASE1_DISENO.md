@@ -215,6 +215,12 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - Probado con partidas de los cuatro juegos (dados, ediciones del tablero, barajados, descartes, avance de turno con cartas nuevas, partidas anteriores a la Fase 0, épocas de semilla) y sobre todas las partidas de una copia con forma de staging. Todas se reproducen, salvo las que se habían modificado por fuera del registro, que el reproductor señala con esa causa.
 - Las pruebas (`tests/test_replay.py`) se ejecutan en la integración continua.
 
+**Hallazgos del reproductor con una partida completa de bots** (el arnés en modo ensayo, `PLAYTEST_FAKE_LLM=1`, contra un CASTLE local: dos turnos de PIP con todas sus fases):
+
+- **Lecturas que escriben.** Al menos siete peticiones de lectura escriben en la partida (el panel de Edictos crea la fase la primera vez que se mira; Headlines, Colonias, Recursos, Diplomacia, Espionaje y Cartas de respuesta de TM hacen cosas parecidas). El registrador no las veía y rompían la cadena. Ahora **cualquier escritura durante una petición sobre una partida, sea del método que sea, se registra**: una lectura no cuesta nada mientras no escriba, y justo antes de su primera escritura se convierte en un comando de tipo `read`. El reproductor la rehace repitiendo la lectura. Cubre también las que se escriban en el futuro.
+- **Orden que dependía de la base de datos.** El reparto automático de cartas recorría los jugadores en el orden en que la base los devolvía, sin fijar, y robaba del mazo ordenando solo por `draw_order`, con empates sin resolver. Una misma partida repartía distinto en SQLite que en Postgres; en Postgres, tampoco está garantizado después de modificar filas. Ahora los jugadores van siempre por orden de identificador y el mazo desempata por identificador.
+- **Primer caso congelado**: `tests/replay_cases/pip_bots_2turns.json` (89 comandos), que se reproduce en SQLite y en Postgres.
+
 **PR 2 hecho**: descarga de la historia para administradores, exportación de casos anonimizados (`replay export`), reproducción de casos (`replay case`) y la carpeta `tests/replay_cases/` con su prueba. La carpeta está vacía hasta que se exporten las primeras partidas de staging.
 
 ## 10. Plan de entrega

@@ -69,8 +69,12 @@ def _child_rows(db: Session, model, phase_model, gid: int) -> list:
 
 def state_document(db: Session, game: m.CastleGame) -> Dict[str, Any]:
     gid = game.id
-    g = _row(game)
-    g["deleted"] = game.deleted_at is not None
+    # The game row as the DATABASE has it, not as the object in memory: a write
+    # caught just before it is flushed (commands.py) must see the state before.
+    gt = m.CastleGame.__table__
+    row = db.execute(select(gt).where(gt.c.id == gid)).mappings().one()
+    g = {k: v for k, v in row.items() if not k.endswith("_at") and k not in _SKIP}
+    g["deleted"] = row["deleted_at"] is not None
 
     rt = m.CastleGameRng.__table__
     rng = db.execute(select(rt.c.epoch, rt.c.counter, rt.c.revealed_at)

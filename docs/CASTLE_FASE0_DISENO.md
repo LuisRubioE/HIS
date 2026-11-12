@@ -417,6 +417,8 @@ Completado después:
 
 - **Oculto a los jugadores por ahora**: las líneas del diario que sellan y revelan la semilla, y la auditoría de dados, solo las ven los administradores mientras `CASTLE_DICE_SEAL_PUBLIC` no esté activado. El sello se sigue haciendo y guardando.
 
+- **Lecturas que escriben** (añadido en la Fase 1): una petición de lectura que escribe en la partida queda registrada como comando de tipo `read`. Ver `docs/CASTLE_FASE1_DISENO.md`, sección 9.
+
 Decidido no hacer:
 
 - **Unificar el token de sincronización con la huella** (sección 5.2). El token decide cuándo se refresca la pantalla de los jugadores y hoy funciona; la huella pesa más y depende de que la grabación esté activa. El beneficio no compensa el riesgo.

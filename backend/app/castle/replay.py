@@ -165,7 +165,9 @@ FREE_TEXT_KEYS = frozenset({"text", "notes", "note", "comment", "message", "game
 
 def _scrub(x, keys=FREE_TEXT_KEYS):
     if isinstance(x, dict):
-        return {k: ("" if k in keys and isinstance(v, str) else _scrub(v, keys)) for k, v in x.items()}
+        # A placeholder, not "": some endpoints refuse an empty text.
+        return {k: (("[redacted]" if v else v) if k in keys and isinstance(v, str) else _scrub(v, keys))
+                for k, v in x.items()}
     if isinstance(x, list):
         return [_scrub(v, keys) for v in x]
     return x
@@ -448,9 +450,11 @@ def _replay_one(client, cmd: dict, gid: int, tokens: dict, creator: int, ids: _I
                 db.close()
             return OK, ""
         return SKIP, f"system command {verb} has no replay"
-    if method not in ("POST", "PUT", "PATCH", "DELETE"):
+    if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         return SKIP, f"recorded by {method}, not by a request"
     actor = cmd["actor_user_id"]
+    if method == "GET" and actor not in tokens:
+        actor = creator          # a read that wrote: whoever reads it writes the same
     if actor is None or actor not in tokens:
         return SKIP, "no actor recorded"
     if verb == "games.update_variables":
