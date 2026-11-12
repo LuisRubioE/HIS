@@ -44,7 +44,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from . import models as m
 from .effect import diff_variables
-from .fingerprint import canonical, state_fingerprint
+from .fingerprint import canonical, parts as fingerprint_parts, state_fingerprint
 from .game_types import spec_for
 from .locking import lock_game
 
@@ -407,6 +407,7 @@ def _record(db: Session, ctx: CommandContext) -> None:
             http_method=ctx.http_method, route=ctx.route, args=ctx.args, effect=effect,
             actor_user_id=ctx.actor_user_id, actor_role=ctx.actor_role, request_id=request_id,
             state_version=game.state_version, hash_before=ctx.hash_before, hash_after=hash_after,
+            hash_parts=fingerprint_parts(doc_after),
             chain_ok=chain_ok, rng_epoch=epoch_after, rng_from=rng_from if epoch_after is not None else None,
             rng_to=counter_after if epoch_after is not None else None,
             rng_draws=list(ctx.draws) or None, created_rows=created,
@@ -424,6 +425,7 @@ def _record(db: Session, ctx: CommandContext) -> None:
         if row is None:
             return
         row.hash_after = hash_after
+        row.hash_parts = fingerprint_parts(doc_after)
         row.effect = effect
         row.rng_epoch = epoch_after
         row.rng_to = counter_after if epoch_after is not None else None

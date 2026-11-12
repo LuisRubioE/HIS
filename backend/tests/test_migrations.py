@@ -30,6 +30,17 @@ def test_the_app_start_up_brings_the_database_to_head(client):
     assert current == [_script().get_current_head()]
 
 
+def test_revisions_after_the_baseline_are_idempotent():
+    """Databases built from the models (tests, CI, replay scratch) already have
+    every column when Alembic runs: each revision must check before it acts."""
+    script = _script()
+    for r in script.walk_revisions():
+        if r.revision == "0001_baseline":
+            continue
+        src = pathlib.Path(r.path).read_text()
+        assert "_has_" in src or "if_not_exists" in src or "IF NOT EXISTS" in src, r.revision
+
+
 def test_baseline_changes_nothing():
     # The baseline only marks a point: everything before it is main._migrate_schema().
     base = _script().get_revision("0001_baseline")

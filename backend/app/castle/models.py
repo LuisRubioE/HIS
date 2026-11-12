@@ -385,6 +385,7 @@ class CastleCommand(Base):
     state_version = Column(Integer, nullable=False)
     hash_before   = Column(String(64), nullable=True)
     hash_after    = Column(String(64), nullable=True)
+    hash_parts    = Column(_JSONB, nullable=True)          # per-part digests after (fingerprint.parts)
     chain_ok      = Column(Boolean, nullable=True)
     rng_epoch     = Column(Integer, nullable=True)
     rng_from      = Column(BigInteger, nullable=True)

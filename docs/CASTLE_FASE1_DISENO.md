@@ -36,7 +36,7 @@ Las partidas reales se juegan en **producción**; en staging hay muy pocas (algu
 | E1 | El reproductor **vuelve a ejecutar las peticiones reales** contra una base temporal, a través de la propia aplicación, con la grabación activa | Reproduce exactamente el camino del jugador (endpoint, motor, registrador), sin reescribir nada para la ocasión. La huella que calcula la copia se compara con la grabada |
 | E2 | La base temporal se construye desde la **foto `genesis`** de la partida, más el catálogo de cartas, la semilla, usuarios mínimos y el diario hasta ese punto | La foto ya contiene todas las filas de la partida, salvo marcas de tiempo, nombre y diario |
 | E3 | Las ediciones libres se reproducen enviando el **resultado ya fusionado** (aplicando `effect`), sin `base` | La fusión a tres vías depende de lo que tenía el cliente; el resultado no. Los vigilantes del mapa (victoria automática, tratados) se siguen ejecutando |
-| E4 | Los identificadores se **traducen**: el comando k creó ciertas filas en el original (`created_rows`) y crea las suyas en la copia; se emparejan en orden y se traducen en los argumentos de los comandos siguientes y al comparar huellas | En la copia, los identificadores nuevos no coinciden con los originales, porque en producción se intercalan con los de otras partidas |
+| E4 | Las filas que crea cada comando reciben en la copia **los mismos identificadores que tuvieron en el original** (están en `created_rows`) | En producción, los identificadores se intercalan con los de otras partidas. Traducirlos no basta, porque `game_variables` también guarda identificadores de cartas; dando los mismos, la comparación es exacta sin traducir nada. (Cambiado al implementar: el diseño inicial proponía traducir) |
 | E5 | Dos modos: **fidelidad** (con el código del commit grabado en `env.code`) y **regresión** (con el código actual) | Fidelidad mide si CASTLE es determinista. Regresión responde si el código de hoy sigue jugando igual las partidas de ayer, y señala qué cambió cuando se corrige una regla a propósito |
 | E6 | Las partidas grabadas se convierten en **casos de prueba congelados**, ejecutados por la integración continua | Cada partida jugada protege el código a partir de entonces |
 | E7 | Las reglas se separan **sin cambiar el almacenamiento**: un adaptador lee de la base un estado en memoria y otro escribe el resultado | Mover los datos a un único documento JSONB es una decisión aparte y arriesgada; se puede tomar más adelante con el reproductor ya funcionando |
@@ -75,7 +75,7 @@ Para cada comando grabado, en orden:
 - `system`: se llama a la función del sistema correspondiente (por ejemplo, la reparación de cartas huérfanas).
 - Cualquier otro: la misma petición (método, ruta, consulta y cuerpo), con un token del mismo actor y los identificadores traducidos (E4).
 
-Después de cada comando se compara la huella de la copia con `hash_after`. En la primera diferencia, el reproductor se detiene y muestra qué partes del documento difieren (jugadores, cartas, `game_variables`...) y en qué claves.
+Antes de cada comando se comprueba que la copia está en el estado de partida grabado (`hash_before`). Después, se compara su huella con `hash_after`. En la primera diferencia, el reproductor se detiene y muestra qué partes del estado difieren (jugadores, cartas, cada clave de `game_variables`...), gracias a la huella por partes que cada comando guarda desde la Fase 1 (`hash_parts`). Si el estado ya era distinto antes del comando y la cadena estaba rota, lo dice: la partida se modificó por fuera del registro y ese cambio no se puede reproducir.
 
 ### 5.4 Resultado
 
@@ -193,7 +193,17 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - **La Fase 1 es invisible para los jugadores**: el reproductor es una herramienta de línea de comandos, y separar las reglas es una reorganización interna que no cambia ni la pantalla ni el comportamiento.
 - **De la Fase 0, desde ahora los jugadores no ven nada.** Las líneas del diario que sellan y revelan la semilla, y la auditoría de dados (con el enlace a la página de verificación), solo las ven los administradores, mientras `CASTLE_DICE_SEAL_PUBLIC` no esté activado en el entorno. El sello se sigue haciendo y guardando, así que activarlo más adelante no pierde nada.
 
-## 9. Plan de entrega
+## 9. Estado
+
+**PR 1 hecho**: `backend/app/castle/replay.py` (`python -m app.castle.replay GAME_ID --source URL [--scratch URL]`).
+
+- Funciona sobre SQLite y Postgres. La copia por defecto es un fichero SQLite temporal; Postgres es más fiel a producción.
+- La columna `castle_commands.hash_parts` es la primera revisión real de Alembic (`0002`).
+- Reproduce los comandos de jugadores, las ediciones libres del tablero y los comandos del sistema (reparación de cartas huérfanas, revelación al retirar un tipo de juego).
+- Probado con partidas de los cuatro juegos (dados, ediciones del tablero, barajados, descartes, avance de turno con cartas nuevas, partidas anteriores a la Fase 0, épocas de semilla) y sobre todas las partidas de una copia con forma de staging. Todas se reproducen, salvo las que se habían modificado por fuera del registro, que el reproductor señala con esa causa.
+- Las pruebas (`tests/test_replay.py`) se ejecutan en la integración continua.
+
+## 10. Plan de entrega
 
 | PR | Contenido | Criterio de aceptación |
 |---|---|---|
@@ -210,7 +220,7 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 
 Los PR 1 y 2 pueden empezar ya, con las partidas de staging. El 3 y los siguientes necesitan bastante historia grabada, y como las partidas reales se juegan en producción, **necesitan que la Fase 0 esté en producción unas semanas antes**.
 
-## 10. Riesgos y preguntas abiertas
+## 11. Riesgos y preguntas abiertas
 
 1. **Efectos fuera de la base durante la reproducción**: notificaciones push y correos. La base temporal no tiene suscripciones push y el reproductor desactiva el correo, pero hay que comprobarlo endpoint por endpoint.
 2. **Comandos que dependen de la hora.** Si alguno de los 39 usos de `datetime.now` decide algo (por ejemplo, plazos), divergirá. El PR 3 los encontrará.

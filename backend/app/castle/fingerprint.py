@@ -105,3 +105,29 @@ def digest(doc: Dict[str, Any]) -> str:
 def state_fingerprint(db: Session, game: m.CastleGame) -> Tuple[str, Dict[str, Any]]:
     doc = state_document(db, game)
     return digest(doc), doc
+
+
+PART_HEX = 12      # a short digest per part is enough to tell which part differs
+
+
+def parts(doc: Dict[str, Any]) -> Dict[str, str]:
+    """A short digest of each part of the document: every top-level section,
+    the game row without its variables, and each key of game_variables. Kept
+    with every command so a replay can say WHICH part of the state differs,
+    not only that the whole fingerprint does."""
+    h = lambda x: hashlib.sha256(canonical(x).encode("utf-8")).hexdigest()[:PART_HEX]
+    out: Dict[str, str] = {}
+    for key, value in doc.items():
+        if key == "game" and isinstance(value, dict):
+            gv = value.get("game_variables") or {}
+            out["game"] = h({k: v for k, v in value.items() if k != "game_variables"})
+            for k in sorted(gv):
+                out[f"gv.{k}"] = h(gv[k])
+        else:
+            out[key] = h(value)
+    return out
+
+
+def differing_parts(a: Dict[str, str], b: Dict[str, str]) -> list:
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+

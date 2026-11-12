@@ -35,6 +35,12 @@ pytest                   # las pruebas, en SQLite y (con CASTLE_TEST_DATABASE_UR
 Los cambios que deban funcionar en SQLite y en Postgres pueden usar
 `op.batch_alter_table`, que `env.py` ya activa para SQLite.
 
+**Cada revisión debe comprobar antes de actuar** (por ejemplo, que la columna
+no exista ya). Las bases que se crean desde los modelos (las pruebas, la
+integración continua, las copias del reproductor) ya tienen todo cuando Alembic
+se ejecuta, porque `create_all` construye antes los modelos actuales. Ver
+`0002_castle_command_hash_parts.py`. Una prueba lo exige.
+
 ## Trampas conocidas
 
 - **No confíe a ciegas en `--autogenerate`.** Compara los modelos con la base y

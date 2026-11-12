@@ -170,11 +170,17 @@ def rng_for(db: Session, game) -> GameRng:
     return rng
 
 
+# Only the replay tool (castle/replay.py) fills this: a game being replayed
+# must open its later epochs with the seeds it really had. Always empty in the
+# running app.
+REPLAY_SEEDS: dict = {}     # (game_id, epoch) -> seed
+
+
 def open_epoch(db: Session, game, epoch: int):
     from . import models
     from . import deck_engine
 
-    seed = new_seed()
+    seed = REPLAY_SEEDS.get((game.id, epoch)) or new_seed()
     row = models.CastleGameRng(game_id=game.id, epoch=epoch, seed=seed,
                                commitment=commitment(seed), counter=0)
     db.add(row)
