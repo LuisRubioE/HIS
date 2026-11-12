@@ -8602,9 +8602,12 @@ def _advance_turn(
         _pip_end_turn_active_cleanup(db, game, new_turn, user_id, user_name)
     if game.game_type_code == "ie":
         _ie_clear_card_markers(db, game, new_turn, user_id, user_name)
+        # The Player Displays tab only exists with the map on (games started
+        # before the map play without it).
+        where = ", from the Player Displays tab" if (game.game_variables or {}).get("ie_board") else ""
         _log(db, game.id, new_turn, user_id, user_name, "message", {
             "text": "🃏 Prep Phase (10.0): cards dealt. Each player may now discard one random card (not a home "
-                    "card or a mandatory event) to gain 1 stability (10.4), from the Player Displays tab; the UK "
+                    f"card or a mandatory event) to gain 1 stability (10.4){where}; the UK "
                     "may instead flip India to its stable side. Then the Diplomacy Phase.",
             "faction": "moderator",
         })

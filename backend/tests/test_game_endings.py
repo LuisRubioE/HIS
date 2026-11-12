@@ -96,3 +96,22 @@ def test_a_game_that_never_rolled_has_nothing_to_reveal(new_game, db):
                     lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
     assert db.get(cm.CastleGame, g["id"]).status == "completed"
     assert _revealed(db, g["id"]) == []
+
+
+def test_ie_prep_phase_message_fits_a_game_without_the_map(new_game, db):
+    """IE games started before the map play without it: the Prep Phase line must
+    not send them to a Player Displays tab they do not have."""
+    g = new_game("ie")
+    game = db.get(cm.CastleGame, g["id"])
+    gv = dict(game.game_variables or {})
+    gv.pop("ie_board", None)
+    gv.pop("ie_markers", None)
+    game.game_variables = gv
+    db.commit()
+    _engine_command(db, game, "test.advance_turn",
+                    lambda: deck_engine._advance_turn(db, game, None, "test", game.current_turn))
+    texts = [e.action_data.get("text", "") for e in db.query(cm.CastleActionLog)
+             .filter_by(game_id=g["id"], action_type="message")]
+    prep = [t for t in texts if t.startswith("🃏 Prep Phase")]
+    assert prep and all("Player Displays" not in t for t in prep)
+    assert not db.get(cm.CastleGame, g["id"]).game_variables.get("ie_board")   # still without the map

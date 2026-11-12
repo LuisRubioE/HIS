@@ -667,6 +667,11 @@ export async function renderIeMap(game, ctx) {
       const off = document.getElementById('ie-board-off');
       off.hidden = false;
       off.querySelector('button').onclick = async () => {
+        // A table that has been playing without the map would get the 1850
+        // starting positions, not its own: make that a deliberate choice.
+        if (!window.confirm('Switching the map on places every counter at its 1850 Campaign starting position. '
+            + 'If this game is already under way, the map will NOT match your table and you will have to move the '
+            + 'counters by hand.\n\nSwitch the map on?')) return;
         const def = await loadDef();
         await ctx.api.updateVariables(game.id, { game_variables: { ie_board: true, ie_markers: def.initialMarkers },
           base: { ie_board: null, ie_markers: null } }, ctx.faction());
