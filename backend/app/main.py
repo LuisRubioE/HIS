@@ -24,7 +24,7 @@ from .castle.routers import headlines as castle_headlines_router
 from .castle.routers import edicts as castle_edicts_router
 from .castle.routers import colonies as castle_colonies_router
 from .castle import models as castle_models  # noqa: F401 — registers tables with Base
-from .castle.locking import lock_game_for_write
+from .castle.commands import command_context  # also registers the recorder's session hooks
 
 logger = logging.getLogger(__name__)
 
@@ -1080,7 +1080,7 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Castle-Request-Id"],
 )
 
 
@@ -1159,8 +1159,9 @@ app.include_router(push.router)
 app.include_router(achievements.router)
 app.include_router(activity.router)
 # Every CASTLE write on a game takes that game's row lock first, so two
-# concurrent writers can never erase each other's change (see castle/locking.py).
-_castle_write_lock = [Depends(lock_game_for_write)]
+# concurrent writers can never erase each other's change (see castle/locking.py),
+# and is recorded as a command (castle/commands.py, docs/CASTLE_FASE0_DISENO.md).
+_castle_write_lock = [Depends(command_context)]
 app.include_router(castle_games_router.router, dependencies=_castle_write_lock)
 app.include_router(castle_cards_router.router)
 app.include_router(castle_gameplay_router.router, dependencies=_castle_write_lock)

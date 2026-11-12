@@ -164,6 +164,8 @@ def rng_for(db: Session, game) -> GameRng:
     if row is None or row.revealed_at is not None:
         row = open_epoch(db, game, 0 if row is None else row.epoch + 1)
     rng = GameRng(row.seed, row.epoch, row.counter, row=row)
+    from .commands import attach_draw_sink
+    attach_draw_sink(db, game.id, rng)     # the draws are listed in the open command
     cache[game.id] = rng
     return rng
 

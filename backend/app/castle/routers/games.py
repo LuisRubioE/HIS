@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models, deck_engine
+from .. import models as castle_models, deck_engine, commands
 from ..schemas import (
     CastleMeOut,
     CastleUserOut,
@@ -101,6 +101,7 @@ def search_users(
 @router.post("/games", response_model=CastleGameOut, status_code=201)
 def create_game(
     data: CastleGameCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
@@ -153,6 +154,8 @@ def create_game(
     )
     db.add(game)
     db.flush()
+    # Phase 0: the creation (setup, first shuffles) is the game's first command.
+    commands.begin_setup_command(db, game, request)
 
     # Default hand sizes per game type — applied at player creation so the value
     # is always correct even if start_game fails or is called later.
@@ -343,6 +346,10 @@ def _heal_orphan_committed_cards(
         return 0
 
     from .. import deck_engine
+    # A repair made while reading: recorded as a system command (with the
+    # game's lock), so the command log still accounts for every change.
+    commands.begin_system_command(db, game, "system.heal_orphan_cards",
+                                  {"instances": sorted(i.id for i in orphans)})
     faction_by_pid = {p.id: p.faction for p in game.players}
     for inst in orphans:
         inst.state = "in_hand"
