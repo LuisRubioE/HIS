@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models
+from .. import models as castle_models, commands
 from ..schemas import CastleCardOut, CastleImportResult
 
 router = APIRouter(prefix="/api/castle", tags=["castle-cards"])
@@ -172,6 +172,7 @@ async def import_cards(
         raise HTTPException(422, detail="\n".join(errors))
 
     db.commit()
+    commands.invalidate_catalog_cache()   # the catalog is an input of the rules
     return {"added": added, "updated": updated, "errors": errors}
 
 
@@ -241,5 +242,6 @@ def delete_card(
     name = card.name
     db.delete(card)
     db.commit()
+    commands.invalidate_catalog_cache()   # the catalog is an input of the rules
     return {"deleted": card.card_natural_id, "name": name, "removed_from_games": len(insts)}
 

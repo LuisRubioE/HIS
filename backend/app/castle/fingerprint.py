@@ -1,0 +1,107 @@
+"""The fingerprint of a game's state (docs/CASTLE_FASE0_DISENO.md, 5.2).
+
+``state_document(db, game)`` gathers everything that makes up the state of one
+game into one canonical JSON document; ``state_fingerprint`` hashes it. The
+command recorder (castle/commands.py) takes it before and after every command,
+and keeps the full document in castle_snapshots at key points.
+
+Included: the game row (status, turn, game_variables in full, including the
+private keys), the game state row, players, card instances, shown cards, every
+phase table (diplomacy, headlines, edicts) and the generator's epoch and
+counter (never the seed). Excluded: every timestamp (``*_at``: not
+deterministic), the game's name, ``state_version`` (command bookkeeping) and
+the journal (a narrative derived from the state).
+
+Every phase table is read for every game type, whether that game uses it or
+not: a table that is empty costs one indexed query, and a game that starts
+using a table it did not use before is still covered. State that a game keeps
+anywhere else is declared in its game_types entry (``fingerprint_extra``).
+"""
+import hashlib
+import json
+from typing import Any, Dict, Tuple
+
+from sqlalchemy import inspect as sa_inspect, select
+from sqlalchemy.orm import Session
+
+from . import models as m
+from .game_types import spec_for
+
+FINGERPRINT_SCHEMA = 1
+
+# Columns left out of every row, besides the *_at timestamps.
+_SKIP = {"name", "state_version"}
+
+
+def canonical(x: Any) -> str:
+    return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+def _row(obj) -> Dict[str, Any]:
+    out = {}
+    for col in sa_inspect(type(obj)).columns:
+        k = col.key
+        if k.endswith("_at") or k in _SKIP:
+            continue
+        out[k] = getattr(obj, k)
+    return out
+
+
+def _columns(model) -> list:
+    return [c for c in model.__table__.columns if not c.key.endswith("_at") and c.key not in _SKIP]
+
+
+# Plain Core selects, not ORM objects: a fingerprint reads ~300 card rows twice
+# per command, and building ORM objects for them was most of its cost.
+def _rows(db: Session, model, *filters) -> list:
+    t = model.__table__
+    stmt = select(*_columns(model)).where(*filters).order_by(t.c.id)
+    return [dict(r._mapping) for r in db.execute(stmt)]
+
+
+def _child_rows(db: Session, model, phase_model, gid: int) -> list:
+    """Rows of a phase's child table for one game, in one query."""
+    t, pt = model.__table__, phase_model.__table__
+    stmt = (select(*_columns(model)).join(pt, pt.c.id == t.c.phase_id)
+            .where(pt.c.game_id == gid).order_by(t.c.id))
+    return [dict(r._mapping) for r in db.execute(stmt)]
+
+
+def state_document(db: Session, game: m.CastleGame) -> Dict[str, Any]:
+    gid = game.id
+    g = _row(game)
+    g["deleted"] = game.deleted_at is not None
+
+    rt = m.CastleGameRng.__table__
+    rng = db.execute(select(rt.c.epoch, rt.c.counter, rt.c.revealed_at)
+                     .where(rt.c.game_id == gid).order_by(rt.c.epoch)).all()
+    doc = {
+        "schema": FINGERPRINT_SCHEMA,
+        "game": g,
+        "state": _rows(db, m.CastleGameState, m.CastleGameState.__table__.c.game_id == gid),
+        "players": _rows(db, m.CastleGamePlayer, m.CastleGamePlayer.__table__.c.game_id == gid),
+        "cards": _rows(db, m.CastleGameCardInstance, m.CastleGameCardInstance.__table__.c.game_id == gid),
+        "shown": _rows(db, m.CastleShownCard, m.CastleShownCard.__table__.c.game_id == gid),
+        "diplomacy": _rows(db, m.CastleDiplomacyPhase, m.CastleDiplomacyPhase.__table__.c.game_id == gid),
+        "proposals": _child_rows(db, m.CastleDiplomacyProposal, m.CastleDiplomacyPhase, gid),
+        "headlines": _rows(db, m.CastleHeadlinesPhase, m.CastleHeadlinesPhase.__table__.c.game_id == gid),
+        "headline_picks": _child_rows(db, m.CastleHeadlinesSubmission, m.CastleHeadlinesPhase, gid),
+        "edicts": _rows(db, m.CastleEdictPhase, m.CastleEdictPhase.__table__.c.game_id == gid),
+        "edict_picks": _child_rows(db, m.CastleEdictSubmission, m.CastleEdictPhase, gid),
+        "rng": [{"epoch": r.epoch, "counter": int(r.counter), "revealed": r.revealed_at is not None} for r in rng],
+    }
+    extra = spec_for(game.game_type_code).fingerprint_extra
+    if extra is not None:
+        doc["extra"] = extra(db, game)
+    # Round-trip through canonical JSON so the document stored in a snapshot is
+    # exactly the one that was hashed (tuples become lists, keys become strings).
+    return json.loads(canonical(doc))
+
+
+def digest(doc: Dict[str, Any]) -> str:
+    return hashlib.sha256(canonical(doc).encode("utf-8")).hexdigest()
+
+
+def state_fingerprint(db: Session, game: m.CastleGame) -> Tuple[str, Dict[str, Any]]:
+    doc = state_document(db, game)
+    return digest(doc), doc

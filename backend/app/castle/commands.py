@@ -1,0 +1,465 @@
+"""The command log (docs/CASTLE_FASE0_DISENO.md, 5).
+
+Every request that changes the state of a game is recorded as one row of
+castle_commands, in the same transaction as the change: what was asked (verb,
+arguments), by whom, which random values it drew, what it changed in
+game_variables, and the fingerprint of the game state before and after. The
+journal (castle_action_log) stays the narrative for people; this is the
+machine record that later phases replay.
+
+How it is captured, without touching the endpoints:
+
+* ``command_context`` is the dependency every CASTLE game router already runs
+  for its row lock. On a write request on a game it takes the lock (as
+  before), then opens a CommandContext in ``db.info``: verb, arguments, actor,
+  the state before.
+* ``after_flush`` notes the ids of rows the command creates and the journal
+  rows it writes.
+* ``before_commit`` closes the command: fingerprint after, effect, random
+  draws, the seed revealed if the game just ended (D11), snapshots (genesis,
+  new turn), and inserts the row. A request that commits twice is still one
+  command: the second commit updates the row.
+
+Nothing is recorded when nothing changed (same fingerprint, no draws), nor for
+a request that fails (its transaction, row included, is rolled back). A failure
+of the recorder itself is logged and never blocks the game: the change is
+committed without its command, and the next command shows the gap
+(``chain_ok`` false).
+
+Set CASTLE_COMMANDS=off to switch recording off (the lock stays).
+"""
+import hashlib
+import json
+import logging
+import os
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, Request
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from . import models as m
+from .effect import diff_variables
+from .fingerprint import canonical, state_fingerprint
+from .game_types import spec_for
+from .locking import lock_game
+
+logger = logging.getLogger(__name__)
+
+_CTX_KEY = "castle_cmd"
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+ARG_VALUE_LIMIT = 4096          # bytes of canonical JSON before a value is digested
+ENV_SCHEMA = 1
+
+# Rows whose creation is noted in created_rows (Phase 1 maps their ids on replay).
+_TRACKED_TABLES = frozenset({
+    "castle_game_players", "castle_game_state", "castle_game_card_instances",
+    "castle_shown_cards", "castle_diplomacy_phases", "castle_diplomacy_proposals",
+    "castle_headlines_phases", "castle_headlines_submissions",
+    "castle_edict_phases", "castle_edict_submissions",
+})
+
+
+def recording_enabled() -> bool:
+    return os.getenv("CASTLE_COMMANDS", "record").strip().lower() != "off"
+
+
+# ── the context of one command ──────────────────────────────────────────────
+@dataclass
+class CommandContext:
+    game_id: int
+    verb: str
+    http_method: str
+    route: str
+    args: dict
+    actor_user_id: Optional[int]
+    actor_role: Optional[str]
+    request_id: Optional[str]
+    kind_hint: Optional[str] = None
+    setup: bool = False                    # the command that created the game
+    t0: float = field(default_factory=time.monotonic)
+    gv_before: Any = None
+    status_before: Optional[str] = None
+    turn_before: Optional[int] = None
+    hash_before: Optional[str] = None
+    doc_before: Optional[dict] = None
+    rng_epoch_before: Optional[int] = None
+    rng_counter_before: int = 0
+    draws: list = field(default_factory=list)
+    created_rows: Dict[str, List[int]] = field(default_factory=lambda: defaultdict(list))
+    log_seq_min: Optional[int] = None
+    log_seq_max: Optional[int] = None
+    row_id: Optional[int] = None           # set once the command row exists
+    snap_turns: set = field(default_factory=set)
+    finalizing: bool = False
+
+
+def current(db: Session) -> Optional[CommandContext]:
+    return db.info.get(_CTX_KEY)
+
+
+def _rng_position(db: Session, game_id: int):
+    row = (
+        db.query(m.CastleGameRng.epoch, m.CastleGameRng.counter)
+        .filter(m.CastleGameRng.game_id == game_id)
+        .order_by(m.CastleGameRng.epoch.desc())
+        .first()
+    )
+    return (row.epoch, int(row.counter)) if row else (None, 0)
+
+
+def begin_command(db: Session, game: m.CastleGame, *, verb: str, http_method: str, route: str,
+                  args: dict, actor_user_id: Optional[int] = None, actor_role: Optional[str] = None,
+                  request_id: Optional[str] = None, kind: Optional[str] = None,
+                  setup: bool = False) -> Optional[CommandContext]:
+    """Open the command for ``game`` in this session. Does nothing if recording
+    is off or a command is already open in the session."""
+    if not recording_enabled() or current(db) is not None:
+        return None
+    ctx = CommandContext(game_id=game.id, verb=verb, http_method=http_method, route=route,
+                         args=args, actor_user_id=actor_user_id, actor_role=actor_role,
+                         request_id=request_id, kind_hint=kind, setup=setup)
+    if not setup:
+        ctx.gv_before = json.loads(canonical(game.game_variables or {}))
+        ctx.status_before = game.status
+        ctx.turn_before = game.current_turn
+        ctx.hash_before, ctx.doc_before = state_fingerprint(db, game)
+        ctx.rng_epoch_before, ctx.rng_counter_before = _rng_position(db, game.id)
+    db.info[_CTX_KEY] = ctx
+    return ctx
+
+
+def attach_draw_sink(db: Session, game_id: int, rng) -> None:
+    """Called by rng_for: the draws of the open command's game go to the command."""
+    ctx = current(db)
+    if ctx is not None and ctx.game_id == game_id:
+        rng.draws = ctx.draws
+
+
+# ── arguments ────────────────────────────────────────────────────────────────
+def _digest_value(x: Any) -> dict:
+    c = canonical(x)
+    return {"$digest": hashlib.sha256(c.encode("utf-8")).hexdigest(), "$size": len(c)}
+
+
+def shrink(x: Any, limit: int = ARG_VALUE_LIMIT) -> Any:
+    """Replace every value larger than ``limit`` bytes by its digest, keeping
+    the structure of dicts (a board save keeps its small keys readable)."""
+    if len(canonical(x)) <= limit:
+        return x
+    if isinstance(x, dict):
+        return {k: shrink(v, limit) for k, v in x.items()}
+    return _digest_value(x)
+
+
+def _parse_body(body: bytes, content_type: str) -> Any:
+    if not body:
+        return None
+    if "json" in (content_type or ""):
+        try:
+            return json.loads(body)
+        except ValueError:
+            pass
+    return {"$raw": len(body), "$digest": hashlib.sha256(body).hexdigest()}
+
+
+def _request_args(request: Request, body: bytes) -> dict:
+    path = {k: v for k, v in request.path_params.items() if k != "game_id"}
+    args = {}
+    if path:
+        args["path"] = path
+    if request.query_params:
+        args["query"] = dict(request.query_params)
+    parsed = _parse_body(body, request.headers.get("content-type", ""))
+    if parsed is not None:
+        args["body"] = parsed
+    return shrink(args)
+
+
+def _verb_of(request: Request) -> str:
+    endpoint = request.scope.get("endpoint")
+    if endpoint is None:
+        return f"{request.method} {request.url.path}"[:80]
+    module = (getattr(endpoint, "__module__", "") or "").rsplit(".", 1)[-1]
+    return f"{module}.{endpoint.__name__}"[:80]
+
+
+def _route_of(request: Request) -> str:
+    route = request.scope.get("route")
+    return (getattr(route, "path", None) or request.url.path)[:200]
+
+
+def _actor(db: Session, request: Request, game: m.CastleGame, body_args: Any):
+    """(user id, role) of the caller, without ever failing the request."""
+    try:
+        from ..auth import decode_access_token, get_user_by_email
+        from .. import models as his_models
+        auth = request.headers.get("authorization", "")
+        token = request.cookies.get("his_session") or (auth[7:] if auth.lower().startswith("bearer ") else None)
+        if not token:
+            return None, None
+        user = get_user_by_email(db, decode_access_token(token).get("sub", ""))
+        if user is None:
+            return None, None
+        owned = sorted({p.faction for p in game.players if p.user_id == user.id and p.faction})
+        claimed = request.query_params.get("faction")
+        if not claimed and isinstance(body_args, dict):
+            claimed = body_args.get("faction") if isinstance(body_args.get("faction"), str) else None
+        claimed = (claimed or "").strip().lower() or None
+        if claimed and claimed in owned:
+            role = claimed
+        elif len(owned) == 1:
+            role = owned[0]
+        elif user.role == his_models.UserRole.admin:
+            role = "admin"
+        else:
+            role = None
+        return user.id, role
+    except Exception:          # noqa: BLE001 - attribution is best effort
+        return None, None
+
+
+# ── the dependency ───────────────────────────────────────────────────────────
+async def request_body(request: Request) -> bytes:
+    """The raw body of a write request (Starlette caches it, so the endpoint
+    can still read it)."""
+    if request.method in _READ_METHODS:
+        return b""
+    try:
+        return await request.body()
+    except Exception:          # noqa: BLE001 - e.g. a stream already consumed by a form
+        return b""
+
+
+def command_context(request: Request, body: bytes = Depends(request_body),
+                    db: Session = Depends(get_db)) -> None:
+    """Router dependency: the game's row lock, then the command's context."""
+    if request.method in _READ_METHODS:
+        return
+    raw = request.path_params.get("game_id")
+    if raw is None:
+        return
+    try:
+        game_id = int(raw)
+    except (TypeError, ValueError):
+        return
+    lock_game(db, game_id)
+    if not recording_enabled():
+        return
+    try:
+        game = db.get(m.CastleGame, game_id)
+        if game is None:
+            return
+        args = _request_args(request, body)
+        user_id, role = _actor(db, request, game, args.get("body"))
+        begin_command(
+            db, game, verb=_verb_of(request), http_method=request.method, route=_route_of(request),
+            args=args, actor_user_id=user_id, actor_role=role,
+            request_id=(request.headers.get("x-castle-request-id") or None),
+        )
+    except Exception:          # noqa: BLE001 - recording never blocks the game
+        logger.exception("CASTLE command context failed (game %s)", game_id)
+        db.info.pop(_CTX_KEY, None)
+
+
+def begin_setup_command(db: Session, game: m.CastleGame, request: Optional[Request]) -> None:
+    """The command that creates a game (POST /games has no game_id in its path,
+    so the dependency cannot open it). Call right after the game row is flushed."""
+    try:
+        user_id = role = None
+        args: dict = {}
+        if request is not None:
+            body = getattr(request, "_body", b"") or b""
+            args = _request_args(request, body)
+            user_id, _ = _actor(db, request, game, args.get("body"))
+            role = "creator"
+        begin_command(db, game, verb="games.create_game", http_method="POST",
+                      route=_route_of(request) if request is not None else "/api/castle/games",
+                      args=args, actor_user_id=user_id, actor_role=role,
+                      request_id=(request.headers.get("x-castle-request-id") if request is not None else None),
+                      kind="setup", setup=True)
+    except Exception:          # noqa: BLE001
+        logger.exception("CASTLE setup command failed (game %s)", game.id)
+        db.info.pop(_CTX_KEY, None)
+
+
+def begin_system_command(db: Session, game: m.CastleGame, verb: str, args: Optional[dict] = None) -> None:
+    """A change the server makes on its own, outside a write request (it takes
+    the game's lock first, like a request would)."""
+    lock_game(db, game.id)
+    try:
+        begin_command(db, game, verb=verb, http_method="SYSTEM", route="-", args=args or {},
+                      actor_role="system", kind="system")
+    except Exception:          # noqa: BLE001
+        logger.exception("CASTLE system command failed (game %s)", game.id)
+        db.info.pop(_CTX_KEY, None)
+
+
+# ── closing the command ─────────────────────────────────────────────────────
+def _kind(ctx: CommandContext, game: m.CastleGame) -> str:
+    if ctx.kind_hint:
+        return ctx.kind_hint
+    if "/admin/" in ctx.route:
+        return "admin"
+    if ctx.actor_role == "moderator":
+        return "moderator"
+    if ctx.verb in spec_for(game.game_type_code).free_edit_verbs:
+        return "free_edit"
+    return "action"
+
+
+_catalog_cache: Dict[str, tuple] = {}
+_CATALOG_TTL = 600.0
+
+
+def invalidate_catalog_cache() -> None:
+    _catalog_cache.clear()
+
+
+def _catalog_digest(db: Session, game_type: str) -> str:
+    hit = _catalog_cache.get(game_type)
+    if hit and time.monotonic() - hit[1] < _CATALOG_TTL:
+        return hit[0]
+    from .fingerprint import _row
+    rows = [_row(c) for c in db.query(m.CastleCard)
+            .filter(m.CastleCard.game_type_code == game_type).order_by(m.CastleCard.id)]
+    d = hashlib.sha256(canonical(rows).encode("utf-8")).hexdigest()[:16]
+    _catalog_cache[game_type] = (d, time.monotonic())
+    return d
+
+
+def _env(db: Session, game: m.CastleGame) -> dict:
+    return {
+        "code": os.getenv("RAILWAY_GIT_COMMIT_SHA") or os.getenv("GIT_COMMIT") or "unknown",
+        "catalog": _catalog_digest(db, game.game_type_code),
+        "schema": ENV_SCHEMA,
+    }
+
+
+def _snapshot(db: Session, game_id: int, command_seq: int, reason: str, doc: dict, h: str) -> None:
+    db.add(m.CastleSnapshot(game_id=game_id, command_seq=command_seq, reason=reason,
+                            state=doc, state_hash=h))
+
+
+def _record(db: Session, ctx: CommandContext) -> None:
+    from . import rng as rng_mod
+
+    game = db.get(m.CastleGame, ctx.game_id)
+    if game is None:
+        return
+
+    # D11: the game has just ended: publish its seed. Whatever path ended it.
+    if ctx.status_before != "completed" and game.status == "completed":
+        rng_mod.reveal_current_epoch(db, game)
+        db.flush()
+
+    hash_after, doc_after = state_fingerprint(db, game)
+    epoch_after, counter_after = _rng_position(db, game.id)
+    changed = hash_after != ctx.hash_before or bool(ctx.draws)
+    if not changed and ctx.row_id is None:
+        return
+
+    ops = diff_variables(ctx.gv_before or {}, game.game_variables or {})
+    effect = shrink(ops, 64 * 1024) if ops else None
+    rng_from = ctx.rng_counter_before if epoch_after == ctx.rng_epoch_before else 0
+    duration = int((time.monotonic() - ctx.t0) * 1000)
+    created = {k: v for k, v in ctx.created_rows.items() if v} or None
+
+    if ctx.row_id is None:
+        prev = (
+            db.query(m.CastleCommand)
+            .filter(m.CastleCommand.game_id == game.id)
+            .order_by(m.CastleCommand.seq.desc())
+            .first()
+        )
+        seq = (prev.seq + 1) if prev else 1
+        if prev is None and not ctx.setup and ctx.doc_before is not None:
+            # The first command recorded for a game that existed before Phase 0:
+            # its history becomes reproducible from here.
+            _snapshot(db, game.id, 0, "genesis", ctx.doc_before, ctx.hash_before)
+        chain_ok = None
+        if prev is not None and prev.hash_after and ctx.hash_before:
+            chain_ok = prev.hash_after == ctx.hash_before
+        request_id = ctx.request_id[:64] if ctx.request_id else None
+        if request_id and db.query(m.CastleCommand.id).filter(
+                m.CastleCommand.game_id == game.id, m.CastleCommand.request_id == request_id).first():
+            request_id = f"{request_id[:52]}~dup{seq}"     # a resent request: keep both, flag it
+        game.state_version = (game.state_version or 0) + 1
+        row = m.CastleCommand(
+            game_id=game.id, seq=seq, kind=_kind(ctx, game), verb=ctx.verb,
+            http_method=ctx.http_method, route=ctx.route, args=ctx.args, effect=effect,
+            actor_user_id=ctx.actor_user_id, actor_role=ctx.actor_role, request_id=request_id,
+            state_version=game.state_version, hash_before=ctx.hash_before, hash_after=hash_after,
+            chain_ok=chain_ok, rng_epoch=epoch_after, rng_from=rng_from if epoch_after is not None else None,
+            rng_to=counter_after if epoch_after is not None else None,
+            rng_draws=list(ctx.draws) or None, created_rows=created,
+            log_seq_from=ctx.log_seq_min, log_seq_to=ctx.log_seq_max,
+            env=_env(db, game), duration_ms=duration,
+        )
+        db.add(row)
+        db.flush()
+        ctx.row_id = row.id
+        if ctx.setup:
+            _snapshot(db, game.id, seq, "genesis", doc_after, hash_after)
+            ctx.snap_turns.add(game.current_turn)
+    else:
+        row = db.get(m.CastleCommand, ctx.row_id)
+        if row is None:
+            return
+        row.hash_after = hash_after
+        row.effect = effect
+        row.rng_epoch = epoch_after
+        row.rng_to = counter_after if epoch_after is not None else None
+        row.rng_draws = list(ctx.draws) or None
+        row.created_rows = created
+        row.log_seq_from, row.log_seq_to = ctx.log_seq_min, ctx.log_seq_max
+        row.duration_ms = duration
+
+    if (ctx.turn_before is not None and game.current_turn != ctx.turn_before
+            and game.current_turn not in ctx.snap_turns):
+        _snapshot(db, game.id, row.seq, "turn", doc_after, hash_after)
+        ctx.snap_turns.add(game.current_turn)
+    db.flush()
+
+
+@event.listens_for(Session, "after_flush")
+def _after_flush(session: Session, flush_context) -> None:
+    ctx = session.info.get(_CTX_KEY)
+    if ctx is None:
+        return
+    for obj in session.new:
+        table = getattr(obj, "__tablename__", None)
+        if table == "castle_action_log":
+            if getattr(obj, "game_id", None) == ctx.game_id and obj.sequence_number is not None:
+                s = obj.sequence_number
+                ctx.log_seq_min = s if ctx.log_seq_min is None else min(ctx.log_seq_min, s)
+                ctx.log_seq_max = s if ctx.log_seq_max is None else max(ctx.log_seq_max, s)
+        elif table in _TRACKED_TABLES and getattr(obj, "id", None) is not None:
+            ctx.created_rows[table].append(obj.id)
+
+
+@event.listens_for(Session, "before_commit")
+def _before_commit(session: Session) -> None:
+    ctx = session.info.get(_CTX_KEY)
+    if ctx is None or ctx.finalizing:
+        return
+    ctx.finalizing = True
+    try:
+        session.flush()        # the command's own changes; an error here is the request's
+        try:
+            with session.begin_nested():
+                _record(session, ctx)
+        except Exception:      # noqa: BLE001 - never block the game on the recorder
+            logger.exception("CASTLE command not recorded (game %s, %s)", ctx.game_id, ctx.verb)
+    finally:
+        ctx.finalizing = False
+
+
+@event.listens_for(Session, "after_soft_rollback")
+def _after_rollback(session: Session, previous_transaction) -> None:
+    # Cached generators hold rows the rollback may have discarded: re-read them.
+    session.info.pop("castle_rng", None)

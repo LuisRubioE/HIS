@@ -1,11 +1,11 @@
 """
 CASTLE game management — create, list, get, log, and all game-level actions.
 """
-import random
+from ..rng import rng_for
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from ...database import get_db
 from ... import models as his_models
 from ..auth import get_castle_user
-from .. import models as castle_models, deck_engine
+from .. import models as castle_models, deck_engine, commands
 from ..schemas import (
     CastleMeOut,
     CastleUserOut,
@@ -101,10 +101,14 @@ def search_users(
 @router.post("/games", response_model=CastleGameOut, status_code=201)
 def create_game(
     data: CastleGameCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
+    from ..game_types import spec_for
+    if spec_for(data.game_type_code).retired:
+        raise HTTPException(400, f"{spec_for(data.game_type_code).name} is no longer played in CASTLE")
     _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
@@ -153,6 +157,8 @@ def create_game(
     )
     db.add(game)
     db.flush()
+    # Phase 0: the creation (setup, first shuffles) is the game's first command.
+    commands.begin_setup_command(db, game, request)
 
     # Default hand sizes per game type — applied at player creation so the value
     # is always correct even if start_game fails or is called later.
@@ -343,6 +349,10 @@ def _heal_orphan_committed_cards(
         return 0
 
     from .. import deck_engine
+    # A repair made while reading: recorded as a system command (with the
+    # game's lock), so the command log still accounts for every change.
+    commands.begin_system_command(db, game, "system.heal_orphan_cards",
+                                  {"instances": sorted(i.id for i in orphans)})
     faction_by_pid = {p.id: p.faction for p in game.players}
     for inst in orphans:
         inst.state = "in_hand"
@@ -1367,7 +1377,7 @@ def roll_dice(
     else:
         caller_faction = owned_factions[0] if owned_factions else None
 
-    results = [random.randint(1, sides) for _ in range(count)]
+    results = rng_for(db, game).dice(count, sides, why=(data.comment or "dice roll")[:80])
     total = sum(results)
 
     entry = _append_log(db, game_id, current_user, "dice_roll", {
@@ -1796,7 +1806,7 @@ def give_card(
         eligible = [i for i in hand if not deck_engine._is_home(i.card)]
         if not eligible:
             raise HTTPException(400, "No eligible cards to give")
-        inst = random.choice(eligible)
+        inst = rng_for(db, game).choice(eligible, key=lambda i: i.id, why="give a random card")
     else:
         if not data.card_instance_id:
             raise HTTPException(400, "card_instance_id required when random=False")
@@ -3530,7 +3540,7 @@ def _resolve_polish_election(
     for f in eligible:
         sub = submissions.get(f) or {}
         if not sub.get("pass") and sub.get("card_instance_id"):
-            roll = random.randint(1, 6)
+            roll = rng_for(db, game).die(why=f"Polish election: {f}")
             rolls[f]  = roll
             scores[f] = sub["ops_value"] + roll
             # Move committed card to discard — HCs go to hc_discarded to preserve ownership

@@ -35,10 +35,15 @@ def lock_game_for_write(request: Request, db: Session = Depends(get_db)) -> None
         game_id = int(raw)
     except (TypeError, ValueError):
         return
-    if db.get_bind().dialect.name != "postgresql":
-        return
     # Same session the endpoint receives (FastAPI caches get_db per request),
     # so the lock lives exactly until the endpoint commits or the session
     # closes.
+    lock_game(db, game_id)
+
+
+def lock_game(db: Session, game_id: int) -> None:
+    """Row-lock one game until the session's transaction ends (Postgres only)."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
     db.execute(text("SELECT id FROM castle_games WHERE id = :gid FOR UPDATE"),
                {"gid": game_id})

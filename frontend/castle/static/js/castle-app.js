@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=52';
+import { CastleAPI, onMutation } from './castle-api.js?v=53';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=7';
 
@@ -8828,6 +8828,9 @@ function _formatLogEntryText(e) {
       const st = Object.entries(d.standings || {}).sort((a, b) => b[1] - a[1]).map(([f, v]) => `${f.charAt(0).toUpperCase() + f.slice(1)} ${v}`).join(' · ');
       return `🏆 ${esc(lab)}, Turn ${d.turn}: ${w.length > 1 ? `${esc(w.join(' and '))} tie and no earlier turn breaks it; the moderator decides` : `<strong>${esc(w[0] || '?')}</strong> wins`} (${esc(st)})`;
     }
+    // Phase 0: the game's dice seed (docs/CASTLE_FASE0_DISENO.md)
+    case 'rng_committed': return `🎲 Dice seed sealed${d.epoch ? ` (new series ${d.epoch})` : ''}: fingerprint <code>${esc(String(d.commitment || '').slice(0, 16))}…</code>`;
+    case 'rng_revealed':  return `🎲 Dice seed revealed${d.epoch ? ` (series ${d.epoch})` : ''}: every roll of this game can now be checked (${d.draws} values drawn)`;
     case 'tm_victory_reverted': return `↩️ The moderator reverts the ${esc(d.type || '')} victory of Turn ${d.turn}: the game goes on`;
     case 'tm_forts_topped': return `🏰 Card Draw Phase, Turn ${d.turn}: fortress markers back to two (${Object.entries(d.added || {}).map(([p, n]) => `${esc(p.charAt(0).toUpperCase() + p.slice(1))} +${n}`).join(', ')})`;
     case 'tm_mesta_placed': return `🐑 Card Draw Phase, Turn ${d.turn}: Mesta roll ${d.die}, the Mesta marker goes to ${esc(d.space || '?')} (8.2)`;

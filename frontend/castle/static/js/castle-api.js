@@ -31,10 +31,18 @@ function _fireMutation(method, path) {
   try { _mutationHook(path, method); } catch (_) { /* never break the action */ }
 }
 
+// One id per write request, so the server's command log can tell a resent
+// request (a double click, a retry) from two real ones.
+function _requestId() {
+  if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
   const res = await fetch(`${API_BASE}${path}`, opts);
