@@ -494,10 +494,20 @@ def player_profile(
         ))
 
     user_out = schemas.UserPublic.model_validate(user)
-    # Contact details (email, phone) are visible only to authenticated viewers.
+    # Contact details and the members-only part of the profile (city, the
+    # timezone that comes from it, date of birth) are visible only to
+    # authenticated viewers, as the registration form promises.
     if viewer is None:
         user_out.email = None
         user_out.phone = None
+        user_out.city_id = None
+        user_out.city = None
+        user_out.city_region = None
+        user_out.city_lat = None
+        user_out.city_lon = None
+        user_out.timezone = None
+        user_out.timezone_iana = None
+        user_out.birth_date = None
     return schemas.PlayerProfile(
         user=user_out,
         recent_games=recent_games,
