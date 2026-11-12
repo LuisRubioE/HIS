@@ -345,6 +345,19 @@ def _snapshot(db: Session, game_id: int, command_seq: int, reason: str, doc: dic
                             state=doc, state_hash=h))
 
 
+def take_snapshot(db: Session, game: m.CastleGame, reason: str = "manual") -> m.CastleSnapshot:
+    """Keep the game's full state as it is now (after its last command)."""
+    db.flush()
+    h, doc = state_fingerprint(db, game)
+    last = (db.query(m.CastleCommand.seq).filter(m.CastleCommand.game_id == game.id)
+            .order_by(m.CastleCommand.seq.desc()).first())
+    snap = m.CastleSnapshot(game_id=game.id, command_seq=last.seq if last else 0, reason=reason,
+                            state=doc, state_hash=h)
+    db.add(snap)
+    db.flush()
+    return snap
+
+
 def _record(db: Session, ctx: CommandContext) -> None:
     from . import rng as rng_mod
 

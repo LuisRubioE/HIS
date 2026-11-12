@@ -2568,6 +2568,24 @@ def admin_move_card(
     return inst
 
 
+@router.post("/games/{game_id}/admin/snapshot")
+def admin_snapshot(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Keep a full copy of the game's state as it is now (docs/CASTLE_FASE0_DISENO.md,
+    5.5). The copy stays on the server: it holds every hidden card and choice,
+    so only its fingerprint is returned."""
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not is_mod and current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Only the moderator or an admin can take a snapshot")
+    snap = commands.take_snapshot(db, game, "manual")
+    db.commit()
+    return {"id": snap.id, "command_seq": snap.command_seq, "state_hash": snap.state_hash}
+
+
 @router.post("/games/{game_id}/admin/reshuffle")
 def admin_reshuffle(
     game_id: int,

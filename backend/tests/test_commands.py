@@ -159,3 +159,18 @@ def test_large_arguments_are_digested():
     out = shrink({"body": {"game_variables": big}})
     assert out["body"]["game_variables"]["faction"] == "spain"
     assert set(out["body"]["game_variables"]["tm_markers"]) == {"$digest", "$size"}
+
+
+def test_manual_snapshot(new_game, admin_api, player_api, db):
+    g = new_game("pip")
+    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 1}})
+    r = admin_api("POST", f"/games/{g['id']}/admin/snapshot").json()
+    last = _cmds(db, g["id"])[-1]
+    assert (r["command_seq"], r["state_hash"]) == (last.seq, last.hash_after)
+    assert set(r) == {"id", "command_seq", "state_hash"}          # never the state itself
+    snap = db.get(cm.CastleSnapshot, r["id"])
+    assert snap.reason == "manual" and snap.state["game"]["game_variables"]["x"] == 1
+    # Taking a snapshot changes nothing: no command, the chain goes on.
+    assert len(_cmds(db, g["id"])) == last.seq
+    # Players cannot.
+    assert player_api("p1")("POST", f"/games/{g['id']}/admin/snapshot", ok=False).status_code == 403
