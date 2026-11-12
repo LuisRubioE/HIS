@@ -2596,3 +2596,48 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-mini thead th { letter-spacing: 0.04em; }
 .tourn-mini td:nth-child(2), .tourn-carries { white-space: normal; }
 .tourn-mini { min-width: 0; width: 100%; }
+
+/* ------------------------------------------------------- players map -- */
+.pmap-grid { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: var(--s5); align-items: start; }
+@media (max-width: 880px) { .pmap-grid { grid-template-columns: 1fr; } }
+.pmap-grid > .card { margin: 0; }
+.pmap-map-card { padding: var(--s3); display: grid; gap: var(--s2); }
+.pmap-map { height: clamp(22rem, 62vh, 38rem); border-radius: var(--r); overflow: hidden; background: var(--paper-deep); z-index: 0; }
+.pmap-map .loader { padding: 2rem; }
+.pmap-legend { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: .82rem; color: var(--ink-soft); }
+.pmap-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.pmap-sw { width: 14px; height: 14px; border-radius: 50%; display: inline-block; background: var(--rubric); border: 2px solid #fffcf5; box-shadow: 0 0 0 1px var(--line-strong); }
+.pmap-sw-many { background: #17130f; border-color: var(--leaf); }
+.pmap-pin { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%;
+  background: var(--rubric); color: #fff; border: 2px solid #fffcf5; font: 700 13px/1 var(--sans);
+  font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); cursor: pointer; }
+.pmap-pin-many { background: #17130f; border: 3px solid var(--leaf); }
+.pmap-ring { fill: var(--rubric); fill-opacity: .07; stroke: var(--rubric); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.pmap-near { padding: var(--s4); display: grid; gap: var(--s3); align-content: start; }
+.pmap-near h2 { font: 600 1.3rem var(--serif); margin: 0; }
+.pmap-fields { display: grid; grid-template-columns: minmax(0, 1fr) 6.8rem; gap: var(--s2); }
+.pmap-field { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; color: var(--ink-faint); }
+.pmap-field select { width: 100%; min-width: 0; }
+.pmap-summary { font-size: .92rem; color: var(--ink-soft); }
+.pmap-summary b { color: var(--ink); }
+.pmap-results { display: grid; gap: var(--s2); max-height: 30rem; overflow-y: auto; }
+.pmap-res { border-top: 1px solid var(--line); padding-top: var(--s2); display: grid; gap: .3rem; }
+.pmap-res-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.pmap-res-city { all: unset; cursor: pointer; font: 600 1.05rem var(--serif); color: var(--ink); }
+.pmap-res-city:hover, .pmap-res-city:focus-visible { color: var(--rubric); text-decoration: underline; }
+.pmap-km { font-size: .8rem; color: var(--ink-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pmap-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.pmap-chip { font-size: .82rem; padding: .1rem .55rem; border-radius: 999px; background: var(--rubric-wash); color: var(--ink); text-decoration: none; border: 1px solid transparent; }
+.pmap-chip:hover { border-color: var(--rubric); }
+.pmap-map a.pmap-chip { color: var(--ink); }
+.pmap-anon { margin: 0; font-size: .85rem; color: var(--ink-faint); }
+.pmap-pop strong { display: block; font: 600 1.05rem var(--serif); margin-bottom: .35rem; }
+.pmap-map .leaflet-popup-content-wrapper, .pmap-map .leaflet-popup-tip { background: var(--vellum); color: var(--ink); }
+.pmap-map .leaflet-popup-content { margin: .7rem .85rem; font-family: var(--sans); }
+.pmap-map .leaflet-container a.leaflet-popup-close-button { color: var(--ink-faint); }
+:root[data-theme="dark"] .pmap-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
+:root[data-theme="dark"] .pmap-map .leaflet-control-zoom a, :root[data-theme="dark"] .pmap-map .leaflet-control-attribution { background: var(--vellum); color: var(--ink); }
+:root[data-theme="dark"] .pmap-map .leaflet-control-attribution a { color: var(--leaf-bright); }
+.home-community-map { margin: var(--s4) 0 0; text-align: center; }
+.home-community-map a { font-weight: 600; }
+.reg-map-note { margin: .45rem 0 0; font-size: .8rem; color: var(--ink-faint); line-height: 1.45; }

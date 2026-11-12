@@ -499,6 +499,7 @@ const PAGE_PATHS = {
   "page-lobby":         "/lobby",
   "page-tournaments":   "/tournaments",
   "page-stats":         "/stats",
+  "page-map":           "/map",
   "page-achievements":  "/achievements",
   "page-help":          "/help",
   "page-info":          "/links",
@@ -519,6 +520,7 @@ const PAGE_TITLES = {
   "page-lobby":         "Find a game",
   "page-tournaments":   "Tournaments",
   "page-stats":         "Statistics",
+  "page-map":           "Players map",
   "page-achievements":  "Achievements",
   "page-help":          "Help & game guide",
   "page-info":          "Links",
@@ -724,6 +726,7 @@ function navigate(pageId, opts = {}) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
+  if (pageId === "page-map")         loadPlayersMap();
   if (pageId === "page-achievements") loadAchievements();
   if (pageId === "page-help") {
     // Each entry to Help resets to the chooser — no anchoring to last view —
@@ -1246,7 +1249,8 @@ async function loadProfile() {
           </div>
           <h4 style="margin:1rem 0 0.6rem">Location &amp; timezone</h4>
           <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:0.6rem">
-            Visible to logged-in users on your profile.
+            Visible to logged-in users on your profile. Your city also places you on the
+            <a href="/map" data-nav>players map</a>, at the city's centre: never a more precise location.
           </p>
           <div class="form-group" id="city-picker-section">
             <label>City of residence</label>
@@ -7495,6 +7499,7 @@ async function loadRegisterPage() {
         <div class="form-group" id="reg-city-picker-section">
           <label>City of residence</label>
           <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
+          <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>
         </div>
         <div class="form-group">
           <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
@@ -7555,7 +7560,8 @@ async function _loadRegisterCityPicker() {
   section.innerHTML = `
     <label>City of residence</label>
     <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">${hint}</p>
-    <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>`;
+    <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>
+    <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>`;
 
   if (nearest.length) {
     _applyRegCityData(nearest[0], { onlyCountryIfEmpty: true });
@@ -8104,4 +8110,161 @@ async function _applyEnvBanner() {
       }
     }
   } catch { /* if the check fails, assume production styling */ }
+}
+
+// ============================================================
+// Players map (/map): every member in the city of their profile.
+// A player is drawn at the centre of their city and the map stops at a zoom
+// where whole cities are told apart, so it never reaches street level.
+// Nearby cities merge into one numbered circle until there is room for them.
+// ============================================================
+const PMAP_CDN = "https://cdnjs.cloudflare.com/ajax/libs/";
+const PMAP_MAX_ZOOM = 10;   // the level of a metropolitan area; streets begin around 13
+let _pmap = null;           // { map, cluster, markers: {cityId: marker}, ring, data }
+let _pmapLibs = null;
+
+function _pmapLoadLibs() {
+  if (_pmapLibs) return _pmapLibs;
+  const css = href => new Promise(res => {
+    const l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = href; l.crossOrigin = "anonymous";
+    l.onload = l.onerror = res;
+    document.head.appendChild(l);
+  });
+  const js = src => new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous";
+    s.onload = res; s.onerror = () => rej(new Error("Could not load the map library"));
+    document.head.appendChild(s);
+  });
+  _pmapLibs = Promise.all([
+    css(PMAP_CDN + "leaflet/1.9.4/leaflet.min.css"),
+    css(PMAP_CDN + "leaflet.markercluster/1.5.3/MarkerCluster.min.css"),
+  ]).then(() => js(PMAP_CDN + "leaflet/1.9.4/leaflet.min.js"))
+    .then(() => js(PMAP_CDN + "leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"))
+    .catch(e => { _pmapLibs = null; throw e; });
+  return _pmapLibs;
+}
+
+function _pmapKm(a, b) {
+  const R = 6371, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function _pmapPinSize(n) { return Math.round(26 + 7 * Math.sqrt(n - 1)); }
+
+function _pmapIcon(n, many) {
+  const d = _pmapPinSize(n) + (many ? 6 : 0);
+  return L.divIcon({
+    className: "",
+    html: `<span class="pmap-pin${many ? " pmap-pin-many" : ""}" style="width:${d}px;height:${d}px">${n}</span>`,
+    iconSize: [d, d], iconAnchor: [d / 2, d / 2], popupAnchor: [0, -d / 2],
+  });
+}
+
+function _pmapPlace(c) {
+  return c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name;
+}
+
+function _pmapPlayersHtml(c, signedIn) {
+  if (signedIn && c.players) {
+    return `<div class="pmap-chips">${c.players.map(p =>
+      `<a class="pmap-chip" href="/players/${p.id}" data-nav>${escHtml(p.name)}</a>`).join("")}</div>`;
+  }
+  return `<p class="pmap-anon">${c.count} player${c.count === 1 ? "" : "s"} · <a href="#" onclick="openLoginModal();return false;">sign in</a> to see who</p>`;
+}
+
+async function loadPlayersMap() {
+  const box = el("pmap-map");
+  if (!box) return;
+  let data;
+  try {
+    [data] = await Promise.all([API.users.map(), _pmapLoadLibs()]);
+  } catch (e) {
+    box.innerHTML = `<div class="alert alert-error" style="margin:1rem">${escHtml(e.message || "Could not load the map")}</div>`;
+    return;
+  }
+  const n = data.cities.length;
+  el("pmap-sub").innerHTML = `<b>${data.total} player${data.total === 1 ? "" : "s"}</b> in <b>${n} cit${n === 1 ? "y" : "ies"}</b>. ` +
+    `Everyone appears in the city of their profile, at the city's centre: never a more precise location.` +
+    (data.signed_in ? "" : ` Names are shown to signed-in members.`);
+
+  if (!_pmap) {
+    box.innerHTML = "";
+    const map = L.map(box, {
+      minZoom: 2, maxZoom: PMAP_MAX_ZOOM, worldCopyJump: true,
+      maxBounds: [[-75, -200], [85, 200]], maxBoundsViscosity: 0.8,
+    }).setView([30, 0], 2);
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: PMAP_MAX_ZOOM,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    }).addTo(map);
+    const cluster = L.markerClusterGroup({
+      maxClusterRadius: 48, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+      iconCreateFunction: cl => _pmapIcon(cl.getAllChildMarkers().reduce((a, m) => a + m.options.count, 0), true),
+    });
+    map.addLayer(cluster);
+    _pmap = { map, cluster, markers: {}, ring: null, data: null };
+    el("pmap-center").addEventListener("change", () => _pmapNear(true));
+    el("pmap-radius").addEventListener("change", () => _pmapNear(true));
+  } else {
+    _pmap.map.invalidateSize();
+  }
+
+  _pmap.data = data;
+  _pmap.cluster.clearLayers();
+  _pmap.markers = {};
+  data.cities.forEach(c => {
+    const m = L.marker([c.lat, c.lon], { icon: _pmapIcon(c.count, false), count: c.count, title: _pmapPlace(c), keyboard: true });
+    m.bindPopup(() => `<div class="pmap-pop"><strong>${escHtml(_pmapPlace(c))}</strong>${_pmapPlayersHtml(c, data.signed_in)}</div>`, { maxWidth: 280 });
+    m.on("click", () => { const s = el("pmap-center"); if (s) { s.value = String(c.id); _pmapNear(false); } });
+    _pmap.markers[c.id] = m;
+    _pmap.cluster.addLayer(m);
+  });
+
+  const sel = el("pmap-center");
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">Choose a city…</option>` + data.cities.slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(c => `<option value="${c.id}">${escHtml(_pmapPlace(c))} (${c.count})</option>`).join("");
+  const mine = data.cities.find(c => c.id === data.my_city_id);
+  sel.value = prev && data.cities.some(c => String(c.id) === prev) ? prev : (mine ? String(mine.id) : "");
+  _pmapNear(true);
+  setTimeout(() => _pmap && _pmap.map.invalidateSize(), 0);
+}
+
+function _pmapNear(fly) {
+  if (!_pmap) return;
+  const { map, data } = _pmap;
+  const id = +el("pmap-center").value;
+  const r = +el("pmap-radius").value;
+  if (_pmap.ring) { map.removeLayer(_pmap.ring); _pmap.ring = null; }
+  const c = data.cities.find(x => x.id === id);
+  if (!c) {
+    el("pmap-summary").textContent = "Choose a city, or click one on the map, to see who lives nearby.";
+    el("pmap-results").innerHTML = "";
+    if (fly && data.cities.length) map.fitBounds(L.latLngBounds(data.cities.map(x => [x.lat, x.lon])), { padding: [30, 30], maxZoom: 4 });
+    return;
+  }
+  const hits = data.cities.map(x => ({ x, d: _pmapKm(c, x) })).filter(h => h.d <= r).sort((a, b) => a.d - b.d);
+  const total = hits.reduce((a, h) => a + h.x.count, 0);
+  el("pmap-summary").innerHTML = `<b>${total} player${total === 1 ? "" : "s"}</b> within ${r} km of ${escHtml(c.name)}, in ${hits.length} cit${hits.length === 1 ? "y" : "ies"}.`;
+  el("pmap-results").innerHTML = hits.map(h => `
+    <div class="pmap-res">
+      <div class="pmap-res-h"><button type="button" class="pmap-res-city" onclick="_pmapShowCity(${h.x.id})">${escHtml(_pmapPlace(h.x))}</button>
+        <span class="pmap-km">${h.d < 1 ? "here" : Math.round(h.d) + " km"}</span></div>
+      ${_pmapPlayersHtml(h.x, data.signed_in)}
+    </div>`).join("");
+  _pmap.ring = L.circle([c.lat, c.lon], { radius: r * 1000, className: "pmap-ring", interactive: false }).addTo(map);
+  if (fly) map.fitBounds(_pmap.ring.getBounds(), { padding: [20, 20] });
+}
+
+function _pmapShowCity(id) {
+  const m = _pmap && _pmap.markers[id];
+  if (!m) return;
+  _pmap.cluster.zoomToShowLayer(m, () => m.openPopup());
+  el("pmap-map")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

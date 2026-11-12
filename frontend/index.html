@@ -48,7 +48,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=20261103d">
+  <link rel="stylesheet" href="/static/css/style.css?v=20261112a">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
 <body data-page="page-home">
@@ -170,6 +170,7 @@
         <a href="/games" data-nav data-page="page-games">Games</a>
         <a href="/tournaments" data-nav data-page="page-tournaments">Tournaments</a>
         <a href="/stats" data-nav data-page="page-stats">Stats</a>
+        <a href="/map" data-nav data-page="page-map">Map</a>
         <a href="/achievements" data-nav data-page="page-achievements">Achievements</a>
         <a href="/help" data-nav data-page="page-help">Help</a>
         <a href="/links" data-nav data-page="page-info">Links</a>
@@ -309,6 +310,7 @@
             <div id="home-flags" class="home-flags-grid">
               <div class="loader"><div class="spinner"></div></div>
             </div>
+            <p class="home-community-map"><a href="/map" data-nav>Find players near you on the map →</a></p>
           </div>
         </div>
       </section>
@@ -623,6 +625,37 @@
       <div id="stats-content"><div class="loader"><div class="spinner"></div> Loading…</div></div>
     </div>
 
+    <!-- Players map (public; names for members only) -->
+    <div id="page-map" class="page">
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">The community</p>
+          <h1>Find players near you</h1>
+          <p class="page-head-sub" id="pmap-sub">Every member appears in the city of their profile, at the city's centre: never a more precise location.</p>
+        </div>
+      </header>
+      <div class="pmap-grid">
+        <section class="card pmap-map-card" aria-label="Map of players by city">
+          <div id="pmap-map" class="pmap-map"><div class="loader"><div class="spinner"></div> Loading…</div></div>
+          <div class="pmap-legend">
+            <span><i class="pmap-sw"></i>a city: number of players</span>
+            <span><i class="pmap-sw pmap-sw-many"></i>several nearby cities: click to zoom in</span>
+          </div>
+        </section>
+        <aside class="card pmap-near" aria-label="Players near a city">
+          <h2>Players near</h2>
+          <div class="pmap-fields">
+            <label class="pmap-field" for="pmap-center">City<select id="pmap-center"></select></label>
+            <label class="pmap-field" for="pmap-radius">Within<select id="pmap-radius">
+              <option value="25">25 km</option><option value="50">50 km</option><option value="100" selected>100 km</option>
+              <option value="250">250 km</option><option value="500">500 km</option><option value="1000">1000 km</option></select></label>
+          </div>
+          <div class="pmap-summary" id="pmap-summary"></div>
+          <div class="pmap-results" id="pmap-results"></div>
+        </aside>
+      </div>
+    </div>
+
     <!-- Help / Tutorial (public) -->
     <div id="page-help" class="page">
       <header class="page-head">
@@ -913,9 +946,9 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261103a"></script>
+<script src="/static/js/api.js?v=20261112a"></script>
 <script src="/static/js/push.js?v=20260702a"></script>
-<script src="/static/js/app.js?v=20261103d"></script>
+<script src="/static/js/app.js?v=20261112a"></script>
 <script src="/static/js/achievements-card-patch.js?v=20261013a"></script>
 </body>
 </html>
