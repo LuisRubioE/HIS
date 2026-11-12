@@ -1,6 +1,8 @@
 """Replay a recorded CASTLE game (Phase 1, docs/CASTLE_FASE1_DISENO.md, 5).
 
     cd backend && python -m app.castle.replay GAME_ID --source SOURCE_URL [--scratch SCRATCH_URL]
+    cd backend && python -m app.castle.replay case CASE.json [--scratch SCRATCH_URL]
+    cd backend && python -m app.castle.replay export (GAME_ID --source URL | --from HISTORY.json) --out CASE.json
 
 1. Reads the game's history from SOURCE, read only: its genesis snapshot, its
    recorded commands, its seeds, the card catalog, the users it involves (id
@@ -53,54 +55,141 @@ OK, DIVERGE, SKIP = "OK", "DIVERGE", "NOT REPLAYABLE"
 
 
 # ── 1. the case, read from the source database ──────────────────────────────
-def load_case(source_url: str, game_id: int) -> dict:
-    from sqlalchemy import create_engine, select
+def read_case(conn, game_id: int) -> dict:
+    """The game's history, read on an open connection (read only)."""
+    from sqlalchemy import select
     from ..database import Base
     from .. import models as _his  # noqa: F401 - registers the tables
     from . import models as _cm    # noqa: F401
 
     t = Base.metadata.tables
-    eng = create_engine(source_url)
-    try:
-        with eng.connect() as c:
-            rows = lambda stmt: [dict(r._mapping) for r in c.execute(stmt)]
-            game = rows(select(t["castle_games"]).where(t["castle_games"].c.id == game_id))
-            if not game:
-                raise ReplayError(f"game {game_id} does not exist in the source")
-            game = game[0]
-            snaps = rows(select(t["castle_snapshots"])
-                         .where(t["castle_snapshots"].c.game_id == game_id,
-                                t["castle_snapshots"].c.reason == "genesis")
-                         .order_by(t["castle_snapshots"].c.command_seq))
-            if not snaps:
-                raise ReplayError(f"game {game_id} has no genesis snapshot: nothing has been recorded yet")
-            genesis = snaps[0]
-            commands = rows(select(t["castle_commands"]).where(t["castle_commands"].c.game_id == game_id)
-                            .order_by(t["castle_commands"].c.seq))
-            rng = rows(select(t["castle_game_rng"]).where(t["castle_game_rng"].c.game_id == game_id)
-                       .order_by(t["castle_game_rng"].c.epoch))
-            catalog = rows(select(t["castle_cards"])
-                           .where(t["castle_cards"].c.game_type_code == game["game_type_code"])
-                           .order_by(t["castle_cards"].c.id))
-            journal = rows(select(t["castle_action_log"]).where(t["castle_action_log"].c.game_id == game_id)
-                           .order_by(t["castle_action_log"].c.sequence_number))
-            doc = genesis["state"]
-            uids = {game["created_by_id"]}
-            uids |= {p["user_id"] for p in doc.get("players", [])}
-            uids |= {s["to_user_id"] for s in doc.get("shown", [])}
-            uids |= {c["actor_user_id"] for c in commands if c["actor_user_id"]}
-            users = rows(select(t["users"].c.id, t["users"].c.role).where(t["users"].c.id.in_(sorted(uids))))
-    finally:
-        eng.dispose()
+    rows = lambda stmt: [dict(r._mapping) for r in conn.execute(stmt)]
+    game = rows(select(t["castle_games"]).where(t["castle_games"].c.id == game_id))
+    if not game:
+        raise ReplayError(f"game {game_id} does not exist in the source")
+    game = game[0]
+    snaps = rows(select(t["castle_snapshots"])
+                 .where(t["castle_snapshots"].c.game_id == game_id,
+                        t["castle_snapshots"].c.reason == "genesis")
+                 .order_by(t["castle_snapshots"].c.command_seq))
+    if not snaps:
+        raise ReplayError(f"game {game_id} has no genesis snapshot: nothing has been recorded yet")
+    genesis = snaps[0]
+    commands = rows(select(t["castle_commands"]).where(t["castle_commands"].c.game_id == game_id)
+                    .order_by(t["castle_commands"].c.seq))
+    rng = rows(select(t["castle_game_rng"]).where(t["castle_game_rng"].c.game_id == game_id)
+               .order_by(t["castle_game_rng"].c.epoch))
+    catalog = rows(select(t["castle_cards"])
+                   .where(t["castle_cards"].c.game_type_code == game["game_type_code"])
+                   .order_by(t["castle_cards"].c.id))
+    journal = rows(select(t["castle_action_log"]).where(t["castle_action_log"].c.game_id == game_id)
+                   .order_by(t["castle_action_log"].c.sequence_number))
+    doc = genesis["state"]
+    uids = {game["created_by_id"]}
+    uids |= {p["user_id"] for p in doc.get("players", [])}
+    uids |= {s["to_user_id"] for s in doc.get("shown", [])}
+    uids |= {c["actor_user_id"] for c in commands if c["actor_user_id"]}
+    users = rows(select(t["users"].c.id, t["users"].c.role).where(t["users"].c.id.in_(sorted(uids))))
 
     after = [c for c in commands if c["seq"] > genesis["command_seq"]]
     cut = min((c["log_seq_from"] for c in after if c["log_seq_from"] is not None), default=None)
     journal = [j for j in journal if cut is None or j["sequence_number"] < cut]
     for r in rng:
         r["seed"] = bytes(r["seed"])
-    return {"game": game, "genesis": genesis, "commands": commands, "rng": rng,
+    return {"version": CASE_VERSION, "game": game, "genesis": genesis, "commands": commands, "rng": rng,
             "catalog": catalog, "journal": journal,
             "users": [{"id": u["id"], "role": getattr(u["role"], "value", u["role"])} for u in users]}
+
+
+def load_case(source_url: str, game_id: int) -> dict:
+    from sqlalchemy import create_engine
+    eng = create_engine(source_url)
+    try:
+        with eng.connect() as c:
+            return read_case(c, game_id)
+    finally:
+        eng.dispose()
+
+
+# ── case files (JSON) ────────────────────────────────────────────────────────
+CASE_VERSION = 1
+
+
+def _encode(x):
+    from datetime import date, datetime
+    from enum import Enum
+    if isinstance(x, (bytes, memoryview)):
+        return {"$bytes": bytes(x).hex()}
+    if isinstance(x, datetime):
+        return {"$dt": x.isoformat()}
+    if isinstance(x, date):
+        return {"$date": x.isoformat()}
+    if isinstance(x, Enum):
+        return x.value
+    raise TypeError(f"cannot store {type(x).__name__} in a case")
+
+
+def _decode(obj):
+    from datetime import date, datetime
+    if len(obj) == 1:
+        if "$bytes" in obj:
+            return bytes.fromhex(obj["$bytes"])
+        if "$dt" in obj:
+            return datetime.fromisoformat(obj["$dt"])
+        if "$date" in obj:
+            return date.fromisoformat(obj["$date"])
+    return obj
+
+
+def dumps_case(case: dict) -> str:
+    import json
+    return json.dumps(case, default=_encode, ensure_ascii=False, sort_keys=True, indent=1)
+
+
+def loads_case(text: str) -> dict:
+    import json
+    case = json.loads(text, object_hook=_decode)
+    if case.get("version") != CASE_VERSION:
+        raise ReplayError(f"unknown case version {case.get('version')!r}")
+    return case
+
+
+def unrevealed_epochs(case: dict) -> list:
+    return [r["epoch"] for r in case["rng"] if r.get("revealed_at") is None]
+
+
+# ── anonymising a case ──────────────────────────────────────────────────────
+# Keys whose values people write freely: messages, notes, comments, proposals.
+FREE_TEXT_KEYS = frozenset({"text", "notes", "note", "comment", "message", "game_name"})
+
+
+def _scrub(x, keys=FREE_TEXT_KEYS):
+    if isinstance(x, dict):
+        return {k: ("" if k in keys and isinstance(v, str) else _scrub(v, keys)) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_scrub(v, keys) for v in x]
+    return x
+
+
+def anonymise(case: dict) -> dict:
+    """No names, no e-mails, no free text: what a test case keeps in the
+    repository. Its fingerprints no longer hold afterwards (texts are part of
+    the state), so the export replays it once more to record the new ones."""
+    import copy
+    c = copy.deepcopy(case)
+    g = c["game"]      # only what the replay uses: the state comes from the genesis snapshot
+    c["game"] = {"id": g["id"], "game_type_code": g["game_type_code"], "created_by_id": g["created_by_id"],
+                 "name": f"Replay case {g['id']}"}
+    c["genesis"]["state"] = _scrub(c["genesis"]["state"])
+    for j in c["journal"]:
+        j["user_name"] = f"user{j['user_id']}" if j.get("user_id") else "system"
+        j["action_data"] = _scrub(j.get("action_data") or {})
+    for cmd in c["commands"]:
+        cmd["args"] = _scrub(cmd.get("args") or {}, FREE_TEXT_KEYS | {"name"})   # e.g. the game's name
+        cmd["effect"] = _scrub(cmd["effect"]) if cmd.get("effect") else cmd.get("effect")
+        cmd["rng_draws"] = [["", d[1], d[2]] for d in (cmd.get("rng_draws") or [])] or None
+    c["anonymised"] = True
+    return c
 
 
 class ReplayError(Exception):
@@ -213,9 +302,12 @@ class _IdQueue:
         return None
 
 
-def replay(case: dict, out=print) -> int:
+def replay(case: dict, out=print, rebase: bool = False) -> int:
     """Play the case again on the app's own database (DATABASE_URL), which
-    must be the empty scratch database. Returns the exit code."""
+    must be the empty scratch database. Returns the exit code.
+
+    rebase=True records, instead of checking, the fingerprints the replay
+    reaches (into ``case``): how an anonymised case gets its expected values."""
     from sqlalchemy import event
     from sqlalchemy.orm import Session
     from ..database import SessionLocal, engine
@@ -244,7 +336,9 @@ def replay(case: dict, out=print) -> int:
             h, _ = state_fingerprint(db, db.get(cm.CastleGame, gid))
         finally:
             db.close()
-        if h != genesis["state_hash"]:
+        if rebase:
+            genesis["state_hash"] = h
+        elif h != genesis["state_hash"]:
             out(f"game {gid}: the scratch copy of the genesis snapshot does not match it (catalog or schema changed?)")
             return 2
         out(f"game {gid} ({case['game']['game_type_code']}): genesis after command {genesis['command_seq']} restored")
@@ -257,7 +351,9 @@ def replay(case: dict, out=print) -> int:
         creator = case["game"]["created_by_id"]
         try:
             for i, cmd in enumerate(todo):
-                status, why = _check_before(cmd, gid)
+                status, why = (None, "") if rebase else _check_before(cmd, gid)
+                if rebase:
+                    cmd["hash_before"] = _fingerprint_now(gid)[0]
                 if status is None:
                     status, why = _replay_one(client, cmd, gid, tokens, creator, ids)
                 if status == OK:
@@ -268,7 +364,11 @@ def replay(case: dict, out=print) -> int:
                         h_now, doc_now = state_fingerprint(db, db.get(cm.CastleGame, gid))
                     finally:
                         db.close()
-                    if h_now != cmd["hash_after"]:
+                    if rebase:
+                        cmd["hash_after"], cmd["hash_parts"] = h_now, parts(doc_now)
+                        if mismatch := ids.mismatch():
+                            status, why = DIVERGE, mismatch
+                    elif h_now != cmd["hash_after"]:
                         status = DIVERGE
                         diff = differing_parts(parts(doc_now), cmd["hash_parts"] or {}) if cmd["hash_parts"] else []
                         why = ("parts that differ: " + ", ".join(diff)) if diff else "the state differs"
@@ -291,6 +391,17 @@ def replay(case: dict, out=print) -> int:
     if counts[DIVERGE]:
         return 1
     return 3 if counts[SKIP] else 0
+
+
+def _fingerprint_now(gid: int):
+    from . import models as cm
+    from ..database import SessionLocal
+    from .fingerprint import state_fingerprint
+    db = SessionLocal()
+    try:
+        return state_fingerprint(db, db.get(cm.CastleGame, gid))
+    finally:
+        db.close()
 
 
 def _check_before(cmd: dict, gid: int):
@@ -376,28 +487,128 @@ def _auth(tokens: dict, uid: int) -> dict:
 
 
 # ── command line ────────────────────────────────────────────────────────────
-def main(argv: List[str]) -> int:
-    ap = argparse.ArgumentParser(description="Replay a recorded CASTLE game on a scratch database.")
-    ap.add_argument("game_id", type=int)
-    ap.add_argument("--source", required=True, help="database URL to read the game from (never written)")
-    ap.add_argument("--scratch", help="EMPTY database URL to replay on (default: a new SQLite file)")
-    a = ap.parse_args(argv)
-    scratch = a.scratch or f"sqlite:///{tempfile.mkdtemp(prefix='castle-replay-')}/replay.db"
-    if scratch == a.source:
-        print("the scratch database cannot be the source")
-        return 2
-    # The app binds its database at import: point it at the scratch one first.
+def _bind_app_to(scratch: str) -> None:
+    """The app binds its database at import: point it at the scratch one first."""
     os.environ["DATABASE_URL"] = scratch
     os.environ["SECRET_KEY"] = secrets.token_hex(32)
     os.environ["CASTLE_COMMANDS"] = "record"
     os.environ.pop("ADMIN_EMAIL", None)
     os.environ.pop("ADMIN_PASSWORD", None)
+
+
+def _new_sqlite() -> str:
+    return f"sqlite:///{tempfile.mkdtemp(prefix='castle-replay-')}/replay.db"
+
+
+def _main_game(argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog="replay GAME_ID", description="Replay a recorded game from a database.")
+    ap.add_argument("game_id", type=int)
+    ap.add_argument("--source", required=True, help="database URL to read the game from (never written)")
+    ap.add_argument("--scratch", help="EMPTY database URL to replay on (default: a new SQLite file)")
+    a = ap.parse_args(argv)
+    scratch = a.scratch or _new_sqlite()
+    if scratch == a.source:
+        print("the scratch database cannot be the source")
+        return 2
+    _bind_app_to(scratch)
     try:
-        case = load_case(a.source, a.game_id)
-        return replay(case)
+        return replay(load_case(a.source, a.game_id))
     except ReplayError as e:
         print(f"cannot replay: {e}")
         return 2
+
+
+def _main_case(argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog="replay case", description="Replay a case file.")
+    ap.add_argument("file")
+    ap.add_argument("--scratch", help="EMPTY database URL to replay on (default: a new SQLite file)")
+    ap.add_argument("--rebase-to", help="record the fingerprints reached into this new case file")
+    a = ap.parse_args(argv)
+    _bind_app_to(a.scratch or _new_sqlite())
+    try:
+        with open(a.file, encoding="utf-8") as f:
+            case = loads_case(f.read())
+        rc = replay(case, rebase=bool(a.rebase_to))
+        if a.rebase_to and rc == 0:
+            with open(a.rebase_to, "w", encoding="utf-8") as f:
+                f.write(dumps_case(case))
+        return rc
+    except ReplayError as e:
+        print(f"cannot replay: {e}")
+        return 2
+
+
+def _run_case(path: str, *extra: str) -> tuple:
+    import subprocess
+    backend = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    r = subprocess.run([sys.executable, "-m", "app.castle.replay", "case", path, *extra],
+                       cwd=backend, env=env, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def export_case(case: dict, out_path: str, allow_unrevealed: bool = False, log=print) -> int:
+    """Turn a game's history into an anonymised test case:
+    1. the original replays exactly (else it is no baseline);
+    2. it is anonymised, and replayed once more to record its fingerprints;
+    3. the anonymised case replays exactly on its own."""
+    hidden = unrevealed_epochs(case)
+    if hidden and not allow_unrevealed:
+        log(f"game {case['game']['id']} still has secret seeds (epochs {hidden}): a case would reveal its "
+            "future rolls. Export it once the game has ended, or pass --allow-unrevealed for a test game.")
+        return 2
+    work = tempfile.mkdtemp(prefix="castle-case-")
+    raw, anon = os.path.join(work, "raw.json"), os.path.join(work, "anon.json")
+    with open(raw, "w", encoding="utf-8") as f:
+        f.write(dumps_case(case))
+    rc, out = _run_case(raw)
+    if rc != 0:
+        log("the original game does not replay exactly, so it cannot be a test case:\n" + out)
+        return 1
+    with open(anon, "w", encoding="utf-8") as f:
+        f.write(dumps_case(anonymise(case)))
+    rc, out = _run_case(anon, "--rebase-to", out_path)
+    if rc != 0:
+        log("the anonymised game did not replay:\n" + out)
+        return 1
+    rc, out = _run_case(out_path)
+    if rc != 0:
+        log("the case does not replay on its own:\n" + out)
+        return 1
+    log(f"case written to {out_path}")
+    return 0
+
+
+def _main_export(argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog="replay export", description="Make an anonymised test case of a game.")
+    ap.add_argument("game_id", type=int, nargs="?")
+    ap.add_argument("--source", help="database URL to read the game from (never written)")
+    ap.add_argument("--from", dest="from_file", help="a history file downloaded from the admin endpoint")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--allow-unrevealed", action="store_true",
+                    help="also export a game whose seed is still secret (test games only)")
+    a = ap.parse_args(argv)
+    os.environ.setdefault("DATABASE_URL", "sqlite://")      # only the models are needed here
+    try:
+        if a.from_file:
+            with open(a.from_file, encoding="utf-8") as f:
+                case = loads_case(f.read())
+        elif a.source and a.game_id is not None:
+            case = load_case(a.source, a.game_id)
+        else:
+            ap.error("give GAME_ID --source URL, or --from FILE")
+        return export_case(case, a.out, a.allow_unrevealed)
+    except ReplayError as e:
+        print(f"cannot export: {e}")
+        return 2
+
+
+def main(argv: List[str]) -> int:
+    if argv[:1] == ["case"]:
+        return _main_case(argv[1:])
+    if argv[:1] == ["export"]:
+        return _main_export(argv[1:])
+    return _main_game(argv)
 
 
 if __name__ == "__main__":

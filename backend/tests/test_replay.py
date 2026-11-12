@@ -150,3 +150,58 @@ def test_a_retired_game_replays(new_game, admin_api, db, monkeypatch):
     rc, out = _replay(g["id"])
     assert rc == 0, out
     assert "system.retire_reveal" in out and "0 diverged, 0 not replayable" in out
+
+
+def _export(args, timeout=600):
+    env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "CASTLE_TEST_DATABASE_URL")}
+    return subprocess.run([sys.executable, "-m", "app.castle.replay", "export", *args],
+                          cwd=BACKEND, env=env, capture_output=True, text=True, timeout=timeout)
+
+
+def test_history_download_is_for_admins_only(new_game, admin_api, player_api):
+    g = new_game("pip")
+    assert player_api("p1")("GET", f"/games/{g['id']}/admin/history", ok=False).status_code == 403
+    r = admin_api("GET", f"/games/{g['id']}/admin/history")
+    assert "attachment" in r.headers["content-disposition"]
+    assert '"version": 1' in r.text
+
+
+def test_export_makes_an_anonymised_case_that_replays_on_its_own(new_game, admin_api, player_api, db, tmp_path):
+    from app.castle.replay import loads_case
+    from app.castle import models as cm
+    g = new_game("tm")
+    _play_a_bit("tm", g, admin_api, player_api, db)
+    # Free text in the game: a dice comment, a chat line and a note.
+    admin_api("POST", f"/games/{g['id']}/dice", json={"sides": 6, "count": 1, "comment": "SECRET-COMMENT"})
+    admin_api("POST", f"/games/{g['id']}/message", json={"message": "SECRET-CHAT", "faction": "moderator"})
+    history = tmp_path / "history.json"
+    history.write_text(admin_api("GET", f"/games/{g['id']}/admin/history").text)
+
+    out = tmp_path / "case.json"
+    r = _export(["--from", str(history), "--out", str(out)])
+    assert r.returncode == 2 and "still has secret seeds" in r.stdout          # the game is in play
+    r = _export(["--from", str(history), "--out", str(out), "--allow-unrevealed"])
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = out.read_text()
+    for secret in ("SECRET-COMMENT", "SECRET-CHAT", "@castle.test", g["name"]):
+        assert secret not in text
+    case = loads_case(text)
+    assert case["anonymised"] and len(case["commands"]) == len(
+        db.query(cm.CastleCommand).filter_by(game_id=g["id"]).all())
+    # The case replays on its own, with no database to read from.
+    env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "CASTLE_TEST_DATABASE_URL")}
+    r = subprocess.run([sys.executable, "-m", "app.castle.replay", "case", str(out)],
+                       cwd=BACKEND, env=env, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_export_refuses_a_game_that_does_not_replay(new_game, admin_api, db, tmp_path):
+    g = new_game("vq")
+    game = db.get(cm.CastleGame, g["id"])
+    game.game_variables = {**(game.game_variables or {}), "edited_in_db": True}
+    db.commit()
+    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 1}})
+    source = engine.url.render_as_string(hide_password=False)
+    r = _export([str(g["id"]), "--source", source, "--out", str(tmp_path / "c.json"), "--allow-unrevealed"])
+    assert r.returncode == 1 and "does not replay exactly" in r.stdout
+    assert not (tmp_path / "c.json").exists()

@@ -2613,6 +2613,28 @@ def dice_audit(
     }
 
 
+@router.get("/games/{game_id}/admin/history")
+def admin_history(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The game's whole recorded history as one file, to replay it or to make
+    a test case of it (python -m app.castle.replay export --from FILE).
+    Admins only: it holds every hidden card and choice and the dice seeds."""
+    if current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Admins only")
+    _get_game_or_404(db, game_id)
+    from fastapi.responses import Response
+    from ..replay import ReplayError, dumps_case, read_case
+    try:
+        case = read_case(db.connection(), game_id)
+    except ReplayError as e:
+        raise HTTPException(409, str(e))
+    return Response(dumps_case(case), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="castle-game-{game_id}-history.json"'})
+
+
 @router.post("/games/{game_id}/admin/snapshot")
 def admin_snapshot(
     game_id: int,

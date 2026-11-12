@@ -83,7 +83,17 @@ Por comando: `OK`, `DIVERGE` (con el detalle) o `NO REPRODUCIBLE` (con la causa,
 
 ### 5.5 Casos congelados
 
-`python -m app.castle.replay export GAME_ID --out tests/replay_cases/...json` guarda en un solo fichero la foto `genesis`, los comandos, la semilla, el catálogo y el diario inicial. **Antes de guardarlo se anonimiza**: los usuarios pasan a llamarse `p1`, `p2`..., y se borran los textos libres (mensajes, notas, comentarios de dados). Así se puede guardar en el repositorio y ejecutar en la integración continua.
+Un caso es un fichero con la foto `genesis`, los comandos, la semilla, el catálogo y el diario inicial. Se hace así:
+
+1. Un administrador descarga la historia de la partida: `GET /api/castle/games/{id}/admin/history` (solo administradores, porque contiene toda la información oculta y la semilla).
+2. `python -m app.castle.replay export --from HISTORIA.json --out tests/replay_cases/<juego>_<id>.json` (o directamente desde una base: `export ID --source URL`):
+   - comprueba que la partida original se reproduce exactamente (si no, no sirve como referencia y no se exporta);
+   - la **anonimiza**: los usuarios quedan como identificadores sin datos, y se borran los nombres, mensajes, notas, comentarios de dados y textos de propuestas;
+   - como los textos forman parte del estado, la reproduce una vez más para **fijar las huellas esperadas** de la versión anonimizada;
+   - comprueba que el caso final se reproduce por sí solo.
+3. **No exporta partidas con la semilla todavía secreta** (en curso): el caso revelaría sus tiradas futuras. Para partidas de prueba existe `--allow-unrevealed`.
+
+Los casos de `tests/replay_cases/` los reproduce `tests/test_replay_cases.py` en cada ejecución de las pruebas.
 
 ### 5.6 Ajuste necesario en la Fase 0
 
@@ -95,6 +105,8 @@ WHERE args::text LIKE '%$digest%' GROUP BY verb ORDER BY 2 DESC;
 ```
 
 Si aparece algo además de `games.update_variables`, esos comandos pasan a guardar sus argumentos completos. La compresión de Postgres absorbe el coste.
+
+**Medido en staging el 12 de noviembre: solo `games.update_variables` (1 comando).** No hace falta ajustar nada. La muestra es pequeña, así que conviene repetir la consulta en unas semanas, y en producción.
 
 ## 6. El diario como estado
 
@@ -202,6 +214,8 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - Reproduce los comandos de jugadores, las ediciones libres del tablero y los comandos del sistema (reparación de cartas huérfanas, revelación al retirar un tipo de juego).
 - Probado con partidas de los cuatro juegos (dados, ediciones del tablero, barajados, descartes, avance de turno con cartas nuevas, partidas anteriores a la Fase 0, épocas de semilla) y sobre todas las partidas de una copia con forma de staging. Todas se reproducen, salvo las que se habían modificado por fuera del registro, que el reproductor señala con esa causa.
 - Las pruebas (`tests/test_replay.py`) se ejecutan en la integración continua.
+
+**PR 2 hecho**: descarga de la historia para administradores, exportación de casos anonimizados (`replay export`), reproducción de casos (`replay case`) y la carpeta `tests/replay_cases/` con su prueba. La carpeta está vacía hasta que se exporten las primeras partidas de staging.
 
 ## 10. Plan de entrega
 
