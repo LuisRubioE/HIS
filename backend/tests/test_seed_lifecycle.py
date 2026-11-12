@@ -111,3 +111,17 @@ def test_retiring_a_game_type(new_game, admin_api, db, monkeypatch, tmp_path):
         assert t[name], name
     assert any(c["game_id"] == g["id"] and c["verb"] == "games.roll_dice" for c in t["castle_commands"])
     assert all(c["game_type_code"] == "ie" for c in t["castle_cards"])
+
+
+def test_seed_entries_are_never_pushed(new_game, db, monkeypatch):
+    """Opening or revealing a seed is bookkeeping: in the journal, not a push."""
+    from app.castle import push_dispatcher, rng as rng_mod
+    pushed = []
+    monkeypatch.setattr(push_dispatcher, "dispatch_castle_push",
+                        lambda db_, game, entry, uid: pushed.append(entry.action_type))
+    g = new_game("tm")
+    game = db.get(cm.CastleGame, g["id"])
+    rng_mod.open_epoch(db, game, 7)
+    rng_mod.reveal_current_epoch(db, game)
+    db.rollback()
+    assert not [t for t in pushed if t.startswith("rng_")]

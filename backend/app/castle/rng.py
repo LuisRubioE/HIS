@@ -179,8 +179,9 @@ def open_epoch(db: Session, game, epoch: int):
                                commitment=commitment(seed), counter=0)
     db.add(row)
     db.flush()
-    deck_engine._log(db, game.id, game.current_turn or 1, None, "system", "rng_committed",
-                     {"epoch": epoch, "commitment": row.commitment})
+    with deck_engine._suppress_push():      # bookkeeping: shown in the journal, never pushed
+        deck_engine._log(db, game.id, game.current_turn or 1, None, "system", "rng_committed",
+                         {"epoch": epoch, "commitment": row.commitment})
     return row
 
 
@@ -203,7 +204,8 @@ def reveal_current_epoch(db: Session, game) -> Optional[dict]:
     data = {"epoch": row.epoch, "seed": bytes(row.seed).hex(),
             "commitment": row.commitment, "draws": int(row.counter)}
     db.info.get(_CACHE_KEY, {}).pop(game.id, None)
-    deck_engine._log(db, game.id, game.current_turn or 1, None, "system", "rng_revealed", data)
+    with deck_engine._suppress_push():
+        deck_engine._log(db, game.id, game.current_turn or 1, None, "system", "rng_revealed", data)
     return data
 
 
