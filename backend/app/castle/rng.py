@@ -133,7 +133,7 @@ class GameRng:
         out = []
         for _ in range(k):
             out.append(seq.pop(self.below(len(seq))))
-        self._note(why, f"sample/{k}", None)
+        self._note(why, f"sample/{k}/{len(seq) + k}", None)
         return out
 
 

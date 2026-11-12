@@ -106,6 +106,9 @@ def create_game(
     current_user: his_models.User = Depends(get_castle_user),
 ):
     """Create a game and immediately start it (deck initialized, home cards dealt)."""
+    from ..game_types import spec_for
+    if spec_for(data.game_type_code).retired:
+        raise HTTPException(400, f"{spec_for(data.game_type_code).name} is no longer played in CASTLE")
     _MAX_TURNS_BY_GAME = {"vq": 7, "tm": 7, "ie": 7, "pip": 6}
     forced_max_turns = _MAX_TURNS_BY_GAME.get(data.game_type_code, data.max_turns)
 
