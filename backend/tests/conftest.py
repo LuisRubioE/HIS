@@ -50,6 +50,11 @@ def _seed_catalog(db):
             db.add(cm.CastleCard(game_type_code=code, card_natural_id=f"{p}-{900 + j}", name=f"{f} home",
                                  card_type="home", deck_type="main", ops_value=3, is_home_card=True,
                                  home_card_faction=f))
+            if code == "ie":    # each power's private National Goals deck
+                for k in range(10):
+                    db.add(cm.CastleCard(game_type_code="ie", card_natural_id=f"IE-{300 + j * 10 + k}",
+                                         name=f"{f} goal {k}", card_type="event", deck_type="ng",
+                                         ops_value=0, home_card_faction=f))
     db.commit()
 
 

@@ -210,7 +210,14 @@ def _actor(db: Session, request: Request, game: m.CastleGame, body_args: Any):
         user = get_user_by_email(db, decode_access_token(token).get("sub", ""))
         if user is None:
             return None, None
-        owned = sorted({p.faction for p in game.players if p.user_id == user.id and p.faction})
+        # A query, NOT game.players: loading that relationship here would freeze
+        # it in the session before the request adds its players (create_game
+        # adds them right after the setup command opens), and the game's
+        # set-up would then deal to nobody.
+        owned = sorted(f for (f,) in db.query(m.CastleGamePlayer.faction)
+                       .filter(m.CastleGamePlayer.game_id == game.id,
+                               m.CastleGamePlayer.user_id == user.id,
+                               m.CastleGamePlayer.faction.isnot(None)))
         claimed = request.query_params.get("faction")
         if not claimed and isinstance(body_args, dict):
             claimed = body_args.get("faction") if isinstance(body_args.get("faction"), str) else None
