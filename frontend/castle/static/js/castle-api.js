@@ -617,6 +617,9 @@ const CastleAPI = {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction, container,
     });
   },
+  async repairSetup(gameId, apply = false) {
+    return _request('POST', `/games/${gameId}/admin/repair-setup?apply=${apply ? 'true' : 'false'}`);
+  },
   async reshuffleDeck(gameId, deckType = null) {
     const q = deckType ? `?deck_type=${encodeURIComponent(deckType)}` : '';
     return _request('POST', `/games/${gameId}/admin/reshuffle${q}`);

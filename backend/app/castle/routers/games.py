@@ -2654,6 +2654,28 @@ def admin_snapshot(
     return {"id": snap.id, "command_seq": snap.command_seq, "state_hash": snap.state_hash}
 
 
+@router.post("/games/{game_id}/admin/repair-setup")
+def admin_repair_setup(
+    game_id: int,
+    apply: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Check that the game got its whole set-up and, with apply=true, complete
+    what is missing (castle/setup_repair.py). Without apply it only reports."""
+    game = _get_game_or_404(db, game_id)
+    is_mod = any(p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not is_mod and current_user.role != his_models.UserRole.admin:
+        raise HTTPException(403, "Only the moderator or an admin can repair the set-up")
+    from ..setup_repair import repair_setup
+    out = repair_setup(db, game, current_user.id, current_user.display_name, apply=apply)
+    if apply:
+        db.commit()
+    else:
+        db.rollback()
+    return out
+
+
 @router.post("/games/{game_id}/admin/reshuffle")
 def admin_reshuffle(
     game_id: int,

@@ -50,6 +50,11 @@ def _seed_catalog(db):
             db.add(cm.CastleCard(game_type_code=code, card_natural_id=f"{p}-{900 + j}", name=f"{f} home",
                                  card_type="home", deck_type="main", ops_value=3, is_home_card=True,
                                  home_card_faction=f))
+            if code == "vq" and j == 0:    # VQ's treasures deck (Spain's and Portugal's boards)
+                for k in range(12):
+                    db.add(cm.CastleCard(game_type_code="vq", card_natural_id=f"VQ-{700 + k}",
+                                         name=f"treasure {k}", card_type="treasure", deck_type="treasures",
+                                         ops_value=1))
             if code == "ie":    # each power's private National Goals deck
                 for k in range(10):
                     db.add(cm.CastleCard(game_type_code="ie", card_natural_id=f"IE-{300 + j * 10 + k}",

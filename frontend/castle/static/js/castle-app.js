@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=53';
+import { CastleAPI, onMutation } from './castle-api.js?v=54';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=8';
 
@@ -6835,6 +6835,29 @@ function renderInfoPanel(game, deckState) {
         if (!confirm('Reshuffle the treasures deck?')) return;
         try { await CastleAPI.reshuffleDeck(currentGameId, 'treasures'); qs('#reshuffle-treasures-btn', reshuffleRow).textContent = 'Reshuffled ✓'; }
         catch (err) { alert(err.message); }
+      });
+    }
+
+    // Games created on 12-13 November 2026 got an incomplete set-up (no
+    // starting hands, VP or National Goals). The moderator can check and
+    // complete it: first a report of what is missing, then, if confirmed, the fix.
+    // The moderator; or, in a game with no moderator seat (a solo test game),
+    // a site admin, who could not reach it otherwise.
+    const _noModSeat = !game.players.some(p => p.faction === 'moderator');
+    const _canRepair = isMod4 || (_noModSeat && currentUser?.role === 'admin' && !isObserver);
+    if (_canRepair && (game.current_turn || 1) === 1) {
+      const repairRow = el('div', 'flex gap-sm mt-sm flex-wrap');
+      repairRow.innerHTML = `<button class="btn-ghost btn-sm" id="repair-setup-btn" title="Check that this game got its whole set-up (starting hands, VP, National Goals...) and complete what is missing">Check the game set-up</button>`;
+      deckDiv.appendChild(repairRow);
+      qs('#repair-setup-btn', repairRow).addEventListener('click', async () => {
+        try {
+          const plan = await CastleAPI.repairSetup(currentGameId, false);
+          const lines = [...plan.actions.map(a => '• ' + a), ...plan.notes.map(n => 'ℹ ' + n)].join('\n');
+          if (!plan.actions.length) { alert(lines || 'The set-up is complete: nothing to repair.'); return; }
+          if (!confirm('This game\'s set-up is incomplete. Complete it now?\n\n' + lines)) return;
+          await CastleAPI.repairSetup(currentGameId, true);
+          await loadGameDetail(currentGameId);
+        } catch (err) { alert(err.message); }
       });
     }
   }
