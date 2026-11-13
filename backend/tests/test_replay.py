@@ -129,15 +129,40 @@ def test_the_scratch_database_must_be_empty(new_game, admin_api, db):
     assert r.returncode == 2 and "cannot be the source" in r.stdout
 
 
-def test_a_change_made_outside_the_log_is_named(new_game, admin_api, db):
+def _gap_game(new_game, admin_api, db):
+    """A game changed outside the command log between two commands."""
     g = new_game("vq")
+    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 1}})
     game = db.get(cm.CastleGame, g["id"])
     game.game_variables = {**(game.game_variables or {}), "edited_in_db": True}
     db.commit()
-    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 1}})
+    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 2}})
+    admin_api("POST", f"/games/{g['id']}/dice", json={"sides": 6, "count": 2})
+    return g
+
+
+def test_a_gap_is_replayed_from_its_resync_snapshot(new_game, admin_api, db):
+    g = _gap_game(new_game, admin_api, db)
+    snaps = [(s.reason, s.command_seq) for s in db.query(cm.CastleSnapshot).filter_by(game_id=g["id"])]
+    assert ("resync", 2) in snaps                    # kept by the recorder before command 3
     rc, out = _replay(g["id"])
-    assert rc == 1, out
-    assert "changed outside the command log just before this command" in out
+    assert rc == 0, out
+    assert "resync after command 2 restored" in out and "2 reproduced" in out
+
+
+def test_an_old_gap_needs_a_snapshot_taken_by_hand(new_game, admin_api, db):
+    """A gap recorded before resync snapshots existed: replayable once the
+    moderator takes a snapshot."""
+    g = _gap_game(new_game, admin_api, db)
+    db.query(cm.CastleSnapshot).filter_by(game_id=g["id"], reason="resync").delete()
+    db.commit()
+    rc, out = _replay(g["id"])
+    assert rc == 2 and "Take snapshot" in out
+    admin_api("POST", f"/games/{g['id']}/admin/snapshot")
+    admin_api("POST", f"/games/{g['id']}/dice", json={"sides": 6, "count": 1})
+    rc, out = _replay(g["id"])
+    assert rc == 0, out
+    assert "manual after command 4 restored" in out and "1 reproduced" in out
 
 
 def test_a_retired_game_replays(new_game, admin_api, db, monkeypatch):
@@ -195,12 +220,12 @@ def test_export_makes_an_anonymised_case_that_replays_on_its_own(new_game, admin
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_export_refuses_a_game_that_does_not_replay(new_game, admin_api, db, tmp_path):
+def test_export_refuses_a_game_that_does_not_replay(new_game, admin_api, player_api, db, tmp_path):
     g = new_game("vq")
-    game = db.get(cm.CastleGame, g["id"])
-    game.game_variables = {**(game.game_variables or {}), "edited_in_db": True}
+    _play_a_bit("vq", g, admin_api, player_api, db)
+    c = (db.query(cm.CastleCommand).filter_by(game_id=g["id"]).order_by(cm.CastleCommand.seq.desc()).first())
+    c.hash_after = "0" * 64                          # a recorded result the code does not reach
     db.commit()
-    admin_api("PATCH", f"/games/{g['id']}/variables", json={"game_variables": {"x": 1}})
     source = engine.url.render_as_string(hide_password=False)
     r = _export([str(g["id"]), "--source", source, "--out", str(tmp_path / "c.json"), "--allow-unrevealed"])
     assert r.returncode == 1 and "does not replay exactly" in r.stdout

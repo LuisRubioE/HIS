@@ -417,6 +417,10 @@ def _record(db: Session, ctx: CommandContext) -> None:
         chain_ok = None
         if prev is not None and prev.hash_after and ctx.hash_before:
             chain_ok = prev.hash_after == ctx.hash_before
+        if chain_ok is False and ctx.doc_before is not None:
+            # The game changed outside the log since the previous command. Keep
+            # the real state before this one: a replay can start again from it.
+            _snapshot(db, game.id, seq - 1, "resync", ctx.doc_before, ctx.hash_before)
         request_id = ctx.request_id[:64] if ctx.request_id else None
         if request_id and db.query(m.CastleCommand.id).filter(
                 m.CastleCommand.game_id == game.id, m.CastleCommand.request_id == request_id).first():

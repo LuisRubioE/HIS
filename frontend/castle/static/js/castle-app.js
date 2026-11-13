@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=54';
+import { CastleAPI, onMutation } from './castle-api.js?v=55';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=8';
 
@@ -6845,6 +6845,19 @@ function renderInfoPanel(game, deckState) {
     // a site admin, who could not reach it otherwise.
     const _noModSeat = !game.players.some(p => p.faction === 'moderator');
     const _canRepair = isMod4 || (_noModSeat && currentUser?.role === 'admin' && !isObserver);
+    // A full copy of the game's state, kept on the server: replays can start
+    // from it (useful after a gap in the recorded history).
+    if (_canRepair) {
+      const snapRow = el('div', 'flex gap-sm mt-sm flex-wrap');
+      snapRow.innerHTML = `<button class="btn-ghost btn-sm" id="take-snapshot-btn" title="Keep a full copy of the game's state as it is now, on the server. Nobody sees it; it lets the game be replayed from this point.">Take snapshot</button>`;
+      deckDiv.appendChild(snapRow);
+      qs('#take-snapshot-btn', snapRow).addEventListener('click', async () => {
+        try {
+          const r = await CastleAPI.takeSnapshot(currentGameId);
+          qs('#take-snapshot-btn', snapRow).textContent = `Snapshot taken ✓ (after action ${r.command_seq})`;
+        } catch (err) { alert(err.message); }
+      });
+    }
     if (_canRepair && (game.current_turn || 1) === 1) {
       const repairRow = el('div', 'flex gap-sm mt-sm flex-wrap');
       repairRow.innerHTML = `<button class="btn-ghost btn-sm" id="repair-setup-btn" title="Check that this game got its whole set-up (starting hands, VP, National Goals...) and complete what is missing">Check the game set-up</button>`;

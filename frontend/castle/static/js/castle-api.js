@@ -617,6 +617,9 @@ const CastleAPI = {
       instance_id: instanceId, target_state: targetState, target_faction: targetFaction, container,
     });
   },
+  async takeSnapshot(gameId) {
+    return _request('POST', `/games/${gameId}/admin/snapshot`);
+  },
   async repairSetup(gameId, apply = false) {
     return _request('POST', `/games/${gameId}/admin/repair-setup?apply=${apply ? 'true' : 'false'}`);
   },

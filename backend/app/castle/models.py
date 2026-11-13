@@ -413,7 +413,7 @@ class CastleSnapshot(Base):
     id          = Column(_BIGID, primary_key=True, autoincrement=True)
     game_id     = Column(Integer, ForeignKey("castle_games.id", ondelete="CASCADE"), nullable=False)
     command_seq = Column(Integer, nullable=False)   # state AFTER this command (0 = before the first)
-    reason      = Column(String(12), nullable=False)  # genesis | turn | manual
+    reason      = Column(String(12), nullable=False)  # genesis | turn | manual | resync
     state       = Column(_JSONB, nullable=False)
     state_hash  = Column(String(64), nullable=False)
     created_at  = Column(DateTime(timezone=True), server_default=func.now())

@@ -221,6 +221,12 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - **Orden que dependía de la base de datos.** El reparto automático de cartas recorría los jugadores en el orden en que la base los devolvía, sin fijar, y robaba del mazo ordenando solo por `draw_order`, con empates sin resolver. Una misma partida repartía distinto en SQLite que en Postgres; en Postgres, tampoco está garantizado después de modificar filas. Ahora los jugadores van siempre por orden de identificador y el mazo desempata por identificador.
 - **Primer caso congelado**: `tests/replay_cases/pip_bots_2turns.json` (89 comandos), que se reproduce en SQLite y en Postgres.
 
+**Huecos en la historia.** Si una partida se modifica por fuera del registro (una escritura que el registrador no ve, como las lecturas que escribían antes de corregirlo), su cadena se rompe en el comando siguiente. Desde ahora:
+
+- el registrador guarda en ese momento una foto `resync` con el estado real justo antes del comando;
+- el reproductor empieza desde la primera foto válida después del último hueco (la `resync`, o cualquier foto posterior);
+- para las partidas con huecos anteriores a este cambio, el moderador tiene el botón **"Take snapshot"** en el panel Deck State: a partir de esa foto, la partida se puede reproducir.
+
 **PR 2 hecho**: descarga de la historia para administradores, exportación de casos anonimizados (`replay export`), reproducción de casos (`replay case`) y la carpeta `tests/replay_cases/` con su prueba. La carpeta está vacía hasta que se exporten las primeras partidas de staging.
 
 ## 10. Plan de entrega

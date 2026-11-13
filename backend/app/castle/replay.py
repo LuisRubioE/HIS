@@ -69,14 +69,13 @@ def read_case(conn, game_id: int) -> dict:
         raise ReplayError(f"game {game_id} does not exist in the source")
     game = game[0]
     snaps = rows(select(t["castle_snapshots"])
-                 .where(t["castle_snapshots"].c.game_id == game_id,
-                        t["castle_snapshots"].c.reason == "genesis")
-                 .order_by(t["castle_snapshots"].c.command_seq))
+                 .where(t["castle_snapshots"].c.game_id == game_id)
+                 .order_by(t["castle_snapshots"].c.command_seq, t["castle_snapshots"].c.id))
     if not snaps:
-        raise ReplayError(f"game {game_id} has no genesis snapshot: nothing has been recorded yet")
-    genesis = snaps[0]
+        raise ReplayError(f"game {game_id} has no snapshot: nothing has been recorded yet")
     commands = rows(select(t["castle_commands"]).where(t["castle_commands"].c.game_id == game_id)
                     .order_by(t["castle_commands"].c.seq))
+    genesis = start_snapshot(snaps, commands, game_id)
     rng = rows(select(t["castle_game_rng"]).where(t["castle_game_rng"].c.game_id == game_id)
                .order_by(t["castle_game_rng"].c.epoch))
     catalog = rows(select(t["castle_cards"])
@@ -99,6 +98,29 @@ def read_case(conn, game_id: int) -> dict:
     return {"version": CASE_VERSION, "game": game, "genesis": genesis, "commands": commands, "rng": rng,
             "catalog": catalog, "journal": journal,
             "users": [{"id": u["id"], "role": getattr(u["role"], "value", u["role"])} for u in users]}
+
+
+def start_snapshot(snaps: list, commands: list, game_id: int) -> dict:
+    """Where a replay can start: the genesis snapshot, unless the history has
+    a gap (a command whose chain is broken: the game changed outside the log
+    before it). Then the earliest snapshot that comes after the last gap: the
+    'resync' snapshot the recorder keeps of the real state just before the
+    broken command, or any snapshot taken after it (a new turn, or one taken
+    by hand)."""
+    breaks = [c["seq"] for c in commands if c["chain_ok"] is False]
+    if not breaks:
+        firsts = [s for s in snaps if s["reason"] == "genesis"]
+        if firsts:
+            return firsts[0]
+        raise ReplayError(f"game {game_id} has no genesis snapshot")
+    b = breaks[-1]
+    ok = [s for s in snaps
+          if (s["reason"] == "resync" and s["command_seq"] == b - 1) or s["command_seq"] >= b]
+    if ok:
+        return ok[0]
+    raise ReplayError(
+        f"game {game_id} changed outside the command log before command {b}, and has no snapshot "
+        "after that: take one (the moderator's 'Take snapshot' button) and it can be replayed from there")
 
 
 def load_case(source_url: str, game_id: int) -> dict:
@@ -343,7 +365,8 @@ def replay(case: dict, out=print, rebase: bool = False) -> int:
         elif h != genesis["state_hash"]:
             out(f"game {gid}: the scratch copy of the genesis snapshot does not match it (catalog or schema changed?)")
             return 2
-        out(f"game {gid} ({case['game']['game_type_code']}): genesis after command {genesis['command_seq']} restored")
+        out(f"game {gid} ({case['game']['game_type_code']}): {genesis.get('reason', 'genesis')} after command "
+            f"{genesis['command_seq']} restored")
 
         for r in case["rng"]:
             REPLAY_SEEDS[(gid, r["epoch"])] = r["seed"]
