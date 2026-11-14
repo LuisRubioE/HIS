@@ -2,6 +2,7 @@
 CASTLE game management — create, list, get, log, and all game-level actions.
 """
 from ..rng import rng_for
+import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
@@ -41,6 +42,7 @@ from ..schemas import (
     Tm090RulerFallsIllRequest,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/castle", tags=["castle"])
 
 
@@ -779,6 +781,45 @@ def game_sync_token(
     return {"token": _compute_sync_token(db, game)}
 
 
+# A board save never empties a map at one stroke. On 13 November 2026 a PIP
+# map in production was replaced by two leaders: one player's browser had
+# failed to load the board file, so its copy of the map was still empty, and it
+# saved that copy (with no base, so nothing could merge it). The browser now
+# refuses to do that; this is the server's half of the guard, for every client.
+_MAP_KEYS = ("pip_markers", "tm_markers", "ie_markers")
+_MAP_GUARD_MIN = 20          # maps smaller than this are left alone
+
+
+def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict) -> None:
+    for k in _MAP_KEYS:
+        if k not in sent:
+            continue
+        before, after = old_vars.get(k), new_vars.get(k)
+        if not isinstance(before, list) or len(before) < _MAP_GUARD_MIN:
+            continue
+        n_after = len(after) if isinstance(after, list) else 0
+        if n_after < len(before) // 2:
+            logger.warning("refused a save of %s: %d counters -> %d", k, len(before), n_after)
+            raise HTTPException(409, f"Refused: this save would take {len(before) - n_after} of the "
+                                     f"{len(before)} counters off the map at once. Reload the page.")
+
+
+def _refuse_pip_vp_wipe(db: Session, game, data) -> None:
+    """PIP's VP are worked out in the browser from the keys on the map: a
+    browser without the map works out 0 for everyone. No PIP position has
+    every major on 0 VP, so such a save is refused."""
+    if game.game_type_code != "pip" or not data.vp_absolute or not data.vp:
+        return
+    if any(v != 0 for v in data.vp.values()):
+        return
+    now = [vp for (vp,) in db.query(castle_models.CastleGamePlayer.current_vp)
+           .filter(castle_models.CastleGamePlayer.game_id == game.id,
+                   castle_models.CastleGamePlayer.faction.in_(list(data.vp)))]
+    if len(data.vp) >= 3 and any(v for v in now):
+        logger.warning("refused a PIP VP save setting every power to 0 (game %s)", game.id)
+        raise HTTPException(409, "Refused: this save would set every power's VP to 0. Reload the page.")
+
+
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
 def update_variables(
     game_id: int,
@@ -869,6 +910,7 @@ def update_variables(
             # Cards enter deck at next turn advance — just record the toggle
             changes["catholic_league_activated"] = True
 
+        _refuse_map_wipe(old_vars, new_vars, data.game_variables)
         game.game_variables = new_vars
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending
@@ -883,6 +925,7 @@ def update_variables(
 
     # Update VP per faction — only log factions that actually changed
     if data.vp is not None:
+        _refuse_pip_vp_wipe(db, game, data)
         old_vp = {}
         new_vp = {}
         for faction, vp_val in data.vp.items():

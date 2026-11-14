@@ -36,8 +36,9 @@ def test_tm_automatic_victory_reveals_and_the_revert_button_reopens(new_game, ad
     g = new_game("tm")
     # Path 1: a map save on which a player holds every key needed (22.2).
     monkeypatch.setattr(deck_engine, "tm_autowin_players", lambda game: ["spain"])
+    on_map = db.get(cm.CastleGame, g["id"]).game_variables.get("tm_markers") or []
     admin_api("PATCH", f"/games/{g['id']}/variables",
-              json={"game_variables": {"tm_board": True, "tm_markers": []}}, params={"faction": "moderator"})
+              json={"game_variables": {"tm_board": True, "tm_markers": on_map}}, params={"faction": "moderator"})
     db.expire_all()
     assert db.get(cm.CastleGame, g["id"]).status == "completed"
     assert _revealed(db, g["id"]) == [0]

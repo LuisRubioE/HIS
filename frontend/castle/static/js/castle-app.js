@@ -797,8 +797,11 @@ function _pipPersist(name) {
       else if (live) {
         const local = P.local();
         if (local == null) return;
+        // No base: this panel never took the server's state, so its copy is not
+        // the game's. Saving it would overwrite the game blind. Never.
+        if (!_pipBaseOf[name]) { console.warn(`PIP ${name}: not loaded, save skipped`); return; }
         mine = _pipJ(P.vars(local));
-        base = _pipBaseOf[name] ? _pipJ(_pipBaseOf[name]) : null;
+        base = _pipJ(_pipBaseOf[name]);
       } else return;
       if (base && _pipSame(mine, base)) return;     // nothing new since the last send
       const payload = { game_variables: mine };
@@ -3828,7 +3831,7 @@ function _pipHandSize(power) {
   return Math.max(0, _pipKeysCards(power) + _pipRulerBonus(power) + _pipCardMarkerNet(power));
 }
 function _pipPushHand() {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return;
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp || !_pipMapLoaded()) return;
   const hs = {}; let diff = false;
   _PIP_VP_MAJ.forEach(p => { const h = _pipHandSize(p); hs[p] = h; const pl = currentGame.players.find(x => x.faction === p); if (pl && pl.cards_next_turn !== h) diff = true; });
   if (diff && typeof CastleAPI !== 'undefined' && currentGameId)
@@ -3891,8 +3894,9 @@ function _pipTotalVp(power) {
 // Recompute + persist each major's total VP. Returns the list of "Power a→b"
 // changes so the caller can journal them (the map path logs the auto VP shift
 // from keys changing hands; explicit VP-panel actions log their own specifics).
+const _pipMapLoaded = () => Array.isArray(_pipMarkers) && !!_pipBoardDef && _pipRenderedGameId === currentGame?.id;
 function _pipPushVp() {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp) return [];
+  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp || !_pipMapLoaded()) return [];
   const vp = {}; const deltas = [];
   _PIP_VP_MAJ.forEach(p => {
     const t = _pipTotalVp(p); vp[p] = t;
@@ -4959,7 +4963,13 @@ async function renderPipBoard(game) {
       _pipBoardDef = await res.json();
     }
   } catch (err) {
-    canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable: ${esc(err.message)}</p>`;
+    // Without the board there is no local copy of the map: everything worked
+    // out from it (leaders, keys, VP) must wait, or it would be saved as an
+    // empty map (13 November 2026: a PIP map lost this way).
+    // (The empty list stays local: a panel saves only from a base it took
+    // from the server, and VP/hand sizes wait for _pipMapLoaded().)
+    _pipMarkers = []; _pipRenderedGameId = null; _pipCtrl = null;
+    canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable (${esc(err.message)}). Reload the page: nothing on the map changes until it loads.</p>`;
     return;
   }
 
