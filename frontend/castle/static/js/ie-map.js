@@ -425,9 +425,17 @@ function isTrackCell(id) {
   return _trackCellSet.has(id);
 }
 // May this counter be put on that place?
+// A flashpoint box also takes a power's influence / control marker: the table
+// puts the controlling power's Control marker there as a reminder. Nothing
+// else goes in a track or flashpoint box (and nothing counts what sits there:
+// control, keys and VP are read from the map's spaces only).
+const FP_REMINDER_GROUPS = new Set(['influence', 'minor_control']);
+const isFpBox = (id) => /^fp\./.test(id);
 function allowedAt(t, id) {
   const cells = trackCells(t) || flashPlaces(t);
-  return cells ? cells.includes(id) : !isTrackCell(id) && !/^fp\./.test(id);
+  if (cells) return cells.includes(id);
+  if (isFpBox(id)) return FP_REMINDER_GROUPS.has(pieceDef(t)?.group);
+  return !isTrackCell(id);
 }
 
 function panelBox() {
@@ -552,6 +560,8 @@ function wirePanel(box, place, here) {
     if (act === 'add') {
       const t = box.querySelector('#ie-add-piece')?.value; if (!t || !allowedAt(t, place)) return;
       const nm = { kind: 'piece', type: t, space: place };
+      // in a flashpoint box it is there to show control: put it control side up
+      if (isFpBox(place) && pieceDef(t).group === 'influence' && pieceDef(t).faces.length > 1) nm.face = 1;
       S.markers.push(nm); S._addOpen = true;
       persist(`＋ ${pieceName(nm)} → ${placeName(place)}`);
     }
