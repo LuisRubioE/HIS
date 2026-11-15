@@ -7453,8 +7453,33 @@ async function loadRegisterPage() {
             <div id="reg-lname-err" class="field-error"></div>
           </div>
         </div>
-        <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
+      </div>
+
+      <!-- Block 2: Where you live, then the flag (chosen freely: it need not match the city) -->
+      <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 0 0.75rem">
+          📍 Where you live <span style="text-transform:none;letter-spacing:0;font-weight:400">(visible only to registered members)</span>
+        </p>
+        <div class="form-group" id="reg-city-picker-section">
+          <label>City of residence</label>
+          <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
+          <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>
+        </div>
+        <div class="form-group">
+          <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
+          <div style="display:flex;align-items:center;gap:0.75rem">
+            <input id="reg-timezone" type="text" readonly value="" style="flex:1;background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+            <span id="reg-tz-local-time" style="color:var(--text-muted);font-size:0.9rem;white-space:nowrap;min-width:3.5rem;text-align:right"></span>
+          </div>
+          <input id="reg-timezone-iana" type="hidden" value="">
+          <input id="reg-city-id" type="hidden" value="">
+        </div>
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:1rem 0 0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)">
+          🌍 Your flag <span style="text-transform:none;letter-spacing:0;font-weight:400">(visible to everyone)</span>
+        </p>
+        <div class="form-group" style="margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
+          <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">The flag shown next to your name. Choose it freely: it does not have to match the city where you live.</p>
           <div style="display:flex;align-items:center;gap:0.6rem">
             <span id="reg-country-flag" style="flex:0 0 29px;width:29px;height:22px;display:inline-flex;align-items:center"></span>
             <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:0 1 200px;min-width:0">
@@ -7466,7 +7491,7 @@ async function loadRegisterPage() {
         </div>
       </div>
 
-      <!-- Block 2: Private info -->
+      <!-- Block 3: Private info -->
       <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
         <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 0 0.75rem">
           🔒 Visible only to registered members
@@ -7479,7 +7504,7 @@ async function loadRegisterPage() {
         <div class="form-group">
           <label>Phone <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;gap:0.5rem">
-            <select id="reg-phone-prefix" style="flex:0 0 auto;width:72px" onchange="_onRegPrefixChange()">
+            <select id="reg-phone-prefix" style="flex:0 0 auto;width:72px" onchange="this.dataset.touched=1;_onRegPrefixChange()">
               ${_phonePrefixOptions("")}
             </select>
             <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
@@ -7495,20 +7520,6 @@ async function loadRegisterPage() {
         <div class="form-group">
           <label>Date of birth</label>
           <input id="reg-birthdate" type="date" max="${new Date().toISOString().split('T')[0]}">
-        </div>
-        <div class="form-group" id="reg-city-picker-section">
-          <label>City of residence</label>
-          <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
-          <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>
-        </div>
-        <div class="form-group">
-          <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
-          <div style="display:flex;align-items:center;gap:0.75rem">
-            <input id="reg-timezone" type="text" readonly value="" style="flex:1;background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
-            <span id="reg-tz-local-time" style="color:var(--text-muted);font-size:0.9rem;white-space:nowrap;min-width:3.5rem;text-align:right"></span>
-          </div>
-          <input id="reg-timezone-iana" type="hidden" value="">
-          <input id="reg-city-id" type="hidden" value="">
         </div>
         <div class="form-group" style="margin-bottom:0">
           <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(tell us about yourself)</span></label>
@@ -7564,7 +7575,7 @@ async function _loadRegisterCityPicker() {
     <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>`;
 
   if (nearest.length) {
-    _applyRegCityData(nearest[0], { onlyCountryIfEmpty: true });
+    _applyRegCityData(nearest[0]);
   }
 }
 
@@ -7577,24 +7588,21 @@ function _onRegCityChange(sel) {
     return;
   }
   try {
-    _applyRegCityData(JSON.parse(sel.value), { onlyCountryIfEmpty: false });
+    _applyRegCityData(JSON.parse(sel.value));
   } catch { /* ignore */ }
 }
 
-// Applies city data (tz, country, phone prefix, flag, local time) to the register form.
-// onlyCountryIfEmpty: true = set country only if currently blank (used on auto-detect load).
-function _applyRegCityData(city, { onlyCountryIfEmpty } = {}) {
+// Applies city data (timezone, city id, local time, suggested phone prefix) to the register form.
+function _applyRegCityData(city) {
   const tz    = el("reg-timezone");     if (tz)   tz.value   = city.tz      || "";
   const tzI   = el("reg-timezone-iana"); if (tzI)  tzI.value  = city.tz_iana || "";
   const cid   = el("reg-city-id");       if (cid)  cid.value  = city.id      || "";
-  if (city.country) {
-    const csel = el("reg-country");
-    if (csel && (!onlyCountryIfEmpty || !csel.value)) {
-      csel.value = city.country;
-      _updateRegCountryFlag(city.country);
-    }
-    const psel = el("reg-phone-prefix");
-    if (psel) { psel.value = DIAL_CODES[city.country] || ""; _onRegPrefixChange(); }
+  // The city never changes the flag: where someone lives and the flag they
+  // play under are separate choices. It only suggests a phone prefix while
+  // the member has not picked one.
+  const psel = el("reg-phone-prefix");
+  if (city.country && psel && !psel.dataset.touched) {
+    psel.value = DIAL_CODES[city.country] || ""; _onRegPrefixChange();
   }
   _updateRegLocalTime();
 }
