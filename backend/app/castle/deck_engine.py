@@ -5536,6 +5536,7 @@ def ie_ng_reveal(
         "faction": player.faction,
         "card_name": inst.card.name,
         "card_natural_id": inst.card.card_natural_id,
+        "vp": inst.card.ops_value or None,      # a National Goal's VP live in ops_value
     }, card_instance_id=inst.id)
     return inst
 
@@ -5605,6 +5606,7 @@ def ie_ng_take_unification(
         "faction": player.faction,
         "card_name": inst.card.name,
         "card_natural_id": inst.card.card_natural_id,
+        "vp": inst.card.ops_value or None,      # a National Goal's VP live in ops_value
     }, card_instance_id=inst.id)
     return inst
 
@@ -5759,6 +5761,7 @@ def _ie_reveal_all_ng(
             "faction": faction,
             "card_name": inst.card.name,
             "card_natural_id": inst.card.card_natural_id,
+            "vp": inst.card.ops_value or None,
             "reason": "great_war",
         }, card_instance_id=inst.id)
     if revealed:

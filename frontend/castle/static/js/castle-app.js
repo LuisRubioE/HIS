@@ -2695,7 +2695,7 @@ async function _renderNGModView(game) {
     html += `<div style="margin-bottom:.5rem"><span class="faction-${esc(f)}">${esc(f.toUpperCase())}</span> <span class="text-muted text-xs">— ${kept.length} objective(s)</span>`;
     html += kept.map(c => `<div class="pile-card">
         <div style="display:flex;justify-content:space-between;gap:.5rem">
-          <span>${esc(_ngLabel(c))}</span>
+          <span>${esc(_ngLabel(c))}${_ngVpBadge(c.card)}</span>
           <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
         </div>
         ${_ngDescHtml(c)}
@@ -2706,6 +2706,10 @@ async function _renderNGModView(game) {
 }
 
 const _ngLabel = c => `${c.card.name}${c.card.card_natural_id ? ` (${c.card.card_natural_id})` : ''}`;
+// A National Goal's VP are kept in the card's ops_value (a National Goal is
+// never played for CP). Shown beside its name wherever it is listed.
+const _ngVp = card => (card && card.ops_value > 0) ? card.ops_value : null;
+const _ngVpBadge = card => _ngVp(card) ? ` <span class="badge" style="background:#6b3fa0;color:#fff" title="Victory points for this National Goal">${_ngVp(card)} VP</span>` : '';
 // A National Goal's rules text. Shown wherever the card itself is listed —
 // the name alone doesn't say what the objective actually asks for.
 const _ngDescHtml = c => (c.card && c.card.description)
@@ -2739,7 +2743,7 @@ async function _renderNGBody(game, myPlayer) {
     html += '<div class="text-sm text-muted" style="margin-bottom:.4rem">Your objectives — secret until you reveal them, or until the Great War / the end of Turn 7:</div>';
     html += kept.map(c => `<div class="pile-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem">
-          <span>${esc(_ngLabel(c))}</span>
+          <span>${esc(_ngLabel(c))}${_ngVpBadge(c.card)}</span>
           <span style="display:inline-flex;align-items:center;gap:.4rem;flex-shrink:0">
             <span class="text-muted text-xs">${c.secret ? 'face-down' : 'revealed'}</span>
             ${c.secret ? `<button class="btn-ghost btn-sm ng-reveal-btn" data-id="${c.id}" title="Announce to the whole table that you hold this National Goal. The card stays in your hand.">Reveal</button>` : ''}
@@ -2824,7 +2828,7 @@ async function openNGSelectModal(cards, opts = {}) {
     <div id="ng-pick">${cards.map(c => `
       <label class="pile-card" style="display:flex;gap:.5rem;align-items:flex-start;cursor:pointer">
         <input type="radio" name="ngkeep" value="${c.id}" style="margin-top:.2rem">
-        <span><strong>${esc(c.card.name)}</strong> <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span>
+        <span><strong>${esc(c.card.name)}</strong>${_ngVpBadge(c.card)} <span class="text-muted text-xs">${esc(c.card.card_natural_id || '')}</span>
         ${c.card.description ? `<br><span class="text-xs text-muted">${esc(c.card.description)}</span>` : ''}</span>
       </label>`).join('')}</div>
     ${newAdmin ? `<hr style="margin:.6rem 0;border:none;border-top:1px solid var(--border)">
@@ -9411,10 +9415,10 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} kept 1 National Goal${d.new_admin ? ' and returned cards to the deck (New Administration)' : ''} (secret)`;
     case 'ng_revealed':
       return d.reason === 'great_war'
-        ? `[AUTO] revealed ${f(d.faction)}'s National Goal (Great War): ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`
-        : `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+        ? `[AUTO] revealed ${f(d.faction)}'s National Goal (Great War): ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`
+        : `${f(d.faction)} revealed National Goal: ${esc(d.card_name || '')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`;
     case 'ng_unification_taken':
-      return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}`;
+      return `[GERMANY] took the Unification as the Turn 1 National Goal — revealed: ${esc(d.card_name || 'Unification')}${d.card_natural_id ? ` (${d.card_natural_id})` : ''}${d.vp ? `, ${d.vp} VP` : ''}`;
     case 'ie_new_admin_unlocked':
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
