@@ -254,11 +254,12 @@ async function checkTmVpAndMap(page, who) {
     [...document.querySelectorAll('#tm-vp-sum .tm-vp-chip')].map(c => c.innerText.trim())))
     .map(c => { const m = c.match(/(\w+)\s+(-?\d+)$/); return [m[1].toLowerCase(), Number(m[2])]; }));
   assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP');
-  // ...the VP table shows what the server stores, which a map save does not
-  // reload (only the 30 s sync poll does): reload it with the page's ↻ Refresh.
+  // ...and the VP table follows the server at once: the save's answer carries
+  // the VP the server worked out (no reload, no ↻ Refresh, focus left as is).
+  await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to show the new VP without a reload');
   await page.locator('#tm-place-panel [data-act="close"]').click();
   await page.click('#refresh-game-btn');
-  await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to show the new VP');
+  await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to keep the new VP after a reload');
   assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP, after the refresh');
 }
 

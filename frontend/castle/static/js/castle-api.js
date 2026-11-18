@@ -26,9 +26,9 @@ function _clearToken() {
 // without each call site remembering to refresh.
 let _mutationHook = null;
 function onMutation(fn) { _mutationHook = fn; }
-function _fireMutation(method, path) {
+function _fireMutation(method, path, data) {
   if (method === 'GET' || !_mutationHook) return;
-  try { _mutationHook(path, method); } catch (_) { /* never break the action */ }
+  try { _mutationHook(path, method, data); } catch (_) { /* never break the action */ }
 }
 
 // One id per write request, so the server's command log can tell a resent
@@ -72,7 +72,7 @@ async function _request(method, path, body = null) {
   const data = await res.json().catch(() => ({}));
   _checkVersion(res, data);
   if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
-  _fireMutation(method, path);
+  _fireMutation(method, path, data);
   return data;
 }
 

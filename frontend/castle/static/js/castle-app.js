@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale } from './castle-api.js?v=57';
+import { CastleAPI, onMutation, onStale } from './castle-api.js?v=58';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=48';
 import { renderIeMap, ieBusy } from './ie-map.js?v=9';
 
@@ -35,8 +35,27 @@ let _backScreen   = 'games'; // which list to go back to from game detail
 // "nothing happened". Debounced so a burst of calls collapses into one refresh.
 let _gameRefreshTimer = null;
 let _gameRefreshing   = false;
-function _scheduleGameRefresh(path) {
+// The VP and hand sizes are the server's (worked out after every write): a
+// board save's answer carries the game with them, so the players' table and
+// the VP panel follow at once, without the full reload a /variables save
+// must not trigger (see below).
+let _lastDeckState = null;
+function _applySavedPlayers(data) {
+  if (!data || !Array.isArray(data.players) || !currentGame || data.id !== currentGame.id) return;
+  let changed = false;
+  data.players.forEach(sp => {
+    const p = currentGame.players.find(x => x.id === sp.id);
+    if (p && (p.current_vp !== sp.current_vp || p.cards_next_turn !== sp.cards_next_turn)) {
+      p.current_vp = sp.current_vp; p.cards_next_turn = sp.cards_next_turn; changed = true;
+    }
+  });
+  if (!changed) return;
+  try { renderPlayers(currentGame); } catch (_) { /* the next full refresh redraws it */ }
+  if (!isObserver && _lastDeckState) { try { renderInfoPanel(currentGame, _lastDeckState); } catch (_) { /* idem */ } }
+}
+function _scheduleGameRefresh(path, method, data) {
   if (!currentGameId) return;
+  if (typeof path === 'string' && /\/variables(\?|$)/.test(path)) { _applySavedPlayers(data); return; }
   // Dice rolls and chat messages only append to the log (their own handlers
   // refresh it) — a full reload would needlessly wipe the inline dice result.
   // Variable saves are skipped too: PIP boards persist silent state (markers,
@@ -1464,6 +1483,7 @@ async function loadGameDetail(gameId, opts = {}) {
       renderShownToMeUnderHand(game);
       renderShownByMeUnderHand(game);
       renderLog(log);
+      _lastDeckState = deckState;
       renderInfoPanel(game, deckState);
     }
 
