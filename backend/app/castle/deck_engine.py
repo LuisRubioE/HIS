@@ -7326,6 +7326,7 @@ def show_cards_to_player(
     item_type = "treasure" if all_treasure else ("mixed" if any_treasure else "card")
     _log(db, game.id, turn, user_id, user_name, "show_cards", {
         "to_user_id": to_user_id,
+        "to_faction": to_faction,     # shown in the journal to the two players and the moderator only
         "show_type": show_type,
         "count": len(records),
         "from_faction": from_player.faction,

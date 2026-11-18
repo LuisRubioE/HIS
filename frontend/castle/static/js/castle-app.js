@@ -4348,9 +4348,26 @@ function _pipReligionOnControlChange(minorKey, newControl, deferSave) {
   }
   _pipRenderReligion();
 }
+// What makes the Schism impossible for the rest of the game (Player Aid,
+// Excommunication: "When the Schism becomes impossible").
+function _pipSchismBlockers() {
+  const gv = (currentGame && currentGame.game_variables) || {};
+  const out = [];
+  if ((_pipAbbeys || gv.pip_abbeys || {}).amalfion) out.push('the Abbey of Amalfi (Amalfion) is active');
+  const popes = new Set([...(gv.pip_past_popes || []), (gv.rulers || {}).papacy].filter(Boolean));
+  if (popes.has('theophilus_i')) out.push('Theophilus I has been elected Pope');
+  if (popes.has('john_xx')) out.push('John XX has been elected Pope');
+  if (((gv.pip_vp_store || {}).papacy || []).some(x => /council of constantinople/i.test((x && x.label) || '')))
+    out.push('the Council of Constantinople has been held');
+  return out;
+}
 function _pipToggleSchism() {
   if (!_pipReligion) return;
   const on = !_pipReligion.schism;
+  if (on) {
+    const why = _pipSchismBlockers();
+    if (why.length && !confirm(`The Schism should be impossible now: ${why.join('; ')}.\n\nTrigger it anyway (only to correct a mistake)?`)) return;
+  }
   _pipReligion.schism = on;
   if (on) {
     // Byzantium turns Orthodox; every minor it currently controls follows.
@@ -9296,7 +9313,12 @@ function _formatLogEntryText(e) {
     case 'show_cards': {
       const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
-      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${note(d.notes)}`;
+      // The recipient comes only to the two players and the moderator (the
+      // server leaves it out for everyone else); older entries name a user.
+      const toFac = d.to_faction || (d.to_user_id != null
+        ? ((currentGame && currentGame.players) || []).find(p => p.user_id === d.to_user_id && p.faction !== 'moderator')?.faction
+        : null);
+      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${toFac ? ` to ${f(toFac)}` : ''}${note(d.notes)}`;
     }
     case 'player_passed':    return d.auto
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`

@@ -448,6 +448,30 @@ def get_game(
     return game
 
 
+def _seat_of(db: Session, game_id: int, faction: Optional[str]):
+    """The player who holds a faction's seat now: a confirmed seat, the latest
+    if there were ever two. A card given or shown 'to France' goes to whoever
+    plays France, never to a seat that is no longer in play."""
+    if not faction:
+        return None
+    q = db.query(castle_models.CastleGamePlayer).filter(
+        castle_models.CastleGamePlayer.game_id == game_id,
+        castle_models.CastleGamePlayer.faction == faction)
+    return (q.filter(castle_models.CastleGamePlayer.status == "confirmed")
+            .order_by(castle_models.CastleGamePlayer.id.desc()).first()
+            or q.order_by(castle_models.CastleGamePlayer.id.desc()).first())
+
+
+def _log_copy(entry, data: dict):
+    return castle_models.CastleActionLog(
+        id=entry.id, game_id=entry.game_id, turn_number=entry.turn_number,
+        user_id=entry.user_id, user_name=entry.user_name,
+        action_type=entry.action_type, card_instance_id=entry.card_instance_id,
+        action_data=data, sequence_number=entry.sequence_number,
+        created_at=entry.created_at,
+    )
+
+
 @router.get("/games/{game_id}/log", response_model=List[CastleActionLogOut])
 def get_game_log(
     game_id: int,
@@ -465,6 +489,12 @@ def get_game_log(
     my_factions = {p.faction for p in game.players if p.user_id == current_user.id and p.faction}
     is_mod = "moderator" in my_factions
     is_admin = current_user.role == his_models.UserRole.admin
+    # Who a hand or card was shown to is known to the one who showed it, the
+    # one who saw it and the moderator; to an administrator only when not
+    # playing in this game (a tournament player who is also an admin sees
+    # what any other player sees).
+    plays_here = bool(my_factions - {"moderator"})
+    sees_all_shows = is_mod or (is_admin and not plays_here)
 
     # Redact card names from draw_card entries the user didn't draw themselves
     _SECRET_TYPES = {"draw_card"}
@@ -474,20 +504,18 @@ def get_game_log(
     for entry in entries:
         if hide_seal and entry.action_type in SEAL_LOG_TYPES:
             continue
+        if entry.action_type == "show_cards" and not sees_all_shows:
+            d = entry.action_data or {}
+            if d.get("to_user_id") != current_user.id and d.get("from_faction") not in my_factions:
+                data = {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")}
+                entry = _log_copy(entry, data)
         if entry.action_type in _SECRET_TYPES and not is_mod and not is_admin:
             entry_faction = (entry.action_data or {}).get("faction")
             if entry_faction not in my_factions:
                 data = dict(entry.action_data or {})
                 data.pop("card_name", None)
                 data.pop("card_natural_id", None)
-                # Build a copy with redacted data
-                entry = castle_models.CastleActionLog(
-                    id=entry.id, game_id=entry.game_id, turn_number=entry.turn_number,
-                    user_id=entry.user_id, user_name=entry.user_name,
-                    action_type=entry.action_type, card_instance_id=entry.card_instance_id,
-                    action_data=data, sequence_number=entry.sequence_number,
-                    created_at=entry.created_at,
-                )
+                entry = _log_copy(entry, data)
         result.append(entry)
     return result
 
@@ -1814,10 +1842,7 @@ def give_card(
         from_player = my_players[0]
 
     # Resolve recipient
-    to_player = db.query(castle_models.CastleGamePlayer).filter(
-        castle_models.CastleGamePlayer.game_id == game_id,
-        castle_models.CastleGamePlayer.faction == data.to_faction,
-    ).first()
+    to_player = _seat_of(db, game_id, data.to_faction)
     if not to_player:
         raise HTTPException(404, f"Faction '{data.to_faction}' not found in game")
 
@@ -2222,10 +2247,7 @@ def show_card(
     if not inst:
         raise HTTPException(404, "Card not in your hand")
 
-    to_player = db.query(castle_models.CastleGamePlayer).filter(
-        castle_models.CastleGamePlayer.game_id == game_id,
-        castle_models.CastleGamePlayer.faction == data.to_faction,
-    ).first()
+    to_player = _seat_of(db, game_id, data.to_faction)
     if not to_player:
         raise HTTPException(404, f"Faction '{data.to_faction}' not found")
 
@@ -2267,10 +2289,7 @@ def show_hand(
     if not hand:
         raise HTTPException(400, "Hand is empty")
 
-    to_player = db.query(castle_models.CastleGamePlayer).filter(
-        castle_models.CastleGamePlayer.game_id == game_id,
-        castle_models.CastleGamePlayer.faction == data.to_faction,
-    ).first()
+    to_player = _seat_of(db, game_id, data.to_faction)
     if not to_player:
         raise HTTPException(404, f"Faction '{data.to_faction}' not found")
 
@@ -2602,10 +2621,7 @@ def admin_move_card(
     if data.target_state in ("in_hand", "stored_loot"):
         if not data.target_faction:
             raise HTTPException(400, f"target_faction required when moving to {data.target_state}")
-        target_player = db.query(castle_models.CastleGamePlayer).filter(
-            castle_models.CastleGamePlayer.game_id == game_id,
-            castle_models.CastleGamePlayer.faction == data.target_faction,
-        ).first()
+        target_player = _seat_of(db, game_id, data.target_faction)
         if not target_player:
             raise HTTPException(404, f"Faction '{data.target_faction}' not found")
 
