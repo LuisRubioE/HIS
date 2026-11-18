@@ -1132,7 +1132,8 @@ def pip_t1_respond(
     if not _pip_user_controls(game, current_user, faction):
         raise HTTPException(403, f"You do not control {faction}")
     try:
-        deck_engine._pip_t1_diplo_respond(db, game, item_id, accept, current_user.id, current_user.display_name)
+        deck_engine._pip_t1_diplo_respond(db, game, item_id, accept, current_user.id, current_user.display_name,
+                                          faction=faction)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     db.commit(); db.refresh(game); return game

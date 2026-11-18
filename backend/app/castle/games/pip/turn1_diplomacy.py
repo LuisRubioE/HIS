@@ -46,6 +46,8 @@ def announce(st: dict, faction: str, text: str) -> List[Event]:
 
 def respond(st: dict, faction: str, item_id: int, accept: bool) -> List[Event]:
     step, d = _open(st)
+    if faction is not None and faction != d.get("recipient"):
+        raise RuleError(f"Only {d.get('recipient')} may answer these announcements")
     items = [dict(x) for x in (d.get("items") or [])]
     it = next((x for x in items if x.get("id") == item_id), None)
     if it is None:

@@ -41,3 +41,14 @@ def test_answers_once_and_only_existing_items():
     t1.respond(st, "papacy", 1, False)
     with pytest.raises(RuleError, match="Already answered"):
         t1.respond(st, "papacy", 1, True)
+
+
+def test_only_the_recipient_answers():
+    """Before 18 Nov 2026 any player could answer, on the recipient's behalf,
+    by sending a faction of their own."""
+    st = opening()
+    t1.announce(st, "byzantium", "x")
+    with pytest.raises(RuleError, match="Only papacy may answer"):
+        t1.respond(st, "seljuk", 1, True)
+    assert st["diplo1"]["items"][0]["status"] == "pending"
+    t1.respond(st, "papacy", 1, True)
