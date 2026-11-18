@@ -3929,15 +3929,9 @@ function _pipRulerBonus(power) {
 function _pipHandSize(power) {
   return Math.max(0, _pipKeysCards(power) + _pipRulerBonus(power) + _pipCardMarkerNet(power));
 }
-function _pipPushHand() {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp || !_pipMapLoaded()) return;
-  const hs = {}; let diff = false;
-  _PIP_VP_MAJ.forEach(p => { const h = _pipHandSize(p); hs[p] = h; const pl = currentGame.players.find(x => x.faction === p); if (pl && pl.cards_next_turn !== h) diff = true; });
-  if (diff && typeof CastleAPI !== 'undefined' && currentGameId)
-    CastleAPI.updateVariables(currentGameId, { hand_sizes: hs }, activeFaction || null)
-      .then(() => { _PIP_VP_MAJ.forEach(p => { const pl = currentGame.players.find(x => x.faction === p); if (pl) pl.cards_next_turn = hs[p]; }); })
-      .catch(() => {});
-}
+// PIP's hand sizes are the server's (deck_engine._pip_hand_size, worked out at
+// the deal; a browser's are ignored): nothing to send.
+function _pipPushHand() { /* nothing to send */ }
 function _pipCardMarkerAdd(power, sign) {
   (_pipVp.cards[power] = _pipVp.cards[power] || []).push({ sign: sign < 0 ? -1 : 1, note: '' });
   _pipSaveVp(); _pipRenderVp(); _pipPushHand();

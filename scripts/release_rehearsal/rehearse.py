@@ -50,6 +50,7 @@ KNOWN_SCHEMA_ADDS = {
     "table castle_game_rng": "Phase 0: secret seed and counter of each game's random generator (castle/rng.py)",
     "table castle_commands": "Phase 0: command recorder, one row per state-changing request (castle/commands.py)",
     "table castle_snapshots": "Phase 0: full state documents at key points (castle/fingerprint.py)",
+    "table castle_client_events": "Browser errors, failed saves and tripped guards nobody would see (castle/client_events.py, migration 0003)",
     "table alembic_version": "Alembic baseline: records the schema revision (docs/MIGRATIONS.md)",
     "column castle_games.state_version": "Phase 0: command counter of each game",
     "column games.stage": "Tournaments: round / stage of a table",
