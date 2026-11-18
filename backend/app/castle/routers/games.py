@@ -958,8 +958,11 @@ def update_variables(
 
     # Update hand sizes — only log factions that actually changed.
     # PIP computes hand sizes server-side (keys + ruler + card markers) at deal
-    # time, so a client-supplied count is ignored (can't be inflated).
-    if data.hand_sizes is not None and game.game_type_code != "pip":
+    # time, so a client-supplied count is ignored (can't be inflated). TM's,
+    # and IE's while its map is in use, are worked out by the server after
+    # every write (castle/hand_sizes.py): a browser's are ignored too.
+    from ..hand_sizes import server_owned as _hands_server_owned
+    if data.hand_sizes is not None and game.game_type_code != "pip" and not _hands_server_owned(game):
         # During the Great War hand sizes are frozen at 0 and cannot be edited.
         if game.game_type_code == "ie" and (game.game_variables or {}).get("great_war"):
             raise HTTPException(400, "Hand sizes are frozen during the Great War")

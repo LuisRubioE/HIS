@@ -16,10 +16,14 @@ logger = logging.getLogger(__name__)
 def refresh(db, game) -> dict:
     """Bring a game's derived values in line with its state. Returns what changed."""
     code = getattr(game, "game_type_code", None)
+    out = {}
     if code == "tm":
         from .tm_vp import refresh as tm
-        return {"vp": tm(db, game)}
+        out["vp"] = tm(db, game)
     if code == "pip":
         from .pip_vp import refresh as pip
-        return {"vp": pip(db, game)}
-    return {}
+        out["vp"] = pip(db, game)
+    if code in ("tm", "ie"):
+        from .hand_sizes import refresh as hands
+        out["hand_sizes"] = hands(db, game)
+    return out

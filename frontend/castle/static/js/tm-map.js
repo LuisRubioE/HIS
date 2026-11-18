@@ -1946,20 +1946,9 @@ function handFor(pl, t) {
   (S.vars.vp.cur.cards[pl] || []).concat(derivedCardMarkers(pl)).forEach(m => lines.push([(m.sign < 0 ? '−1 card: ' : '+1 card: ') + (m.note || 'marker'), m.sign]));
   return { lines, pending, total: Math.max(0, lines.reduce((n, l) => n + l[1], 0)) };
 }
-let _handPushed = '';
-function pushHand() {
-  if (!S || S.ctx.readOnly() || S.game.status !== 'active') return;
-  const t = turnNow() + 1, want = {};
-  PLAYERS.forEach(p => {
-    const pl = (S.game.players || []).find(x => x.faction === p);
-    const n = handFor(p, t).total;
-    if (pl && pl.cards_next_turn !== n) { want[p] = n; pl.cards_next_turn = n; }
-  });
-  const key = JSON.stringify(want);
-  if (!Object.keys(want).length || key === _handPushed) return;
-  _handPushed = key;
-  S.ctx.api.updateVariables(S.game.id, { hand_sizes: want }, S.ctx.faction()).catch(() => {});
-}
+// The cards each player draws next turn are the server's now (backend
+// castle/hand_sizes.py works them out after every change, as handFor does).
+function pushHand() { /* nothing to send */ }
 function handBlock(p) {
   const t = turnNow() + 1, h = handFor(p, t);
   const checks = drawChecks(p, t).filter(c => !c.auto);

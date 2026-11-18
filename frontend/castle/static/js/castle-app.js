@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation, onStale } from './castle-api.js?v=58';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=48';
-import { renderIeMap, ieBusy } from './ie-map.js?v=9';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=49';
+import { renderIeMap, ieBusy } from './ie-map.js?v=10';
 
 // A newer CASTLE is on the server: this tab's code is out of date, and the
 // server refuses its writes until it reloads (castle-api.js, onStale).
@@ -8947,6 +8947,7 @@ const ACTION_EMOJI = {
   variables_updated: '⚙️',
   tm_vp_from_map: '⚙️',
   pip_vp_from_map: '⚙️',
+  hand_sizes_from_map: '⚙️',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9397,6 +9398,11 @@ function _formatLogEntryText(e) {
       return `[OTTOMAN] used VQ-001 Grand Vizier to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
     case 'grand_vizier_declined':
       return `[OTTOMAN] declined to use Grand Vizier — ${esc(d.cancelled_card || '')} resolves`;
+    case 'hand_sizes_from_map': {
+      const old = d.old_hand_sizes || {};
+      return 'Cards next turn, from the board: ' + Object.entries(d.hand_sizes || {})
+        .map(([fc, n]) => `${fc.toUpperCase()} ${old[fc] != null ? old[fc] + ' → ' : ''}${n}`).join(' · ');
+    }
     case 'tm_vp_from_map':
     case 'pip_vp_from_map': {
       const oldVp = d.old_vp || {};

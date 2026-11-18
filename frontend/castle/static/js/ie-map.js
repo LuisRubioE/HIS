@@ -252,14 +252,9 @@ function syncDerived() {
       persist(`⚓ ${powerName(me)} power projection ${was} → ${pp} (automatic, 3.3.1)`);
     }
   }
-  const want = {};
-  (S.game.players || []).forEach(pl => {
-    if (!PLAYERS.includes(pl.faction)) return;
-    const n = cardsNextTurn(pl.faction).total;
-    if (pl.cards_next_turn !== n) { want[pl.faction] = n; pl.cards_next_turn = n; }
-  });
-  if (Object.keys(want).length && S.game.status === 'active')
-    S.ctx.api.updateVariables(S.game.id, { hand_sizes: want }, me).catch(() => {});
+  // The cards each player draws next turn are the server's now (backend
+  // castle/hand_sizes.py works them out after every change, as cardsNextTurn
+  // does): nothing to send.
 }
 // The summary above the player displays, and the Prep Phase discard (10.4).
 function renderSummary() {

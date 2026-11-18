@@ -550,7 +550,10 @@ class _TmBoard:
         if not any(m.get("kind") == "piece" for m in ms):
             ms = ms + [m for m in d["initial"] if isinstance(m, dict) and m.get("kind") == "piece"]
         self.markers = ms
-        self.ctrl = {m.get("space"): m.get("power") for m in ms if m.get("kind") == "control"}
+        self.ctrl = {}
+        for m in ms:                     # the first control marker on a space counts, as on the map
+            if m.get("kind") == "control" and m.get("space") not in self.ctrl:
+                self.ctrl[m.get("space")] = m.get("power")
         minors = self.gv.get("tm_minors") or {}
         self.navarre_ally = ((minors.get("navarre") or {}).get("control")) if isinstance(minors, dict) else None
 
@@ -1695,7 +1698,8 @@ def _tm_card_markers(b: _TmBoard, faction: str) -> int:
     n = 0
     vp = b.gv.get("tm_vp") or {}
     for m in ((vp.get("cards") or {}).get(faction) or []) if isinstance(vp, dict) else []:
-        if isinstance(m, dict):
+        # the old '1470 setup' markers are not cards any more (the map drops them too)
+        if isinstance(m, dict) and m.get("note") != "1470 setup":
             n += -1 if (m.get("sign") or 0) < 0 else 1
     lost = lambda keys, who: sum(1 for k in keys if b.in_play(k) and not b.held_by(who, k))
     if faction == "muslim":
