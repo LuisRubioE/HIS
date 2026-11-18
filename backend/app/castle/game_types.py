@@ -18,10 +18,25 @@ retiring one, means touching one entry and not the recorder:
   stay readable.
 """
 from dataclasses import dataclass, field
-from typing import Callable, Dict, FrozenSet, Optional
+from typing import Callable, Dict, FrozenSet, Optional, Tuple
 
 # Free board edits shared by every game: the board, VP and hand-size editor.
 _COMMON_FREE_EDITS = frozenset({"games.update_variables"})
+
+
+@dataclass(frozen=True)
+class PhaseSpec:
+    """One step of a game's turn (docs/CASTLE_FASE1_DISENO.md, 7.1).
+    ``rules`` names the module whose pure rules run it once it has been
+    separated from the routes (castle/games/...), else None; ``note`` says
+    what CASTLE does there today."""
+    name: str
+    rule: str = ""                     # the rulebook section
+    rules: Optional[str] = None
+    note: str = ""
+
+
+_DIPLOMACY = "castle.games.common.diplomacy"
 
 
 @dataclass(frozen=True)
@@ -32,6 +47,7 @@ class GameTypeSpec:
     private_gv_keys: FrozenSet[str] = frozenset()
     fingerprint_extra: Optional[Callable] = None     # (db, game) -> dict
     retired: bool = False
+    phases: Tuple[PhaseSpec, ...] = ()     # the turn, in order
 
 
 GAME_TYPES: Dict[str, GameTypeSpec] = {
@@ -40,10 +56,31 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         # Response-card settings and the Espionage decision are private to
         # their holder (deck_engine._TM_RESP_KEY, tm_espionage.PRIVATE).
         private_gv_keys=frozenset({"tm_resp_cfg", "tm_esp_private"}),
+        phases=(
+            PhaseSpec("card_draw", "8", note="server: Charisma, Aragon, noble houses, Perpignan rolls, the deal"),
+            PhaseSpec("diplomacy", "9", _DIPLOMACY, "the panel's rounds (common); ransoms 9.3 and wars 9.4: tm_diplomacy.py"),
+            PhaseSpec("spring", "10", note="Espionage, Headlines, naval escort, deployment: tm_espionage.py, headlines, tm_spring.py"),
+            PhaseSpec("action", "11-17", note="card mechanics only; the map is edited by hand"),
+            PhaseSpec("winter", "18", note="server: rolls 18.3/18.5/18.8, replacements 18.6, the rest by hand"),
+            PhaseSpec("victory", "22", note="server: surrenders, VP awards, the record, the winner"),
+        ),
     ),
-    "pip": GameTypeSpec("pip", "Primus Inter Pares"),
-    "ie": GameTypeSpec("ie", "Imperial Elegy"),
-    "vq": GameTypeSpec("vq", "Virgin Queen"),
+    "pip": GameTypeSpec("pip", "Primus Inter Pares", phases=(
+        PhaseSpec("turn1_opening", note="Turn 1 only: Civitate, two limited negotiations, the Macedonian Dynasty"),
+        PhaseSpec("diplomacy", rules=_DIPLOMACY, note="from Turn 2"),
+        PhaseSpec("spring", note="deployment, by hand on the map"),
+        PhaseSpec("edicts", note="routers/edicts.py"),
+        PhaseSpec("action", note="card mechanics only"),
+        PhaseSpec("winter", note="server: ruler mortality, the Conclave, Romanos IV"),
+    )),
+    "ie": GameTypeSpec("ie", "Imperial Elegy", phases=(
+        PhaseSpec("preparation", "10", note="the deal and the stability discard"),
+        PhaseSpec("diplomacy", rules=_DIPLOMACY),
+        PhaseSpec("action", note="card mechanics only"),
+        PhaseSpec("national_goals", note="end of turns 1, 3 and 5"),
+        PhaseSpec("great_war", note="its own turn track once detonated (the full IE sequence is to be confirmed)"),
+    )),
+    "vq": GameTypeSpec("vq", "Virgin Queen"),     # recorded and replayed, its rules not separated: it leaves CASTLE
 }
 
 # A game type missing here is still recorded, with the common defaults; a test

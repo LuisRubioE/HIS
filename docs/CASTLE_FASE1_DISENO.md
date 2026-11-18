@@ -229,6 +229,14 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 
 **PR 2 hecho**: descarga de la historia para administradores, exportación de casos anonimizados (`replay export`), reproducción de casos (`replay case`) y la carpeta `tests/replay_cases/` con su prueba. La carpeta está vacía hasta que se exporten las primeras partidas de staging.
 
+**Avance del 18 de noviembre:**
+
+- **Casos congelados de los tres juegos** (`tests/make_cases.py`): partidas guionizadas y deterministas (semilla fija, también para los dados) que recorren las fases de cada juego a través de la API real: TM 3 turnos (181 acciones), IE 3 turnos (187), PIP 4 turnos (87), más la de los bots. Se reproducen en la integración continua (PR 5).
+- **El diario como estado (sección 6, PR 4)**: las cuentas de resoluciones de TM y los eventos ya jugados en el turno de PIP son estado de la partida; las partidas anteriores las calculan una vez desde su diario. La de VQ se deja como está.
+- **Marco común (PR 6)**: `castle/games/common/phase.py` (`Event`, `RuleError`, `Actor`) y la secuencia de fases de cada juego en `game_types.py` (`PhaseSpec`).
+- **Diplomacia común separada (PR 7, primera parte)**: reglas puras en `castle/games/common/diplomacy.py`, adaptador en `diplomacy_db.py`; las rutas solo cargan, aplican y guardan. Comprobado: los cuatro casos se reproducen sin divergencias, y **el diario sale idéntico línea a línea** en una partida de cada juego jugada con el código anterior y con el nuevo (76 líneas de Diplomacia); siete pruebas de las reglas puras, sin base de datos.
+- Pendiente del PR 7: los rescates y guerras de TM (`tm_diplomacy.py`) y la diplomacia limitada del Turno 1 de PIP.
+
 ## 10. Plan de entrega
 
 | PR | Contenido | Criterio de aceptación |

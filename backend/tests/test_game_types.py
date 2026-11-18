@@ -23,3 +23,17 @@ def test_private_keys_match_the_scrub():
 def test_unknown_type_falls_back():
     spec = game_types.spec_for("zz")
     assert "games.update_variables" in spec.free_edit_verbs and not spec.retired
+
+
+def test_every_separated_phase_names_its_rules_module():
+    """A phase whose rules have been separated names a module that exists
+    (docs/CASTLE_FASE1_DISENO.md, 7.1)."""
+    import importlib
+    from app.castle.game_types import GAME_TYPES
+    for code, spec in GAME_TYPES.items():
+        if spec.retired:
+            continue
+        for ph in spec.phases:
+            if ph.rules:
+                importlib.import_module("app." + ph.rules)
+    assert any(ph.rules for ph in GAME_TYPES["tm"].phases)

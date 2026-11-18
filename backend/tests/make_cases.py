@@ -45,6 +45,16 @@ def main(argv=None) -> int:
 
     Base.metadata.create_all(bind=engine)
     rnd = random.Random(a.seed)
+    # The game's own secret seeds follow the script's seed too, so the same
+    # play gives the same dice on any version of the code (to compare two).
+    import hashlib
+    from app.castle import rng as _rng
+    _n = {"i": 0}
+
+    def _seed():
+        _n["i"] += 1
+        return hashlib.sha256(f"make_cases/{a.code}/{a.seed}/{_n['i']}".encode()).digest()
+    _rng.new_seed = _seed
     with TestClient(app) as client:
         db = SessionLocal()
         try:
@@ -329,6 +339,17 @@ def main(argv=None) -> int:
             for k, n in sorted(refused.items(), key=lambda x: -x[1])[:25]:
                 print(f"  refused x{n}: {k}")
 
+    if os.environ.get("MAKE_CASES_JOURNAL"):        # the journal, for comparing two versions of the code
+        import json
+        from app.castle import models as cm
+        db = SessionLocal()
+        try:
+            rows = db.query(cm.CastleActionLog).filter_by(game_id=gid).order_by(cm.CastleActionLog.sequence_number).all()
+            with open(os.environ["MAKE_CASES_JOURNAL"], "w", encoding="utf-8") as f:
+                json.dump([{"seq": r.sequence_number, "type": r.action_type, "data": r.action_data,
+                            "user": r.user_name, "turn": r.turn_number} for r in rows], f, ensure_ascii=False, indent=0, default=str)
+        finally:
+            db.close()
     from app.castle.replay import export_case, load_case
     case = load_case(url, gid)
     return export_case(case, a.out, allow_unrevealed=True)
