@@ -1928,15 +1928,39 @@ def _tm_card_in_state(
     )
 
 
+# How many times each active card has been resolved (TM two-phase cards) is
+# state, in game_variables.tm_resolve_counts {instance id: n}, not something
+# read back from the journal (docs/CASTLE_FASE1_DISENO.md, 6). A game older
+# than this has no such key: its counts are worked out once from the journal,
+# the way they always were, and kept from then on.
+def _tm_resolve_counts_from_log(db: Session, game_id: int) -> dict:
+    rows = (db.query(models.CastleActionLog.card_instance_id)
+            .filter(models.CastleActionLog.game_id == game_id,
+                    models.CastleActionLog.action_type == "resolve_active_event",
+                    models.CastleActionLog.card_instance_id.isnot(None)).all())
+    out: dict = {}
+    for (iid,) in rows:
+        out[str(iid)] = out.get(str(iid), 0) + 1
+    return out
+
+
 def _tm_resolve_count(db: Session, card_instance: models.CastleGameCardInstance) -> int:
-    return (
-        db.query(models.CastleActionLog)
-        .filter(
-            models.CastleActionLog.game_id == card_instance.game_id,
-            models.CastleActionLog.action_type == "resolve_active_event",
-            models.CastleActionLog.card_instance_id == card_instance.id,
-        ).count()
-    )
+    game = db.get(models.CastleGame, card_instance.game_id)
+    counts = (game.game_variables or {}).get("tm_resolve_counts") if game else None
+    if not isinstance(counts, dict):
+        counts = _tm_resolve_counts_from_log(db, card_instance.game_id)
+    return int(counts.get(str(card_instance.id), 0))
+
+
+def _tm_note_resolution(db: Session, game: models.CastleGame, card_instance) -> None:
+    gv = dict(game.game_variables or {})
+    counts = gv.get("tm_resolve_counts")
+    counts = dict(counts) if isinstance(counts, dict) else _tm_resolve_counts_from_log(db, game.id)
+    counts[str(card_instance.id)] = int(counts.get(str(card_instance.id), 0)) + 1
+    gv["tm_resolve_counts"] = counts
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
 
 
 # PIP reminder cards that sit in_play until their trigger, then go to a fixed
@@ -6708,14 +6732,46 @@ def draw_card(
     return inst
 
 
-def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
-    turn = _current_turn(db, game.id)
+# The events fired this turn (PIP: an event never happens twice in a turn) are
+# state, in game_variables.pip_events_this_turn {"turn": n, "ids": [...]}, not
+# read back from the journal (docs/CASTLE_FASE1_DISENO.md, 6); a new turn
+# makes the list stale by its turn number. A game older than this, mid-turn,
+# has no such key: the turn's list is worked out once from the journal.
+def _pip_events_from_log(db: Session, game_id: int, turn: int) -> list:
     rows = db.query(models.CastleActionLog.action_data).filter(
-        models.CastleActionLog.game_id == game.id,
+        models.CastleActionLog.game_id == game_id,
         models.CastleActionLog.turn_number == turn,
         models.CastleActionLog.action_type == "play_event",
-    ).all()
-    return any((data or {}).get("card_natural_id") == natural_id for (data,) in rows)
+    ).order_by(models.CastleActionLog.sequence_number).all()
+    out = []
+    for (data,) in rows:
+        nid = (data or {}).get("card_natural_id")
+        if nid and nid not in out:
+            out.append(nid)
+    return out
+
+
+def _pip_events_this_turn(db: Session, game: models.CastleGame) -> list:
+    turn = _current_turn(db, game.id)
+    ev = (game.game_variables or {}).get("pip_events_this_turn")
+    if isinstance(ev, dict):
+        return list(ev.get("ids") or []) if ev.get("turn") == turn else []
+    return _pip_events_from_log(db, game.id, turn)
+
+
+def _pip_event_fired_this_turn(db: Session, game: models.CastleGame, natural_id: str) -> bool:
+    return natural_id in _pip_events_this_turn(db, game)
+
+
+def _pip_note_event(db: Session, game: models.CastleGame, natural_id: str) -> None:
+    ids = _pip_events_this_turn(db, game)
+    if natural_id not in ids:
+        ids.append(natural_id)
+    gv = dict(game.game_variables or {})
+    gv["pip_events_this_turn"] = {"turn": _current_turn(db, game.id), "ids": ids}
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
 
 
 def play_card(
@@ -6848,6 +6904,8 @@ def play_card(
     if new_state not in ("hc_discarded",) and not _is_home(card):
         card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
+    if game.game_type_code == "pip" and play_type == "event":
+        _pip_note_event(db, game, card.card_natural_id)   # before the journal line: a backfill must not count it twice
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, f"play_{play_type}", {
@@ -7142,6 +7200,8 @@ def resolve_active_event(
             game.game_variables = gv
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(game, "game_variables")
+    if game.game_type_code == "tm":
+        _tm_note_resolution(db, game, card_instance)     # before the journal line: a backfill must not count it
     db.flush()
 
     _log(db, game.id, turn, user_id, user_name, "resolve_active_event", {

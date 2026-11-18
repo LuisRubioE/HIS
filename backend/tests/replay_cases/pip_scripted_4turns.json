@@ -2600,7 +2600,7 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4508211262b1f245baed839674e899ccf26ca42211a5f595300b6b786325c83d",
+   "hash_after": "2560eeff3fda00bcc1a2588ce2e4130ba1014ede40d495a610cd2f8dbbf1e3e9",
    "hash_before": "b7544acf44aaa02ca9f65bce9ff1d91fe073dc84a139cc93862473a290ea838a",
    "hash_parts": {
     "cards": "e4b9e25374f9",
@@ -2609,6 +2609,7 @@
     "edicts": "7c8d219ef2fe",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "b6776393fc7e",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2663,8 +2664,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4d99f9f72a3b7f62278bf6cb34c4eb621a95255607a7d27f8247385eca5d088b",
-   "hash_before": "4508211262b1f245baed839674e899ccf26ca42211a5f595300b6b786325c83d",
+   "hash_after": "18dc75354e2dea95240880161f0f45764a87963cff7a76b3b92fa65fe10749ab",
+   "hash_before": "2560eeff3fda00bcc1a2588ce2e4130ba1014ede40d495a610cd2f8dbbf1e3e9",
    "hash_parts": {
     "cards": "efb1931d5f17",
     "diplomacy": "4f53cda18c2b",
@@ -2672,6 +2673,7 @@
     "edicts": "0bdf9b56f3fb",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "2c944a77170f",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2726,8 +2728,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3ce58bd800bbf2ad38b1ae4b3818b224e0b1e4856e13029c06c9a75ca8adb30b",
-   "hash_before": "4d99f9f72a3b7f62278bf6cb34c4eb621a95255607a7d27f8247385eca5d088b",
+   "hash_after": "695aed27e9de624f71c284f2f094101b62d247e2780ab52aad2070dd6ff725b5",
+   "hash_before": "18dc75354e2dea95240880161f0f45764a87963cff7a76b3b92fa65fe10749ab",
    "hash_parts": {
     "cards": "49d94cd2d1e5",
     "diplomacy": "4f53cda18c2b",
@@ -2735,6 +2737,7 @@
     "edicts": "c1549e4ae414",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "f1564683d7b1",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2789,8 +2792,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7223d0283cf20001798d98c64f080c43b27ffbc86b7e2a2d88a21ea3a56c792c",
-   "hash_before": "3ce58bd800bbf2ad38b1ae4b3818b224e0b1e4856e13029c06c9a75ca8adb30b",
+   "hash_after": "2fa306aa3404bbbaad6c0bbe38aca52267a12c7f1da6b7e035a35a26920001f0",
+   "hash_before": "695aed27e9de624f71c284f2f094101b62d247e2780ab52aad2070dd6ff725b5",
    "hash_parts": {
     "cards": "6ab8379b8a1a",
     "diplomacy": "4f53cda18c2b",
@@ -2798,6 +2801,7 @@
     "edicts": "874b6e8235f5",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "5ad7a18d96d3",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2852,8 +2856,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "00b4eedcfa3e48aa5dd6f7379e246ac505beab11b6c3d47827b7f3665ce03b15",
-   "hash_before": "7223d0283cf20001798d98c64f080c43b27ffbc86b7e2a2d88a21ea3a56c792c",
+   "hash_after": "1bd1ff4368f257b02caca6cea0e414161611681eccac3c12567d84b4a061a1b0",
+   "hash_before": "2fa306aa3404bbbaad6c0bbe38aca52267a12c7f1da6b7e035a35a26920001f0",
    "hash_parts": {
     "cards": "6ea0031f27d7",
     "diplomacy": "4f53cda18c2b",
@@ -2861,6 +2865,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "b94225ecf59c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2919,8 +2924,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "aa349483bd9eb1870991f3760715ef86148f47e567133c72738c0347d497da3c",
-   "hash_before": "00b4eedcfa3e48aa5dd6f7379e246ac505beab11b6c3d47827b7f3665ce03b15",
+   "hash_after": "808f30a9db44173d24acb9e2e7c049a6cfe6e61252150dcdf6675bd8460eeb80",
+   "hash_before": "1bd1ff4368f257b02caca6cea0e414161611681eccac3c12567d84b4a061a1b0",
    "hash_parts": {
     "cards": "4d61e9b6d640",
     "diplomacy": "4f53cda18c2b",
@@ -2928,6 +2933,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "b94225ecf59c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -2986,8 +2992,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "42928bfa512c181ec0f358d67886112d96594dd8a70ccd4e9d36c320a17b8982",
-   "hash_before": "aa349483bd9eb1870991f3760715ef86148f47e567133c72738c0347d497da3c",
+   "hash_after": "8faf07c7553346d90ca38f6cf524d6c84b3df67b4db8412471b7534bf3e88cec",
+   "hash_before": "808f30a9db44173d24acb9e2e7c049a6cfe6e61252150dcdf6675bd8460eeb80",
    "hash_parts": {
     "cards": "ff62467ec18d",
     "diplomacy": "4f53cda18c2b",
@@ -2995,6 +3001,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "d8487d74c5da",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3049,8 +3056,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e182fc15df57f928c4cece2b020817720a095f01a79d2c3d7a25c38a22841618",
-   "hash_before": "42928bfa512c181ec0f358d67886112d96594dd8a70ccd4e9d36c320a17b8982",
+   "hash_after": "0b5e4f5a943f54493e055c03e3ac75e1576cf570baf1eac7e7de07fa38800351",
+   "hash_before": "8faf07c7553346d90ca38f6cf524d6c84b3df67b4db8412471b7534bf3e88cec",
    "hash_parts": {
     "cards": "38ce01bb44fd",
     "diplomacy": "4f53cda18c2b",
@@ -3058,6 +3065,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "d8487d74c5da",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3116,8 +3124,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "2be465cd645d5d67d025bcb09f8060667f38b3f74d4b09399ab1f49692c71f76",
-   "hash_before": "e182fc15df57f928c4cece2b020817720a095f01a79d2c3d7a25c38a22841618",
+   "hash_after": "083bcf1063cbf2ffe2824c4d951565cb6a07b5945c06723afe1660dab615e338",
+   "hash_before": "0b5e4f5a943f54493e055c03e3ac75e1576cf570baf1eac7e7de07fa38800351",
    "hash_parts": {
     "cards": "d4c58fb22924",
     "diplomacy": "4f53cda18c2b",
@@ -3125,6 +3133,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "08df8d541b10",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3183,8 +3192,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "eecd5ed0a8c7a3af4fb7796f43c0868913c0b8e26d010d85496f4741aaf62871",
-   "hash_before": "2be465cd645d5d67d025bcb09f8060667f38b3f74d4b09399ab1f49692c71f76",
+   "hash_after": "f94998680d522adae5feef1fd74bc80ef185b8421f84c781623e72329922a71f",
+   "hash_before": "083bcf1063cbf2ffe2824c4d951565cb6a07b5945c06723afe1660dab615e338",
    "hash_parts": {
     "cards": "3b1fac6ab4a2",
     "diplomacy": "4f53cda18c2b",
@@ -3192,6 +3201,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "08df8d541b10",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3250,8 +3260,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5ed662e937f979550d3d9cae5c2acb59b70ea9a369dd3a3a3279406272d625d6",
-   "hash_before": "eecd5ed0a8c7a3af4fb7796f43c0868913c0b8e26d010d85496f4741aaf62871",
+   "hash_after": "da370ec19f50db098dc69793b64add23f1bdd9c2b1e12a429d9c6986c1d6efae",
+   "hash_before": "f94998680d522adae5feef1fd74bc80ef185b8421f84c781623e72329922a71f",
    "hash_parts": {
     "cards": "b46ceba35904",
     "diplomacy": "4f53cda18c2b",
@@ -3259,6 +3269,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3317,8 +3328,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "0b5024c4a0d9873c4b7fd6cff3375e40f40ecc458dcd9d6272b0b83429ee8495",
-   "hash_before": "5ed662e937f979550d3d9cae5c2acb59b70ea9a369dd3a3a3279406272d625d6",
+   "hash_after": "2e030198e77f13d2009ff917e5159c348c980bdbbb5492d7590def9fa92bdfd2",
+   "hash_before": "da370ec19f50db098dc69793b64add23f1bdd9c2b1e12a429d9c6986c1d6efae",
    "hash_parts": {
     "cards": "87c0c714ab58",
     "diplomacy": "4f53cda18c2b",
@@ -3326,6 +3337,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3384,8 +3396,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5ecf4158550afd454f3782434eb3d33448fc1bb747fa9b277b944475716a5b94",
-   "hash_before": "0b5024c4a0d9873c4b7fd6cff3375e40f40ecc458dcd9d6272b0b83429ee8495",
+   "hash_after": "2a8576020df7d7ff0f980292c00d78637820baad879956d25aeee1d992ff3a27",
+   "hash_before": "2e030198e77f13d2009ff917e5159c348c980bdbbb5492d7590def9fa92bdfd2",
    "hash_parts": {
     "cards": "226b1d558240",
     "diplomacy": "4f53cda18c2b",
@@ -3393,6 +3405,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3451,8 +3464,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "79a096b3da4bc684d71c4af2e7950ab65d0eee81bc29262b22c314a218247ed0",
-   "hash_before": "5ecf4158550afd454f3782434eb3d33448fc1bb747fa9b277b944475716a5b94",
+   "hash_after": "3d054c7e7aa575ee163d9bef9f2c6562ddf83c34385ac0165d99f7440d0c0c3f",
+   "hash_before": "2a8576020df7d7ff0f980292c00d78637820baad879956d25aeee1d992ff3a27",
    "hash_parts": {
     "cards": "bbc3d53b6600",
     "diplomacy": "4f53cda18c2b",
@@ -3460,6 +3473,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3514,8 +3528,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "1907be17d6cf05168a1a1bb097530d83c0bf0e1f03b9b73b0fcc3814d5738fb9",
-   "hash_before": "79a096b3da4bc684d71c4af2e7950ab65d0eee81bc29262b22c314a218247ed0",
+   "hash_after": "c8963feec2f826600ceeb62144de8c453fa38115465294274d18656125e92bfa",
+   "hash_before": "3d054c7e7aa575ee163d9bef9f2c6562ddf83c34385ac0165d99f7440d0c0c3f",
    "hash_parts": {
     "cards": "5d3ca7ca93af",
     "diplomacy": "4f53cda18c2b",
@@ -3523,6 +3537,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3579,8 +3594,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b00191dbcd5bbbfe94bc521924fae1af3f33b7dcacf25d33f301d8d641977248",
-   "hash_before": "1907be17d6cf05168a1a1bb097530d83c0bf0e1f03b9b73b0fcc3814d5738fb9",
+   "hash_after": "5a8e4964a1dad57fb352537f04266d8993a864f5e4a0b1700925d236701d0ef1",
+   "hash_before": "c8963feec2f826600ceeb62144de8c453fa38115465294274d18656125e92bfa",
    "hash_parts": {
     "cards": "5d3ca7ca93af",
     "diplomacy": "4f53cda18c2b",
@@ -3588,6 +3603,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3660,8 +3676,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bf975139b28f07a0413b72f5be80c4738ab21b2b828f1e23f328263842bb7e7c",
-   "hash_before": "b00191dbcd5bbbfe94bc521924fae1af3f33b7dcacf25d33f301d8d641977248",
+   "hash_after": "266f92724c2762f06cb1adf5fa8649b9224c5253db396f1c3266fb97833c15fa",
+   "hash_before": "5a8e4964a1dad57fb352537f04266d8993a864f5e4a0b1700925d236701d0ef1",
    "hash_parts": {
     "cards": "5d3ca7ca93af",
     "diplomacy": "4f53cda18c2b",
@@ -3669,6 +3685,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3738,8 +3755,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b17b203540dbb184a69d51c06938ad933f72d1557302bd6f852005f38cfc157a",
-   "hash_before": "bf975139b28f07a0413b72f5be80c4738ab21b2b828f1e23f328263842bb7e7c",
+   "hash_after": "4b696bf7b7914464cf639fdead7eaff6101043fa63a9508fcc18f04685b52090",
+   "hash_before": "266f92724c2762f06cb1adf5fa8649b9224c5253db396f1c3266fb97833c15fa",
    "hash_parts": {
     "cards": "32833a42a9e7",
     "diplomacy": "4f53cda18c2b",
@@ -3747,6 +3764,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "01822c8e357c",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3805,8 +3823,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "85263837d425d54c93fa81f3fa0ee7772151a000a3acfef769693326d19c1ad0",
-   "hash_before": "b17b203540dbb184a69d51c06938ad933f72d1557302bd6f852005f38cfc157a",
+   "hash_after": "6038309cfa2f28fdb3ff77df0b4bf264a2c42d6bb9f77bf3307cfbe07adb181b",
+   "hash_before": "4b696bf7b7914464cf639fdead7eaff6101043fa63a9508fcc18f04685b52090",
    "hash_parts": {
     "cards": "b32eab2bad21",
     "diplomacy": "4f53cda18c2b",
@@ -3814,6 +3832,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3872,8 +3891,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ac191df1e91b5dd34b9ab0999d396881d4e85ba26c0e35eed6e7c47722f1cc1a",
-   "hash_before": "85263837d425d54c93fa81f3fa0ee7772151a000a3acfef769693326d19c1ad0",
+   "hash_after": "a357f7639f4cb4c08e53cb2d7fd791fc0dc51ff920f19ff946a860203bccdbd8",
+   "hash_before": "6038309cfa2f28fdb3ff77df0b4bf264a2c42d6bb9f77bf3307cfbe07adb181b",
    "hash_parts": {
     "cards": "5507ae5af279",
     "diplomacy": "4f53cda18c2b",
@@ -3881,6 +3900,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -3939,8 +3959,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "0c168c48d83419c8e18ac7438a6e4607fcdd3333647e6db034d89dc208583ea8",
-   "hash_before": "ac191df1e91b5dd34b9ab0999d396881d4e85ba26c0e35eed6e7c47722f1cc1a",
+   "hash_after": "65807aaf7de8225486e560477f08c58cab0da1a7c3e47abb0fcf8686dd8536b2",
+   "hash_before": "a357f7639f4cb4c08e53cb2d7fd791fc0dc51ff920f19ff946a860203bccdbd8",
    "hash_parts": {
     "cards": "7297187ee09d",
     "diplomacy": "4f53cda18c2b",
@@ -3948,6 +3968,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4006,8 +4027,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "9d637f0935cbd49d289d17b83026a1f65bfadfd9002140644c3fa5f5479605d1",
-   "hash_before": "0c168c48d83419c8e18ac7438a6e4607fcdd3333647e6db034d89dc208583ea8",
+   "hash_after": "8dcc98cab85f9d51fc8dc4cd4a53fdd1b3edf1f9d91e79b3c8a285006646fb9a",
+   "hash_before": "65807aaf7de8225486e560477f08c58cab0da1a7c3e47abb0fcf8686dd8536b2",
    "hash_parts": {
     "cards": "9b544d3452f7",
     "diplomacy": "4f53cda18c2b",
@@ -4015,6 +4036,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4066,8 +4088,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "88c5dd88551719eb5fba05e6bfe4e47e657691715e1d3583d582e08af759f6ec",
-   "hash_before": "9d637f0935cbd49d289d17b83026a1f65bfadfd9002140644c3fa5f5479605d1",
+   "hash_after": "a70e6a81ff1318a325063746ab40e2611fc8c48138e65944f49dce86314fc54a",
+   "hash_before": "8dcc98cab85f9d51fc8dc4cd4a53fdd1b3edf1f9d91e79b3c8a285006646fb9a",
    "hash_parts": {
     "cards": "9b544d3452f7",
     "diplomacy": "4f53cda18c2b",
@@ -4075,6 +4097,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4133,8 +4156,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "586c09342f9b97307a9d814350cb4c73c7103771dad593e700ebed69daa591c0",
-   "hash_before": "88c5dd88551719eb5fba05e6bfe4e47e657691715e1d3583d582e08af759f6ec",
+   "hash_after": "e5d80f171db464bab699ea84b3a767e5067ae85a44391d313dd659ef8935b620",
+   "hash_before": "a70e6a81ff1318a325063746ab40e2611fc8c48138e65944f49dce86314fc54a",
    "hash_parts": {
     "cards": "b09fa16d5344",
     "diplomacy": "4f53cda18c2b",
@@ -4142,6 +4165,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4200,8 +4224,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "1c27fef3881b22b7a7c8d9c121dc7b593e8a2486bd4a62add74954a0d2f8aaa4",
-   "hash_before": "586c09342f9b97307a9d814350cb4c73c7103771dad593e700ebed69daa591c0",
+   "hash_after": "ac2cd1ac31d69b64916226f5af2e64b807d2df6e23ed12c1893f0d907d70a0bf",
+   "hash_before": "e5d80f171db464bab699ea84b3a767e5067ae85a44391d313dd659ef8935b620",
    "hash_parts": {
     "cards": "d95248922cb2",
     "diplomacy": "4f53cda18c2b",
@@ -4209,6 +4233,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4267,8 +4292,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ba28107f9117936c2a6a5845a635da9d8bde4290a9f3a692936f4629fd5aae20",
-   "hash_before": "1c27fef3881b22b7a7c8d9c121dc7b593e8a2486bd4a62add74954a0d2f8aaa4",
+   "hash_after": "27740f0062abfefd2d24c6c5d47e662fa5365a6c3ace4aad4b36f064bff11c0c",
+   "hash_before": "ac2cd1ac31d69b64916226f5af2e64b807d2df6e23ed12c1893f0d907d70a0bf",
    "hash_parts": {
     "cards": "8f9a4dad143d",
     "diplomacy": "4f53cda18c2b",
@@ -4276,6 +4301,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4334,8 +4360,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "dabddf6dba197fab15401206210bb24943583a89d61acc2a7cc9986bcec826f9",
-   "hash_before": "ba28107f9117936c2a6a5845a635da9d8bde4290a9f3a692936f4629fd5aae20",
+   "hash_after": "2c39b5698d69ce410c486accaf08b2f6161c5b9a02b17b4cc0231e6d7a6cafeb",
+   "hash_before": "27740f0062abfefd2d24c6c5d47e662fa5365a6c3ace4aad4b36f064bff11c0c",
    "hash_parts": {
     "cards": "bae5bb1b8082",
     "diplomacy": "4f53cda18c2b",
@@ -4343,6 +4369,7 @@
     "edicts": "86de6710cbf1",
     "game": "77d4838e8cd4",
     "gv.pip_diplomacy": "c1c107aee590",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "356182ea4893",
     "gv.pip_stems": "09f176405aac",
@@ -4501,8 +4528,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f5ca5fb6d2c5b7dfbaec2def2db30ec5285e2450f628112230e5f4776b7df729",
-   "hash_before": "dabddf6dba197fab15401206210bb24943583a89d61acc2a7cc9986bcec826f9",
+   "hash_after": "6445fb44713644b1b5102356535d428fd43da471095708f1e23aeedd87f86668",
+   "hash_before": "2c39b5698d69ce410c486accaf08b2f6161c5b9a02b17b4cc0231e6d7a6cafeb",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "c187aad0491e",
@@ -4512,6 +4539,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4589,8 +4617,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e542d853fbb757fcfe57f7bf07df5f7fe989b782f9243c4e52bfdd6ab7f8e4c7",
-   "hash_before": "f5ca5fb6d2c5b7dfbaec2def2db30ec5285e2450f628112230e5f4776b7df729",
+   "hash_after": "f6f29aa19b371d49e207dada5c67b64619c3f629188701542e16e7c6df35c286",
+   "hash_before": "6445fb44713644b1b5102356535d428fd43da471095708f1e23aeedd87f86668",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "afd5a8a5047a",
@@ -4600,6 +4628,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4660,8 +4689,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "89cc283f70d0ebe661e21f1538c9cc606cb1a69e672f7b059b288821a1346fb2",
-   "hash_before": "e542d853fbb757fcfe57f7bf07df5f7fe989b782f9243c4e52bfdd6ab7f8e4c7",
+   "hash_after": "6453b15c1fb42e9c44c39aa8021c25afd0b5aa923800408ac25243868d3269ac",
+   "hash_before": "f6f29aa19b371d49e207dada5c67b64619c3f629188701542e16e7c6df35c286",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "afd5a8a5047a",
@@ -4671,6 +4700,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4722,8 +4752,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "cca56779ad40bca6ab7d902e22242fef7a4ac2b08f05cb7cc11cb1a3c7c9a589",
-   "hash_before": "89cc283f70d0ebe661e21f1538c9cc606cb1a69e672f7b059b288821a1346fb2",
+   "hash_after": "d2e7131514140c564eaaf77610ad7971655fc38de89626978785d66d110c8684",
+   "hash_before": "6453b15c1fb42e9c44c39aa8021c25afd0b5aa923800408ac25243868d3269ac",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "612da29bb3bf",
@@ -4733,6 +4763,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4793,8 +4824,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4e69074756dadc69afcacb8691e118ed129c9505bcfafccc4e19527f1ca2508b",
-   "hash_before": "cca56779ad40bca6ab7d902e22242fef7a4ac2b08f05cb7cc11cb1a3c7c9a589",
+   "hash_after": "fbe9d31774702f800ed58b5e932b352b898392bf1621d6db0d5a7f6af55ec639",
+   "hash_before": "d2e7131514140c564eaaf77610ad7971655fc38de89626978785d66d110c8684",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "612da29bb3bf",
@@ -4804,6 +4835,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4855,8 +4887,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "46fd40a3bf5e3c7b6009c33bee4e7b2cc7cce28534659f70b1b5b34b561c853d",
-   "hash_before": "4e69074756dadc69afcacb8691e118ed129c9505bcfafccc4e19527f1ca2508b",
+   "hash_after": "ec0d7db03fb0c4dd47d7941ffdf93288fd86ea58a33d79ae36a1879b9dc61a3a",
+   "hash_before": "fbe9d31774702f800ed58b5e932b352b898392bf1621d6db0d5a7f6af55ec639",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "e00280ee8a42",
@@ -4866,6 +4898,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4926,8 +4959,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "835735a55edaf4aa13089b152776c1187bf42706f9a8764e80ac2ef3f3bae421",
-   "hash_before": "46fd40a3bf5e3c7b6009c33bee4e7b2cc7cce28534659f70b1b5b34b561c853d",
+   "hash_after": "9fe1d11bb98fa177daa89f8da5a74e32c53192a603a67d85e0422f53becb1137",
+   "hash_before": "ec0d7db03fb0c4dd47d7941ffdf93288fd86ea58a33d79ae36a1879b9dc61a3a",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "e00280ee8a42",
@@ -4937,6 +4970,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -4988,8 +5022,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "13cb2bd7150ad47e8084c2c814976544e549c54d7ec5b96802b7479a18f76505",
-   "hash_before": "835735a55edaf4aa13089b152776c1187bf42706f9a8764e80ac2ef3f3bae421",
+   "hash_after": "e6a5c543955c62ce380d5f1f2fda8c88df251bed62449a1aa8f3e50ebaeadce7",
+   "hash_before": "9fe1d11bb98fa177daa89f8da5a74e32c53192a603a67d85e0422f53becb1137",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "4c1a029aee39",
@@ -4999,6 +5033,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5056,8 +5091,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3ac405ad2fbd47d260d40946194e49ab557414fde78728185c0718fd9b901170",
-   "hash_before": "13cb2bd7150ad47e8084c2c814976544e549c54d7ec5b96802b7479a18f76505",
+   "hash_after": "781a0a7a05619ae07a795d56393c864cf9cd043defd159e5d2749e78bcc20d1f",
+   "hash_before": "e6a5c543955c62ce380d5f1f2fda8c88df251bed62449a1aa8f3e50ebaeadce7",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "4c1a029aee39",
@@ -5067,6 +5102,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5124,8 +5160,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b17b88d061a081b90082033c9231cb8794b3f1532f6eaa2efc21224fc63727e0",
-   "hash_before": "3ac405ad2fbd47d260d40946194e49ab557414fde78728185c0718fd9b901170",
+   "hash_after": "8257f7c26dc2c5277506b1dd3828f09689870989559d1cad06d02e30b7ac0b57",
+   "hash_before": "781a0a7a05619ae07a795d56393c864cf9cd043defd159e5d2749e78bcc20d1f",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "4c1a029aee39",
@@ -5135,6 +5171,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5192,8 +5229,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f9199bd4bdc7b6f83146676a7e080a386b9ab4dbc828fd7049ad0a70a931093a",
-   "hash_before": "b17b88d061a081b90082033c9231cb8794b3f1532f6eaa2efc21224fc63727e0",
+   "hash_after": "1df4cccaa8dbb6236fa535a74d5db18b8ae5e6857fb9257f4b380cfdc43a3986",
+   "hash_before": "8257f7c26dc2c5277506b1dd3828f09689870989559d1cad06d02e30b7ac0b57",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "72fb6851f055",
@@ -5203,6 +5240,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5254,8 +5292,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b8c68d7f1a027ba3fd363e31e312d48825e6c74caa488b2b9a4801ad3723082a",
-   "hash_before": "f9199bd4bdc7b6f83146676a7e080a386b9ab4dbc828fd7049ad0a70a931093a",
+   "hash_after": "a2db46d5b0f5effe86906348ccb3679a6d7d8f416c68da9ee7330fbbc66ad623",
+   "hash_before": "1df4cccaa8dbb6236fa535a74d5db18b8ae5e6857fb9257f4b380cfdc43a3986",
    "hash_parts": {
     "cards": "a887acf7d520",
     "diplomacy": "72fb6851f055",
@@ -5265,6 +5303,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5323,8 +5362,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b31145e6d0408db41796e4b1b48db5595b813b08e0024cb51fd0a074f7657534",
-   "hash_before": "b8c68d7f1a027ba3fd363e31e312d48825e6c74caa488b2b9a4801ad3723082a",
+   "hash_after": "abda1d3389c715f47b985d61040fa6b02546a9eca359337020777ef503d7ea69",
+   "hash_before": "a2db46d5b0f5effe86906348ccb3679a6d7d8f416c68da9ee7330fbbc66ad623",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5334,6 +5373,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5385,8 +5425,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7c45eba2d8fef58dcb347a128bbf8dbabb780ada7f2e985d6c7c06536255a5b8",
-   "hash_before": "b31145e6d0408db41796e4b1b48db5595b813b08e0024cb51fd0a074f7657534",
+   "hash_after": "32c33bed52903148bcbacf7dc7f50015f8574835e4b5fd742262c5b5f19d3335",
+   "hash_before": "abda1d3389c715f47b985d61040fa6b02546a9eca359337020777ef503d7ea69",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5396,6 +5436,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5447,8 +5488,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f29f17a1516d6c081392555bb6bb50d0b70f52c21923e0a8b15d7b5982195430",
-   "hash_before": "7c45eba2d8fef58dcb347a128bbf8dbabb780ada7f2e985d6c7c06536255a5b8",
+   "hash_after": "5fb055d77e082ba2a6047dc20a741ca0485d84dccd45d5a9a5cb0dfacfb43c6a",
+   "hash_before": "32c33bed52903148bcbacf7dc7f50015f8574835e4b5fd742262c5b5f19d3335",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5458,6 +5499,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5509,8 +5551,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "316408a5f45867aff74bcad887800e5428325ace3857eedd392d6c21b7cea293",
-   "hash_before": "f29f17a1516d6c081392555bb6bb50d0b70f52c21923e0a8b15d7b5982195430",
+   "hash_after": "55c455e4c9c2d61d2e83f042b82429b62f92d75ba7821f85b484c290112c0233",
+   "hash_before": "5fb055d77e082ba2a6047dc20a741ca0485d84dccd45d5a9a5cb0dfacfb43c6a",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5520,6 +5562,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5571,8 +5614,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8b33f9a324258610faf48b2d93bdf0602a671ee67dcef206a2439d69f947c78e",
-   "hash_before": "316408a5f45867aff74bcad887800e5428325ace3857eedd392d6c21b7cea293",
+   "hash_after": "b73e3f863da72be612afdb157787afe6129602dfd12e076883cb7fcdc9b5fc43",
+   "hash_before": "55c455e4c9c2d61d2e83f042b82429b62f92d75ba7821f85b484c290112c0233",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5582,6 +5625,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5633,8 +5677,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c6a519320c19a1e5bf2dd345942891183a28ec94343ae175c62d52ad2fd1abbf",
-   "hash_before": "8b33f9a324258610faf48b2d93bdf0602a671ee67dcef206a2439d69f947c78e",
+   "hash_after": "e94da87dc88ebdd56e835a1d73aade76bea36775bf82df90fb75b297cad6130c",
+   "hash_before": "b73e3f863da72be612afdb157787afe6129602dfd12e076883cb7fcdc9b5fc43",
    "hash_parts": {
     "cards": "7f0c46960f08",
     "diplomacy": "72fb6851f055",
@@ -5644,6 +5688,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "4ed77b5c61c7",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a34d17910291",
     "gv.pip_stems": "09f176405aac",
@@ -5763,8 +5808,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5383b8c858b7214da0c915be29da9f50ac7f852147d798705d8a9a8d44c59c64",
-   "hash_before": "c6a519320c19a1e5bf2dd345942891183a28ec94343ae175c62d52ad2fd1abbf",
+   "hash_after": "851c609ebe5c8d29d73377c5e14a917a274a5c8afd22795e38d3d19eb9a8f299",
+   "hash_before": "e94da87dc88ebdd56e835a1d73aade76bea36775bf82df90fb75b297cad6130c",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "0d1092e079d0",
@@ -5774,6 +5819,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -5850,8 +5896,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "aee3c4220baec9e4aa5a9025f9dfeb8f1be7f66952ac2e20d1e906c63332c1c2",
-   "hash_before": "5383b8c858b7214da0c915be29da9f50ac7f852147d798705d8a9a8d44c59c64",
+   "hash_after": "72cef838af4b3d8df382d66aacac96e9171e56489d8484430210afeaccc1c485",
+   "hash_before": "851c609ebe5c8d29d73377c5e14a917a274a5c8afd22795e38d3d19eb9a8f299",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "0d1092e079d0",
@@ -5861,6 +5907,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -5912,8 +5959,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "6049b75f66b7bb69945baa6a147e8d1d134118d0adeaa69d001fdb95d3cd4e22",
-   "hash_before": "aee3c4220baec9e4aa5a9025f9dfeb8f1be7f66952ac2e20d1e906c63332c1c2",
+   "hash_after": "6b61ae3862fcea538314bc1c2f8a88d4d3167de52e0302a0c63809f142575151",
+   "hash_before": "72cef838af4b3d8df382d66aacac96e9171e56489d8484430210afeaccc1c485",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "bffdd55380ff",
@@ -5923,6 +5970,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -5983,8 +6031,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "cc7a711df810133dd9f11304055fdc75b07dd1429bbcbe8dd70927d7303e9e9a",
-   "hash_before": "6049b75f66b7bb69945baa6a147e8d1d134118d0adeaa69d001fdb95d3cd4e22",
+   "hash_after": "e196b7661b008cf8f1ddbd2915ea1402c8c7eb6a9e991cf3e064771c4037228e",
+   "hash_before": "6b61ae3862fcea538314bc1c2f8a88d4d3167de52e0302a0c63809f142575151",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "bffdd55380ff",
@@ -5994,6 +6042,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6045,8 +6094,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "968242daee04600ae6aabede4da5cf73edba923908c89e23b01963d12109ffac",
-   "hash_before": "cc7a711df810133dd9f11304055fdc75b07dd1429bbcbe8dd70927d7303e9e9a",
+   "hash_after": "be7316938efe48346aa848de303be1dae44ddcc7e569f2b9debc2b9e847568e0",
+   "hash_before": "e196b7661b008cf8f1ddbd2915ea1402c8c7eb6a9e991cf3e064771c4037228e",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "5e460f033425",
@@ -6056,6 +6105,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6107,8 +6157,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f83a8dbbf4e596d644f95a283e6e63308f2f23aee836d98b5b2fe342668ece2c",
-   "hash_before": "968242daee04600ae6aabede4da5cf73edba923908c89e23b01963d12109ffac",
+   "hash_after": "4984bf5a04209a4bf68b2cf9c20c2a28b3a45b468e96c021e645f91bdf923e3a",
+   "hash_before": "be7316938efe48346aa848de303be1dae44ddcc7e569f2b9debc2b9e847568e0",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "3e8eee296540",
@@ -6118,6 +6168,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6169,8 +6220,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "516763291f82cdc8da65807983dc89c03a45a0c64d1acda452d2148011d898c6",
-   "hash_before": "f83a8dbbf4e596d644f95a283e6e63308f2f23aee836d98b5b2fe342668ece2c",
+   "hash_after": "8edaf3fc00c7a40e54ce2b75b2dabe7682fbe4b011d5aaf563c0dd7107308f23",
+   "hash_before": "4984bf5a04209a4bf68b2cf9c20c2a28b3a45b468e96c021e645f91bdf923e3a",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "ff6516ea25e9",
@@ -6180,6 +6231,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6237,8 +6289,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e2e62e38b7b7f0a1c675b68dbe0b0287ea40925bb0b9bb564743d78709da4539",
-   "hash_before": "516763291f82cdc8da65807983dc89c03a45a0c64d1acda452d2148011d898c6",
+   "hash_after": "26570ef06617410a452c08c6064b30fd80448fd1c9ad2eff28f8345ece33e04b",
+   "hash_before": "8edaf3fc00c7a40e54ce2b75b2dabe7682fbe4b011d5aaf563c0dd7107308f23",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "ff6516ea25e9",
@@ -6248,6 +6300,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6305,8 +6358,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c918e1a62cd22c3c0c1e6c7c1083887a41930223598de9d2013457dcb8179566",
-   "hash_before": "e2e62e38b7b7f0a1c675b68dbe0b0287ea40925bb0b9bb564743d78709da4539",
+   "hash_after": "817fd555a35988e7c88a1487191051adca879a70e281f0d95f4e8cfe105c247c",
+   "hash_before": "26570ef06617410a452c08c6064b30fd80448fd1c9ad2eff28f8345ece33e04b",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6316,6 +6369,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6367,8 +6421,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a774424d0ced101a0c7165a138fc4fbd789928b58b8631379f649aa4d9a15edb",
-   "hash_before": "c918e1a62cd22c3c0c1e6c7c1083887a41930223598de9d2013457dcb8179566",
+   "hash_after": "fba9980dc95762768d373bdb001d9f58ce5e531410c27559b66bb5850b84445b",
+   "hash_before": "817fd555a35988e7c88a1487191051adca879a70e281f0d95f4e8cfe105c247c",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6378,6 +6432,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6429,8 +6484,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "eeed3e0958d0f53ab07d0b1931bde02f658c88243a05a6c23897c3a1ac58ea75",
-   "hash_before": "a774424d0ced101a0c7165a138fc4fbd789928b58b8631379f649aa4d9a15edb",
+   "hash_after": "4aa0b0bb6adf663d0153cf3ac123ab0963449d01a8e021a3078e4f7656edc032",
+   "hash_before": "fba9980dc95762768d373bdb001d9f58ce5e531410c27559b66bb5850b84445b",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6440,6 +6495,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6491,8 +6547,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4684274368f7eed671c50b3cc4f7afe6214d5609ef372f4732109ef4610ac312",
-   "hash_before": "eeed3e0958d0f53ab07d0b1931bde02f658c88243a05a6c23897c3a1ac58ea75",
+   "hash_after": "65b1b1b6f0fe7c578b69323acaa254f13ec1b3bd165ec697a16386c7616b607e",
+   "hash_before": "4aa0b0bb6adf663d0153cf3ac123ab0963449d01a8e021a3078e4f7656edc032",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6502,6 +6558,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6553,8 +6610,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "374f08c31e7d2424bab9d9075f1c4f9aa39bbbd886fad8cac4f72a86c6cae967",
-   "hash_before": "4684274368f7eed671c50b3cc4f7afe6214d5609ef372f4732109ef4610ac312",
+   "hash_after": "c67a29c83ea2df6d4ee86b2fd75fd726619afd49f26145ff2751e71244aa0fd8",
+   "hash_before": "65b1b1b6f0fe7c578b69323acaa254f13ec1b3bd165ec697a16386c7616b607e",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6564,6 +6621,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6615,8 +6673,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "2bfcbab3d8a5773d2b821bfa3070644d319ddb43ae6646588d7bebe69e9bd055",
-   "hash_before": "374f08c31e7d2424bab9d9075f1c4f9aa39bbbd886fad8cac4f72a86c6cae967",
+   "hash_after": "3f526951fff161f63a876cd5d784ee38d80cd7d56232dbe13f202b0c3f891164",
+   "hash_before": "c67a29c83ea2df6d4ee86b2fd75fd726619afd49f26145ff2751e71244aa0fd8",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6626,6 +6684,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6677,8 +6736,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "fcd2ca311168771bcceeccf5858b75d7a856422943f82bbb5466bf16ac6d086a",
-   "hash_before": "2bfcbab3d8a5773d2b821bfa3070644d319ddb43ae6646588d7bebe69e9bd055",
+   "hash_after": "120abbe787081200eaa13c70f1a81dfafcafd5f533eef7dde213049ed79d03ad",
+   "hash_before": "3f526951fff161f63a876cd5d784ee38d80cd7d56232dbe13f202b0c3f891164",
    "hash_parts": {
     "cards": "96707fd6b91d",
     "diplomacy": "e6473d91b121",
@@ -6688,6 +6747,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "79e3ff9eedde",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "a5fac0230a10",
     "gv.pip_stems": "09f176405aac",
@@ -6808,8 +6868,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f5938a4649f87beb4edce467ae5e95c673470083fd088f93caa59d8db1740e24",
-   "hash_before": "fcd2ca311168771bcceeccf5858b75d7a856422943f82bbb5466bf16ac6d086a",
+   "hash_after": "0cfada6e06fd7bcf5aaf78aba5a335cc3333b9081567e9a26e9bf8f284167a4c",
+   "hash_before": "120abbe787081200eaa13c70f1a81dfafcafd5f533eef7dde213049ed79d03ad",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "c42f55e90c3c",
@@ -6819,6 +6879,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -6881,8 +6942,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ff1f4c7e5206b1ef5359c92f68599965a255010a471a01bbf69ba75d10a74fc2",
-   "hash_before": "f5938a4649f87beb4edce467ae5e95c673470083fd088f93caa59d8db1740e24",
+   "hash_after": "ae609bbda98a42a3a1699b9ad526be7cd23a75443769f8ce4fadfb282f44d878",
+   "hash_before": "0cfada6e06fd7bcf5aaf78aba5a335cc3333b9081567e9a26e9bf8f284167a4c",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "ce6a696c7972",
@@ -6892,6 +6953,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -6952,8 +7014,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "495add025f8832d68e6788756e702a812dcf9d5c70fff0d1d94e3539bbbe1fde",
-   "hash_before": "ff1f4c7e5206b1ef5359c92f68599965a255010a471a01bbf69ba75d10a74fc2",
+   "hash_after": "b56d3c9c8c0511e37219bfd27667cdd9e4bf4c9cf7dbe91b4800d0c9b2c55605",
+   "hash_before": "ae609bbda98a42a3a1699b9ad526be7cd23a75443769f8ce4fadfb282f44d878",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "ce6a696c7972",
@@ -6963,6 +7025,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7014,8 +7077,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "fd49d24ace1fca4d4f86bbc056c160b51e6a3c8249cfbd3f8609eba5708fb1cc",
-   "hash_before": "495add025f8832d68e6788756e702a812dcf9d5c70fff0d1d94e3539bbbe1fde",
+   "hash_after": "7651d1d468a962431c871b099b04e92770e438038a28da67603e770187d0e84a",
+   "hash_before": "b56d3c9c8c0511e37219bfd27667cdd9e4bf4c9cf7dbe91b4800d0c9b2c55605",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "f4319fec7695",
@@ -7025,6 +7088,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7076,8 +7140,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "80da5c1ffbe7f9971bba98719f1dddf6fc7add43c89031ba531e3efcbe7feed0",
-   "hash_before": "fd49d24ace1fca4d4f86bbc056c160b51e6a3c8249cfbd3f8609eba5708fb1cc",
+   "hash_after": "9934bb1076a8fab8df7a31fc69c1db8ccfbd489c38d1af9f1479c13f59ede9d3",
+   "hash_before": "7651d1d468a962431c871b099b04e92770e438038a28da67603e770187d0e84a",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "2e40bffae452",
@@ -7087,6 +7151,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7144,8 +7209,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "12821708a6187d2114b884e10b1051b95718b7dc39ee726fff4571fc25f507c5",
-   "hash_before": "80da5c1ffbe7f9971bba98719f1dddf6fc7add43c89031ba531e3efcbe7feed0",
+   "hash_after": "526efbd178db11e9494d9a7cb3202be4a1ce9d91d7161ae88ce36b8199bffe7b",
+   "hash_before": "9934bb1076a8fab8df7a31fc69c1db8ccfbd489c38d1af9f1479c13f59ede9d3",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "2e40bffae452",
@@ -7155,6 +7220,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7206,8 +7272,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "9f68010b72b4c4ff3c991a36a6a538ed4aef38d08982c2b32b71d6cb93072af7",
-   "hash_before": "12821708a6187d2114b884e10b1051b95718b7dc39ee726fff4571fc25f507c5",
+   "hash_after": "0eec013158bd79e72ba87190701ca5062731a0547709c6a9877ee8d61a80be29",
+   "hash_before": "526efbd178db11e9494d9a7cb3202be4a1ce9d91d7161ae88ce36b8199bffe7b",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7217,6 +7283,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7268,8 +7335,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bac39febb0b36948fe868b0b85b68d418fb0c92c5edba1cd263ac60cf96b4503",
-   "hash_before": "9f68010b72b4c4ff3c991a36a6a538ed4aef38d08982c2b32b71d6cb93072af7",
+   "hash_after": "c11bb32f79c0d43329a33d4c46a0df959ef9b70c398cd097062ee14c6c7e42b1",
+   "hash_before": "0eec013158bd79e72ba87190701ca5062731a0547709c6a9877ee8d61a80be29",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7279,6 +7346,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7330,8 +7398,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "fa0ed30b97b4e4dec35d8ce101c2308dc7ebbf32eb698dbb029b650ab6bedd98",
-   "hash_before": "bac39febb0b36948fe868b0b85b68d418fb0c92c5edba1cd263ac60cf96b4503",
+   "hash_after": "8003f035f8577ba3bbcc54052de76ab902826f4702b75a143ab7babe4206982a",
+   "hash_before": "c11bb32f79c0d43329a33d4c46a0df959ef9b70c398cd097062ee14c6c7e42b1",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7341,6 +7409,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7392,8 +7461,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7e854a1ecb55401c3b55336c48c7dc50239f682bb5ce59a524a9b4b2457bc8fb",
-   "hash_before": "fa0ed30b97b4e4dec35d8ce101c2308dc7ebbf32eb698dbb029b650ab6bedd98",
+   "hash_after": "54ac5aea6dfcf6f600571e87116e30d08ee943c7a3b94da509c4a5d64cc0579b",
+   "hash_before": "8003f035f8577ba3bbcc54052de76ab902826f4702b75a143ab7babe4206982a",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7403,6 +7472,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7454,8 +7524,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4478c575941aa827cb799a84469704bbcf1dd0a310d7a7acafbe0fb05918987f",
-   "hash_before": "7e854a1ecb55401c3b55336c48c7dc50239f682bb5ce59a524a9b4b2457bc8fb",
+   "hash_after": "42953fb6ef36f61b91d202404dad561cb6e12d36cf4dddcff59102d1eef77c99",
+   "hash_before": "54ac5aea6dfcf6f600571e87116e30d08ee943c7a3b94da509c4a5d64cc0579b",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7465,6 +7535,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7516,8 +7587,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "6867a5126981447cdd3b5cc2f8c39f0f8b6bab27e15ed5c0b97117b6a4a8c1f5",
-   "hash_before": "4478c575941aa827cb799a84469704bbcf1dd0a310d7a7acafbe0fb05918987f",
+   "hash_after": "43abe1d1e25d0d150105a663081ed48b056071287ca3f40467609a4eea147c14",
+   "hash_before": "42953fb6ef36f61b91d202404dad561cb6e12d36cf4dddcff59102d1eef77c99",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7527,6 +7598,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7578,8 +7650,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "11cd04b27ace8ce7b1e40b4723784a9542a60d70e90207394ecd04355b562eee",
-   "hash_before": "6867a5126981447cdd3b5cc2f8c39f0f8b6bab27e15ed5c0b97117b6a4a8c1f5",
+   "hash_after": "b166a3ac6751a146075a39b776f5a44c04a2538aa195bf3acb2bf47ab2d9c5a3",
+   "hash_before": "43abe1d1e25d0d150105a663081ed48b056071287ca3f40467609a4eea147c14",
    "hash_parts": {
     "cards": "d116c724e7b8",
     "diplomacy": "d0301b100452",
@@ -7589,6 +7661,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "5e84b0accdfe",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "34db4a0b898a",
     "gv.pip_stems": "09f176405aac",
@@ -7710,8 +7783,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "2ac371246cfb52c6dc169ac0682af11b5ff75f434e630034da20b4069bea9092",
-   "hash_before": "11cd04b27ace8ce7b1e40b4723784a9542a60d70e90207394ecd04355b562eee",
+   "hash_after": "da2ca6f7effbdfbee921c433be65ced48fa2bffd5afc4ae52acfd9233a65fe87",
+   "hash_before": "b166a3ac6751a146075a39b776f5a44c04a2538aa195bf3acb2bf47ab2d9c5a3",
    "hash_parts": {
     "cards": "8b4f672f9796",
     "diplomacy": "3eb0d90c9db7",
@@ -7721,6 +7794,7 @@
     "gv.pip_conclave": "180028438e51",
     "gv.pip_deal_pending": "82fb2507fdff",
     "gv.pip_diplomacy": "a65725565710",
+    "gv.pip_events_this_turn": "e957b4b2eb2a",
     "gv.pip_religion": "346e2ed162f0",
     "gv.pip_retired_rulers": "b6ff962f4167",
     "gv.pip_stems": "09f176405aac",
