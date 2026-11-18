@@ -31,19 +31,19 @@ en staging haya pocas partidas reales. Con una semilla fija, en cada paso un
 jugador hace algo plausible (juega una carta por CP o como evento, descarta,
 tira dados, cambia quién tiene un espacio del mapa, escribe en el diario o
 pasa), y el guion recorre los pasos propios de cada juego: la Diplomacia de
-todos; en TM el Espionaje, la Diplomacia y la Primavera, y en el Invierno las
+todos; en TM el Espionaje, los segmentos de Rescate y de Guerra (9.3, 9.4: capturas en la fase de acción, rescates pagados o rechazados, tiradas del captor, declaraciones pagadas con cartas, adhesiones e intervenciones), la Primavera, y en el Invierno las
 tiradas (18.3, 18.5, 18.8) y los reemplazos (18.6); en IE los Objetivos
 Nacionales de los turnos 1, 3 y 5; en PIP la apertura del Turno 1 (Civitate,
 las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 
 | Caso | Juego | Turnos | Acciones aceptadas |
 |---|---|---|---|
-| `tm_scripted_3turns.json` | TM | 1 → 4 | 181 |
+| `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 187 |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
 
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
-    cd backend && python -m tests.make_cases tm --seed 1 --turns 3 --out tests/replay_cases/tm_scripted_3turns.json
+    cd backend && python -m tests.make_cases tm --seed 1 --turns 4 --out tests/replay_cases/tm_scripted_4turns.json
 
 (`MAKE_CASES_DEBUG=1` lista lo que el servidor rechazó y por qué.)

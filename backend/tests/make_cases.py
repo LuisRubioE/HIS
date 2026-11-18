@@ -100,6 +100,22 @@ def main(argv=None) -> int:
         def board_edit(f):
             g = game()
             gv = g.get("game_variables") or {}
+            if a.code == "tm" and rnd.random() < 0.25:
+                # a capture: a rival's leader goes to this player's dungeon
+                ms = gv.get("tm_markers")
+                if isinstance(ms, list):
+                    from app.castle.deck_engine import _tm_board_def
+                    from app.castle.tm_diplomacy import player_of
+                    leaders = _tm_board_def()["leaders"]
+                    rivals = [i for i, m in enumerate(ms) if m.get("kind") == "leader"
+                              and not str(m.get("space") or "").startswith("dungeon.")
+                              and player_of((leaders.get(m.get("id")) or {}).get("power") or "") not in (None, f)]
+                    if rivals:
+                        new = [dict(m) for m in ms]
+                        new[rnd.choice(rivals)]["space"] = f"dungeon.{f}"
+                        act(f, "PATCH", f"/games/{gid}/variables",
+                            json={"game_variables": {"tm_markers": new}, "base": {"tm_markers": ms}})
+                        return
             key, where = {"tm": ("tm_markers", "space"), "pip": ("pip_markers", "city"),
                           "ie": ("ie_markers", "space")}.get(a.code, (None, None))
             ms = gv.get(key) if key else None
@@ -221,6 +237,88 @@ def main(argv=None) -> int:
                     continue
                 return
 
+        def tm_view(f=None):
+            r = api(seat.get(f, "admin"), "GET", f"/games/{gid}/tm/diplomacy", params={"faction": f} if f else {})
+            return r.json() if r.status_code == 200 and isinstance(r.json(), dict) else None
+
+        def tm_ransom_and_war():
+            """TM 9.3 and 9.4, played: ransoms answered and benefits taken, then
+            each player declares (or not) in turn; joins and interventions answered."""
+            for _ in range(60):
+                v = tm_view()
+                if not v or v.get("stage") in (None, "done"):
+                    return
+                if v["stage"] == "ransom":
+                    moved = False
+                    for c in v.get("captives") or []:
+                        if c.get("status") == "open" and c.get("owner"):
+                            o = c["owner"]
+                            mine = next((x for x in (tm_view(o) or {}).get("captives") or [] if x.get("id") == c["id"]), {})
+                            cards = (tm_view(o) or {}).get("ransom_cards") or []
+                            keys = mine.get("keys") or []
+                            if cards and keys and rnd.random() < 0.6:
+                                r = act(o, "POST", f"/games/{gid}/tm/diplomacy/ransom",
+                                        json={"leader": c["id"], "action": "pay", "pay": "card",
+                                              "card_id": rnd.choice(cards)["id"], "key": rnd.choice(keys)["id"]})
+                            else:
+                                r = act(o, "POST", f"/games/{gid}/tm/diplomacy/ransom", json={"leader": c["id"], "action": "keep"})
+                            moved = moved or r.status_code < 300
+                    if not moved:
+                        for c in v.get("captives") or []:
+                            cap = c.get("captor")
+                            if c.get("status") != "kept" or cap not in seat:
+                                continue
+                            if c.get("roll") is None:
+                                act(cap, "POST", f"/games/{gid}/tm/diplomacy/benefit",
+                                    json={"leader": c["id"], "action": rnd.choice(["roll", "roll", "skip"])})
+                                moved = True
+                            elif isinstance(c.get("roll"), dict) and c["roll"].get("ok") and not c["roll"].get("choice"):
+                                mine = next((x for x in (tm_view(cap) or {}).get("captives") or [] if x.get("id") == c["id"]), {})
+                                opts = mine.get("unrest_options") or []
+                                if opts and rnd.random() < 0.5:
+                                    act(cap, "POST", f"/games/{gid}/tm/diplomacy/benefit",
+                                        json={"leader": c["id"], "action": "unrest", "spaces": [o["id"] for o in opts[:2]]})
+                                else:
+                                    act(cap, "POST", f"/games/{gid}/tm/diplomacy/benefit", json={"leader": c["id"], "action": "resource"})
+                                moved = True
+                    if not moved:
+                        return
+                    continue
+                w = v.get("war") or {}
+                step, cur = w.get("step"), w.get("current")
+                if step == "muslim_join":
+                    act("muslim", "POST", f"/games/{gid}/tm/diplomacy/muslim-join", json={"yes": rnd.random() < 0.5})
+                    continue
+                if step == "intervene":
+                    winner = (w.get("cur") or {}).get("winner")
+                    if winner in seat:
+                        act(winner, "POST", f"/games/{gid}/tm/diplomacy/intervene", json={"yes": rnd.random() < 0.5})
+                        continue
+                    return
+                if step == "declare" and cur in seat:
+                    mv = tm_view(cur) or {}
+                    ww = mv.get("war") or {}
+                    opts = [o for o in ww.get("options") or [] if not o.get("why_not") and o.get("cost") is not None]
+                    cards = ww.get("pay_cards") or []
+                    body = {"decls": [], "pay_ids": []}
+                    if ww.get("espionage"):
+                        body["espionage"] = {"use": False}
+                    if opts and rnd.random() < 0.5:
+                        o = rnd.choice(opts)
+                        need, paid = int(o["cost"] or 0), []
+                        for c in sorted(cards, key=lambda c: -(c.get("cp") or 0)):
+                            if sum(x.get("cp") or 0 for x in paid) >= need:
+                                break
+                            paid.append(c)
+                        if sum(x.get("cp") or 0 for x in paid) >= need:
+                            body = dict(body, decls=[{"by": o["by"], "target": o["target"]}], pay_ids=[c["id"] for c in paid])
+                    r = act(cur, "POST", f"/games/{gid}/tm/diplomacy/declare", json=body)
+                    if r.status_code >= 300 and body["decls"]:
+                        act(cur, "POST", f"/games/{gid}/tm/diplomacy/declare",
+                            json={k: v for k, v in body.items() if k not in ("decls", "pay_ids")} | {"decls": [], "pay_ids": []})
+                    continue
+                return
+
         def preludes():
             pip_turn1()
             diplomacy()
@@ -229,7 +327,8 @@ def main(argv=None) -> int:
                 return
             for f in FACTIONS["tm"]:
                 act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json={})
-            for path in ("tm/diplomacy/skip", "tm/spring/skip"):      # the moderator's to skip
+            tm_ransom_and_war()
+            for path in ("tm/diplomacy/skip", "tm/spring/skip"):      # the moderator's to skip what is left
                 act("moderator", "POST", f"/games/{gid}/{path}", json={})
 
         def national_goals():
