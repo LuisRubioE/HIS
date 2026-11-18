@@ -18,3 +18,8 @@ c_*.png
 
 # automated playtest runs
 playtest_output/
+
+# release rehearsal (docs/RELEASE_REHEARSAL.md): never commit dumps or reports
+*.dump
+*.sql.gz
+rehearsal-*/
