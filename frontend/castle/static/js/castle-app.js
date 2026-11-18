@@ -1,6 +1,22 @@
-import { CastleAPI, onMutation, onStale } from './castle-api.js?v=58';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=59';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=49';
 import { renderIeMap, ieBusy } from './ie-map.js?v=10';
+
+// Script errors nobody would otherwise see (backend castle/client_events.py).
+// (currentGameId is declared below: read it guarded, an early error must not throw here.)
+const _curGameId = () => { try { return currentGameId; } catch { return null; } };
+window.addEventListener('error', (e) => {
+  if (!e || !e.message) return;
+  reportClientEvent('js_error', e.message, _curGameId(),
+    { source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 1500) : null });
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e && e.reason;
+  const msg = (r && (r.message || String(r))) || 'unhandled rejection';
+  if (r && r.status) return;      // a refused request: already reported by the API client
+  reportClientEvent('js_error', `Unhandled: ${msg}`, _curGameId(),
+    { stack: r && r.stack ? String(r.stack).slice(0, 1500) : null });
+});
 
 // A newer CASTLE is on the server: this tab's code is out of date, and the
 // server refuses its writes until it reloads (castle-api.js, onStale).
@@ -290,7 +306,7 @@ async function navigateTo(screen, opts = {}) {
   if (screen === 'manifest')  await loadCardManifest();
   if (screen === 'game')      await loadGameDetail(currentGameId);
   if (screen === 'new-game')  initNewGameForm();
-  if (screen === 'admin')     await loadDeletedGamesList();
+  if (screen === 'admin')     { loadProblemsList(); await loadDeletedGamesList(); }
 }
 
 // ── Games list ────────────────────────────────────────────────────────────────
@@ -1445,8 +1461,8 @@ async function loadGameDetail(gameId, opts = {}) {
     await renderPipBoard(game);
     // The TM map loads on its own: the hand, the journal and the panels must
     // not wait for the board data and its counters to come down the wire.
-    renderTmMap(game, _tmCtx(game)).catch(e => console.warn('TM map:', e));
-    renderIeMap(game, _tmCtx(game)).catch(e => console.warn('IE map:', e));
+    renderTmMap(game, _tmCtx(game)).catch(e => { console.warn('TM map:', e); reportClientEvent('load_failed', `TM map: ${e && e.message || e}`, game.id); });
+    renderIeMap(game, _tmCtx(game)).catch(e => { console.warn('IE map:', e); reportClientEvent('load_failed', `IE map: ${e && e.message || e}`, game.id); });
     renderPipTurn1(game);
     _pipLeaderRotation(game);
     _pipSyncRulerTokens(game);
@@ -5054,6 +5070,7 @@ async function renderPipBoard(game) {
     // (The empty list stays local: a panel saves only from a base it took
     // from the server, and VP/hand sizes wait for _pipMapLoaded().)
     _pipMarkers = []; _pipRenderedGameId = null; _pipCtrl = null;
+    reportClientEvent('load_failed', `PIP map: ${err.message}`, game.id);
     canvas.innerHTML = `<p class="text-muted text-sm">Map unavailable (${esc(err.message)}). Reload the page: nothing on the map changes until it loads.</p>`;
     return;
   }
@@ -6948,9 +6965,11 @@ function renderInfoPanel(game, deckState) {
       && !game.players.some(p => p.user_id === currentUser.id && p.faction && p.faction !== 'moderator'));
     if (_seesAllShows) {
       const showRow = el('div', 'flex gap-sm mt-sm flex-wrap');
-      showRow.innerHTML = `<button class="btn-ghost btn-sm" id="shown-cards-btn" title="Every hand or card shown privately in this game: who showed it, to whom, and which cards.">Shown cards</button>`;
+      showRow.innerHTML = `<button class="btn-ghost btn-sm" id="shown-cards-btn" title="Every hand or card shown privately in this game: who showed it, to whom, and which cards.">Shown cards</button>
+        <button class="btn-ghost btn-sm" id="game-problems-btn" title="What went wrong in this game where nobody would see it: script errors, failed saves, out-of-date tabs, refused map saves.">Problems</button>`;
       deckDiv.appendChild(showRow);
       qs('#shown-cards-btn', showRow).addEventListener('click', openShownCardsModal);
+      qs('#game-problems-btn', showRow).addEventListener('click', openGameProblemsModal);
     }
     // A full copy of the game's state, kept on the server: replays can start
     // from it (useful after a gap in the recorded history).
@@ -11474,6 +11493,42 @@ function _resetCreateBtn(btn) {
 qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
+// ── Problems (castle/client_events.py): the admin's list, and a game's ───────
+const _PROBLEM_KIND = { js_error: 'Script error', write_failed: 'Failed save', load_failed: 'Failed load',
+  stale_client: 'Out-of-date tab', map_guard: 'Map save refused' };
+function _problemsTable(rows, withGame) {
+  if (!rows.length) return '<p class="text-muted text-sm">Nothing went wrong. 🎉</p>';
+  const fmt = (d) => d ? new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  return `<table><thead><tr><th>Last</th><th>What</th>${withGame ? '<th>Game</th>' : ''}<th>Who</th><th>×</th><th>Message</th></tr></thead><tbody>
+    ${rows.map(r => `<tr>
+      <td style="white-space:nowrap">${esc(fmt(r.last_at))}</td>
+      <td style="white-space:nowrap">${esc(_PROBLEM_KIND[r.kind] || r.kind)}</td>
+      ${withGame ? `<td>${r.game_id ? `<a href="/castle/games/${r.game_id}">${esc(r.game_name || ('#' + r.game_id))}</a> <span class="text-muted text-xs">${esc((r.game_type || '').toUpperCase())}</span>` : '—'}</td>` : ''}
+      <td>${esc(r.user || '—')}${r.factions && r.factions.length ? ` <span class="text-muted text-xs">${esc(r.factions.join(', ').toUpperCase())}</span>` : ''}${r.client_version ? ` <span class="text-muted text-xs">v${esc(r.client_version)}</span>` : ''}</td>
+      <td>${r.count}</td>
+      <td><span title="${esc(JSON.stringify(r.detail || {}))}">${esc(r.message)}</span></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+async function loadProblemsList() {
+  const list = qs('#problems-list'); if (!list) return;
+  const sel = qs('#problems-kind'), btn = qs('#problems-reload');
+  if (sel && !sel._wired) { sel._wired = true; sel.addEventListener('change', loadProblemsList); btn?.addEventListener('click', loadProblemsList); }
+  list.innerHTML = '<p class="text-muted text-sm">Loading…</p>';
+  try { list.innerHTML = _problemsTable(await CastleAPI.listClientEvents(null, sel?.value || null), true); }
+  catch (e) { list.innerHTML = `<p class="error-msg">${esc(e.message)}</p>`; }
+}
+async function openGameProblemsModal() {
+  let rows = [];
+  try { rows = await CastleAPI.listClientEvents(currentGameId); } catch (e) { alert(e.message); return; }
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '900px'; box.style.maxHeight = '85vh'; box.style.overflowY = 'auto';
+  box.innerHTML = `<div class="overlay-header"><h3>Problems in this game (${rows.length})</h3><button class="btn-ghost btn-sm" id="problems-close">✕</button></div>${_problemsTable(rows, false)}`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#problems-close', box).addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+}
+
 async function loadDeletedGamesList() {
   const list = qs('#deleted-games-list');
   list.innerHTML = '<p class="text-muted text-sm">Loading…</p>';

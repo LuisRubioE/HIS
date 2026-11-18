@@ -59,6 +59,27 @@ function _checkVersion(res, data) {
   _staleListeners.forEach(cb => { try { cb(_staleVersion); } catch { /* a listener must not break the request */ } });
 }
 
+// What went wrong where nobody would see it (backend castle/client_events.py):
+// script errors, failed saves (many are swallowed by the page) and failed
+// loads. The same report goes once per 5 minutes; reporting never throws.
+const _reported = new Map();
+function reportClientEvent(kind, message, gameId = null, detail = null) {
+  try {
+    const key = `${kind}|${message}`, now = Date.now();
+    if (now - (_reported.get(key) || 0) < 300000) return;
+    _reported.set(key, now);
+    const headers = { 'Content-Type': 'application/json' };
+    const token = _getToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (CLIENT_VERSION) headers['X-Castle-Client'] = CLIENT_VERSION;
+    fetch(`${API_BASE}/client-events`, { method: 'POST', headers, credentials: 'include', keepalive: true,
+      body: JSON.stringify({ kind, message: String(message || '').slice(0, 500), game_id: gameId != null ? Number(gameId) || null : null,
+        detail: Object.assign({ page: location.pathname }, detail || {}) }) }).catch(() => {});
+  } catch { /* never */ }
+}
+const _gameOf = (path) => { const m = /\/games\/(\d+)/.exec(path || ''); return m ? +m[1] : null; };
+const _route = (path) => String(path || '').split('?')[0].replace(/\/\d+/g, '/N');
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
@@ -67,10 +88,19 @@ async function _request(method, path, body = null) {
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
-  const res = await fetch(`${API_BASE}${path}`, opts);
+  let res;
+  try { res = await fetch(`${API_BASE}${path}`, opts); }
+  catch (e) {
+    if (method !== 'GET') reportClientEvent('write_failed', `${method} ${_route(path)}: network error`, _gameOf(path), { error: String(e && e.message || e) });
+    throw e;
+  }
   if (res.status === 204) { _checkVersion(res, null); _fireMutation(method, path); return null; }
   const data = await res.json().catch(() => ({}));
   _checkVersion(res, data);
+  // A refused write (the server records out-of-date tabs itself; a logged-out
+  // user is not a problem of the game).
+  if (!res.ok && method !== 'GET' && data.code !== 'stale_client' && res.status !== 401)
+    reportClientEvent('write_failed', `${method} ${_route(path)}: ${res.status} ${String(data.detail || '').slice(0, 200)}`, _gameOf(path), { status: res.status });
   if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
   _fireMutation(method, path, data);
   return data;
@@ -551,6 +581,12 @@ const CastleAPI = {
   },
   // Who saw what: a player's own shows (faction given), or every show for the
   // moderator / an administrator not playing in the game (no faction).
+  async listClientEvents(gameId = null, kind = null) {
+    const q = new URLSearchParams();
+    if (gameId != null) q.set('game_id', gameId);
+    if (kind) q.set('kind', kind);
+    return _request('GET', `/admin/client-events${q.toString() ? '?' + q : ''}`);
+  },
   async getShownCards(gameId, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/shown-cards${q}`);
@@ -720,4 +756,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION, reportClientEvent };

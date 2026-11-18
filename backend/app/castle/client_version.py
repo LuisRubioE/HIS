@@ -53,6 +53,8 @@ def is_stale_browser_write(request: Request, version: Optional[str]) -> bool:
         return False
     if not request.url.path.startswith("/api/castle/"):
         return False
+    if request.url.path == "/api/castle/client-events":
+        return False          # an old tab may still say what went wrong
     if "sec-fetch-site" not in request.headers:      # not a browser page: a script, a bot, a test
         return False
     return request.headers.get(HEADER_CLIENT) != version
@@ -65,6 +67,13 @@ def install(app, index_html: str) -> None:
             return await call_next(request)
         version = current_version(index_html)
         if is_stale_browser_write(request, version):
+            from .client_events import record_apart
+            gm = re.search(r"/games/(\d+)", request.url.path)
+            route = re.sub(r"/\d+", "/N", request.url.path)
+            record_apart("stale_client", f"{request.method} {route}",
+                         game_id=int(gm.group(1)) if gm else None,
+                         version=request.headers.get(HEADER_CLIENT) or "(none)",
+                         detail={"current": version, "user_agent": request.headers.get("user-agent", "")[:300]})
             return JSONResponse({"detail": STALE_MESSAGE, "code": "stale_client"}, status_code=409,
                                 headers={HEADER_SERVER: version})
         response = await call_next(request)

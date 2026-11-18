@@ -812,7 +812,8 @@ _MAP_KEYS = ("pip_markers", "tm_markers", "ie_markers")
 _MAP_GUARD_MIN = 20          # maps smaller than this are left alone
 
 
-def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict) -> None:
+def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict, game_id: Optional[int] = None,
+                     user_id: Optional[int] = None) -> None:
     for k in _MAP_KEYS:
         if k not in sent:
             continue
@@ -822,6 +823,10 @@ def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict) -> None:
         n_after = len(after) if isinstance(after, list) else 0
         if n_after < len(before) // 2:
             logger.warning("refused a save of %s: %d counters -> %d", k, len(before), n_after)
+            from ..client_events import record_apart
+            record_apart("map_guard", f"refused a save of {k}: {len(before)} counters -> {n_after}",
+                         user_id=user_id, game_id=game_id,
+                         detail={"key": k, "before": len(before), "after": n_after})
             raise HTTPException(409, f"Refused: this save would take {len(before) - n_after} of the "
                                      f"{len(before)} counters off the map at once. Reload the page.")
 
@@ -916,7 +921,7 @@ def update_variables(
             # Cards enter deck at next turn advance — just record the toggle
             changes["catholic_league_activated"] = True
 
-        _refuse_map_wipe(old_vars, new_vars, data.game_variables)
+        _refuse_map_wipe(old_vars, new_vars, data.game_variables, game_id=game.id, user_id=current_user.id)
         game.game_variables = new_vars
         if game.game_type_code == "tm" and "tm_markers" in data.game_variables:
             # 22.1: a power that lost (or regained) all its home keys, a surrender pending

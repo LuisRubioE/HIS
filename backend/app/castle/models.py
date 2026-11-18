@@ -417,3 +417,27 @@ class CastleSnapshot(Base):
     state       = Column(_JSONB, nullable=False)
     state_hash  = Column(String(64), nullable=False)
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CastleClientEvent(Base):
+    """Something that went wrong where nobody would otherwise see it: a script
+    error in a player's browser, a save the browser failed to make (often
+    swallowed by the page), a guard the server tripped (an out-of-date tab, a
+    save that would have emptied a map). castle/client_events.py; the admin
+    and the game's moderator read them (Admin screen, a game's 'Problems')."""
+    __tablename__ = "castle_client_events"
+    __table_args__ = (
+        Index("idx_castle_client_events_game", "game_id", "last_at"),
+        Index("idx_castle_client_events_last", "last_at"),
+    )
+
+    id             = Column(_BIGID, primary_key=True, autoincrement=True)
+    kind           = Column(String(20), nullable=False)    # js_error | write_failed | stale_client | map_guard
+    message        = Column(Text, nullable=False)
+    user_id        = Column(Integer, nullable=True)
+    game_id        = Column(Integer, nullable=True)
+    client_version = Column(String(20), nullable=True)
+    detail         = Column(_JSONB, nullable=True)
+    count          = Column(Integer, nullable=False, default=1)
+    first_at       = Column(DateTime(timezone=True), server_default=func.now())
+    last_at        = Column(DateTime(timezone=True), server_default=func.now())
