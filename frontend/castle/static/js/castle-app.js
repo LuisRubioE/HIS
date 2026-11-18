@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale } from './castle-api.js?v=56';
+import { CastleAPI, onMutation, onStale } from './castle-api.js?v=57';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=48';
 import { renderIeMap, ieBusy } from './ie-map.js?v=9';
 
@@ -1462,6 +1462,7 @@ async function loadGameDetail(gameId, opts = {}) {
     } else {
       renderHand(hand, game);
       renderShownToMeUnderHand(game);
+      renderShownByMeUnderHand(game);
       renderLog(log);
       renderInfoPanel(game, deckState);
     }
@@ -2127,7 +2128,7 @@ const PIP_RULERS = {
   clement_iii:   { name: 'Clement III',         bonus_cards: 2, admin: 0, power: 'papacy', avail: [4, 6], extra: 'Give 1 random Papal card to the HRE' },
   urban_ii:      { name: 'Urban II',            bonus_cards: 2, admin: 2, power: 'papacy', avail: [5, 6], extra: 'Advance the Crusade up to 10 spaces' },
   theophilus_i:  { name: 'Theophilus I',        bonus_cards: 2, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Only if no Schism; prohibits the Schism' },
-  john_xx:       { name: 'John XX',             bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Advance any reform 3 steps' },
+  john_xx:       { name: 'John XX',             bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Advance any reform 3 steps (the Papacy chooses any archbishops this yields)' },
   gregory_viii:  { name: 'Gregory VIII',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [5, 6], extra: 'Add up to 5 goods to a Trade Route' },
   sylvester_iv:  { name: 'Sylvester IV',        bonus_cards: 1, admin: 1, power: 'papacy', avail: [6, 6] },
   paschal_ii:    { name: 'Paschal II',          bonus_cards: 1, admin: 2, power: 'papacy', avail: [6, 6] },
@@ -2329,7 +2330,8 @@ function _effectiveRuler(game, faction) {
 // player aid, every papal special is a committed effect EXCEPT these passives.
 const _PIP_POPE_PASSIVE = {
   alexander_ii: 'Normandy +3 dice in England',
-  theophilus_i: 'prohibits the Schism',
+  theophilus_i: 'prohibits the Schism and latinizing southern Italy',
+  john_xx: 'prohibits the Schism and latinizing southern Italy',
 };
 function _pipPopePowers(key) {
   const r = (typeof _rulerLookup === 'function' ? _rulerLookup(key) : null) || {};
@@ -2890,6 +2892,45 @@ async function _ieDetonateFlow() {
     await CastleAPI.ieDetonateWar(currentGameId, activeFaction);
     await loadGameDetail(currentGameId);
   } catch (e) { showErr('ie-war-error', e.message); }
+}
+
+// ── Shown-by-me block: what this player showed, and to whom ─────────────────
+// The journal only says that a hand or card was shown; who saw it is here, for
+// the player who showed it (and, for every show, in the moderator's panel).
+function _shownLine(s) {
+  const when = s.at ? new Date(/(Z|[+-]\d\d:\d\d)$/.test(s.at) ? s.at : s.at + 'Z').toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const what = s.show_type === 'hand' ? `full hand (${s.cards.length})` : (s.cards.length === 1 ? 'a card' : `${s.cards.length} cards`);
+  return `<div class="pile-card">
+    <div class="pile-card-name">T${s.turn}${when ? ` · ${esc(when)}` : ''} — ${s.from_faction ? `<span class="faction-${esc(s.from_faction)}">${esc(s.from_faction.toUpperCase())}</span> ` : ''}${esc(what)} → ${s.to_faction ? `<span class="faction-${esc(s.to_faction)}">${esc(s.to_faction.toUpperCase())}</span>` : '?'}</div>
+    <div class="pile-card-desc text-xs text-muted">${s.cards.map(c => esc(c.name) + (c.card_natural_id ? ` (${esc(c.card_natural_id)})` : '')).join(' · ')}</div>
+  </div>`;
+}
+async function renderShownByMeUnderHand(game) {
+  const handSec = qs('#hand-section');
+  if (!handSec) return;
+  qs('#shown-by-me-block', handSec)?.remove();
+  if (isObserver || !activeFaction || activeFaction === 'moderator') return;
+  let shown = [];
+  try { shown = await CastleAPI.getShownCards(currentGameId, activeFaction); } catch { return; }
+  if (!Array.isArray(shown) || !shown.length) return;
+  qs('#shown-by-me-block', handSec)?.remove();   // a later render may have got here first
+  const block = el('details', 'panel mb');
+  block.id = 'shown-by-me-block';
+  block.style.marginTop = '.75rem';
+  block.innerHTML = `<summary class="section-title" style="cursor:pointer">You showed (${shown.length}): who saw what</summary>${shown.map(_shownLine).join('')}`;
+  handSec.appendChild(block);
+}
+async function openShownCardsModal() {
+  let shown = [];
+  try { shown = await CastleAPI.getShownCards(currentGameId); } catch (e) { alert(e.message); return; }
+  const overlay = el('div', 'overlay');
+  const box = el('div', 'overlay-box'); box.style.maxWidth = '640px'; box.style.maxHeight = '85vh'; box.style.overflowY = 'auto';
+  box.innerHTML = `<div class="overlay-header"><h3>Shown hands and cards (${shown.length})</h3><button class="btn-ghost btn-sm" id="shown-close">✕</button></div>
+    ${shown.length ? shown.map(_shownLine).join('') : '<p class="text-muted text-sm">Nothing has been shown in this game.</p>'}`;
+  overlay.appendChild(box); document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  qs('#shown-close', box).addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 
 // ── Shown-to-me block (under the player's own hand) ──────────────────────────
@@ -6184,6 +6225,7 @@ async function refreshHand() {
   renderPlayers(game);
   renderHand(hand, game);
   renderShownToMeUnderHand(game);
+  renderShownByMeUnderHand(game);
   renderDeckState(deckState);
 
   // Auto-pass if hand is now empty (and not already passed)
@@ -6894,6 +6936,17 @@ function renderInfoPanel(game, deckState) {
     // a site admin, who could not reach it otherwise.
     const _noModSeat = !game.players.some(p => p.faction === 'moderator');
     const _canRepair = isMod4 || (_noModSeat && currentUser?.role === 'admin' && !isObserver);
+    // Who saw each shown hand or card: the moderator, or an administrator who
+    // does not play in this game (a player who is also an admin sees only
+    // their own shows, under their hand).
+    const _seesAllShows = isMod4 || (currentUser?.role === 'admin'
+      && !game.players.some(p => p.user_id === currentUser.id && p.faction && p.faction !== 'moderator'));
+    if (_seesAllShows) {
+      const showRow = el('div', 'flex gap-sm mt-sm flex-wrap');
+      showRow.innerHTML = `<button class="btn-ghost btn-sm" id="shown-cards-btn" title="Every hand or card shown privately in this game: who showed it, to whom, and which cards.">Shown cards</button>`;
+      deckDiv.appendChild(showRow);
+      qs('#shown-cards-btn', showRow).addEventListener('click', openShownCardsModal);
+    }
     // A full copy of the game's state, kept on the server: replays can start
     // from it (useful after a gap in the recorded history).
     if (_canRepair) {
@@ -9313,12 +9366,7 @@ function _formatLogEntryText(e) {
     case 'show_cards': {
       const item = d.item_type === 'treasure' ? 'treasure(s)' : d.item_type === 'mixed' ? 'card(s)/treasure(s)' : 'card(s)';
       const how  = d.show_type === 'hand' ? ' (full hand)' : '';
-      // The recipient comes only to the two players and the moderator (the
-      // server leaves it out for everyone else); older entries name a user.
-      const toFac = d.to_faction || (d.to_user_id != null
-        ? ((currentGame && currentGame.players) || []).find(p => p.user_id === d.to_user_id && p.faction !== 'moderator')?.faction
-        : null);
-      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${toFac ? ` to ${f(toFac)}` : ''}${note(d.notes)}`;
+      return `${f(d.from_faction)} privately showed ${d.count} ${item}${how}${note(d.notes)}`;
     }
     case 'player_passed':    return d.auto
       ? `[AUTO] passed ${f(d.faction)}'s turn (empty hand)`

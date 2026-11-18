@@ -549,6 +549,12 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('GET', `/games/${gameId}/shown-to-me${q}`);
   },
+  // Who saw what: a player's own shows (faction given), or every show for the
+  // moderator / an administrator not playing in the game (no faction).
+  async getShownCards(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/shown-cards${q}`);
+  },
   async deleteGame(gameId)   { return _request('DELETE', `/games/${gameId}`); },
   async renameGame(gameId, name) { return _request('PATCH', `/games/${gameId}/rename`, { name }); },
 

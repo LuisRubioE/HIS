@@ -489,13 +489,6 @@ def get_game_log(
     my_factions = {p.faction for p in game.players if p.user_id == current_user.id and p.faction}
     is_mod = "moderator" in my_factions
     is_admin = current_user.role == his_models.UserRole.admin
-    # Who a hand or card was shown to is known to the one who showed it, the
-    # one who saw it and the moderator; to an administrator only when not
-    # playing in this game (a tournament player who is also an admin sees
-    # what any other player sees).
-    plays_here = bool(my_factions - {"moderator"})
-    sees_all_shows = is_mod or (is_admin and not plays_here)
-
     # Redact card names from draw_card entries the user didn't draw themselves
     _SECRET_TYPES = {"draw_card"}
     result = []
@@ -504,11 +497,12 @@ def get_game_log(
     for entry in entries:
         if hide_seal and entry.action_type in SEAL_LOG_TYPES:
             continue
-        if entry.action_type == "show_cards" and not sees_all_shows:
+        # The journal is one public record, the same for everyone: who saw a
+        # shown hand or card is not in it (see /shown-cards for that).
+        if entry.action_type == "show_cards":
             d = entry.action_data or {}
-            if d.get("to_user_id") != current_user.id and d.get("from_faction") not in my_factions:
-                data = {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")}
-                entry = _log_copy(entry, data)
+            if "to_user_id" in d or "to_faction" in d:
+                entry = _log_copy(entry, {k: v for k, v in d.items() if k not in ("to_user_id", "to_faction")})
         if entry.action_type in _SECRET_TYPES and not is_mod and not is_admin:
             entry_faction = (entry.action_data or {}).get("faction")
             if entry_faction not in my_factions:
@@ -2349,6 +2343,48 @@ def show_hand_public(
         "count": len(hand),
         "shown_to": [p.faction for p in targets],
     }
+
+
+@router.get("/games/{game_id}/shown-cards")
+def get_shown_cards(
+    game_id: int,
+    faction: Optional[str] = Query(None, description="The player's faction: what that player showed, and to whom"),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Who saw which shown hand or card. A player gets what they showed; the
+    moderator, or a site administrator who does not play in this game, gets
+    every show. The journal only says that something was shown."""
+    game = _get_game_or_404(db, game_id)
+    seats = [p for p in game.players if p.user_id == current_user.id and p.faction]
+    plays_here = any(p.faction != "moderator" for p in seats)
+    is_mod = any(p.faction == "moderator" for p in seats)
+    is_admin = current_user.role == his_models.UserRole.admin
+    q = db.query(castle_models.CastleShownCard).options(
+        joinedload(castle_models.CastleShownCard.from_player),
+        joinedload(castle_models.CastleShownCard.card_instance)
+        .joinedload(castle_models.CastleGameCardInstance.card),
+    ).filter(castle_models.CastleShownCard.game_id == game_id)
+    if faction and faction != "moderator":
+        from ..routers.gameplay import _get_player
+        player = _get_player(db, game_id, current_user.id, faction, allow_during_pause=True)
+        q = q.filter(castle_models.CastleShownCard.from_player_id == player.id)
+    elif not (is_mod or (is_admin and not plays_here)):
+        raise HTTPException(403, "Only the moderator sees every shown hand and card")
+    seat_of_user = {p.user_id: p.faction for p in game.players if p.faction and p.faction != "moderator"}
+    groups: dict = {}
+    for r in q.order_by(castle_models.CastleShownCard.id).all():
+        at = r.created_at.replace(microsecond=0) if r.created_at else None
+        to_faction = r.to_faction or seat_of_user.get(r.to_user_id)
+        key = (r.from_player_id, r.to_user_id, to_faction, r.show_type, r.turn_number, at)
+        g = groups.setdefault(key, {
+            "turn": r.turn_number, "at": at.isoformat() if at else None, "show_type": r.show_type,
+            "from_faction": r.from_player.faction if r.from_player else None,
+            "to_faction": to_faction, "cards": []})
+        c = r.card_instance.card if r.card_instance else None
+        if c:
+            g["cards"].append({"name": c.name, "card_natural_id": c.card_natural_id})
+    return sorted(groups.values(), key=lambda g: (g["turn"] or 0, g["at"] or ""), reverse=True)
 
 
 @router.get("/games/{game_id}/shown-to-me", response_model=List[CastleShownCardOut])
