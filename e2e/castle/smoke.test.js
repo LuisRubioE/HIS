@@ -1,0 +1,319 @@
+// CASTLE browser smoke tests: every game type's page, in a real Chromium.
+//
+//   node --test --test-reporter=spec smoke.test.js     (or: npm test)
+//
+// Starts its own server (serve.py: a fresh SQLite database, the fake catalog,
+// users and one game of each type) unless CASTLE_E2E_MANIFEST points at the
+// manifest of one already running. See README.md.
+'use strict';
+const { describe, test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const HERE = __dirname;
+const ARTIFACTS = path.join(HERE, 'artifacts');
+const PYTHON = process.env.PYTHON || 'python3';
+const PORTS = (process.env.CASTLE_E2E_PORTS || '8781-8789').split('-').map(Number);
+const SETTLE_MS = 20000;
+
+let server = null;
+let M = null;          // the manifest: base_url, users {name: {id, email, token}}, games {code: {id, factions}}
+let browser = null;
+
+// ── server ────────────────────────────────────────────────────────────────
+function portFree(port) {
+  return new Promise(res => {
+    const s = net.createServer().once('error', () => res(false))
+      .once('listening', () => s.close(() => res(true))).listen(port, '127.0.0.1');
+  });
+}
+async function freePort() {
+  for (let p = PORTS[0]; p <= (PORTS[1] || PORTS[0]); p++) if (await portFree(p)) return p;
+  throw new Error(`no free port in ${PORTS.join('-')}`);
+}
+async function waitFor(fn, what, timeout = 10000, every = 150) {
+  const t0 = Date.now();
+  let last;
+  for (;;) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = e; }
+    if (Date.now() - t0 > timeout) throw new Error(`timed out waiting for ${what}${last instanceof Error ? `: ${last.message}` : ''}`);
+    await new Promise(r => setTimeout(r, every));
+  }
+}
+
+async function startServer() {
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  if (process.env.CASTLE_E2E_MANIFEST) return JSON.parse(fs.readFileSync(process.env.CASTLE_E2E_MANIFEST, 'utf8'));
+  const port = await freePort();
+  const manifest = path.join(ARTIFACTS, 'manifest.json');
+  fs.rmSync(manifest, { force: true });
+  const log = fs.openSync(path.join(ARTIFACTS, 'server.log'), 'w');
+  server = spawn(PYTHON, [path.join(HERE, 'serve.py'), '--port', String(port), '--manifest', manifest],
+    { stdio: ['ignore', log, log], env: process.env });
+  let exited = null;
+  server.once('exit', code => { exited = code; });
+  const m = await waitFor(() => {
+    if (exited !== null) throw new Error(`serve.py exited (${exited}); see artifacts/server.log`);
+    return fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  }, 'the seeded manifest', 60000);
+  await waitFor(async () => {
+    if (exited !== null) throw new Error(`serve.py exited (${exited}); see artifacts/server.log`);
+    return (await fetch(`${m.base_url}/health`)).ok;
+  }, 'the server', 30000);
+  return m;
+}
+
+// ── the API, as a script (no Sec-Fetch-Site: not held to the client version) ──
+async function api(who, method, p, body) {
+  const r = await fetch(`${M.base_url}/api/castle${p}`, {
+    method, headers: { Authorization: `Bearer ${M.users[who].token}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => null);
+  assert.ok(r.ok, `${method} ${p} → ${r.status} ${JSON.stringify(data).slice(0, 300)}`);
+  return data;
+}
+const logTexts = async (who, gid) => (await api(who, 'GET', `/games/${gid}/log`))
+  .filter(e => e.action_type === 'message').map(e => e.action_data.text);
+
+// ── a page, watched for errors ────────────────────────────────────────────
+// Real JS exceptions fail the test: uncaught errors (pageerror), console.error
+// calls, and any 5xx answer. "Failed to load resource" console lines are the
+// browser's own note on a non-2xx answer; those are judged by status instead
+// (4xx from the API fail too, except the ones a test asks for).
+async function openGame(t, who, code) {
+  const g = M.games[code];
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  await ctx.addCookies([{ name: 'his_session', value: M.users[who].token, url: M.base_url }]);
+  const page = await ctx.newPage();
+  const problems = [];
+  const expected = new Set();          // "409 /api/castle/games/1/message": answers a test provokes on purpose
+  page.on('pageerror', e => problems.push(`pageerror: ${e.stack || e.message}`));
+  page.on('console', msg => {
+    if (msg.type() === 'error' && !/^Failed to load resource/.test(msg.text())) problems.push(`console.error: ${msg.text()}`);
+  });
+  page.on('dialog', d => { problems.push(`dialog (${d.type()}): ${d.message()}`); d.dismiss().catch(() => {}); });
+  page.on('response', r => {
+    const u = new URL(r.url());
+    if (r.status() >= 500 || (r.status() >= 400 && u.pathname.startsWith('/api/') && !expected.has(`${r.status()} ${u.pathname}`)))
+      problems.push(`HTTP ${r.status()} ${r.request().method()} ${u.pathname}`);
+  });
+  const name = `${t.name}`.replace(/[^\w.-]+/g, '_');
+  const done = async (failed) => {
+    if (failed) await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`), fullPage: true }).catch(() => {});
+    await ctx.close();
+  };
+  await page.goto(`${M.base_url}/castle/games/${g.id}`);
+  await settle(page, code, who);
+  return { page, g, problems, expected, done };
+}
+
+// The game screen is up: title, the players table, the journal, the hand, and
+// nothing still loading or saving.
+async function settle(page, code, who) {
+  await page.waitForSelector('#screen-game:not([hidden])', { timeout: SETTLE_MS });
+  await page.waitForFunction(({ n }) => {
+    const rows = document.querySelectorAll('#players-tbody tr').length;
+    const hand = document.querySelector('#hand-section');
+    return rows >= n && document.querySelectorAll('#log-entries > *').length > 0
+      && hand && hand.children.length > 0 && !/Loading…/.test(hand.innerText);
+  }, { n: M.games[code].factions.length }, { timeout: SETTLE_MS });
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
+}
+
+// Run `body(ctx)` on a fresh page; screenshot it if anything fails, and fail
+// if the page threw or logged an error at any point.
+async function onPage(t, who, code, body) {
+  const ctx = await openGame(t, who, code);
+  let failed = true;
+  try {
+    await body(ctx);
+    await ctx.page.waitForLoadState('networkidle', { timeout: SETTLE_MS });
+    assert.deepEqual(ctx.problems, [], 'the page reported errors');
+    failed = false;
+  } finally {
+    await ctx.done(failed);
+  }
+}
+
+const visible = (page, sel) => page.locator(sel).first().isVisible();
+
+// ── checks ────────────────────────────────────────────────────────────────
+const MAP = { tm: '#tm-board-canvas', ie: '#ie-board-canvas', pip: '#pip-board-canvas' };
+
+async function checkPanels(page, code, who) {
+  const g = M.games[code];
+  // players table: one row per faction (plus the moderator)
+  const table = await page.locator('#players-tbody').innerText();
+  for (const f of g.factions) assert.match(table.toLowerCase(), new RegExp(f), `players table lists ${f}`);
+  // journal
+  assert.ok(await visible(page, '#log-section'), 'journal shown');
+  assert.ok(await visible(page, '#msg-input'), 'journal message box shown');
+  assert.ok(await page.locator('#log-entries > *').count() > 0, 'journal has entries');
+  // hand
+  assert.ok(await visible(page, '#hand-section'), 'hand section shown');
+  if (who === 'admin') {
+    assert.ok(await page.locator('#mod-hand-view').count() === 1, 'moderator hand viewer present');
+  } else {
+    const hand = await api(who, 'GET', `/games/${g.id}/hand`);
+    const shown = await page.locator('#hand-section .hand-card').count();
+    assert.equal(shown, hand.length, 'cards shown in the hand = the hand the server holds');
+  }
+  // map, where the game shows one by default
+  if (MAP[code]) {
+    assert.ok(await visible(page, MAP[code]), `${code} map shown`);
+    await page.waitForFunction(sel => !!document.querySelector(`${sel} svg`), MAP[code], { timeout: SETTLE_MS });
+  }
+  assert.equal(await page.locator('#castle-stale-banner').count(), 0, 'no "new version" banner on a current page');
+}
+
+async function checkChat(page, code, who) {
+  const gid = M.games[code].id;
+  const text = `e2e ${code} ${who} ${Date.now()}`;
+  await page.fill('#msg-input', text);
+  await page.click('#msg-send-btn');
+  await waitFor(async () => (await logTexts(who, gid)).includes(text), 'the message in the journal (API)');
+  await page.locator('#log-entries').getByText(text).first().waitFor({ timeout: 10000 });
+}
+
+// The version guard (backend castle/client_version.py): from inside the page,
+// a write with a wrong or missing X-Castle-Client is refused with 409; the
+// page's own API module (imported with the URL castle-app.js imports it with,
+// so it is the same module instance) still writes.
+async function checkStaleGuard(page, ctx, code, who) {
+  const gid = M.games[code].id;
+  ctx.expected.add(`409 /api/castle/games/${gid}/message`);
+  const tag = `${Date.now()}`;
+  const r = await page.evaluate(async ({ gid, tag }) => {
+    const appSrc = document.querySelector('script[src*="castle-app.js"]').src;
+    const appV = new URL(appSrc).searchParams.get('v');
+    const code = await (await fetch(appSrc)).text();
+    const m = code.match(/from\s+['"](\.\/castle-api\.js\?v=[\w.-]+)['"]/);
+    if (!m) return { error: 'castle-app.js does not import castle-api.js?v=…' };
+    const { CastleAPI } = await import(new URL(m[1], appSrc).href);
+    const post = async (headers) => {
+      const res = await fetch(`/api/castle/games/${gid}/message`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ message: `stale probe ${tag}` }),
+      });
+      return { status: res.status, body: await res.json().catch(() => null), version: res.headers.get('X-Castle-Version') };
+    };
+    const wrong = await post({ 'X-Castle-Client': `${appV}-old` });
+    const missing = await post({});
+    let fresh;
+    try { fresh = await CastleAPI.postMessage(gid, `fresh probe ${tag}`); } catch (e) { fresh = { error: e.message }; }
+    return { appV, wrong, missing, fresh };
+  }, { gid, tag });
+  assert.ok(!r.error, r.error);
+  for (const [k, res] of [['wrong', r.wrong], ['missing', r.missing]]) {
+    assert.equal(res.status, 409, `${k} X-Castle-Client → 409`);
+    assert.equal(res.body && res.body.code, 'stale_client', `${k} X-Castle-Client → stale_client`);
+    assert.equal(res.version, r.appV, 'the 409 names the current version');
+  }
+  assert.ok(r.fresh && !r.fresh.error && r.fresh.action_data.text === `fresh probe ${tag}`,
+    `the page's own API module writes: ${JSON.stringify(r.fresh).slice(0, 200)}`);
+  const texts = await logTexts(who, gid);
+  assert.ok(texts.includes(`fresh probe ${tag}`), 'the accepted write is in the journal');
+  assert.ok(!texts.includes(`stale probe ${tag}`), 'the refused writes are not');
+}
+
+const SERVER_VP = async (who, gid) => Object.fromEntries((await api(who, 'GET', `/games/${gid}`)).players
+  .filter(p => p.faction !== 'moderator').map(p => [p.faction, p.current_vp]));
+const sameVp = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
+const PAGE_VP = page => page.evaluate(() => Object.fromEntries(
+  [...document.querySelectorAll('#vp-tbody .vp-input')].map(i => [i.dataset.faction, Number(i.value)])));
+
+// TM: the VP the page shows are the ones the server stores; then change who
+// controls a key through the map's own panel (the page saves tm_markers), and
+// the server's new VP reach the page.
+async function checkTmVpAndMap(page, who) {
+  const gid = M.games.tm.id;
+  const before = await SERVER_VP(who, gid);
+  assert.deepEqual(await PAGE_VP(page), before, 'VP table = server VP');
+  // Metz: an independent key at the start; France taking it is one more key for France.
+  const SPACE = 'metz';
+  await page.locator(`#tm-board-canvas [data-place="${SPACE}"]`).first().dispatchEvent('click');
+  const sel = page.locator('#tm-place-panel #tm-ctl-power');
+  await sel.waitFor({ timeout: 10000 });
+  await sel.selectOption('france');
+  const after = await waitFor(async () => {
+    const vp = await SERVER_VP(who, gid);
+    return vp.france !== before.france && vp;
+  }, 'the server to recount France\'s VP');
+  assert.equal(after.france, before.france + 1, 'France +1 VP for Metz');
+  const gv = (await api(who, 'GET', `/games/${gid}`)).game_variables;
+  assert.ok(gv.tm_markers.some(m => m.kind === 'control' && m.space === SPACE && m.power === 'france'),
+    'the map change is stored');
+  // The page's own count (Power Boards & VP summary) follows the map at once...
+  const chipVp = async () => Object.fromEntries((await page.evaluate(() =>
+    [...document.querySelectorAll('#tm-vp-sum .tm-vp-chip')].map(c => c.innerText.trim())))
+    .map(c => { const m = c.match(/(\w+)\s+(-?\d+)$/); return [m[1].toLowerCase(), Number(m[2])]; }));
+  assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP');
+  // ...the VP table shows what the server stores, which a map save does not
+  // reload (only the 30 s sync poll does): reload it with the page's ↻ Refresh.
+  await page.locator('#tm-place-panel [data-act="close"]').click();
+  await page.click('#refresh-game-btn');
+  await waitFor(async () => sameVp(await PAGE_VP(page), after), 'the VP table to show the new VP');
+  assert.deepEqual(await chipVp(), after, 'the page\'s VP summary = server VP, after the refresh');
+}
+
+// PIP: add one unit to a stack through the city panel; the map is saved
+// whole (never emptied) with the stack one stronger.
+async function checkPipMap(page, who) {
+  const gid = M.games.pip.id;
+  const markers = async () => (await api(who, 'GET', `/games/${gid}`)).game_variables.pip_markers || null;
+  const before = await markers();
+  await page.fill('#pip-city-search', 'Constantinople');
+  await page.locator('#pip-city-results .user-search-item', { hasText: 'Constantinople' }).first().click();
+  const plus = page.locator('#pip-city-panel .pip-act[data-act="plus"]').first();
+  await plus.waitFor({ timeout: 10000 });
+  const row = plus.locator('xpath=ancestor::div[contains(@class,"tm-row")]');
+  const label = (await row.locator('.tm-lbl').innerText()).trim();          // e.g. "Byzantium regulars"
+  await plus.click();
+  const stack = ms => (ms || []).filter(m => m.city === 'constantinople' && m.kind === 'troops');
+  const total = ms => stack(ms).reduce((t, m) => t + (m.count || 0), 0);
+  const was = before ? total(before) : null;
+  const after = await waitFor(async () => {
+    const ms = await markers();
+    return ms && (was === null ? total(ms) > 0 : total(ms) === was + 1) && ms;
+  }, `the map save (${label} +1)`);
+  assert.ok(after.length > 50, `the whole map is saved (${after.length} markers), not a part of it`);
+  if (before) assert.ok(after.length >= before.length - 5, 'no markers lost');
+}
+
+// ── the suite ─────────────────────────────────────────────────────────────
+before(async () => {
+  M = await startServer();
+  browser = await chromium.launch();
+});
+after(async () => {
+  if (browser) await browser.close();
+  if (server) server.kill('SIGTERM');
+});
+
+for (const code of ['vq', 'tm', 'ie', 'pip']) {
+  describe(code, () => {
+    test(`${code}: a player's page loads, writes, and refuses a stale client`, async (t) => {
+      const who = M.games[code].player;
+      await onPage(t, who, code, async (ctx) => {
+        await checkPanels(ctx.page, code, who);
+        await checkChat(ctx.page, code, who);
+        if (code === 'tm') await checkTmVpAndMap(ctx.page, who);
+        if (code === 'pip') await checkPipMap(ctx.page, who);
+        await checkStaleGuard(ctx.page, ctx, code, who);
+      });
+    });
+    test(`${code}: the moderator's page loads and writes`, async (t) => {
+      await onPage(t, 'admin', code, async (ctx) => {
+        await checkPanels(ctx.page, code, 'admin');
+        await checkChat(ctx.page, code, 'admin');
+        if (code === 'tm') assert.deepEqual(await PAGE_VP(ctx.page), await SERVER_VP('admin', M.games.tm.id), 'VP table = server VP');
+      });
+    });
+  });
+}
