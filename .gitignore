@@ -23,3 +23,6 @@ playtest_output/
 *.dump
 *.sql.gz
 rehearsal-*/
+
+# working copies of Claude Code agents (git worktrees), never part of the code
+.claude/worktrees/
