@@ -1968,20 +1968,10 @@ function handBlock(p) {
     <div class="pip-vp-lines">${h.lines.map(([l, n]) => `<div class="pip-vp-line item"><span>${ESC(l)}</span><span>${n >= 0 ? '+' : '−'}${Math.abs(n)}</span></div>`).join('')}</div>
     ${checks.length ? `<div class="tm-draw-head text-xs">Rolled by the server just before the deal (one card each)</div><div class="pip-vp-lines">${rows}</div>` : ''}</div>`;
 }
-let _vpPushed = '';
-function pushVP(vp) {
-  if (!S || S.ctx.readOnly()) return;
-  const players = S.game.players || [];
-  const want = {};
-  PLAYERS.forEach(p => {
-    const pl = players.find(x => x.faction === p);
-    if (pl && pl.current_vp !== vp[p].total) { want[p] = vp[p].total; pl.current_vp = vp[p].total; }
-  });
-  const key = JSON.stringify(want);
-  if (!Object.keys(want).length || key === _vpPushed) return;
-  _vpPushed = key;
-  S.ctx.api.updateVariables(S.game.id, { vp: want, vp_absolute: true }, S.ctx.faction()).catch(() => {});
-}
+// The VP are the server's now (backend castle/tm_vp.py works them out after
+// every change, the same way computeVP does): the browser only shows them.
+// Kept so the callers stay as they are.
+function pushVP() { /* the server works the VP out; nothing to send */ }
 function vpLog(t) { return `⭐ ${t}`; }
 // ── Surrenders (22.1) ────────────────────────────────────────────────────
 // The server checks and applies them in the Victory Determination Phase (and

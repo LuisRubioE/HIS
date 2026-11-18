@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale } from './castle-api.js?v=56';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=48';
 import { renderIeMap, ieBusy } from './ie-map.js?v=9';
 
 // A newer CASTLE is on the server: this tab's code is out of date, and the
@@ -8870,6 +8870,7 @@ const ACTION_EMOJI = {
   game_created: '🎬',
   game_completed: '🏁',
   variables_updated: '⚙️',
+  tm_vp_from_map: '⚙️',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9320,6 +9321,11 @@ function _formatLogEntryText(e) {
       return `[OTTOMAN] used VQ-001 Grand Vizier to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
     case 'grand_vizier_declined':
       return `[OTTOMAN] declined to use Grand Vizier — ${esc(d.cancelled_card || '')} resolves`;
+    case 'tm_vp_from_map': {
+      const oldVp = d.old_vp || {};
+      return 'VP from the map: ' + Object.entries(d.vp || {})
+        .map(([fc, v]) => `${fc.toUpperCase()} ${oldVp[fc] != null ? oldVp[fc] + ' → ' : ''}${v}`).join(' · ');
+    }
     case 'variables_updated': {
       const parts = [];
       if (d.game_variables) {

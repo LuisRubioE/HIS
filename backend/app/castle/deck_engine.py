@@ -685,6 +685,9 @@ def _tm_save_gv(db: Session, game: models.CastleGame, gv: dict) -> None:
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(game, "game_variables")
     db.flush()
+    # The VP follow the state: the server works them out (castle/tm_vp.py).
+    from .tm_vp import refresh as _tm_vp_refresh
+    _tm_vp_refresh(db, game)
 
 
 def _tm_power_of_marker(d: dict, m: dict):
@@ -1064,8 +1067,8 @@ def tm_boabdil_winter(db: Session, game: models.CastleGame, turn: int,
 
 # ── TM 22.3 / 22.4: the Victory Determination Phase ─────────────────────────
 # Run when the turn closes, before anything of the new turn. VP: each player's
-# current_vp is what the map computes (the client keeps it in step); the server
-# adds what it awards itself in this phase. The record of every turn's VP
+# current_vp is what the server works out from the map and the VP markers
+# (castle/tm_vp.py), including what it awards itself in this phase. The record of every turn's VP
 # (tm_vp_record) breaks ties. A moderator can revert a declared victory
 # (tm_victory_overruled), and it is then not declared again for that turn.
 _TM_PLAYERS = ("muslim", "portugal", "spain", "france")
@@ -1174,7 +1177,6 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
     gv0 = dict(game.game_variables or {})
     if gv0.get("tm_victory"):
         return None
-    before = _tm_server_vp(gv0)
     map_on = bool(gv0.get("tm_board")) and isinstance(gv0.get("tm_markers"), list)
     # 22.1 surrenders: Catalonia, the Beltranejos, the Nasrid Kingdom
     _tm_catalan_surrender(db, game, ended, ended, user_id, user_name)
@@ -1219,14 +1221,11 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
             _log(db, game.id, ended, user_id, user_name, "tm_lord_of_italy", {
                 "turn": ended, "held": n, "vp": vp,
                 "spaces": [(_tm_board_def()["spaces"].get(s) or {}).get("name", s) for s in held]})
-    # The record: each player's VP as the turn closes
+    # The record: each player's VP as the turn closes, worked out from the map
+    from .tm_vp import refresh as _tm_vp_refresh
+    _tm_vp_refresh(db, game, user_id, user_name, turn=ended)
     gv = dict(game.game_variables or {})
-    after = _tm_server_vp(gv)
-    standings = {}
-    for p in game.players:
-        if p.faction in _TM_PLAYERS:
-            p.current_vp = int(p.current_vp or 0) + after[p.faction] - before[p.faction]
-            standings[p.faction] = p.current_vp
+    standings = {p.faction: p.current_vp for p in game.players if p.faction in _TM_PLAYERS}
     record = dict(gv.get("tm_vp_record") or {})
     record[str(ended)] = standings
     gv["tm_vp_record"] = record
@@ -8662,6 +8661,9 @@ def _advance_turn(
         _tm_refill_colonies(db, game, new_turn, user_id, user_name)
         # 8.4: a CP resource for each leader still held in a dungeon.
         _tm_dungeon_cp_resources(db, game, new_turn, user_id, user_name)
+        # The new turn may bring spaces into play (the Berber spaces on turn 4).
+        from .tm_vp import refresh as _tm_vp_refresh
+        _tm_vp_refresh(db, game, user_id, user_name)
 
     return {"halted": False, "current_turn": new_turn}
 

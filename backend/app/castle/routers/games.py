@@ -923,8 +923,9 @@ def update_variables(
         # Store previous values so the log can show "X → Y"
         changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}
 
-    # Update VP per faction — only log factions that actually changed
-    if data.vp is not None:
+    # Update VP per faction — only log factions that actually changed. TM's VP
+    # are the server's (castle/tm_vp.py): what a browser sends is ignored.
+    if data.vp is not None and game.game_type_code != "tm":
         _refuse_pip_vp_wipe(db, game, data)
         old_vp = {}
         new_vp = {}
@@ -943,6 +944,11 @@ def update_variables(
         if new_vp:
             changes["vp"] = new_vp
             changes["old_vp"] = old_vp
+
+    # TM: the VP follow whatever this save changed (the map, the VP markers).
+    if game.game_type_code == "tm":
+        from ..tm_vp import refresh as _tm_vp_refresh
+        _tm_vp_refresh(db, game, current_user.id, current_user.display_name)
 
     # Update hand sizes — only log factions that actually changed.
     # PIP computes hand sizes server-side (keys + ruler + card markers) at deal
