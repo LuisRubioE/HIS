@@ -38,17 +38,40 @@ function _requestId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+// The version this page was loaded with: the ?v= of castle-app.js. A tab left
+// open keeps its code for days; the server sends the current version with every
+// answer, refuses writes from an older page (409 stale_client), and the page
+// offers to reload (backend castle/client_version.py).
+const CLIENT_VERSION = (() => {
+  try {
+    const s = document.querySelector('script[src*="castle-app.js"]');
+    return s ? (new URL(s.src, location.href).searchParams.get('v') || '') : '';
+  } catch { return ''; }
+})();
+const _staleListeners = [];
+let _staleVersion = null;
+function onStale(cb) { _staleListeners.push(cb); if (_staleVersion) cb(_staleVersion); }
+function _checkVersion(res, data) {
+  const sv = res.headers.get('X-Castle-Version');
+  const stale = (sv && CLIENT_VERSION && sv !== CLIENT_VERSION) || (res.status === 409 && data && data.code === 'stale_client');
+  if (!stale || _staleVersion) return;
+  _staleVersion = sv || 'new';
+  _staleListeners.forEach(cb => { try { cb(_staleVersion); } catch { /* a listener must not break the request */ } });
+}
+
 async function _request(method, path, body = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = _getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (CLIENT_VERSION) headers['X-Castle-Client'] = CLIENT_VERSION;
   if (method !== 'GET') headers['X-Castle-Request-Id'] = _requestId();
   const opts = { method, headers, credentials: 'include' };
   if (body !== null) opts.body = JSON.stringify(body);
   const res = await fetch(`${API_BASE}${path}`, opts);
-  if (res.status === 204) { _fireMutation(method, path); return null; }
+  if (res.status === 204) { _checkVersion(res, null); _fireMutation(method, path); return null; }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status });
+  _checkVersion(res, data);
+  if (!res.ok) throw Object.assign(new Error(data.detail || 'Request failed'), { status: res.status, code: data.code });
   _fireMutation(method, path);
   return data;
 }
@@ -691,4 +714,4 @@ const CastleAPI = {
   async diplomacyModAdd(gameId, payload)      { return _request('POST', `/games/${gameId}/diplomacy/mod-add`, payload); },
 };
 
-export { CastleAPI, _saveToken, _clearToken, onMutation };
+export { CastleAPI, _saveToken, _clearToken, onMutation, onStale, CLIENT_VERSION };

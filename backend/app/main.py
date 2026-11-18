@@ -1098,7 +1098,8 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Castle-Request-Id"],
+    allow_headers=["Authorization", "Content-Type", "X-Castle-Request-Id", "X-Castle-Client"],
+    expose_headers=["X-Castle-Version"],
 )
 
 
@@ -1117,6 +1118,12 @@ class _CompressText:
         else:
             await self.app(scope, receive, send)
 
+
+# Old CASTLE tabs may not write (castle/client_version.py). Added first, so it
+# runs inside the other middlewares and its refusals get their headers too.
+from .castle import client_version as _castle_client_version
+_castle_client_version.install(
+    app, os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "index.html"))
 
 app.add_middleware(_CompressText)
 

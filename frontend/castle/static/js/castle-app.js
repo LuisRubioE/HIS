@@ -1,6 +1,24 @@
-import { CastleAPI, onMutation } from './castle-api.js?v=55';
+import { CastleAPI, onMutation, onStale } from './castle-api.js?v=56';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=47';
 import { renderIeMap, ieBusy } from './ie-map.js?v=9';
+
+// A newer CASTLE is on the server: this tab's code is out of date, and the
+// server refuses its writes until it reloads (castle-api.js, onStale).
+onStale(() => {
+  if (document.getElementById('castle-stale-banner')) return;
+  const b = document.createElement('div');
+  b.id = 'castle-stale-banner';
+  b.setAttribute('role', 'alert');
+  b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:10000;display:flex;gap:.75rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:.6rem 1rem;background:#7a1f1f;color:#fff;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.35)';
+  b.innerHTML = '<span>A new version of CASTLE is available. Reload to keep playing: until then nothing you do here is saved.</span>';
+  const btn = document.createElement('button');
+  btn.className = 'btn-primary btn-sm';
+  btn.style.cssText = 'background:#fff;color:#7a1f1f;border:none';
+  btn.textContent = 'Reload now';
+  btn.addEventListener('click', () => location.reload());
+  b.appendChild(btn);
+  document.body.appendChild(b);
+});
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentUser   = null;
