@@ -66,7 +66,8 @@ GAME_TYPES: Dict[str, GameTypeSpec] = {
         ),
     ),
     "pip": GameTypeSpec("pip", "Primus Inter Pares", phases=(
-        PhaseSpec("turn1_opening", note="Turn 1 only: Civitate, two limited negotiations, the Macedonian Dynasty"),
+        PhaseSpec("turn1_opening", rules="castle.games.pip.turn1_diplomacy",
+                  note="Turn 1 only: Civitate, the two limited negotiations (separated), the Macedonian Dynasty"),
         PhaseSpec("diplomacy", rules=_DIPLOMACY, note="from Turn 2"),
         PhaseSpec("spring", note="deployment, by hand on the map"),
         PhaseSpec("edicts", note="routers/edicts.py"),

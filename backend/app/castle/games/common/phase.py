@@ -16,9 +16,11 @@ from typing import Any, Dict
 
 @dataclass
 class Event:
-    """One journal line a phase produces: its action_type and data."""
+    """One journal line a phase produces: its action_type and data. A system
+    line is written in CASTLE's name, not the acting player's."""
     action_type: str
     data: Dict[str, Any] = field(default_factory=dict)
+    system: bool = False
 
 
 class RuleError(Exception):

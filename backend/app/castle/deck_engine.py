@@ -3891,92 +3891,30 @@ def _pip_t1_diplo_key(step: str) -> str:
     return "diplo1" if step == "ltd_diplo_1" else "diplo2"
 
 
+# The rules are in castle/games/pip/turn1_diplomacy.py (pure); these keep the
+# names the routes call, and turn a refusal into the ValueError they expect.
+def _pip_t1_diplo_run(db, game, user_id, user_name, rule, *args) -> None:
+    from .games.common.phase import RuleError
+    from .games.pip.turn1_diplomacy_db import run
+    try:
+        run(db, game, user_id, user_name, rule, *args)
+    except RuleError as e:
+        raise ValueError(e.message)
+
+
 def _pip_t1_diplo_announce(db, game, faction, text, user_id, user_name) -> None:
-    st = dict((game.game_variables or {}).get("pip_turn1") or {})
-    step = st.get("step")
-    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
-        raise ValueError("No limited diplomacy is open")
-    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
-    if faction != d.get("announcer"):
-        raise ValueError(f"Only {d.get('announcer')} may announce in this round")
-    if d.get("closed"):
-        raise ValueError("Announcements are closed for this round")
-    text = (text or "").strip()
-    if not text:
-        raise ValueError("Announcement text is required")
-    items = list(d.get("items") or [])
-    nid = int(d.get("next_id") or 1)
-    items.append({"id": nid, "text": text[:1000], "status": "pending"})
-    d["items"] = items
-    d["next_id"] = nid + 1
-    st[_pip_t1_diplo_key(step)] = d
-    _pip_t1_save(game, st)
-    db.flush()
-    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
-         "pip_t1_announce", {"announcer": faction, "recipient": d.get("recipient"), "text": text})
+    from .games.pip import turn1_diplomacy as rules
+    _pip_t1_diplo_run(db, game, user_id, user_name, rules.announce, faction, text)
 
 
-def _pip_t1_diplo_respond(db, game, item_id, accept, user_id, user_name) -> None:
-    st = dict((game.game_variables or {}).get("pip_turn1") or {})
-    step = st.get("step")
-    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
-        raise ValueError("No limited diplomacy is open")
-    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
-    items = list(d.get("items") or [])
-    it = next((x for x in items if x.get("id") == item_id), None)
-    if it is None:
-        raise ValueError("Announcement not found")
-    if it.get("status") != "pending":
-        raise ValueError("Already answered")
-    it["status"] = "accepted" if accept else "declined"
-    d["items"] = items
-    st[_pip_t1_diplo_key(step)] = d
-    _pip_t1_save(game, st)
-    db.flush()
-    _log(db, game.id, _current_turn(db, game.id), user_id, user_name,
-         "pip_t1_respond", {"recipient": d.get("recipient"), "accepted": bool(accept), "text": it.get("text")})
-    _pip_t1_diplo_maybe_advance(db, game, user_id, user_name)
+def _pip_t1_diplo_respond(db, game, item_id, accept, user_id, user_name, faction=None) -> None:
+    from .games.pip import turn1_diplomacy as rules
+    _pip_t1_diplo_run(db, game, user_id, user_name, rules.respond, faction, item_id, accept)
 
 
 def _pip_t1_diplo_close(db, game, faction, user_id, user_name) -> None:
-    st = dict((game.game_variables or {}).get("pip_turn1") or {})
-    step = st.get("step")
-    if step not in ("ltd_diplo_1", "ltd_diplo_2"):
-        raise ValueError("No limited diplomacy is open")
-    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
-    if faction != d.get("announcer"):
-        raise ValueError(f"Only {d.get('announcer')} may end this round")
-    d["closed"] = True
-    st[_pip_t1_diplo_key(step)] = d
-    _pip_t1_save(game, st)
-    db.flush()
-    _pip_t1_diplo_maybe_advance(db, game, user_id, user_name)
-
-
-def _pip_t1_diplo_maybe_advance(db, game, user_id, user_name) -> None:
-    st = dict((game.game_variables or {}).get("pip_turn1") or {})
-    step = st.get("step")
-    d = dict(st.get(_pip_t1_diplo_key(step)) or {})
-    if not d.get("closed"):
-        return
-    if any(x.get("status") == "pending" for x in (d.get("items") or [])):
-        return
-    turn = _current_turn(db, game.id)
-    if step == "ltd_diplo_1":
-        st["step"] = "macedonian"
-        st["macedonian"] = {"phase": "discard", "committed": {},
-                            "rolls": {}, "cps": {}, "totals": {},
-                            "winner": None, "tie": None}
-        _pip_t1_save(game, st)
-        db.flush()
-        _log(db, game.id, turn, user_id, user_name, "pip_t1_diplo_done", {"round": 1})
-        _log(db, game.id, turn, None, "system", "pip_macedonian_started", {})
-    else:
-        st["step"] = "done"
-        _pip_t1_save(game, st)
-        db.flush()
-        _log(db, game.id, turn, user_id, user_name, "pip_t1_diplo_done", {"round": 2})
-        _log(db, game.id, turn, None, "system", "pip_turn1_opening_done", {})
+    from .games.pip import turn1_diplomacy as rules
+    _pip_t1_diplo_run(db, game, user_id, user_name, rules.close, faction)
 
 
 # ---- Macedonian Dynasty (Clash of Emperors) ---------------------------------
