@@ -29,38 +29,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 from app.auth import create_access_token, hash_password  # noqa: E402
 
-FACTIONS = {
-    "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
-    "tm": ["muslim", "portugal", "spain", "france"],
-    "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
-    "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
-}
-PREFIX = {"vq": "VQ", "tm": "TM", "pip": "PIP", "ie": "IE"}
+from tests.seeding import FACTIONS, PREFIX, game_players, seed_catalog, seed_users  # noqa: E402,F401
 
-
-def _seed_catalog(db):
-    """A small synthetic catalog per game: 40 main-deck cards (ids 500+, clear
-    of the cards the engine special-cases) and one home card per faction."""
-    for code, factions in FACTIONS.items():
-        p = PREFIX[code]
-        for i in range(40):
-            db.add(cm.CastleCard(game_type_code=code, card_natural_id=f"{p}-{500 + i}", name=f"{p} card {i}",
-                                 card_type="event", deck_type="main", ops_value=1 + i % 4))
-        for j, f in enumerate(factions):
-            db.add(cm.CastleCard(game_type_code=code, card_natural_id=f"{p}-{900 + j}", name=f"{f} home",
-                                 card_type="home", deck_type="main", ops_value=3, is_home_card=True,
-                                 home_card_faction=f))
-            if code == "vq" and j == 0:    # VQ's treasures deck (Spain's and Portugal's boards)
-                for k in range(12):
-                    db.add(cm.CastleCard(game_type_code="vq", card_natural_id=f"VQ-{700 + k}",
-                                         name=f"treasure {k}", card_type="treasure", deck_type="treasures",
-                                         ops_value=1))
-            if code == "ie":    # each power's private National Goals deck
-                for k in range(10):
-                    db.add(cm.CastleCard(game_type_code="ie", card_natural_id=f"IE-{300 + j * 10 + k}",
-                                         name=f"{f} goal {k}", card_type="event", deck_type="ng",
-                                         ops_value=0, home_card_faction=f))
-    db.commit()
+_seed_catalog = seed_catalog     # the old name
 
 
 @pytest.fixture(scope="session")
@@ -73,18 +44,7 @@ def client():
 def users(client):
     db = SessionLocal()
     try:
-        out = {}
-        for i, name in enumerate(["admin"] + [f"p{k}" for k in range(1, 8)]):
-            u = his_models.User(first_name=name, last_name="Test", email=f"{name}@castle.test",
-                                hashed_password=hash_password("x"),
-                                role=his_models.UserRole.admin if name == "admin" else his_models.UserRole.player)
-            db.add(u)
-            db.flush()
-            out[name] = {"id": u.id, "token": create_access_token({"sub": u.email, "tv": 0})}
-        if not db.query(cm.CastleCard).count():
-            _seed_catalog(db)
-        db.commit()
-        return out
+        return seed_users(db)
     finally:
         db.close()
 
@@ -121,9 +81,7 @@ def new_game(admin_api, users):
     """Create a game of the given type, the admin as moderator, p1.. as players."""
     def make(code, moderator=True):
         _counter["n"] += 1
-        players = [{"faction": f, "user_id": users[f"p{i + 1}"]["id"]} for i, f in enumerate(FACTIONS[code])]
-        if moderator:
-            players.append({"faction": "moderator", "user_id": users["admin"]["id"]})
+        players = game_players(code, users, moderator)
         r = admin_api("POST", "/games", json={"game_type_code": code, "name": f"{code} test {_counter['n']}",
                                               "players": players})
         return r.json()
