@@ -3954,26 +3954,11 @@ function _pipStoreSum(power) { return (_pipVp.store[power] || []).reduce((s, x) 
 function _pipTotalVp(power) {
   return _pipKeysVp(power) + (power === 'normandy' ? _pipFortressCount() : 0) + (power === 'papacy' ? _pipVp.excom : 0) + _pipCathedralVp(power) + _pipStoreSum(power);
 }
-// Recompute + persist each major's total VP. Returns the list of "Power a→b"
-// changes so the caller can journal them (the map path logs the auto VP shift
-// from keys changing hands; explicit VP-panel actions log their own specifics).
 const _pipMapLoaded = () => Array.isArray(_pipMarkers) && !!_pipBoardDef && _pipRenderedGameId === currentGame?.id;
-function _pipPushVp() {
-  if (!currentGame || currentGame.game_type_code !== 'pip' || !_pipVp || !_pipMapLoaded()) return [];
-  const vp = {}; const deltas = [];
-  _PIP_VP_MAJ.forEach(p => {
-    const t = _pipTotalVp(p); vp[p] = t;
-    const pl = currentGame.players.find(x => x.faction === p);
-    if (pl && pl.current_vp !== t) {
-      const was = pl.current_vp ?? 0, diff = t - was;
-      deltas.push(`${_pipPowerLabel(p)} ${was} → ${t} (${diff > 0 ? '+' : '−'}${Math.abs(diff)})`);
-      pl.current_vp = t;   // optimistic — keeps repeated _pipPushVp calls consistent
-    }
-  });
-  if (deltas.length && typeof CastleAPI !== 'undefined' && currentGameId)
-    CastleAPI.updateVariables(currentGameId, { vp, vp_absolute: true }, activeFaction || null).catch(() => {});
-  return deltas;
-}
+// The VP are the server's (backend castle/pip_vp.py works them out after every
+// change, as _pipTotalVp does, and journals 'VP from the map'): the browser
+// only shows them. Kept as a no-op so its callers stay as they are.
+function _pipPushVp() { return []; }
 function renderPipVp(game) {
   const section = qs('#pip-vp-section'); if (!section) return;
   if (!game || game.game_type_code !== 'pip') { section.hidden = true; return; }
@@ -8941,6 +8926,7 @@ const ACTION_EMOJI = {
   game_completed: '🏁',
   variables_updated: '⚙️',
   tm_vp_from_map: '⚙️',
+  pip_vp_from_map: '⚙️',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9391,7 +9377,8 @@ function _formatLogEntryText(e) {
       return `[OTTOMAN] used VQ-001 Grand Vizier to cancel ${esc(d.cancelled_card || '')} (played by ${f(d.cancelled_faction)})`;
     case 'grand_vizier_declined':
       return `[OTTOMAN] declined to use Grand Vizier — ${esc(d.cancelled_card || '')} resolves`;
-    case 'tm_vp_from_map': {
+    case 'tm_vp_from_map':
+    case 'pip_vp_from_map': {
       const oldVp = d.old_vp || {};
       return 'VP from the map: ' + Object.entries(d.vp || {})
         .map(([fc, v]) => `${fc.toUpperCase()} ${oldVp[fc] != null ? oldVp[fc] + ' → ' : ''}${v}`).join(' · ');

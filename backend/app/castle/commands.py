@@ -526,6 +526,16 @@ def _before_commit(session: Session) -> None:
     ctx.finalizing = True
     try:
         session.flush()        # the command's own changes; an error here is the request's
+        # Values worked out from the state (VP...), in line before the state is
+        # recorded (castle/derived.py). Never blocks the game.
+        try:
+            game = session.get(m.CastleGame, ctx.game_id)
+            if game is not None:
+                with session.begin_nested():
+                    from .derived import refresh as _refresh_derived
+                    _refresh_derived(session, game)
+        except Exception:      # noqa: BLE001
+            logger.exception("CASTLE derived values not refreshed (game %s)", ctx.game_id)
         try:
             with session.begin_nested():
                 _record(session, ctx)

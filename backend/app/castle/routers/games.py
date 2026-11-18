@@ -826,22 +826,6 @@ def _refuse_map_wipe(old_vars: dict, new_vars: dict, sent: dict) -> None:
                                      f"{len(before)} counters off the map at once. Reload the page.")
 
 
-def _refuse_pip_vp_wipe(db: Session, game, data) -> None:
-    """PIP's VP are worked out in the browser from the keys on the map: a
-    browser without the map works out 0 for everyone. No PIP position has
-    every major on 0 VP, so such a save is refused."""
-    if game.game_type_code != "pip" or not data.vp_absolute or not data.vp:
-        return
-    if any(v != 0 for v in data.vp.values()):
-        return
-    now = [vp for (vp,) in db.query(castle_models.CastleGamePlayer.current_vp)
-           .filter(castle_models.CastleGamePlayer.game_id == game.id,
-                   castle_models.CastleGamePlayer.faction.in_(list(data.vp)))]
-    if len(data.vp) >= 3 and any(v for v in now):
-        logger.warning("refused a PIP VP save setting every power to 0 (game %s)", game.id)
-        raise HTTPException(409, "Refused: this save would set every power's VP to 0. Reload the page.")
-
-
 @router.patch("/games/{game_id}/variables", response_model=CastleGameOut)
 def update_variables(
     game_id: int,
@@ -945,10 +929,10 @@ def update_variables(
         # Store previous values so the log can show "X → Y"
         changes["old_game_variables"] = {k: old_vars.get(k) for k in data.game_variables}
 
-    # Update VP per faction — only log factions that actually changed. TM's VP
-    # are the server's (castle/tm_vp.py): what a browser sends is ignored.
-    if data.vp is not None and game.game_type_code != "tm":
-        _refuse_pip_vp_wipe(db, game, data)
+    # Update VP per faction — only log factions that actually changed. TM's and
+    # PIP's VP are the server's (castle/derived.py): what a browser sends for
+    # them is ignored.
+    if data.vp is not None and game.game_type_code not in ("tm", "pip"):
         old_vp = {}
         new_vp = {}
         for faction, vp_val in data.vp.items():

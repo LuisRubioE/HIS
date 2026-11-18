@@ -47,11 +47,13 @@ def test_ordinary_map_edits_still_save(new_game, admin_api, db):
     assert len(_stored(db, g["id"])) == len(markers) - 3
 
 
-def test_pip_vp_all_zero_is_refused(new_game, admin_api, db):
-    g = new_game("pip")
-    zero = {f: 0 for f in ("seljuk", "byzantium", "hre", "normandy", "papacy")}
-    r = admin_api("PATCH", f"/games/{g['id']}/variables", ok=False, json={"vp": zero, "vp_absolute": True})
-    assert r.status_code == 409
+def test_pip_vp_sent_by_a_browser_are_ignored(new_game, admin_api, db):
+    """PIP's VP are the server's now (castle/pip_vp.py): a browser that works
+    out 0 for everyone (no map loaded) changes nothing."""
+    g, _ = _pip_with_map(new_game, admin_api)
     db.expire_all()
-    assert sum(p.current_vp for p in db.query(cm.CastleGamePlayer).filter_by(game_id=g["id"])) > 0
-    admin_api("PATCH", f"/games/{g['id']}/variables", json={"vp": {"papacy": 7}, "vp_absolute": True})
+    before = {p.faction: p.current_vp for p in db.query(cm.CastleGamePlayer).filter_by(game_id=g["id"])}
+    zero = {f: 0 for f in ("seljuk", "byzantium", "hre", "normandy", "papacy")}
+    admin_api("PATCH", f"/games/{g['id']}/variables", json={"vp": zero, "vp_absolute": True})
+    db.expire_all()
+    assert {p.faction: p.current_vp for p in db.query(cm.CastleGamePlayer).filter_by(game_id=g["id"])} == before

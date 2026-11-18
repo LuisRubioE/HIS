@@ -9061,7 +9061,7 @@
     "schema": 1
    },
    "game_id": 3,
-   "hash_after": "50b7f6870644443d81eec8a2c3cce6ba8e5307feaeade9544fdf065b30debcf6",
+   "hash_after": "5093870a37683817fce626d6fb47113dc3a0f1af9763520e6c6f79ca823e1ce5",
    "hash_before": "c5fb0cddef4181577b6710a5ea104b56addae3ddff7b90cf46e4919526b7b2ee",
    "hash_parts": {
     "cards": "6466bb717099",
@@ -9082,7 +9082,7 @@
     "gv.rulers_history": "60c9d4fc726d",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
-    "players": "ab52c9d5ed71",
+    "players": "e3fdcbda0c8b",
     "proposals": "c625ecc040a2",
     "rng": "4f2816b22d79",
     "schema": "6b86b273ff34",
@@ -9163,8 +9163,8 @@
     "schema": 1
    },
    "game_id": 3,
-   "hash_after": "7d2085fcef7e940e13feca890eb16ed441443af233c3a49c78db063e97cb8572",
-   "hash_before": "50b7f6870644443d81eec8a2c3cce6ba8e5307feaeade9544fdf065b30debcf6",
+   "hash_after": "ab7c31f63539ac6701a5da8c8078e79cc5ecb89bf65544396b62a324a5891db1",
+   "hash_before": "5093870a37683817fce626d6fb47113dc3a0f1af9763520e6c6f79ca823e1ce5",
    "hash_parts": {
     "cards": "6466bb717099",
     "diplomacy": "ece1d0c7f991",
@@ -9184,7 +9184,7 @@
     "gv.rulers_history": "60c9d4fc726d",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
-    "players": "ab52c9d5ed71",
+    "players": "06f593133d36",
     "proposals": "c625ecc040a2",
     "rng": "4f2816b22d79",
     "schema": "6b86b273ff34",
@@ -9258,8 +9258,8 @@
     "schema": 1
    },
    "game_id": 3,
-   "hash_after": "df13ea001964948e6637cd004b5bef2e7587706b06f59ff10ae962e03b083f40",
-   "hash_before": "7d2085fcef7e940e13feca890eb16ed441443af233c3a49c78db063e97cb8572",
+   "hash_after": "8b4cf3b8675cc61b1d83211ee4cafeffa8c962d852b5eb5527f685398b2af1b1",
+   "hash_before": "ab7c31f63539ac6701a5da8c8078e79cc5ecb89bf65544396b62a324a5891db1",
    "hash_parts": {
     "cards": "a71118acaf35",
     "diplomacy": "ece1d0c7f991",
@@ -9277,7 +9277,7 @@
     "gv.rulers_history": "60c9d4fc726d",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
-    "players": "4913d5b46623",
+    "players": "17c358660f83",
     "proposals": "c625ecc040a2",
     "rng": "4f2816b22d79",
     "schema": "6b86b273ff34",
@@ -9331,7 +9331,7 @@
    },
    "game_id": 3,
    "hash_after": "8b4cf3b8675cc61b1d83211ee4cafeffa8c962d852b5eb5527f685398b2af1b1",
-   "hash_before": "df13ea001964948e6637cd004b5bef2e7587706b06f59ff10ae962e03b083f40",
+   "hash_before": "8b4cf3b8675cc61b1d83211ee4cafeffa8c962d852b5eb5527f685398b2af1b1",
    "hash_parts": {
     "cards": "a71118acaf35",
     "diplomacy": "ece1d0c7f991",
