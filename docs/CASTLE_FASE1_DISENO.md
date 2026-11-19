@@ -261,6 +261,12 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - Huecos del guion vistos de paso (iguales con el código anterior y con el nuevo, ajenos a este PR): en alguna semilla de PIP la apertura del Turno 1 se queda atascada (el guion pide un desempate macedonio que no hay), y en VQ nunca fija la preferencia religiosa del Imperio, así que el turno no avanza.
 - Siguiente: el PR 10 (Invierno: TM, PIP e IE, por pasos).
 
+**PR 10, Invierno, por pasos (19 de noviembre):**
+
+- **TM, primeros pasos** (`castle/games/tm/winter.py`): las menores resueltas vuelven a su influencia inicial (18.10), el sello árabe de los espacios nazaríes pasa a su cara normal (18.2), terminan las alianzas entre potencias mayores (18.9), y el mantenimiento de invierno previo a la Victoria (Órdenes Militares contra los corsarios, peste, efectos moriscos, fuera los marcadores de préstamo, piratería y administración). Los dados del mantenimiento los pasa quien llama, en el mismo orden.
+- Comprobado: **diario idéntico línea a línea** en seis partidas de seis turnos. Como en esas partidas el mantenimiento casi nunca tiene nada que hacer, además una **prueba diferencial**: 600 tableros aleatorios con Órdenes, peste, moriscos y marcadores, cada versión del código en su propio proceso, con los mismos dados y la base de datos sustituida: resultados idénticos en los 600 (Órdenes 325 veces, peste 448, moriscos 390, marcadores retirados 568). Cinco pruebas de las reglas.
+- Pendiente del PR 10: en TM, el mantenimiento del robo de cartas, la fase de Victoria y las tiradas de recursos; el Invierno de PIP (mortalidad, saqueo, Cónclave) y el de IE.
+
 ## 10. Plan de entrega
 
 | PR | Contenido | Criterio de aceptación |

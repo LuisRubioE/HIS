@@ -30,3 +30,39 @@ def test_alliances_between_majors_end_wars_and_minors_stay():
           {"kind": "unit", "space": "x"}]
     kept, removed = W.end_major_alliances(ms)
     assert removed == 1 and kept == ms[1:]
+
+
+def _board(extra, **gv):
+    import copy
+    from app.castle.deck_engine import _tm_board_def
+    return dict({"tm_board": True, "tm_markers": list(extra) + copy.deepcopy(_tm_board_def()["initial"])}, **gv)
+
+
+def test_upkeep_orders_plague_moriscos_and_markers_off():
+    from app.castle.deck_engine import _TM_ORDER_SPACES
+    s = "melilla"                                   # an order space in play from turn 1 (not Berber)
+    assert s in _TM_ORDER_SPACES
+    from app.castle.deck_engine import _tm_board_def
+    d = _tm_board_def()
+    taken = {m.get("space") for m in d["initial"]}
+    empty = next(x for x, sp in sorted(d["spaces"].items()) if x not in taken and not sp.get("berber"))
+    dice = iter([6, 5, 1, 2])
+    gv = _board([{"kind": "control", "space": s, "power": "castile"},
+                 {"kind": "unit", "space": s, "ctype": "castile.order.1", "v": 1},
+                 {"kind": "status", "type": "plague", "space": empty},
+                 {"kind": "unit", "space": empty, "ctype": "castile.inf.1", "face": "R", "v": 3},
+                 {"kind": "piece", "type": "loan_spain", "space": "x"},
+                 {"kind": "piece", "type": "admin_france", "space": "y"}],
+                tm_vp={"corsairs": 4})
+    info, ms = W.upkeep(gv, 3, lambda n: [next(dice) for _ in range(n)])
+    assert info["orders"]["dice"] == [6] and info["orders"]["after"] == 3 and gv["tm_vp"]["corsairs"] == 3
+    rows = info["plague"][0]["rolls"]
+    assert rows[0]["dice"] == [5, 1, 2] and rows[0]["lost"] == 1 and info["back_turn"] == 5
+    assert not any(m.get("type") == "plague" for m in ms)
+    assert info["removed"] == {"loans": 1, "admin": 1}
+    assert not any(str(m.get("type", "")).startswith(("loan_", "admin_")) for m in ms)
+
+
+def test_upkeep_with_nothing_to_do_says_only_the_turn():
+    info, ms = W.upkeep(_board([]), 2, lambda n: [1] * n)
+    assert info == {"turn": 2}
