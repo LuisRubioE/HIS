@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=59';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=49';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=50';
 import { renderIeMap, ieBusy } from './ie-map.js?v=10';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4027,7 +4027,6 @@ function _pipLogVp(t) { if (typeof CastleAPI === 'undefined' || !currentGameId) 
 // card CP = total; highest total wins 1 VP (ties → all tied powers win). For each
 // power you PICK the card it discards from that power's own hand (its real CP is
 // used and the card is actually discarded); the die rolls when you pick.
-const _pipRndDie = () => 1 + Math.floor(Math.random() * 6);
 // Open a picker on a faction's hand → resolves {instId, cp, name} | {no discard} | undefined(cancel).
 function _pipPickDiscardCard(faction) {
   return CastleAPI.getHand(currentGameId, faction).then(hand => new Promise(resolve => {
@@ -4224,7 +4223,7 @@ function _pipDealHomeCard(minorKey) {
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch((e) => { alert('Could not save the minor-power result — please retry.\n' + (e && e.message ? e.message : '')); });
 }
-function _pipMinorDoResolve(minorKey, resolver, adj) {
+async function _pipMinorDoResolve(minorKey, resolver, adj) {
   adj = adj || {};
   const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
   const tie = [...m.act, ...m.deact];
@@ -4243,7 +4242,10 @@ function _pipMinorDoResolve(minorKey, resolver, adj) {
   if (resolver && rollers.length === 1) {
     winner = resolver; detail = `${_pipPowerLabel(resolver)} has the highest influence (${eff[resolver]}) — auto-resolves`;
   } else {
-    const rolls = {}, totals = {}; rollers.forEach(p => { rolls[p] = 1 + Math.floor(Math.random() * 6); totals[p] = rolls[p] + eff[p]; });
+    // The dice are the server's (verifiable, in the journal), never the browser's.
+    const r = await CastleAPI.rollDice(_pipGameId, 6, rollers.length,
+      `${m.name}: ${rollers.map(p => _pipPowerLabel(p)).join(', ')}`, activeFaction || null);
+    const rolls = {}, totals = {}; rollers.forEach((p, i) => { rolls[p] = r.results[i]; totals[p] = rolls[p] + eff[p]; });
     const max = Math.max(...rollers.map(p => totals[p]));
     const topped = rollers.filter(p => totals[p] === max);
     winner = tie.find(p => topped.includes(p)) || topped[0];
@@ -4297,7 +4299,8 @@ function _pipOpenMinorAdjust(minorKey, resolver) {
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   box.querySelector('.pip-madj-roll').addEventListener('click', () => {
     const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
-    close(); _pipMinorDoResolve(minorKey, resolver, adj);
+    close();
+    _pipMinorDoResolve(minorKey, resolver, adj).catch(e => alert('Not resolved: ' + (e && e.message ? e.message : e)));
   });
 }
 // Tie-break priority per minor. Built from the same act → deact order the

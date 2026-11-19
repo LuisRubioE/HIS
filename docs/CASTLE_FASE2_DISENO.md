@@ -1,6 +1,6 @@
 # CASTLE Fase 2: hacer cumplir las reglas en la fase de Acción
 
-Documento de diseño. Estado: **propuesta, pendiente de decisiones del responsable del proyecto** (sección 9). Base: `develop` con la Fase 1 completa. Continúa `docs/CASTLE_FASE1_DISENO.md`.
+Documento de diseño. Estado: **aprobada, con las decisiones del responsable del proyecto del 19 de noviembre** (sección 9). Base: `develop` con la Fase 1 completa. Continúa `docs/CASTLE_FASE1_DISENO.md`.
 
 ## 1. Objetivo
 
@@ -121,12 +121,26 @@ Los PR 1 a 3 cierran huecos de integridad y no cambian la forma de jugar; son lo
 2. **Texto de las reglas.** Para TM e IE solo hay ayudas en imagen y datos del tablero; escribir combate naval, asedios o piratería sin el texto exacto es adivinar. Hace falta acceso al reglamento (sección 9).
 3. **Jugar en paralelo frente a impulsos.** Hacer cumplir el orden de impulsos haría más lenta una partida asíncrona; no hacerlo deja el registro de CP a medias. Es una decisión de diseño del juego, no técnica.
 4. **Dos copias de una regla** (servidor y navegador) que divergen. Mitigación: G5, con pruebas de equivalencia.
-5. **La Fase 0 y la Fase 1 aún no están en producción.** Sin grabación en producción, los avisos de G3 no se pueden medir en partidas reales. Conviene publicar las Fases 0 y 1 (tras el ensayo de lanzamiento) antes de empezar los PR que cambian el juego.
+5. **La Fase 0 y la Fase 1 aún no están en producción**, y no se publicarán hasta que el responsable lo indique (sección 9): los avisos de G3 se miden en las partidas de staging.
 
-## 9. Preguntas abiertas para el responsable del proyecto
+## 9. Decisiones del responsable del proyecto (19 de noviembre de 2026)
 
-1. **Prioridad entre juegos.** ¿Sigue TM como piloto, o pesa más otro juego por los torneos en curso?
-2. **Grado por defecto.** ¿De acuerdo con «avisa» primero y «exige» después, y con que el jugador (no solo el moderador) pueda hacer algo a mano dejando constancia?
-3. **Impulsos.** En la fase de Acción, ¿se mantiene el juego en paralelo (cada uno juega y pasa cuando quiere), o se quiere hacer cumplir el orden de impulsos? De eso depende el PR 9.
-4. **Reglamentos.** ¿Hay acceso al texto completo de las reglas de TM e IE (y su fe de erratas) para escribir los asedios, el combate naval y la piratería?
-5. **Publicación.** ¿Se publican las Fases 0 y 1 en producción, tras el ensayo de lanzamiento, antes de empezar los PR 4 en adelante?
+1. **Estado de cada juego, más que prioridad.**
+   - **TM** es el más maduro: el que antes puede llegar a hacer cumplir todas (o casi todas) sus reglas. Sigue siendo el piloto.
+   - **IE** también puede llegar a hacerlas cumplir del todo o casi, aunque el responsable no lo ha jugado.
+   - **PIP** es un juego propio, aún en alfa, y va a cambiar: sus reglas se automatizan con cautela, sabiendo que cambiarán.
+   - **VQ** se usa en un torneo de seis partidas que terminará, y pasará a Rally the Troops de forma oficial: **no se invierte en automatizarlo**.
+2. **Grados**: primero **avisar** de que algo es ilegal sin bloquearlo; más adelante, **rechazarlo**. El **moderador** puede siempre mover cosas a mano.
+3. **Impulsos**: la fase de Acción va, en general, **en orden de impulsos**; pero hay **cartas de respuesta y de combate que se juegan fuera del propio impulso**, y alguna carta de respuesta puede **cambiar el orden o saltarse a un poder**. El PR 9 (CP e impulsos) tendrá que modelar el impulso en curso, las ventanas de respuesta fuera de turno y los saltos.
+4. **Reglamentos**: el de TM está en el Drive del responsable (`TM_Rules_Final_Low-Res.pdf`, con el libro de escenarios, la ayuda de batallas terrestres y las hojas de referencia). El de IE no se ha encontrado todavía (en el Drive solo están las hojas de cartas de IE); pendiente de localizar.
+5. **Producción**: **no se publica nada** salvo errores graves hasta que el responsable lo indique. Mientras, los avisos de G3 se miden en staging.
+
+## 10. Estado
+
+**PR 1 hecho (19 de noviembre): todo el azar en el servidor.**
+
+- **TM, Nao construida al azar**: cuando hay varias libres, la elige un dado del servidor con tantas caras como Naos libres (con una sola, no se tira). La tirada va al diario con su motivo.
+- **PIP, resolución de una menor**: los dados de cada potencia los tira el servidor, por el mismo camino que ya usaba TM para sus menores; la página aplica esos dados. La lógica de quién gana sigue en el navegador hasta el PR 3.
+- Se quita `_pipRndDie`, que no usaba nadie.
+- **Una prueba impide que vuelva**: falla si el código de las páginas usa `Math.random` para cualquier cosa que no sea el identificador de una petición.
+- Comprobado en un navegador real: los dos flujos, con la tirada del servidor en el diario y el resultado aplicado igual al que vio el jugador; las pruebas de humo de los cuatro juegos, en verde.

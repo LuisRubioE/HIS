@@ -793,15 +793,28 @@ function wirePanel(box) {
     else if (act === 'addnao') {
       const power = document.getElementById('tm-add-naopower').value;
       let id = b.dataset.nao;
+      const build = (nid) => {
+        S.markers.push({ kind: 'nao', space: place, id: nid });
+        persist(`⚓ ${placeName(place)}: ${powerName(power)} builds ${NAMED_NAOS[nid] ? NAMED_NAOS[nid] + "'s nao" : 'a nao'} (${itemName({ kind: 'nao', id: nid })})`);
+      };
       if (id === 'random') {
         const free = naosOffMap(power).filter(n => !NAMED_NAOS[n.id]);
         if (!free.length) err = `${powerName(power)} has no naos left to build.`;
-        else id = free[Math.floor(Math.random() * free.length)].id;
+        else if (free.length === 1) id = free[0].id;
+        else {
+          // Which nao: the server's die (verifiable, in the journal), never the browser's.
+          const pick = free.map(n => n.id);
+          serverRoll(pick.length, 1, `${powerName(power)} builds a nao (${placeName(place)}): which of ${pick.length}`)
+            .then(([r]) => {
+              const nid = pick[r - 1];
+              if (S.markers.some(m => m.kind === 'nao' && m.id === nid)) { msg('That nao was built meanwhile — try again.'); return; }
+              build(nid); renderPanel(); renderBoxes();
+            })
+            .catch(e => msg('Nao not built: ' + (e && e.message ? e.message : e)));
+          return;
+        }
       }
-      if (!err && id) {
-        S.markers.push({ kind: 'nao', space: place, id });
-        persist(`⚓ ${placeName(place)}: ${powerName(power)} builds ${NAMED_NAOS[id] ? NAMED_NAOS[id] + "'s nao" : 'a nao'} (${itemName({ kind: 'nao', id })})`);
-      }
+      if (!err && id) build(id);
     }
     else if (act === 'pmove' || act === 'pflip' || act === 'pdel') {
       const m = S.markers[+b.closest('[data-pidx]').dataset.pidx];
