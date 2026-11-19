@@ -59,6 +59,18 @@ def main(argv=None) -> int:
         db = SessionLocal()
         try:
             seed_catalog(db)
+            if a.code == "tm" and os.environ.get("MAKE_CASES_TM_MIX"):
+                # resources to pay ransoms and draw as benefits, and Espionage (TM-074)
+                from app.castle import models as _cm
+                for k in range(14):
+                    db.add(_cm.CastleCard(game_type_code="tm", card_natural_id=f"TM-{600 + k}", name=f"naval {k}",
+                                          card_type="resource", deck_type="naval", ops_value=1 + k % 3))
+                for k in range(8):
+                    db.add(_cm.CastleCard(game_type_code="tm", card_natural_id=f"TM-{650 + k}", name=f"caravan {k}",
+                                          card_type="resource", deck_type="caravan", ops_value=1 + k % 2))
+                db.add(_cm.CastleCard(game_type_code="tm", card_natural_id="TM-074", name="Espionage",
+                                      card_type="event", deck_type="main", ops_value=2))
+                db.commit()
             users = seed_users(db)
         finally:
             db.close()
@@ -241,6 +253,12 @@ def main(argv=None) -> int:
             r = api(seat.get(f, "admin"), "GET", f"/games/{gid}/tm/diplomacy", params={"faction": f} if f else {})
             return r.json() if r.status_code == 200 and isinstance(r.json(), dict) else None
 
+        # MAKE_CASES_TM_MIX=1 opens the branches the default play leaves out
+        # (a captor's release, a ransom paid with a resource, every captive
+        # rolled for, Espionage used): for comparing two versions of the code.
+        # Off by default, so the frozen cases stay as they were made.
+        MIX = bool(os.environ.get("MAKE_CASES_TM_MIX"))
+
         def tm_ransom_and_war():
             """TM 9.3 and 9.4, played: ransoms answered and benefits taken, then
             each player declares (or not) in turn; joins and interventions answered."""
@@ -256,7 +274,16 @@ def main(argv=None) -> int:
                             mine = next((x for x in (tm_view(o) or {}).get("captives") or [] if x.get("id") == c["id"]), {})
                             cards = (tm_view(o) or {}).get("ransom_cards") or []
                             keys = mine.get("keys") or []
-                            if cards and keys and rnd.random() < 0.6:
+                            if MIX and c.get("captor") in seat and rnd.random() < 0.25:
+                                r = act(c["captor"], "POST", f"/games/{gid}/tm/diplomacy/ransom",
+                                        json={"leader": c["id"], "action": "release"})
+                                moved = moved or r.status_code < 300
+                                continue
+                            if MIX and keys and (tm_view(o) or {}).get("has_resource") and rnd.random() < 0.5:
+                                r = act(o, "POST", f"/games/{gid}/tm/diplomacy/ransom",
+                                        json={"leader": c["id"], "action": "pay", "pay": "resource",
+                                              "key": rnd.choice(keys)["id"]})
+                            elif cards and keys and rnd.random() < 0.6:
                                 r = act(o, "POST", f"/games/{gid}/tm/diplomacy/ransom",
                                         json={"leader": c["id"], "action": "pay", "pay": "card",
                                               "card_id": rnd.choice(cards)["id"], "key": rnd.choice(keys)["id"]})
@@ -270,12 +297,12 @@ def main(argv=None) -> int:
                                 continue
                             if c.get("roll") is None:
                                 act(cap, "POST", f"/games/{gid}/tm/diplomacy/benefit",
-                                    json={"leader": c["id"], "action": rnd.choice(["roll", "roll", "skip"])})
+                                    json={"leader": c["id"], "action": "roll" if MIX else rnd.choice(["roll", "roll", "skip"])})
                                 moved = True
                             elif isinstance(c.get("roll"), dict) and c["roll"].get("ok") and not c["roll"].get("choice"):
                                 mine = next((x for x in (tm_view(cap) or {}).get("captives") or [] if x.get("id") == c["id"]), {})
                                 opts = mine.get("unrest_options") or []
-                                if opts and rnd.random() < 0.5:
+                                if opts and rnd.random() < (0.2 if MIX else 0.5):
                                     act(cap, "POST", f"/games/{gid}/tm/diplomacy/benefit",
                                         json={"leader": c["id"], "action": "unrest", "spaces": [o["id"] for o in opts[:2]]})
                                 else:
@@ -302,7 +329,9 @@ def main(argv=None) -> int:
                     cards = ww.get("pay_cards") or []
                     body = {"decls": [], "pay_ids": []}
                     if ww.get("espionage"):
-                        body["espionage"] = {"use": False}
+                        opp = ww["espionage"].get("opponents") or []
+                        body["espionage"] = ({"use": True, "target": rnd.choice(opp)} if MIX and opp and rnd.random() < 0.5
+                                             else {"use": False})
                     if opts and rnd.random() < 0.5:
                         o = rnd.choice(opts)
                         need, paid = int(o["cost"] or 0), []

@@ -235,7 +235,13 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
 - **El diario como estado (sección 6, PR 4)**: las cuentas de resoluciones de TM y los eventos ya jugados en el turno de PIP son estado de la partida; las partidas anteriores las calculan una vez desde su diario. La de VQ se deja como está.
 - **Marco común (PR 6)**: `castle/games/common/phase.py` (`Event`, `RuleError`, `Actor`) y la secuencia de fases de cada juego en `game_types.py` (`PhaseSpec`).
 - **Diplomacia común separada (PR 7, primera parte)**: reglas puras en `castle/games/common/diplomacy.py`, adaptador en `diplomacy_db.py`; las rutas solo cargan, aplican y guardan. Comprobado: los cuatro casos se reproducen sin divergencias, y **el diario sale idéntico línea a línea** en una partida de cada juego jugada con el código anterior y con el nuevo (76 líneas de Diplomacia); siete pruebas de las reglas puras, sin base de datos.
-- Pendiente del PR 7: los rescates y guerras de TM (`tm_diplomacy.py`) y la diplomacia limitada del Turno 1 de PIP.
+- **Diplomacia limitada del Turno 1 de PIP separada (PR 7, segunda parte)**: `castle/games/pip/turn1_diplomacy.py` y su adaptador.
+- **Rescates y guerras de TM separados (PR 7, tercera parte; 19 de noviembre)**: reglas en `castle/games/tm/diplomacy.py`; `tm_diplomacy.py` queda como fachada con los mismos nombres y firmas. Como sus efectos van entrelazados (cada guardado del tablero recalcula los PV y escribe en el diario; dados, cartas que cambian de mano y líneas del diario en un orden preciso), las reglas no reciben un estado y devuelven eventos, sino que piden cada efecto a un **puerto** (`Port`), en el mismo momento en que lo hacían antes; el de la base de datos es `castle/games/tm/diplomacy_db.py`. Comprobado:
+  - los cuatro casos congelados se reproducen sin divergencias;
+  - **el diario sale idéntico línea a línea** con el código anterior y con el nuevo en diez partidas guionizadas de cinco turnos (cuatro con el guion por defecto y seis con `MAKE_CASES_TM_MIX=1`, que añade recursos y Espionaje a la baraja y abre las ramas que el guion por defecto no toca: liberación por el captor, beneficio de recurso, todas las tiradas de cautivos); en total, unas 65 000 líneas, con 76 declaraciones, 44 intervenciones, 27 rescates pagados, 2 liberaciones, 12 tiradas de cautivos y un beneficio de recurso;
+  - el rescate pagado con un recurso, que ninguna partida guionizada alcanzó, tiene una prueba por la API que pasa igual con el código anterior y con el nuevo;
+  - doce pruebas de las reglas con un puerto en memoria (`tests/test_rules_tm_ransom_war.py`), que fijan además el orden de los efectos.
+- **El PR 7 queda completo.** Siguiente: el PR 8 (Primavera).
 
 ## 10. Plan de entrega
 

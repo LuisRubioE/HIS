@@ -1,0 +1,748 @@
+"""TM Diplomacy Phase, after the Negotiation Segment (9.3, 9.4): the rules.
+
+Ransom Segment (9.3), all players at once:
+  - the owner of each captured army leader ransoms him (one resource, taken at
+    random by the captor, or one card he picks from his hand) and places him
+    on a controlled home key, or leaves him captive;
+  - the captor may instead release him, as agreed in the negotiations;
+  - then, for every leader still captive, the captor may roll one die + the
+    leader's Battle Rating: on 5 or more he draws a resource from the pool or
+    puts Unrest in up to three home spaces of the leader's power.
+
+War Segment (9.4), one player after another in impulse order:
+  - CASTLE lists the declarations he may legally make (Diplomatic Status
+    Display, 9.4 restrictions, 21.7) and their cost; he picks none, one or
+    several and pays them with cards or CP resources (never Home cards or
+    Mandatory Events; War Preparations pays them all);
+  - a war on a Muslim power lets the Muslim player bring in his other power;
+  - each minor power declared on is resolved at once: the Activate powers
+    other than the declarer roll; the winner intervenes (the minor becomes his
+    ally and he is at war with the declarer) or leaves it isolated. The
+    declarer's influence marker on that minor is gone for the rest of the game.
+
+The Headline Phase opens only when both segments are over.
+State: game_variables.tm_dipl (this turn's), tm_dip_start (the chart at the
+start of the turn, to know the peace made in the negotiations).
+
+These rules never touch the database. What they need from the game, and every
+effect they have on it, goes through a *port* (the Port protocol below; the
+database's is diplomacy_db.DbPort), asked in the same order the effects have
+always happened: the board saved (and with it the VP worked out again), a
+journal line, a die rolled, a card moved. The journal therefore stays what it
+always was, line by line (docs/CASTLE_FASE1_DISENO.md, 7.5). The map is read
+with deck_engine's board readers, which work on game_variables alone.
+
+A refused action raises ValueError, with the message players have always seen.
+"""
+from types import SimpleNamespace
+from typing import Callable, List, Optional, Protocol
+
+from ... import deck_engine as de
+
+MAJORS = ("nasrid", "north_africa", "portugal", "spain", "france")
+MINORS = ("navarre", "venice", "genoa", "florence", "naples")      # the Papacy: 21.7, by card in the Action Phase
+ORDER = ("muslim", "portugal", "spain", "france")
+_ROW = {p: i for i, p in enumerate(MAJORS)}
+
+# Diplomatic Status Display (Diplomacy Chart). int = CP; strings: NA, ALLIED,
+# WAR (printed: never ends), CARD (the Papacy), PS (Portugal-Castile: 1, 4
+# after Alcacovas, 6 after Tordesillas). A trailing * on Navarre: only two
+# influence levels below another player.
+_COST = {
+    ("nasrid", "north_africa"): "ALLIED", ("nasrid", "portugal"): 3, ("nasrid", "spain"): "NA",
+    ("nasrid", "france"): 4, ("nasrid", "navarre"): "3*", ("nasrid", "venice"): "NA",
+    ("nasrid", "genoa"): "NA", ("nasrid", "florence"): "NA", ("nasrid", "naples"): "NA",
+    ("north_africa", "portugal"): 1, ("north_africa", "spain"): 5, ("north_africa", "france"): 2,
+    ("north_africa", "navarre"): "3*", ("north_africa", "venice"): 1, ("north_africa", "genoa"): 1,
+    ("north_africa", "florence"): 2, ("north_africa", "naples"): 1,
+    ("portugal", "spain"): "PS", ("portugal", "france"): 3, ("portugal", "navarre"): "3*",
+    ("portugal", "venice"): 1, ("portugal", "genoa"): 1, ("portugal", "florence"): 1, ("portugal", "naples"): 3,
+    ("spain", "france"): 2, ("spain", "navarre"): "4*", ("spain", "venice"): 1, ("spain", "genoa"): 1,
+    ("spain", "florence"): 2, ("spain", "naples"): "NA",
+    ("france", "navarre"): "4*", ("france", "venice"): 2, ("france", "genoa"): 1,
+    ("france", "florence"): 2, ("france", "naples"): 1,
+}
+# Diplomatic Influence Table: Activate players in tie order, the Deactivate
+# player, and which Muslim power a Muslim win activates (as on the Minor Powers tab).
+MINOR_LINES = {
+    "navarre": {"act": ["spain", "france", "portugal"], "deact": "muslim"},
+    "venice": {"act": ["france", "spain", "muslim"], "deact": "portugal", "muslim": "north_africa"},
+    "genoa": {"act": ["france", "spain", "muslim"], "deact": "portugal", "muslim": "nasrid"},
+    "florence": {"act": ["france", "portugal", "spain"], "deact": "muslim"},
+    "naples": {"act": ["spain", "portugal", "muslim"], "deact": "france", "muslim": "north_africa"},
+}
+INFL_START = {"navarre": {"spain": 1}, "venice": {"muslim": 1, "france": 2}, "genoa": {"portugal": 2},
+              "florence": {"france": 1, "muslim": 2}, "naples": {"portugal": 1, "spain": 3}}
+MAIN_POWER = {"muslim": "north_africa", "portugal": "portugal", "spain": "spain", "france": "france"}
+WAR_PREPARATIONS = "TM-097"
+NAMES = {"nasrid": "Nasrids", "north_africa": "North Africa", "portugal": "Portugal", "spain": "Spain",
+         "france": "France", "navarre": "Navarre", "venice": "Venice", "genoa": "Genoa",
+         "florence": "Florence", "naples": "Naples", "muslim": "Muslim"}
+
+
+class Port(Protocol):
+    """What the rules ask of the game. ``gv`` is read afresh each time (saving
+    changes it). A hand card is a dict: id, name, nid, cp, deck_type, home
+    (a Home card), mandatory (a Mandatory Event)."""
+    game_type: str
+    turn: int
+
+    @property
+    def gv(self) -> dict: ...
+    def save_gv(self, gv: dict) -> None: ...
+    def log(self, uid, uname: str, action_type: str, data: dict, card_instance_id: Optional[int] = None) -> None: ...
+    def has_player(self, faction: str) -> bool: ...
+    def hand(self, faction: str) -> List[dict]: ...
+    def give(self, card_id: int, to_faction: str) -> None: ...
+    def discard(self, card_ids: List[int]) -> None: ...
+    def draw_naval(self, faction: str) -> Optional[int]: ...
+    def reveal_resource(self, card_id: int, faction: str, uid, uname: str) -> None: ...
+    def naval_pool(self) -> int: ...
+    def die(self, why: str) -> int: ...
+    def choice(self, items: list, key: Callable, why: str): ...
+    def tordesillas_played(self) -> bool: ...
+    def negotiation_done(self) -> bool: ...
+    def headlines_started(self) -> bool: ...
+    def espionage_holder(self) -> Optional[str]: ...
+    def espionage_card_id(self) -> Optional[int]: ...
+    def espionage_decide(self, faction: str, use: bool, target: Optional[str]) -> None: ...
+
+
+# ── the chart, read from game_variables ─────────────────────────────────────
+
+def player_of(power: str) -> Optional[str]:
+    if power in ("nasrid", "north_africa"):
+        return "muslim"
+    if power in ("spain", "castile", "aragon"):
+        return "spain"
+    return power if power in ORDER else None
+
+
+def powers_of(gv: dict, player: str) -> list:
+    if player == "muslim":
+        return ["north_africa"] + ([] if (gv or {}).get("nasrids_surrender") else ["nasrid"])
+    return [player]
+
+
+def _slot(a: str, b: str) -> str:
+    if b in _ROW and (a not in _ROW or _ROW[b] < _ROW[a]):
+        a, b = b, a
+    return f"dip.{a}.{b}"
+
+
+def cost_raw(a: str, b: str):
+    return _COST.get((a, b), _COST.get((b, a), "NA"))
+
+
+def markers(gv: dict) -> list:
+    gv = gv or {}
+    ms = gv.get("tm_markers")
+    if not (gv.get("tm_board") and isinstance(ms, list)):
+        ms = de._tm_board_def()["initial"]
+    return [m for m in ms if isinstance(m, dict)]
+
+
+def minors(gv: dict) -> dict:
+    raw = (gv or {}).get("tm_minors") or {}
+    out = {}
+    for m in MINORS:
+        src = raw.get(m) if isinstance(raw.get(m), dict) else {}
+        infl = {p: (src.get("infl") or {}).get(p, INFL_START[m].get(p, 0)) for p in ORDER}
+        out[m] = dict(src, infl=infl, resolved=bool(src.get("resolved")), control=src.get("control"),
+                      banned=list(src.get("banned") or []))
+    return out
+
+
+def relation(gv: dict, a: str, b: str) -> Optional[str]:
+    """'war', 'allied' or None between a major and another power."""
+    if b in MINORS or a in MINORS:
+        maj, mn = (a, b) if b in MINORS else (b, a)
+        ctrl = minors(gv)[mn].get("control")
+        if ctrl and player_of(ctrl) == player_of(maj):
+            return "allied"
+    slot = _slot(a, b)
+    for m in markers(gv):
+        if m.get("kind") == "piece" and m.get("type") == "allied" and m.get("space") == slot:
+            return "war" if m.get("face") == "back" else "allied"
+    raw = cost_raw(a, b)
+    if raw == "WAR":
+        return "war"
+    if raw == "ALLIED":
+        return "allied"
+    return None
+
+
+def chart_snapshot(gv: dict) -> dict:
+    wars, allies = [], []
+    for a in MAJORS:
+        for b in MAJORS + MINORS:
+            if a == b or (b in MAJORS and _ROW[b] < _ROW[a]):
+                continue
+            r = relation(gv, a, b)
+            if r == "war":
+                wars.append(f"{a}.{b}")
+            elif r == "allied":
+                allies.append(f"{a}.{b}")
+    return {"war": wars, "allied": allies}
+
+
+def _key(a, b):
+    if b in _ROW and (a not in _ROW or _ROW[b] < _ROW[a]):
+        a, b = b, a
+    return f"{a}.{b}"
+
+
+def _board(gv: dict, turn: int):
+    """deck_engine's map reader, on these game_variables."""
+    return de._TmBoard(SimpleNamespace(game_variables=gv), turn)
+
+
+def _cost(port: Port, a: str, b: str):
+    raw = cost_raw(a, b)
+    if raw == "PS":
+        if port.tordesillas_played():
+            return 6
+        return 4 if (port.gv or {}).get("peace_alcacovas") else 1
+    if isinstance(raw, str) and raw.endswith("*"):
+        return int(raw[:-1])
+    return raw
+
+
+def dow_options(port: Port, player: str) -> list:
+    """Every declaration this player's powers may make now, with its cost, and
+    the ones he may not, with the reason."""
+    gv = port.gv or {}
+    turn = port.turn
+    start = gv.get("tm_dip_start") if (gv.get("tm_dip_start") or {}).get("turn") == turn else None
+    mins = minors(gv)
+    flags_fr = (((gv.get("tm_vp") or {}).get("flags") or {}).get("france") or {})
+    out = []
+    for by in powers_of(gv, player):
+        for tgt in MAJORS + MINORS:
+            if tgt == by or player_of(tgt) == player:
+                continue
+            if tgt == "nasrid" and gv.get("nasrids_surrender"):
+                continue
+            raw = cost_raw(by, tgt)
+            why = None
+            rel = relation(gv, by, tgt)
+            if rel == "war":
+                continue                      # already at war: nothing to declare
+            if raw in ("NA", "ALLIED", "WAR"):
+                why = "not possible (N/A on the Diplomacy Chart)"
+            elif raw == "CARD":
+                why = "only in the Action Phase, by a random card (21.7)"
+            elif rel == "allied":
+                why = "allied with you"
+            elif tgt in MINORS and mins[tgt].get("control"):
+                why = f"allied to {NAMES.get(mins[tgt]['control'], mins[tgt]['control'])}: declare war on that power instead"
+            elif tgt in MINORS and mins[tgt].get("resolved"):
+                why = "already resolved this turn"
+            elif start and _key(by, tgt) in start.get("war", []):
+                why = "peace was made with it in this Diplomacy Phase"
+            elif tgt == "spain" and by == "north_africa" and (not gv.get("muley_hacen_zahara") or turn in (2, 3)):
+                why = "not before Muley Hacen Seizes Zahara, nor on Turns 2 and 3"
+            elif tgt == "navarre":
+                me = mins["navarre"]["infl"].get(player, 0)
+                if not any(mins["navarre"]["infl"].get(p, 0) - me >= 2 for p in ORDER if p != player):
+                    why = "only with your influence two levels below another player's"
+            elif by == "france" and tgt in ("genoa", "florence", "venice") and not (
+                    flags_fr.get("etaples") and flags_fr.get("senlis") and gv.get("treaty_barcelona")):
+                why = "France needs the three treaties (Etaples, Barcelona, Senlis)"
+            cost = None if why else _cost(port, by, tgt)
+            out.append({"by": by, "target": tgt, "cost": cost, "why_not": why,
+                        "minor": tgt in MINORS})
+    return out
+
+
+# ── state ───────────────────────────────────────────────────────────────────
+
+def _players(port: Port) -> list:
+    return [f for f in ORDER if port.has_player(f)]
+
+
+def captives(gv: dict) -> list:
+    d = de._tm_board_def()
+    out = []
+    for m in markers(gv):
+        sp = str(m.get("space") or "")
+        if m.get("kind") != "leader" or not sp.startswith("dungeon."):
+            continue
+        captor = sp.split(".", 1)[1]
+        L = d["leaders"].get(m.get("id")) or {}
+        owner = player_of(L.get("power") or "")
+        out.append({"id": m.get("id"), "name": L.get("name", m.get("id")), "power": L.get("power"),
+                    "battle": int(L.get("battle") or 0), "captor": captor,
+                    "owner": owner if owner in ORDER and owner != captor else None,
+                    "status": "open" if owner in ORDER and owner != captor else "kept", "roll": None})
+    return out
+
+
+def state(port: Port, uid=None, uname="system") -> Optional[dict]:
+    """This turn's segments, created when the negotiations end. None when they
+    do not apply (not TM, Turn 1, negotiations still open)."""
+    if port.game_type != "tm" or port.turn < 2:
+        return None
+    gv = port.gv or {}
+    st = gv.get("tm_dipl")
+    turn = port.turn
+    if isinstance(st, dict) and st.get("turn") == turn:
+        return st
+    if not port.negotiation_done():
+        return None
+    if port.headlines_started():
+        # this turn went on to the Headlines before these segments existed
+        return {"turn": turn, "stage": "done", "captives": [], "war": {}}
+    caps = captives(gv)
+    st = {"turn": turn, "stage": "ransom", "captives": caps,
+          "war": {"order": _players(port), "idx": 0, "step": "declare", "done": [], "queue": [], "cur": None}}
+    _save(port, st)
+    port.log(uid, uname, "tm_dipl_started", {"turn": turn, "captives": len(caps)})
+    _advance(port, st, uid, uname)
+    return st
+
+
+def _save(port: Port, st):
+    gv = dict(port.gv or {})
+    gv["tm_dipl"] = st
+    port.save_gv(gv)
+
+
+def done(port: Port) -> bool:
+    """May the Headline Phase open?"""
+    if port.game_type != "tm" or port.turn < 2:
+        return True
+    st = state(port)
+    return bool(st and st.get("stage") == "done")
+
+
+def _advance(port: Port, st, uid, uname):
+    turn = port.turn
+    if st["stage"] == "ransom":
+        open_ = [c for c in st["captives"] if c["status"] == "open"]
+        rolls = [c for c in st["captives"] if c["status"] == "kept" and c["captor"] in ORDER
+                 and (c["roll"] is None or (isinstance(c["roll"], dict) and c["roll"].get("ok") and not c["roll"].get("choice")))]
+        if not open_ and not rolls:
+            st["stage"] = "war"
+            port.log(uid, uname, "tm_dipl_war_started", {"turn": turn})
+    if st["stage"] == "war":
+        w = st["war"]
+        # Every player takes his turn, even with nothing to declare: a turn
+        # that also carries the Espionage question must look like any other.
+        if w["step"] == "declare" and w["idx"] >= len(w["order"]):
+            st["stage"] = "done"
+            port.log(uid, uname, "tm_dipl_done", {"turn": turn})
+    _save(port, st)
+
+
+# ── Ransom Segment ──────────────────────────────────────────────────────────
+
+def _cap(st, lid):
+    c = next((c for c in st["captives"] if c["id"] == lid), None)
+    if not c:
+        raise ValueError("That leader is not captive")
+    return c
+
+
+def home_keys(gv: dict, turn: int, power: str) -> list:
+    d = de._tm_board_def()
+    b = _board(gv, turn)
+    keys = [sid for sid, sp in d["spaces"].items() if sp.get("type") == "key"
+            and power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and b.controller(sid) == power]
+    best = de._tm_leader_home(b, power)      # key with most of his units first (8.1)
+    if best in keys:
+        keys = [best] + [k for k in keys if k != best]
+    elif not keys and best:
+        keys = [best]
+    return keys
+
+
+def _place_leader(gv_now: dict, lid: str, where: Optional[str]):
+    gv = dict(gv_now or {})
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+    for m in ms:
+        if m.get("kind") == "leader" and m.get("id") == lid:
+            if where:
+                m["space"] = where
+            else:
+                ms.remove(m)          # nowhere to go: off the map until a home key is held
+            break
+    gv["tm_markers"] = ms
+    return gv
+
+
+def _ransom_card(c: dict) -> bool:
+    """A card a ransom may be paid with: not a resource, not a Home card."""
+    return c["deck_type"] not in ("naval", "caravan") and not c["home"]
+
+
+def ransom(port: Port, player: str, lid: str, action: str, pay: Optional[str] = None,
+           card_id: Optional[int] = None, key: Optional[str] = None, uid=None, uname="") -> dict:
+    st = state(port)
+    if not st or st["stage"] != "ransom":
+        raise ValueError("The Ransom Segment is not open")
+    c = _cap(st, lid)
+    turn = port.turn
+    d = de._tm_board_def()
+    if action == "release":
+        if c["captor"] != player or c["status"] not in ("open", "kept") or c.get("roll"):
+            raise ValueError("Only the captor can release him, before any roll")
+        where = de._tm_leader_home(_board(port.gv, turn), c["power"])
+        gv = _place_leader(port.gv, lid, where)
+        port.save_gv(gv)
+        c["status"] = "released"
+        port.log(uid, uname, "tm_leader_released", {
+            "faction": player, "leader": c["name"], "owner": c["owner"],
+            "space": (d["spaces"].get(where) or {}).get("name", where)})
+    else:
+        if c["owner"] != player or c["status"] != "open":
+            raise ValueError("Not yours to ransom")
+        if action == "keep":
+            c["status"] = "kept"
+            port.log(uid, uname, "tm_ransom_declined", {"faction": player, "leader": c["name"]})
+        elif action == "pay":
+            if not port.has_player(player) or not port.has_player(c["captor"]):
+                raise ValueError("Both players must be in the game")
+            keys = home_keys(port.gv, turn, c["power"])
+            if key and key not in keys:
+                raise ValueError("Place him on a home key his power controls")
+            where = key or (keys[0] if keys else None)
+            hand = port.hand(player)
+            if pay == "resource":
+                res = [h for h in hand if h["deck_type"] in ("naval", "caravan")]
+                if not res:
+                    raise ValueError("You have no resource")
+                inst = port.choice(res, key=lambda h: h["id"], why="TM 9.3 ransom resource")
+                paid = {"type": "resource"}
+            elif pay == "card":
+                inst = next((h for h in hand if h["id"] == card_id), None)
+                if not inst or not _ransom_card(inst):
+                    raise ValueError("Pick a card from your hand (not a Home card)")
+                paid = {"type": "card", "card": inst["name"]}
+            else:
+                raise ValueError("Pay with a resource or a card")
+            port.give(inst["id"], c["captor"])
+            gv = _place_leader(port.gv, lid, where)
+            port.save_gv(gv)
+            c["status"] = "ransomed"
+            port.log(uid, uname, "tm_ransom_paid", dict(paid, faction=player, captor=c["captor"],
+                     leader=c["name"], space=(d["spaces"].get(where) or {}).get("name", where)),
+                     card_instance_id=inst["id"])
+        else:
+            raise ValueError("Unknown action")
+    _advance(port, st, uid, uname)
+    return st
+
+
+def benefit(port: Port, player: str, lid: str, action: str, spaces: Optional[list] = None,
+            uid=None, uname="") -> dict:
+    """The captor's extra benefit for a leader still captive: roll or skip, and
+    on 5+ a resource or Unrest in up to three home spaces of his power."""
+    st = state(port)
+    if not st or st["stage"] != "ransom":
+        raise ValueError("The Ransom Segment is not open")
+    c = _cap(st, lid)
+    if c["captor"] != player or c["status"] != "kept":
+        raise ValueError("Not your captive")
+    if any(x["status"] == "open" for x in st["captives"]):
+        raise ValueError("Wait until every ransom has been answered")
+    d = de._tm_board_def()
+    if action in ("roll", "skip"):
+        if c["roll"] is not None:
+            raise ValueError("Already decided")
+        if action == "skip":
+            c["roll"] = "skip"
+        else:
+            die = port.die(why=f"TM 9.3 captive {lid}")
+            tot = die + c["battle"]
+            c["roll"] = {"die": die, "battle": c["battle"], "total": tot, "ok": tot >= 5}
+            port.log(uid, uname, "tm_captive_roll", {
+                "faction": player, "leader": c["name"], "die": die, "battle": c["battle"], "total": tot, "ok": tot >= 5})
+    elif action in ("resource", "unrest"):
+        r = c["roll"]
+        if not (isinstance(r, dict) and r.get("ok") and not r.get("choice")):
+            raise ValueError("No benefit to take")
+        if action == "resource":
+            got = port.draw_naval(player)
+            if got is None:
+                raise ValueError("The naval pool is empty")
+            r["choice"] = "resource"
+            port.log(uid, uname, "tm_captive_benefit", {
+                "faction": player, "leader": c["name"], "choice": "resource"})
+            port.reveal_resource(got, player, uid, uname)
+        else:
+            opts = unrest_options(port.gv, port.turn, c["power"])
+            sel = [s for s in (spaces or []) if s in opts][:3]
+            if not sel:
+                raise ValueError("Pick up to three of his power's home spaces")
+            gv = dict(port.gv or {})
+            ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)]
+            ms += [{"kind": "status", "type": "unrest", "space": s} for s in sel]
+            gv["tm_markers"] = ms
+            port.save_gv(gv)
+            r["choice"] = "unrest"
+            r["spaces"] = sel
+            port.log(uid, uname, "tm_captive_benefit", {
+                "faction": player, "leader": c["name"], "choice": "unrest",
+                "spaces": [(d["spaces"].get(s) or {}).get("name", s) for s in sel]})
+    else:
+        raise ValueError("Unknown action")
+    _advance(port, st, uid, uname)
+    return st
+
+
+def unrest_options(gv: dict, turn: int, power: str) -> list:
+    d = de._tm_board_def()
+    b = _board(gv, turn)
+    have = {m.get("space") for m in b.markers if m.get("kind") == "status" and m.get("type") == "unrest"}
+    return [sid for sid, sp in d["spaces"].items()
+            if power in (sp.get("home"), sp.get("home2")) and b.in_play(sid) and sid not in have]
+
+
+# ── War Segment ─────────────────────────────────────────────────────────────
+
+def _set_relation(gv: dict, a: str, b: str, rel: str):
+    slot = _slot(a, b)
+    ms = [m for m in (gv.get("tm_markers") or []) if isinstance(m, dict)
+          and not (m.get("kind") == "piece" and m.get("type") == "allied" and m.get("space") == slot)]
+    m = {"kind": "piece", "type": "allied", "space": slot}
+    if rel == "war":
+        m["face"] = "back"
+    ms.append(m)
+    gv["tm_markers"] = ms
+
+
+def payment_cards(port: Port, player: str) -> list:
+    out = []
+    for c in port.hand(player):
+        if c["deck_type"] in ("naval", "caravan"):
+            if (c["cp"] or 0) > 0:
+                out.append({"id": c["id"], "name": c["name"], "cp": c["cp"], "resource": True})
+            continue
+        if c["home"] or c["mandatory"]:
+            continue
+        out.append({"id": c["id"], "name": c["name"], "nid": c["nid"], "cp": c["cp"] or 0,
+                    "war_prep": c["nid"] == WAR_PREPARATIONS})
+    return out
+
+
+def declare(port: Port, player: str, decls: list, pay: list, uid=None, uname="",
+            espionage: Optional[dict] = None) -> dict:
+    """decls: [{'by': power, 'target': power}], [] for none. pay: card ids.
+    espionage: the holder's private answer {use, target}, given with his turn."""
+    st = state(port)
+    if not st or st["stage"] != "war" or st["war"]["step"] != "declare":
+        raise ValueError("The War Segment is not waiting for declarations")
+    w = st["war"]
+    if w["order"][w["idx"]] != player:
+        raise ValueError(f"It is {NAMES[w['order'][w['idx']]]}'s turn to declare")
+    if port.espionage_holder() == player:
+        e = espionage or {}
+        use = bool(e.get("use"))
+        if use:
+            esp_id = port.espionage_card_id()
+            if esp_id and esp_id in (pay or []):
+                raise ValueError("You cannot pay with Espionage and also play it before the Headlines")
+        port.espionage_decide(player, use, e.get("target") if use else None)
+        st = state(port)
+        w = st["war"]
+    if not decls:
+        port.log(uid, uname, "tm_dow_none", {"faction": player})
+        w["done"].append(player)
+        w["idx"] += 1
+        _advance(port, st, uid, uname)
+        return st
+    opts = {(o["by"], o["target"]): o for o in dow_options(port, player)}
+    legal = {k: o for k, o in opts.items() if o["cost"] is not None}
+    seen = set()
+    per_target = {}
+    for dc in decls:
+        k = (dc.get("by"), dc.get("target"))
+        if k not in legal:
+            why = (opts.get(k) or {}).get("why_not") or "already at war, or not a power you can target"
+            raise ValueError(f"{NAMES.get(k[0], k[0])} cannot declare war on {NAMES.get(k[1], k[1])}: {why}")
+        if k in seen:
+            continue
+        seen.add(k)
+        per_target[k[1]] = max(per_target.get(k[1], 0), legal[k]["cost"])   # 9.4 step 3: the higher cost only
+    total = sum(per_target.values())
+    cards = {c["id"]: c for c in payment_cards(port, player)}
+    if any(p not in cards for p in pay):
+        raise ValueError("Pay with cards or CP resources from your hand (not Home cards or Mandatory Events)")
+    warprep = any(cards[p].get("war_prep") for p in pay)
+    paid = sum(cards[p]["cp"] for p in pay)
+    if not warprep and paid < total:
+        raise ValueError(f"The declarations cost {total} CP; the cards chosen give {paid}")
+    port.discard(list(pay))
+    gv = dict(port.gv or {})
+    mins = dict(gv.get("tm_minors") or {})
+    for by, tgt in seen:
+        _set_relation(gv, by, tgt, "war")
+        if tgt in MINORS:
+            mv = dict(mins.get(tgt) or {})
+            infl = dict(mv.get("infl") or {p: INFL_START[tgt].get(p, 0) for p in ORDER})
+            infl[player] = 0
+            mv["infl"] = infl
+            mv["banned"] = sorted(set(mv.get("banned") or []) | {player})
+            mins[tgt] = mv
+    gv["tm_minors"] = mins
+    port.save_gv(gv)
+    port.log(uid, uname, "tm_dow", {
+        "faction": player, "wars": [{"by": NAMES[b], "target": NAMES[t]} for b, t in sorted(seen)],
+        "cost": total, "paid": [cards[p]["name"] for p in pay], "war_preparations": warprep})
+    # the Muslim may bring in his other power (9.4 1a); the minors resolve (step 4)
+    muslim_hit = sorted({t for _b, t in seen if t in ("nasrid", "north_africa")})
+    w["queue"] = [t for _b, t in sorted(seen) if t in MINORS]
+    w["declarer"] = player
+    w["by_of"] = {t: b for b, t in seen}
+    if muslim_hit and player != "muslim":
+        other = "nasrid" if muslim_hit[0] == "north_africa" else "north_africa"
+        dclr = w["by_of"][muslim_hit[0]]
+        if other in powers_of(port.gv, "muslim") and relation(port.gv, dclr, other) != "war" \
+                and cost_raw(dclr, other) not in ("NA", "ALLIED", "WAR"):
+            w["step"] = "muslim_join"
+            w["cur"] = {"declarer_power": dclr, "other": other}
+            _save(port, st)
+            return st
+    _next_minor(port, st, uid, uname)
+    return st
+
+
+def muslim_join(port: Port, player: str, join: bool, uid=None, uname="") -> dict:
+    st = state(port)
+    w = (st or {}).get("war") or {}
+    if not st or w.get("step") != "muslim_join" or player != "muslim":
+        raise ValueError("Nothing to answer")
+    cur = w["cur"]
+    if join:
+        gv = dict(port.gv or {})
+        _set_relation(gv, cur["declarer_power"], cur["other"], "war")
+        port.save_gv(gv)
+    port.log(uid, uname, "tm_dow_muslim_join", {
+        "faction": "muslim", "join": join, "power": NAMES[cur["other"]], "against": NAMES[cur["declarer_power"]]})
+    w["step"], w["cur"] = "declare", None
+    _next_minor(port, st, uid, uname)
+    return st
+
+
+def _next_minor(port: Port, st, uid, uname):
+    """Resolve the next minor declared on (21.6 1a, without the declarer and the
+    Deactivate player), then hand the choice to the winner."""
+    w = st["war"]
+    while w["queue"]:
+        m = w["queue"].pop(0)
+        mins = minors(port.gv)
+        L = MINOR_LINES[m]
+        comps = [p for p in L["act"] if p != w["declarer"] and port.has_player(p)]
+        if not comps:
+            _resolved(port, m)
+            port.log(uid, uname, "tm_minor_dow_resolved", {"minor": NAMES[m], "rolls": [], "winner": None})
+            continue
+        rolls = []
+        for p in comps:
+            die = port.die(why=f"TM 9.4 intervention in {m}: {p}")
+            rolls.append({"faction": p, "die": die, "infl": mins[m]["infl"].get(p, 0),
+                          "total": die + mins[m]["infl"].get(p, 0)})
+        best = max(r["total"] for r in rolls)
+        winner = next(p for p in L["act"] if any(r["faction"] == p and r["total"] == best for r in rolls))
+        port.log(uid, uname, "tm_minor_dow_resolved", {
+            "minor": NAMES[m], "rolls": rolls, "winner": winner, "declarer": w["declarer"]})
+        w["step"] = "intervene"
+        w["cur"] = {"minor": m, "winner": winner, "rolls": rolls, "declarer_power": w["by_of"][m]}
+        _save(port, st)
+        return
+    w["done"].append(w["declarer"])
+    w["idx"] += 1
+    w["step"], w["cur"], w["declarer"] = "declare", None, None
+    _advance(port, st, uid, uname)
+
+
+def _resolved(port: Port, m):
+    gv = dict(port.gv or {})
+    mins = dict(gv.get("tm_minors") or {})
+    mv = dict(mins.get(m) or {})
+    mv["resolved"] = True
+    mins[m] = mv
+    gv["tm_minors"] = mins
+    port.save_gv(gv)
+
+
+def intervene(port: Port, player: str, yes: bool, uid=None, uname="") -> dict:
+    st = state(port)
+    w = (st or {}).get("war") or {}
+    if not st or w.get("step") != "intervene" or (w.get("cur") or {}).get("winner") != player:
+        raise ValueError("Nothing to answer")
+    cur = w["cur"]
+    m = cur["minor"]
+    d = de._tm_board_def()
+    moved = []
+    if yes:
+        power = MINOR_LINES[m].get("muslim", "north_africa") if player == "muslim" else MAIN_POWER[player]
+        b = _board(port.gv, port.turn)         # the map as it stands, before this change
+        gv = dict(port.gv or {})
+        mins = dict(gv.get("tm_minors") or {})
+        mv = dict(mins.get(m) or {})
+        mv["control"] = power
+        mins[m] = mv
+        gv["tm_minors"] = mins
+        _set_relation(gv, power, cur["declarer_power"], "war")
+        # the minor's own spaces pass to its new ally (as the Minor Powers tab does)
+        ms = [x for x in (gv.get("tm_markers") or []) if isinstance(x, dict)]
+        for sid, sp in d["spaces"].items():
+            if b.controller(sid) == m and (sp.get("home") == m or any(
+                    x.get("kind") == "control" and x.get("space") == sid and x.get("power") == m for x in ms)):
+                de._tm_set_control(ms, d, sid, power)
+                moved.append(sp.get("name", sid))
+        gv["tm_markers"] = ms
+        port.save_gv(gv)
+    _resolved(port, m)
+    port.log(uid, uname, "tm_minor_intervention", {
+        "faction": player, "minor": NAMES[m], "intervene": yes, "against": NAMES[cur["declarer_power"]],
+        "spaces": moved})
+    w["step"], w["cur"] = "declare", None
+    _next_minor(port, st, uid, uname)
+    return st
+
+
+def skip(port: Port, uid=None, uname="") -> dict:
+    """Moderator: close both segments (when the players did them by hand)."""
+    st = state(port) or {"turn": port.turn, "captives": [], "war": {}}
+    st["stage"] = "done"
+    _save(port, st)
+    port.log(uid, uname, "tm_dipl_done", {"turn": st["turn"], "by_hand": True})
+    return st
+
+
+# ── what one player sees ────────────────────────────────────────────────────
+
+def view(port: Port, me: Optional[str]) -> Optional[dict]:
+    st = state(port)
+    if not st:
+        return None
+    d = de._tm_board_def()
+    sname = lambda s: (d["spaces"].get(s) or {}).get("name", s)
+    out = {"turn": st["turn"], "stage": st["stage"], "captives": [], "war": None, "names": NAMES}
+    for c in st["captives"]:
+        x = dict(c)
+        if me and c["owner"] == me and c["status"] == "open":
+            x["keys"] = [{"id": k, "name": sname(k)} for k in home_keys(port.gv, port.turn, c["power"])]
+        if me and c["captor"] == me and isinstance(c["roll"], dict) and c["roll"].get("ok") and not c["roll"].get("choice"):
+            x["unrest_options"] = [{"id": s, "name": sname(s)} for s in unrest_options(port.gv, port.turn, c["power"])]
+            x["pool"] = port.naval_pool()
+        out["captives"].append(x)
+    if me in ORDER:
+        if port.has_player(me) and any(c["owner"] == me and c["status"] == "open" for c in st["captives"]):
+            hand = port.hand(me)
+            out["ransom_cards"] = [{"id": h["id"], "name": h["name"]} for h in hand if _ransom_card(h)]
+            out["has_resource"] = any(h["deck_type"] in ("naval", "caravan") for h in hand)
+    w = st.get("war") or {}
+    if st["stage"] in ("war", "done") and w:
+        cur = w.get("idx", 0) < len(w.get("order") or []) and w["order"][w["idx"]]
+        out["war"] = {"order": w.get("order"), "current": cur if st["stage"] == "war" else None,
+                      "step": w.get("step"), "done": w.get("done"), "cur": w.get("cur")}
+        if me and st["stage"] == "war" and w.get("step") == "declare" and cur == me:
+            out["war"]["options"] = dow_options(port, me)
+            out["war"]["pay_cards"] = payment_cards(port, me)
+            if port.espionage_holder() == me:
+                out["war"]["espionage"] = {"opponents": [f for f in ORDER if f != me and port.has_player(f)]}
+    return out
