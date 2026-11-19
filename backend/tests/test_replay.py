@@ -230,3 +230,18 @@ def test_export_refuses_a_game_that_does_not_replay(new_game, admin_api, player_
     r = _export([str(g["id"]), "--source", source, "--out", str(tmp_path / "c.json"), "--allow-unrevealed"])
     assert r.returncode == 1 and "does not replay exactly" in r.stdout
     assert not (tmp_path / "c.json").exists()
+
+
+def test_a_board_save_replays_only_what_the_page_sent():
+    """The effect of a board save also holds what the server added during the
+    request (TM: a surrender pending, an automatic victory). The replay sends
+    back only the keys the page sent, so the server does the rest again
+    (scripted TM game, seed 63: the game did not end on replay)."""
+    from app.castle.replay import _free_edit_body
+    cmd = {"args": {"body": {"game_variables": {"tm_markers": {"$digest": "x", "$size": 9}},
+                             "base": {"tm_markers": {"$digest": "y", "$size": 9}}}},
+           "effect": [{"op": "splice", "path": ["tm_markers"], "at": 0, "del": 0, "ins": [{"kind": "control"}]},
+                      {"op": "set", "path": ["tm_victory"], "value": {"type": "automatic"}},
+                      {"op": "set", "path": ["tm_power_status"], "value": {"catalonia": ["pending"]}}]}
+    body = _free_edit_body(cmd, {"tm_markers": []})
+    assert body == {"game_variables": {"tm_markers": [{"kind": "control"}]}}

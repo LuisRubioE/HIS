@@ -292,7 +292,12 @@ def _free_edit_body(cmd: dict, gv_now: dict) -> Optional[dict]:
     new_gv = apply_effect(gv_now, ops)
     body = dict((cmd["args"] or {}).get("body") or {})
     body.pop("base", None)
-    keys = set((body.get("game_variables") or {}).keys()) | {op["path"][0] for op in ops if op["path"]}
+    # Only the keys the page sent: the effect also holds what the server
+    # itself added during the request (a surrender pending, an automatic
+    # victory), and sending those back as if the page had would keep the
+    # server from doing it again (TM: the game would not end).
+    sent = set((body.get("game_variables") or {}).keys())
+    keys = sent or {op["path"][0] for op in ops if op["path"]}
     if keys:
         body["game_variables"] = {k: new_gv.get(k) for k in sorted(keys) if k in new_gv}
     else:

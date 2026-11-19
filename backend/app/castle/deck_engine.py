@@ -2986,7 +2986,10 @@ def _tm_refill_colonies(
     gv = dict(game.game_variables or {})
     colonies = gv.get("colonies", {})
     changed = False
-    for colony_name, col in colonies.items():
+    # By name, not in the order the keys happen to be in: that order is not
+    # part of the game (a board save may rewrite it, a snapshot sorts it), and
+    # each colony takes the next card of the deck in turn.
+    for colony_name, col in sorted(colonies.items()):
         if col.get("owner", "none") == "none":
             continue
         if col.get("resource_id") is not None:
@@ -3385,7 +3388,7 @@ def _tm_ocean_random_action(
     gv = dict(game.game_variables or {})
     colonies = gv.get("colonies", {})
     eligible = [
-        name for name, col in colonies.items()
+        name for name, col in sorted(colonies.items())     # by name: the keys' order is not part of the game
         if col.get("ocean") == ocean
         and col.get("owner") == faction
         and col.get("resource_id") is not None

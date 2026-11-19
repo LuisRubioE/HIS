@@ -630,11 +630,25 @@ def main(argv=None) -> int:
                 act("moderator", "POST", f"/games/{gid}/tm/apply-forced-events")
                 # the Winter rolls (18.3, 18.5, 18.8): rolled by the server; one that needs
                 # a choice at the table is marked done by hand
-                for _ in range(3):
+                RANK = {"algiers": 0.5, "discard": 1, "plague": 2, "disband": 3, "home": 4, "fleet": 5}
+                for _ in range(60 if MIX else 3):
                     rs = api("admin", "GET", f"/games/{gid}/tm/resources")
                     todo = [it for it in (rs.json().get("items") if rs.status_code == 200 else []) if not it.get("done")]
                     if not todo:
                         break
+                    if MIX:
+                        # rule 18's order; the 18.8 rolls are CASTLE's once Naos and squadrons are placed
+                        todo.sort(key=lambda it: RANK.get(it["kind"], 6))
+                        todo = [it for it in todo if it.get("pending") or not it.get("auto_wait")]
+                        if not todo:
+                            continue
+                        it = todo[0]
+                        if it.get("pending"):
+                            act("moderator", "POST", f"/games/{gid}/tm/resources/by-hand", json={"key": it["key"]})
+                        elif act("moderator", "POST", f"/games/{gid}/tm/resources/roll",
+                                 json={"key": it["key"]}).status_code >= 300:
+                            act("moderator", "POST", f"/games/{gid}/tm/resources/by-hand", json={"key": it["key"]})
+                        continue
                     for it in todo:
                         r = act("moderator", "POST", f"/games/{gid}/tm/resources/roll", json={"key": it["key"]})
                         if r.status_code >= 300:
