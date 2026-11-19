@@ -31,14 +31,18 @@ router = APIRouter(prefix="/api/castle/games/{game_id}/pip/edicts", tags=["castl
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
+# The rules' decisions live in castle/games/pip/edicts.py; these routes load
+# the rows, play the cards through the engine and write the journal.
+from ..games.pip import edicts as rules
+
 # Normal turn/impulse order; ties in CP are broken by the REVERSE of this, so
 # the Papacy (last here) resolves first on a tie.
-PIP_IMPULSE_ORDER = ["seljuk", "byzantium", "hre", "normandy", "papacy"]
+PIP_IMPULSE_ORDER = rules.IMPULSE_ORDER
 
 # The two cancel cards, in the order they must resolve.
-CANCEL_CARD_ORDER = ["PIP-010", "PIP-024"]   # Holy Prayer, then Witchcraft
-HOLY_PRAYER = "PIP-010"
-WITCHCRAFT = "PIP-024"
+CANCEL_CARD_ORDER = rules.CANCEL_CARD_ORDER   # Holy Prayer, then Witchcraft
+HOLY_PRAYER = rules.HOLY_PRAYER
+WITCHCRAFT = rules.WITCHCRAFT
 
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
@@ -105,17 +109,12 @@ def _player_for_user(game, user, faction=None):
 
 
 def _edict_cp(card: castle_models.CastleCard) -> int:
-    if card.ops_value_headline is not None:
-        return card.ops_value_headline
-    return card.ops_value or 0
+    return rules.edict_cp(card.ops_value_headline, card.ops_value)
 
 
 def _reverse_impulse_index(faction: Optional[str]) -> int:
     """Lower = resolves earlier on a tie (Papacy first)."""
-    try:
-        return len(PIP_IMPULSE_ORDER) - 1 - PIP_IMPULSE_ORDER.index(faction or "")
-    except ValueError:
-        return 99
+    return rules.reverse_impulse_index(faction)
 
 
 def _expected_players(game) -> list:
@@ -236,15 +235,11 @@ def _do_reveal(db, game, phase) -> None:
     for s in subs:
         card = s.card.card
         s.cp = _edict_cp(card)
-        s.is_cancel = card.card_natural_id in CANCEL_CARD_ORDER
+        s.is_cancel = rules.is_cancel(card.card_natural_id)
 
-    cancels = [s for s in subs if s.is_cancel]
-    cancels.sort(key=lambda s: CANCEL_CARD_ORDER.index(s.card.card.card_natural_id))
-    normals = [s for s in subs if not s.is_cancel]
-    # CP desc, then reversed impulse (Papacy first).
-    normals.sort(key=lambda s: (-(s.cp or 0), _reverse_impulse_index(s.player.faction)))
-
-    for idx, s in enumerate(cancels + normals):
+    # cancel cards first, then CP desc, then reversed impulse (Papacy first)
+    ordered = rules.resolution_order((s, s.card.card.card_natural_id, s.cp, s.player.faction) for s in subs)
+    for idx, s in enumerate(ordered):
         s.order_index = idx
 
     phase.status = "revealed"
@@ -273,11 +268,12 @@ def _auto_skip(db, game, phase) -> None:
         if cur is None:
             _complete(db, game, phase)
             return
-        if cur.played:
+        step = rules.next_step(cur.played, cur.cancelled)
+        if step == "advance":
             phase.current_index += 1
             db.flush()
             continue
-        if cur.cancelled:
+        if step == "dispose":
             # A cancelled edict is discarded with no effect and skipped.
             if cur.card and cur.card.state in ("edict_committed", "in_hand"):
                 _discard_instance(cur.card)
@@ -366,10 +362,10 @@ def submit(game_id: int, card_instance_id: int = Body(..., embed=True, gt=0),
         existing.card.state = "in_hand"
         db.flush()
 
-    if inst.state != "in_hand" or inst.held_by_player_id != player.id:
-        raise HTTPException(400, "The edict card must be in your hand")
-    if inst.deck_type != "main":
-        raise HTTPException(400, "The edict must come from the main deck")
+    why = rules.submission_problem(in_my_hand=inst.state == "in_hand" and inst.held_by_player_id == player.id,
+                                   deck_type=inst.deck_type)
+    if why:
+        raise HTTPException(400, why)
 
     if existing is not None:
         existing.card_instance_id = inst.id
@@ -382,7 +378,7 @@ def submit(game_id: int, card_instance_id: int = Body(..., embed=True, gt=0),
                      current_user.display_name, "edict_submission",
                      {"faction": player.faction, "updated": existing is not None})
 
-    if len(phase.submissions) >= len(_expected_players(game)):
+    if len(phase.submissions) >= rules.expected_players(p.faction for p in game.players):
         _do_reveal(db, game, phase)
     db.commit()
     db.refresh(phase)
@@ -395,10 +391,9 @@ def _require_current(db, game, phase, current_user, kind):
     cur = _current_sub(phase)
     if cur is None:
         raise HTTPException(400, "Nothing to resolve")
-    if kind == "cancel" and not cur.is_cancel:
-        raise HTTPException(400, "The current edict is not a cancel card")
-    if kind == "edict" and cur.is_cancel:
-        raise HTTPException(400, "The current step is a cancel card")
+    why = rules.step_problem(kind, bool(cur.is_cancel))
+    if why:
+        raise HTTPException(400, why)
     if cur.player.user_id != current_user.id:
         raise HTTPException(403, "Only the current edict's player can act")
     return cur
@@ -416,28 +411,15 @@ def cancel_edict(game_id: int,
     phase = _get_or_create_phase(db, game)
     cur = _require_current(db, game, phase, current_user, "cancel")
     nat = cur.card.card.card_natural_id
-    es = dict(phase.extra_state or {})
-
-    if restore:
-        if nat != WITCHCRAFT:
-            raise HTTPException(400, "Only Witchcraft can undo a cancellation")
-        tgt_id = es.get("holy_prayer_target")
-        tgt = next((s for s in phase.submissions if s.id == tgt_id), None)
-        if tgt is None or not tgt.cancelled:
-            raise HTTPException(400, "There is no Holy Prayer cancellation to undo")
-        tgt.cancelled = False
-        es["witchcraft_restored"] = tgt.id
-    else:
-        tgt = next((s for s in phase.submissions if s.id == target_submission_id), None)
-        if tgt is None or tgt.id == cur.id:
-            raise HTTPException(400, "Choose another edict to cancel")
-        # A cancel card may cancel ANY other still-unresolved edict — including
-        # the other cancel card (Holy Prayer ↔ Witchcraft cancel each other).
-        if tgt.cancelled or tgt.played:
-            raise HTTPException(400, "That edict is no longer available to cancel")
-        tgt.cancelled = True
-        if nat == HOLY_PRAYER:
-            es["holy_prayer_target"] = tgt.id
+    try:
+        tgt_id, cancelled, es = rules.cancel(
+            phase.extra_state or {}, nat, cur.id,
+            {s.id: (bool(s.cancelled), bool(s.played)) for s in phase.submissions},
+            target_submission_id, restore)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    tgt = next(s for s in phase.submissions if s.id == tgt_id)
+    tgt.cancelled = cancelled
 
     # The cancel card is spent — no other effect.
     if cur.card and cur.card.state in ("edict_committed", "in_hand"):

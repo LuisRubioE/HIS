@@ -41,6 +41,7 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 187 |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
+| `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
 | `tm_full_4turns.json` | TM | 1 → 5 | 294 (además el Espionaje jugado, las Headlines y la Primavera: escolta naval, despliegue, Preparativos de Guerra) |
 
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
@@ -56,6 +57,12 @@ mano del moderador, en la de algún jugador; algunas Zonas Oceánicas
 exploradas; liberaciones del captor; el Espionaje usado):
 
     cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 2 --turns 4 --out tests/replay_cases/tm_full_4turns.json
+
+El de PIP completo (`MAKE_CASES_PIP_MIX=1`) añade a la baraja las dos cartas que
+anulan Edictos y las pone en alguna mano, y resuelve el Cónclave de invierno
+(sin él no hay reparto y, desde el Turno 2, nadie tiene cartas):
+
+    cd backend && MAKE_CASES_PIP_MIX=1 python -m tests.make_cases pip --seed 1 --turns 4 --out tests/replay_cases/pip_full_4turns.json
 
 **El orden de las claves cuenta.** Una ruta puede depender del orden en que
 recibe las claves de un objeto JSON (el despliegue de TM mueve las clases de

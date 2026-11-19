@@ -75,6 +75,13 @@ def main(argv=None) -> int:
                 db.add(_cm.CastleCard(game_type_code="tm", card_natural_id="TM-097", name="War Preparations",
                                       card_type="event", deck_type="main", ops_value=2))
                 db.commit()
+            if a.code == "pip" and os.environ.get("MAKE_CASES_PIP_MIX"):
+                # the two cancel cards of the Edicts: Holy Prayer, then Witchcraft
+                from app.castle import models as _cm
+                for nid, name in (("PIP-010", "Holy Prayer"), ("PIP-024", "Witchcraft")):
+                    db.add(_cm.CastleCard(game_type_code="pip", card_natural_id=nid, name=name,
+                                          card_type="event", deck_type="main", ops_value=2))
+                db.commit()
             users = seed_users(db)
         finally:
             db.close()
@@ -238,10 +245,17 @@ def main(argv=None) -> int:
                             act(f, "POST", f"/games/{gid}/pip/turn1/macedonian/commit",
                                 json={"faction": f, "card_instance_id": cards[0]["id"]})
 
+        PIP_MIX = a.code == "pip" and bool(os.environ.get("MAKE_CASES_PIP_MIX"))
+
         def edicts():
-            """PIP's Edicts: everyone submits a card, then they resolve in order."""
+            """PIP's Edicts: everyone submits a card, then they resolve in order.
+            With MAKE_CASES_PIP_MIX=1 the cancel cards come into play too."""
             if a.code != "pip":
                 return
+            if PIP_MIX:
+                for nid in ("PIP-010", "PIP-024"):
+                    if rnd.random() < 0.7:
+                        card_to_hand(nid)
             for _ in range(20):
                 e = api("admin", "GET", f"/games/{gid}/pip/edicts")
                 if e.status_code != 200:
@@ -252,8 +266,25 @@ def main(argv=None) -> int:
                         f = sub.get("faction")
                         if f and not sub.get("has_submitted"):
                             cards = [c for c in hand(f) if not c.get("card", {}).get("is_home_card")] or hand(f)
+                            if PIP_MIX:
+                                cancel = [c for c in cards if c.get("card", {}).get("card_natural_id") in ("PIP-010", "PIP-024")]
+                                if cancel and rnd.random() < 0.8:
+                                    cards = cancel
                             if cards:
                                 act(f, "POST", f"/games/{gid}/pip/edicts/submit", json={"card_instance_id": cards[0]["id"]})
+                    continue
+                if e.get("status") == "revealed" and e.get("current_faction") and e.get("current_kind") == "cancel":
+                    f = e["current_faction"]
+                    me = next((x for x in e["submissions"] if x.get("order_index") == e.get("current_index")), {})
+                    body = {"restore": False}
+                    if me.get("card_natural_id") == "PIP-024" and (e.get("extra_state") or {}).get("holy_prayer_target") \
+                            and rnd.random() < 0.5:
+                        body = {"restore": True}
+                    else:
+                        opts = [x["id"] for x in e["submissions"] if x.get("id") and x["id"] != me.get("id")
+                                and not x.get("cancelled") and not x.get("played")]
+                        body["target_submission_id"] = rnd.choice(opts) if opts else None
+                    act(f, "POST", f"/games/{gid}/pip/edicts/cancel", json=body)
                     continue
                 if e.get("status") == "revealed" and e.get("current_faction"):
                     f = e["current_faction"]
@@ -423,7 +454,7 @@ def main(argv=None) -> int:
                 _db.close()
             if iid:
                 act("moderator", "POST", f"/games/{gid}/admin/move-card",
-                    json={"instance_id": iid, "target_state": "in_hand", "target_faction": rnd.choice(FACTIONS["tm"])})
+                    json={"instance_id": iid, "target_state": "in_hand", "target_faction": rnd.choice(FACTIONS[a.code])})
 
         def tm_espionage_pick():
             """Once only the Headlines are left, a 'yes' runs: the holder takes a card."""
@@ -617,6 +648,12 @@ def main(argv=None) -> int:
                                          if sp and rnd.random() < 0.8 else {"space": "none"})
                         act(f, "POST", f"/games/{gid}/tm/replacements", json={"faction": f, "picks": picks})
             act("moderator", "POST", f"/games/{gid}/advance-turn")
+            if PIP_MIX:
+                # the Winter Conclave holds the deal back: the chooser seats a Pope
+                con = (game().get("game_variables") or {}).get("pip_conclave") or {}
+                if con.get("active") and con.get("mode") == "simple" and con.get("candidates"):
+                    act(con.get("chooser") or "moderator", "POST", f"/games/{gid}/pip/conclave/choose",
+                        json={"pope_key": rnd.choice(con["candidates"])})
             g = game()
             print(f"turn {turn + 1} done: now turn {g.get('current_turn')}, status {g.get('status')}, "
                   f"{accepted['n']} accepted requests so far", flush=True)
