@@ -8298,16 +8298,9 @@ def _advance_turn(
     if game.game_type_code == "tm":
         gv_tm = dict(game.game_variables or {})
         tmin = gv_tm.get("tm_minors")
+        from .games.tm import winter as _tmw      # the Winter's decisions (PR 10)
         if isinstance(tmin, dict):
-            reset = []
-            for mk, mv in tmin.items():
-                if isinstance(mv, dict) and mv.get("resolved"):
-                    if isinstance(mv.get("init"), dict):
-                        mv["infl"] = dict(mv["init"])
-                    for bp in mv.get("banned") or []:     # 9.4: no marker after declaring war on it
-                        mv.setdefault("infl", {})[bp] = 0
-                    mv["resolved"] = False
-                    reset.append(mk)
+            reset = _tmw.reset_resolved_minors(tmin)
             if reset:
                 gv_tm["tm_minors"] = tmin
                 game.game_variables = gv_tm
@@ -8323,11 +8316,8 @@ def _advance_turn(
         # seal) turns to the normal side. Spain can only take one at war.
         tmm = gv_tm.get("tm_markers")
         if isinstance(tmm, list):
-            flipped = [m.get("space") for m in tmm if isinstance(m, dict) and m.get("kind") == "control" and m.get("special")]
+            flipped = _tmw.clear_nasrid_home_seals(tmm)
             if flipped:
-                for m in tmm:
-                    if isinstance(m, dict) and m.get("kind") == "control":
-                        m.pop("special", None)
                 gv_tm["tm_markers"] = tmm
                 game.game_variables = gv_tm
                 from sqlalchemy.orm.attributes import flag_modified
@@ -8336,21 +8326,15 @@ def _advance_turn(
         # 18.9: the alliances between major powers are over (their Allied
         # markers come off the Diplomacy Chart); wars, and alliances with
         # minors, stay.
-        majors = {"nasrid", "north_africa", "portugal", "spain", "france"}
         tmm = gv_tm.get("tm_markers")
         if isinstance(tmm, list):
-            def _major_alliance(m):
-                if not (isinstance(m, dict) and m.get("kind") == "piece" and m.get("type") == "allied" and m.get("face") != "back"):
-                    return False
-                parts = (m.get("space") or "").split(".")
-                return len(parts) == 3 and parts[0] == "dip" and parts[1] in majors and parts[2] in majors
-            kept = [m for m in tmm if not _major_alliance(m)]
-            if len(kept) != len(tmm):
+            kept, removed = _tmw.end_major_alliances(tmm)
+            if removed:
                 gv_tm["tm_markers"] = kept
                 game.game_variables = gv_tm
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
-                _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": len(tmm) - len(kept)})
+                _log(db, game.id, new_turn, user_id, user_name, "tm_major_alliances_ended", {"removed": removed})
         # 8.1 / 8.2 / 20.2: the new turn's Card Draw Phase upkeep
         _tm_card_draw_upkeep(db, game, new_turn, user_id, user_name)
         # 9.4: the Diplomacy Chart as the turn starts, to know later which
