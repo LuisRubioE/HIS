@@ -1,0 +1,132 @@
+# CASTLE Fase 2: hacer cumplir las reglas en la fase de Acción
+
+Documento de diseño. Estado: **propuesta, pendiente de decisiones del responsable del proyecto** (sección 9). Base: `develop` con la Fase 1 completa. Continúa `docs/CASTLE_FASE1_DISENO.md`.
+
+## 1. Objetivo
+
+La Fase 0 graba cada partida y la Fase 1 separó de la base de datos las reglas de las fases del turno (Diplomacia, Primavera, mecánica de cartas, Invierno). Lo que queda sin reglas es el corazón del juego: **la fase de Acción**. Hoy, mover, combatir, asediar o cambiar el control de un espacio son ediciones libres del mapa que el navegador guarda tal cual.
+
+La Fase 2 hace que el servidor **conozca y aplique** esas reglas, poco a poco y sin quitarle a la mesa su flexibilidad:
+
+1. **Cerrar primero los huecos de integridad**: todo el azar en el servidor y todo valor que el servidor usa, calculado por el servidor.
+2. **Acciones del servidor en lugar de ediciones libres**: mover, combatir, asediar y cambiar el control son peticiones que el servidor valida y aplica, con sus dados.
+3. **Siempre con una salida «a mano»** para el moderador y, según el juego, para el jugador: lo que el servidor no sabe resolver (un evento de carta que rompe la regla, una errata, un caso no previsto) se hace a mano y queda en el diario como tal, igual que las tiradas del Invierno de TM.
+
+Lo que la Fase 2 **no** hace: no convierte CASTLE en un motor que juega solo, no cambia la manera de jugar de forma asíncrona sin una decisión explícita (sección 9) y no cambia dónde se guardan los datos.
+
+## 2. Lo que hay hoy (verificado en el código, 19 de noviembre de 2026)
+
+### 2.1 Lo que el servidor ya hace en la fase de Acción
+
+| Juego | Qué | Dónde |
+|---|---|---|
+| Todos | Jugar, descartar y pasar una carta, con sus comprobaciones y su destino; límite de administración al pasar; pase automático con la mano vacía | `deck_engine.play_card`, `end_turn`, `games/common/cards.py` |
+| Todos | Dados genéricos con el generador verificable; diario | `POST /games/{id}/dice`, `/message` |
+| Todos | Tras guardar el mapa: valores derivados (PV de TM y PIP, tamaños de mano de TM e IE), fusión a tres vías, defensa contra el borrado del mapa, cerrojo por partida | `derived.py`, `merge3.py`, `games.py` (`_refuse_map_wipe`), `locking.py` |
+| TM | Tirada de combate (batalla, asalto, intercepción, evitar batalla) con las reglas de dados (13.2, 13.3, 14, 15.1) | `POST /tm/combat`, `tm_combat_roll` |
+| TM | Cartas de respuesta (Brujería), sucesiones y efectos de eventos, límite de 2 cartas de casa por turno | `deck_engine.py` |
+| TM | Vigilantes del mapa: rendiciones, tratados, victoria automática | `tm_watch_power_status`, `tm_watch_treaties`, `tm_watch_autowin` |
+| PIP | Un evento no ocurre dos veces por turno; cartas alineadas; Court Intrigues; Caballería | `deck_engine.py`, `games.py` |
+| IE | Cadenas de CP (máximo 2 cartas), pista de Industrialización, detonación de la Gran Guerra, Objetivos Nacionales | `gameplay.py`, `deck_engine.py` |
+
+Además, el servidor ya tiene, por la Primavera de TM, piezas que sirven para la Acción: amistad y guerra entre potencias, límite de formación según los líderes, la búsqueda de caminos por espacios amigos y la copia del servidor de las reservas de fichas (`games/tm/spring.py`: `_friendly`, `_at_war`, `formation_limit`, `destinations`, `_solve`, `_remake`).
+
+### 2.2 Lo que solo existe en el navegador
+
+| Juego | Regla | Dónde | Tipo |
+|---|---|---|---|
+| TM | Destinos de un movimiento | `tm-map.js` `neighbours`, barra de movimiento | Sugerencia (hay «a cualquier otro sitio») |
+| TM | Retorno de las cajas de guerra (20.9), unidades de tierra que no acaban en el mar, Naos construidas, bloqueo de asentamientos | `finishMove` | **Único sitio** |
+| TM | Reservas de fichas al mover o cambiar fuerzas | `solve`, `remake`, `shiftUnits` | **Único sitio** en la Acción |
+| TM | Resolución de una menor (influencia, modificadores, empates) con dados del servidor | `resolveMinor` | **Único sitio** |
+| TM | Bodas y muertes de la Tabla de Bodas; PV de Cartografía | `weddingRoll`, `deathRoll`, `marry`, acción `cart` | **Único sitio** |
+| TM | Nao construida al azar | `tm-map.js:799` | **`Math.random` del navegador** |
+| IE | Los ejércitos no entran en bases navales (3.2.8); colocación en pistas y focos de tensión | `moveTo`, `allowedAt` | **Único sitio** |
+| IE | Llaves territoriales y coloniales (3.2.1) y proyección de poder (3.3.1): el navegador mueve los marcadores de pista **que el servidor lee para el tamaño de mano** | `keyCounts`, `syncKeyTracks`, `powerProjection`, `syncDerived` | **Único sitio, y alimenta un valor del servidor** |
+| IE | Descarte de estabilidad de la Fase de Preparación (10.4), una vez por fase | `prepDiscard` | **Único sitio** |
+| PIP | Solo barcos y líderes navales en el mar; ajuste de fichas al dividir | `_pipExecuteMove`, `_pipCounterFit` | **Único sitio** |
+| PIP | Resolución de una menor | `_pipMinorDoResolve` | **Único sitio, con `Math.random` del navegador** |
+| PIP | Condiciones, destino y efectos de las cartas especiales (Roland, Hospital, Fuego griego, Lanfranco, Simonía…) | `PIP_SPECIAL_CARDS` | **Único sitio** |
+| PIP | Comercio, religión al cambiar el control, cisma, excomunión, prisioneros, reformas, abadías, pista normanda | `castle-app.js` | **Único sitio** |
+
+### 2.3 Lo que es libre por completo
+
+En los tres juegos, añadir, quitar, voltear y mover fichas a cualquier sitio, decidir quién controla un espacio, aplicar las bajas y las retiradas tras una batalla, y los asedios, el combate naval y la piratería (de los que no hay código). En TM, además, el combate se tira en el servidor pero **con las fuerzas que manda el cliente**, sin comprobarlas con el mapa, y sus bajas y cambios de control se aplican a mano. En IE y PIP no hay ningún combate en el servidor.
+
+### 2.4 Lo que no existe en ningún sitio
+
+- **Un registro de CP disponibles** por impulso: jugar una carta por CP solo escribe `ops_used` en el diario; ninguna acción consume CP. Lo más parecido son las cadenas de IE, que reciben un número de CP **que manda el cliente**, sin relación con la carta jugada.
+- **Un orden de impulsos en la fase de Acción**: hoy los jugadores juegan en paralelo y cada uno pasa cuando quiere. Los órdenes de impulsos existen solo en la Diplomacia, las Headlines, la Primavera y los Edictos.
+- **El texto de las reglas** de TM e IE en el repositorio: hay ayudas de juego en imagen y los datos del tablero (espacios, conexiones, mares, catálogo de fichas, líderes con sus valores), y la ayuda de PIP en texto. El catálogo de cartas se importa por CSV y no está versionado.
+
+## 3. Principios
+
+| # | Decisión | Motivo |
+|---|---|---|
+| G1 | **Integridad antes que comodidad**: el primer trabajo es que el azar y los valores que el servidor usa no salgan del navegador | Es lo que ya causó incidentes (PV de TM en noviembre, mapa borrado de PIP) y lo que da sentido al azar verificable de la Fase 0 |
+| G2 | **Una acción del servidor por cada cosa que hace un jugador** (mover, combatir, asediar, controlar), con sus reglas en `castle/games/<juego>/action/` y el marco de la Fase 1 (núcleo funcional o puerto) | Las acciones quedan validadas, con sus dados, en el diario y reproducibles; el navegador las pide en lugar de editar el mapa |
+| G3 | **Dos grados por regla: «avisa» y «exige»**. Con «avisa», el servidor acepta pero marca en el diario que la jugada no cumple la regla; con «exige», la rechaza con el motivo. Cada regla empieza en «avisa» y pasa a «exige» cuando los datos de partidas reales confirmen que no da falsos positivos | Evita bloquear partidas por un error del código o por un evento de carta no previsto; la grabación de la Fase 0 dice qué avisos saltan en partidas reales |
+| G4 | **Siempre una salida «a mano»**: el moderador puede hacer cualquier cambio como edición libre, y queda en el diario como hecha a mano | Los juegos tienen cientos de cartas que rompen reglas; ningún motor las cubre todas a la primera |
+| G5 | **Una sola fuente de verdad** para cada regla: en el servidor. Si el navegador necesita la misma cuenta para mostrarla, su copia se comprueba contra la del servidor en las pruebas (como los PV y los tamaños de mano) | Las copias que divergen fueron la causa de los PV que saltaban de 17 a 18 |
+| G6 | **El reproductor sigue siendo la red**: cada regla nueva se ejecuta contra los casos congelados y las partidas grabadas en modo regresión; lo que cambia es exactamente lo que la regla debe cambiar, y se explica en el commit | Es el método de la Fase 1, ahora para cambios de comportamiento intencionados |
+| G7 | **TM como piloto, luego IE y PIP**, y dentro de cada juego, de lo más mecánico a lo más interpretativo | TM es el juego con más reglas ya en el servidor y más partidas; el piloto valida el marco antes de extenderlo |
+
+## 4. El modelo de una acción
+
+```
+POST /games/{id}/<juego>/action/{kind}       (mover, combatir, asediar, controlar…)
+  → carga el estado (adaptador de la Fase 1)
+  → rules.validate(estado, acción)           → [] | [problemas]
+  → según el grado de cada regla: rechazar ("exige") o seguir anotando ("avisa")
+  → rules.apply(estado, acción, rng)         → nuevo estado + eventos del diario
+  → guardar, derivados, vigilantes (como hoy)
+```
+
+- **Las decisiones de los jugadores son parte de la acción**, no ediciones posteriores: qué unidades mueven, qué bajas se eligen, hacia dónde se retira. Cuando hay que preguntar a otro jugador (bajas del defensor, retirada), la acción queda **pendiente** de su respuesta, como hoy los rescates o las tiradas del Invierno con elección.
+- **El mapa sigue guardándose en `game_variables`** (`tm_markers`, `ie_markers`, `pip_markers`): no cambia el almacenamiento (decisión E7 de la Fase 1).
+- **La edición libre del mapa sigue existiendo** para el moderador y para lo que aún no tenga acción; cuando una regla pasa a «exige», la edición libre que la saltaría queda solo para el moderador.
+
+## 5. Las partidas en curso y los jugadores
+
+- **Una regla nueva rige desde que se publica**; lo jugado antes no se revisa. Las partidas en curso siguen jugándose; si una regla en «exige» bloquea algo que la mesa necesita, el moderador lo hace a mano.
+- **Antes de publicar cada paso, el ensayo de lanzamiento** (`docs/RELEASE_REHEARSAL.md`) sobre una copia de producción dice, partida por partida, qué cambiaría.
+- **Los avisos se ven en el diario** («movimiento fuera de las reglas: …») y en el panel de Problemas del administrador, para que la mesa los discuta.
+- **El navegador deja de ofrecer «a cualquier otro sitio»** a los jugadores solo cuando la regla correspondiente pasa a «exige».
+
+## 6. Plan de entrega
+
+| PR | Contenido | Criterio de aceptación |
+|---|---|---|
+| 1 | **Todo el azar en el servidor**: la resolución de las menores de PIP (hoy con `Math.random` del navegador), la Nao al azar de TM y cualquier otro azar del navegador que aparezca | Ningún `Math.random` decide nada en el juego; las tiradas salen del generador verificable y se reproducen |
+| 2 | **Valores que el servidor usa, calculados por el servidor**: las pistas de llaves y la proyección de poder de IE (que hoy mueve el navegador y el servidor lee para el tamaño de mano), con la misma comprobación de equivalencia que los PV | El servidor ignora esos marcadores enviados por el navegador; equivalencia comprobada en posiciones aleatorias |
+| 3 | **Resoluciones del navegador al servidor**: menores de TM y PIP, bodas y muertes de TM, Cartografía, descarte de estabilidad de IE (10.4) | Misma salida que el navegador en partidas reales y aleatorias; el navegador solo muestra |
+| 4 | **Combate de TM desde el mapa**: las fuerzas se leen de `tm_markers` en el espacio (no del cliente), y las bajas, la retirada y el control se aplican por el servidor con las elecciones de los jugadores | Casos congelados con batallas; las batallas de partidas grabadas dan el mismo resultado de dados |
+| 5 | **Movimiento de TM**: validación de destinos, reservas de fichas, retorno de cajas de guerra, unidades en el mar, en «avisa» | Avisos medidos en partidas reales antes de pasar a «exige» |
+| 6 | **Asedios, combate naval y piratería de TM** (no existen hoy en ningún sitio) | Reglas escritas desde el reglamento con pruebas por caso |
+| 7 | **IE**: movimiento (bases navales, colocación) y combate | Igual que 4 y 5 |
+| 8 | **PIP**: movimiento, combate (no existe hoy), cartas especiales al servidor | Igual que 4 y 5 |
+| 9 | **CP e impulsos** (solo si se decide, sección 9): registro de CP disponibles por carta jugada, consumidos por las acciones | Según la decisión |
+
+Los PR 1 a 3 cierran huecos de integridad y no cambian la forma de jugar; son los primeros porque protegen las partidas de torneo desde ya. Del 4 en adelante cambian lo que el jugador hace, y cada uno pasa primero por «avisa».
+
+## 7. Cómo se demuestra cada paso
+
+1. **Antes de tocar una regla**, se amplía el guion de partidas (`tests/make_cases.py`) para que la ejercite y se congela un caso con el código anterior.
+2. **Para una separación** (PR 1 a 3, cuando el resultado no debe cambiar): diario y huellas de estado idénticos al código anterior, más pruebas diferenciales sobre posiciones aleatorias, como en la Fase 1.
+3. **Para una regla nueva** (PR 4 en adelante): pruebas por caso desde el reglamento; reproducción en modo regresión de todas las partidas grabadas, que dice exactamente qué jugadas habría cambiado la regla; y esa lista se revisa con alguien que conozca el juego antes de pasar a «exige».
+
+## 8. Riesgos
+
+1. **Las reglas son muchas y las cartas las rompen.** Por eso «avisa» antes de «exige» y la salida a mano siempre.
+2. **Texto de las reglas.** Para TM e IE solo hay ayudas en imagen y datos del tablero; escribir combate naval, asedios o piratería sin el texto exacto es adivinar. Hace falta acceso al reglamento (sección 9).
+3. **Jugar en paralelo frente a impulsos.** Hacer cumplir el orden de impulsos haría más lenta una partida asíncrona; no hacerlo deja el registro de CP a medias. Es una decisión de diseño del juego, no técnica.
+4. **Dos copias de una regla** (servidor y navegador) que divergen. Mitigación: G5, con pruebas de equivalencia.
+5. **La Fase 0 y la Fase 1 aún no están en producción.** Sin grabación en producción, los avisos de G3 no se pueden medir en partidas reales. Conviene publicar las Fases 0 y 1 (tras el ensayo de lanzamiento) antes de empezar los PR que cambian el juego.
+
+## 9. Preguntas abiertas para el responsable del proyecto
+
+1. **Prioridad entre juegos.** ¿Sigue TM como piloto, o pesa más otro juego por los torneos en curso?
+2. **Grado por defecto.** ¿De acuerdo con «avisa» primero y «exige» después, y con que el jugador (no solo el moderador) pueda hacer algo a mano dejando constancia?
+3. **Impulsos.** En la fase de Acción, ¿se mantiene el juego en paralelo (cada uno juega y pasa cuando quiere), o se quiere hacer cumplir el orden de impulsos? De eso depende el PR 9.
+4. **Reglamentos.** ¿Hay acceso al texto completo de las reglas de TM e IE (y su fe de erratas) para escribir los asedios, el combate naval y la piratería?
+5. **Publicación.** ¿Se publican las Fases 0 y 1 en producción, tras el ensayo de lanzamiento, antes de empezar los PR 4 en adelante?
