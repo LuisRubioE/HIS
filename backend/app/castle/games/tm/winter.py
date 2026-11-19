@@ -15,7 +15,10 @@ Steps here so far:
     minors, stay);
   - the Winter upkeep before the Victory check (upkeep): Military Orders
     against the corsairs, plague markers, Morisco effects, loan, piracy and
-    admin markers. Its dice come from the caller (roll), in the same order.
+    admin markers. Its dice come from the caller (roll), in the same order;
+  - the new turn's Card Draw upkeep (8.1, 8.2, 20.2): fortresses back to two,
+    the Leader Table, leaders back from the Plague quarantine, the Turn 4
+    Berbers (the advance keeps its intermediate saves and journal lines).
 """
 from typing import List, Tuple
 
@@ -153,3 +156,85 @@ def upkeep(gv: dict, turn: int, roll) -> Tuple[dict, list]:
     if gone:
         info["removed"] = gone
     return info, ms
+
+
+# ── the new turn's Card Draw Phase upkeep (8.1, 8.2, 20.2) ──────────────────
+
+# 20.2: the Tlemcen Berbers that enter on Turn 4.
+BERBERS_TURN_4 = [{"kind": "unit", "space": "tlemcen", "ctype": "north_africa.inf.1", "v": 1, "face": "R"},
+                  {"kind": "unit", "space": "oran", "ctype": "north_africa.inf.1", "v": 1, "face": "M"},
+                  {"kind": "unit", "space": "bejaia", "ctype": "north_africa.inf.1", "v": 1, "face": "M"}]
+
+
+def top_up_forts(tm_vp: dict, players) -> Tuple[dict, dict]:
+    """8.2: every player's fortress markers back to two. (the new tm_vp, what was added)"""
+    tv = dict(tm_vp or {})
+    forts = dict(tv.get("forts") or {})
+    topped = {}
+    for p in players:
+        cur = forts.get(p) if isinstance(forts.get(p), int) else 2
+        if cur < 2:
+            topped[p] = 2 - cur
+        forts[p] = max(cur, 2)
+    tv["forts"] = forts
+    return tv, topped
+
+
+def _names():
+    from ... import deck_engine as de
+    d = de._tm_board_def()
+    return (lambda i: (d["leaders"].get(i) or {}).get("name", i),
+            lambda s: (d["spaces"].get(s) or {}).get("name", s) if s else None)
+
+
+def table_leaders(ms: list, turn: int, nasrids_surrender: bool, board) -> list:
+    """8.1, in place: the army leaders the Leader Table brings in, replaces
+    or takes off this turn. Returns the changes for the journal."""
+    from ... import deck_engine as de
+    lname, sname = _names()
+    changes = []
+    on_map = lambda i: next((m for m in ms if m.get("kind") == "leader" and m.get("id") == i), None)
+    for action, lid, new_id, power in de._TM_LEADER_TABLE.get(turn, []):
+        if power == "nasrid" and nasrids_surrender:
+            continue
+        old = on_map(lid)
+        if action in ("remove", "replace") and old is not None:
+            ms.remove(old)
+        if action == "remove":
+            if old is not None:
+                changes.append({"leader": lname(lid), "change": "removed"})
+            continue
+        nid = new_id or lid
+        if on_map(nid) is not None:
+            continue
+        captive = old is not None and str(old.get("space") or "").startswith("dungeon.")
+        where = old.get("space") if (action == "replace" and old is not None and not captive) else de._tm_leader_home(board, power)
+        if where:
+            ms.append({"kind": "leader", "space": where, "id": nid})
+        changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
+                        "space": sname(where)})
+    return changes
+
+
+def quarantine_returns(ms: list, quarantine: list, turn: int, board) -> Tuple[list, list]:
+    """18.5 / 8.1, in place: leaders back from the Plague quarantine two turns
+    later (unless the Leader Table took them off meanwhile, or they are on the
+    map already). Returns (the quarantine still waiting, the changes)."""
+    from ... import deck_engine as de
+    lname, sname = _names()
+    on_map = lambda i: next((m for m in ms if m.get("kind") == "leader" and m.get("id") == i), None)
+    gone_by_table = {lid for t, rows in de._TM_LEADER_TABLE.items() if t <= turn
+                     for action, lid, _n, _p in rows if action in ("remove", "replace")}
+    keep_q, changes = [], []
+    for q in quarantine:
+        if int(q.get("back") or 0) > turn:
+            keep_q.append(q)
+            continue
+        lid = q.get("id")
+        if lid in gone_by_table or on_map(lid) is not None:
+            continue
+        where = de._tm_leader_home(board, q.get("power"))
+        if where:
+            ms.append({"kind": "leader", "space": where, "id": lid})
+        changes.append({"leader": lname(lid), "change": "back from the Plague", "space": sname(where)})
+    return keep_q, changes

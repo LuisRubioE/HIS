@@ -1502,17 +1502,10 @@ def _tm_leader_home(b: _TmBoard, power: str) -> Optional[str]:
 
 def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
                          user_id: Optional[int], user_name: str) -> None:
+    from .games.tm import winter as _tmw      # the decisions (PR 10); saves and journal here
     gv = dict(game.game_variables or {})
     # 8.2: fortress markers back to two
-    tv = dict(gv.get("tm_vp") or {})
-    forts = dict(tv.get("forts") or {})
-    topped = {}
-    for p in _TM_PLAYERS:
-        cur = forts.get(p) if isinstance(forts.get(p), int) else 2
-        if cur < 2:
-            topped[p] = 2 - cur
-        forts[p] = max(cur, 2)
-    tv["forts"] = forts
+    tv, topped = _tmw.top_up_forts(gv.get("tm_vp"), _TM_PLAYERS)
     gv["tm_vp"] = tv
     if topped:
         _log(db, game.id, turn, user_id, user_name, "tm_forts_topped", {"turn": turn, "added": topped})
@@ -1530,47 +1523,12 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     gv["tm_markers"] = ms
     _tm_save_gv(db, game, gv)
     # 8.1: the army leaders of the table
-    d = _tm_board_def()
     b = _TmBoard(game, turn)
-    lname = lambda i: (d["leaders"].get(i) or {}).get("name", i)
-    sname = lambda s: (d["spaces"].get(s) or {}).get("name", s) if s else None
-    changes = []
-    on_map = lambda i: next((m for m in ms if m.get("kind") == "leader" and m.get("id") == i), None)
-    for action, lid, new_id, power in _TM_LEADER_TABLE.get(turn, []):
-        if power == "nasrid" and gv.get("nasrids_surrender"):
-            continue
-        old = on_map(lid)
-        if action in ("remove", "replace") and old is not None:
-            ms.remove(old)
-        if action == "remove":
-            if old is not None:
-                changes.append({"leader": lname(lid), "change": "removed"})
-            continue
-        nid = new_id or lid
-        if on_map(nid) is not None:
-            continue
-        captive = old is not None and str(old.get("space") or "").startswith("dungeon.")
-        where = old.get("space") if (action == "replace" and old is not None and not captive) else _tm_leader_home(b, power)
-        if where:
-            ms.append({"kind": "leader", "space": where, "id": nid})
-        changes.append({"leader": lname(nid), "change": "replaces " + lname(lid) if action == "replace" else "enters",
-                        "space": sname(where)})
+    changes = _tmw.table_leaders(ms, turn, bool(gv.get("nasrids_surrender")), b)
     # 18.5: leaders back from the Plague quarantine, two turns later (8.1)
-    gone_by_table = {lid for t, rows in _TM_LEADER_TABLE.items() if t <= turn
-                     for action, lid, _n, _p in rows if action in ("remove", "replace")}
     quarantine = list(gv.get("tm_quarantine") or [])
-    keep_q = []
-    for q in quarantine:
-        if int(q.get("back") or 0) > turn:
-            keep_q.append(q)
-            continue
-        lid = q.get("id")
-        if lid in gone_by_table or on_map(lid) is not None:
-            continue
-        where = _tm_leader_home(b, q.get("power"))
-        if where:
-            ms.append({"kind": "leader", "space": where, "id": lid})
-        changes.append({"leader": lname(lid), "change": "back from the Plague", "space": sname(where)})
+    keep_q, back = _tmw.quarantine_returns(ms, quarantine, turn, b)
+    changes += back
     if len(keep_q) != len(quarantine):
         gv = dict(game.game_variables or {})
         gv["tm_quarantine"] = keep_q
@@ -1579,9 +1537,7 @@ def _tm_card_draw_upkeep(db: Session, game: models.CastleGame, turn: int,
     # 20.2: the Tlemcen Berbers enter on Turn 4
     berbers = False
     if turn == 4 and not gv.get("tm_berbers_entered"):
-        ms += [{"kind": "unit", "space": "tlemcen", "ctype": "north_africa.inf.1", "v": 1, "face": "R"},
-               {"kind": "unit", "space": "oran", "ctype": "north_africa.inf.1", "v": 1, "face": "M"},
-               {"kind": "unit", "space": "bejaia", "ctype": "north_africa.inf.1", "v": 1, "face": "M"}]
+        ms += [dict(m) for m in _tmw.BERBERS_TURN_4]
         gv = dict(game.game_variables or {})
         gv["tm_berbers_entered"] = True
         berbers = True
