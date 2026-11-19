@@ -5018,10 +5018,9 @@ def _ie_clear_card_markers(db: Session, game: models.CastleGame, turn: int,
     markers = gv.get("ie_markers")
     if not isinstance(markers, list):
         return
-    on_display = lambda m: (isinstance(m, dict) and str(m.get("type", "")).startswith("card_")
-                            and str(m.get("space", "")).startswith("pd."))
-    keep = [m for m in markers if not on_display(m)]
-    if len(keep) == len(markers):
+    from .games.ie import winter as _iew      # the decision (PR 10)
+    keep, removed = _iew.card_markers_after_deal(markers)
+    if not removed:
         return
     gv["ie_markers"] = keep
     game.game_variables = gv
@@ -5487,12 +5486,10 @@ def _ie_clear_all_chains(
     for p in game.players:
         if p.status != "confirmed" or p.faction == "moderator":
             continue
-        extra = dict(p.extra_state or {})
-        freed = int(extra.get("chain_cp", 0))
-        cards = int(extra.get("chain_count", 0))
-        if freed or cards:
-            extra["chain_cp"] = 0
-            extra["chain_count"] = 0
+        from .games.ie import winter as _iew      # the decisions (PR 10)
+        reset = _iew.chain_reset(p.extra_state)
+        if reset:
+            extra, freed, cards = reset
             p.extra_state = extra
             _log(db, game.id, turn, user_id, user_name, "ie_chain_cleared", {
                 "faction": p.faction, "reason": "end_of_turn",
@@ -5510,11 +5507,11 @@ def _ie_clear_all_industrialization(
     for p in game.players:
         if p.status != "confirmed" or p.faction == "moderator":
             continue
-        extra = dict(p.extra_state or {})
-        total = int(extra.get("industrialization", 0))
-        if not total:
+        from .games.ie import winter as _iew      # the decisions (PR 10)
+        reset = _iew.industrialization_reset(p.extra_state)
+        if not reset:
             continue
-        extra["industrialization"] = 0
+        extra, total = reset
         p.extra_state = extra
         _log(db, game.id, turn, user_id, user_name, "ie_industrialization_reset", {
             "faction": p.faction, "previous_total": total, "reason": "end_of_turn",
@@ -5686,9 +5683,10 @@ def _advance_war_turn(
 
     gv = dict(game.game_variables or {})
     war_turn = int(gv.get("war_turn", 0))
-    new_war = war_turn + 1
+    from .games.ie import winter as _iew      # the decision (PR 10)
+    new_war = _iew.next_war_turn(war_turn, IE_WAR_MAX_TURN)
 
-    if new_war > IE_WAR_MAX_TURN:
+    if new_war is None:
         game.status = "completed"
         game.completed_at = datetime.now(timezone.utc)
         _log(db, game.id, game.current_turn, user_id, user_name, "game_completed", {
