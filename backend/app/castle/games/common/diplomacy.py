@@ -21,7 +21,8 @@ ORDERS = {
     "vq": ["ottoman", "spain", "england", "france", "hre", "protestant"],
     "tm": ["muslim", "portugal", "spain", "france"],
     "ie": ["germany", "uk", "france", "austria", "russia", "ottoman"],
-    # PIP impulse order (alpha — TODO: confirm exact order with designer).
+    # PIP impulse order, confirmed (19 November 2026): the powers in the order
+    # CASTLE lists them, which is also Diplomacy's order.
     "pip": ["seljuk", "byzantium", "hre", "normandy", "papacy"],
 }
 
