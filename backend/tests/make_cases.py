@@ -407,8 +407,10 @@ def main(argv=None) -> int:
                         f = sub.get("faction")
                         if sub.get("has_submitted") or f not in seat:
                             continue
-                        cs = [c for c in hand(f) if not c.get("card", {}).get("is_home_card")
-                              and c.get("deck_type", "main") == "main"]
+                        main = [c for c in hand(f) if c.get("deck_type", "main") == "main"]
+                        cs = [c for c in main if not c.get("card", {}).get("is_home_card")]
+                        if len(cs) < 2:
+                            cs = main          # Home cards are valid in both slots: a player always has two
                         if len(cs) < 2:
                             continue
                         for _try in range(4 if MIX else 1):
