@@ -4209,17 +4209,9 @@ PIP_POPE_AVAIL = {
 
 
 def _pip_ruler_mortality_roll(ruler_key: str, winter_turn: int, rng):
-    """(has_check, died, die, threshold) for this ruler's Winter mortality check.
-    die is None for an automatic death (threshold ≥ 6). has_check is False when
-    the ruler has no mortality entry this Winter."""
-    for (t, mx) in PIP_RULER_MORTALITY.get(ruler_key, []):
-        if t == winter_turn:
-            if mx >= 6:
-                return (True, True, None, mx)
-            d = rng.die(why=f"PIP mortality: {ruler_key}")
-            return (True, d <= mx, d, mx)   # dies on 1..mx
-    return (False, False, None, None)
-
+    """castle/games/pip/winter.py (PR 10)."""
+    from .games.pip import winter as _pipw
+    return _pipw.mortality_roll(ruler_key, winter_turn, rng)
 
 def _pip_conclave_reformed(game) -> bool:
     """True once the Papal Conclaves reform (a Gregorian line at 4) is done."""
@@ -4750,13 +4742,13 @@ def _pip_winter_mortality(db, game, old_turn, user_id, user_name) -> None:
               "died": died, "auto": die is None})
         if not died:
             continue
-        if faction == "papacy":
+        from .games.pip import winter as _pipw
+        succ = _pipw.successor(faction, cur)
+        if succ == "conclave":
             _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",
                  {"faction": faction, "ruler": cur, "successor": "conclave"})
             _pip_open_conclave(db, game, cur, old_turn, user_id, user_name)
         else:
-            succ = PIP_NATURAL_SUCCESSOR.get(cur)
-            succ = succ if (succ and succ in PIP_RULERS) else "regency"
             kill_ruler(db, game, faction, user_id, user_name, successor=succ)
             _log(db, game.id, old_turn, user_id, user_name, "pip_ruler_died_natural",
                  {"faction": faction, "ruler": cur, "successor": succ})
@@ -8189,34 +8181,24 @@ def _advance_turn(
     # at the turn's end.
     if game.game_type_code == "pip":
         gv_st = dict(game.game_variables or {})
+        from .games.pip import winter as _pipw      # the Winter's decisions (PR 10)
 
         # Winter step 2: remove every plunder marker from the map.
         markers = gv_st.get("pip_markers")
         if isinstance(markers, list):
-            kept = [m for m in markers if not (isinstance(m, dict) and m.get("kind") == "plunder")]
-            if len(kept) != len(markers):
+            kept, n_off = _pipw.clear_plunder(markers)
+            if n_off:
                 gv_st["pip_markers"] = kept
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(game, "game_variables")
                 _log(db, game.id, new_turn, user_id, user_name, "pip_winter_plunder_cleared",
-                     {"removed": len(markers) - len(kept)})
+                     {"removed": n_off})
 
         stems = gv_st.get("pip_stems")
         if isinstance(stems, dict):
-            touched = False
             # archbishops + patriarchs (dict-of-dicts) and Rome / Caliph
-            for group in ("arch", "patr"):
-                for a in (stems.get(group) or {}).values() if isinstance(stems.get(group), dict) else []:
-                    if isinstance(a, dict) and a.get("committed"):
-                        a["committed"] = False
-                        touched = True
-            for single in ("rome", "caliph"):
-                s = stems.get(single)
-                if isinstance(s, dict) and s.get("committed"):
-                    s["committed"] = False
-                    touched = True
-            if touched:
+            if _pipw.uncommit_religious(stems):
                 gv_st["pip_stems"] = stems
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
@@ -8227,14 +8209,7 @@ def _advance_turn(
             minors = gv_st.get(mkey)
             if not isinstance(minors, dict):
                 continue
-            mtouched = False
-            for mv in minors.values():
-                if isinstance(mv, dict) and mv.get("resolved"):
-                    if isinstance(mv.get("init"), dict):
-                        mv["infl"] = dict(mv["init"])
-                    mv["resolved"] = False
-                    mtouched = True
-            if mtouched:
+            if _pipw.reset_resolved_minors(minors):
                 gv_st[mkey] = minors
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
@@ -8246,16 +8221,7 @@ def _advance_turn(
         # CP-cost base lives client-side.
         diplo = gv_st.get("pip_diplomacy")
         if isinstance(diplo, dict):
-            majors = {"seljuk", "byzantium", "hre", "normandy", "papacy"}
-            dtouched = False
-            for key, rel in list(diplo.items()):
-                if rel != "allied":
-                    continue
-                parts = str(key).split(":")
-                if len(parts) == 2 and parts[0] in majors and parts[1] in majors:
-                    diplo[key] = "none"
-                    dtouched = True
-            if dtouched:
+            if _pipw.cancel_major_alliances(diplo):
                 gv_st["pip_diplomacy"] = diplo
                 game.game_variables = gv_st
                 from sqlalchemy.orm.attributes import flag_modified
