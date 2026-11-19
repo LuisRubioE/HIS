@@ -61,6 +61,7 @@ def _lock_deck_rows(q):
 # The card mechanics common to every game (playing, discarding, passing): their
 # decisions live in castle/games/common/cards.py (Phase 1, PR 9).
 from .games.common import cards as _cards
+from .games.tm import victory as _tm_victory_rules
 
 # Maps after_event_action values → CastleGameCardInstance.state values
 _ACTION_TO_STATE = _cards.ACTION_TO_STATE
@@ -1089,30 +1090,9 @@ def _tm_server_vp(gv: dict) -> dict:
     return out
 
 
-def _tm_tiebreak(record: dict, cands: list, before: int) -> list:
-    for t in range(before - 1, 0, -1):
-        rec = record.get(str(t))
-        if not rec or len(cands) < 2:
-            continue
-        best = max(int(rec.get(f) or 0) for f in cands)
-        cands = [f for f in cands if int(rec.get(f) or 0) == best]
-    return cands
+_tm_tiebreak = _tm_victory_rules.tiebreak
 
-
-def _tm_check_victory(record: dict, ended: int, last_turn: int) -> Optional[dict]:
-    vp = {f: int(v or 0) for f, v in (record.get(str(ended)) or {}).items()}
-    if not vp:
-        return None
-    top = max(vp.values())
-    leaders = [f for f, v in vp.items() if v == top]
-    if ended >= 4 and top >= 48:
-        return {"type": "standard", "winners": _tm_tiebreak(record, leaders, ended)}
-    if ended >= 4 and len(leaders) == 1 and all(top >= v + 7 for f, v in vp.items() if f != leaders[0]):
-        return {"type": "domination", "winners": leaders}
-    if ended >= last_turn:
-        return {"type": "time_limit", "winners": _tm_tiebreak(record, leaders, ended)}
-    return None
-
+_tm_check_victory = _tm_victory_rules.check_victory
 
 def tm_autowin_players(game: models.CastleGame) -> list:
     """22.2: the players who hold every key they need: all their square control
@@ -1146,11 +1126,7 @@ def _tm_declare_victory(db: Session, game: models.CastleGame, turn: int, user_id
     return victory
 
 
-def _tm_overruled(gv: dict, kind: str, turn: int, player: Optional[str] = None) -> bool:
-    return any(o.get("turn") == turn and (o.get("type") == kind or (kind != "automatic" and o.get("type") != "automatic"))
-               and (player is None or o.get("player") in (None, player))
-               for o in (gv.get("tm_victory_overruled") or []) if isinstance(o, dict))
-
+_tm_overruled = _tm_victory_rules.overruled
 
 def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str) -> Optional[dict]:
     """On every map save: an automatic military victory ends the game at once."""
@@ -1171,7 +1147,7 @@ def tm_watch_autowin(db: Session, game: models.CastleGame, user_id: Optional[int
     return victory
 
 
-_TM_ITALY = ("naples", "rome", "ravenna", "milan", "genoa", "venice", "florence", "otranto")
+_TM_ITALY = _tm_victory_rules.ITALY
 
 
 def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
@@ -1190,18 +1166,17 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
             _tm_nasrid_surrender(db, game, ended, ended, user_id, user_name, case)
     gv = dict(game.game_variables or {})
     # 22.3 Nasrid Resistance: Spain −1 VP each Victory Phase from Turn 5 while they hold out
-    if ended >= 5 and not gv.get("nasrids_surrender"):
-        nres = [int(x) for x in (gv.get("tm_nasrid_resistance") or []) if str(x).isdigit()]
-        if ended not in nres:
-            gv["tm_nasrid_resistance"] = nres + [ended]
-            _tm_save_gv(db, game, gv)
-            _log(db, game.id, ended, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
+    nres = _tm_victory_rules.nasrid_resistance(gv, ended)
+    if nres is not None:
+        gv["tm_nasrid_resistance"] = nres
+        _tm_save_gv(db, game, gv)
+        _log(db, game.id, ended, user_id, user_name, "tm_nasrid_resistance", {"turn": ended})
     # 22.3 France: 1 VP each turn the Principality of Catalonia holds Barcelona
     gv = dict(game.game_variables or {})
     if map_on and not gv.get("catalans_surrender") and _TmBoard(game, ended).controller("barcelona") == "catalonia":
-        done = [int(x) for x in (gv.get("tm_barcelona_vp_turns") or []) if str(x).isdigit()]
-        if ended not in done:
-            gv["tm_barcelona_vp_turns"] = done + [ended]
+        done = _tm_victory_rules.barcelona_turns(gv, ended)
+        if done is not None:
+            gv["tm_barcelona_vp_turns"] = done
             _tm_add_vp(gv, "france", [{"type": "vp_barcelona_vp", "label": f"Barcelona held by Catalonia (Turn {ended})", "vp": 1}])
             _tm_save_gv(db, game, gv)
             _log(db, game.id, ended, user_id, user_name, "tm_barcelona_vp", {"turn": ended})
@@ -1215,7 +1190,7 @@ def _tm_victory_phase(db: Session, game: models.CastleGame, ended: int,
         done = {str(k): v for k, v in (gv.get("tm_italy_vp") or {}).items()}
         if len(held) >= 5 and str(ended) not in done:
             n = len(held)
-            vp = 1 if n == 5 else 2 if n < 8 else (2 if any(int(x.get("held") or 0) == 8 for x in done.values()) else 3)
+            vp = _tm_victory_rules.lord_of_italy(n, done)
             done[str(ended)] = {"held": n, "vp": vp}
             gv["tm_italy_vp"] = done
             _tm_add_vp(gv, "france", [{"type": "vp_italy_master", "label": f"Lord of Italy, Turn {ended} ({n} of 8)", "vp": vp}])
