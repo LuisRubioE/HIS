@@ -241,7 +241,14 @@ El robo de cartas del principio del turno (común a todos, con variantes como el
   - **el diario sale idéntico línea a línea** con el código anterior y con el nuevo en diez partidas guionizadas de cinco turnos (cuatro con el guion por defecto y seis con `MAKE_CASES_TM_MIX=1`, que añade recursos y Espionaje a la baraja y abre las ramas que el guion por defecto no toca: liberación por el captor, beneficio de recurso, todas las tiradas de cautivos); en total, unas 65 000 líneas, con 76 declaraciones, 44 intervenciones, 27 rescates pagados, 2 liberaciones, 12 tiradas de cautivos y un beneficio de recurso;
   - el rescate pagado con un recurso, que ninguna partida guionizada alcanzó, tiene una prueba por la API que pasa igual con el código anterior y con el nuevo;
   - doce pruebas de las reglas con un puerto en memoria (`tests/test_rules_tm_ransom_war.py`), que fijan además el orden de los efectos.
-- **El PR 7 queda completo.** Siguiente: el PR 8 (Primavera).
+- **El PR 7 queda completo.**
+
+**PR 8, Primavera (19 de noviembre):**
+
+- **Primero, la red.** El guion juega ya las Headlines y la Primavera de TM (`--tm-full`) y, con `MAKE_CASES_TM_MIX=1`, abre sus ramas raras (Zonas Oceánicas exploradas para la escolta, Preparativos de Guerra en mano para el despliegue). Nuevo caso congelado `tm_full_4turns.json` (296 acciones).
+- **Hallazgo: la reproducción no era fiel al orden de las claves.** El despliegue mueve las clases de unidades en el orden en que las da la petición; el cuerpo grabado volvía con las claves en otro orden (`castle_commands.args` era JSONB, que reordena las claves de un objeto, y los casos se escribían ordenados). Mismas fichas, otra lista, otra huella. Corregido en la grabación, no en el juego: `args` pasa a JSON (migración 0004, idempotente, probada en Postgres desde una base en 0003) y los casos conservan el orden. La regla general: la reproducción devuelve el cuerpo exactamente como llegó.
+- **Escolta naval y despliegue de TM separados**: reglas en `castle/games/tm/spring.py`, puerto en `spring_db.py`, `tm_spring.py` como fachada. El puerto se parece a la partida en lo que el mapa lee (`game_variables`, `current_turn`), así que los lectores del mapa no cambian; lo demás (guardar, el diario, quién juega, Preparativos de Guerra: encontrarla, jugarla, robar otra) son métodos. Comprobado: los cinco casos se reproducen; **el diario sale idéntico línea a línea** con el código anterior y el nuevo en seis partidas completas de cinco turnos (unas 43 500 líneas: 21 fases de Headlines, 79 escoltas, 126 despliegues, 14 Preparativos de Guerra); siete pruebas de las reglas con un puerto en memoria.
+- Pendiente del PR 8: el Espionaje y las Headlines de TM; el despliegue y los Edictos de PIP.
 
 ## 10. Plan de entrega
 
