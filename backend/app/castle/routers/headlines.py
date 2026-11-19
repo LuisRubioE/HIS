@@ -36,15 +36,19 @@ router = APIRouter(prefix="/api/castle/games/{game_id}/tm/headlines", tags=["cas
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
+# The rules' decisions live in castle/games/tm/headlines.py; these routes
+# load the rows, play the cards through the engine and write the journal.
+from ..games.tm import headlines as rules
+
 # Impulse order used for tie-breaking the rank assignment.
-TM_IMPULSE_ORDER = ["muslim", "portugal", "spain", "france"]
+TM_IMPULSE_ORDER = rules.IMPULSE_ORDER
 
 # Card-type filters per slot. Resources / treasure are never eligible —
 # Headlines is a main-deck affair.
-HEADLINE_ALLOWED_TYPES = {"home", "mandatory", "event"}
-SUPPORT_ALLOWED_TYPES  = {"home", "event", "response", "combat", "cp"}
+HEADLINE_ALLOWED_TYPES = rules.HEADLINE_ALLOWED_TYPES
+SUPPORT_ALLOWED_TYPES  = rules.SUPPORT_ALLOWED_TYPES
 
-MINOR_POWERS = ["papacy", "navarre", "genoa", "venice", "florence", "naples"]
+MINOR_POWERS = rules.MINOR_POWERS
 
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
@@ -199,9 +203,7 @@ def _get_or_create_phase(
 
 
 def _support_cp(card: castle_models.CastleCard) -> int:
-    if card.ops_value_headline is not None:
-        return card.ops_value_headline
-    return card.ops_value or 0
+    return rules.support_cp(card.ops_value_headline, card.ops_value)
 
 
 def _player_for_user(
@@ -218,10 +220,7 @@ def _player_for_user(
 
 
 def _impulse_index(faction: Optional[str]) -> int:
-    try:
-        return TM_IMPULSE_ORDER.index(faction or "")
-    except ValueError:
-        return 99
+    return rules.impulse_index(faction)
 
 
 def _phase_out(
@@ -315,11 +314,8 @@ def _do_reveal(
     for s in submissions:
         s.support_cp = _support_cp(s.support_card.card)
 
-    def _rank_key(s):
-        # CP desc, VP asc, impulse_index asc → lower is better in Python sort
-        return (-(s.support_cp or 0), s.player.current_vp or 0, _impulse_index(s.player.faction))
-
-    ordered = sorted(submissions, key=_rank_key)
+    # CP desc, VP asc, impulse order asc
+    ordered = rules.rank_order((s, s.support_cp, s.player.current_vp, s.player.faction) for s in submissions)
     for idx, s in enumerate(ordered, start=1):
         s.rank = idx
     db.flush()
@@ -392,7 +388,7 @@ def _do_reveal(
             db, game.id, phase.turn_number, None, "system",
             "headlines_rank1_bonus", {
                 "faction": rank1.player.faction,
-                "message": "Congratulations. You gain 1 VP (don't forget to add it here and in the board).",
+                "message": rules.RANK1_MESSAGE,
             },
         )
 
@@ -411,15 +407,7 @@ def _roll_d6_for_rank2(
         return  # already rolled
     from ..rng import rng_for
     roll = rng_for(db, game).die(why="TM Headlines rank 2")
-    if roll >= 5:
-        message = "Congratulations. You gain 1 VP (don't forget to add it here and in the board)."
-        outcome = "vp"
-    elif roll >= 3:
-        message = "You might reduce your admin value to get 1 VP."
-        outcome = "admin_tradeoff"
-    else:
-        message = "Unlucky — no bonus VP for you this time."
-        outcome = "none"
+    outcome, message = rules.rank2_outcome(roll)
     es["rank2_d6"] = roll
     es["rank2_outcome"] = outcome
     phase.extra_state = es
@@ -456,9 +444,10 @@ def _advance_rank(
         (s for s in phase.submissions if s.player_id == from_player.id),
         None,
     )
-    if player_sub is None or player_sub.rank is None:
+    step, nxt = rules.after_turn(phase.current_rank, player_sub.rank if player_sub else None)
+    if step == "none":
         return
-    if player_sub.rank != phase.current_rank:
+    if step == "stale":
         deck_engine._log(
             db, game.id, phase.turn_number, None, "system",
             "headlines_advance_stale", {
@@ -470,11 +459,11 @@ def _advance_rank(
         )
         db.flush()
         return
-    phase.current_rank += 1
+    phase.current_rank = nxt
     db.flush()
-    if phase.current_rank == 2:
+    if step == "roll_rank2":
         _roll_d6_for_rank2(db, game, phase)
-    elif phase.current_rank == 4:
+    elif step == "prompt_rank4":
         # Rank 4: the player needs to pick a minor power.
         rank4 = next((s for s in phase.submissions if s.rank == 4), None)
         if rank4:
@@ -482,10 +471,10 @@ def _advance_rank(
                 db, game.id, phase.turn_number, None, "system",
                 "headlines_rank4_prompt", {
                     "faction": rank4.player.faction,
-                    "message": "You lost the event — pick a minor power and add 1 influence there.",
+                    "message": rules.RANK4_MESSAGE,
                 },
             )
-    elif phase.current_rank >= 5:
+    elif step == "complete":
         _complete_phase(db, game, phase)
 
 
@@ -586,21 +575,14 @@ def submit(
                 prev_inst.state = "in_hand"
         db.flush()
 
-    for inst, slot, allowed in [
-        (headline_inst, "Headline", HEADLINE_ALLOWED_TYPES),
-        (support_inst, "Support", SUPPORT_ALLOWED_TYPES),
-    ]:
-        if inst.state != "in_hand" or inst.held_by_player_id != player.id:
-            raise HTTPException(400, f"{slot} card must be in your hand")
-        if inst.deck_type != "main":
-            raise HTTPException(400, f"{slot} card must come from the main deck")
-        card_type = inst.card.card_type
-        if (card_type or "") not in allowed:
-            raise HTTPException(400, f"{slot} card type '{card_type}' is not allowed in this slot")
-        if slot == "Headline":
-            from .. import tm_espionage
-            if tm_espionage.forced_instance(game) == inst.id:
-                raise HTTPException(400, "The Espionage you received can only support your headline or be played for CP, never as its event")
+    from .. import tm_espionage
+    forced = tm_espionage.forced_instance(game)
+    for inst, slot in [(headline_inst, "Headline"), (support_inst, "Support")]:
+        why = rules.submission_problem(
+            slot, in_my_hand=inst.state == "in_hand" and inst.held_by_player_id == player.id,
+            deck_type=inst.deck_type, card_type=inst.card.card_type, forced_espionage=forced == inst.id)
+        if why:
+            raise HTTPException(400, why)
 
     if existing is not None:
         existing.headline_card_instance_id = headline_inst.id
@@ -633,8 +615,7 @@ def submit(
     )
 
     # 4 expected submissions (one per non-moderator faction).
-    expected = len([p for p in game.players
-                    if p.faction and p.faction != "moderator"])
+    expected = rules.expected_submissions(p.faction for p in game.players)
     if len(phase.submissions) >= expected:
         _do_reveal(db, game, phase)
 
@@ -744,8 +725,8 @@ def pick_minor_power(
     if sub.player.user_id != current_user.id:
         raise HTTPException(403, "Only the rank 4 player can pick the minor power")
 
-    minor = (data.minor_power or "").strip().lower()
-    if minor not in MINOR_POWERS:
+    minor = rules.minor_power(data.minor_power)
+    if minor is None:
         raise HTTPException(400, f"minor_power must be one of {MINOR_POWERS}")
 
     es = dict(phase.extra_state or {})
@@ -819,7 +800,7 @@ def headlines_admin_tradeoff(
 
     if data.accept:
         roll = int(es.get("rank2_d6") or 0)
-        cost = 1 if roll == 4 else 2 if roll == 3 else None
+        cost = rules.tradeoff_cost(roll)
         if cost is None:
             raise HTTPException(400, "Roll does not qualify for a tradeoff")
         eff = deck_engine._effective_ruler(game, rank2.player.faction)
