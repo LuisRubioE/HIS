@@ -29,6 +29,8 @@ def main(argv=None) -> int:
     ap.add_argument("--turns", type=int, default=2)
     ap.add_argument("--steps", type=int, default=40, help="actions per turn before everyone passes")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--tm-full", action="store_true",
+                    help="TM: play the Headlines and the Spring (Naval Escort, Troop Deployment) instead of skipping them")
     a = ap.parse_args(argv)
 
     url = f"sqlite:///{tempfile.mkdtemp(prefix='castle-script-')}/play.db"
@@ -70,6 +72,8 @@ def main(argv=None) -> int:
                                           card_type="resource", deck_type="caravan", ops_value=1 + k % 2))
                 db.add(_cm.CastleCard(game_type_code="tm", card_natural_id="TM-074", name="Espionage",
                                       card_type="event", deck_type="main", ops_value=2))
+                db.add(_cm.CastleCard(game_type_code="tm", card_natural_id="TM-097", name="War Preparations",
+                                      card_type="event", deck_type="main", ops_value=2))
                 db.commit()
             users = seed_users(db)
         finally:
@@ -85,6 +89,15 @@ def main(argv=None) -> int:
         r.raise_for_status()
         gid = r.json()["id"]
         accepted = {"n": 0}
+        if a.code == "tm" and os.environ.get("MAKE_CASES_TM_MIX"):
+            # some Ocean Zones explored, so the Naval Escort has somewhere to go
+            gv0 = api("admin", "GET", f"/games/{gid}").json().get("game_variables") or {}
+            ms0 = gv0.get("tm_markers")
+            if isinstance(ms0, list):
+                for pw, oz in (("north_africa", "ocean_5"), ("portugal", "ocean_1"), ("portugal", "ocean_2"),
+                               ("spain", "ocean_3"), ("france", "ocean_4")):
+                    ms0.append({"kind": "control", "space": oz, "power": pw, "shape": "hex"})
+                api("admin", "PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_markers": ms0}})
         refused: dict = {}
 
         def act(f, method, path, **kw):
@@ -348,6 +361,104 @@ def main(argv=None) -> int:
                     continue
                 return
 
+        def tm_headlines():
+            """TM Headlines (Spring, 10): each player commits a headline and a
+            support card; then, rank by rank, the headline is played; rank 2
+            may take the admin tradeoff; rank 4 picks a minor power."""
+            for _ in range(30):
+                r = api("admin", "GET", f"/games/{gid}/tm/headlines")
+                if r.status_code != 200:
+                    return
+                ph = r.json()
+                if ph["status"] == "pending":
+                    moved = False
+                    for sub in ph["submissions"]:
+                        f = sub.get("faction")
+                        if sub.get("has_submitted") or f not in seat:
+                            continue
+                        cs = [c for c in hand(f) if not c.get("card", {}).get("is_home_card")
+                              and c.get("deck_type", "main") == "main"]
+                        if len(cs) < 2:
+                            continue
+                        h, sp = rnd.sample(cs, 2)
+                        moved |= act(f, "POST", f"/games/{gid}/tm/headlines/submit",
+                                     json={"headline_card_instance_id": h["id"],
+                                           "support_card_instance_id": sp["id"]}).status_code < 300
+                    if not moved:
+                        return
+                    continue
+                if ph["status"] != "revealed":
+                    return
+                f = ph.get("current_rank_faction")
+                if f not in seat:
+                    return
+                es = ph.get("extra_state") or {}
+                if es.get("rank2_outcome") == "admin_tradeoff" and not es.get("rank2_admin_tradeoff"):
+                    r2 = next((x.get("faction") for x in ph["submissions"] if x.get("rank") == 2), None)
+                    if r2 in seat and act(r2, "POST", f"/games/{gid}/tm/headlines/admin-tradeoff",
+                                          json={"accept": rnd.random() < 0.5}).status_code < 300:
+                        continue
+                if ph["current_rank"] == 4:
+                    mp = ph.get("minor_powers") or []
+                    if not mp or act(f, "POST", f"/games/{gid}/tm/headlines/pick-minor-power",
+                                     json={"minor_power": rnd.choice(mp)}).status_code >= 300:
+                        return
+                    continue
+                if act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "scripted"}).status_code >= 300:
+                    return
+
+        def tm_spring():
+            """TM Spring (10): Naval Escort, then Troop Deployment, one player
+            after another; War Preparations when held."""
+            for _ in range(40):
+                v = api("admin", "GET", f"/games/{gid}/tm/spring").json() or {}
+                cur, stage = v.get("current"), v.get("stage")
+                if stage not in ("naval", "troops") or cur not in seat:
+                    return
+                mine = api(seat[cur], "GET", f"/games/{gid}/tm/spring", params={"faction": cur}).json() or {}
+                if stage == "naval":
+                    o = mine.get("naval") or {}
+                    out, back, oceans, ports = (o.get(k) or [] for k in ("out", "back", "oceans", "ports"))
+                    body = {"frm": None, "to": None}
+                    roll = rnd.random()
+                    if out and oceans and roll < 0.6:
+                        body = {"frm": rnd.choice(out)["id"], "to": rnd.choice(oceans)["id"]}
+                    elif back and ports and roll < 0.8:
+                        body = {"frm": rnd.choice(back)["id"], "to": rnd.choice(ports)["id"]}
+                    if act(cur, "POST", f"/games/{gid}/tm/spring/naval", json=body).status_code >= 300 and body["frm"]:
+                        act(cur, "POST", f"/games/{gid}/tm/spring/naval", json={"frm": None, "to": None})
+                    continue
+                wp = mine.get("war_prep")
+                if wp and wp.get("keys") and wp.get("powers") and rnd.random() < 0.7:
+                    if act(cur, "POST", f"/games/{gid}/tm/spring/deploy",
+                           json={"war_prep": True, "power": rnd.choice(wp["powers"])["id"],
+                                 "wp_key": rnd.choice(wp["keys"])["id"]}).status_code < 300:
+                        continue
+                plans = []
+                for row in mine.get("troops") or []:
+                    keys = [k for k in row.get("keys") or [] if k.get("dests") and k.get("classes")]
+                    if not keys or rnd.random() < 0.2:
+                        plans.append({"power": row["power"], "skip": True})
+                        continue
+                    k = rnd.choice(keys)
+                    leaders = [l["id"] for l in (k.get("leaders") or [])][:rnd.randint(0, 2)]
+                    units = {}
+                    for c in rnd.sample(k["classes"], min(len(k["classes"]), rnd.randint(1, 2))):
+                        if c.get("needs_multi") and not leaders:
+                            continue
+                        units[c["cls"]] = rnd.choice(c["options"][:3])
+                    dests = [x["id"] for x in k["dests"] if x["id"] in (k.get("land_only") or [])] if rnd.random() < 0.7 else []
+                    plans.append({"power": row["power"], "origin": k["id"], "units": units, "leaders": leaders,
+                                  "dest": rnd.choice(dests or [x["id"] for x in k["dests"]])})
+                r = act(cur, "POST", f"/games/{gid}/tm/spring/deploy", json={"plans": plans})
+                if r.status_code >= 300:
+                    # too many for the leaders, or no way through: one unit, no leader, or none at all
+                    small = [dict(p, units={next(iter(p["units"])): 1} if p.get("units") else {}, leaders=[])
+                             if not p.get("skip") and p.get("units") else {"power": p["power"], "skip": True} for p in plans]
+                    if act(cur, "POST", f"/games/{gid}/tm/spring/deploy", json={"plans": small}).status_code >= 300:
+                        act(cur, "POST", f"/games/{gid}/tm/spring/deploy",
+                            json={"plans": [{"power": p["power"], "skip": True} for p in plans]})
+
         def preludes():
             pip_turn1()
             diplomacy()
@@ -357,6 +468,26 @@ def main(argv=None) -> int:
             for f in FACTIONS["tm"]:
                 act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json={})
             tm_ransom_and_war()
+            if a.tm_full:
+                if (tm_view() or {}).get("stage") not in (None, "done"):
+                    act("moderator", "POST", f"/games/{gid}/tm/diplomacy/skip", json={})
+                tm_headlines()
+                if MIX and rnd.random() < 0.6:
+                    # War Preparations in someone's hand for the Deployment (the moderator's card move)
+                    from app.castle import models as _cm
+                    _db = SessionLocal()
+                    try:
+                        wp = (_db.query(_cm.CastleGameCardInstance).join(_cm.CastleCard)
+                              .filter(_cm.CastleGameCardInstance.game_id == gid,
+                                      _cm.CastleCard.card_natural_id == "TM-097").first())
+                        wp_id = wp.id if wp else None
+                    finally:
+                        _db.close()
+                    if wp_id:
+                        act("moderator", "POST", f"/games/{gid}/admin/move-card",
+                            json={"instance_id": wp_id, "target_state": "in_hand",
+                                  "target_faction": rnd.choice(FACTIONS["tm"])})
+                tm_spring()
             for path in ("tm/diplomacy/skip", "tm/spring/skip"):      # the moderator's to skip what is left
                 act("moderator", "POST", f"/games/{gid}/{path}", json={})
 

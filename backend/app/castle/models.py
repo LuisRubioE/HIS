@@ -380,7 +380,11 @@ class CastleCommand(Base):
     verb          = Column(String(80), nullable=False)     # "<router>.<endpoint>"
     http_method   = Column(String(8), nullable=False)
     route         = Column(String(200), nullable=False)    # path template
-    args          = Column(_JSONB, nullable=False, default=dict)
+    # JSON, not JSONB: JSONB reorders the keys of an object, and a route may
+    # depend on the order it received them in (TM Spring deployment: the unit
+    # classes move in the order given). The replay must send back exactly what
+    # the game received (migration 0004).
+    args          = Column(JSON, nullable=False, default=dict)
     effect        = Column(_JSONB, nullable=True)          # what changed in game_variables
     actor_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     actor_role    = Column(String(30), nullable=True)

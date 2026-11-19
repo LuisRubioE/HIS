@@ -41,9 +41,23 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 187 |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
+| `tm_full_4turns.json` | TM | 1 → 5 | 296 (además las Headlines y la Primavera: escolta naval, despliegue, Preparativos de Guerra; rescates con recurso, Espionaje) |
 
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
     cd backend && python -m tests.make_cases tm --seed 1 --turns 4 --out tests/replay_cases/tm_scripted_4turns.json
 
 (`MAKE_CASES_DEBUG=1` lista lo que el servidor rechazó y por qué.)
+
+El de TM completo juega también las Headlines y la Primavera (`--tm-full`) y
+abre las ramas que el guion por defecto no alcanza (`MAKE_CASES_TM_MIX=1`:
+cartas de recurso, Espionaje y Preparativos de Guerra en la baraja, algunas
+Zonas Oceánicas exploradas, liberaciones del captor):
+
+    cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 2 --turns 4 --out tests/replay_cases/tm_full_4turns.json
+
+**El orden de las claves cuenta.** Una ruta puede depender del orden en que
+recibe las claves de un objeto JSON (el despliegue de TM mueve las clases de
+unidades en ese orden). La reproducción devuelve el cuerpo de cada comando tal
+como llegó: `castle_commands.args` es JSON y no JSONB (que reordena las
+claves; migración 0004) y los casos se escriben sin ordenar claves.

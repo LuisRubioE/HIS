@@ -165,7 +165,9 @@ def _decode(obj):
 
 def dumps_case(case: dict) -> str:
     import json
-    return json.dumps(case, default=_encode, ensure_ascii=False, sort_keys=True, indent=1)
+    # keys in the order they came: a command's body must go back to the
+    # server exactly as the game received it (models.CastleCommand.args)
+    return json.dumps(case, default=_encode, ensure_ascii=False, indent=1)
 
 
 def loads_case(text: str) -> dict:
