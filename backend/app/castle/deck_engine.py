@@ -58,13 +58,12 @@ def _lock_deck_rows(q):
         return q.with_for_update(skip_locked=True, of=models.CastleGameCardInstance)
     return q
 
+# The card mechanics common to every game (playing, discarding, passing): their
+# decisions live in castle/games/common/cards.py (Phase 1, PR 9).
+from .games.common import cards as _cards
+
 # Maps after_event_action values → CastleGameCardInstance.state values
-_ACTION_TO_STATE = {
-    "discard": "discarded",
-    "remove": "removed",
-    "sometimes": "in_play",         # active event — resolved later with discard OR remove
-    "active_discard": "in_play",    # active event — resolved later with discard only
-}
+_ACTION_TO_STATE = _cards.ACTION_TO_STATE
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
@@ -1890,7 +1889,7 @@ TM_BOABDIL_CARD = "TM-025"
 TM_ALGIERS_CARD = "TM-033"
 # TM-013 Emperor Maximilian: mandatory event+CP, but never enters in_play.
 # Routed to discarded (T1-4) or removed (T5-7) directly.
-TM_MAXIMILIAN_CARD = "TM-013"
+TM_MAXIMILIAN_CARD = _cards.TM_MAXIMILIAN_CARD
 # Cards that flip resolve behavior depending on how many times they've been
 # resolved: first resolution → must discard; second+ → must remove.
 TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
@@ -1898,7 +1897,7 @@ TM_TWO_PHASE_CARDS = {"TM-016", "TM-017"}
 # until a player resolves them, and they always go back to the discard pile —
 # never removed from the game. The card catalogue (CSV) types TM-024 Tribal
 # Insurrection as a plain mandatory, so the on-table behaviour is pinned here.
-TM_MANDATORY_FOREIGN_WARS = {"TM-024"}
+TM_MANDATORY_FOREIGN_WARS = _cards.TM_MANDATORY_FOREIGN_WARS
 # Cards that start the game already active (in_play).
 TM_STARTS_ACTIVE_CARDS = {"TM-016"}
 
@@ -6732,14 +6731,10 @@ def play_card(
     - event: goes to after_event_action state (discarded, removed, or in_play for 'sometimes')
     - ops:   always goes to discarded; blocked for mandatory cards
     """
-    if game.status != "active":
-        raise ValueError("Game is not active")
-    if card_instance.state != "in_hand":
-        raise ValueError("Card is not in hand")
-    if card_instance.held_by_player_id != player.id:
-        raise ValueError("Card does not belong to this player")
-    if play_type not in ("event", "ops"):
-        raise ValueError("play_type must be 'event' or 'ops'")
+    why = _cards.play_problem(game_active=game.status == "active", in_hand=card_instance.state == "in_hand",
+                              mine=card_instance.held_by_player_id == player.id, play_type=play_type)
+    if why:
+        raise ValueError(why)
 
     # Block direct play of a card that's reserved in an active Headlines
     # submission. The /tm/headlines/play-current endpoint bypasses this
@@ -6762,65 +6757,20 @@ def play_card(
                              f"happens twice in a turn): play it for its CP.")
         forced_dual = False
 
-    if play_type == "ops" and _is_mandatory(card):
-        raise ValueError(f"'{card.name}' must be played as event, not as ops")
-    if play_type == "ops" and forced_dual:
-        raise ValueError(
-            f"'{card.name}' is aligned to {_pip_card_aligned_faction(game, card)} — "
-            f"when you play another faction's aligned card you must play it as "
-            f"event AND CP, not ops only."
-        )
-    # CP cards and resource cards (treasure / naval / caravan) can only be
-    # played as ops, never as event.
-    if play_type == "event" and card.card_type in ("cp", "naval", "caravan"):
-        raise ValueError(f"'{card.name}' cannot be played as event (ops-only card type)")
+    why = _cards.play_type_problem(
+        play_type, name=card.name, mandatory=_is_mandatory(card), forced_dual=forced_dual,
+        aligned_faction=_pip_card_aligned_faction(game, card) if (play_type == "ops" and forced_dual) else None,
+        card_type=card.card_type)
+    if why:
+        raise ValueError(why)
 
     turn = _current_turn(db, game.id)
 
-    is_resource = (
-        card.card_type in ("treasure", "naval", "caravan")
-        or card.deck_type in ("treasures", "naval", "caravan")
-    )
-    if play_type == "event":
-        new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
-    elif is_resource:
-        # Resources (treasures, naval, caravan) respect after_event_action
-        # even when "used" via ops play.
-        new_state = _ACTION_TO_STATE.get(card.after_event_action, "discarded")
-    else:
-        new_state = "discarded"
-
-    # TM-013 Emperor Maximilian: mandatory event+CP. Routed directly to the
-    # regular discard pile in T1-T4 and to the removed pile in T5-T7 — never
-    # enters in_play, regardless of after_event_action.
-    if (game.game_type_code == "tm"
-            and card.card_natural_id == TM_MAXIMILIAN_CARD):
-        new_state = "discarded" if turn <= 4 else "removed"
-
-    # TM mandatory foreign wars (TM-024): event + CP, then the card STAYS on the
-    # table until a player resolves it (always to the discard pile — see
-    # valid_resolve_actions). The CSV types them as plain mandatories, so pin it.
-    if (game.game_type_code == "tm"
-            and card.card_natural_id in TM_MANDATORY_FOREIGN_WARS
-            and play_type == "event"):
-        new_state = "in_play"
-
-    # VQ: HCs go to their own discard pile (hc_discarded). TM (and other
-    # non-VQ games): HCs go to the regular discard pile but keep their
-    # held_by_player_id so ownership is still traceable.
-    if _is_home(card) and new_state == "discarded" and game.game_type_code in ("vq", "ie"):
-        new_state = "hc_discarded"
-
-    # PIP special cards: the client computes the disposition (discard vs remove
-    # vs stay in play as a reminder) from the full board state and passes it. We
-    # trust it for PIP only, validated against the allowed states.
-    if game.game_type_code == "pip" and pip_disposition in ("discarded", "removed", "in_play"):
-        new_state = pip_disposition
-    # Ruler Falls Ill as an event always stays on the table in front of its target.
-    if game.game_type_code == "pip" and card.card_natural_id == "PIP-037" and play_type == "event":
-        if not pip_target or pip_target == player.faction:
-            raise ValueError("Ruler Falls Ill needs another power as its target")
-        new_state = "in_play"
+    # where it goes: after_event_action, resources, the games' exceptions
+    new_state = _cards.destination(
+        game.game_type_code, play_type, card_type=card.card_type, deck_type=card.deck_type,
+        after_event_action=card.after_event_action, natural_id=card.card_natural_id, home=_is_home(card),
+        turn=turn, faction=player.faction, pip_disposition=pip_disposition, pip_target=pip_target)
     if game.game_type_code == "pip" and new_state == "in_play" and pip_target:
         gv = dict(game.game_variables or {})
         meta = dict(gv.get("pip_table_meta") or {})
@@ -6839,7 +6789,7 @@ def play_card(
     card_instance.state = new_state
     # Preserve held_by_player_id for HCs in any discard-like pile so we
     # know who they belong to (used by retrieve/return-to-hand logic).
-    if new_state not in ("hc_discarded",) and not _is_home(card):
+    if not _cards.keeps_holder(new_state, _is_home(card)):
         card_instance.held_by_player_id = None
     card_instance.played_at = datetime.now(timezone.utc)
     if game.game_type_code == "pip" and play_type == "event":
@@ -6852,7 +6802,8 @@ def play_card(
         "card_type": card.card_type,
         "card_description": card.description,
         "faction": player.faction,
-        "ops_used": card.ops_value if (play_type == "ops" or _is_mandatory(card) or forced_dual) else None,
+        "ops_used": _cards.ops_used(play_type, mandatory=_is_mandatory(card), forced_dual=forced_dual,
+                                    ops_value=card.ops_value),
         "final_state": new_state,
         "notes": notes,
         "aligned_faction": _pip_card_aligned_faction(game, card),
@@ -7015,20 +6966,16 @@ def discard_from_hand(
     notes: str = "",
 ) -> models.CastleGameCardInstance:
     """Discard a card from hand without playing it."""
-    if card_instance.state != "in_hand":
-        raise ValueError("Card is not in hand")
-    if card_instance.held_by_player_id != player.id:
-        raise ValueError("Card does not belong to this player")
-    if card_instance.card.card_natural_id == "VQ-006":
-        raise ValueError("VQ-006 Selim II cannot be discarded")
+    why = _cards.discard_problem(in_hand=card_instance.state == "in_hand",
+                                 mine=card_instance.held_by_player_id == player.id,
+                                 natural_id=card_instance.card.card_natural_id)
+    if why:
+        raise ValueError(why)
     _tm_assert_not_reserved_in_headlines(db, game, card_instance)
 
     turn = _current_turn(db, game.id)
     is_hc = _is_home(card_instance.card)
-    if is_hc and game.game_type_code in ("vq", "ie"):
-        card_instance.state = "hc_discarded"
-    else:
-        card_instance.state = "discarded"
+    card_instance.state = _cards.discard_destination(game.game_type_code, is_hc)
     # Preserve held_by_player_id for any HC (so it can be returned to the
     # owner next turn / be exclusively retrievable by them).
     if not is_hc:
@@ -7993,7 +7940,7 @@ def _admin_limit(game: models.CastleGame, faction: str) -> Optional[int]:
     return eff["admin"] if eff else None
 
 
-_NON_REGULAR_DECK_TYPES = ("treasures", "naval", "caravan", "ng")
+_NON_REGULAR_DECK_TYPES = _cards.NON_REGULAR_DECK_TYPES
 
 
 def _admin_passable_count(
@@ -8013,14 +7960,8 @@ def _admin_passable_count(
             models.CastleGameCardInstance.held_by_player_id == player.id,
         ).all()
     )
-    n = 0
-    for inst in rows:
-        if inst.deck_type in _NON_REGULAR_DECK_TYPES:
-            continue
-        if _is_home(inst.card) or _is_mandatory(inst.card):
-            continue
-        n += 1
-    return n
+    return sum(1 for inst in rows if _cards.counts_against_admin(
+        deck_type=inst.deck_type, home=_is_home(inst.card), mandatory=_is_mandatory(inst.card)))
 
 
 def end_turn(
@@ -8055,29 +7996,14 @@ def end_turn(
     if admin is not None:
         kept = _admin_passable_count(db, game, player)
         if kept > admin:
-            excess = kept - admin
             # PIP-103 Court Intrigues: a power under it with no card worth 2 CP
-            # or more must pass even above its admin rating, keeping its cards
-            # and taking a −1 card marker per card above the rating.
-            if game.game_type_code == "pip" and _pip_court_intrigues_target(db, game) == player.faction:
-                if _pip_has_card_worth(db, game, player, 2):
-                    raise ValueError(
-                        f"Court Intrigues: you still hold a card worth 2 CP or more, so you must "
-                        f"discard one and roll to cancel the event (or play down to your admin "
-                        f"limit of {admin}) before passing."
-                    )
-                court_excess = excess
-            elif game.game_type_code == "pip":
-                raise ValueError(
-                    f"Your admin limit is {admin} card(s) in hand to pass, but you have "
-                    f"{kept}. Play {excess} more before passing (a card aligned to another "
-                    f"power fires its event when played)."
-                )
-            else:
-                raise ValueError(
-                    f"Your admin limit is {admin} card(s) in hand to pass, "
-                    f"but you have {kept}. Discard {excess} before passing."
-                )
+            # or more passes anyway, keeping its cards (-1 card marker each).
+            on_me = game.game_type_code == "pip" and _pip_court_intrigues_target(db, game) == player.faction
+            why, court_excess = _cards.pass_over_admin(
+                game.game_type_code, admin=admin, kept=kept, court_intrigues_on_me=on_me,
+                holds_card_worth_2=_pip_has_card_worth(db, game, player, 2) if on_me else False)
+            if why:
+                raise ValueError(why)
 
     turn = _current_turn(db, game.id)
     player.passed_current_turn = True
