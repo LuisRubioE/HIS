@@ -1903,18 +1903,13 @@ TM_CARAVAN_LOCKED = {"marrakech", "fez", "tlemcen"}
 # whoever holds Ragusa trades there. The dice, the plunder and the moves of the
 # resources happen here; the turn waits until every roll is made (a moderator
 # can mark one as done by hand).
-_TM_WINTER_RANK = {"algiers": 0.5, "discard": 1, "plague": 2, "disband": 3, "home": 4, "fleet": 5, "naval": 6, "caravan_send": 6,
-                   "caravan": 6, "trade": 6, "reveal": 7}
+from .games.tm import resources as _tm_res_rules      # the Winter rolls' decisions (PR 10)
+_TM_WINTER_RANK = _tm_res_rules.WINTER_RANK
 _TM_PLUNDER_PORTS = {"tangier": 1, "asilah": 1, "sale": 1, "anfa": 2, "mazagan": 1, "safi": 1, "agadir": 1}
-_TM_RET_FREE = {"lo": ["eliminated"] * 3, "5": ["arrives", "eliminated", "remains"],
-                "7": ["arrives", "remains", "eliminated"], "hi": ["arrives"] * 3}
-_TM_RET_PLUNDER = {"lo": ["eliminated"] * 3, "5": ["plundered", "remains", "arrives"],
-                   "7": ["plundered", "arrives", "remains"], "hi": ["arrives"] * 3}
-_TM_CARAVAN_INTERCEPTOR = {"fez": "portugal", "marrakech": "portugal", "tlemcen": "spain"}
-
-
-def _tm_ret_row(total: int) -> str:
-    return "lo" if total <= 4 else "5" if total <= 6 else "7" if total <= 8 else "hi"
+_TM_RET_FREE = _tm_res_rules.RET_FREE
+_TM_RET_PLUNDER = _tm_res_rules.RET_PLUNDER
+_TM_CARAVAN_INTERCEPTOR = _tm_res_rules.CARAVAN_INTERCEPTOR
+_tm_ret_row = _tm_res_rules.ret_row
 
 
 def _tm_plunderer(b: "_TmBoard") -> Optional[str]:
@@ -2397,9 +2392,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
     if not auto:
         if item.get("auto_wait"):
             raise ValueError("CASTLE rolls this by itself once every player has placed Naos and squadrons (18.7)")
-        rank = _TM_WINTER_RANK.get(item["kind"], 0)
-        first = next((it for it in tm_resources_items(game) if it.get("actor") == item.get("actor") and not it.get("done")
-                      and _TM_WINTER_RANK.get(it["kind"], 0) < rank), None)
+        first = _tm_res_rules.first_due(tm_resources_items(game), item)
         if first:
             raise ValueError(f"First: {first['label']}")
     opts = opts or {}
@@ -2503,10 +2496,8 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         mods = list(item["mods"])
         subject = item["subject"]
         total = sum(dice) + sum(n for _, n in mods)
-        row = _tm_ret_row(total)
-        table = _TM_RET_PLUNDER if subject else _TM_RET_FREE
         cols = list(item["colonies"])
-        results = table[row][:len(cols)]
+        results = _tm_res_rules.naval_results(total, subject, len(cols))
         res.update({"dice": dice, "mods": mods, "total": total, "subject": subject,
                     "plunderer": item["plunderer"] if subject else None, "results": results})
         rest = list(results)
@@ -2550,7 +2541,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         name = item["caravan"]
         dice = roll2()
         total = sum(dice)
-        out = {"lo": "eliminated", "5": "remains", "7": "plundered", "hi": "choice"}[_tm_ret_row(total)]
+        out = _tm_res_rules.caravan_outcome(total)
         res.update({"blocked": True, "dice": dice, "total": total, "interceptor": item["interceptor"], "results": [out]})
         if out == "choice":
             st["pending"][key] = dict(res, left=["eliminated", "remains"], colonies=[name])
@@ -2578,12 +2569,7 @@ def tm_resources_roll(db: Session, game: models.CastleGame, key: str, opts: dict
         for _ in range(times):
             dice = rng_for(db, game).dice(1, why="TM 18.8 Ragusa") if k == "ragusa" else roll2()
             total = sum(dice) + sum(n for _, n in mods)
-            if k == "france_med":
-                got = 0 if total <= 7 else 1 if total <= 11 else 2
-            elif k == "ragusa":
-                got = 0 if total <= 4 else 1 if total == 5 else 2
-            else:
-                got = 0 if total <= 9 else 1 if total <= 11 else 2
+            got = _tm_res_rules.trade_gain(k, total)
             rolls.append({"dice": dice, "total": total, "got": got})
             won += got
         pl = _tm_res_player(game, item["player"])
