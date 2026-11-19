@@ -380,10 +380,13 @@ def main(argv=None) -> int:
                               and c.get("deck_type", "main") == "main"]
                         if len(cs) < 2:
                             continue
-                        h, sp = rnd.sample(cs, 2)
-                        moved |= act(f, "POST", f"/games/{gid}/tm/headlines/submit",
-                                     json={"headline_card_instance_id": h["id"],
-                                           "support_card_instance_id": sp["id"]}).status_code < 300
+                        for _try in range(4 if MIX else 1):
+                            h, sp = rnd.sample(cs, 2)
+                            if act(f, "POST", f"/games/{gid}/tm/headlines/submit",
+                                   json={"headline_card_instance_id": h["id"],
+                                         "support_card_instance_id": sp["id"]}).status_code < 300:
+                                moved = True
+                                break
                     if not moved:
                         return
                     continue
@@ -406,6 +409,34 @@ def main(argv=None) -> int:
                     continue
                 if act(f, "POST", f"/games/{gid}/tm/headlines/play-current", json={"notes": "scripted"}).status_code >= 300:
                     return
+
+        def card_to_hand(nid):
+            """The moderator puts this card (by natural id) in a random player's hand."""
+            from app.castle import models as _cm
+            _db = SessionLocal()
+            try:
+                row = (_db.query(_cm.CastleGameCardInstance).join(_cm.CastleCard)
+                       .filter(_cm.CastleGameCardInstance.game_id == gid,
+                               _cm.CastleCard.card_natural_id == nid).first())
+                iid = row.id if row else None
+            finally:
+                _db.close()
+            if iid:
+                act("moderator", "POST", f"/games/{gid}/admin/move-card",
+                    json={"instance_id": iid, "target_state": "in_hand", "target_faction": rnd.choice(FACTIONS["tm"])})
+
+        def tm_espionage_pick():
+            """Once only the Headlines are left, a 'yes' runs: the holder takes a card."""
+            for _ in range(3):
+                v = api("admin", "GET", f"/games/{gid}/tm/espionage").json() or {}
+                pub = v.get("public") or {}
+                by = pub.get("by")
+                if pub.get("stage") != "pick" or by not in seat:
+                    return
+                mine = api(seat[by], "GET", f"/games/{gid}/tm/espionage", params={"faction": by}).json() or {}
+                cards = [c for c in mine.get("hand") or [] if not c.get("home")]
+                act(by, "POST", f"/games/{gid}/tm/espionage/pick",
+                    json={"card_id": rnd.choice(cards)["id"] if cards else None})
 
         def tm_spring():
             """TM Spring (10): Naval Escort, then Troop Deployment, one player
@@ -465,28 +496,25 @@ def main(argv=None) -> int:
             edicts()
             if a.code != "tm":
                 return
+            if a.tm_full and MIX and rnd.random() < 0.6:
+                card_to_hand("TM-074")       # Espionage, to be decided before the Headlines
             for f in FACTIONS["tm"]:
-                act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json={})
+                body = {}
+                if a.tm_full and MIX:
+                    ev = api(seat[f], "GET", f"/games/{gid}/tm/espionage", params={"faction": f}).json() or {}
+                    opp = ((ev.get("t1") or {}).get("espionage") or {}).get("opponents") or []
+                    if opp and rnd.random() < 0.7:
+                        body = {"use": True, "target": rnd.choice(opp)}
+                act(f, "POST", f"/games/{gid}/tm/espionage/t1-ready", json=body)
             tm_ransom_and_war()
             if a.tm_full:
                 if (tm_view() or {}).get("stage") not in (None, "done"):
                     act("moderator", "POST", f"/games/{gid}/tm/diplomacy/skip", json={})
+                if MIX:
+                    tm_espionage_pick()
                 tm_headlines()
                 if MIX and rnd.random() < 0.6:
-                    # War Preparations in someone's hand for the Deployment (the moderator's card move)
-                    from app.castle import models as _cm
-                    _db = SessionLocal()
-                    try:
-                        wp = (_db.query(_cm.CastleGameCardInstance).join(_cm.CastleCard)
-                              .filter(_cm.CastleGameCardInstance.game_id == gid,
-                                      _cm.CastleCard.card_natural_id == "TM-097").first())
-                        wp_id = wp.id if wp else None
-                    finally:
-                        _db.close()
-                    if wp_id:
-                        act("moderator", "POST", f"/games/{gid}/admin/move-card",
-                            json={"instance_id": wp_id, "target_state": "in_hand",
-                                  "target_faction": rnd.choice(FACTIONS["tm"])})
+                    card_to_hand("TM-097")   # War Preparations in someone's hand for the Deployment
                 tm_spring()
             for path in ("tm/diplomacy/skip", "tm/spring/skip"):      # the moderator's to skip what is left
                 act("moderator", "POST", f"/games/{gid}/{path}", json={})

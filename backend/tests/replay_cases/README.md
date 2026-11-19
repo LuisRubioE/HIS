@@ -41,7 +41,7 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
 | `ie_scripted_3turns.json` | IE | 1 → 4 | 187 |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
-| `tm_full_4turns.json` | TM | 1 → 5 | 296 (además las Headlines y la Primavera: escolta naval, despliegue, Preparativos de Guerra; rescates con recurso, Espionaje) |
+| `tm_full_4turns.json` | TM | 1 → 5 | 294 (además el Espionaje jugado, las Headlines y la Primavera: escolta naval, despliegue, Preparativos de Guerra) |
 
 Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
@@ -51,8 +51,9 @@ Regenerar uno (por ejemplo tras un cambio de reglas intencionado):
 
 El de TM completo juega también las Headlines y la Primavera (`--tm-full`) y
 abre las ramas que el guion por defecto no alcanza (`MAKE_CASES_TM_MIX=1`:
-cartas de recurso, Espionaje y Preparativos de Guerra en la baraja, algunas
-Zonas Oceánicas exploradas, liberaciones del captor):
+cartas de recurso, Espionaje y Preparativos de Guerra en la baraja y, por
+mano del moderador, en la de algún jugador; algunas Zonas Oceánicas
+exploradas; liberaciones del captor; el Espionaje usado):
 
     cd backend && MAKE_CASES_TM_MIX=1 python -m tests.make_cases tm --tm-full --seed 2 --turns 4 --out tests/replay_cases/tm_full_4turns.json
 
