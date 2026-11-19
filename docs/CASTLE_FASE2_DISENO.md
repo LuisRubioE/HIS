@@ -144,3 +144,11 @@ Los PR 1 a 3 cierran huecos de integridad y no cambian la forma de jugar; son lo
 - Se quita `_pipRndDie`, que no usaba nadie.
 - **Una prueba impide que vuelva**: falla si el código de las páginas usa `Math.random` para cualquier cosa que no sea el identificador de una petición.
 - Comprobado en un navegador real: los dos flujos, con la tirada del servidor en el diario y el resultado aplicado igual al que vio el jugador; las pruebas de humo de los cuatro juegos, en verde.
+
+**PR 2 hecho (19 de noviembre): las pistas de llaves y la proyección de poder de IE, del servidor.**
+
+- `castle/ie_tracks.py` cuenta las llaves territoriales y coloniales (3.2.1) y la proyección de poder (3.3.1) desde el mapa, igual que lo hacía la página, y después de cada escritura pone en su sitio los marcadores de llaves de cada jugador y el de proyección de poder de todos (antes solo lo movía el navegador del propio jugador). Va antes que los tamaños de mano, que leen la pista de llaves coloniales. El diario lo dice («From the map: …»).
+- **Comprobado contra el navegador**: 400 tableros aleatorios generados y contados por `ie-map.js` en una página real, 2 400 comprobaciones (cada tablero, cada jugador): **ninguna diferencia** entre el servidor y la página. 120 de esos tableros quedan como prueba permanente (`tests/data_ie_tracks_browser.json`). La disposición impresa de 1850 no necesita ninguna corrección.
+- **Caso congelado de IE regenerado** (`ie_scripted_3turns.json`, mismos 175 comandos): el guion cambia el control por la API, sin la sincronización del navegador, y ahora el servidor mueve las pistas. El diario, comparado con el código anterior, es idéntico salvo tres líneas nuevas que mueven las llaves territoriales de Austria y Rusia; ningún tamaño de mano cambia.
+- **Lo que la página no cuenta y el reglamento sí** (se deja para un cambio de reglas aparte, con su aviso): el tope de la proyección de poder (el doble de las unidades navales) **incluye las de las menores aliadas**, y la condición de la línea de comunicación otomana en el norte de África.
+

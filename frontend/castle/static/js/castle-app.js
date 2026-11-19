@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=59';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=50';
-import { renderIeMap, ieBusy } from './ie-map.js?v=10';
+import { renderIeMap, ieBusy } from './ie-map.js?v=11';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -8964,6 +8964,7 @@ const ACTION_EMOJI = {
   tm_vp_from_map: '⚙️',
   pip_vp_from_map: '⚙️',
   hand_sizes_from_map: '⚙️',
+  ie_tracks_from_map: '⚙️',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9419,6 +9420,8 @@ function _formatLogEntryText(e) {
       return 'Cards next turn, from the board: ' + Object.entries(d.hand_sizes || {})
         .map(([fc, n]) => `${fc.toUpperCase()} ${old[fc] != null ? old[fc] + ' → ' : ''}${n}`).join(' · ');
     }
+    case 'ie_tracks_from_map':
+      return 'From the map: ' + (d.changes || []).join(' · ');
     case 'tm_vp_from_map':
     case 'pip_vp_from_map': {
       const oldVp = d.old_vp || {};

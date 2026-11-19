@@ -720,4 +720,5 @@ async function loadDef() {
 export function ieBusy() {
   return !!(S && (S.moving || S.saving || S.dirty));
 }
-export const _ie = { click: (id) => onPlaceClick(id), get state() { return S; }, controlInfo: (id) => controlInfo(id), showTab };
+export const _ie = { click: (id) => onPlaceClick(id), get state() { return S; }, controlInfo: (id) => controlInfo(id), showTab,
+  keyCounts: (p) => keyCounts(p), powerProjection: (p) => powerProjection(p) };   // compared with the server's (castle/ie_tracks.py)

@@ -4924,7 +4924,7 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a2e54a8f2b95a5581785ed225356019c07975132aecd1d6f1b70342b41f20039",
+   "hash_after": "b17885f745c83fd7b8840106b6092bc11cecbc825ee4de3e369ccb2328772fe7",
    "hash_before": "e57bcd3d26772816bb3a7c8b796095de153ba3e7c047b164be28207631119a40",
    "hash_parts": {
     "cards": "2f95fb4b85ba",
@@ -4933,7 +4933,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a43f9b477258",
+    "gv.ie_markers": "c5f7f8fd07de",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "250bf03d7c68",
@@ -5010,8 +5010,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a0018b53aa89a4d610698667094907b4030fe842e3684dcf30c7a392ae6cbe31",
-   "hash_before": "a2e54a8f2b95a5581785ed225356019c07975132aecd1d6f1b70342b41f20039",
+   "hash_after": "4f601de3dab2ecf5a62f0063c0d411edb45a4168fa10c77a926438d2acff2640",
+   "hash_before": "b17885f745c83fd7b8840106b6092bc11cecbc825ee4de3e369ccb2328772fe7",
    "hash_parts": {
     "cards": "2f95fb4b85ba",
     "diplomacy": "3c1fb3d178ef",
@@ -5019,7 +5019,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1cd49364ff9",
+    "gv.ie_markers": "cc7f8dce91e5",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "250bf03d7c68",
@@ -5068,8 +5068,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e5fb6c0ed3aacabad47efe122a88b662e16aaac6a9b9ef342437b858710a0c4e",
-   "hash_before": "a0018b53aa89a4d610698667094907b4030fe842e3684dcf30c7a392ae6cbe31",
+   "hash_after": "adc078716eeca2cfa88a617637a6b75f8ee35a464f7078124c448d0cda7267f0",
+   "hash_before": "4f601de3dab2ecf5a62f0063c0d411edb45a4168fa10c77a926438d2acff2640",
    "hash_parts": {
     "cards": "57152cf19a92",
     "diplomacy": "3c1fb3d178ef",
@@ -5077,7 +5077,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1cd49364ff9",
+    "gv.ie_markers": "cc7f8dce91e5",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "250bf03d7c68",
@@ -5126,8 +5126,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "51d53b8ec61397667e85ccc722e8c9224151648cce40700939d1c08e2ced60b1",
-   "hash_before": "e5fb6c0ed3aacabad47efe122a88b662e16aaac6a9b9ef342437b858710a0c4e",
+   "hash_after": "18a2c2e145cc3b2591b2992c3b69dcce9cb5a511a4b0147b73c082510954f3f3",
+   "hash_before": "adc078716eeca2cfa88a617637a6b75f8ee35a464f7078124c448d0cda7267f0",
    "hash_parts": {
     "cards": "1cdf4201befa",
     "diplomacy": "3c1fb3d178ef",
@@ -5135,7 +5135,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1cd49364ff9",
+    "gv.ie_markers": "cc7f8dce91e5",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "250bf03d7c68",
@@ -5188,8 +5188,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b3b499df841d4f0e978be7d396e497b2e63817b07f198dd734e988d9c7fd8eb7",
-   "hash_before": "51d53b8ec61397667e85ccc722e8c9224151648cce40700939d1c08e2ced60b1",
+   "hash_after": "a2d6ddfe1c82997f92ca33e6ff524ccb052d49ab7297e9668151c5ea50c1b95d",
+   "hash_before": "18a2c2e145cc3b2591b2992c3b69dcce9cb5a511a4b0147b73c082510954f3f3",
    "hash_parts": {
     "cards": "d00759175870",
     "diplomacy": "3c1fb3d178ef",
@@ -5197,7 +5197,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1cd49364ff9",
+    "gv.ie_markers": "cc7f8dce91e5",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3ea6284c9da5",
@@ -5274,8 +5274,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a161915077c2777787cec3bcdf56878fda6b33d8624894f051b2c80eb3f34575",
-   "hash_before": "b3b499df841d4f0e978be7d396e497b2e63817b07f198dd734e988d9c7fd8eb7",
+   "hash_after": "78d842024966e64afa94a3f21ea282dcd1174202039107834916e34941437600",
+   "hash_before": "a2d6ddfe1c82997f92ca33e6ff524ccb052d49ab7297e9668151c5ea50c1b95d",
    "hash_parts": {
     "cards": "d00759175870",
     "diplomacy": "3c1fb3d178ef",
@@ -5283,7 +5283,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1e0e38dfd93",
+    "gv.ie_markers": "483443e71a1e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3ea6284c9da5",
@@ -5336,8 +5336,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f46ef14d8c44249f70f49c57414de5fbe95d23f35cf35555fc4fe520d49479d7",
-   "hash_before": "a161915077c2777787cec3bcdf56878fda6b33d8624894f051b2c80eb3f34575",
+   "hash_after": "5d87c993c43081a070e97bee62102f2f2b4c7be30d2b1c4655f153b1fbb9473f",
+   "hash_before": "78d842024966e64afa94a3f21ea282dcd1174202039107834916e34941437600",
    "hash_parts": {
     "cards": "96b23d39160c",
     "diplomacy": "3c1fb3d178ef",
@@ -5345,7 +5345,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "a1e0e38dfd93",
+    "gv.ie_markers": "483443e71a1e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1cb91671b935",
@@ -5422,8 +5422,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e342ebf33f2ac29775635eb1070c3213ca572170ebfd6dd0064cccf312d4d84a",
-   "hash_before": "f46ef14d8c44249f70f49c57414de5fbe95d23f35cf35555fc4fe520d49479d7",
+   "hash_after": "f64abf2f40690e3d765f4ec12e6fea43631f7e18c894ce5e97bab29a8afe0eb0",
+   "hash_before": "5d87c993c43081a070e97bee62102f2f2b4c7be30d2b1c4655f153b1fbb9473f",
    "hash_parts": {
     "cards": "96b23d39160c",
     "diplomacy": "3c1fb3d178ef",
@@ -5431,7 +5431,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1cb91671b935",
@@ -5484,8 +5484,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "221bebec20e7360acb8fa81a2abf8702d861b94ebfdf1ddad2c8294f49a1e33c",
-   "hash_before": "e342ebf33f2ac29775635eb1070c3213ca572170ebfd6dd0064cccf312d4d84a",
+   "hash_after": "53bd80671d410fb6ac13737961d2591c11f9cda29deadd5d54dbe69af552785e",
+   "hash_before": "f64abf2f40690e3d765f4ec12e6fea43631f7e18c894ce5e97bab29a8afe0eb0",
    "hash_parts": {
     "cards": "bd0d662f2854",
     "diplomacy": "3c1fb3d178ef",
@@ -5493,7 +5493,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1cb91671b935",
@@ -5539,8 +5539,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5f2284a542909e17bbcccb3fcdea3bd433c793e3abb3135fc2f45bf02f484185",
-   "hash_before": "221bebec20e7360acb8fa81a2abf8702d861b94ebfdf1ddad2c8294f49a1e33c",
+   "hash_after": "666d3690c2a7ce740fe4e4804ff10013d397cdf6ca5604a90dabf7f8c82f9d0e",
+   "hash_before": "53bd80671d410fb6ac13737961d2591c11f9cda29deadd5d54dbe69af552785e",
    "hash_parts": {
     "cards": "bd0d662f2854",
     "diplomacy": "3c1fb3d178ef",
@@ -5548,7 +5548,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "700b929eb8cc",
@@ -5601,8 +5601,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e66733b01f9b70179981a681c98c198580d856b57f2f0f9293cbab770228d8d3",
-   "hash_before": "5f2284a542909e17bbcccb3fcdea3bd433c793e3abb3135fc2f45bf02f484185",
+   "hash_after": "fbcbb561b09affd6874682a59887f27c080f37957db04dc58eefebe1fcb2cf67",
+   "hash_before": "666d3690c2a7ce740fe4e4804ff10013d397cdf6ca5604a90dabf7f8c82f9d0e",
    "hash_parts": {
     "cards": "5309bc214876",
     "diplomacy": "3c1fb3d178ef",
@@ -5610,7 +5610,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "700b929eb8cc",
@@ -5656,8 +5656,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "22ebcf8fbc2e8f66133ced1d440e6ab9c3b765542c63c6441881fe6b7db204ad",
-   "hash_before": "e66733b01f9b70179981a681c98c198580d856b57f2f0f9293cbab770228d8d3",
+   "hash_after": "85fda861d9a3b93c8abb83a087d16747cdd43c6bf0a7cdcba3db8a32677dbbd3",
+   "hash_before": "fbcbb561b09affd6874682a59887f27c080f37957db04dc58eefebe1fcb2cf67",
    "hash_parts": {
     "cards": "5309bc214876",
     "diplomacy": "3c1fb3d178ef",
@@ -5665,7 +5665,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "ff0d2860bf69",
@@ -5718,8 +5718,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a572eb824dc35c617b6ae3b605d5da8724326adb121edff0fc078ff7d24596fc",
-   "hash_before": "22ebcf8fbc2e8f66133ced1d440e6ab9c3b765542c63c6441881fe6b7db204ad",
+   "hash_after": "1c4e83cc206ece5afb1678b846462960eda57edc4ccf3a16230f3b328658be54",
+   "hash_before": "85fda861d9a3b93c8abb83a087d16747cdd43c6bf0a7cdcba3db8a32677dbbd3",
    "hash_parts": {
     "cards": "f54643cc803e",
     "diplomacy": "3c1fb3d178ef",
@@ -5727,7 +5727,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "ff0d2860bf69",
@@ -5773,8 +5773,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7a58fd2e05155227f857fb126af2e8d9fe24975c3c9e03f66c3901c3ff30f50c",
-   "hash_before": "a572eb824dc35c617b6ae3b605d5da8724326adb121edff0fc078ff7d24596fc",
+   "hash_after": "3e1db85ce4a5b00fd28d9ac1ab8b3d618b01a7ba68462a6342adef54947f746e",
+   "hash_before": "1c4e83cc206ece5afb1678b846462960eda57edc4ccf3a16230f3b328658be54",
    "hash_parts": {
     "cards": "f54643cc803e",
     "diplomacy": "3c1fb3d178ef",
@@ -5782,7 +5782,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "bcb6b61f6845",
@@ -5828,8 +5828,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "63ae12e36167c06c4ed2ece7d9cca36351cea67b73f7eadfb1bcf9cdfa2d78e3",
-   "hash_before": "7a58fd2e05155227f857fb126af2e8d9fe24975c3c9e03f66c3901c3ff30f50c",
+   "hash_after": "0fcca980666c80fa295a8ecbc1b6e68285f79e5f6f6db999a63b3dcc44a4694c",
+   "hash_before": "3e1db85ce4a5b00fd28d9ac1ab8b3d618b01a7ba68462a6342adef54947f746e",
    "hash_parts": {
     "cards": "f54643cc803e",
     "diplomacy": "3c1fb3d178ef",
@@ -5837,7 +5837,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "642db1f525b2",
@@ -5883,8 +5883,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bb110c9316c1ef6cd9e365aa02f64aeae5fc3616d39efdf6ea7a9c35677c07d4",
-   "hash_before": "63ae12e36167c06c4ed2ece7d9cca36351cea67b73f7eadfb1bcf9cdfa2d78e3",
+   "hash_after": "b3afcb9644910a988b03f04f330000414d569088183a65041f5258c9ab868f13",
+   "hash_before": "0fcca980666c80fa295a8ecbc1b6e68285f79e5f6f6db999a63b3dcc44a4694c",
    "hash_parts": {
     "cards": "6a76bda41f87",
     "diplomacy": "3c1fb3d178ef",
@@ -5892,7 +5892,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "642db1f525b2",
@@ -5941,8 +5941,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7e4d1bdb22e6b1d5e29b0a5714e8685234e8aa0ea8f478d4a3770cfc6e980a8d",
-   "hash_before": "bb110c9316c1ef6cd9e365aa02f64aeae5fc3616d39efdf6ea7a9c35677c07d4",
+   "hash_after": "81f29e3294ef8375ef64aee043f32197d4af5efd476805b71fb68686a49448b2",
+   "hash_before": "b3afcb9644910a988b03f04f330000414d569088183a65041f5258c9ab868f13",
    "hash_parts": {
     "cards": "ed426e59d884",
     "diplomacy": "3c1fb3d178ef",
@@ -5950,7 +5950,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "569e16ff078f",
@@ -6002,8 +6002,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e9aaf32ec9f5261b3c9aefb067e3ce5fe1cba157fb9fbb2b3ec703d6b89b107a",
-   "hash_before": "7e4d1bdb22e6b1d5e29b0a5714e8685234e8aa0ea8f478d4a3770cfc6e980a8d",
+   "hash_after": "35052382cd9862fceccc5ae241e165de39cff06c8457ba0f50b1d14bff98a5c7",
+   "hash_before": "81f29e3294ef8375ef64aee043f32197d4af5efd476805b71fb68686a49448b2",
    "hash_parts": {
     "cards": "b9764928a90f",
     "diplomacy": "3c1fb3d178ef",
@@ -6011,7 +6011,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "569e16ff078f",
@@ -6060,8 +6060,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e854f416d50679ca1dff1ddca8348327265ddcc031af65063a2431820d9ee8cb",
-   "hash_before": "e9aaf32ec9f5261b3c9aefb067e3ce5fe1cba157fb9fbb2b3ec703d6b89b107a",
+   "hash_after": "1e3963ca6550a60a61f8b16a765889534540d23631dc38c35a96c1d29a55d0e6",
+   "hash_before": "35052382cd9862fceccc5ae241e165de39cff06c8457ba0f50b1d14bff98a5c7",
    "hash_parts": {
     "cards": "5f126b788119",
     "diplomacy": "3c1fb3d178ef",
@@ -6069,7 +6069,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "06b2f10156aa",
@@ -6121,8 +6121,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d7713e3baab7d95f2d399f6d176d281370c586718eb21a3e9e8fa601e2467890",
-   "hash_before": "e854f416d50679ca1dff1ddca8348327265ddcc031af65063a2431820d9ee8cb",
+   "hash_after": "27cbaac5611672893114d13d261bff1eb07b78209c702ccc5750afed2ab1b12e",
+   "hash_before": "1e3963ca6550a60a61f8b16a765889534540d23631dc38c35a96c1d29a55d0e6",
    "hash_parts": {
     "cards": "8fa964a42e24",
     "diplomacy": "3c1fb3d178ef",
@@ -6130,7 +6130,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "06b2f10156aa",
@@ -6179,8 +6179,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "1a837e41a9259674f514ddce1f6b47836e931fe36495854feb3ed4f44bb0a2a2",
-   "hash_before": "d7713e3baab7d95f2d399f6d176d281370c586718eb21a3e9e8fa601e2467890",
+   "hash_after": "0b17bba33a5af810857da26ca1a46f93000be57d90a838292c8ee1bc7f543544",
+   "hash_before": "27cbaac5611672893114d13d261bff1eb07b78209c702ccc5750afed2ab1b12e",
    "hash_parts": {
     "cards": "13f3672c34b8",
     "diplomacy": "3c1fb3d178ef",
@@ -6188,7 +6188,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "b63f76618461",
@@ -6240,8 +6240,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "35f0954c09e73d33e8c26954a69fefc6b97b99b5e11b1623bb650febd140dee7",
-   "hash_before": "1a837e41a9259674f514ddce1f6b47836e931fe36495854feb3ed4f44bb0a2a2",
+   "hash_after": "c4829e8cc8f28fcfcf6f99377f486fdc32e853a0e444e12b350511eb2d17822f",
+   "hash_before": "0b17bba33a5af810857da26ca1a46f93000be57d90a838292c8ee1bc7f543544",
    "hash_parts": {
     "cards": "8e8853078f14",
     "diplomacy": "3c1fb3d178ef",
@@ -6249,7 +6249,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "b63f76618461",
@@ -6298,8 +6298,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5a3b374a525db8177970f811142200e558cad13fbcb389874c4b94a4f40442ff",
-   "hash_before": "35f0954c09e73d33e8c26954a69fefc6b97b99b5e11b1623bb650febd140dee7",
+   "hash_after": "207357c1c857774412cf27d2eb1c26cfa686ed5faa52fdabb9f8ae0a933b8051",
+   "hash_before": "c4829e8cc8f28fcfcf6f99377f486fdc32e853a0e444e12b350511eb2d17822f",
    "hash_parts": {
     "cards": "c143f6a54be2",
     "diplomacy": "3c1fb3d178ef",
@@ -6307,7 +6307,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "37ce415fb884",
@@ -6359,8 +6359,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f7f8a4cb6b3764eada6f43ee9de39a40e5eb10420178a32716ea504c0ecb0bbd",
-   "hash_before": "5a3b374a525db8177970f811142200e558cad13fbcb389874c4b94a4f40442ff",
+   "hash_after": "5b7ec349703a8c3dc202e318048279b72f83824400678276fed3be26a1294172",
+   "hash_before": "207357c1c857774412cf27d2eb1c26cfa686ed5faa52fdabb9f8ae0a933b8051",
    "hash_parts": {
     "cards": "666a00e20912",
     "diplomacy": "3c1fb3d178ef",
@@ -6368,7 +6368,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "37ce415fb884",
@@ -6417,8 +6417,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3cac67b8d2ca199e62b0045e9b1fc0cb4f28d74274d2da997f618e4b81711b0e",
-   "hash_before": "f7f8a4cb6b3764eada6f43ee9de39a40e5eb10420178a32716ea504c0ecb0bbd",
+   "hash_after": "1c16c6f2f1b99f71905fb982b90e18f63ab675126634aa2fbd586ea2023a784a",
+   "hash_before": "5b7ec349703a8c3dc202e318048279b72f83824400678276fed3be26a1294172",
    "hash_parts": {
     "cards": "c301870e7a1c",
     "diplomacy": "3c1fb3d178ef",
@@ -6426,7 +6426,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "c197738397a1",
@@ -6478,8 +6478,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f82808ab6b2a758a5e97bebf930c075e5fb1985a2c13279187df3262366dfad7",
-   "hash_before": "3cac67b8d2ca199e62b0045e9b1fc0cb4f28d74274d2da997f618e4b81711b0e",
+   "hash_after": "ece2174a1f1eec79948e5a8623f720175608cad5cbb0564c3b3974b6197a8bb9",
+   "hash_before": "1c16c6f2f1b99f71905fb982b90e18f63ab675126634aa2fbd586ea2023a784a",
    "hash_parts": {
     "cards": "31dc0dd143a7",
     "diplomacy": "3c1fb3d178ef",
@@ -6487,7 +6487,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "c197738397a1",
@@ -6536,8 +6536,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d0a33a2571ee1bbac01a31de2c4fbcf9484b42f2b94e9fcf492f71b2b9aa0a76",
-   "hash_before": "f82808ab6b2a758a5e97bebf930c075e5fb1985a2c13279187df3262366dfad7",
+   "hash_after": "62c73500495882547376f05e827dcc1a28895f49ed8ee8f4002d9caf0e39254a",
+   "hash_before": "ece2174a1f1eec79948e5a8623f720175608cad5cbb0564c3b3974b6197a8bb9",
    "hash_parts": {
     "cards": "3c57c8003527",
     "diplomacy": "3c1fb3d178ef",
@@ -6545,7 +6545,7 @@
     "edicts": "4f53cda18c2b",
     "game": "5bd39d7d5b1f",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "cec717db8bc6",
@@ -6601,8 +6601,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "0db8f14d111e87cde5e0d45f8b2afd28338c0d4e917f2fec86be3846ee221fdc",
-   "hash_before": "d0a33a2571ee1bbac01a31de2c4fbcf9484b42f2b94e9fcf492f71b2b9aa0a76",
+   "hash_after": "f4bd988fd66d7d886a0828eda77d9e36d5c6c989ee8505bdf01ae107bf30a215",
+   "hash_before": "62c73500495882547376f05e827dcc1a28895f49ed8ee8f4002d9caf0e39254a",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "25a3f6c42d62",
@@ -6610,7 +6610,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6667,8 +6667,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e60b03ed452e54dc04eb71ef7349f0e45769e8d8a757acd960555fd7e4deb82e",
-   "hash_before": "0db8f14d111e87cde5e0d45f8b2afd28338c0d4e917f2fec86be3846ee221fdc",
+   "hash_after": "cd63fc638bac1c64a93f9aa5555cdd09807694ff65d96d15278408edf195ae19",
+   "hash_before": "f4bd988fd66d7d886a0828eda77d9e36d5c6c989ee8505bdf01ae107bf30a215",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "bd6d1cb2de1d",
@@ -6676,7 +6676,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6731,8 +6731,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "dc28cd99c5aa50268460b9fdb38f05ca6c96fa7e8f1930164f66e230e5c01882",
-   "hash_before": "e60b03ed452e54dc04eb71ef7349f0e45769e8d8a757acd960555fd7e4deb82e",
+   "hash_after": "70deb80b5d0349768ecf30d332e81aca146c93cf89d616c478f030e94ac77c52",
+   "hash_before": "cd63fc638bac1c64a93f9aa5555cdd09807694ff65d96d15278408edf195ae19",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "bd6d1cb2de1d",
@@ -6740,7 +6740,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6786,8 +6786,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "45f5a7c3a8af562806c928de688b9f261dab888f11c8848748cefff6e3d01f13",
-   "hash_before": "dc28cd99c5aa50268460b9fdb38f05ca6c96fa7e8f1930164f66e230e5c01882",
+   "hash_after": "38ade82bf00cdd3d467589fb4c4d415f2397e7753b76fe7b0ffcd44a8ac2a00a",
+   "hash_before": "70deb80b5d0349768ecf30d332e81aca146c93cf89d616c478f030e94ac77c52",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "5181f9b776a2",
@@ -6795,7 +6795,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6847,8 +6847,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c8a3d69c31bd878a499c41a22983d0bfd24dec02e5a1ade9f04f27842dd3ec13",
-   "hash_before": "45f5a7c3a8af562806c928de688b9f261dab888f11c8848748cefff6e3d01f13",
+   "hash_after": "b8ec687c81bf4609fdc7e35d1388de7fed2addf6fcfef4443724d3791280433d",
+   "hash_before": "38ade82bf00cdd3d467589fb4c4d415f2397e7753b76fe7b0ffcd44a8ac2a00a",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "5181f9b776a2",
@@ -6856,7 +6856,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6911,8 +6911,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "317465a5c29598a96710257cc363c094d5928abb6611d47cff1a61271a9fa88f",
-   "hash_before": "c8a3d69c31bd878a499c41a22983d0bfd24dec02e5a1ade9f04f27842dd3ec13",
+   "hash_after": "0b04c50b0e2be039aa82c710e287c53e90b56a39fce3f312c1fdc5581eced9dc",
+   "hash_before": "b8ec687c81bf4609fdc7e35d1388de7fed2addf6fcfef4443724d3791280433d",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "5181f9b776a2",
@@ -6920,7 +6920,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -6966,8 +6966,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ff081d052848e6224307a0b8f85e5582a3219927dde31796a018a7f6655df145",
-   "hash_before": "317465a5c29598a96710257cc363c094d5928abb6611d47cff1a61271a9fa88f",
+   "hash_after": "2f708e1296bdde653cd2369e6a4633535711cbe0ee0a10dc4246fa16c25e0a96",
+   "hash_before": "0b04c50b0e2be039aa82c710e287c53e90b56a39fce3f312c1fdc5581eced9dc",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "a4278feb1e05",
@@ -6975,7 +6975,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7021,8 +7021,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "89f1e77613dd1d3cd71436ea66ce306c68cc10af1c335dbdec5de1abc6641cb4",
-   "hash_before": "ff081d052848e6224307a0b8f85e5582a3219927dde31796a018a7f6655df145",
+   "hash_after": "c0edb283ac1ea62c1859bc8aed6288950d5533d98885a35484bf16b831c46932",
+   "hash_before": "2f708e1296bdde653cd2369e6a4633535711cbe0ee0a10dc4246fa16c25e0a96",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "3d830bd443f2",
@@ -7030,7 +7030,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7082,8 +7082,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "80d476827041bf7421e60921dca52a439ca5d2c50ae31b138d2a24802a8c41b0",
-   "hash_before": "89f1e77613dd1d3cd71436ea66ce306c68cc10af1c335dbdec5de1abc6641cb4",
+   "hash_after": "15a8b8a39aebb0e3e5dcde7cc9e1683febac3b9f20c19f821439634b6539d519",
+   "hash_before": "c0edb283ac1ea62c1859bc8aed6288950d5533d98885a35484bf16b831c46932",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "3d830bd443f2",
@@ -7091,7 +7091,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7146,8 +7146,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "523c7d7e33446386bd701fb716c0d8e0f205d6828f5a622d2c3342c1c2ce8f07",
-   "hash_before": "80d476827041bf7421e60921dca52a439ca5d2c50ae31b138d2a24802a8c41b0",
+   "hash_after": "6bc2629bac5dbbc4ae00abccbff5c2033a8bf4b3f6b61754ce6284a9abd46c13",
+   "hash_before": "15a8b8a39aebb0e3e5dcde7cc9e1683febac3b9f20c19f821439634b6539d519",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "3d830bd443f2",
@@ -7155,7 +7155,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7201,8 +7201,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a38ad50be9c1fb248ea76701ee99a9cae9bf38bd773b1f63cfd9a6e19556f86a",
-   "hash_before": "523c7d7e33446386bd701fb716c0d8e0f205d6828f5a622d2c3342c1c2ce8f07",
+   "hash_after": "520871d1876fb8994098f5ee9b6701157c97696a684f22fed29a4c201da84d47",
+   "hash_before": "6bc2629bac5dbbc4ae00abccbff5c2033a8bf4b3f6b61754ce6284a9abd46c13",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "dc67a4054a0d",
@@ -7210,7 +7210,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7262,8 +7262,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "623084df828ff4d9ad7bb8369b493233f548d8941972ce7a25227d056bfbfdb1",
-   "hash_before": "a38ad50be9c1fb248ea76701ee99a9cae9bf38bd773b1f63cfd9a6e19556f86a",
+   "hash_after": "afd1341e4029fc37c51c1a4cc3d2a908c120a31706c9cda1025fc316ec67185f",
+   "hash_before": "520871d1876fb8994098f5ee9b6701157c97696a684f22fed29a4c201da84d47",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "96500346effc",
@@ -7271,7 +7271,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "eb2cfd2bce8e",
+    "gv.ie_markers": "acda3dc909aa",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7348,8 +7348,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a1d45d2744d45d7bff7e850eb522ddfdf3129a93d65f18c07491678dd1a37d5a",
-   "hash_before": "623084df828ff4d9ad7bb8369b493233f548d8941972ce7a25227d056bfbfdb1",
+   "hash_after": "a6fb6e4a25980d49b5d621f4cb1cbd18a3c4d2884c3f8e3c28ad031045fbcbb4",
+   "hash_before": "afd1341e4029fc37c51c1a4cc3d2a908c120a31706c9cda1025fc316ec67185f",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "96500346effc",
@@ -7357,7 +7357,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "59ed3e77ff3f",
+    "gv.ie_markers": "4f3481f82fed",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7434,8 +7434,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "729136ef31ca25244b5b162749c9eb7e840d563244a092cf6e50a487e986363e",
-   "hash_before": "a1d45d2744d45d7bff7e850eb522ddfdf3129a93d65f18c07491678dd1a37d5a",
+   "hash_after": "d7d62191e540e9c6e0cac49e1a3e6504273ce9496147f117cc248400eb0e5d33",
+   "hash_before": "a6fb6e4a25980d49b5d621f4cb1cbd18a3c4d2884c3f8e3c28ad031045fbcbb4",
    "hash_parts": {
     "cards": "c4b685e8addf",
     "diplomacy": "96500346effc",
@@ -7443,7 +7443,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7496,8 +7496,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "5c351bf89d9f63a0970011edbd744bf102b6f53b4f90d1a5d79b865f697fc12b",
-   "hash_before": "729136ef31ca25244b5b162749c9eb7e840d563244a092cf6e50a487e986363e",
+   "hash_after": "92c1db3f18f1fdd20bbf1dc8c240c755f5ea7067844d358f1df7ef2e31535a20",
+   "hash_before": "d7d62191e540e9c6e0cac49e1a3e6504273ce9496147f117cc248400eb0e5d33",
    "hash_parts": {
     "cards": "b920658066b9",
     "diplomacy": "96500346effc",
@@ -7505,7 +7505,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7558,8 +7558,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ebb07aba5db0effa2d15f57585e7bd6429929b585974632049b266b5cbc7d5f5",
-   "hash_before": "5c351bf89d9f63a0970011edbd744bf102b6f53b4f90d1a5d79b865f697fc12b",
+   "hash_after": "c02031c4cb26c49d848f64ff1a291a1636f2d396b9fd384e7939f8be3e9cb632",
+   "hash_before": "92c1db3f18f1fdd20bbf1dc8c240c755f5ea7067844d358f1df7ef2e31535a20",
    "hash_parts": {
     "cards": "f2cdba7e5713",
     "diplomacy": "96500346effc",
@@ -7567,7 +7567,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7616,8 +7616,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "89efd16ba6a61f55183760f2a373621e0d09451d43c38a1c68b578df6a958c45",
-   "hash_before": "ebb07aba5db0effa2d15f57585e7bd6429929b585974632049b266b5cbc7d5f5",
+   "hash_after": "41e2cc5fb58097f44d23ae0b62a28cc00877f762525573ea27b08d4035b21f70",
+   "hash_before": "c02031c4cb26c49d848f64ff1a291a1636f2d396b9fd384e7939f8be3e9cb632",
    "hash_parts": {
     "cards": "7a872821d8d5",
     "diplomacy": "96500346effc",
@@ -7625,7 +7625,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7678,8 +7678,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c87645f0b6568927ef469a80f620bcdd74408db5183b68b641d18119290bd048",
-   "hash_before": "89efd16ba6a61f55183760f2a373621e0d09451d43c38a1c68b578df6a958c45",
+   "hash_after": "efd9b83bdf3ad23e0e0a152c96a8d620b440321f7ed84d706927fe46c37f8dc0",
+   "hash_before": "41e2cc5fb58097f44d23ae0b62a28cc00877f762525573ea27b08d4035b21f70",
    "hash_parts": {
     "cards": "e4fdf96a8145",
     "diplomacy": "96500346effc",
@@ -7687,7 +7687,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7740,8 +7740,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3b93be8221e5e50e2d4477dbaf72f6e1b12414ecc9230a01c66cc40b80518ca2",
-   "hash_before": "c87645f0b6568927ef469a80f620bcdd74408db5183b68b641d18119290bd048",
+   "hash_after": "4cb058824c1cf1db61a595c7b25d12708c45e4afa67edf6104e693d75869ac08",
+   "hash_before": "efd9b83bdf3ad23e0e0a152c96a8d620b440321f7ed84d706927fe46c37f8dc0",
    "hash_parts": {
     "cards": "7355b29c9f84",
     "diplomacy": "96500346effc",
@@ -7749,7 +7749,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7802,8 +7802,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f2060abf5511a102bf95ff834d8512fbd53d55be8bb7483f03b818b615b0104e",
-   "hash_before": "3b93be8221e5e50e2d4477dbaf72f6e1b12414ecc9230a01c66cc40b80518ca2",
+   "hash_after": "2426454c98d209c4121443ed359e8599cc8f6cb1db449754f5e5a4e6f7f0bed6",
+   "hash_before": "4cb058824c1cf1db61a595c7b25d12708c45e4afa67edf6104e693d75869ac08",
    "hash_parts": {
     "cards": "b3df51cf4334",
     "diplomacy": "96500346effc",
@@ -7811,7 +7811,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7864,8 +7864,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ef25376a7823320265e416aed1473883ca4184b30daf05f0976007d5537cbcf2",
-   "hash_before": "f2060abf5511a102bf95ff834d8512fbd53d55be8bb7483f03b818b615b0104e",
+   "hash_after": "3ed53f6d966b9bd0fe29fe74094d2466e81d6245267c1b8f147fc3a8874a83cd",
+   "hash_before": "2426454c98d209c4121443ed359e8599cc8f6cb1db449754f5e5a4e6f7f0bed6",
    "hash_parts": {
     "cards": "7e4ae92c2e65",
     "diplomacy": "96500346effc",
@@ -7873,7 +7873,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7922,8 +7922,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "90b40accbb0d37053f63970b5c36bd61957d7ac2ba11a032ba87e81f29a52fec",
-   "hash_before": "ef25376a7823320265e416aed1473883ca4184b30daf05f0976007d5537cbcf2",
+   "hash_after": "e9ce65d2d7e212134e967b0fdafd54e005da1ab5a8d7bf952b15e6a4c7690d48",
+   "hash_before": "3ed53f6d966b9bd0fe29fe74094d2466e81d6245267c1b8f147fc3a8874a83cd",
    "hash_parts": {
     "cards": "6cde5902dc20",
     "diplomacy": "96500346effc",
@@ -7931,7 +7931,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -7982,8 +7982,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "fc6f2d8fb352170d875e7a029c520c34945bd2fa9177cd3a26994f44696a0584",
-   "hash_before": "90b40accbb0d37053f63970b5c36bd61957d7ac2ba11a032ba87e81f29a52fec",
+   "hash_after": "e48c673f79505a82755eebaab238c22147cebfd5bd56a3aa421797c0bc6508c7",
+   "hash_before": "e9ce65d2d7e212134e967b0fdafd54e005da1ab5a8d7bf952b15e6a4c7690d48",
    "hash_parts": {
     "cards": "6cde5902dc20",
     "diplomacy": "96500346effc",
@@ -7991,7 +7991,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8060,8 +8060,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ca84abf6cc5756aebebe5ddd243300122ca34b457627796ddb32ca99579095e9",
-   "hash_before": "fc6f2d8fb352170d875e7a029c520c34945bd2fa9177cd3a26994f44696a0584",
+   "hash_after": "043670b8627d0ce18192e75be82a5a2aa3d31524fd36d95c7e1917a140d3d124",
+   "hash_before": "e48c673f79505a82755eebaab238c22147cebfd5bd56a3aa421797c0bc6508c7",
    "hash_parts": {
     "cards": "9e73e77b5b8e",
     "diplomacy": "96500346effc",
@@ -8069,7 +8069,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8118,8 +8118,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ba586f3febeadfbbec85b67e4b5152649ce87ca6bd069e4ff4e9ec1638da6ed2",
-   "hash_before": "ca84abf6cc5756aebebe5ddd243300122ca34b457627796ddb32ca99579095e9",
+   "hash_after": "c1eef24f3ed72a8c474e8967f2892f2bd4c3d63c17570c3af8125b2b2ecd4edc",
+   "hash_before": "043670b8627d0ce18192e75be82a5a2aa3d31524fd36d95c7e1917a140d3d124",
    "hash_parts": {
     "cards": "0b04360279d8",
     "diplomacy": "96500346effc",
@@ -8127,7 +8127,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8180,8 +8180,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "312fed2662c04213c32866aadfbdcaed19a868e1c45317471405f70f18566ad4",
-   "hash_before": "ba586f3febeadfbbec85b67e4b5152649ce87ca6bd069e4ff4e9ec1638da6ed2",
+   "hash_after": "70f57d165a677a549e234af2e5d03b280b0761625ccca40635dfc0ac78c261f5",
+   "hash_before": "c1eef24f3ed72a8c474e8967f2892f2bd4c3d63c17570c3af8125b2b2ecd4edc",
    "hash_parts": {
     "cards": "22fa6f05970f",
     "diplomacy": "96500346effc",
@@ -8189,7 +8189,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8242,8 +8242,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c9546f039931318632b08d235ed1b673a1eb7ed62b2238656203f647a18f60dc",
-   "hash_before": "312fed2662c04213c32866aadfbdcaed19a868e1c45317471405f70f18566ad4",
+   "hash_after": "e13ecb31e611f3cf0ae1da3f54df7aa5f84a5f3c9de658e5a896f546d7b9409e",
+   "hash_before": "70f57d165a677a549e234af2e5d03b280b0761625ccca40635dfc0ac78c261f5",
    "hash_parts": {
     "cards": "b38685f5e848",
     "diplomacy": "96500346effc",
@@ -8251,7 +8251,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8304,8 +8304,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "41ddac9c4c74929107ad43324cce1a56ced9e1dc7727b47c4fdd5c05f3504fcf",
-   "hash_before": "c9546f039931318632b08d235ed1b673a1eb7ed62b2238656203f647a18f60dc",
+   "hash_after": "fe09e5496de6fdda11f3838e66f05d6fa400fdbb39ab228f343ea33f1fed96ee",
+   "hash_before": "e13ecb31e611f3cf0ae1da3f54df7aa5f84a5f3c9de658e5a896f546d7b9409e",
    "hash_parts": {
     "cards": "9cc9ce63666b",
     "diplomacy": "96500346effc",
@@ -8313,7 +8313,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8364,8 +8364,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "37ec7fba56558667ed0f7243045201fe5526def3c78472355013472f1b03b09a",
-   "hash_before": "41ddac9c4c74929107ad43324cce1a56ced9e1dc7727b47c4fdd5c05f3504fcf",
+   "hash_after": "894c3742ba457fb79cb1f0397c47458dff2c553c159d05f864c56646cecefc5f",
+   "hash_before": "fe09e5496de6fdda11f3838e66f05d6fa400fdbb39ab228f343ea33f1fed96ee",
    "hash_parts": {
     "cards": "9cc9ce63666b",
     "diplomacy": "96500346effc",
@@ -8373,7 +8373,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8437,8 +8437,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d2bf74382724d642a650bb3801b9e033d2edcf82b224767fb3c7265a7e6c2de8",
-   "hash_before": "37ec7fba56558667ed0f7243045201fe5526def3c78472355013472f1b03b09a",
+   "hash_after": "d00111038f56335adbc08538777664c766846e15808c1b0fffe80409334e14d2",
+   "hash_before": "894c3742ba457fb79cb1f0397c47458dff2c553c159d05f864c56646cecefc5f",
    "hash_parts": {
     "cards": "f307b9cc6fee",
     "diplomacy": "96500346effc",
@@ -8446,7 +8446,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "6206f1524e59",
+    "gv.ie_markers": "8d7ddb27dc64",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8523,8 +8523,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "29191bbfcbc09daf331c43c089c3d0bd5454fec87e0805f8b69b3bae5093073f",
-   "hash_before": "d2bf74382724d642a650bb3801b9e033d2edcf82b224767fb3c7265a7e6c2de8",
+   "hash_after": "c53255c53d2e30d9208de082b89ab56efe0db56db9c29d7895ee98b4318b868a",
+   "hash_before": "d00111038f56335adbc08538777664c766846e15808c1b0fffe80409334e14d2",
    "hash_parts": {
     "cards": "f307b9cc6fee",
     "diplomacy": "96500346effc",
@@ -8532,7 +8532,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8585,8 +8585,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "0a354df826b10e569b3d06685ad3a55845aeecbf44489305736c269f8c0c7c48",
-   "hash_before": "29191bbfcbc09daf331c43c089c3d0bd5454fec87e0805f8b69b3bae5093073f",
+   "hash_after": "8ac4fa065a38c82c1008698a4d202f61d60ee929eb16bd92533b09a90f32c60e",
+   "hash_before": "c53255c53d2e30d9208de082b89ab56efe0db56db9c29d7895ee98b4318b868a",
    "hash_parts": {
     "cards": "2f52ba7e4cc0",
     "diplomacy": "96500346effc",
@@ -8594,7 +8594,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -8643,8 +8643,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3d277983b8515766c7814eedb5c2cf07775ec3d63a47e24ab3418a788f7d7b81",
-   "hash_before": "0a354df826b10e569b3d06685ad3a55845aeecbf44489305736c269f8c0c7c48",
+   "hash_after": "fb32559820546b246557ccfb0ea8af022a84fe50891615d8209a1201042d8686",
+   "hash_before": "8ac4fa065a38c82c1008698a4d202f61d60ee929eb16bd92533b09a90f32c60e",
    "hash_parts": {
     "cards": "b99f30faff86",
     "diplomacy": "96500346effc",
@@ -8652,7 +8652,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -8705,8 +8705,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "35bf6ce05c8e71ebcbe1cd2798d38e8958585d0dc494a18be7dc1fa94127d9fb",
-   "hash_before": "3d277983b8515766c7814eedb5c2cf07775ec3d63a47e24ab3418a788f7d7b81",
+   "hash_after": "df619ddcb4596aa6e13de05ba147c8532ca0d387588d9c4382492e3dccf3dbea",
+   "hash_before": "fb32559820546b246557ccfb0ea8af022a84fe50891615d8209a1201042d8686",
    "hash_parts": {
     "cards": "e7f9607e8dd5",
     "diplomacy": "96500346effc",
@@ -8714,7 +8714,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -8767,8 +8767,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8a661b722c5fab2a5afc6061f4445f4e3518c81b6d8916e8852df5e0e3af59e1",
-   "hash_before": "35bf6ce05c8e71ebcbe1cd2798d38e8958585d0dc494a18be7dc1fa94127d9fb",
+   "hash_after": "b5dae3df66259c68b3ab4c3136aaa7f6dc7761cad6d765b453523b5c50cfd017",
+   "hash_before": "df619ddcb4596aa6e13de05ba147c8532ca0d387588d9c4382492e3dccf3dbea",
    "hash_parts": {
     "cards": "4bbd63c81513",
     "diplomacy": "96500346effc",
@@ -8776,7 +8776,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -8829,8 +8829,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "48f6c134f72178e1855f616c775adc49c453cf6803c4c493b2f87afab72e7333",
-   "hash_before": "8a661b722c5fab2a5afc6061f4445f4e3518c81b6d8916e8852df5e0e3af59e1",
+   "hash_after": "171a9eba1b5439737c8adb5f718c24c30998a328b39a84f5208f2998bc369b76",
+   "hash_before": "b5dae3df66259c68b3ab4c3136aaa7f6dc7761cad6d765b453523b5c50cfd017",
    "hash_parts": {
     "cards": "970c2d4332c0",
     "diplomacy": "96500346effc",
@@ -8838,7 +8838,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -8891,8 +8891,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7db97680cca94fae716171e114f7ed3051e8465488cc5f50ec83e056859614c4",
-   "hash_before": "48f6c134f72178e1855f616c775adc49c453cf6803c4c493b2f87afab72e7333",
+   "hash_after": "f88f71c490826556053a0fef3761d5746aacf2914572e61c3bb5662708cc568d",
+   "hash_before": "171a9eba1b5439737c8adb5f718c24c30998a328b39a84f5208f2998bc369b76",
    "hash_parts": {
     "cards": "1ce6e795c114",
     "diplomacy": "96500346effc",
@@ -8900,7 +8900,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -8953,8 +8953,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e3ae707217261a20b32403a63d18d3c33a96310ec8ce713865dbf07f75b8eb65",
-   "hash_before": "7db97680cca94fae716171e114f7ed3051e8465488cc5f50ec83e056859614c4",
+   "hash_after": "ed8fbf067b523e0265d855c8d3390a0bd5fef6a30cc2f4d2c2949492ec1d8c61",
+   "hash_before": "f88f71c490826556053a0fef3761d5746aacf2914572e61c3bb5662708cc568d",
    "hash_parts": {
     "cards": "117edc6badd6",
     "diplomacy": "96500346effc",
@@ -8962,7 +8962,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86a15a4c0b54",
@@ -9015,8 +9015,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d503b85af7a8d36242de1682efc8eb9c25ff34f8e0218c4fa3e6df586bf245bb",
-   "hash_before": "e3ae707217261a20b32403a63d18d3c33a96310ec8ce713865dbf07f75b8eb65",
+   "hash_after": "c6f3fc16ee4acc73254dfc8b4e4cfddef4b92d44d9f1bef3ff44f2031d0b292a",
+   "hash_before": "ed8fbf067b523e0265d855c8d3390a0bd5fef6a30cc2f4d2c2949492ec1d8c61",
    "hash_parts": {
     "cards": "5832b420aac5",
     "diplomacy": "96500346effc",
@@ -9024,7 +9024,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "40ca4ae52941",
@@ -9077,8 +9077,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8e2e774138ddbd71ddff7c821023019ad4afc3ce6bc56986db7976299014e80a",
-   "hash_before": "d503b85af7a8d36242de1682efc8eb9c25ff34f8e0218c4fa3e6df586bf245bb",
+   "hash_after": "3895bb13ddb377b16fb08bc47215836c6c7c77dfb94bf683bb70e88ee148205a",
+   "hash_before": "c6f3fc16ee4acc73254dfc8b4e4cfddef4b92d44d9f1bef3ff44f2031d0b292a",
    "hash_parts": {
     "cards": "0add66cfb4d3",
     "diplomacy": "96500346effc",
@@ -9086,7 +9086,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "40ca4ae52941",
@@ -9137,8 +9137,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "063a72e174f80ba936b7606ed86fde24dd2843799d08ab218868e5fa9eeb4b59",
-   "hash_before": "8e2e774138ddbd71ddff7c821023019ad4afc3ce6bc56986db7976299014e80a",
+   "hash_after": "e0ed9e687b9fa21a35def410c03d4d61c89d52d127710cd7ac0762045a66c628",
+   "hash_before": "3895bb13ddb377b16fb08bc47215836c6c7c77dfb94bf683bb70e88ee148205a",
    "hash_parts": {
     "cards": "0add66cfb4d3",
     "diplomacy": "96500346effc",
@@ -9146,7 +9146,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "65cd590602db",
+    "gv.ie_markers": "a90f4ae7001f",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "40ca4ae52941",
@@ -9229,8 +9229,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "35bc495f9112af1ce9d6d63ec3ce576201fc2d0514bdd40b4f306857965da2ad",
-   "hash_before": "063a72e174f80ba936b7606ed86fde24dd2843799d08ab218868e5fa9eeb4b59",
+   "hash_after": "9bf46cc9e6ceca1e06556609daf9cabd3a114c59cbc7c2fa917074f62b8d46eb",
+   "hash_before": "e0ed9e687b9fa21a35def410c03d4d61c89d52d127710cd7ac0762045a66c628",
    "hash_parts": {
     "cards": "0add66cfb4d3",
     "diplomacy": "96500346effc",
@@ -9238,7 +9238,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "40ca4ae52941",
@@ -9291,8 +9291,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "15c0fb8466a2f4f7a1edb4db3559bfe8cb313113772ce6e668009bce5f3c3121",
-   "hash_before": "35bc495f9112af1ce9d6d63ec3ce576201fc2d0514bdd40b4f306857965da2ad",
+   "hash_after": "2a7ae5386130ca8fc995cfd58076ac8f13c82f45e3cf460a82421e6cd51d8f38",
+   "hash_before": "9bf46cc9e6ceca1e06556609daf9cabd3a114c59cbc7c2fa917074f62b8d46eb",
    "hash_parts": {
     "cards": "2bb31098096b",
     "diplomacy": "96500346effc",
@@ -9300,7 +9300,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "40ca4ae52941",
@@ -9346,8 +9346,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "dfa9c017da71c702a6c4ad39539432be9137b57a0d77a41e4b549dbfe20dfe7d",
-   "hash_before": "15c0fb8466a2f4f7a1edb4db3559bfe8cb313113772ce6e668009bce5f3c3121",
+   "hash_after": "cc52e3727833d485f1dd2c24d35698e46d2c9aa3563d02dacae734ea0edf360a",
+   "hash_before": "2a7ae5386130ca8fc995cfd58076ac8f13c82f45e3cf460a82421e6cd51d8f38",
    "hash_parts": {
     "cards": "2bb31098096b",
     "diplomacy": "96500346effc",
@@ -9355,7 +9355,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3cf8ebc209db",
@@ -9408,8 +9408,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "2a17cb353641aca2bf1b6e7ab23bdb08bc91224e9ff5ad048f3ac80909503a35",
-   "hash_before": "dfa9c017da71c702a6c4ad39539432be9137b57a0d77a41e4b549dbfe20dfe7d",
+   "hash_after": "e32d1a652417779496e2d3658eb502ad33ef63dd7adcc2770098b5d4a0d4d8fa",
+   "hash_before": "cc52e3727833d485f1dd2c24d35698e46d2c9aa3563d02dacae734ea0edf360a",
    "hash_parts": {
     "cards": "b7ad0bdf8212",
     "diplomacy": "96500346effc",
@@ -9417,7 +9417,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3cf8ebc209db",
@@ -9470,8 +9470,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "1286b895a7a923bc07b2889c268a9b9ec28c780d7ccf712c0798260079fb5076",
-   "hash_before": "2a17cb353641aca2bf1b6e7ab23bdb08bc91224e9ff5ad048f3ac80909503a35",
+   "hash_after": "27f3ac21e337302ccc361bedf4b38b287e1221e157046e521be7c83b9d71eb76",
+   "hash_before": "e32d1a652417779496e2d3658eb502ad33ef63dd7adcc2770098b5d4a0d4d8fa",
    "hash_parts": {
     "cards": "3d443f871863",
     "diplomacy": "96500346effc",
@@ -9479,7 +9479,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3cf8ebc209db",
@@ -9532,8 +9532,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "aa167f542e38fa9e04ac275d02e04401aabeb4007387c053b953828b11ce2eee",
-   "hash_before": "1286b895a7a923bc07b2889c268a9b9ec28c780d7ccf712c0798260079fb5076",
+   "hash_after": "58dda7f8076595d3c1e61dfe60df2bb1eee04016f9fab6e1d82ad0302cf84296",
+   "hash_before": "27f3ac21e337302ccc361bedf4b38b287e1221e157046e521be7c83b9d71eb76",
    "hash_parts": {
     "cards": "b89a85c84067",
     "diplomacy": "96500346effc",
@@ -9541,7 +9541,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3cf8ebc209db",
@@ -9594,8 +9594,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "14f50e9bba39cad28ab97e86869dcf9e3151a150c19afd563731bcbf92105a6b",
-   "hash_before": "aa167f542e38fa9e04ac275d02e04401aabeb4007387c053b953828b11ce2eee",
+   "hash_after": "ed29e3da519fe6fd4cdb0658a56650826080833fe0b44dd135a9a4f9bc58a249",
+   "hash_before": "58dda7f8076595d3c1e61dfe60df2bb1eee04016f9fab6e1d82ad0302cf84296",
    "hash_parts": {
     "cards": "06d45f51fa10",
     "diplomacy": "96500346effc",
@@ -9603,7 +9603,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3cf8ebc209db",
@@ -9649,8 +9649,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "41ef7b8d4ba92c9d6f2ce5a49f53baecbf9e492afe28f8372adbcbb90767686c",
-   "hash_before": "14f50e9bba39cad28ab97e86869dcf9e3151a150c19afd563731bcbf92105a6b",
+   "hash_after": "60d548ef5f1a49aea9885ebe1b2ae04e6413540371f3538f035bc9d30f6bbcb5",
+   "hash_before": "ed29e3da519fe6fd4cdb0658a56650826080833fe0b44dd135a9a4f9bc58a249",
    "hash_parts": {
     "cards": "06d45f51fa10",
     "diplomacy": "96500346effc",
@@ -9658,7 +9658,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3e643602f95d",
@@ -9711,8 +9711,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a148b5d44b0edf4c5c5d9467e004837fb8539342831908d39566366f0a2ab6e9",
-   "hash_before": "41ef7b8d4ba92c9d6f2ce5a49f53baecbf9e492afe28f8372adbcbb90767686c",
+   "hash_after": "21c3be9a95010eaa5bce657172bb59868f86e70d27d14028249c4e59913aa114",
+   "hash_before": "60d548ef5f1a49aea9885ebe1b2ae04e6413540371f3538f035bc9d30f6bbcb5",
    "hash_parts": {
     "cards": "cfc96ea2f632",
     "diplomacy": "96500346effc",
@@ -9720,7 +9720,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "3e643602f95d",
@@ -9766,8 +9766,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "590b1bbc1d93d155574645932ffecf8d644fdfb34f9c638f61d929734feedfae",
-   "hash_before": "a148b5d44b0edf4c5c5d9467e004837fb8539342831908d39566366f0a2ab6e9",
+   "hash_after": "aa477edcf921afe7f5da2eca6b1749930ea9b22315d32d00639ead35a274551a",
+   "hash_before": "21c3be9a95010eaa5bce657172bb59868f86e70d27d14028249c4e59913aa114",
    "hash_parts": {
     "cards": "cfc96ea2f632",
     "diplomacy": "96500346effc",
@@ -9775,7 +9775,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1b4eb8070993",
@@ -9828,8 +9828,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "0895a33145de48cac376bb9937d54e3dda557dcfa00d2b4c35317a7f99010ffc",
-   "hash_before": "590b1bbc1d93d155574645932ffecf8d644fdfb34f9c638f61d929734feedfae",
+   "hash_after": "11b06fd0d47f3ebfd5b53bd992d35fc03a9a537268febebde0d53c64d30f811d",
+   "hash_before": "aa477edcf921afe7f5da2eca6b1749930ea9b22315d32d00639ead35a274551a",
    "hash_parts": {
     "cards": "97c313a4ef25",
     "diplomacy": "96500346effc",
@@ -9837,7 +9837,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1b4eb8070993",
@@ -9890,8 +9890,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "11d1011ae014d3b04ce4d1272d6e0be2ae859d2a6b6164492cfde0b97d7f8562",
-   "hash_before": "0895a33145de48cac376bb9937d54e3dda557dcfa00d2b4c35317a7f99010ffc",
+   "hash_after": "f5fc14339cdaac0d637c98ff5a020871714fbe2fcd32d56c19f0034716914e23",
+   "hash_before": "11b06fd0d47f3ebfd5b53bd992d35fc03a9a537268febebde0d53c64d30f811d",
    "hash_parts": {
     "cards": "c6e74a57741e",
     "diplomacy": "96500346effc",
@@ -9899,7 +9899,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1b4eb8070993",
@@ -9952,8 +9952,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "7fb06bf494154216359e8115978aac53396a4b7422ee59998ad97faebbd56363",
-   "hash_before": "11d1011ae014d3b04ce4d1272d6e0be2ae859d2a6b6164492cfde0b97d7f8562",
+   "hash_after": "0bd8101d4a551c4d32402d0c13cf26bc77d2a8e38460fa30c44fd1382305297a",
+   "hash_before": "f5fc14339cdaac0d637c98ff5a020871714fbe2fcd32d56c19f0034716914e23",
    "hash_parts": {
     "cards": "a499fce10984",
     "diplomacy": "96500346effc",
@@ -9961,7 +9961,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1b4eb8070993",
@@ -10014,8 +10014,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "31cad5770632671cbb003daf3bcdee733a131187561167503dcf496122865be0",
-   "hash_before": "7fb06bf494154216359e8115978aac53396a4b7422ee59998ad97faebbd56363",
+   "hash_after": "55bfa4cc1d687a9c466ed421ebd8941de9af718bf90ce291841f251e7129443a",
+   "hash_before": "0bd8101d4a551c4d32402d0c13cf26bc77d2a8e38460fa30c44fd1382305297a",
    "hash_parts": {
     "cards": "4049506cb903",
     "diplomacy": "96500346effc",
@@ -10023,7 +10023,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "1b4eb8070993",
@@ -10069,8 +10069,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "72b006db40843bd28398aa9b098990e6cd08aa949914a85b83f5d5d3f40c4c7e",
-   "hash_before": "31cad5770632671cbb003daf3bcdee733a131187561167503dcf496122865be0",
+   "hash_after": "6ac01e8010381531698083f2367d7f59d7706bd83bcc52a38984e26bec6e51c6",
+   "hash_before": "55bfa4cc1d687a9c466ed421ebd8941de9af718bf90ce291841f251e7129443a",
    "hash_parts": {
     "cards": "4049506cb903",
     "diplomacy": "96500346effc",
@@ -10078,7 +10078,7 @@
     "edicts": "4f53cda18c2b",
     "game": "40651bc1f4a6",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "cec717db8bc6",
@@ -10128,8 +10128,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4620ebcd447d96e65c7f5a4aa019351c53874523b56ff152a4a9778e23bffcf6",
-   "hash_before": "72b006db40843bd28398aa9b098990e6cd08aa949914a85b83f5d5d3f40c4c7e",
+   "hash_after": "1ddab71ea0459c28caeb6f0022f29ca8fbfff7a8b8d65d0a175440427bbe68b0",
+   "hash_before": "6ac01e8010381531698083f2367d7f59d7706bd83bcc52a38984e26bec6e51c6",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "b4afd192b73a",
@@ -10137,7 +10137,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10203,8 +10203,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d77036a6d55b18dc129919d273d9f7122cc1ff50390552954952d5f0db41a3e9",
-   "hash_before": "4620ebcd447d96e65c7f5a4aa019351c53874523b56ff152a4a9778e23bffcf6",
+   "hash_after": "1656b4f2d30c1c4410e51742bbb15914301b126f7e1d07d38ed66059f8cc35f6",
+   "hash_before": "1ddab71ea0459c28caeb6f0022f29ca8fbfff7a8b8d65d0a175440427bbe68b0",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "b4afd192b73a",
@@ -10212,7 +10212,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10258,8 +10258,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "652ea1f04dd1338eee57a37874ba919405a5d88868babeaa2e62f7a09514f254",
-   "hash_before": "d77036a6d55b18dc129919d273d9f7122cc1ff50390552954952d5f0db41a3e9",
+   "hash_after": "101b07faf22a37981d631b2ee872a572659600a9f4c92e58e8d1115bc55a314c",
+   "hash_before": "1656b4f2d30c1c4410e51742bbb15914301b126f7e1d07d38ed66059f8cc35f6",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "5bec6e39b004",
@@ -10267,7 +10267,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10313,8 +10313,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a8cbfbad00d9b2822e9b34552e2bc78236a97c4ecd21456aaa234ef49a25b20d",
-   "hash_before": "652ea1f04dd1338eee57a37874ba919405a5d88868babeaa2e62f7a09514f254",
+   "hash_after": "4a2f682a8ef39cd29b76e8f82a9a95d5993201df1dc05e49a70065b7fbc063fb",
+   "hash_before": "101b07faf22a37981d631b2ee872a572659600a9f4c92e58e8d1115bc55a314c",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "9d351acdcbc2",
@@ -10322,7 +10322,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10368,8 +10368,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "204c67bb1836b9abf855a227d2bcc8076a5700f7890ed6abfb9de408722a5663",
-   "hash_before": "a8cbfbad00d9b2822e9b34552e2bc78236a97c4ecd21456aaa234ef49a25b20d",
+   "hash_after": "6e25fcdae19d818412b39733da47a7618ed346cec1da5637afc2e9cf3e51bdab",
+   "hash_before": "4a2f682a8ef39cd29b76e8f82a9a95d5993201df1dc05e49a70065b7fbc063fb",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "02e11268cc8e",
@@ -10377,7 +10377,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10423,8 +10423,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "9266cc8a30c1c1bc6d2a7b006f1d7f84daee202ba0d9e7d02add1de13f878f4f",
-   "hash_before": "204c67bb1836b9abf855a227d2bcc8076a5700f7890ed6abfb9de408722a5663",
+   "hash_after": "a98862da10f088002bb485a86c3d3a90a75f6603582d2a5b8b959a0277a2e130",
+   "hash_before": "6e25fcdae19d818412b39733da47a7618ed346cec1da5637afc2e9cf3e51bdab",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "89adb2680405",
@@ -10432,7 +10432,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10484,8 +10484,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "3211a2d083dbf37af46fca524eb108f3435de9af00f5692d0ce505468d8aca68",
-   "hash_before": "9266cc8a30c1c1bc6d2a7b006f1d7f84daee202ba0d9e7d02add1de13f878f4f",
+   "hash_after": "6b0b08507f25c41c1da0c10aa08cf99f750c40bbd56cbd82e04766db4e857ac0",
+   "hash_before": "a98862da10f088002bb485a86c3d3a90a75f6603582d2a5b8b959a0277a2e130",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "89adb2680405",
@@ -10493,7 +10493,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10548,8 +10548,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "09c6d47491cec7bd53d6bde97f46a43241c7061c557cf7b3ae1e95b43a50471a",
-   "hash_before": "3211a2d083dbf37af46fca524eb108f3435de9af00f5692d0ce505468d8aca68",
+   "hash_after": "9c2136e0e6ec5bb849630e229542371d6606732961de6957ceb5825090244e99",
+   "hash_before": "6b0b08507f25c41c1da0c10aa08cf99f750c40bbd56cbd82e04766db4e857ac0",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "89adb2680405",
@@ -10557,7 +10557,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10603,8 +10603,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "ec47ee675cadbff27818d2390aa62cc6d0934c793b5dc030c05bad295cbef3a1",
-   "hash_before": "09c6d47491cec7bd53d6bde97f46a43241c7061c557cf7b3ae1e95b43a50471a",
+   "hash_after": "de1015cef54c23d6650bcb9bd0495de1d938fec5be4f0b131ff640fb25050e5e",
+   "hash_before": "9c2136e0e6ec5bb849630e229542371d6606732961de6957ceb5825090244e99",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "ac0fc7546733",
@@ -10612,7 +10612,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10664,8 +10664,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bdfa072733128551d38a0a58308da0dcce82d5380f2d48afa036b773629f03df",
-   "hash_before": "ec47ee675cadbff27818d2390aa62cc6d0934c793b5dc030c05bad295cbef3a1",
+   "hash_after": "75ff5f24de51cf370c68530f60feae819bb553f49faca527f8eab49290f951da",
+   "hash_before": "de1015cef54c23d6650bcb9bd0495de1d938fec5be4f0b131ff640fb25050e5e",
    "hash_parts": {
     "cards": "caf3f682da2e",
     "diplomacy": "e0fb64d1a707",
@@ -10673,7 +10673,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10722,8 +10722,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "312d11c810eed1ff7366c7c343c13c1cc2ff527ebed8d3a7373a8d3c75f040f5",
-   "hash_before": "bdfa072733128551d38a0a58308da0dcce82d5380f2d48afa036b773629f03df",
+   "hash_after": "63df24375576b86912deb4a75ada2b12cab62783354deef276926ee46876c133",
+   "hash_before": "75ff5f24de51cf370c68530f60feae819bb553f49faca527f8eab49290f951da",
    "hash_parts": {
     "cards": "df7087cab837",
     "diplomacy": "e0fb64d1a707",
@@ -10731,7 +10731,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10782,8 +10782,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "788c643dfb908815a77a0cad00061f43381e9ee2cbc812784f38deee0305f435",
-   "hash_before": "312d11c810eed1ff7366c7c343c13c1cc2ff527ebed8d3a7373a8d3c75f040f5",
+   "hash_after": "aeb6cb9d586c4cce6770d0b00f6bb8fcbfdcddaa5a4c2b9c900c60a4f3445346",
+   "hash_before": "63df24375576b86912deb4a75ada2b12cab62783354deef276926ee46876c133",
    "hash_parts": {
     "cards": "df7087cab837",
     "diplomacy": "e0fb64d1a707",
@@ -10791,7 +10791,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "4706b4983c49",
+    "gv.ie_markers": "25b838f93201",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10874,8 +10874,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "be4d388fa7b7987bf53fda95b2cca2d908a6d75489c34f3cad7fc42ebc1786e2",
-   "hash_before": "788c643dfb908815a77a0cad00061f43381e9ee2cbc812784f38deee0305f435",
+   "hash_after": "6734ddf522112fc08642b14cd118f30849d819aa6780c135635e1018929070fd",
+   "hash_before": "aeb6cb9d586c4cce6770d0b00f6bb8fcbfdcddaa5a4c2b9c900c60a4f3445346",
    "hash_parts": {
     "cards": "df7087cab837",
     "diplomacy": "e0fb64d1a707",
@@ -10883,7 +10883,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "ee301d316e1f",
+    "gv.ie_markers": "1ac388f60eb7",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -10960,8 +10960,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "cd34cee2f1f4615c87563686988b4526e473a96592be8c5a6487ce582d57ed22",
-   "hash_before": "be4d388fa7b7987bf53fda95b2cca2d908a6d75489c34f3cad7fc42ebc1786e2",
+   "hash_after": "bc5760be0c9018c42cd38a0ab92e231c8593e55e6174e0294cc6a5a9853fd9ac",
+   "hash_before": "6734ddf522112fc08642b14cd118f30849d819aa6780c135635e1018929070fd",
    "hash_parts": {
     "cards": "df7087cab837",
     "diplomacy": "e0fb64d1a707",
@@ -10969,7 +10969,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11022,8 +11022,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "25645a5f0129d0ff28c62cce1bbe9269587725e9d15db4cf5bdd96405917a0d3",
-   "hash_before": "cd34cee2f1f4615c87563686988b4526e473a96592be8c5a6487ce582d57ed22",
+   "hash_after": "73439c7f7be27fcd692ae0c6a963b6cf7aa47f7cd5c12f1ec7cab420df65307d",
+   "hash_before": "bc5760be0c9018c42cd38a0ab92e231c8593e55e6174e0294cc6a5a9853fd9ac",
    "hash_parts": {
     "cards": "c1ebd602caa9",
     "diplomacy": "e0fb64d1a707",
@@ -11031,7 +11031,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11084,8 +11084,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b4b1be621dc3fea4333b9d6f70bc72d097b80d544329457923fef0585c88f94b",
-   "hash_before": "25645a5f0129d0ff28c62cce1bbe9269587725e9d15db4cf5bdd96405917a0d3",
+   "hash_after": "8958e9be82c286628ac1818f941b4b6b125e0f11743a67c073277529e44add6d",
+   "hash_before": "73439c7f7be27fcd692ae0c6a963b6cf7aa47f7cd5c12f1ec7cab420df65307d",
    "hash_parts": {
     "cards": "abbd1f7d9800",
     "diplomacy": "e0fb64d1a707",
@@ -11093,7 +11093,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11146,8 +11146,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "df758434a7c6155458106cc52a1808864b5e3f802d43e1ec12e2068f8fc5727e",
-   "hash_before": "b4b1be621dc3fea4333b9d6f70bc72d097b80d544329457923fef0585c88f94b",
+   "hash_after": "99ffa2827b9bd451abf991e12e3443ef18585ce3de848821fc5cbce54b772120",
+   "hash_before": "8958e9be82c286628ac1818f941b4b6b125e0f11743a67c073277529e44add6d",
    "hash_parts": {
     "cards": "a342b88a30a5",
     "diplomacy": "e0fb64d1a707",
@@ -11155,7 +11155,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11208,8 +11208,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "eb4dda2529897d1de973982ed344db995f3d23ee4ac2a39070de2d09be76195c",
-   "hash_before": "df758434a7c6155458106cc52a1808864b5e3f802d43e1ec12e2068f8fc5727e",
+   "hash_after": "093f1dc7824b8d96bcb620e85bfe1e4b56f7ee3d9bd3d898e368789515b94c5b",
+   "hash_before": "99ffa2827b9bd451abf991e12e3443ef18585ce3de848821fc5cbce54b772120",
    "hash_parts": {
     "cards": "84f752a9f995",
     "diplomacy": "e0fb64d1a707",
@@ -11217,7 +11217,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11270,8 +11270,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "eb5d69659aef10229f8ff319d09c676cc337a8d427b1bdfa9bb291085abd94bb",
-   "hash_before": "eb4dda2529897d1de973982ed344db995f3d23ee4ac2a39070de2d09be76195c",
+   "hash_after": "d84099a5484aadd87dc5a7df87bbc8f9bf5a4225cd34ca825606dbb3c23035bb",
+   "hash_before": "093f1dc7824b8d96bcb620e85bfe1e4b56f7ee3d9bd3d898e368789515b94c5b",
    "hash_parts": {
     "cards": "00576b2d866e",
     "diplomacy": "e0fb64d1a707",
@@ -11279,7 +11279,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "472ce4a4addc",
+    "gv.ie_markers": "b72e181d29b4",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11356,8 +11356,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b8897ff17ac42ce31303a6b9a448f60d38d5c171b99e32c1ba9025ecec228552",
-   "hash_before": "eb5d69659aef10229f8ff319d09c676cc337a8d427b1bdfa9bb291085abd94bb",
+   "hash_after": "88aeb87cb4a7f2437344f60ed257e1363647b1ee14b0dcd102979ec3f08fadad",
+   "hash_before": "d84099a5484aadd87dc5a7df87bbc8f9bf5a4225cd34ca825606dbb3c23035bb",
    "hash_parts": {
     "cards": "00576b2d866e",
     "diplomacy": "e0fb64d1a707",
@@ -11365,7 +11365,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "50989467cd07",
+    "gv.ie_markers": "21ceb697e211",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11416,8 +11416,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "29c99b9a7de6d8d8860a8c7ab6a7b45524f8a36af22dad036284a9ff10ab8573",
-   "hash_before": "b8897ff17ac42ce31303a6b9a448f60d38d5c171b99e32c1ba9025ecec228552",
+   "hash_after": "57645be56a6a1bf860b023b8e10f41211ce7f2ca4db220e642a7bd803fedd857",
+   "hash_before": "88aeb87cb4a7f2437344f60ed257e1363647b1ee14b0dcd102979ec3f08fadad",
    "hash_parts": {
     "cards": "00576b2d866e",
     "diplomacy": "e0fb64d1a707",
@@ -11425,7 +11425,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "50989467cd07",
+    "gv.ie_markers": "21ceb697e211",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11499,8 +11499,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f22c68f6227ff3e452d6660dcfaef7e9bb37af61d8ed263bb376b59124770825",
-   "hash_before": "29c99b9a7de6d8d8860a8c7ab6a7b45524f8a36af22dad036284a9ff10ab8573",
+   "hash_after": "2b02330760ce331165387692422bb2f6e192a9ea05771b4ddca132fc88a22715",
+   "hash_before": "57645be56a6a1bf860b023b8e10f41211ce7f2ca4db220e642a7bd803fedd857",
    "hash_parts": {
     "cards": "c0b977733704",
     "diplomacy": "e0fb64d1a707",
@@ -11508,7 +11508,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "50989467cd07",
+    "gv.ie_markers": "21ceb697e211",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11561,8 +11561,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "078c6cccc1fed96302b75d8f5a02305b0d069a7ad5dc52fd8312ea1bc93cf694",
-   "hash_before": "f22c68f6227ff3e452d6660dcfaef7e9bb37af61d8ed263bb376b59124770825",
+   "hash_after": "5504c88833d942a28a0cf9060a9acd0b22a30c0a3a99efca0264c52ed5a685f4",
+   "hash_before": "2b02330760ce331165387692422bb2f6e192a9ea05771b4ddca132fc88a22715",
    "hash_parts": {
     "cards": "ee7d1fb0060b",
     "diplomacy": "e0fb64d1a707",
@@ -11570,7 +11570,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "50989467cd07",
+    "gv.ie_markers": "21ceb697e211",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11623,8 +11623,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8660852d3469fa0daab11625c5a099691d49d735c135e7567f4758e023276656",
-   "hash_before": "078c6cccc1fed96302b75d8f5a02305b0d069a7ad5dc52fd8312ea1bc93cf694",
+   "hash_after": "c424900eff45fd010a89e0e824de4e341a2ce9d0297e41675542d79ec372a269",
+   "hash_before": "5504c88833d942a28a0cf9060a9acd0b22a30c0a3a99efca0264c52ed5a685f4",
    "hash_parts": {
     "cards": "d7a32855c093",
     "diplomacy": "e0fb64d1a707",
@@ -11632,7 +11632,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "50989467cd07",
+    "gv.ie_markers": "21ceb697e211",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11709,8 +11709,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "61741fa15855d83d38edd54ca59919dcb6df589add515d8a995957c82b6bbb3e",
-   "hash_before": "8660852d3469fa0daab11625c5a099691d49d735c135e7567f4758e023276656",
+   "hash_after": "005c7eae4f595029147f4392fdb72447061438283dddbe1e1038bab8ed378e90",
+   "hash_before": "c424900eff45fd010a89e0e824de4e341a2ce9d0297e41675542d79ec372a269",
    "hash_parts": {
     "cards": "d7a32855c093",
     "diplomacy": "e0fb64d1a707",
@@ -11718,7 +11718,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "541afedaa5d8",
+    "gv.ie_markers": "89366b1bd755",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11767,8 +11767,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d07a4d60d4edd1015cd4fee1066d05deae34bc37a448ff5b85f1bd984f7ef4a1",
-   "hash_before": "61741fa15855d83d38edd54ca59919dcb6df589add515d8a995957c82b6bbb3e",
+   "hash_after": "be19170815320ba7d1156b16c5541fdaa0e4586b18f107789aa5ac1d7bdc3646",
+   "hash_before": "005c7eae4f595029147f4392fdb72447061438283dddbe1e1038bab8ed378e90",
    "hash_parts": {
     "cards": "49d069c992ed",
     "diplomacy": "e0fb64d1a707",
@@ -11776,7 +11776,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "541afedaa5d8",
+    "gv.ie_markers": "89366b1bd755",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11853,8 +11853,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "30dea9f17b69752b877de802e3ce625d379e4cb5aad6c3e0fdaf79035a592242",
-   "hash_before": "d07a4d60d4edd1015cd4fee1066d05deae34bc37a448ff5b85f1bd984f7ef4a1",
+   "hash_after": "c953defa2eb90473974aac5e0cc83422f51d02367da9e7f85c0549e8117e39ba",
+   "hash_before": "be19170815320ba7d1156b16c5541fdaa0e4586b18f107789aa5ac1d7bdc3646",
    "hash_parts": {
     "cards": "49d069c992ed",
     "diplomacy": "e0fb64d1a707",
@@ -11862,7 +11862,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11915,8 +11915,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b5fa8794a68e94bff44437c9e0c5e0602d5939424bb647e177e90788c939ac86",
-   "hash_before": "30dea9f17b69752b877de802e3ce625d379e4cb5aad6c3e0fdaf79035a592242",
+   "hash_after": "d57ae6ec616ebf2d2f29020f99ddcf63979667421134d19a6b37845205a1fd16",
+   "hash_before": "c953defa2eb90473974aac5e0cc83422f51d02367da9e7f85c0549e8117e39ba",
    "hash_parts": {
     "cards": "25580e25a55b",
     "diplomacy": "e0fb64d1a707",
@@ -11924,7 +11924,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -11975,8 +11975,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "092c3cac8b61245dcea312c1a7d77294a85d59730b5143ced182e030ccb7a3de",
-   "hash_before": "b5fa8794a68e94bff44437c9e0c5e0602d5939424bb647e177e90788c939ac86",
+   "hash_after": "7a095cec1ddcb1c7c532f3b6906d3d4dbfd21a27897dda86944586fd81ccf07b",
+   "hash_before": "d57ae6ec616ebf2d2f29020f99ddcf63979667421134d19a6b37845205a1fd16",
    "hash_parts": {
     "cards": "25580e25a55b",
     "diplomacy": "e0fb64d1a707",
@@ -11984,7 +11984,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -12043,8 +12043,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bfd86338152d11c45de7040e0e964ad204c672d4c96e56d405b41f55f8d322d2",
-   "hash_before": "092c3cac8b61245dcea312c1a7d77294a85d59730b5143ced182e030ccb7a3de",
+   "hash_after": "3eedce725aa5f06b5698cc0d5c3207abd9952199331aa1d8910f96d08babe931",
+   "hash_before": "7a095cec1ddcb1c7c532f3b6906d3d4dbfd21a27897dda86944586fd81ccf07b",
    "hash_parts": {
     "cards": "c1a76cb24eda",
     "diplomacy": "e0fb64d1a707",
@@ -12052,7 +12052,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -12105,8 +12105,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "63ae73f5f707f89f9adf9eba2ad15d80a9ef1222db6a21e22cfa617f65e92288",
-   "hash_before": "bfd86338152d11c45de7040e0e964ad204c672d4c96e56d405b41f55f8d322d2",
+   "hash_after": "d5708a733218fba874eec74d6178c4b11dd35bb4b7e143c2857f8917013e3421",
+   "hash_before": "3eedce725aa5f06b5698cc0d5c3207abd9952199331aa1d8910f96d08babe931",
    "hash_parts": {
     "cards": "441a064a5570",
     "diplomacy": "e0fb64d1a707",
@@ -12114,7 +12114,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -12167,8 +12167,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8f148a2dfdd2b047b4b1d9b41a7f91d6a279f2917e88cf6674a0635de8061e79",
-   "hash_before": "63ae73f5f707f89f9adf9eba2ad15d80a9ef1222db6a21e22cfa617f65e92288",
+   "hash_after": "ed823572972ae647fd5db1d68256490cb76b1b76dd7105e4cc26abd44491bf1f",
+   "hash_before": "d5708a733218fba874eec74d6178c4b11dd35bb4b7e143c2857f8917013e3421",
    "hash_parts": {
     "cards": "e8be607577b2",
     "diplomacy": "e0fb64d1a707",
@@ -12176,7 +12176,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "0346316d7eb5",
@@ -12229,8 +12229,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "379fb470e2b38ebcbf52881619c40612b82334196834bbb6ca285439befd06eb",
-   "hash_before": "8f148a2dfdd2b047b4b1d9b41a7f91d6a279f2917e88cf6674a0635de8061e79",
+   "hash_after": "ceb104dbb7a49d3aff97ddeeb45614d2edd1ef1d566556a6b0234515f6cd0e01",
+   "hash_before": "ed823572972ae647fd5db1d68256490cb76b1b76dd7105e4cc26abd44491bf1f",
    "hash_parts": {
     "cards": "e648d5f19234",
     "diplomacy": "e0fb64d1a707",
@@ -12238,7 +12238,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12291,8 +12291,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d4eeaa366e8cc5e59ec2430eb17aa53decd9776ea5a29175636537d37926c582",
-   "hash_before": "379fb470e2b38ebcbf52881619c40612b82334196834bbb6ca285439befd06eb",
+   "hash_after": "1690d90ee08fda8dbdf985b4252d04dbeb6ac58ef1a77dc7504cadf80a9cddcf",
+   "hash_before": "ceb104dbb7a49d3aff97ddeeb45614d2edd1ef1d566556a6b0234515f6cd0e01",
    "hash_parts": {
     "cards": "c5b3a26fc6b6",
     "diplomacy": "e0fb64d1a707",
@@ -12300,7 +12300,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12349,8 +12349,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "506e6d3ef4c7bd658eef1d1562812ba339b452939535ace79d745ac7f2de4029",
-   "hash_before": "d4eeaa366e8cc5e59ec2430eb17aa53decd9776ea5a29175636537d37926c582",
+   "hash_after": "a35dff0ca04408e87824a8b565f40b63607be679985b31ed333d2143bbb24e75",
+   "hash_before": "1690d90ee08fda8dbdf985b4252d04dbeb6ac58ef1a77dc7504cadf80a9cddcf",
    "hash_parts": {
     "cards": "e85b3956aabc",
     "diplomacy": "e0fb64d1a707",
@@ -12358,7 +12358,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12411,8 +12411,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "fec4862209c203d053859aca2b3a31ef67644dc4cc473b6a3a457f8c2763bed7",
-   "hash_before": "506e6d3ef4c7bd658eef1d1562812ba339b452939535ace79d745ac7f2de4029",
+   "hash_after": "25b5b6e1676330449d8fcf5c5e084430cb7ab17e163235e72c143eb16b4695e5",
+   "hash_before": "a35dff0ca04408e87824a8b565f40b63607be679985b31ed333d2143bbb24e75",
    "hash_parts": {
     "cards": "66fc1a2c3db6",
     "diplomacy": "e0fb64d1a707",
@@ -12420,7 +12420,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "cabfb06f0f54",
+    "gv.ie_markers": "fbddf05e70b9",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12497,8 +12497,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "afa14820b77d0430ec86b7cd2bbbd3c0a337da2838d74a9920533387b181a046",
-   "hash_before": "fec4862209c203d053859aca2b3a31ef67644dc4cc473b6a3a457f8c2763bed7",
+   "hash_after": "1eec0f2e54089b3209d31a45bdb08c0b0d7588aca24b8c16f66f68e893d0dd9a",
+   "hash_before": "25b5b6e1676330449d8fcf5c5e084430cb7ab17e163235e72c143eb16b4695e5",
    "hash_parts": {
     "cards": "66fc1a2c3db6",
     "diplomacy": "e0fb64d1a707",
@@ -12506,7 +12506,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "b4b5ec6845b1",
+    "gv.ie_markers": "cb12618d426a",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12559,8 +12559,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "34686ff1ca1daeeb90a2f4956a42e497174d2ba8579a92b5ddd4b2e51cde7f99",
-   "hash_before": "afa14820b77d0430ec86b7cd2bbbd3c0a337da2838d74a9920533387b181a046",
+   "hash_after": "edd7fb1b22bce77304f5fdc4f6906fc308d6e1eb8c36c2b4bed8269ddb0575d4",
+   "hash_before": "1eec0f2e54089b3209d31a45bdb08c0b0d7588aca24b8c16f66f68e893d0dd9a",
    "hash_parts": {
     "cards": "a28018dd9682",
     "diplomacy": "e0fb64d1a707",
@@ -12568,7 +12568,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "b4b5ec6845b1",
+    "gv.ie_markers": "cb12618d426a",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "2e24cc6b9ace",
@@ -12617,8 +12617,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "46f86ef303c5619cb833cc8475ec9f26ad75d7c4264104575b18d926a527e3c9",
-   "hash_before": "34686ff1ca1daeeb90a2f4956a42e497174d2ba8579a92b5ddd4b2e51cde7f99",
+   "hash_after": "f982d2607074ae5a4e8aa09fd27ea955e7141a4aeff88193672d0e9bd159944e",
+   "hash_before": "edd7fb1b22bce77304f5fdc4f6906fc308d6e1eb8c36c2b4bed8269ddb0575d4",
    "hash_parts": {
     "cards": "280eb76a68ab",
     "diplomacy": "e0fb64d1a707",
@@ -12626,7 +12626,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "b4b5ec6845b1",
+    "gv.ie_markers": "cb12618d426a",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "91f61ba03ed3",
@@ -12703,8 +12703,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "bc9d8f470fed2b89b0e110f310d1c877b47ae315b461de5ef515bb6f96896896",
-   "hash_before": "46f86ef303c5619cb833cc8475ec9f26ad75d7c4264104575b18d926a527e3c9",
+   "hash_after": "0ccacd17295e36bc69ee7c030191a51aece017bf8e851ef19a65c791b143bf76",
+   "hash_before": "f982d2607074ae5a4e8aa09fd27ea955e7141a4aeff88193672d0e9bd159944e",
    "hash_parts": {
     "cards": "280eb76a68ab",
     "diplomacy": "e0fb64d1a707",
@@ -12712,7 +12712,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "91f61ba03ed3",
@@ -12765,8 +12765,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "831b3745e17041304fab6207122cd61786ba7d7caa3917f5b8643e76b44815f8",
-   "hash_before": "bc9d8f470fed2b89b0e110f310d1c877b47ae315b461de5ef515bb6f96896896",
+   "hash_after": "1305337f4f0a70de1fe45f7ca08296bfbc351c6ef04d5935cc269086c40e0de2",
+   "hash_before": "0ccacd17295e36bc69ee7c030191a51aece017bf8e851ef19a65c791b143bf76",
    "hash_parts": {
     "cards": "6ac8d85036e4",
     "diplomacy": "e0fb64d1a707",
@@ -12774,7 +12774,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "91f61ba03ed3",
@@ -12827,8 +12827,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "f0f3117090999b7498c5dc2ecd6637721b8a45a222fc6909adf9a6022d2f981e",
-   "hash_before": "831b3745e17041304fab6207122cd61786ba7d7caa3917f5b8643e76b44815f8",
+   "hash_after": "8bf3a033171bee9d6764fa03575d500b270b82805d9e9a96a8c39b2237bf2613",
+   "hash_before": "1305337f4f0a70de1fe45f7ca08296bfbc351c6ef04d5935cc269086c40e0de2",
    "hash_parts": {
     "cards": "3434be1ea17b",
     "diplomacy": "e0fb64d1a707",
@@ -12836,7 +12836,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a885b924de2e",
@@ -12889,8 +12889,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "89a9ec84596d81fb592a55bed73b79d0b45a5036c7f4fd2231a3c8df5bd49e72",
-   "hash_before": "f0f3117090999b7498c5dc2ecd6637721b8a45a222fc6909adf9a6022d2f981e",
+   "hash_after": "70a9e52b75c2e1d3bdcace0623a7cde6a23633aba2848514ea567a5e7f2b64dc",
+   "hash_before": "8bf3a033171bee9d6764fa03575d500b270b82805d9e9a96a8c39b2237bf2613",
    "hash_parts": {
     "cards": "1aa7866db7fd",
     "diplomacy": "e0fb64d1a707",
@@ -12898,7 +12898,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a885b924de2e",
@@ -12951,8 +12951,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "6c18a716d83b93369836506b6f794ee55b650b7ea6af9da3bc4eee54282648f3",
-   "hash_before": "89a9ec84596d81fb592a55bed73b79d0b45a5036c7f4fd2231a3c8df5bd49e72",
+   "hash_after": "0b0aeaa7afd174550d2c69a145f3e30f02d81242f038b503523aca77898e1cda",
+   "hash_before": "70a9e52b75c2e1d3bdcace0623a7cde6a23633aba2848514ea567a5e7f2b64dc",
    "hash_parts": {
     "cards": "24c6341d91e4",
     "diplomacy": "e0fb64d1a707",
@@ -12960,7 +12960,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a885b924de2e",
@@ -13013,8 +13013,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "dd87e63ecd96c1e11f256c336b230f802ada309198af3d73deba5d3f45679720",
-   "hash_before": "6c18a716d83b93369836506b6f794ee55b650b7ea6af9da3bc4eee54282648f3",
+   "hash_after": "b3b90a2ab91e6741f23092b1f7dfc6b4e830bafccd6b99b04f7696d011795056",
+   "hash_before": "0b0aeaa7afd174550d2c69a145f3e30f02d81242f038b503523aca77898e1cda",
    "hash_parts": {
     "cards": "17e30faa1ed7",
     "diplomacy": "e0fb64d1a707",
@@ -13022,7 +13022,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a885b924de2e",
@@ -13068,8 +13068,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d9e054ea4d44a0fbdd26492938894deb2a4a562db7903277875dd1410c250f52",
-   "hash_before": "dd87e63ecd96c1e11f256c336b230f802ada309198af3d73deba5d3f45679720",
+   "hash_after": "a1a84f678de943546ed3a561aafae64fa48d43ef14fb02edec56b9ed224fa8af",
+   "hash_before": "b3b90a2ab91e6741f23092b1f7dfc6b4e830bafccd6b99b04f7696d011795056",
    "hash_parts": {
     "cards": "17e30faa1ed7",
     "diplomacy": "e0fb64d1a707",
@@ -13077,7 +13077,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "ff504031ea1f",
@@ -13130,8 +13130,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "4e009625b0677efea53c77fdab9d924d74c1a716e80399ca114bb71cf6470b30",
-   "hash_before": "d9e054ea4d44a0fbdd26492938894deb2a4a562db7903277875dd1410c250f52",
+   "hash_after": "f65f98f329adb3925eb5f8d2448734e8d10b46365d4f92e8d74bbd6f453b45c0",
+   "hash_before": "a1a84f678de943546ed3a561aafae64fa48d43ef14fb02edec56b9ed224fa8af",
    "hash_parts": {
     "cards": "429767749edd",
     "diplomacy": "e0fb64d1a707",
@@ -13139,7 +13139,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "ff504031ea1f",
@@ -13192,8 +13192,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "9055b120c19f159a2d7190652e18959d8b99ec89601754c34cba0e43a468f121",
-   "hash_before": "4e009625b0677efea53c77fdab9d924d74c1a716e80399ca114bb71cf6470b30",
+   "hash_after": "0d3cf8fd0cc3208b6951ccad44de55e5d5640b7ca6f96afe64bbd6aca1668832",
+   "hash_before": "f65f98f329adb3925eb5f8d2448734e8d10b46365d4f92e8d74bbd6f453b45c0",
    "hash_parts": {
     "cards": "6dd081895413",
     "diplomacy": "e0fb64d1a707",
@@ -13201,7 +13201,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "ff504031ea1f",
@@ -13247,8 +13247,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "6185f66934b314dab8c10b3e909c85632c48448493f37efbaa36cb5439c1a55a",
-   "hash_before": "9055b120c19f159a2d7190652e18959d8b99ec89601754c34cba0e43a468f121",
+   "hash_after": "4e3a7b211827c94e48944959c2c6cf96e108ca3ab0529b717838a0d301714eb4",
+   "hash_before": "0d3cf8fd0cc3208b6951ccad44de55e5d5640b7ca6f96afe64bbd6aca1668832",
    "hash_parts": {
     "cards": "6dd081895413",
     "diplomacy": "e0fb64d1a707",
@@ -13256,7 +13256,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "22461af9b533",
@@ -13302,8 +13302,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "d9d51fd7a02010d4682fbe059fe15d518db10028e36a36bf7a1ce617a1ba7b9a",
-   "hash_before": "6185f66934b314dab8c10b3e909c85632c48448493f37efbaa36cb5439c1a55a",
+   "hash_after": "e7973cb152d2be72706053428174135bdfdf2f39dd3f0c8e090ce4442eb72ca8",
+   "hash_before": "4e3a7b211827c94e48944959c2c6cf96e108ca3ab0529b717838a0d301714eb4",
    "hash_parts": {
     "cards": "6dd081895413",
     "diplomacy": "e0fb64d1a707",
@@ -13311,7 +13311,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "cec717db8bc6",
@@ -13357,8 +13357,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "70bb4a876787163c4ac650538eebb2845ecf815eefe778a15ea415e6af7818c4",
-   "hash_before": "d9d51fd7a02010d4682fbe059fe15d518db10028e36a36bf7a1ce617a1ba7b9a",
+   "hash_after": "0531cdfae9b305c511c2a8331d5aa2a9445b42ace1acb5a0b643d5b8cebb4cc9",
+   "hash_before": "e7973cb152d2be72706053428174135bdfdf2f39dd3f0c8e090ce4442eb72ca8",
    "hash_parts": {
     "cards": "c3f4a2113e51",
     "diplomacy": "e0fb64d1a707",
@@ -13366,7 +13366,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "cec717db8bc6",
@@ -13415,8 +13415,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "b10e96337d28f5aa8e6260600f50e44a7391792bbcfaedaed58901ac43b71518",
-   "hash_before": "70bb4a876787163c4ac650538eebb2845ecf815eefe778a15ea415e6af7818c4",
+   "hash_after": "4bbf9b1ee436fbc9897f70b5f41838f79c5d4a3233301910fe21454ee5cb7a95",
+   "hash_before": "0531cdfae9b305c511c2a8331d5aa2a9445b42ace1acb5a0b643d5b8cebb4cc9",
    "hash_parts": {
     "cards": "21448fce27cf",
     "diplomacy": "e0fb64d1a707",
@@ -13424,7 +13424,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "790a1eddd6e2",
@@ -13476,8 +13476,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "e9fbacc66fda9fc31c9c8a61dc5d5ac62813fa4047229d22f15b95bc1b2db450",
-   "hash_before": "b10e96337d28f5aa8e6260600f50e44a7391792bbcfaedaed58901ac43b71518",
+   "hash_after": "936ea2b5f13e8f8dabc5d1c1aababf48ae2ba4a699259d7761b68a261958784e",
+   "hash_before": "4bbf9b1ee436fbc9897f70b5f41838f79c5d4a3233301910fe21454ee5cb7a95",
    "hash_parts": {
     "cards": "efea3d2e3679",
     "diplomacy": "e0fb64d1a707",
@@ -13485,7 +13485,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "790a1eddd6e2",
@@ -13534,8 +13534,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "34a955e2ed81365bf18284645e0eb748ee74c1d39b5c62a70f503a098c09c6ed",
-   "hash_before": "e9fbacc66fda9fc31c9c8a61dc5d5ac62813fa4047229d22f15b95bc1b2db450",
+   "hash_after": "30dcdb3dc8ba51d65f389676ef28699893f9d033ae34c812c89c33700da368a1",
+   "hash_before": "936ea2b5f13e8f8dabc5d1c1aababf48ae2ba4a699259d7761b68a261958784e",
    "hash_parts": {
     "cards": "c6aad0c0f220",
     "diplomacy": "e0fb64d1a707",
@@ -13543,7 +13543,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "eff501694e1d",
@@ -13595,8 +13595,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "62f64c323a7f623d8764d4bb6b09dbc836d82a0761dabd2026d976de73658986",
-   "hash_before": "34a955e2ed81365bf18284645e0eb748ee74c1d39b5c62a70f503a098c09c6ed",
+   "hash_after": "01bb429cdd4148811f38a2ee699a17638c932282f9420e8088849bfc659ce249",
+   "hash_before": "30dcdb3dc8ba51d65f389676ef28699893f9d033ae34c812c89c33700da368a1",
    "hash_parts": {
     "cards": "57faf6f10948",
     "diplomacy": "e0fb64d1a707",
@@ -13604,7 +13604,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "eff501694e1d",
@@ -13653,8 +13653,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "708de3ddd0544ee5760a730b99613d996312df1a2ffceef7ca953dd7d7494c56",
-   "hash_before": "62f64c323a7f623d8764d4bb6b09dbc836d82a0761dabd2026d976de73658986",
+   "hash_after": "db9d5b0ccbad2286f7b0cfc55073d8b8b333f6dbe70650f2afe5fce9e5b0af8f",
+   "hash_before": "01bb429cdd4148811f38a2ee699a17638c932282f9420e8088849bfc659ce249",
    "hash_parts": {
     "cards": "929518d92e00",
     "diplomacy": "e0fb64d1a707",
@@ -13662,7 +13662,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86b2b53d0aac",
@@ -13714,8 +13714,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "004dd7318f5f2373994ca2d10028253e4b9172df83e3db6ab0a3a81728e2c72b",
-   "hash_before": "708de3ddd0544ee5760a730b99613d996312df1a2ffceef7ca953dd7d7494c56",
+   "hash_after": "7c9cd270d280f0ca3a78d1e579b16d0fd7e7acd94334ed79914132491e92b9b3",
+   "hash_before": "db9d5b0ccbad2286f7b0cfc55073d8b8b333f6dbe70650f2afe5fce9e5b0af8f",
    "hash_parts": {
     "cards": "d4cc05e5574c",
     "diplomacy": "e0fb64d1a707",
@@ -13723,7 +13723,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "86b2b53d0aac",
@@ -13772,8 +13772,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c3f60badc17946163cacbc1a8b3dbf24e24267fedfb6d98603f9a99bede0ced4",
-   "hash_before": "004dd7318f5f2373994ca2d10028253e4b9172df83e3db6ab0a3a81728e2c72b",
+   "hash_after": "79bd246472e3c565dc28782c883b6c43199a567878ce36d2e873ed46d08468a2",
+   "hash_before": "7c9cd270d280f0ca3a78d1e579b16d0fd7e7acd94334ed79914132491e92b9b3",
    "hash_parts": {
     "cards": "d83685d63c3d",
     "diplomacy": "e0fb64d1a707",
@@ -13781,7 +13781,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a3bd52550230",
@@ -13833,8 +13833,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "8ca18186c93d1a4b2213d38cd95b51f3861ad3976df84905a899179fe0f5e84e",
-   "hash_before": "c3f60badc17946163cacbc1a8b3dbf24e24267fedfb6d98603f9a99bede0ced4",
+   "hash_after": "fe23a863900037927239a4ead02da4043068e2e0815ded73a8e2f7735154de04",
+   "hash_before": "79bd246472e3c565dc28782c883b6c43199a567878ce36d2e873ed46d08468a2",
    "hash_parts": {
     "cards": "9ebc6666fc0a",
     "diplomacy": "e0fb64d1a707",
@@ -13842,7 +13842,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "a3bd52550230",
@@ -13891,8 +13891,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "a82b932590c19947e8f92ac5986d66d3b41ba7f3e06394e6cdf58c711369f40b",
-   "hash_before": "8ca18186c93d1a4b2213d38cd95b51f3861ad3976df84905a899179fe0f5e84e",
+   "hash_after": "5b6d30ff9bc55e94a3aff4751a7427e7bf2b4c6ed55395778475db98e7d7c4eb",
+   "hash_before": "fe23a863900037927239a4ead02da4043068e2e0815ded73a8e2f7735154de04",
    "hash_parts": {
     "cards": "560f7b48b623",
     "diplomacy": "e0fb64d1a707",
@@ -13900,7 +13900,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "7019c3a51c3f",
@@ -13952,8 +13952,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "6576e7b6dcc7b7ce3031833d06dbf940384217598d4839ba45b7faddb7a81a98",
-   "hash_before": "a82b932590c19947e8f92ac5986d66d3b41ba7f3e06394e6cdf58c711369f40b",
+   "hash_after": "55815293abc4549d50c3ed6f5faf4ded4aa698f35759bc2a22cef0065f84b89e",
+   "hash_before": "5b6d30ff9bc55e94a3aff4751a7427e7bf2b4c6ed55395778475db98e7d7c4eb",
    "hash_parts": {
     "cards": "67e2e6940758",
     "diplomacy": "e0fb64d1a707",
@@ -13961,7 +13961,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "7019c3a51c3f",
@@ -14010,8 +14010,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c46b808b8d55ae6da44bbc49969d6e78949f85735354bb6bb1d90ecc9ac29e23",
-   "hash_before": "6576e7b6dcc7b7ce3031833d06dbf940384217598d4839ba45b7faddb7a81a98",
+   "hash_after": "dd796f0fe92cb8ddd9ba5fcd687650e6bfc6b28e162adf5efee2df413e7e39b8",
+   "hash_before": "55815293abc4549d50c3ed6f5faf4ded4aa698f35759bc2a22cef0065f84b89e",
    "hash_parts": {
     "cards": "2b001aa03af1",
     "diplomacy": "e0fb64d1a707",
@@ -14019,7 +14019,7 @@
     "edicts": "4f53cda18c2b",
     "game": "1ee4f302e3bf",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "721d9c9c2575",
@@ -14075,8 +14075,8 @@
     "schema": 1
    },
    "game_id": 1,
-   "hash_after": "c5e84e0b8f0695ed7631ef4f1f110d57b716847ccfd9d5c0b430bf1f4770868a",
-   "hash_before": "c46b808b8d55ae6da44bbc49969d6e78949f85735354bb6bb1d90ecc9ac29e23",
+   "hash_after": "55e2627dee9b8fb5e96b7b4f8d933fb889edbdd1c2014d962d9a3d50a8661ac3",
+   "hash_before": "dd796f0fe92cb8ddd9ba5fcd687650e6bfc6b28e162adf5efee2df413e7e39b8",
    "hash_parts": {
     "cards": "fcd319207bdd",
     "diplomacy": "d3809858b567",
@@ -14084,7 +14084,7 @@
     "edicts": "4f53cda18c2b",
     "game": "42dcfcb76601",
     "gv.ie_board": "b5bea41b6c62",
-    "gv.ie_markers": "99ccaa8f1b4e",
+    "gv.ie_markers": "c164d546014e",
     "headline_picks": "4f53cda18c2b",
     "headlines": "4f53cda18c2b",
     "players": "f5175d4dfd21",

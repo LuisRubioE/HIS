@@ -23,6 +23,10 @@ def refresh(db, game) -> dict:
     if code == "pip":
         from .pip_vp import refresh as pip
         out["vp"] = pip(db, game)
+    if code == "ie":
+        # IE's key and power projection markers first: the hand sizes read the keys
+        from .ie_tracks import refresh as ie_tracks
+        out["ie_tracks"] = ie_tracks(db, game)
     if code in ("tm", "ie"):
         from .hand_sizes import refresh as hands
         out["hand_sizes"] = hands(db, game)

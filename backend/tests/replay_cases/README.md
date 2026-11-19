@@ -39,7 +39,7 @@ las dos negociaciones limitadas y la Dinastía Macedonia) y los Edictos.
 | Caso | Juego | Turnos | Acciones aceptadas |
 |---|---|---|---|
 | `tm_scripted_4turns.json` | TM | 1 → 5 | 260 (con rescates, beneficios del captor y declaraciones de guerra) |
-| `ie_scripted_3turns.json` | IE | 1 → 4 | 187 |
+| `ie_scripted_3turns.json` | IE | 1 → 4 | 187 (regenerado el 19 de noviembre: las pistas de llaves las mueve el servidor) |
 | `pip_scripted_4turns.json` | PIP | 1 → 5 | 87 |
 | `pip_full_4turns.json` | PIP | 1 → 5 | 163 (los Edictos de cada turno con Oración Santa y Brujería, que se anulan y deshacen; el Cónclave de invierno resuelto, y con él el reparto) |
 | `tm_full_4turns.json` | TM | 1 → 5 | 328 (además el Espionaje jugado, las Headlines, la Primavera: escolta naval, despliegue, Preparativos de Guerra; y el Invierno con sus tiradas de verdad: comercio, caravanas, recursos que vuelven, colonias que se rellenan) |
