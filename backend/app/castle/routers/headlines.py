@@ -770,6 +770,24 @@ def pick_minor_power(
 
 # ── Headlines admin tradeoff (rank-2 d6 3-or-4) ──────────────────────────────
 
+# What sits on each power card when a game has no tm_vp yet (tm-map.js VP_START).
+_TM_VP_START_STORE = {"muslim": [{"type": "vp_granada", "label": "Granada", "vp": 1},
+                                 {"type": "vp_anfa_m", "label": "Anfa (Muslim)", "vp": 1}],
+                      "portugal": [], "spain": [], "france": []}
+
+
+def _with_headline_vp(raw, faction: str, n: int, roll: int) -> dict:
+    """tm_vp with n Headline VP markers (1 VP each, as the counter) added to
+    this player's card."""
+    import copy
+    tv = copy.deepcopy(raw) if isinstance(raw, dict) else {"store": copy.deepcopy(_TM_VP_START_STORE)}
+    store = tv["store"] if isinstance(tv.get("store"), dict) else {}
+    tv["store"] = store
+    store[faction] = list(store.get(faction) or []) + [
+        {"type": "vp_headline", "label": f"Headline: admin for VP (roll {roll})", "vp": 1} for _ in range(n)]
+    return tv
+
+
 @router.post("/admin-tradeoff", response_model=HeadlinesPhaseOut)
 def headlines_admin_tradeoff(
     game_id: int,
@@ -814,11 +832,12 @@ def headlines_admin_tradeoff(
         fm["headline_admin_loss"] = (fm.get("headline_admin_loss") or 0) + cost
         rm[rank2.player.faction] = fm
         gv["ruler_modifiers"] = rm
-        game.game_variables = gv
+        # The VP go on the player's card as Headline VP markers: TM VP are
+        # worked out from the map and those markers (castle/tm_vp.py), so a VP
+        # added to the total alone was taken away again at once.
+        gv["tm_vp"] = _with_headline_vp(gv.get("tm_vp"), rank2.player.faction, cost, roll)
         from sqlalchemy.orm.attributes import flag_modified
-        flag_modified(game, "game_variables")
-
-        rank2.player.current_vp = (rank2.player.current_vp or 0) + cost
+        deck_engine._tm_save_gv(db, game, gv)
 
         es["rank2_admin_tradeoff"] = "accepted"
         es["rank2_admin_tradeoff_cost"] = cost
