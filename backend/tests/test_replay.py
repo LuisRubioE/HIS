@@ -264,3 +264,25 @@ def test_a_minor_power_resolved_on_the_server_replays(new_game, admin_api, playe
     rc, out = _replay(gid)
     assert rc == 0, out
     assert "0 diverged, 0 not replayable" in out
+    assert sum(1 for ln in out.splitlines() if "gameplay.tm_resolve_minor" in ln and ln.rstrip().endswith("OK")) == 3
+
+
+def test_weddings_and_cartography_on_the_server_replay(new_game, admin_api, db):
+    """Phase 2, PR 3: a wedding roll, the Death Table and a Cartography VP come
+    back the same in the replay."""
+    from app.castle.deck_engine import _tm_board_def
+    import copy
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(_tm_board_def()["initial"]) + [{"kind": "control", "space": "ocean_3", "power": "france", "shape": "hex"}]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms,
+                                                                           "tm_weddings": {"dowry": {"isabella": 3}}}})
+    game = db.get(cm.CastleGame, gid)
+    game.current_turn = 3          # outside any command: the replay starts again from its resync snapshot
+    db.commit()
+    admin_api("POST", f"/games/{gid}/tm/cartography", json={"zone": "ocean_3", "player": "france"})
+    admin_api("POST", f"/games/{gid}/tm/weddings", json={"action": "wedding", "bride": "isabella"})
+    admin_api("POST", f"/games/{gid}/tm/weddings", json={"action": "death"})
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "3 reproduced, 0 diverged, 0 not replayable" in out

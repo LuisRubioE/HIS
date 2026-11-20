@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=60';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=51';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=61';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=52';
 import { renderIeMap, ieBusy } from './ie-map.js?v=12';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -8966,6 +8966,8 @@ const ACTION_EMOJI = {
   hand_sizes_from_map: '⚙️',
   ie_tracks_from_map: '⚙️',
   tm_minor_resolved: '🤝',
+  tm_wedding: '💍',
+  tm_cartography: '⭐',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9432,6 +9434,19 @@ function _formatLogEntryText(e) {
           + (d.tie ? ` (tie → ${lbl(d.winner)})` : '');
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
+    }
+    case 'tm_wedding': {
+      if (d.action === 'wedding') return `${d.bride_name} and ${d.suitor_name}: ${d.dice[0]}+${d.dice[1]} +${d.mod} dowry = ${d.total}: `
+        + (d.married ? `married; 1 VP to Spain, dynastic alliance with ${d.house_name}` : 'marriage postponed (the dowry stays)');
+      if (d.action === 'alcacovas') return 'Peace of Alcaçovas: Isabella of Asturias and Afonso of Portugal married at once; 1 VP to Spain';
+      if (d.action === 'death') return `Death table, Turn ${d.turn}: ` + (d.rolls || []).map(r => `${r.name} ${r.die} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')
+        + ((d.dowry_lost || []).length ? ` (dowry lost: ${d.dowry_lost.map(b => b.replace(/^\w/, c => c.toUpperCase())).join(', ')})` : '');
+      if (d.action === 'isolated') return `France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${d.turn})`;
+      return 'Royal weddings';
+    }
+    case 'tm_cartography': {
+      const lbl = { muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[d.player] || d.player;
+      return `${lbl} +1 VP: Cartography (${d.zone_name})`;
     }
     case 'ie_tracks_from_map':
       return 'From the map: ' + (d.changes || []).join(' · ');

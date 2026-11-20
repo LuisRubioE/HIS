@@ -838,12 +838,9 @@ function wirePanel(box) {
       }
     }
     else if (act === 'cart') {
-      const p = b.dataset.p;
-      if (exploredBy(place, p) && !cartHolders(place).includes(p) && cartHolders(place).length < cartTotal(place)) {
-        S.vars.vp.cur.store[p].push({ type: cartType(place), label: `Cartography (${placeName(place)})`, vp: 1 });
-        persistVar('vp', vpLog(`${PLAYER_LABEL[p]} +1 VP: Cartography (${placeName(place)})`));
-        renderVp(); draw();
-      }
+      // the server checks and gives it (backend castle/games/tm/weddings.py)
+      S.ctx.api.tmCartography(S.game.id, { zone: place, player: b.dataset.p }, S.ctx.faction())
+        .then(() => S.ctx.reload(), e => msg('Not done: ' + e.message));
     }
     else if (act === 'addstatus') {
       const type = document.getElementById('tm-add-status').value;
@@ -1467,7 +1464,7 @@ function wedFrom(raw) {
   const ok = (k) => Object.prototype.hasOwnProperty.call(ROYAL_TURN, k);
   const dowry = {}, married = {};
   Object.entries(s.dowry || {}).forEach(([b, n]) => { if (BRIDES[b]) dowry[b] = Math.max(0, Math.min(5, Number(n) || 0)); });
-  Object.entries(s.married || {}).forEach(([b, x]) => { if (BRIDES[b] && ok(x)) married[b] = x; });
+  Object.entries(s.married || {}).forEach(([b, x]) => { if (BRIDES[b] && ok(x) && SUITOR_HOUSE[x]) married[b] = x; });   // only a suitor marries
   return { dowry, married, dead: (s.dead || []).filter(ok), deathTurns: (s.deathTurns || []).map(Number), isolated: (s.isolated || []).map(Number) };
 }
 function W() { return S.vars.wed.cur; }
@@ -1673,38 +1670,14 @@ function weddingTools(ro) {
     <div class="tm-row"><span class="tm-lbl">France isolated (19.2)</span><span class="text-xs">${houses.size} of 3 dynastic alliances${houses.size ? ` (${[...houses].map(h => HOUSE_NAME[h]).join(', ')})` : ''}</span>
       ${all3 && !ro ? `<button class="btn-secondary btn-sm" data-bact="isolated" ${w.isolated.includes(t) ? 'disabled' : ''}>${w.isolated.includes(t) ? 'awarded this turn' : '+1 VP to Spain'}</button>` : ''}</div></div>`;
 }
-function spainVp(type, label) {
-  S.vars.vp.cur.store.spain.push({ type, label, vp: pieceDef(type).value || 1 });
-  persistVar('vp');
-}
-function marry(b, x, why) {
-  W().married[b] = x; delete W().dowry[b];
-  spainVp('vp_wedding', `Wedding: ${royalName(b)} and ${royalName(x)}`);
-  persistVar('wed');
-}
-async function weddingRoll(b) {
-  const w = W(), x = suitorOf(b), cp = w.dowry[b] || 0;
-  if (!x || cp < 1) return;
-  const mod = dowryMod(b, cp);
-  const [d1, d2] = await serverRoll(6, 2, `Royal wedding: ${royalName(b)} and ${royalName(x)} (dowry ${cp} CP, +${mod})`);
-  const total = d1 + d2 + mod, ok = total >= 9;
-  if (ok) marry(b, x);
-  S.ctx.log(`💍 ${royalName(b)} and ${royalName(x)}: ${d1}+${d2} +${mod} dowry = ${total}: ${ok ? `married; 1 VP to Spain, dynastic alliance with ${HOUSE_NAME[SUITOR_HOUSE[x]]}` : 'marriage postponed (the dowry stays)'}`);
-  bmsg(`${d1}+${d2} +${mod} = <strong>${total}</strong>: ${ok ? 'married, 1 VP to Spain.' : 'marriage postponed; the dowry stays.'}`);
-}
-async function deathRoll() {
-  const w = W(), t = turnNow();
-  const atRisk = Object.keys(DEATH).filter(k => royalAlive(k) && DEATH[k][t]);
-  if (!atRisk.length || w.deathTurns.includes(t)) return;
-  const dice = await serverRoll(6, atRisk.length, `Death table, Turn ${t}: ${atRisk.map(royalName).join(', ')}`);
-  const res = atRisk.map((k, i) => { const r = DEATH[k][t], dies = dice[i] >= r[0] && dice[i] <= r[1]; return { k, d: dice[i], dies }; });
-  // a postponed wedding loses its dowry when either of its royals dies
-  const couple = Object.fromEntries(Object.keys(w.dowry).map(b => [b, suitorOf(b)]));
-  res.filter(r => r.dies).forEach(r => w.dead.push(r.k));
-  Object.entries(couple).forEach(([b, x]) => { if (w.dead.includes(b) || w.dead.includes(x)) delete w.dowry[b]; });
-  w.deathTurns.push(t);
-  persistVar('wed', `☠ Death table, Turn ${t}: ${res.map(r => `${royalName(r.k)} ${r.d} ${r.dies ? '✝ dies' : 'lives'}`).join(', ')}`);
-  bmsg(res.map(r => `${ESC(royalName(r.k))}: ${r.d}, <strong>${r.dies ? 'dies' : 'lives'}</strong>`).join(' · '));
+// The server resolves them (backend castle/games/tm/weddings.py): the dice,
+// the marriage and its VP, the deaths and the dowries lost, France isolated;
+// the page shows the result and reloads.
+async function weddingAction(action, bride) {
+  const r = await S.ctx.api.tmWeddings(S.game.id, { action, bride: bride || null }, S.ctx.faction());
+  S.ctx.reload();
+  if (action === 'wedding') bmsg(`${r.dice[0]}+${r.dice[1]} +${r.mod} = <strong>${r.total}</strong>: ${r.married ? 'married, 1 VP to Spain.' : 'marriage postponed; the dowry stays.'}`);
+  else if (action === 'death') bmsg(r.rolls.map(x => `${ESC(x.name)}: ${x.die}, <strong>${x.dies ? 'dies' : 'lives'}</strong>`).join(' · '));
 }
 function wireBoardSide(box) {
   box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { _sel = S.markers[+b.dataset.pick]; S.pctrl.select(_sel); renderBoardSide(); }));
@@ -1738,14 +1711,10 @@ function wireBoardSide(box) {
         if (!w.dowry[br]) delete w.dowry[br];
         persistVar('wed', `💍 Promote Marriage: ${royalName(br)} and ${royalName(suitorOf(br))}, dowry ${was} → ${w.dowry[br] || 0} CP`);
       }
-      else if (act === 'wed') await weddingRoll(b.dataset.b);
-      else if (act === 'alcacovas') { marry('isabella', 'afonso'); S.ctx.log('💍 Peace of Alcaçovas: Isabella of Asturias and Afonso of Portugal married at once; 1 VP to Spain'); }
-      else if (act === 'death') await deathRoll();
-      else if (act === 'isolated') {
-        W().isolated.push(turnNow()); persistVar('wed');
-        spainVp('vp_isolated_france', `France isolated (Turn ${turnNow()})`);
-        S.ctx.log(`💍 France isolated: all three dynastic alliances in place; 1 VP to Spain (Turn ${turnNow()})`);
-      }
+      else if (act === 'wed') await weddingAction('wedding', b.dataset.b);
+      else if (act === 'alcacovas') await weddingAction('alcacovas');
+      else if (act === 'death') await weddingAction('death');
+      else if (act === 'isolated') await weddingAction('isolated');
     } catch (e) { bmsg('Not done: ' + ESC(e.message)); return; }
     renderDiplo(); renderPanel(); renderBoxes(); draw();
   }));
@@ -2371,5 +2340,5 @@ export function tmBusy() {
   return !!(S && (_moving || S.saving || S.dirty || (S.vars && Object.values(S.vars).some(v => v.dirty || v.saving))));
 }
 // exposed for tests
-export const _tm = { solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
+export const _tm = { wed: { from: (raw) => wedFrom(raw), suitorOf: (b) => suitorOf(b), royalAlive: (k) => royalAlive(k), marriageOn: (b) => marriageOn(b), alliedHouses: () => [...alliedHouses()], dowryMod }, solve, click: (id) => onPlaceClick(id), setMinorControl: (m, pl) => setMinorControl(m, pl), controllerOf: (id) => controllerOf(id), get state() { return S; }, get minors() { return S.vars.minors.cur; }, get vp() { return S.vars.vp.cur; },
   vpFor(markers) { const keep = S.markers; S.markers = markers; try { return computeVP(); } finally { S.markers = keep; } } };

@@ -1179,6 +1179,80 @@ def tm_resolve_minor(
     return res
 
 
+def _tm_participant(db: Session, game_id: int, current_user):
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not any(p.user_id == current_user.id for p in game.players) \
+            and current_user.role != getattr(his_models.UserRole, "admin", None):
+        raise HTTPException(403, "You are not in this game")
+    return game
+
+
+class _TmWeddingIn(BaseModel):
+    action: str                   # wedding | alcacovas | death | isolated
+    bride: Optional[str] = None
+
+
+@router.post("/games/{game_id}/tm/weddings")
+def tm_weddings(
+    game_id: int, data: _TmWeddingIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """TM royal weddings (19): a wedding roll, the Peace of Alcaçovas
+    marriage, the Death Table and France isolated, on the server
+    (castle/games/tm/weddings.py)."""
+    from ..games.tm import weddings as tm_wed
+    game = _tm_participant(db, game_id, current_user)
+    turn = game.current_turn or 1
+    gv = game.game_variables or {}
+    why = tm_wed.problem(gv, data.action, data.bride, turn)
+    if why:
+        raise HTTPException(400, why)
+    rng = rng_for(db, game)
+    w = tm_wed.wed_state(gv)
+    if data.action == "wedding":
+        x = tm_wed.suitor_of(w, data.bride, turn)
+        cp = w["dowry"].get(data.bride, 0)
+        why_roll = (f"TM 19 royal wedding: {tm_wed.royal_name(data.bride)} and {tm_wed.royal_name(x)} "
+                    f"(dowry {cp} CP, +{tm_wed.dowry_mod(data.bride, cp)})")
+    else:
+        why_roll = f"TM 19 Death Table, Turn {turn}: " + ", ".join(tm_wed.royal_name(k) for k in tm_wed.at_risk(w, turn))
+    new_gv, res = tm_wed.apply(gv, data.action, data.bride, turn, lambda n: rng.dice(n, why=why_roll))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_wedding", res)
+    db.commit()
+    return res
+
+
+class _TmCartIn(BaseModel):
+    zone: str
+    player: str
+
+
+@router.post("/games/{game_id}/tm/cartography")
+def tm_cartography(
+    game_id: int, data: _TmCartIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """TM Cartography (16.6): a player who explored an Ocean Zone and rolled
+    Gain VP takes one of its 1 VP markers (castle/games/tm/weddings.py)."""
+    from ..games.tm import weddings as tm_wed
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    why = tm_wed.cartography_problem(gv, data.zone, data.player)
+    if why:
+        raise HTTPException(400, why)
+    new_gv, res = tm_wed.cartography(gv, data.zone, data.player)
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_cartography", res)
+    db.commit()
+    return res
+
+
 class _CombatIn(BaseModel):
     kind: str                     # field | assault | intercept | avoid
     space: Optional[str] = None

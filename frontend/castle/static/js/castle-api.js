@@ -375,6 +375,14 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/minors/resolve${q}`, body);
   },
+  async tmWeddings(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/weddings${q}`, body);
+  },
+  async tmCartography(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/cartography${q}`, body);
+  },
   async tmCombat(gameId, body) {
     return _request('POST', `/games/${gameId}/tm/combat`, body);
   },

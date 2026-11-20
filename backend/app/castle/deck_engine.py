@@ -530,9 +530,12 @@ def _tm_board_def() -> dict:
                              "catalog": d.get("catalog", {}), "control": d.get("control", {}),
                              "leaders": {l["id"]: l for l in d.get("leaders", []) if isinstance(l, dict) and l.get("id")},
                              "settlements": {x["id"]: x for x in d.get("settlements", []) if isinstance(x, dict) and x.get("id")},
-                             "edges": [(e["a"], e["b"], e.get("kind")) for e in d.get("edges", []) if isinstance(e, dict)]}
+                             "edges": [(e["a"], e["b"], e.get("kind")) for e in d.get("edges", []) if isinstance(e, dict)],
+                             "pieces": d.get("pieces", {}),
+                             "seas": {z["id"]: z for z in d.get("seas", []) if isinstance(z, dict) and z.get("id")}}
         except Exception:
-            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}, "settlements": {}, "edges": []}
+            _TM_BOARD_DEF = {"spaces": {}, "powers": {}, "initial": [], "catalog": {}, "control": {}, "leaders": {}, "settlements": {}, "edges": [],
+                             "pieces": {}, "seas": {}}
     return _TM_BOARD_DEF
 
 
