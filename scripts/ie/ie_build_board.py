@@ -188,6 +188,11 @@ for k, kind in sorted(E.items()):
             if a in LINKS or b in LINKS: e['crossMap'] = True
             edges.append(e)
 # the brackets themselves are drawn on the art; nothing more to keep of them
+# A bracket's line is one line for several spaces (the Asia map's Urals bracket
+# carries Moscow's Trans-Siberian Railroad for St Petersburg and Tsaritsyn too),
+# so a kind can also be fixed on the connection it becomes.
+for e in edges:
+    e['kind'] = fx.get('kind_final', {}).get(key(e['a'], e['b']), e['kind'])
 
 # ---------------------------------------------------------------- boxes and tracks on the map
 boxes = []

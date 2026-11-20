@@ -1,6 +1,22 @@
 {
- "_comment": "Hand review of ie-connections-raw.json against the map art (every connection checked). remove: traced along another line; kind: wrong class; add: missed.",
+ "_comment": "Hand review of ie-connections-raw.json against the map art (every connection checked; again on 20 November 2026, tile by tile with the data drawn over the art, after two misses were reported). remove: traced along another line; kind: wrong class; add: missed; kind_final: the class of a connection that comes out of a bracket (one line for several spaces).",
  "remove": [
+  [
+   "northern_russia",
+   "novgorod"
+  ],
+  [
+   "banat",
+   "croatia"
+  ],
+  [
+   "bessarabia",
+   "transylvania"
+  ],
+  [
+   "cameroon",
+   "central_congo"
+  ],
   [
    "moscow",
    "tsaritsyn"
@@ -127,6 +143,7 @@
   ]
  ],
  "kind": {
+  "dardanelles|istanbul": "clear",
   "baltic_states|novgorod": "clear",
   "moscow|northern_russia": "clear",
   "alsace_lorraine|champagne": "clear",
@@ -156,14 +173,9 @@
    "xmap"
   ],
   [
-   "brittany",
-   "picardy",
-   "clear"
-  ],
-  [
    "rome",
    "tuscany",
-   "difficult"
+   "clear"
   ],
   [
    "naples",
@@ -180,5 +192,9 @@
    "netherlands",
    "clear"
   ]
- ]
+ ],
+ "kind_final": {
+  "st_petersburg|urals": "xmap",
+  "tsaritsyn|urals": "xmap"
+ }
 }

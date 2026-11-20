@@ -1,6 +1,6 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=63';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=52';
-import { renderIeMap, ieBusy } from './ie-map.js?v=14';
+import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)

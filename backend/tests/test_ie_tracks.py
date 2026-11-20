@@ -122,3 +122,21 @@ def test_connections_missing_from_the_traced_map():
     adj = T.board()["adj"]
     assert "bavaria" in adj["saxony"] and "saxony" in adj["bavaria"]
     assert "westphalia" in adj["hanover"] and "hanover" in adj["westphalia"]
+
+
+def test_connections_not_on_the_art_and_their_kinds():
+    """20 November 2026: the whole map checked tile by tile with the data drawn
+    over the art. Five connections did not exist (traced along other lines, or
+    added by hand) and four had the wrong kind; the Urals bracket on the Asia map
+    had given the Trans-Siberian Railroad to St Petersburg and Tsaritsyn too."""
+    adj = T.board()["adj"]
+    for a, b in (("novgorod", "northern_russia"), ("banat", "croatia"), ("bessarabia", "transylvania"),
+                 ("cameroon", "central_congo"), ("brittany", "picardy")):
+        assert b not in adj.get(a, ()), (a, b)
+    path = HERE.parents[1] / "frontend/castle/static/data/ie-board.json"
+    kinds = {frozenset((e["a"], e["b"])): e["kind"] for e in json.loads(path.read_text())["edges"]}
+    assert kinds[frozenset(("rome", "tuscany"))] == "clear"
+    assert kinds[frozenset(("dardanelles", "istanbul"))] == "clear"
+    assert kinds[frozenset(("st_petersburg", "urals"))] == "xmap"
+    assert kinds[frozenset(("tsaritsyn", "urals"))] == "xmap"
+    assert kinds[frozenset(("moscow", "urals"))] == "tsrr"
