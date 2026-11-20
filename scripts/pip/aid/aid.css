@@ -65,3 +65,5 @@ tr { break-inside: avoid; }
 .sw { display: inline-block; width: 8pt; height: 10pt; border: 0.75pt solid #6b7681; margin-right: 4pt; }
 
 .colophon { break-before: page; border-top: 1.5pt solid var(--navy); padding-top: 9pt; font: 7.88pt/21pt "IBM Plex Mono"; }
+/* the last page: the debates for the next version, then the colophon under them */
+.debates + .colophon { break-before: auto; margin-top: 24pt; }

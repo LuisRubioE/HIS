@@ -407,10 +407,10 @@ Resolving a minor
 Some cards let a player resolve a minor: all five roll one die and add their influence, and the highest total wins. Ties break by a fixed order on the table. Some powers may only deactivate, never activate; a deactivate-only winner removes the minor from its ally. A power at war with the minor that wins may only deactivate it. Resolver priority: when the resolution comes from an event a player executed, only the powers whose influence equals or exceeds his roll a die at all, so if he already holds the most influence he wins without rolling. After a resolution the minor is "resolved this turn" and cannot be resolved again until next turn, and the attempt spends all accumulated influence.
 
 Declaring war on a minor
-Declaring war on a minor triggers its resolution. A power may declare war on a minor only while the minor is inactive and not yet resolved this turn. All five roll. A winner that can activate may activate the minor and at once declare war on the aggressor (paying the CP); this is optional. The aggressor can never activate it. If no one activates, the minor stays inactive and the war proceeds against it. Either way the minor is now resolved this turn. Exceptions: there is no resolution when a card says so, nor with Byzantium's automatic declaration of war on Hungary in the opening events (Isaac I Komnenos).
+A power that declares war on a minor must resolve it: the declaration always triggers the resolution, it is not a choice. War may be declared on a minor only while the minor is inactive and not yet resolved this turn. All five roll. A winner that can activate may activate the minor and at once declare war on the aggressor (paying the CP); this is optional. The aggressor can never activate it. If no one activates, the minor stays inactive and the war proceeds against it. Either way the minor is now resolved this turn. Exceptions: there is no resolution when a card says so, nor with Byzantium's automatic declaration of war on Hungary in the opening events (Isaac I Komnenos).
 
 Activation by conquest
-Controlling all of a minor's keys and more than half of its non-key home spaces makes it surrender and become your vassal: your diplomatic status with it moves from war to allied (deactivate it from any prior ally first), its Home Card is handed over, and you gain 1 VP as War Winner. A conquered vassal follows the same rules as a diplomatic ally. Conquest is not a resolution, so rivals' influence is not reset and a rival may still take the minor by diplomacy later; conquest can also enable activations impossible any other way.
+Controlling all of a minor's keys and more than half of its non-key home spaces makes it surrender and become your vassal: your diplomatic status with it moves from war to allied (deactivate it from any prior ally first), its Home Card is handed over, and you gain 1 VP as War Winner. A conquered vassal follows the same rules as a diplomatic ally. Conquest is not a resolution, so rivals' influence is not reset and a rival may still take the minor by diplomacy later. Conquest is also the only way for a power that may only deactivate a minor to make it its ally.
 
 While you control a minor
 • Its units act as your own (move, fight, retreat, avoid battle) but have no impulse or cards.
@@ -665,5 +665,10 @@ Negative VP
 SOURCE | VP
 Benedict X still in charge in Winter | Papacy -1 permanent
 Ruler excommunicated | -1 temporary
+
+DEBATES FOR V6
+Open questions raised in playtesting. Not rules yet: to be settled before V6.
+• Conquest by a deactivate-only power: should a later resolution it wins leave its own alliance with that minor in place, so the conquest is not a poison pill?
+• Minor Home Cards: tie them to holding the minor's keys, lower their CP value (4 CP), or limit their CP to the minor's own actions and keep its units wintering at home?
 Primus Inter Pares · an 11th-century variant on Here I Stand (Ed Beach / GMT Games)
 V5 working draft · US English · for Here I Stand playtesters
