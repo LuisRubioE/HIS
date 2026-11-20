@@ -4259,8 +4259,8 @@ function _pipOpenMinorResolve(minorKey) {
   const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
   const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
   box.innerHTML = `<div class="section-title" style="margin-bottom:.5rem">Resolve ${esc(m.name)} — who resolves?</div>
-    <button class="btn-primary pip-mr" data-p="" style="display:block;width:100%;text-align:left;margin:.2rem 0 .5rem">Nobody <span style="opacity:.85">(war / event-forced)</span> <span class="text-xs" style="opacity:.75">— default</span></button>
-    <div class="text-muted text-xs" style="margin:.1rem 0 .3rem">…or a specific power resolves it:</div>
+    <button class="btn-primary pip-mr" data-p="" style="display:block;width:100%;text-align:left;margin:.2rem 0 .5rem">Nobody <span style="opacity:.85">(declaration of war: all five roll)</span> <span class="text-xs" style="opacity:.75">— default</span></button>
+    <div class="text-muted text-xs" style="margin:.1rem 0 .3rem">…or by an event: the power executing it (an aligned event is executed by the power it is aligned to). Only that power and those with equal or higher influence roll:</div>
     ${PIP_MINOR_MAJ.map(p => `<button class="btn-secondary pip-mr" data-p="${esc(p)}" style="display:block;width:100%;text-align:left;margin:.2rem 0">${sw(p)} ${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></button>`).join('')}
     <div style="margin-top:.5rem;text-align:right"><button class="btn-ghost btn-sm pip-mr-cancel">Cancel</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
@@ -4973,7 +4973,7 @@ const _PIP_TABS = [
 ];
 // Player's Aid: the PDF's pages as images (phones can't show an inline PDF),
 // built by scripts/pip/pip_aid_pages.py. Index chips jump to a page.
-const _PIP_AID_PAGES = 19, _PIP_AID_VER = 10;
+const _PIP_AID_PAGES = 19, _PIP_AID_VER = 11;
 const _PIP_AID_TOC = [
   [1, 'Powers · Cards · Sequence'], [2, 'Action Summary'], [3, 'Turn 1 Opening · Combat'],
   [4, 'Religious Leaders'], [5, 'Diplomacy · Winter · Plague'], [6, 'Civil War'],

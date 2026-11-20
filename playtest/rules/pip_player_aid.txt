@@ -11,7 +11,7 @@ Fatimids · Hungary · Poland · Kievan Rus · Venice
 CARDS
 PIP has no mandatory cards. Every event is either Neutral or Aligned to one power.
 • When the aligned power plays its own aligned card, it chooses the event or the CP, not both.
-• When any other power plays an aligned card, both the event and the CP happen, the event first and then the CP.
+• When any other power plays an aligned card, both the event and the CP happen, the event first and then the CP. The event is executed by the power it is aligned to, not by the power that played the card.
 • An event cannot happen twice in the same turn; if it already fired, only the CP are used.
 • A card that is discarded (for example forced by another event or by a Patriarch) does not trigger its event.
 
@@ -404,7 +404,10 @@ The influence board
 All five majors always hold an influence marker with every minor, even one they are at war with (unlike VQ and TM). Raising influence costs 1 CP per level if you share the minor's religion, 2 CP per level if not.
 
 Resolving a minor
-Some cards let a player resolve a minor: all five roll one die and add their influence, and the highest total wins. Ties break by a fixed order on the table. Some powers may only deactivate, never activate; a deactivate-only winner removes the minor from its ally. A power at war with the minor that wins may only deactivate it. Resolver priority: when the resolution comes from an event a player executed, only the powers whose influence equals or exceeds his roll a die at all, so if he already holds the most influence he wins without rolling. After a resolution the minor is "resolved this turn" and cannot be resolved again until next turn, and the attempt spends all accumulated influence.
+A minor is resolved in one of two ways, and they differ in who rolls:
+• By an event: the power executing the event resolves the minor. Only that power and the powers whose influence with the minor is equal to or higher than its own roll; the others do not. So if the executing power already holds more influence than every other power, it wins without rolling. An aligned event played by another power is executed by the power it is aligned to: an HRE-aligned event played by Normandy is executed by the HRE.
+• By a declaration of war: all five powers roll (see Declaring war on a minor).
+Each power that rolls adds its influence to one die, and the highest total wins. Ties break by a fixed order on the table. Some powers may only deactivate, never activate; a deactivate-only winner removes the minor from its ally. A power at war with the minor that wins may only deactivate it. After a resolution the minor is "resolved this turn" and cannot be resolved again until next turn, and the attempt spends all accumulated influence.
 
 Declaring war on a minor
 A power that declares war on a minor must resolve it: the declaration always triggers the resolution, it is not a choice. War may be declared on a minor only while the minor is inactive and not yet resolved this turn. All five roll. A winner that can activate may activate the minor and at once declare war on the aggressor (paying the CP); this is optional. The aggressor can never activate it. If no one activates, the minor stays inactive and the war proceeds against it. Either way the minor is now resolved this turn. Exceptions: there is no resolution when a card says so, nor with Byzantium's automatic declaration of war on Hungary in the opening events (Isaac I Komnenos).
