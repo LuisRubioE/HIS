@@ -174,3 +174,35 @@ Los PR 1 a 3 cierran huecos de integridad y no cambian la forma de jugar; son lo
   - **Cambio de comportamiento, a propósito**: la página descartaba la carta aunque la estabilidad ya estuviera en 6, o la India ya estable, sin ganar nada. El servidor lo rechaza antes de tocar la carta, y la página ya no ofrece el botón en esos casos.
   - Comprobado con pruebas por caso, por la ruta (una carta menos, el marcador sube, el segundo intento se rechaza sin perder carta, el moderador no puede), en un navegador real y en la reproducción.
 - **Balance del PR 3**: ninguna resolución de las que existían solo en la página decide ya en el navegador. Las páginas eligen (el modo, el resolutor, los modificadores) y muestran; el servidor tira, decide, guarda una vez y escribe una línea. Dos defectos encontrados por el camino y corregidos (el cónyuge que no es pretendiente en TM; la carrera entre un cambio de influencia y la resolución en PIP) y uno evitado (la carta perdida en IE).
+
+## 11. PR 4a: el movimiento hacia el enemigo y la batalla campal en TM (diseño, 20 de noviembre)
+
+**Fuente**: el reglamento impreso de GMT (`TM_Rules_Final_Low-Res.pdf`), 3.1, 6.1, 9.2, 11, 13 a 14.1, comparado con el manuscrito de 2022; y los textos de las 21 cartas de respuesta y de combate (n.º 42 a 62), leídos de sus imágenes. Donde el impreso cambia el manuscrito, manda el impreso: Torrential Rains en lugar de «Storm» (13.1 paso 4), intercepción hacia un espacio fortificado vacío (13.2), artillería y caballería cuentan en el límite de cuatro (13.4 y 14.1), la unidad que sobrevive a una eliminación mutua (14 paso 8).
+
+**Decisiones del responsable (20 de noviembre)**: ventanas de cartas con la opción A (cada jugador con derecho contesta «paso» o juega; solo los que la regla o la carta permiten en cada ventana); orden de impulsos fijo (Musulmán, Portugal, España, Francia, 3.1); bajas automáticas si solo hay una elección posible, si no se espera sin límite y el moderador puede elegir por el jugador; por omisión lucha todo, y las cartas pueden cambiarlo; asedio y asalto quedan para el PR 4b.
+
+**El detonante es cualquier movimiento terrestre**, no solo el que entra donde hay enemigos: la intercepción (13.2) se da también hacia un espacio vacío si hay una pila enemiga en guerra adyacente al destino. El servidor recibe el movimiento; si nadie puede interceptar ni hay enemigos en el destino, lo aplica sin más; si no, abre la secuencia.
+
+**La secuencia** (una acción pendiente en `game_variables.tm_engagement`, con cada paso en el diario):
+
+| # | Paso (regla) | Quién actúa | Ventana de cartas |
+|---|---|---|---|
+| 1 | Declarar formación y destino; 1 o 2 CP (13.1) | el que mueve | |
+| 2 | Torrential Rains (13.1 paso 4; carta 59) | los demás jugadores | sí |
+| 3 | Intercepciones, en orden de impulsos, una pila cada vez; tras una con éxito ya no intenta otra potencia (13.2) | los jugadores con pila en guerra adyacente que puede interceptar | tras un fallo: Ambush (48), cualquier jugador |
+| 4 | La formación entra en el destino; si hubo intercepción, a la batalla | | |
+| 5 | Evitar batalla, por potencia con unidades en el destino, en orden de impulsos; automático si todas ya perdieron una batalla en el impulso (13.3) | cada potencia defensora | tras un fallo: Organized Retreat (54), cualquier jugador; tras un éxito: Cavalry Pursuit (50, opción 2), el que mueve si tiene caballería |
+| 6 | Replegarse a la fortificación, sin dados: espacio fortificado, controlado por el defensor o su aliado, 4 unidades o menos (artillería y caballería cuentan); todas juntas (13.4) | quien controla el espacio | |
+| 7 | Respuestas antes de la batalla: Nobles Return Home (53), Mercenary Militias (61) (14 paso 1) | cualquier jugador, en orden de impulsos | sí |
+| 8 | Carga de caballería (14 pasos 2 y 3) | atacante, luego defensor | |
+| 9 | Cartas de combate del atacante (14 paso 4) | el atacante | sí; cada carta jugada abre la cancelación (Ambush opción 2, Witchcraft), cualquier jugador |
+| 10 | Cartas de combate del defensor (14 paso 5) | cada jugador con unidades defensoras | ídem |
+| 11 | Tirada (14 paso 6), con la misma fórmula de hoy | | después: Leadership (51), los dos bandos; Cavalry Pursuit (50, opción 1), el vencedor con caballería superviviente |
+| 12 | Vencedor (empate: el defensor) y bajas (14 pasos 7 y 8): la primera, caballería si cargó; de las demás, la mitad (a la baja) regulares o caballería si se puede; repartidas entre potencias aliadas; automáticas si solo hay una elección | cada bando | |
+| 13 | Captura de líderes de un bando eliminado (14 paso 9) | | |
+| 14 | Retirada (14.1): hasta 4 unidades a la fortificación si el que la controla perdió; el resto a un único espacio adyacente legal; el atacante vuelve por donde vino; sin espacio legal, eliminadas y líderes capturados | el perdedor | |
+| 15 | Si fue en un espacio fortificado y ganó el atacante: ¿asedio? (14 paso 11). En el 4a solo se anota; el asedio es del 4b | | |
+
+**Efectos de las cartas en el 4a**: automáticos los que solo cambian números o un resultado (Ambush, Organized Retreat, Arquebusiers, Favorable Terrain, Fierce Defense, Surprise Attack, Leadership, Cavalry Pursuit); los que hacen elegir unidades (Heavy Cavalry, Nobles Return Home, Mercenary Militias) los aplica el jugador eligiendo las unidades en el diálogo; Torrential Rains se anota (los CP no se llevan hasta el PR 9; un movimiento de un espacio sigue siendo legal bajo la carta). Cualquier carta no prevista: «otro efecto», con ajuste a mano y nota en el diario.
+
+**Fuera del 4a**: asedio, asalto, fuerzas de socorro y romper un asedio (4b); combate naval y piratería (PR 6); las guerras exteriores (20.9).
