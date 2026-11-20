@@ -141,6 +141,16 @@
  },
  "add": [
   [
+   "bavaria",
+   "saxony",
+   "clear"
+  ],
+  [
+   "hanover",
+   "westphalia",
+   "clear"
+  ],
+  [
    "@persia_asia",
    "qajar_persia",
    "xmap"

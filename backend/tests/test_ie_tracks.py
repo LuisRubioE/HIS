@@ -112,3 +112,13 @@ def test_tunisia_and_tripoli_give_power_projection_only_with_a_land_loc():
     assert T.key_counts(ms2, "ottoman")["t"] == T.key_counts(ms, "ottoman")["t"] + 2 + sum(
         1 for y in path if y not in T.OT_LAND_LOC and T.board()["by_id"][y].get("type") in ("key", "capital", "subcapital")
         and "arab" not in (T.board()["by_id"][y].get("nat") or []) and not T.board()["by_id"][y].get("egyptian"))
+
+
+def test_connections_missing_from_the_traced_map():
+    """20 November 2026, staging: "CASTLE does not see Saxony and Bavaria as
+    adjacent". The printed map joins them, and Hanover and Westphalia too; the
+    tracer (scripts/ie/ie_connections.py) missed both, now added by hand
+    (scripts/ie/data/ie-connection-fixes.json)."""
+    adj = T.board()["adj"]
+    assert "bavaria" in adj["saxony"] and "saxony" in adj["bavaria"]
+    assert "westphalia" in adj["hanover"] and "hanover" in adj["westphalia"]
