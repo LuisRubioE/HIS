@@ -315,3 +315,21 @@ def test_the_ie_prep_discard_replays(new_game, admin_api, player_api, db):
     assert rc == 0, out
     assert "0 diverged, 0 not replayable" in out
     assert sum(1 for ln in out.splitlines() if "gameplay.ie_prep_discard" in ln and ln.rstrip().endswith("OK")) == 3
+
+
+def test_a_tm_move_on_the_server_replays(new_game, admin_api, db):
+    """Phase 2, PR 4a: every TM move is a server action; it replays the same."""
+    from app.castle.deck_engine import _tm_board_def
+    from app.castle.games.tm.spring import _cls
+    import copy
+    g = new_game("tm")
+    gid = g["id"]
+    ms = copy.deepcopy(_tm_board_def()["initial"])
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {"tm_board": True, "tm_markers": ms}})
+    cls = _cls(next(x for x in ms if x.get("kind") == "unit" and x.get("space") == "lisbon"))
+    admin_api("POST", f"/games/{gid}/tm/move", json={"from": "lisbon", "to": "santarem", "picks": [{"cls": cls, "n": 1}]})
+    admin_api("POST", f"/games/{gid}/tm/move", json={"from": "santarem", "to": "lisbon", "picks": [{"cls": cls, "n": 1}]})
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "0 diverged, 0 not replayable" in out
+    assert sum(1 for ln in out.splitlines() if "gameplay.tm_move" in ln and ln.rstrip().endswith("OK")) == 2

@@ -668,9 +668,10 @@ function renderColonyPanel(box, place) {
   box.querySelector('[data-act="naocancel"]')?.addEventListener('click', (e) => { e.preventDefault(); _moving = null; renderPanel(); });
   box.querySelector('[data-act="naogo"]')?.addEventListener('click', () => {
     const to = box.querySelector('#tm-col-dest')?.value; if (!to) return;
-    const err = finishMove(to);
-    if (err) { msg(err); return; }
-    S.place = to; renderPanel(); renderBoxes();
+    finishMove(to).then(err => {
+      if (err) { msg(err); return; }
+      S.place = to; renderPanel(); renderBoxes();
+    });
   });
   box.querySelector('[data-act="addfort"]')?.addEventListener('click', () => {
     S.markers.push({ kind: 'status', space: place, type: 'fortress' });
@@ -740,12 +741,16 @@ function wirePanel(box) {
     if (act === 'go' && b.disabled) return;
     ev.preventDefault();
     if (act === 'combat') { openCombat(place); return; }
+    if (act === 'go') {
+      const to = dest.value;
+      finishMove(to).then(err => { if (!err) S.place = to; renderPanel(); renderBoxes(); if (err) msg(err); });
+      return;
+    }
     const row = b.closest('.tm-stack-row'), cls = row?.dataset.cls;
     const item = b.closest('[data-item]')?.dataset.item;
     let err = null;
     if (act === 'close') { S.place = null; _moving = null; }
     else if (act === 'cancel') { _moving = null; }
-    else if (act === 'go') { err = finishMove(dest.value); if (!err) S.place = dest.value; }
     else if (act === 'move') { _moving = { from: place, picks: [{ cls, n: sum(stackAt(place, cls)) }] }; }
     else if (act === 'qdec' || act === 'qinc') { const pk = findPick('u:' + cls); if (pk) return setQty(cls, pk.n + (act === 'qinc' ? 1 : -1)); }
     else if (act === 'minus') {
@@ -910,44 +915,36 @@ function warReturn(from, picks) {
   return pw === 'france' ? ['paris']
     : S.def.spaces.filter(sp => sp.home === 'portugal' && sp.type === 'key' && controllerOf(sp.id) === 'portugal').map(sp => sp.id);
 }
-function finishMove(to) {
+// The server makes the move (backend castle/games/tm/moves.py: the checks and
+// the counter solver finishMove used to run here, the same word for word),
+// after any save still on its way, so it moves what the player sees. Returns
+// the reason it was refused, or null.
+let _moveBusy = false;
+async function finishMove(to) {
   const mv = _moving;
-  if (!mv || !to || to === mv.from) return null;
-  const back = warReturn(mv.from, mv.picks);
-  if (back && !back.includes(to)) return back.length
-    ? `From ${placeName(mv.from)} the units go back only to ${back.map(placeName).join(' or ')} (20.9).`
-    : `Portugal controls no home key: its units stay on ${placeName(mv.from)} until it regains one (20.9).`;
-  if (!holdsUnits(to)) return `Units cannot go to ${placeName(to)}.`;
-  const naval = pickCat(mv.picks[0]) === 'naval';
-  if (!naval && isSea(to)) return 'Land units cannot end in a sea zone.';
-  if (to === 'built_naos' && mv.picks.some(p => p.item?.kind !== 'nao')) return 'Only naos go in the Built Naos box.';
-  if (colonyAtId(to)) {
-    const why = naoSettlementBlock(to, mv.picks);
-    if (why) return why;
+  if (!mv || !to || to === mv.from || _moveBusy) return null;
+  _moveBusy = true;
+  try {
+    await (S.queue || Promise.resolve());
+    await S.ctx.api.tmMove(S.game.id, { from: mv.from, to, picks: mv.picks }, S.ctx.faction());
+    _moving = null;
+    S.ctx.reload();
+    return null;
+  } catch (e) {
+    return e.message;
+  } finally {
+    _moveBusy = false;
   }
-  const saved = S.markers, parts = [];
-  for (const p of mv.picks.filter(p => p.cls)) {
-    const rest = sum(stackAt(mv.from, p.cls)) - p.n;
-    const err = shiftUnits(mv.from, p.cls, p.n, to);
-    if (err) { S.markers = saved; return err; }
-    parts.push(clsShort(p.cls, p.n) + (rest > 0 ? ` (${rest} stay)` : ''));
-  }
-  mv.picks.filter(p => p.item).forEach(p => {
-    const m = S.markers.find(x => x.kind === p.item.kind && x.id === p.item.id && x.space === mv.from);
-    if (m) { m.space = to; parts.push(itemName(p.item)); }
-  });
-  _moving = null;
-  if (parts.length) persist(`⤳ ${placeName(mv.from)} → ${placeName(to)}: ${parts.join(' + ')}`);
-  return null;
 }
 
 function onPlaceClick(id) {
   if (/^cart\.ocean_/.test(id)) id = id.slice(5);   // a Cartography box opens its Ocean Zone
   if (_moving && id !== _moving.from) {
-    const err = finishMove(id);
-    if (!err) S.place = id;
-    renderPanel(); renderBoxes();
-    if (err) msg(err);
+    finishMove(id).then(err => {
+      if (!err) S.place = id;
+      renderPanel(); renderBoxes();
+      if (err) msg(err);
+    });
     return;
   }
   S.place = id;

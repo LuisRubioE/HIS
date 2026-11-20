@@ -4,7 +4,7 @@ CASTLE gameplay endpoints — draw, play, end turn, hand, deck-state.
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -1187,6 +1187,38 @@ def _tm_participant(db: Session, game_id: int, current_user):
             and current_user.role != getattr(his_models.UserRole, "admin", None):
         raise HTTPException(403, "You are not in this game")
     return game
+
+
+class _TmMoveIn(BaseModel):
+    model_config = {"populate_by_name": True}
+    from_: str = Field(..., alias="from")
+    to: str
+    picks: list
+
+
+@router.post("/games/{game_id}/tm/move")
+def tm_move(
+    game_id: int, data: _TmMoveIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Move pieces on the TM map (castle/games/tm/moves.py): what the page's
+    finishMove did, on the server. Refused with the page's own reasons."""
+    from ..games.tm import moves as tm_moves
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
+        raise HTTPException(400, "The map is not in use in this game")
+    try:
+        new_gv, res = tm_moves.apply(gv, data.from_, data.to, data.picks, game.current_turn or 1)
+    except tm_moves.MoveError as e:
+        raise HTTPException(400, str(e))
+    if not res["text"]:
+        return res                       # nothing moved
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_move", res)
+    db.commit()
+    return res
 
 
 class _TmWeddingIn(BaseModel):

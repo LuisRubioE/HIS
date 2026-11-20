@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=63';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=52';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=64';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=53';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -8956,6 +8956,7 @@ const ACTION_EMOJI = {
   tm_minor_resolved: '🤝',
   pip_minor_resolved: '🤝',
   ie_prep_discard: '⚖',
+  tm_move: '⤳',
   tm_wedding: '💍',
   tm_cartography: '⭐',
   admin_move_card: '⚙️',
@@ -9425,6 +9426,8 @@ function _formatLogEntryText(e) {
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }
+    case 'tm_move':
+      return (d.text || '').replace(/^⤳ /, '');
     case 'ie_prep_discard':
       return d.kind === 'india' ? `Prep Phase: the UK discards a random card (${d.card_name}) and flips India to stable (10.4)`
         : `Prep Phase: ${d.power_name} discards a random card (${d.card_name}) for +1 stability, ${d.from} → ${d.to} (10.4)`;
