@@ -1296,6 +1296,48 @@ def pip_resolve_minor(
     return res
 
 
+class _IePrepIn(BaseModel):
+    kind: str = "stab"            # stab | india
+
+
+@router.post("/games/{game_id}/ie/prep-discard")
+def ie_prep_discard(
+    game_id: int, data: _IePrepIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """IE Prep Phase (10.4): discard a random card for +1 stability (or, for
+    the UK, to flip India to stable), in one go (castle/games/ie/prep.py)."""
+    from ..games.ie import prep as ie_prep
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "ie":
+        raise HTTPException(400, "IE only")
+    if game.status != "active":
+        raise HTTPException(400, "Game is not active")
+    player = _get_player(db, game_id, current_user.id, faction)
+    turn = deck_engine._current_turn(db, game.id)
+    gv = game.game_variables or {}
+    why = ie_prep.problem(gv, player.faction, data.kind, turn)
+    if why:
+        raise HTTPException(400, why)
+    try:
+        inst = deck_engine.random_discard_from_hand(db, game, player, "main", current_user.id,
+                                                    current_user.display_name, exclude_mandatory=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    new_gv, res = ie_prep.apply(gv, player.faction, data.kind, turn)
+    game.game_variables = new_gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    from ..ie_tracks import board as _ie_board
+    res.update(card_name=inst.card.name, power_name=(_ie_board()["powers"].get(player.faction) or {}).get("name") or player.faction)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "ie_prep_discard", res,
+                     card_instance_id=inst.id)
+    db.commit()
+    return res
+
+
 class _CombatIn(BaseModel):
     kind: str                     # field | assault | intercept | avoid
     space: Optional[str] = None

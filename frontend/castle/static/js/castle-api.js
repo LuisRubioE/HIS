@@ -375,6 +375,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/minors/resolve${q}`, body);
   },
+  async iePrepDiscard(gameId, kind, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/prep-discard${q}`, { kind });
+  },
   async pipResolveMinor(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/pip/minors/resolve${q}`, body);

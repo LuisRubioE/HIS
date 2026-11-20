@@ -298,3 +298,20 @@ def test_a_pip_minor_resolved_on_the_server_replays(new_game, admin_api, db):
     assert rc == 0, out
     assert "0 diverged, 0 not replayable" in out
     assert sum(1 for ln in out.splitlines() if "gameplay.pip_resolve_minor" in ln and ln.rstrip().endswith("OK")) == 2
+
+
+def test_the_ie_prep_discard_replays(new_game, admin_api, player_api, db):
+    """Phase 2, PR 3: IE's Prep Phase discard is one server action now; the
+    random card and the stability marker come back the same."""
+    import json as _json
+    path = os.path.join(BACKEND, "..", "frontend", "castle", "static", "data", "ie-board.json")
+    g = new_game("ie")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables",
+              json={"game_variables": {"ie_board": True, "ie_markers": _json.load(open(path))["initialMarkers"]}})
+    for i, f in enumerate(FACTIONS["ie"][:3]):
+        player_api(f"p{i + 1}")("POST", f"/games/{gid}/ie/prep-discard", json={"kind": "stab"}, params={"faction": f})
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "0 diverged, 0 not replayable" in out
+    assert sum(1 for ln in out.splitlines() if "gameplay.ie_prep_discard" in ln and ln.rstrip().endswith("OK")) == 3

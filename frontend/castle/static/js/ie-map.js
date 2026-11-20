@@ -292,36 +292,24 @@ function renderSummary() {
       <div class="pip-vp-cardsrow"><span>Power projection <span class="text-muted text-xs">(${pp.boxes.map(b => `${b.sea.name} ${b.v}`).join(', ') || 'no ports'}${pp.raw > pp.value ? `; capped at 2 × ${pp.naval} naval units` : ''}${pp.dropped.length ? `; only 3 European boxes count` : ''})</span></span><strong>${pp.value}</strong></div>`;
     if (p === me && !ro && S.game.status === 'active') {
       h += done.includes(p) ? `<div class="text-muted text-xs">Prep Phase discard done this turn.</div>`
-        : `<div class="tm-row"><button class="btn-secondary btn-sm" data-prep="stab">Prep: discard a random card → +1 stability</button>
-          ${p === 'uk' ? `<button class="btn-ghost btn-sm" data-prep="india">… or flip India to stable</button>` : ''}</div>`;
+        : `<div class="tm-row">${(trackAt(`${p}_stability`) ?? 6) < 6 ? `<button class="btn-secondary btn-sm" data-prep="stab">Prep: discard a random card → +1 stability</button>`
+            : '<span class="text-muted text-xs">Stability at 6: nothing to gain from the Prep Phase discard.</span>'}
+          ${p === 'uk' && S.markers.some(m => m.type === 'uk_india' && m.face) ? `<button class="btn-ghost btn-sm" data-prep="india">… or flip India to stable</button>` : ''}</div>`;
     }
     h += '</div>';
   });
   host.innerHTML = h + '</div>';
   host.querySelectorAll('[data-prep]').forEach(b => b.addEventListener('click', () => prepDiscard(b.dataset.prep)));
 }
+// The server does it in one go (backend castle/games/ie/prep.py): the random
+// discard, the stability marker (or India) and the once-a-turn note.
 async function prepDiscard(kind) {
-  const p = S.ctx.faction(), turn = S.game.current_turn || 1;
+  const p = S.ctx.faction();
   if (!confirm(kind === 'india' ? 'Discard a random card (not a home card or a mandatory event) to flip India to its stable side?'
     : 'Discard a random card (not a home card or a mandatory event) to gain 1 stability? Once per Prep Phase (10.4).')) return;
   try {
-    const inst = await S.ctx.api.randomDiscard(S.game.id, 'main', p, true);
-    const name = inst?.card?.name ? ` (${inst.card.name})` : '';
-    if (kind === 'india') {
-      const m = S.markers.find(x => x.type === 'uk_india');
-      if (m && m.face) { delete m.face; persist(`🇮🇳 Prep Phase: the UK discards a random card${name} and flips India to stable (10.4)`); }
-    } else {
-      const m = S.markers.find(x => x.type === `${p}_stability`), k = /\.(\d+)$/.exec(m?.space || '');
-      if (m && k && +k[1] < 6) {
-        const to = m.space.replace(/\d+$/, String(+k[1] + 1)); m.space = to;
-        persist(`⚖ Prep Phase: ${powerName(p)} discards a random card${name} for +1 stability, ${k[1]} → ${+k[1] + 1} (10.4)`);
-      }
-    }
-    const gv = S.game.game_variables || {}, cur = JSON.parse(JSON.stringify(gv.ie_prep_stability || {}));
-    cur[turn] = [...(cur[turn] || []), p];
-    await S.ctx.api.updateVariables(S.game.id, { game_variables: { ie_prep_stability: cur }, base: { ie_prep_stability: gv.ie_prep_stability || null } }, p);
-    gv.ie_prep_stability = cur;
-    renderSummary();
+    await S.ctx.api.iePrepDiscard(S.game.id, kind, p);
+    S.ctx.reload();
   } catch (e) { alert('Not done: ' + e.message); }
 }
 
