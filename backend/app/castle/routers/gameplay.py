@@ -1253,6 +1253,49 @@ def tm_cartography(
     return res
 
 
+class _PipMinorIn(BaseModel):
+    minor: str
+    resolver: Optional[str] = None
+    adj: dict = {}
+
+
+@router.post("/games/{game_id}/pip/minors/resolve")
+def pip_resolve_minor(
+    game_id: int, data: _PipMinorIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Resolve a PIP minor power's diplomatic status on the server: the dice,
+    the winner, its control and religion, and its home card
+    (castle/games/pip/minors.py)."""
+    from ..games.pip import minors as pip_minors
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "pip":
+        raise HTTPException(400, "PIP only")
+    if not any(p.user_id == current_user.id for p in game.players) \
+            and current_user.role != getattr(his_models.UserRole, "admin", None):
+        raise HTTPException(403, "You are not in this game")
+    gv = game.game_variables or {}
+    adj = {k: v for k, v in (data.adj or {}).items() if v}
+    why = pip_minors.problem(gv, data.minor, data.resolver or None, adj)
+    if why:
+        raise HTTPException(400, why)
+    rng = rng_for(db, game)
+    name = pip_minors.MINORS[data.minor]["name"]
+    new_gv, res = pip_minors.apply(gv, data.minor, data.resolver or None, adj,
+                                   lambda n: rng.dice(n, why=f"PIP diplomatic status of {name}"))
+    game.game_variables = new_gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    deck_engine._log(db, game.id, deck_engine._current_turn(db, game.id), current_user.id, current_user.display_name,
+                     "pip_minor_resolved", res)
+    # the minor's home card goes to its new controller (or out of a hand)
+    deck_engine.pip_sync_minor_home_card(db, game, data.minor, current_user.id, current_user.display_name)
+    db.commit()
+    return res
+
+
 class _CombatIn(BaseModel):
     kind: str                     # field | assault | intercept | avoid
     space: Optional[str] = None

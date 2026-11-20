@@ -286,3 +286,15 @@ def test_weddings_and_cartography_on_the_server_replay(new_game, admin_api, db):
     rc, out = _replay(gid)
     assert rc == 0, out
     assert "3 reproduced, 0 diverged, 0 not replayable" in out
+
+
+def test_a_pip_minor_resolved_on_the_server_replays(new_game, admin_api, db):
+    """Phase 2, PR 3: PIP's minor resolution is a server action now."""
+    g = new_game("pip")
+    gid = g["id"]
+    admin_api("POST", f"/games/{gid}/pip/minors/resolve", json={"minor": "hungary"})
+    admin_api("POST", f"/games/{gid}/pip/minors/resolve", json={"minor": "poland", "resolver": "papacy", "adj": {"hre": 1}})
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "0 diverged, 0 not replayable" in out
+    assert sum(1 for ln in out.splitlines() if "gameplay.pip_resolve_minor" in ln and ln.rstrip().endswith("OK")) == 2

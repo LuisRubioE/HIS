@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=61';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=62';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=52';
 import { renderIeMap, ieBusy } from './ie-map.js?v=12';
 
@@ -4223,46 +4223,34 @@ function _pipDealHomeCard(minorKey) {
     .then(() => { if (currentGameId) return CastleAPI.getLog(currentGameId).then(renderLog); })
     .catch((e) => { alert('Could not save the minor-power result — please retry.\n' + (e && e.message ? e.message : '')); });
 }
+// The server resolves it (backend castle/games/pip/minors.py): the dice, the
+// winner, the minor's control and religion, and its home card; the page shows
+// the result and reloads.
+function _pipMinorDetail(r) {
+  const L = p => _pipPowerLabel(p);
+  let detail = r.outright ? `${L(r.resolver)} has the highest influence (${r.eff[r.resolver]}) — auto-resolves`
+    : r.rollers.map((p, i) => `${L(p)} ${r.dice[i]}+${r.eff[p]}=${r.totals[p]}`).join(' · ') + (r.tie ? ` (tie → ${L(r.winner)})` : '');
+  if (r.hungary_bonus) detail += ` (+1 to ${L(r.hungary_bonus)} for controlling Hungary)`;
+  const adj = PIP_MINOR_MAJ.filter(p => (r.adj || {})[p]).map(p => `${L(p)} ${r.adj[p] > 0 ? '+' : ''}${r.adj[p]}`).join(', ');
+  if (adj) detail += ` (manual adj: ${adj})`;
+  return detail;
+}
+function _pipMinorResolvedLine(r) {
+  const L = p => _pipPowerLabel(p);
+  return `${r.name} resolved${r.resolver ? ` by ${L(r.resolver)}` : ' (nobody — war/forced)'}: ${_pipMinorDetail(r)}. `
+    + `${L(r.winner)} ${r.activates ? 'ACTIVATES' : 'DEACTIVATES'}. Control → ${r.control ? L(r.control) : 'NONE'}.`
+    + (r.religion ? ` ${r.name} is now ${PIP_RELIGION_META[r.religion].label} (adopts ${L(r.control)}'s religion).` : '');
+}
 async function _pipMinorDoResolve(minorKey, resolver, adj) {
-  adj = adj || {};
-  const m = PIP_MINORS.find(x => x.key === minorKey), st = _pipMinors[minorKey], infl = st.infl;
-  const tie = [...m.act, ...m.deact];
-  // Poland: +1 to whoever controls Hungary (if anyone) during the roll.
-  const bonus = {}; PIP_MINOR_MAJ.forEach(p => bonus[p] = 0);
-  let bonusNote = '';
-  if (minorKey === 'poland') {
-    const huCtrl = _pipMinors.hungary && _pipMinors.hungary.control;
-    if (huCtrl && PIP_MINOR_MAJ.includes(huCtrl)) { bonus[huCtrl] += 1; bonusNote = ` (+1 to ${_pipPowerLabel(huCtrl)} for controlling Hungary)`; }
-  }
-  const eff = {}; PIP_MINOR_MAJ.forEach(p => eff[p] = infl[p] + bonus[p] + (adj[p] || 0));
-  const adjNote = PIP_MINOR_MAJ.filter(p => adj[p]).map(p => `${_pipPowerLabel(p)} ${adj[p] > 0 ? '+' : ''}${adj[p]}`).join(', ');
-  if (adjNote) bonusNote += ` (manual adj: ${adjNote})`;
-  let rollers = resolver ? PIP_MINOR_MAJ.filter(p => eff[p] >= eff[resolver]) : PIP_MINOR_MAJ.slice();
-  let winner, detail;
-  if (resolver && rollers.length === 1) {
-    winner = resolver; detail = `${_pipPowerLabel(resolver)} has the highest influence (${eff[resolver]}) — auto-resolves`;
-  } else {
-    // The dice are the server's (verifiable, in the journal), never the browser's.
-    const r = await CastleAPI.rollDice(_pipGameId, 6, rollers.length,
-      `${m.name}: ${rollers.map(p => _pipPowerLabel(p)).join(', ')}`, activeFaction || null);
-    const rolls = {}, totals = {}; rollers.forEach((p, i) => { rolls[p] = r.results[i]; totals[p] = rolls[p] + eff[p]; });
-    const max = Math.max(...rollers.map(p => totals[p]));
-    const topped = rollers.filter(p => totals[p] === max);
-    winner = tie.find(p => topped.includes(p)) || topped[0];
-    detail = rollers.map(p => `${_pipPowerLabel(p)} ${rolls[p]}+${eff[p]}=${totals[p]}`).join(' · ') + (topped.length > 1 ? ` (tie → ${_pipPowerLabel(winner)})` : '');
-  }
-  detail += bonusNote;
-  const activates = m.act.includes(winner);
-  const action = activates ? 'ACTIVATES' : 'DEACTIVATES';
-  // Update control: activator takes control; a deactivation drops control to NONE.
-  st.control = activates ? winner : null;
-  st.resolved = true; _pipRenderMinors();
-  _pipLogMinors(`${m.name} resolved${resolver ? ` by ${_pipPowerLabel(resolver)}` : ' (nobody — war/forced)'}: ${detail}. ${_pipPowerLabel(winner)} ${action}. Control → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.`);
-  // Apply the religion change locally (deferred), then persist state + religion in
-  // one PATCH and sync the natal card to the new controller (or pull it if NONE).
-  if (typeof _pipReligionOnControlChange === 'function') _pipReligionOnControlChange(minorKey, st.control, true);
-  _pipDealHomeCard(minorKey);
-  alert(`${m.name}: ${_pipPowerLabel(winner)} ${action}.\nControl → ${st.control ? _pipPowerLabel(st.control) : 'NONE'}.\n\n${detail}`);
+  // In the save queue: an influence change still on its way reaches the server
+  // first, so the server resolves on what the player sees.
+  const gid = _pipGameId;
+  const r = await _pipEnqueue(() => CastleAPI.pipResolveMinor(gid, { minor: minorKey, resolver: resolver || null, adj: adj || {} }, activeFaction || null));
+  // take the server's minors and religion, unless a newer edit is waiting to be saved
+  if (!_pipInflight.minors) _pipMinorsDirty = false;
+  if (!_pipInflight.religion) _pipReligionDirty = false;
+  if (currentGameId) loadGameDetail(currentGameId);
+  alert(`${r.name}: ${_pipPowerLabel(r.winner)} ${r.activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${r.control ? _pipPowerLabel(r.control) : 'NONE'}.\n\n${_pipMinorDetail(r)}`);
 }
 function _pipOpenMinorResolve(minorKey) {
   const m = PIP_MINORS.find(x => x.key === minorKey);
@@ -8966,6 +8954,7 @@ const ACTION_EMOJI = {
   hand_sizes_from_map: '⚙️',
   ie_tracks_from_map: '⚙️',
   tm_minor_resolved: '🤝',
+  pip_minor_resolved: '🤝',
   tm_wedding: '💍',
   tm_cartography: '⭐',
   admin_move_card: '⚙️',
@@ -9435,6 +9424,8 @@ function _formatLogEntryText(e) {
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }
+    case 'pip_minor_resolved':
+      return _pipMinorResolvedLine(d);
     case 'tm_wedding': {
       if (d.action === 'wedding') return `${d.bride_name} and ${d.suitor_name}: ${d.dice[0]}+${d.dice[1]} +${d.mod} dowry = ${d.total}: `
         + (d.married ? `married; 1 VP to Spain, dynastic alliance with ${d.house_name}` : 'marriage postponed (the dowry stays)');
