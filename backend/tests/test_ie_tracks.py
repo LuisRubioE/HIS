@@ -27,14 +27,16 @@ def _board(remove, add):
 
 def test_the_same_as_the_browser_on_120_random_boards():
     """Boards made and counted by ie-map.js keyCounts / powerProjection in a real
-    page (19 November 2026); the server must give the same, player by player."""
+    page (20 November 2026: allied minors' fleets and Tunisia / Tripoli without
+    a LoC among them); the server must give the same, player by player."""
     boards = json.loads((HERE / "data_ie_tracks_browser.json").read_text())
     assert len(boards) == 120
     for b in boards:
         ms = _board(b["remove"], b["add"])
         for p in T.CAPITAL:
             assert T.key_counts(ms, p) == b["kc"][p], p
-            assert T.power_projection(ms, p) == b["pp"][p], p
+            pp = T.power_projection(ms, p)
+            assert {k: pp[k] for k in ("value", "raw", "naval")} == b["pp"][p], p
 
 
 def test_the_printed_setup_needs_no_correction():
@@ -58,3 +60,55 @@ def test_a_map_save_moves_the_tracks_and_the_journal_says_so(new_game, admin_api
         .order_by(cm.CastleActionLog.id.desc()).first()
     assert line and any("colonial keys" in c for c in line.action_data["changes"])
     assert T.key_counts(gv["ie_markers"], "uk") == before
+
+
+def _with(*extra, drop=()):
+    ms = [copy.deepcopy(m) for m in INITIAL if (m.get("type"), m.get("space")) not in drop]
+    return ms + [dict(m) for m in extra]
+
+
+def test_the_cap_counts_the_fleets_of_allied_minor_powers():
+    """3.3.1: '...cannot be greater than the number of naval units they control
+    multiplied by two. This includes naval units belonging to allied minor powers.'"""
+    base = T.power_projection(_with(), "uk")
+    fleet = {"kind": "piece", "type": "m_netherlands_sq", "space": "north_sea"}
+    no_ally = T.power_projection(_with(fleet), "uk")
+    assert no_ally["naval"] == base["naval"]                      # not allied: not the UK's
+    ally = {"kind": "piece", "type": "uk_dipl", "space": "netherlands", "face": 1}
+    allied = T.power_projection(_with(fleet, ally), "uk")
+    assert T.allied_minors(_with(ally), "uk") == {"netherlands"}
+    assert allied["naval"] == base["naval"] + 1
+    dipl = dict(ally, face=0)                                     # a diplomacy marker is not an alliance
+    assert T.power_projection(_with(fleet, dipl), "uk")["naval"] == base["naval"]
+
+
+def test_tunisia_and_tripoli_give_power_projection_only_with_a_land_loc():
+    """33.6: 'Tunisia and Tripoli neither count as keys nor for power projection
+    unless OT can trace a LoC to the keys by land.' On the opening map OT holds
+    both but cannot reach them by land, and they are its only ports on the
+    Western Mediterranean: that box gives OT nothing until a land link exists."""
+    import collections as _c
+    ms = _with()
+    assert not (set(T.OT_LAND_LOC) & T.land_reach(ms, "ottoman"))
+    assert "west_med" not in T.power_projection(ms, "ottoman")["boxes"]
+    # give OT a land link: the shortest path from what it reaches to Tripoli
+    adj, reach = T.board()["adj"], T.land_reach(ms, "ottoman")
+    prev, q, seen = {}, _c.deque(sorted(reach)), set(reach)
+    while q:
+        x = q.popleft()
+        if x == "tripoli":
+            break
+        for y in sorted(adj.get(x, ())):
+            if y not in seen and y in T.board()["by_id"]:
+                seen.add(y); prev[y] = x; q.append(y)
+    path, x = [], "tripoli"
+    while x not in reach:
+        path.append(x); x = prev[x]
+    link = [{"kind": "piece", "type": "ottoman_infl", "space": y, "face": 1}
+            for y in path if T._ie_control_of(ms, y) != "ottoman"]
+    ms2 = _with(*link)
+    assert set(T.OT_LAND_LOC) <= T.land_reach(ms2, "ottoman")
+    assert "west_med" in T.power_projection(ms2, "ottoman")["boxes"]
+    assert T.key_counts(ms2, "ottoman")["t"] == T.key_counts(ms, "ottoman")["t"] + 2 + sum(
+        1 for y in path if y not in T.OT_LAND_LOC and T.board()["by_id"][y].get("type") in ("key", "capital", "subcapital")
+        and "arab" not in (T.board()["by_id"][y].get("nat") or []) and not T.board()["by_id"][y].get("egyptian"))

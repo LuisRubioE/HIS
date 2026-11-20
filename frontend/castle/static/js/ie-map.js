@@ -126,19 +126,26 @@ function landAdj() {
   (S.def.edges || []).forEach(e => { (_landAdj[e.a] = _landAdj[e.a] || new Set()).add(e.b); (_landAdj[e.b] = _landAdj[e.b] || new Set()).add(e.a); });
   return _landAdj;
 }
-function keyCounts(p) {
+// the spaces a player reaches by land from the capital through their own spaces
+function landReach(p) {
   const own = (id) => controlInfo(id)?.who === p;
   const reach = new Set(), cap = IE_CAPITAL[p], adj = landAdj();
   if (cap && own(cap)) {
     const q = [cap]; reach.add(cap);
     while (q.length) { const x = q.shift(); (adj[x] || []).forEach(y => { if (!reach.has(y) && spaceOf(y) && own(y)) { reach.add(y); q.push(y); } }); }
   }
+  return reach;
+}
+const OT_LAND_LOC = ['tunisia', 'tripoli'];   // 33.6: count (as keys and for power projection) only with a LoC by land
+function keyCounts(p) {
+  const own = (id) => controlInfo(id)?.who === p;
+  const reach = landReach(p);
   const pac = new Set(S.markers.filter(m => m.type === 'pacification').map(m => m.space));
   let t = 0, c = 0;
   S.def.spaces.forEach(sp => {
     if (!['key', 'capital', 'subcapital'].includes(sp.type) || sp.outOfPlay || !own(sp.id) || pac.has(sp.id)) return;
     if (p === 'ottoman') {
-      if ((sp.id === 'tunisia' || sp.id === 'tripoli') && !reach.has(sp.id)) return;
+      if (OT_LAND_LOC.includes(sp.id) && !reach.has(sp.id)) return;
       if ((sp.nat || []).includes('arab') || sp.egyptian) c++; else t++;
     } else if (p === 'austria' || p === 'russia') t++;
     else if (p === 'germany' && sp.unif === 'germany') t++;
@@ -198,19 +205,32 @@ function persist(label) {
 // ── power projection (3.3.1) and cards for next turn (10.2) ──────────────
 // Power projection: per naval box, 1 for controlling a port on it, 2 for a
 // port and a naval base; at most three European boxes count; never more than
-// twice the naval units on the map. (Not counted: allied minors' fleets, and
-// the Ottoman North African LoC condition.)
+// twice the naval units the player controls, their allied minors' included
+// (3.3.1); for OT, Tunisia and Tripoli only with a LoC by land (33.6). The
+// server counts the same way (backend castle/ie_tracks.py) and moves the marker.
+function alliedMinors(p) {   // 12.8: an ally marker stands in a space of its minor power
+  const out = new Set();
+  S.markers.forEach(m => {
+    if (m.type === `${p}_dipl` && (m.face || 0) === 1) {
+      const who = controlInfo(m.space)?.who;
+      if (who && !IE_CAPITAL[who]) out.add(who);
+    }
+  });
+  return out;
+}
 function powerProjection(p) {
-  const per = [];
+  const per = [], reach = p === 'ottoman' ? landReach(p) : new Set();
   S.def.seas.forEach(z => {
-    const ports = S.def.spaces.filter(sp => (sp.ports || []).includes(z.id) && controlInfo(sp.id)?.who === p);
+    const ports = S.def.spaces.filter(sp => (sp.ports || []).includes(z.id) && controlInfo(sp.id)?.who === p
+      && !(p === 'ottoman' && OT_LAND_LOC.includes(sp.id) && !reach.has(sp.id)));
     if (!ports.length) return;
     const v = ports.some(sp => sp.type === 'navalbase') && ports.some(sp => sp.type !== 'navalbase') ? 2 : 1;
     per.push({ sea: z, v });
   });
   const eu = per.filter(x => x.sea.european).sort((a, b) => b.v - a.v);
   const counted = [...eu.slice(0, 3), ...per.filter(x => !x.sea.european)];
-  const naval = S.markers.filter(m => pieceDef(m.type).group === 'naval' && pieceDef(m.type).power === p && !/^pd\./.test(m.space)).length;
+  const fleets = new Set([p, ...alliedMinors(p)]);
+  const naval = S.markers.filter(m => pieceDef(m.type).group === 'naval' && fleets.has(pieceDef(m.type).power) && !/^pd\./.test(m.space)).length;
   const raw = counted.reduce((t, x) => t + x.v, 0);
   return { value: Math.min(raw, naval * 2), raw, naval, boxes: counted, dropped: eu.slice(3) };
 }

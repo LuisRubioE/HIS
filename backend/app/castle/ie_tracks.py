@@ -17,12 +17,13 @@ overwritten with what the map says.
     key under a pacification marker does not count until pacified.
   - Power projection (3.3.1): per naval box, 1 for controlling a port on it,
     2 for a port and a naval base; at most three European boxes count; never
-    more than twice the naval units on the map. Its marker stands on the VP
-    track (at most 15).
+    more than twice the naval units the player controls, those of their
+    allied minor powers included (3.3.1; reduced ones count too, 12.4). For
+    OT, Tunisia and Tripoli give power projection only if OT traces a LoC to
+    them by land (33.6). Its marker stands on the VP track (at most 15).
 
-The same as the page counts today, including what it leaves out (the allied
-minors' fleets in the power projection cap, the Ottoman North African LoC):
-changing those is a rule change of its own.
+ie-map.js counts the same way (keyCounts, powerProjection); the two are
+checked against each other on random boards.
 """
 import json
 import os
@@ -63,8 +64,9 @@ def _name(p: str) -> str:
     return (board()["powers"].get(p) or {}).get("name") or p or "—"
 
 
-def key_counts(markers: list, p: str) -> Dict[str, int]:
-    """{'t': territorial keys, 'c': colonial keys} of player p (3.2.1)."""
+def land_reach(markers: list, p: str) -> set:
+    """The spaces player p reaches by land from their capital through their
+    own spaces (never neutral or allied ones)."""
     b = board()
     own = lambda sid: _ie_control_of(markers, sid) == p
     reach, cap = set(), CAPITAL.get(p)
@@ -77,6 +79,18 @@ def key_counts(markers: list, p: str) -> Dict[str, int]:
                 if y not in reach and y in b["by_id"] and own(y):
                     reach.add(y)
                     q.append(y)
+    return reach
+
+
+# 33.6: OT's keys that need a LoC by land to count (as keys and for power projection)
+OT_LAND_LOC = ("tunisia", "tripoli")
+
+
+def key_counts(markers: list, p: str) -> Dict[str, int]:
+    """{'t': territorial keys, 'c': colonial keys} of player p (3.2.1)."""
+    b = board()
+    own = lambda sid: _ie_control_of(markers, sid) == p
+    reach = land_reach(markers, p)
     pac = {m.get("space") for m in markers if m.get("type") == "pacification"}
     t = c = 0
     for sp in b["spaces"]:
@@ -84,7 +98,7 @@ def key_counts(markers: list, p: str) -> Dict[str, int]:
                 or sp["id"] in pac:
             continue
         if p == "ottoman":
-            if sp["id"] in ("tunisia", "tripoli") and sp["id"] not in reach:
+            if sp["id"] in OT_LAND_LOC and sp["id"] not in reach:
                 continue
             if "arab" in (sp.get("nat") or []) or sp.get("egyptian"):
                 c += 1
@@ -101,13 +115,27 @@ def key_counts(markers: list, p: str) -> Dict[str, int]:
     return {"t": t, "c": c}
 
 
+def allied_minors(markers: list, p: str) -> set:
+    """The minor powers allied with player p: each ally marker (a diplomacy
+    marker on its ally side, 12.8) stands in a space of the minor power."""
+    out = set()
+    for m in markers:
+        if m.get("type") == f"{p}_dipl" and (m.get("face") or 0) == 1:
+            who = _ie_control_of(markers, m.get("space"))
+            if who and who not in CAPITAL:
+                out.add(who)
+    return out
+
+
 def power_projection(markers: list, p: str) -> dict:
     """Player p's power projection (3.3.1): value, and how it comes."""
     b = board()
     pieces = b["pieces"]
+    reach = land_reach(markers, p) if p == "ottoman" else set()
     per = []
     for z in b["seas"]:
-        ports = [sp for sp in b["spaces"] if z["id"] in (sp.get("ports") or []) and _ie_control_of(markers, sp["id"]) == p]
+        ports = [sp for sp in b["spaces"] if z["id"] in (sp.get("ports") or []) and _ie_control_of(markers, sp["id"]) == p
+                 and not (p == "ottoman" and sp["id"] in OT_LAND_LOC and sp["id"] not in reach)]
         if not ports:
             continue
         v = 2 if (any(sp.get("type") == "navalbase" for sp in ports)
@@ -115,11 +143,13 @@ def power_projection(markers: list, p: str) -> dict:
         per.append({"sea": z, "v": v})
     eu = sorted([x for x in per if x["sea"].get("european")], key=lambda x: -x["v"])
     counted = eu[:3] + [x for x in per if not x["sea"].get("european")]
+    fleets = {p} | allied_minors(markers, p)
     naval = sum(1 for m in markers if (pieces.get(m.get("type")) or {}).get("group") == "naval"
-                and (pieces.get(m.get("type")) or {}).get("power") == p
+                and (pieces.get(m.get("type")) or {}).get("power") in fleets
                 and not str(m.get("space") or "").startswith("pd."))
     raw = sum(x["v"] for x in counted)
-    return {"value": min(raw, naval * 2), "raw": raw, "naval": naval}
+    return {"value": min(raw, naval * 2), "raw": raw, "naval": naval,
+            "boxes": sorted(x["sea"]["id"] for x in counted)}
 
 
 def _track_at(markers: list, t: str) -> Optional[int]:
