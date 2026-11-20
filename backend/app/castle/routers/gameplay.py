@@ -1137,6 +1137,48 @@ def tm_resources_by_hand(
     return {"ok": True}
 
 
+class _TmMinorIn(BaseModel):
+    minor: str
+    mode: str = "all"             # all | event | pope | curia
+    resolver: Optional[str] = None
+    pope: Optional[str] = None
+    adj: dict = {}
+
+
+@router.post("/games/{game_id}/tm/minors/resolve")
+def tm_resolve_minor(
+    game_id: int, data: _TmMinorIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Resolve a TM minor power's diplomatic status (21.6, 21.7) on the server:
+    the dice, the winner, its alliance (or the Papacy's ally and a new Pope),
+    and its spaces on the map (castle/games/tm/minors.py)."""
+    from ..games.tm import minors as tm_minors
+    game = _game_or_404(db, game_id)
+    if game.game_type_code != "tm":
+        raise HTTPException(400, "TM only")
+    if not any(p.user_id == current_user.id for p in game.players) \
+            and current_user.role != getattr(his_models.UserRole, "admin", None):
+        raise HTTPException(403, "You are not in this game")
+    gv = game.game_variables or {}
+    adj = {k: v for k, v in (data.adj or {}).items() if v}
+    why = tm_minors.problem(gv, data.minor, data.mode, data.resolver, data.pope, adj,
+                            deck_engine._tm_board_def()["powers"])
+    if why:
+        raise HTTPException(400, why)
+    rng = rng_for(db, game)
+    name = (deck_engine._tm_board_def()["powers"].get(data.minor) or {}).get("name", data.minor)
+    roll = lambda n: rng.dice(n, why=f"TM 21.6 diplomatic status of {name}")
+    new_gv, res = tm_minors.apply(gv, data.minor, data.mode, data.resolver, data.pope, adj, roll,
+                                  game.current_turn or 1)
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                     "tm_minor_resolved", res)
+    db.commit()
+    return res
+
+
 class _CombatIn(BaseModel):
     kind: str                     # field | assault | intercept | avoid
     space: Optional[str] = None

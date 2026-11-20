@@ -1433,44 +1433,23 @@ function openAdjust(m, mode, resolver, popeKey) {
     resolveMinor(m, mode, resolver, adj, pope).catch(e => alert('Not resolved: ' + e.message));
   });
 }
+// The server resolves it (backend castle/games/tm/minors.py): the dice, the
+// winner, the minor's ally or the Papacy's and a new Pope, and its spaces on
+// the map; the page shows the result and reloads.
+function minorDetail(r) {
+  if (r.outright) return `${PLAYER_LABEL[r.resolver]} has the highest influence (${r.infl[r.resolver]}): wins outright`;
+  const adj = r.adj || {};
+  return r.comps.map((p, i) => `${PLAYER_LABEL[p]} ${r.dice[i]}+${r.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${r.totals[p]}`).join(' · ')
+    + (r.tie ? ` (tie → ${PLAYER_LABEL[r.winner]})` : '');
+}
 async function resolveMinor(m, mode, resolver, adj, pope) {
-  const L = MINOR_LINES[m], st = S.vars.minors.cur[m], name = powerName(m);
+  const st = S.vars.minors.cur[m], name = powerName(m);
   if (st.resolved) return;
-  const order = [...L.act, L.deact];   // also the tie priority
-  let comps = order.slice(), winner = null, detail;
-  if (mode === 'event' && m !== 'papacy') {
-    comps = order.filter(p => st.infl[p] >= st.infl[resolver]);
-    if (comps.length === 1) { winner = resolver; detail = `${PLAYER_LABEL[resolver]} has the highest influence (${st.infl[resolver]}): wins outright`; }
-  }
-  if (!winner) {
-    const dice = await serverRoll(6, comps.length, `Diplomatic status of ${name}: ${comps.map(p => PLAYER_LABEL[p]).join(', ')}`);
-    const tot = {};
-    comps.forEach((p, i) => { tot[p] = dice[i] + st.infl[p] + (adj[p] || 0); });
-    const best = Math.max(...comps.map(p => tot[p]));
-    const topped = comps.filter(p => tot[p] === best);
-    winner = order.find(p => topped.includes(p));
-    detail = comps.map((p, i) => `${PLAYER_LABEL[p]} ${dice[i]}+${st.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${tot[p]}`).join(' · ')
-      + (topped.length > 1 ? ` (tie → ${PLAYER_LABEL[winner]})` : '');
-  }
-  const activates = L.act.includes(winner);
-  if (mode === 'pope' && pope && pope.key !== currentPope().key) {   // the new Pope is now the one in Rome
-    const gv = S.game.game_variables = S.game.game_variables || {};
-    const base = gv.current_pope ?? null;
-    gv.current_pope = pope.key;
-    S.queue = (S.queue || Promise.resolve()).then(() =>
-      S.ctx.api.updateVariables(S.game.id, { game_variables: { current_pope: pope.key }, base: { current_pope: base } }, S.ctx.faction())
-        .catch(e => S.ctx.notify('Pope not saved: ' + e.message)));
-  }
-  if (mode === 'curia') { st.infl = J(st.init); st.resolved = false; }   // 21.7: back to the starting boxes
-  else st.resolved = true;
-  persistVar('minors');
-  const moved = setMinorControl(m, activates ? winner : '') || [];
-  const ctrl = ctrlLabel(minorControl(m));
-  const why = mode === 'event' ? `event played by ${PLAYER_LABEL[resolver]}` : mode === 'pope' ? `new Pope ${(pope || currentPope()).name}` : mode === 'curia' ? 'Roman Curia' : 'all compete';
-  S.ctx.log(`🤝 ${name} resolved (${why}): ${detail}. ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}. Control → ${ctrl}.`);
-  renderMinors(); draw();
-  alert(`${name}: ${PLAYER_LABEL[winner]} ${activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.`
-    + (moved.length ? `\nControl markers changed in: ${moved.join(', ')}.` : '') + `\n\n${detail}`);
+  const r = await S.ctx.api.tmResolveMinor(S.game.id, { minor: m, mode, resolver, adj, pope: mode === 'pope' && pope ? pope.key : null }, S.ctx.faction());
+  const ctrl = ctrlLabel(r.ally);
+  S.ctx.reload();
+  alert(`${name}: ${PLAYER_LABEL[r.winner]} ${r.activates ? 'ACTIVATES' : 'DEACTIVATES'}.\nControl → ${ctrl}.`
+    + ((r.moved || []).length ? `\nControl markers changed in: ${r.moved.join(', ')}.` : '') + `\n\n${minorDetail(r)}`);
 }
 
 // ── Weddings · Diplomacy (the printed board) ─────────────────────────────

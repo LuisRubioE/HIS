@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=59';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=50';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=60';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=51';
 import { renderIeMap, ieBusy } from './ie-map.js?v=12';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -8965,6 +8965,7 @@ const ACTION_EMOJI = {
   pip_vp_from_map: '⚙️',
   hand_sizes_from_map: '⚙️',
   ie_tracks_from_map: '⚙️',
+  tm_minor_resolved: '🤝',
   admin_move_card: '⚙️',
   deck_reshuffled: '⚙️',
   player_replaced: '⚙️',
@@ -9419,6 +9420,18 @@ function _formatLogEntryText(e) {
       const old = d.old_hand_sizes || {};
       return 'Cards next turn, from the board: ' + Object.entries(d.hand_sizes || {})
         .map(([fc, n]) => `${fc.toUpperCase()} ${old[fc] != null ? old[fc] + ' → ' : ''}${n}`).join(' · ');
+    }
+    case 'tm_minor_resolved': {
+      const lbl = (p) => ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[p] || p);
+      const pn = (k) => (k || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      const why = d.mode === 'event' ? `event played by ${lbl(d.resolver)}` : d.mode === 'pope' ? `new Pope ${TM_POPES[d.pope]?.name || d.pope}`
+        : d.mode === 'curia' ? 'Roman Curia' : 'all compete';
+      const adj = d.adj || {};
+      const detail = d.outright ? `${lbl(d.resolver)} has the highest influence (${(d.infl || {})[d.resolver]}): wins outright`
+        : (d.comps || []).map((p, i) => `${lbl(p)} ${d.dice[i]}+${d.infl[p]}${adj[p] ? (adj[p] > 0 ? '+' : '') + adj[p] : ''}=${d.totals[p]}`).join(' · ')
+          + (d.tie ? ` (tie → ${lbl(d.winner)})` : '');
+      return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
+        + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }
     case 'ie_tracks_from_map':
       return 'From the map: ' + (d.changes || []).join(' · ');

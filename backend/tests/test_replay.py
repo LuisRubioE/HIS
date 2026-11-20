@@ -245,3 +245,22 @@ def test_a_board_save_replays_only_what_the_page_sent():
                       {"op": "set", "path": ["tm_power_status"], "value": {"catalonia": ["pending"]}}]}
     body = _free_edit_body(cmd, {"tm_markers": []})
     assert body == {"game_variables": {"tm_markers": [{"kind": "control"}]}}
+
+
+def test_a_minor_power_resolved_on_the_server_replays(new_game, admin_api, player_api, db):
+    """Phase 2, PR 3: TM 21.6 is a server action now; its dice and its map
+    changes come back the same in the replay."""
+    from app.castle.deck_engine import _tm_board_def
+    import copy
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables",
+              json={"game_variables": {"tm_board": True, "tm_markers": copy.deepcopy(_tm_board_def()["initial"])}})
+    admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "venice", "mode": "all"})
+    admin_api("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "papacy", "mode": "pope", "pope": "julius_ii",
+                                                               "adj": {"france": 2}})
+    player_api("p1")("POST", f"/games/{gid}/tm/minors/resolve", json={"minor": "naples", "mode": "event", "resolver": "spain"},
+                     params={"faction": FACTIONS["tm"][0]})
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "0 diverged, 0 not replayable" in out
