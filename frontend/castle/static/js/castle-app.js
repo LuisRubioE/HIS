@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=64';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=53';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=65';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=54';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4226,6 +4226,40 @@ function _pipDealHomeCard(minorKey) {
 // The server resolves it (backend castle/games/pip/minors.py): the dice, the
 // winner, the minor's control and religion, and its home card; the page shows
 // the result and reloads.
+// TM moves into the enemy and field battles (backend castle/games/tm/engagement.py, battle.py)
+function _tmEngageLine(t, d) {
+  const P = (p) => ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' }[p] || p || '?');
+  const roll = (x) => `${(x.dice || []).join('+')} + leader ${x.br || 0}${x.cav ? ` ${x.cav > 0 ? '+1' : '−1'} cavalry` : ''} = ${x.total}: ${x.success ? 'succeeds' : 'fails (needs 9)'}`;
+  const side = (f) => f ? `${f.reg || 0}R ${f.mil || 0}M ${f.cav || 0}C${f.art ? ` ${f.art}A` : ''}, leader ${f.br || 0}` : '';
+  switch (t) {
+    case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}`;
+    case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
+    case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
+    case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
+    case 'tm_engage_avoid': return d.tried ? `${P(d.player)} tries to avoid battle with ${d.what} to ${d.to}: ${roll(d)}` : `${P(d.player)} does not avoid battle`;
+    case 'tm_engage_pursuit': return `Cavalry Pursuit in ${d.place}: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
+    case 'tm_engage_losses': return `${P(d.player)} loses ${d.lost} in ${d.place}${d.auto ? ' (the only possible choice)' : ''}`;
+    case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
+    case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
+    case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}`;
+    case 'tm_battle_start': return `Field battle in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
+    case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
+    case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
+    case 'tm_battle_roll': {
+      const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
+      return `Attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · Defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
+    }
+    case 'tm_battle_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})`;
+    case 'tm_battle_capture': return `${P(d.captor)} captures ${(d.leaders || []).join(', ')}`;
+    case 'tm_battle_retreat': return `${P(d.player)} retreats${d.to ? ` to ${d.to}` : ''}${d.inside ? `; into the fortification: ${d.inside}` : ''}${d.eliminated ? '; no legal space: eliminated' : ''}${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}`;
+    case 'tm_battle_cancel': return `${P(d.player)} cancels ${d.cancelled}`;
+    case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
+    case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
+    case 'tm_battle_break': return `The siege is broken: ${d.inside} inside, only ${d.outside} outside`;
+  }
+  return t;
+}
+
 function _pipMinorDetail(r) {
   const L = p => _pipPowerLabel(p);
   let detail = r.outright ? `${L(r.resolver)} has the highest influence (${r.eff[r.resolver]}) — auto-resolves`
@@ -8957,6 +8991,27 @@ const ACTION_EMOJI = {
   pip_minor_resolved: '🤝',
   ie_prep_discard: '⚖',
   tm_move: '⤳',
+  tm_engage_start: '⚔',
+  tm_engage_card: '⚔',
+  tm_engage_intercept: '⚔',
+  tm_engage_enter: '⚔',
+  tm_engage_avoid: '⚔',
+  tm_engage_pursuit: '⚔',
+  tm_engage_losses: '⚔',
+  tm_engage_withdraw: '⚔',
+  tm_engage_withdrawn: '⚔',
+  tm_engage_end: '⚔',
+  tm_battle_start: '⚔',
+  tm_battle_charge: '⚔',
+  tm_battle_surprise: '⚔',
+  tm_battle_roll: '⚔',
+  tm_battle_result: '⚔',
+  tm_battle_capture: '⚔',
+  tm_battle_retreat: '⚔',
+  tm_battle_cancel: '⚔',
+  tm_battle_leadership: '⚔',
+  tm_battle_heavy_cavalry: '⚔',
+  tm_battle_break: '⚔',
   tm_wedding: '💍',
   tm_cartography: '⭐',
   admin_move_card: '⚙️',
@@ -9426,6 +9481,12 @@ function _formatLogEntryText(e) {
       return `${pn(d.minor)} resolved (${why}): ${detail}. ${lbl(d.winner)} ${d.activates ? 'ACTIVATES' : 'DEACTIVATES'}. `
         + `Ally → ${d.ally ? pn(d.ally) : 'NONE'}.` + ((d.moved || []).length ? ` Spaces passing: ${d.moved.join(', ')}.` : '');
     }
+    case 'tm_engage_start': case 'tm_engage_card': case 'tm_engage_intercept': case 'tm_engage_enter': case 'tm_engage_avoid':
+    case 'tm_engage_pursuit': case 'tm_engage_losses': case 'tm_engage_withdraw': case 'tm_engage_withdrawn': case 'tm_engage_end':
+    case 'tm_battle_start': case 'tm_battle_charge': case 'tm_battle_surprise': case 'tm_battle_roll': case 'tm_battle_result':
+    case 'tm_battle_capture': case 'tm_battle_retreat': case 'tm_battle_cancel': case 'tm_battle_leadership':
+    case 'tm_battle_heavy_cavalry': case 'tm_battle_break':
+      return _tmEngageLine(e.action_type, d);
     case 'tm_move':
       return (d.text || '').replace(/^⤳ /, '');
     case 'ie_prep_discard':

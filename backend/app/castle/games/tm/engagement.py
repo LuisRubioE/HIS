@@ -364,7 +364,8 @@ def start(port: Port, frm: str, to: str, picks: list, by: str) -> dict:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     gv = dict(gv, tm_engagement=st)
     port.save_gv(gv)
-    port.log("tm_engage_start", {"id": st["id"], "mover": mover, "from": frm, "to": to, "what": describe(gv, frm, picks),
+    port.log("tm_engage_start", {"id": st["id"], "mover": mover, "from": mv.place_name(frm), "to": mv.place_name(to),
+                                 "what": describe(gv, frm, picks),
                                  "cost": st["cost"], "notes": st["notes"]})
     return _advance(port)
 
@@ -450,7 +451,7 @@ def _enter(port: Port, st: dict) -> None:
                     caught.append(m.get("id"))
             gv = capture(gv, caught, st["mover"])
     st = dict(st)
-    port.log("tm_engage_enter", {"id": st["id"], "to": to, "captured": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
+    port.log("tm_engage_enter", {"id": st["id"], "to": mv.place_name(to), "captured": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
     if st["iwin"]:
         st["step"] = "battle"
     else:

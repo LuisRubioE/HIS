@@ -1025,6 +1025,135 @@ function inkOn(hex) {
   return l > 150 ? '#1b140c' : '#fff8ec';
 }
 function pswatch(p) { return `<span class="pip-swatch" style="background:${S.def.powers[MAIN_POWER[p] || p]?.color || '#888'}"></span>`; }
+// ── A move into the enemy, resolved by the server (13.1-14; PR 4a) ─────────
+// The server runs the sequence (backend castle/games/tm/engagement.py and
+// battle.py) and keeps it in game_variables.tm_engagement; this panel shows
+// where it stands and gives whoever must answer the controls for it. Every
+// eligible player sees the same card buttons whether or not they hold the
+// card, so nothing gives a hand away; the server refuses a card not held.
+const ENG_CARD = { 'TM-059': 'Torrential Rains', 'TM-048': 'Ambush', 'TM-054': 'Organized Retreat', 'TM-050': 'Cavalry Pursuit',
+  'TM-053': 'Nobles Return Home', 'TM-061': 'Mercenary Militias', 'TM-051': 'Leadership', 'TM-062': 'Witchcraft',
+  'TM-042': 'Arquebusiers', 'TM-043': 'Favorable Terrain', 'TM-044': 'Fierce Defense', 'TM-045': 'Heavy Cavalry', 'TM-046': 'Surprise Attack' };
+const ENG_WINDOW_CARD = { rains: ['TM-059'], ambush: ['TM-048'], organized: ['TM-054'], pursuit: ['TM-050'] };
+const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', intercept: 'Interception (13.2)',
+  ambush: 'The interception failed: Ambush? (any player)', avoid: 'Avoid battle (13.3)',
+  organized: 'The avoid battle failed: Organized Retreat? (any player)', pursuit: 'They avoided battle: Cavalry Pursuit? (the mover)',
+  withdraw_ask: 'Withdraw into the fortification? (13.4, no dice)', after_withdraw: 'They withdrew inside: go back, or move on',
+  losses: 'Losses', b_resp: 'Before the battle: Nobles Return Home or Mercenary Militias? (any player, 14 step 1)',
+  b_charge_att: 'Attacker: cavalry charge?', b_charge_def: 'Defender: cavalry charge?', b_catt: "Attacker's Combat cards (14 step 4)",
+  b_cdef: "Defender's Combat cards (14 step 5)", b_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
+  b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
+  b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)' };
+function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
+function picksEditor(avail, name, full = true) {
+  return (avail || []).map((p, i) => p.cls
+    ? `<label class="tm-cb-f">${ESC(clsShort(p.cls, p.n))} <input type="number" min="0" max="${p.n}" value="${full ? p.n : 0}" data-${name}="${i}"></label>`
+    : `<label class="tm-cb-f"><input type="checkbox" ${full ? 'checked' : ''} data-${name}="${i}"> ${ESC(itemName(p.item))}</label>`).join(' ');
+}
+function readPicks(box, avail, name) {
+  const out = [];
+  (avail || []).forEach((p, i) => {
+    const el = box.querySelector(`[data-${name}="${i}"]`); if (!el) return;
+    if (p.cls) { const n = Math.max(0, Math.min(p.n, parseInt(el.value, 10) || 0)); if (n) out.push({ cls: p.cls, n }); }
+    else if (el.checked) out.push({ item: p.item });
+  });
+  return out;
+}
+function renderEngage() {
+  let box = document.getElementById('tm-engage');
+  const sec = document.getElementById('tm-board-section');
+  if (!box && sec) { box = document.createElement('div'); box.id = 'tm-engage'; box.className = 'tm-engage'; sec.insertBefore(box, document.getElementById('tm-board-body')); }
+  if (!box) return;
+  const gv = S.game.game_variables || {}, st = engState(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
+  const on = !!(gv.tm_rules || {}).engagement;
+  if (!st) {
+    box.innerHTML = mod && !ro ? `<div class="tm-row text-xs"><label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label></div>` : '';
+    box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
+      try {
+        await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
+          base: { tm_rules: gv.tm_rules || null } }, S.ctx.faction());
+        S.ctx.reload();
+      } catch (err) { alert('Not saved: ' + err.message); }
+    });
+    return;
+  }
+  const me = S.ctx.faction(), waiting = st.waiting || [], pend = st.pending || {};
+  const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
+  const ask = pend.ask || st.step;
+  const head = `<div class="tm-row"><strong>⚔ ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}</strong>
+    <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : ''}</span>
+    ${mod && !ro ? `<span class="tm-acts"><button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button></span>` : ''}</div>`;
+  let ctl = '';
+  if (answerFor && !ro) {
+    const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
+    const cards = pend.cards || ENG_WINDOW_CARD[st.step];
+    if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel'].includes(st.step)) {
+      ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
+        ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
+      if (st.step === 'b_after') ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>
+        <label><input type="radio" name="tm-lead" value="leader"> add a leader's Battle Rating + 1 hits (he leaves the game):</label>
+        <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
+      if (st.step === 'b_resp') ctl += `<div class="text-xs">If you play one: militia to take off <select id="tm-rm-sp">${[...new Set(S.markers.filter(m => m.kind === 'unit' && m.face === 'M').map(m => m.space))].map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select>
+        <input id="tm-rm-cls" placeholder="class (e.g. castile|inf|M)" style="width:11rem"> × <input type="number" id="tm-rm-n" min="0" value="0" style="width:3.5rem">
+        · militia to add <input type="number" id="tm-add-n" min="0" value="0" style="width:3.5rem"> in ${ESC(placeName(st.to))} for <select id="tm-add-pw">${Object.keys(S.def.powers).map(k => `<option value="${k}">${ESC(powerName(k))}</option>`).join('')}</select></div>`;
+    } else if (ask === 'intercept') {
+      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
+    } else if (ask === 'avoid') {
+      ctl = `${who}<div class="text-xs">${picksEditor(pend.avail, 'eng')} → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
+        <span class="tm-acts">${(pend.destinations || []).length ? '<button class="btn-primary btn-sm" data-eng="avoid">Try to avoid battle (2D6 + leader, 9+)</button>' : '<span class="text-muted text-xs">no legal space to go</span>'} <button class="btn-secondary btn-sm" data-eng="decline">Stay</button></span>`;
+    } else if (ask === 'withdraw') {
+      ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="withdraw">Withdraw inside (all ${pend.units})</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay and fight</button></span>`;
+    } else if (ask === 'after_withdraw') {
+      ctl = `${who}<span class="text-xs">${pend.inside} inside, your ${pend.outside} outside: not enough for a siege.</span>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="back">Go back to ${ESC(placeName(st.from))}</button> <button class="btn-secondary btn-sm" data-eng="on">Move on (CP left)</button></span>`;
+    } else if (ask === 'charge') {
+      ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="charge">Charge</button> <button class="btn-secondary btn-sm" data-eng="no_charge">No charge</button></span>`;
+    } else if (ask === 'combat') {
+      ctl = `${who}<span class="tm-acts"><select id="tm-eng-cc">${(pend.cards || []).map(c => `<option value="${c}">${ESC(ENG_CARD[c] || c)}</option>`).join('')}</select>
+        <button class="btn-primary btn-sm" data-eng="combat">Play it</button> <button class="btn-secondary btn-sm" data-eng="done">No more Combat cards</button></span>`;
+    } else if (ask === 'losses') {
+      ctl = `${who}<div class="text-xs">Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost${pend.first_cav ? ' (the first a cavalry unit: it charged)' : ''}: ${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
+    } else if (ask === 'retreat') {
+      ctl = `${who}<div class="text-xs">${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
+        the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+    } else if (ask === 'break') {
+      ctl = `${who}<div class="text-xs">to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;
+    }
+  }
+  box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
+  box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
+    const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
+    let body = { action: a, data: {} };
+    if (a === 'card') {
+      body.data.nid = b.dataset.nid;
+      if (b.dataset.nid === 'TM-051') { body.data.option = box.querySelector('input[name="tm-lead"]:checked')?.value; body.data.leader = box.querySelector('#tm-lead-id')?.value; }
+      if (st.step === 'b_resp') {
+        const n = parseInt(box.querySelector('#tm-rm-n')?.value, 10) || 0, k = parseInt(box.querySelector('#tm-add-n')?.value, 10) || 0;
+        body.data.remove = n ? [{ space: box.querySelector('#tm-rm-sp').value, cls: box.querySelector('#tm-rm-cls').value.trim(), n }] : [];
+        body.data.add = k ? [{ space: st.to, power: box.querySelector('#tm-add-pw').value, n: k }] : [];
+      }
+    } else if (a === 'intercept') body.data.picks = readPicks(box, pend.avail, 'eng');
+    else if (a === 'avoid') { body.data.picks = readPicks(box, pend.avail, 'eng'); body.data.to = dest; }
+    else if (a === 'combat') { body = { action: 'card', data: { nid: box.querySelector('#tm-eng-cc').value } }; }
+    else if (a === 'losses') body.data.picks = readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng');
+    else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin'); }
+    else if (a === 'break') body.data.to = dest;
+    if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
+    b.disabled = true;
+    try {
+      await S.ctx.api.tmEngagement(S.game.id, body, a === 'close' ? null : answerFor);
+      S.ctx.reload();
+    } catch (e) {
+      const m = document.getElementById('tm-eng-msg'); if (m) m.textContent = 'Not done: ' + e.message;
+      b.disabled = false;
+    }
+  }));
+}
+
 // ── Combat (13.2, 13.3, 14, 15.1) ──────────────────────────────────────────
 // A form prefilled from the units and leaders in the space, by side; the
 // players adjust it (formations, Combat cards: extra dice, extra hits) and the
@@ -2313,7 +2442,7 @@ export async function renderTmMap(game, ctx) {
   ensureBoardPieces();
   showTab(_tab);
   draw();
-  renderPanel(); renderBoxes();
+  renderPanel(); renderBoxes(); renderEngage();
   if (S.vars.vp.cur) pushVP(computeVP());
 }
 let _def = null;
