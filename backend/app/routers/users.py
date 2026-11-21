@@ -252,6 +252,8 @@ def get_user(user_id: int, db: Session = Depends(get_db), _: models.User = Depen
 def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(get_db), admin: models.User = Depends(auth_utils.require_admin)):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
+    before = {"name": user.display_name, "email": user.email, "phone": user.phone, "flag": user.country,
+              "role": getattr(user.role, "value", user.role), "active": user.is_active}
     if data.email and data.email.lower() != user.email:
         if db.query(models.User).filter(models.User.email == data.email.lower()).first():
             raise HTTPException(status_code=400, detail="Email is already in use")
@@ -269,7 +271,14 @@ def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(ge
             raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
         user.is_active = data.is_active
     if data.password: user.hashed_password = auth_utils.hash_password(data.password)
-    log_action(db, admin, f"Updated user '{user.display_name}'", "user", user.id)
+    after = {"name": user.display_name, "email": user.email, "phone": user.phone, "flag": user.country,
+             "role": getattr(user.role, "value", user.role), "active": user.is_active}
+    changes = [f"{k} {before[k]} → {after[k]}" if k in ("role", "flag", "active") else k
+               for k in before if before[k] != after[k]]
+    if data.password:
+        changes.append("password")
+    log_action(db, admin, f"Updated user '{user.display_name}'" + (f" ({'; '.join(changes)})" if changes else " (no change)"),
+               "user", user.id)
     db.commit(); db.refresh(user)
     return user
 
@@ -301,6 +310,10 @@ def update_my_profile(
             current_user.city_legacy   = None
             current_user.timezone      = None
             current_user.timezone_iana = None
+    edited = [f for f in ("country", "bio", "birth_date", "city_id") if f in data.model_fields_set]
+    if edited:   # the colour scheme alone is not worth a line in the log
+        names = {"country": "flag", "bio": "bio", "birth_date": "date of birth", "city_id": "city"}
+        log_action(db, current_user, f"Edited own profile ({', '.join(names[f] for f in edited)})", "user", current_user.id)
     db.commit()
     db.refresh(current_user)
     return current_user

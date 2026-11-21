@@ -114,6 +114,8 @@ def submit_registration(
             entity_type="pending_registration",
             entity_id=reg.id,
         ))
+    log_action(db, None, f"Asked to join the federation ({reg.email})", "pending_registration", reg.id,
+               actor_name=f"{reg.first_name} {reg.last_name}".strip())
 
     db.commit()
     logger.info("New registration request #%d from %s", reg.id, email_lower)

@@ -527,7 +527,7 @@ const PAGE_TITLES = {
   "page-dashboard":     "My stats",
   "page-profile":       "My profile",
   "page-register":      "Join the federation",
-  "page-admin":         "User management",
+  "page-admin":         "Admin dashboard",
   "page-log":           "Activity log",
   "page-registrations": "Registration requests",
   "page-birthdays":     "Birthdays",
@@ -648,6 +648,8 @@ function routeFromLocation({ initial = false, fromPop = false } = {}) {
     return navigate(initial && currentUser ? "page-dashboard" : "page-home", { ...opts, replace: initial || opts.replace });
   }
   if (path === "/register") return navigate("page-register", { ...opts, replace: true });
+  // The log keeps its filters in the address (/log?kind=game&actor=12).
+  if (path === "/log") return navigate("page-log", { ...opts, path: "/log" + location.search });
   const pageId = Object.keys(PAGE_PATHS).find(k => PAGE_PATHS[k] === path);
   if (pageId) return navigate(pageId, opts);
   return navigate("page-home", { replace: true });
@@ -3770,102 +3772,220 @@ async function recalculateRatings() {
   }
 }
 
+// ============================================================
+// Admin dashboard (/admin): who is online, what waits for a decision, the
+// health of the ratings and the games, and every member in one table that
+// sorts, searches and filters. "Online now" = seen in the last 5 minutes
+// (users.last_seen_at, written by every signed-in request at most once a minute).
+// ============================================================
+let _adm = { users: [], sort: { key: "seen", dir: -1 }, q: "", filter: "all", timer: null };
+
+function _isoDate(s) {
+  if (!s) return null;
+  return new Date(/[Zz]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z");
+}
+
+// "just now", "12 min ago", "3 h ago", "5 days ago", then the date.
+function _ago(iso) {
+  const d = _isoDate(iso);
+  if (!d) return "—";
+  const s = (Date.now() - d.getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 86400 * 14) return `${Math.floor(s / 86400)} day${s < 86400 * 2 ? "" : "s"} ago`;
+  return formatDate(iso);
+}
+
+function _admSeen(u) {
+  if (u.online) return `<span class="adm-seen adm-seen-on">online now</span>`;
+  if (u.last_seen_at) return `<span class="adm-seen" title="${escHtml(formatDate(u.last_seen_at))}">${escHtml(_ago(u.last_seen_at))}</span>`;
+  return `<span class="adm-seen adm-seen-never">never</span>`;
+}
+
+function _admPerson(p) {
+  return `<a class="adm-person" href="/players/${p.id}" data-nav>${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></a>`;
+}
+
 async function loadAdmin() {
   if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
   const cont = el("admin-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
-  try {
-    const users = await API.users.listAll();
-    const sorted = [...users].sort((a, b) => a.display_name.localeCompare(b.display_name));
-    // Average over ALL users — zero-sum system means this must equal 5000
-    const avgHis = users.length ? (users.reduce((s,u) => s + u.elo_rating, 0) / users.length).toFixed(2) : "—";
-    const avgVq  = users.length ? (users.reduce((s,u) => s + u.elo_rating_vq, 0) / users.length).toFixed(2) : "—";
-    const avgTm  = users.length ? (users.reduce((s,u) => s + u.elo_rating_tm, 0) / users.length).toFixed(2) : "—";
-    const activePlayers = sorted.filter(u => u.is_active && u.role !== "admin");
-    const ONLINE_MS = 30 * 60 * 1000; // 30 min threshold
-    const now = Date.now();
-    const onlineUsers = sorted.filter(u => u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS));
-    const recentlyActive = [...sorted]
-      .filter(u => u.last_login_at)
-      .sort((a, b) => new Date(b.last_login_at) - new Date(a.last_login_at))
-      .slice(0, 8);
-    const lastSeenHtml = recentlyActive.length
-      ? recentlyActive.map(u => {
-          const isOn = now - new Date(u.last_login_at).getTime() < ONLINE_MS;
-          return `<span style="white-space:nowrap">${isOn ? "🟢" : "⚫"} <span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span> <span style="color:var(--text-muted);font-size:0.78rem">(${formatDate(u.last_login_at)})</span></span>`;
-        }).join(" &nbsp;·&nbsp; ")
-      : `<span style="color:var(--text-muted)">No login data yet.</span>`;
-    const onlineSummary = onlineUsers.length
-      ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => `<span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span>`).join(", ")}`
-      : `<span style="color:var(--text-muted)">No users online right now (last 30 min).</span>`;
+  if (!cont.querySelector(".adm")) {
     cont.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <div>
-          <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
-          <span id="recalc-msg" style="margin-left:0.8rem;font-size:0.85rem;color:var(--text-muted)"></span>
+      <div class="adm">
+        <div class="adm-stats" id="adm-stats"><div class="loader"><div class="spinner"></div> Loading…</div></div>
+        <div class="adm-row">
+          <section class="card adm-panel" aria-labelledby="adm-queue-h">
+            <div class="adm-panel-head"><h2 id="adm-queue-h">Waiting for approval</h2><a href="/registrations" data-nav class="adm-more">Review requests →</a></div>
+            <div id="adm-queue"></div>
+          </section>
+          <section class="card adm-panel" aria-labelledby="adm-recent-h">
+            <div class="adm-panel-head"><h2 id="adm-recent-h">Recently active</h2><a href="/log" data-nav class="adm-more">Activity log →</a></div>
+            <div id="adm-recent"></div>
+          </section>
         </div>
-        <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
-      </div>
-      <div class="card" style="margin-bottom:1rem;display:flex;gap:2rem;flex-wrap:wrap;padding:0.9rem 1.2rem;align-items:flex-start">
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg HIS rating</span><br><strong>${avgHis}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg VQ rating</span><br><strong>${avgVq}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
-        <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
-        <div style="flex:1;min-width:200px;font-size:0.85rem;align-self:center">${onlineSummary}</div>
-      </div>
-      <div class="card" style="margin-bottom:1rem;padding:0.9rem 1.2rem;font-size:0.83rem">
-        <span style="color:var(--text-muted);font-size:0.8rem;display:block;margin-bottom:0.4rem">Last connected (top 8)</span>
-        ${lastSeenHtml}
-      </div>
-      <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
-        <tbody>
-          ${sorted.map(u => {
-            const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
-            const hasTournaments = (u.tournaments_count || 0) > 0;
-            const canDelete = !hasGames && !hasTournaments && u.role !== "admin" && u.role !== "moderator";
-            const online = u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS);
-            const loginCell = online
-              ? `<span style="color:#27ae60;font-weight:600;font-size:0.8rem">● Online now</span>`
-              : `<span style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</span>`;
-            return `
-            <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
-              <td><div style="display:flex;align-items:center;gap:0.4rem">${u.country ? flagImg(u.country) : ""}${escHtml(u.display_name)}</div></td>
-              <td>${escHtml(u.email)}</td>
-              <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
-              <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
-              <td>${loginCell}</td>
-              <td style="display:flex;gap:0.4rem">
-                <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
-                ${canDelete
-                  ? `<button class="btn btn-ghost" style="color:#e74c3c" onclick="deletePlayer(${u.id}, '${escHtml(u.display_name).replace(/'/g, "\\'")}')">Delete</button>`
-                  : ""}
-              </td>
-            </tr>`;
-          }).join("")}
-        </tbody>
-      </table></div></div>
-
-      <div class="card" style="margin-top:2rem">
-  <h3 style="margin-bottom:1rem">Database Backup</h3>
-  <div style="display:flex;gap:0.8rem;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
-    <label class="btn btn-ghost" style="cursor:pointer">
-      ⬆ Restore from backup
-      <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)">
-    </label>
-    <span id="backup-msg" style="font-size:0.85rem;color:var(--text-muted)"></span>
-  </div>
-  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.8rem">
-    🔒 Backups are always encrypted with the server's backup key. The downloaded
-    file is unreadable without it; restore decrypts automatically.
-  </p>
-</div>`;
-
-
-  } catch (err) {
-    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+        <section class="card adm-panel" aria-labelledby="adm-members-h">
+          <div class="adm-panel-head">
+            <h2 id="adm-members-h">Members <span class="adm-count" id="adm-members-count"></span></h2>
+            <button class="btn btn-primary btn-sm" onclick="openUserModal(null)">+ Create user</button>
+          </div>
+          <div class="adm-tools-row">
+            <label class="adm-search"><span class="sr-only">Search members</span>
+              <input type="search" id="adm-q" placeholder="Search name, email, phone, city, flag…" autocomplete="off"></label>
+            <label><span class="sr-only">Show</span><select id="adm-filter">
+              <option value="all">Everyone</option><option value="active">Active accounts</option>
+              <option value="inactive">Inactive accounts</option><option value="staff">Admins and moderators</option>
+              <option value="online">Online now</option><option value="never">Never seen</option></select></label>
+          </div>
+          <div class="table-wrap"><table class="adm-table">
+            <thead><tr>
+              <th data-col="name"><button type="button">Name</button></th>
+              <th data-col="email"><button type="button">Contact</button></th>
+              <th data-col="city"><button type="button">City</button></th>
+              <th data-col="games" class="adm-num"><button type="button">Games</button></th>
+              <th data-col="seen"><button type="button">Last active</button></th>
+              <th data-col="created"><button type="button">Joined</button></th>
+              <th><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody id="adm-rows"><tr><td colspan="7"><div class="loader"><div class="spinner"></div> Loading…</div></td></tr></tbody>
+          </table></div>
+          <p class="adm-shown" id="adm-shown" aria-live="polite"></p>
+        </section>
+        <section class="card adm-panel" aria-labelledby="adm-maint-h">
+          <div class="adm-panel-head"><h2 id="adm-maint-h">Maintenance</h2></div>
+          <div class="adm-maint">
+            <div>
+              <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
+              <span id="recalc-msg" class="adm-note"></span>
+              <p class="adm-note">Replays every recorded game in order and rebuilds the ratings of the three titles.</p>
+            </div>
+            <div>
+              <div class="adm-maint-btns">
+                <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
+                <label class="btn btn-ghost" style="cursor:pointer">⬆ Restore from backup
+                  <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)"></label>
+              </div>
+              <span id="backup-msg" class="adm-note"></span>
+              <p class="adm-note">🔒 Backups are always encrypted with the server's backup key; restore decrypts automatically and replaces all data.</p>
+            </div>
+          </div>
+        </section>
+      </div>`;
+    el("adm-q").addEventListener("input", e => { _adm.q = e.target.value; _admRenderRows(); });
+    el("adm-filter").addEventListener("change", e => { _adm.filter = e.target.value; _admRenderRows(); });
+    cont.querySelectorAll(".adm-table th[data-col] button").forEach(b => b.addEventListener("click", () => {
+      const key = b.parentElement.dataset.col;
+      // Most recent / most games first on the first click; names A→Z.
+      _adm.sort = _adm.sort.key === key ? { key, dir: -_adm.sort.dir } : { key, dir: ["name", "email", "city"].includes(key) ? 1 : -1 };
+      _admRenderRows();
+    }));
   }
+  el("adm-q").value = _adm.q;
+  el("adm-filter").value = _adm.filter;
+  await Promise.all([_admLoadOverview(), _admLoadUsers()]);
+  clearInterval(_adm.timer);
+  _adm.timer = setInterval(() => {
+    if (!_isPageActive("page-admin") || document.hidden) return;
+    _admLoadOverview(); _admLoadUsers();
+  }, 60000);
+}
+
+async function _admLoadOverview() {
+  let o;
+  try { o = await API.adminDashboard.overview(); }
+  catch (err) { el("adm-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  const r = o.ratings;
+  const off = ["his", "vq", "tm"].filter(k => r[k] != null && Math.abs(r[k] - 5000) > 1);
+  const names = o.online.slice(0, 6).map(p => escHtml(p.name.split(" ")[0])).join(", ");
+  el("adm-stats").innerHTML = `
+    <div class="adm-stat adm-stat-ink">
+      <span class="adm-stat-label"><span class="adm-dot adm-dot-on" aria-hidden="true"></span>Online now</span>
+      <span class="adm-stat-value">${o.online.length}</span>
+      <span class="adm-stat-hint">${names ? names + (o.online.length > 6 ? ` +${o.online.length - 6}` : "") : `Nobody in the last ${o.online_window_minutes} minutes`}</span>
+    </div>
+    <div class="adm-stat">
+      <span class="adm-stat-label">Members</span>
+      <span class="adm-stat-value">${o.members.active}</span>
+      <span class="adm-stat-hint">${o.members.seen_30d} active in 30 days · ${o.members.new_30d} new · ${o.members.inactive} inactive</span>
+    </div>
+    <a class="adm-stat adm-stat-link${o.pending.length ? " adm-stat-hot" : ""}" href="/registrations" data-nav>
+      <span class="adm-stat-label">Waiting for approval</span>
+      <span class="adm-stat-value">${o.pending.length}</span>
+      <span class="adm-stat-hint">${o.pending.length ? "Requests to approve or reject" : "Nobody is waiting"}</span>
+    </a>
+    <div class="adm-stat">
+      <span class="adm-stat-label">Games</span>
+      <span class="adm-stat-value">${o.games.running}</span>
+      <span class="adm-stat-hint">open now · ${o.games.completed_30d} finished in 30 days</span>
+    </div>
+    <a class="adm-stat adm-stat-link" href="/castle">
+      <span class="adm-stat-label">CASTLE</span>
+      <span class="adm-stat-value">${o.castle.active}</span>
+      <span class="adm-stat-hint">active games · ${o.castle.moved_7d} moved this week</span>
+    </a>
+    <div class="adm-stat${off.length ? " adm-stat-warn" : " adm-stat-ok"}" title="The ratings are zero-sum: the average over every account must stay at 5000.">
+      <span class="adm-stat-label">Ratings check</span>
+      <span class="adm-stat-value">${off.length ? "⚠" : "✓"}</span>
+      <span class="adm-stat-hint">HIS ${r.his ?? "—"} · VQ ${r.vq ?? "—"} · TM ${r.tm ?? "—"}${off.length ? " — recalculate" : ""}</span>
+    </div>`;
+  el("adm-queue").innerHTML = o.pending.length
+    ? `<ul class="adm-list">${o.pending.map(p => `<li>
+        <span class="adm-person">${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></span>
+        <span class="adm-list-meta">${p.city ? escHtml(p.city) + " · " : ""}asked ${escHtml(_ago(p.created_at))}</span></li>`).join("")}</ul>`
+    : `<p class="adm-empty">Nobody is waiting.</p>`;
+  el("adm-recent").innerHTML = o.recent.length
+    ? `<ol class="adm-list">${o.recent.map(p => `<li${p.online ? ' class="is-on"' : ""}>
+        <span class="adm-dot${p.online ? " adm-dot-on" : ""}" aria-hidden="true"></span>${_admPerson(p)}${_admSeen(p)}</li>`).join("")}</ol>`
+    : `<p class="adm-empty">Nobody has been seen yet.</p>`;
+}
+
+async function _admLoadUsers() {
+  try { _adm.users = await API.adminDashboard.users(); }
+  catch (err) { el("adm-rows").innerHTML = `<tr><td colspan="7"><div class="alert alert-error">${escHtml(err.message)}</div></td></tr>`; return; }
+  _admRenderRows();
+}
+
+function _admFold(s) { return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+
+function _admRenderRows() {
+  const want = _admFold(_adm.q.trim());
+  const f = _adm.filter;
+  let rows = _adm.users.filter(u =>
+    (f === "all") || (f === "active" && u.is_active) || (f === "inactive" && !u.is_active) ||
+    (f === "staff" && (u.role === "admin" || u.role === "moderator")) || (f === "online" && u.online) ||
+    (f === "never" && !u.last_seen_at));
+  if (want) rows = rows.filter(u => _admFold([u.name, u.email, u.phone, u.city, u.country, u.country ? countryName(u.country) : "", u.role].join(" ")).includes(want));
+  const t = s => (_isoDate(s)?.getTime() ?? -Infinity);
+  const { key, dir } = _adm.sort;
+  const by = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    email: (a, b) => (a.email || "").localeCompare(b.email || ""),
+    city: (a, b) => (!a.city === !b.city ? (a.city || "").localeCompare(b.city || "") : a.city ? -dir : dir),
+    games: (a, b) => a.games_total - b.games_total,
+    seen: (a, b) => (a.online === b.online ? t(a.last_seen_at) - t(b.last_seen_at) : a.online ? 1 : -1),
+    created: (a, b) => t(a.created_at) - t(b.created_at),
+  };
+  rows = [...rows].sort((a, b) => dir * by[key](a, b) || a.name.localeCompare(b.name) || a.id - b.id);
+  document.querySelectorAll(".adm-table th[data-col]").forEach(th => {
+    th.setAttribute("aria-sort", th.dataset.col === key ? (dir > 0 ? "ascending" : "descending") : "none");
+  });
+  el("adm-members-count").textContent = _adm.users.length;
+  el("adm-shown").textContent = rows.length === _adm.users.length ? `${rows.length} members` : `${rows.length} of ${_adm.users.length} members`;
+  el("adm-rows").innerHTML = rows.length ? rows.map(u => {
+    const canDelete = !u.games_total && !u.tournaments && u.role !== "admin" && u.role !== "moderator";
+    return `<tr class="${u.is_active ? "" : "adm-inactive"}">
+      <td><div class="adm-name">${_admPerson(u)}${u.role !== "player" ? " " + roleBadge(u.role) : ""}${u.is_active ? "" : ' <span class="badge badge-completed">Inactive</span>'}</div></td>
+      <td class="adm-contact"><a href="mailto:${escHtml(u.email)}">${escHtml(u.email)}</a>${u.phone ? `<small>${escHtml(u.phone)}</small>` : ""}</td>
+      <td>${u.city ? escHtml(u.city) : '<span class="adm-muted">—</span>'}</td>
+      <td class="adm-num" title="HIS ${u.games.his} · VQ ${u.games.vq} · TM ${u.games.tm}">${u.games_total}</td>
+      <td>${_admSeen(u)}</td>
+      <td><span title="${escHtml(formatDate(u.created_at))}">${u.created_at ? escHtml(formatDate(u.created_at).split(",")[0]) : "—"}</span></td>
+      <td class="adm-actions">
+        <button class="btn btn-ghost btn-sm" onclick="openUserModal(${u.id})">Edit</button>
+        <a class="btn btn-ghost btn-sm" href="/log?actor=${u.id}" data-nav title="What ${escHtml(u.name)} did">Log</a>
+        ${canDelete ? `<button class="btn btn-ghost btn-sm adm-danger" onclick="deletePlayer(${u.id}, '${escHtml(u.name).replace(/'/g, "\\'")}')">Delete</button>` : ""}
+      </td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="adm-empty">No member matches.</td></tr>`;
 }
 
 // ---- CSV Import helpers ----
@@ -3879,36 +3999,164 @@ async function deletePlayer(userId, displayName) {
   }
 }
 
+// ============================================================
+// Activity log (/log): everything recorded, newest first, grouped by day.
+// Filtered by what it is about, who did it, words and dates; 50 at a time.
+// The filters live in the address (/log?kind=tournament&actor=12), so a
+// filtered view can be bookmarked and the members' table links to each
+// member's own history.
+// ============================================================
+const LOG_KINDS = [
+  ["game", "🎲", "Games"], ["tournament", "🏆", "Tournaments"], ["user", "👤", "Members"],
+  ["pending_registration", "📝", "Registration requests"], ["lobby_table", "🪑", "Find a game"],
+  ["achievement", "🏅", "Achievements"], ["import", "📥", "Imports"], ["other", "•", "Other"],
+];
+const LOG_PAGE = 50;
+let _log = { f: {}, entries: [], total: 0, facets: null };
+
+function _logKind(k) {
+  return LOG_KINDS.find(x => x[0] === (k || "other")) || [k, "•", k];
+}
+
+function _logLink(e) {
+  const id = e.entity_id;
+  switch (e.entity_type) {
+    case "game": return id ? `/games/${id}` : null;
+    case "tournament": return id ? `/tournaments/${id}` : null;
+    case "user": return id ? `/players/${id}` : null;
+    case "achievement": return id ? `/achievements/${id}` : null;
+    case "pending_registration": return "/registrations";
+    case "lobby_table": return "/lobby";
+    default: return null;
+  }
+}
+
+function _logDayLabel(d) {
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - day) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: day.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+function _logReadFilters() {
+  const p = new URLSearchParams(location.search);
+  const f = {};
+  ["kind", "actor", "q", "since", "until"].forEach(k => { const v = p.get(k); if (v) f[k] = v; });
+  return f;
+}
+
+function _logSyncUrl() {
+  const p = new URLSearchParams();
+  Object.entries(_log.f).forEach(([k, v]) => { if (v) p.set(k, v); });
+  const qs = p.toString();
+  const path = "/log" + (qs ? "?" + qs : "");
+  if (location.pathname + location.search !== path) history.replaceState({ his: true, depth: _routeDepth }, "", path);
+}
+
 async function loadLog() {
   const cont = el("log-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
-  try {
-    const entries = await API.adminLog.list();
-    if (!entries.length) {
-      cont.innerHTML = `<p style="color:var(--text-muted)">No activity recorded yet.</p>`;
-      return;
-    }
+  _log.f = _logReadFilters();
+  if (!cont.querySelector(".log")) {
     cont.innerHTML = `
-      <table class="table" style="font-size:0.88rem">
-        <thead>
-          <tr>
-            <th style="white-space:nowrap">Date</th>
-            <th>User</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${entries.map(e => `
-            <tr>
-              <td style="white-space:nowrap;color:var(--text-muted)">${formatDate(e.created_at)}</td>
-              <td style="white-space:nowrap">${escHtml(e.user_name || '—')}</td>
-              <td>${escHtml(e.action)}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table>`;
-  } catch (err) {
-    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+      <div class="log">
+        <form class="card log-filters" id="log-filters" onsubmit="return false">
+          <label class="log-search"><span>Search</span><input type="search" name="q" placeholder="Words in the entry or a name…" autocomplete="off"></label>
+          <label><span>About</span><select name="kind"><option value="">Everything</option></select></label>
+          <label><span>Done by</span><select name="actor"><option value="">Anyone</option></select></label>
+          <label><span>From</span><input type="date" name="since"></label>
+          <label><span>To</span><input type="date" name="until"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="log-clear">Clear</button>
+        </form>
+        <p class="log-summary" id="log-summary" aria-live="polite"></p>
+        <div id="log-list"></div>
+        <div class="log-more"><button type="button" class="btn btn-ghost" id="log-more" hidden>Show more</button></div>
+      </div>`;
+    const form = el("log-filters");
+    let timer = null;
+    const apply = () => {
+      const fd = new FormData(form);
+      _log.f = {};
+      for (const [k, v] of fd.entries()) if (v) _log.f[k] = v;
+      _logSyncUrl();
+      _logFetch(true);
+    };
+    form.addEventListener("input", e => {
+      clearTimeout(timer);
+      timer = setTimeout(apply, e.target.name === "q" ? 300 : 0);
+    });
+    el("log-clear").addEventListener("click", () => { form.reset(); apply(); });
+    el("log-more").addEventListener("click", () => _logFetch(false));
   }
+  try {
+    _log.facets = await API.adminLog.facets();
+  } catch (err) {
+    el("log-list").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+    return;
+  }
+  const form = el("log-filters");
+  const fc = _log.facets;
+  form.kind.innerHTML = `<option value="">Everything (${fc.total})</option>` + LOG_KINDS
+    .filter(([k]) => fc.kinds[k]).map(([k, icon, label]) => `<option value="${k}">${icon} ${label} (${fc.kinds[k]})</option>`).join("");
+  form.actor.innerHTML = `<option value="">Anyone</option>` + fc.actors.slice()
+    .sort((a, b) => (a.id === 0) - (b.id === 0) || a.name.localeCompare(b.name))
+    .map(a => `<option value="${a.id}">${escHtml(a.id === 0 ? "Not a member (system, applicants)" : a.name)} (${a.count})</option>`).join("");
+  ["q", "kind", "actor", "since", "until"].forEach(k => { if (form[k]) form[k].value = _log.f[k] || ""; });
+  _logFetch(true);
+}
+
+async function _logFetch(reset) {
+  const list = el("log-list");
+  if (reset) { _log.entries = []; list.innerHTML = `<div class="loader"><div class="spinner"></div> Loading…</div>`; }
+  const params = { ..._log.f, limit: LOG_PAGE, offset: _log.entries.length };
+  let page;
+  try { page = await API.adminLog.list(params); }
+  catch (err) { list.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  _log.entries = _log.entries.concat(page.entries);
+  _log.total = page.total;
+  const filtered = Object.keys(_log.f).length > 0;
+  el("log-summary").textContent = _log.total
+    ? `${_log.total} entr${_log.total === 1 ? "y" : "ies"}${filtered ? (_log.total === 1 ? " matches" : " match") + " the filters" : ""} · showing ${_log.entries.length}`
+    : "";
+  el("log-more").hidden = _log.entries.length >= _log.total;
+  if (!_log.entries.length) {
+    list.innerHTML = `<p class="adm-empty">${filtered ? "Nothing matches these filters." : "No activity recorded yet."}</p>`;
+    return;
+  }
+  let html = "", day = "";
+  for (const e of _log.entries) {
+    const d = _isoDate(e.created_at);
+    const label = _logDayLabel(d);
+    if (label !== day) {
+      if (day) html += `</ol></section>`;
+      day = label;
+      html += `<section class="card log-day"><h2 class="log-day-h">${escHtml(label)}</h2><ol class="log-items">`;
+    }
+    const [, icon, kindLabel] = _logKind(e.entity_type);
+    const link = _logLink(e);
+    const who = e.user_id
+      ? `<a href="/players/${e.user_id}" data-nav>${escHtml(e.user_name || "#" + e.user_id)}</a>`
+      : `<span class="log-system">${escHtml(e.user_name || "System")}</span>`;
+    const filterWho = `<button type="button" class="log-chip" title="Only what ${escHtml(e.user_name || "the system")} did" onclick="_logFilter('actor','${e.user_id || 0}')">⌕</button>`;
+    html += `<li class="log-item">
+      <time class="log-time" datetime="${escHtml(e.created_at)}" title="${escHtml(formatDate(e.created_at))}">${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
+      <button type="button" class="log-kind" title="Only ${escHtml(kindLabel.toLowerCase())}" onclick="_logFilter('kind','${escHtml(e.entity_type || "other")}')" aria-label="${escHtml(kindLabel)}">${icon}</button>
+      <div class="log-body">
+        <div class="log-action">${link ? `<a href="${link}" data-nav>${escHtml(e.action)}</a>` : escHtml(e.action)}</div>
+        <div class="log-who">${who} ${filterWho}</div>
+      </div></li>`;
+  }
+  html += `</ol></section>`;
+  list.innerHTML = html;
+}
+
+function _logFilter(key, value) {
+  const form = el("log-filters");
+  if (!form || !form[key]) return;
+  form[key].value = value;
+  form.dispatchEvent(new Event("input"));
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function downloadBackup() {

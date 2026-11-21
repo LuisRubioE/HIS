@@ -145,6 +145,8 @@ class User(Base):
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+    # Last authenticated request, written at most once a minute (auth.touch_last_seen).
+    last_seen_at  = Column(DateTime(timezone=True), nullable=True)
 
     # Profile extras
     birth_date    = Column(Date, nullable=True)

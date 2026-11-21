@@ -15,7 +15,7 @@ from .rate_limit import limiter
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push, achievements, activity
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push, achievements, activity, admin_dashboard
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import client_events as castle_client_events_router
@@ -1175,6 +1175,7 @@ app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
 app.include_router(admin_log.router)
+app.include_router(admin_dashboard.router)
 app.include_router(lobby.router)
 app.include_router(notifications.router)
 app.include_router(stats.router)
