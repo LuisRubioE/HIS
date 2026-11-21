@@ -148,14 +148,14 @@ const API = {
     review:  (id, body)     => apiFetch(`/api/admin/registrations/${id}/review`,        { method: "POST", body }),
   },
   adminLog: {
-    // params: { kind, actor, q, since, until, limit, offset } → { total, entries }
+    // params: { type, user, actor, from, to, limit, offset } → { total, entries, has_more }
     list:   (params = {}) => apiFetch("/api/admin/log/?" + new URLSearchParams(
               Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""))),
-    facets: () => apiFetch("/api/admin/log/facets"),
   },
   adminDashboard: {
     overview: () => apiFetch("/api/admin/dashboard/overview"),
     users:    () => apiFetch("/api/admin/dashboard/users"),
+    user:     (id) => apiFetch(`/api/admin/dashboard/users/${id}`),
   },
   activity: {
     recent: (limit = 3) => apiFetch(`/api/activity/recent?limit=${limit}`),

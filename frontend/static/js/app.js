@@ -282,7 +282,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays", "page-map"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays", "page-map", "page-admin-tools"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -454,11 +454,13 @@ function updateNav() {
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
-  el("nav-log-dropdown").style.display   = isPrivileged ? "" : "none";
+  // Administrators reach the log, the requests and the birthdays from the
+  // admin area's own bar; moderators keep the log and the birthdays here.
+  el("nav-log-dropdown").style.display   = isPrivileged && !isAdmin ? "" : "none";
   const navReg = el("nav-registrations-dropdown");
-  if (navReg) navReg.style.display = isAdmin ? "" : "none";
+  if (navReg) navReg.style.display = "none";
   const navBd = el("nav-birthdays-dropdown");
-  if (navBd) navBd.style.display = isPrivileged ? "" : "none";
+  if (navBd) navBd.style.display = isPrivileged && !isAdmin ? "" : "none";
   if (!loggedIn) {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
@@ -507,6 +509,7 @@ const PAGE_PATHS = {
   "page-profile":       "/profile",
   "page-register":      "/join",
   "page-admin":         "/admin",
+  "page-admin-tools":   "/admin/tools",
   "page-log":           "/log",
   "page-registrations": "/registrations",
   "page-birthdays":     "/birthdays",
@@ -528,6 +531,7 @@ const PAGE_TITLES = {
   "page-profile":       "My profile",
   "page-register":      "Join the federation",
   "page-admin":         "Admin dashboard",
+  "page-admin-tools":   "Maintenance",
   "page-log":           "Activity log",
   "page-registrations": "Registration requests",
   "page-birthdays":     "Birthdays",
@@ -740,6 +744,8 @@ function navigate(pageId, opts = {}) {
     loadHelp();
   }
   if (pageId === "page-admin")         loadAdmin();
+  if (pageId === "page-admin-tools")   loadAdminTools();
+  _renderAdminBar(pageId);
   if (pageId === "page-log")           loadLog();
   if (pageId === "page-lobby")         loadLobby();
   if (pageId === "page-profile")       loadProfile();
@@ -3764,7 +3770,7 @@ async function recalculateRatings() {
   try {
     await API.games.recalculate();
     if (msg) { msg.textContent = "Done!"; msg.style.color = "var(--gold-light)"; }
-    setTimeout(() => loadAdmin(), 800);
+    setTimeout(() => loadAdminTools(), 800);
   } catch (err) {
     if (msg) { msg.textContent = err.message; msg.style.color = "#e74c3c"; }
   } finally {
@@ -3773,12 +3779,32 @@ async function recalculateRatings() {
 }
 
 // ============================================================
-// Admin dashboard (/admin): who is online, what waits for a decision, the
-// health of the ratings and the games, and every member in one table that
-// sorts, searches and filters. "Online now" = seen in the last 5 minutes
-// (users.last_seen_at, written by every signed-in request at most once a minute).
+// The admin area, modelled on the Admin tab of Twilight Struggle's /play:
+// a bar of its own (Dashboard · Registrations · Birthdays · Activity log ·
+// Maintenance), a dashboard with three numbers, the requests waiting with
+// Approve / Reject at hand, who was seen lately and every account in one
+// table; each account opens an editor with its latest changes.
+// "Online now" = seen in the last 5 minutes (users.last_seen_at, written by
+// every signed-in request at most once a minute).
 // ============================================================
-let _adm = { users: [], sort: { key: "seen", dir: -1 }, q: "", filter: "all", timer: null };
+const ADMIN_PAGES = [
+  ["page-admin", "/admin", "Dashboard"],
+  ["page-registrations", "/registrations", "Registrations"],
+  ["page-birthdays", "/birthdays", "Birthdays"],
+  ["page-log", "/log", "Activity log"],
+  ["page-admin-tools", "/admin/tools", "Maintenance"],
+];
+let _adm = { users: [], sort: { key: "name", dir: 1 }, q: "", status: "", timer: null, pending: 0 };
+
+function _renderAdminBar(pageId) {
+  const bar = document.querySelector(`#${pageId} [data-adm-bar]`);
+  if (!bar) return;
+  if (currentUser?.role !== "admin") { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = ADMIN_PAGES.map(([id, path, label]) =>
+    `<a href="${path}" data-nav class="adm-bar-link${id === pageId ? " is-on" : ""}"${id === pageId ? ' aria-current="page"' : ""}>${label}${
+      id === "page-registrations" && _adm.pending ? ` <span class="adm-bar-count">${_adm.pending}</span>` : ""}</a>`).join("");
+}
 
 function _isoDate(s) {
   if (!s) return null;
@@ -3794,17 +3820,35 @@ function _ago(iso) {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 86400 * 14) return `${Math.floor(s / 86400)} day${s < 86400 * 2 ? "" : "s"} ago`;
-  return formatDate(iso);
+  return _day(iso);
 }
 
-function _admSeen(u) {
-  if (u.online) return `<span class="adm-seen adm-seen-on">online now</span>`;
-  if (u.last_seen_at) return `<span class="adm-seen" title="${escHtml(formatDate(u.last_seen_at))}">${escHtml(_ago(u.last_seen_at))}</span>`;
+function _day(iso) {
+  const d = _isoDate(iso);
+  return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+}
+
+function _dayTime(iso) {
+  const d = _isoDate(iso);
+  return d ? d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+}
+
+function _admSeen(p) {
+  if (p.online) return `<span class="adm-seen adm-seen-on">online now</span>`;
+  if (p.last_seen_at) return `<span class="adm-seen" title="${escHtml(_dayTime(p.last_seen_at))}">${escHtml(_ago(p.last_seen_at))}</span>`;
   return `<span class="adm-seen adm-seen-never">never</span>`;
 }
 
 function _admPerson(p) {
-  return `<a class="adm-person" href="/players/${p.id}" data-nav>${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></a>`;
+  return `<button type="button" class="adm-person" data-edit="${p.id}">${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></button>`;
+}
+
+function _admStatus(active) {
+  return `<span class="adm-status adm-status-${active ? "on" : "off"}">${active ? "Active" : "Suspended"}</span>`;
+}
+
+function _admRole(role) {
+  return role && role !== "player" ? ` ${roleBadge(role)}` : "";
 }
 
 async function loadAdmin() {
@@ -3815,177 +3859,368 @@ async function loadAdmin() {
       <div class="adm">
         <div class="adm-stats" id="adm-stats"><div class="loader"><div class="spinner"></div> Loading…</div></div>
         <div class="adm-row">
-          <section class="card adm-panel" aria-labelledby="adm-queue-h">
-            <div class="adm-panel-head"><h2 id="adm-queue-h">Waiting for approval</h2><a href="/registrations" data-nav class="adm-more">Review requests →</a></div>
-            <div id="adm-queue"></div>
+          <section class="card adm-panel" id="adm-queue-box" aria-labelledby="adm-queue-h">
+            <div class="adm-panel-head"><h2 id="adm-queue-h">Waiting for approval <span class="adm-count" id="adm-queue-count" hidden></span></h2>
+              <a href="/registrations" data-nav class="adm-more">All requests →</a></div>
+            <div id="adm-queue"><div class="loader"><div class="spinner"></div></div></div>
           </section>
           <section class="card adm-panel" aria-labelledby="adm-recent-h">
-            <div class="adm-panel-head"><h2 id="adm-recent-h">Recently active</h2><a href="/log" data-nav class="adm-more">Activity log →</a></div>
+            <div class="adm-panel-head"><h2 id="adm-recent-h">Recently active</h2></div>
             <div id="adm-recent"></div>
           </section>
         </div>
         <section class="card adm-panel" aria-labelledby="adm-members-h">
           <div class="adm-panel-head">
-            <h2 id="adm-members-h">Members <span class="adm-count" id="adm-members-count"></span></h2>
-            <button class="btn btn-primary btn-sm" onclick="openUserModal(null)">+ Create user</button>
+            <h2 id="adm-members-h">Players <span class="adm-count" id="adm-members-count" hidden></span></h2>
+            <button class="btn btn-ghost btn-sm" onclick="openUserModal(null)">+ Create account</button>
           </div>
           <div class="adm-tools-row">
-            <label class="adm-search"><span class="sr-only">Search members</span>
-              <input type="search" id="adm-q" placeholder="Search name, email, phone, city, flag…" autocomplete="off"></label>
-            <label><span class="sr-only">Show</span><select id="adm-filter">
-              <option value="all">Everyone</option><option value="active">Active accounts</option>
-              <option value="inactive">Inactive accounts</option><option value="staff">Admins and moderators</option>
-              <option value="online">Online now</option><option value="never">Never seen</option></select></label>
+            <label class="adm-search"><span class="sr-only">Search players</span>
+              <input type="search" id="adm-q" placeholder="Search by name, email, phone, flag or city" autocomplete="off"></label>
+            <label><span class="sr-only">Status</span><select id="adm-status">
+              <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+              <option value="staff">Admins and moderators</option></select></label>
+            <p class="adm-note adm-themes" id="adm-themes"></p>
           </div>
           <div class="table-wrap"><table class="adm-table">
             <thead><tr>
               <th data-col="name"><button type="button">Name</button></th>
-              <th data-col="email"><button type="button">Contact</button></th>
-              <th data-col="city"><button type="button">City</button></th>
+              <th data-col="country"><button type="button">Flag</button></th>
+              <th data-col="email"><button type="button">Email</button></th>
+              <th data-col="status"><button type="button">Status</button></th>
+              <th data-col="rating" class="adm-num"><button type="button">HIS rating</button></th>
               <th data-col="games" class="adm-num"><button type="button">Games</button></th>
               <th data-col="seen"><button type="button">Last active</button></th>
-              <th data-col="created"><button type="button">Joined</button></th>
-              <th><span class="sr-only">Actions</span></th>
+              <th data-col="created"><button type="button">Registered</button></th>
             </tr></thead>
-            <tbody id="adm-rows"><tr><td colspan="7"><div class="loader"><div class="spinner"></div> Loading…</div></td></tr></tbody>
+            <tbody id="adm-rows"><tr><td colspan="8"><div class="loader"><div class="spinner"></div> Loading…</div></td></tr></tbody>
           </table></div>
           <p class="adm-shown" id="adm-shown" aria-live="polite"></p>
         </section>
-        <section class="card adm-panel" aria-labelledby="adm-maint-h">
-          <div class="adm-panel-head"><h2 id="adm-maint-h">Maintenance</h2></div>
-          <div class="adm-maint">
-            <div>
-              <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
-              <span id="recalc-msg" class="adm-note"></span>
-              <p class="adm-note">Replays every recorded game in order and rebuilds the ratings of the three titles.</p>
-            </div>
-            <div>
-              <div class="adm-maint-btns">
-                <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
-                <label class="btn btn-ghost" style="cursor:pointer">⬆ Restore from backup
-                  <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)"></label>
-              </div>
-              <span id="backup-msg" class="adm-note"></span>
-              <p class="adm-note">🔒 Backups are always encrypted with the server's backup key; restore decrypts automatically and replaces all data.</p>
-            </div>
-          </div>
-        </section>
       </div>`;
     el("adm-q").addEventListener("input", e => { _adm.q = e.target.value; _admRenderRows(); });
-    el("adm-filter").addEventListener("change", e => { _adm.filter = e.target.value; _admRenderRows(); });
+    el("adm-status").addEventListener("change", e => { _adm.status = e.target.value; _admRenderRows(); });
     cont.querySelectorAll(".adm-table th[data-col] button").forEach(b => b.addEventListener("click", () => {
       const key = b.parentElement.dataset.col;
-      // Most recent / most games first on the first click; names A→Z.
-      _adm.sort = _adm.sort.key === key ? { key, dir: -_adm.sort.dir } : { key, dir: ["name", "email", "city"].includes(key) ? 1 : -1 };
+      // Again: the other way round. First: the highest and most recent first, names A→Z.
+      _adm.sort = _adm.sort.key === key ? { key, dir: -_adm.sort.dir }
+        : { key, dir: ["rating", "games", "seen", "created"].includes(key) ? -1 : 1 };
       _admRenderRows();
     }));
+    cont.addEventListener("click", async e => {
+      const ed = e.target.closest("[data-edit]");
+      if (ed) { openAccountEditor(+ed.dataset.edit); return; }
+      if (e.target.closest("[data-to-queue]")) {
+        e.preventDefault();
+        el("adm-queue-box").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      const dec = e.target.closest("[data-decide]");
+      if (dec) {
+        dec.disabled = true;
+        if (await _admDecide(+dec.dataset.id, dec.dataset.decide)) _admRefresh();
+        else dec.disabled = false;
+      }
+    });
   }
   el("adm-q").value = _adm.q;
-  el("adm-filter").value = _adm.filter;
-  await Promise.all([_admLoadOverview(), _admLoadUsers()]);
+  el("adm-status").value = _adm.status;
+  _admRefresh();
   clearInterval(_adm.timer);
+  // The numbers keep up while the page is open.
   _adm.timer = setInterval(() => {
-    if (!_isPageActive("page-admin") || document.hidden) return;
-    _admLoadOverview(); _admLoadUsers();
-  }, 60000);
+    if (_isPageActive("page-admin") && !document.hidden) _admLoadOverview();
+  }, 30000);
 }
+
+function _admRefresh() { return Promise.all([_admLoadOverview(), _admLoadUsers(), _admLoadQueue()]); }
 
 async function _admLoadOverview() {
   let o;
   try { o = await API.adminDashboard.overview(); }
   catch (err) { el("adm-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
-  const r = o.ratings;
-  const off = ["his", "vq", "tm"].filter(k => r[k] != null && Math.abs(r[k] - 5000) > 1);
-  const names = o.online.slice(0, 6).map(p => escHtml(p.name.split(" ")[0])).join(", ");
+  _adm.pending = o.pending.length;
+  _renderAdminBar("page-admin");
+  const names = o.online.slice(0, 8).map(_admPerson).join(", ");
   el("adm-stats").innerHTML = `
     <div class="adm-stat adm-stat-ink">
       <span class="adm-stat-label"><span class="adm-dot adm-dot-on" aria-hidden="true"></span>Online now</span>
       <span class="adm-stat-value">${o.online.length}</span>
-      <span class="adm-stat-hint">${names ? names + (o.online.length > 6 ? ` +${o.online.length - 6}` : "") : `Nobody in the last ${o.online_window_minutes} minutes`}</span>
+      ${names ? `<span class="adm-stat-names">${names}${o.online.length > 8 ? ` +${o.online.length - 8}` : ""}</span>` : ""}
+      <span class="adm-stat-hint">Online: seen in the last ${o.online_window_minutes} minutes.</span>
     </div>
     <div class="adm-stat">
-      <span class="adm-stat-label">Members</span>
+      <span class="adm-stat-label">Players</span>
       <span class="adm-stat-value">${o.members.active}</span>
-      <span class="adm-stat-hint">${o.members.seen_30d} active in 30 days · ${o.members.new_30d} new · ${o.members.inactive} inactive</span>
+      <span class="adm-stat-hint">Active accounts; ${o.members.total} in all. ${o.members.seen_30d} seen in the last 30 days.</span>
     </div>
-    <a class="adm-stat adm-stat-link${o.pending.length ? " adm-stat-hot" : ""}" href="/registrations" data-nav>
+    <a class="adm-stat adm-stat-link${o.pending.length ? " adm-stat-hot" : ""}" href="#adm-queue-box" data-to-queue>
       <span class="adm-stat-label">Waiting for approval</span>
       <span class="adm-stat-value">${o.pending.length}</span>
-      <span class="adm-stat-hint">${o.pending.length ? "Requests to approve or reject" : "Nobody is waiting"}</span>
-    </a>
-    <div class="adm-stat">
-      <span class="adm-stat-label">Games</span>
-      <span class="adm-stat-value">${o.games.running}</span>
-      <span class="adm-stat-hint">open now · ${o.games.completed_30d} finished in 30 days</span>
-    </div>
-    <a class="adm-stat adm-stat-link" href="/castle">
-      <span class="adm-stat-label">CASTLE</span>
-      <span class="adm-stat-value">${o.castle.active}</span>
-      <span class="adm-stat-hint">active games · ${o.castle.moved_7d} moved this week</span>
-    </a>
-    <div class="adm-stat${off.length ? " adm-stat-warn" : " adm-stat-ok"}" title="The ratings are zero-sum: the average over every account must stay at 5000.">
-      <span class="adm-stat-label">Ratings check</span>
-      <span class="adm-stat-value">${off.length ? "⚠" : "✓"}</span>
-      <span class="adm-stat-hint">HIS ${r.his ?? "—"} · VQ ${r.vq ?? "—"} · TM ${r.tm ?? "—"}${off.length ? " — recalculate" : ""}</span>
-    </div>`;
-  el("adm-queue").innerHTML = o.pending.length
-    ? `<ul class="adm-list">${o.pending.map(p => `<li>
-        <span class="adm-person">${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></span>
-        <span class="adm-list-meta">${p.city ? escHtml(p.city) + " · " : ""}asked ${escHtml(_ago(p.created_at))}</span></li>`).join("")}</ul>`
-    : `<p class="adm-empty">Nobody is waiting.</p>`;
+      <span class="adm-stat-hint">${o.pending.length ? "Registrations to approve or reject." : "Nobody is waiting."}</span>
+    </a>`;
   el("adm-recent").innerHTML = o.recent.length
     ? `<ol class="adm-list">${o.recent.map(p => `<li${p.online ? ' class="is-on"' : ""}>
         <span class="adm-dot${p.online ? " adm-dot-on" : ""}" aria-hidden="true"></span>${_admPerson(p)}${_admSeen(p)}</li>`).join("")}</ol>`
     : `<p class="adm-empty">Nobody has been seen yet.</p>`;
 }
 
+async function _admLoadQueue() {
+  let regs;
+  try { regs = await API.registrations.list("pending"); }
+  catch (err) { el("adm-queue").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  const cnt = el("adm-queue-count");
+  cnt.hidden = !regs.length; cnt.textContent = regs.length;
+  el("adm-queue").innerHTML = regs.length ? `<ul class="adm-queue">${regs.map(r => `
+    <li class="adm-req">
+      <div class="adm-req-who">
+        <b>${r.country ? flagImg(r.country) : ""}${escHtml(r.first_name + " " + r.last_name)}</b>
+        <span>${escHtml(r.email)}${r.phone ? ` · <span class="nowrap">${escHtml(r.phone)}</span>` : ""}</span>
+        <span>${[r.country ? escHtml(countryName(r.country)) : "", r.city ? escHtml(r.city + (r.city_region ? ", " + r.city_region : "")) : "",
+                 r.birth_date ? `<span class="nowrap">born ${escHtml(r.birth_date)}</span>` : ""].filter(Boolean).join(" · ")}</span>
+        <span class="adm-muted">Asked ${escHtml(_day(r.created_at))}${r.ip_address ? ` · from ${escHtml(r.ip_address)}` : ""}</span>
+        ${r.bio ? `<q>${escHtml(r.bio)}</q>` : ""}
+      </div>
+      <div class="adm-req-actions">
+        <button class="btn btn-primary btn-sm" data-decide="approve" data-id="${r.id}">Approve</button>
+        <button class="btn btn-ghost btn-sm" data-decide="reject" data-id="${r.id}">Reject</button>
+      </div>
+    </li>`).join("")}</ul>` : `<p class="adm-empty">Nobody is waiting.</p>`;
+}
+
+// Approve, or reject with a reason (it goes to the log). True if done.
+async function _admDecide(regId, action) {
+  let body = { action };
+  if (action === "reject") {
+    const reason = prompt("Reason for rejecting (kept in the activity log; leave empty for none):", "");
+    if (reason === null) return false;
+    body.admin_notes = reason.trim() || null;
+  }
+  try {
+    await API.registrations.review(regId, body);
+    return true;
+  } catch (err) {
+    alert(err.message);
+    return false;
+  }
+}
+
 async function _admLoadUsers() {
   try { _adm.users = await API.adminDashboard.users(); }
-  catch (err) { el("adm-rows").innerHTML = `<tr><td colspan="7"><div class="alert alert-error">${escHtml(err.message)}</div></td></tr>`; return; }
+  catch (err) { el("adm-rows").innerHTML = `<tr><td colspan="8"><div class="alert alert-error">${escHtml(err.message)}</div></td></tr>`; return; }
+  const c = el("adm-members-count"); c.hidden = false; c.textContent = _adm.users.length;
+  const act = _adm.users.filter(u => u.is_active);
+  const dark = act.filter(u => u.theme_pref === "dark").length, light = act.filter(u => u.theme_pref === "light").length;
+  el("adm-themes").textContent = `Appearance of the active players: ${dark} dark, ${light} light, ${act.length - dark - light} auto.`;
   _admRenderRows();
 }
 
-function _admFold(s) { return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+function _admFold(s) { return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
 
 function _admRenderRows() {
   const want = _admFold(_adm.q.trim());
-  const f = _adm.filter;
-  let rows = _adm.users.filter(u =>
-    (f === "all") || (f === "active" && u.is_active) || (f === "inactive" && !u.is_active) ||
-    (f === "staff" && (u.role === "admin" || u.role === "moderator")) || (f === "online" && u.online) ||
-    (f === "never" && !u.last_seen_at));
-  if (want) rows = rows.filter(u => _admFold([u.name, u.email, u.phone, u.city, u.country, u.country ? countryName(u.country) : "", u.role].join(" ")).includes(want));
+  const st = _adm.status;
+  let rows = _adm.users.filter(u => !st || (st === "active" && u.is_active) || (st === "suspended" && !u.is_active)
+    || (st === "staff" && (u.role === "admin" || u.role === "moderator")));
+  if (want) rows = rows.filter(u => _admFold([u.name, u.email, u.phone, u.city, u.country, u.country ? countryName(u.country) : ""].join(" ")).includes(want));
   const t = s => (_isoDate(s)?.getTime() ?? -Infinity);
   const { key, dir } = _adm.sort;
+  const cn = u => (u.country ? countryName(u.country) : "");
   const by = {
     name: (a, b) => a.name.localeCompare(b.name),
+    country: (a, b) => (!a.country === !b.country ? cn(a).localeCompare(cn(b)) : a.country ? -dir : dir),
     email: (a, b) => (a.email || "").localeCompare(b.email || ""),
-    city: (a, b) => (!a.city === !b.city ? (a.city || "").localeCompare(b.city || "") : a.city ? -dir : dir),
+    status: (a, b) => (a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1),
+    rating: (a, b) => a.ratings.his - b.ratings.his,
     games: (a, b) => a.games_total - b.games_total,
     seen: (a, b) => (a.online === b.online ? t(a.last_seen_at) - t(b.last_seen_at) : a.online ? 1 : -1),
     created: (a, b) => t(a.created_at) - t(b.created_at),
   };
   rows = [...rows].sort((a, b) => dir * by[key](a, b) || a.name.localeCompare(b.name) || a.id - b.id);
   document.querySelectorAll(".adm-table th[data-col]").forEach(th => {
-    th.setAttribute("aria-sort", th.dataset.col === key ? (dir > 0 ? "ascending" : "descending") : "none");
+    if (th.dataset.col === key) th.setAttribute("aria-sort", dir > 0 ? "ascending" : "descending");
+    else th.removeAttribute("aria-sort");
   });
-  el("adm-members-count").textContent = _adm.users.length;
-  el("adm-shown").textContent = rows.length === _adm.users.length ? `${rows.length} members` : `${rows.length} of ${_adm.users.length} members`;
-  el("adm-rows").innerHTML = rows.length ? rows.map(u => {
-    const canDelete = !u.games_total && !u.tournaments && u.role !== "admin" && u.role !== "moderator";
-    return `<tr class="${u.is_active ? "" : "adm-inactive"}">
-      <td><div class="adm-name">${_admPerson(u)}${u.role !== "player" ? " " + roleBadge(u.role) : ""}${u.is_active ? "" : ' <span class="badge badge-completed">Inactive</span>'}</div></td>
-      <td class="adm-contact"><a href="mailto:${escHtml(u.email)}">${escHtml(u.email)}</a>${u.phone ? `<small>${escHtml(u.phone)}</small>` : ""}</td>
-      <td>${u.city ? escHtml(u.city) : '<span class="adm-muted">—</span>'}</td>
+  el("adm-shown").textContent = `${rows.length} of ${_adm.users.length} accounts`;
+  el("adm-rows").innerHTML = rows.length ? rows.map(u => `
+    <tr class="${u.is_active ? "" : "adm-inactive"}">
+      <td><div class="adm-name"><button type="button" class="adm-edit" data-edit="${u.id}" aria-label="Edit ${escHtml(u.name)}">${escHtml(u.name)}</button>${_admRole(u.role)}</div></td>
+      <td class="adm-flag">${u.country ? flagImg(u.country) + escHtml(countryName(u.country)) : "–"}${u.city ? `<small>${escHtml(u.city)}</small>` : ""}</td>
+      <td class="adm-email">${escHtml(u.email)}</td>
+      <td>${_admStatus(u.is_active)}</td>
+      <td class="adm-num">${u.games.his ? u.ratings.his : "–"}</td>
       <td class="adm-num" title="HIS ${u.games.his} · VQ ${u.games.vq} · TM ${u.games.tm}">${u.games_total}</td>
       <td>${_admSeen(u)}</td>
-      <td><span title="${escHtml(formatDate(u.created_at))}">${u.created_at ? escHtml(formatDate(u.created_at).split(",")[0]) : "—"}</span></td>
-      <td class="adm-actions">
-        <button class="btn btn-ghost btn-sm" onclick="openUserModal(${u.id})">Edit</button>
-        <a class="btn btn-ghost btn-sm" href="/log?actor=${u.id}" data-nav title="What ${escHtml(u.name)} did">Log</a>
-        ${canDelete ? `<button class="btn btn-ghost btn-sm adm-danger" onclick="deletePlayer(${u.id}, '${escHtml(u.name).replace(/'/g, "\\'")}')">Delete</button>` : ""}
-      </td></tr>`;
-  }).join("") : `<tr><td colspan="7" class="adm-empty">No member matches.</td></tr>`;
+      <td class="adm-date">${escHtml(_day(u.created_at))}</td>
+    </tr>`).join("") : `<tr><td colspan="8" class="adm-empty">No player matches the search.</td></tr>`;
+}
+
+// ---- the account editor ----------------------------------------------------
+const _ADM_FIELD = { first_name: "First name", last_name: "Last name", email: "Email", phone: "Phone", country: "Flag",
+                     birth_date: "Date of birth", bio: "Bio", role: "Role", city: "City" };
+
+function _admEditsHtml(edits) {
+  if (!edits.length) return `<p class="adm-note">No changes yet.</p>`;
+  const val = (f, v) => v === null || v === undefined || v === "" ? `<i class="adm-muted">(empty)</i>`
+    : f === "country" ? `${flagImg(v)}${escHtml(v)}` : `<span>${escHtml(String(v))}</span>`;
+  const what = e => {
+    const d = e.details || {};
+    if (d.field) return d.field === "bio" ? `<b>Bio</b> changed` : `<b>${escHtml(_ADM_FIELD[d.field] || d.field)}</b>: ${val(d.field, d.from)} → ${val(d.field, d.to)}`;
+    return { suspended: "Account suspended", reactivated: "Account reactivated", user_created: "Account created",
+             approved: "Registration approved",
+             password_set: d.via === "admin" ? "Password set by an administrator" : d.via === "reset" ? "Password set with a reset link" : "Password changed in My profile",
+           }[e.event] || escHtml(e.event);
+  };
+  return `<ol class="adm-edits">${edits.map(e => `<li>
+      <span class="adm-edits-meta"><time title="${escHtml(_dayTime(e.at))}">${escHtml(_ago(e.at))}</time> · ${e.by_self ? "by the player" : e.by ? escHtml(e.by) : "System"}</span>
+      <span>${what(e)}</span></li>`).join("")}</ol>`;
+}
+
+function _admEditorOverlay() {
+  let ov = el("adm-editor-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "adm-editor-overlay"; ov.className = "modal-overlay"; ov.style.display = "none";
+    ov.innerHTML = `<div class="modal-box adm-editor-box" role="dialog" aria-modal="true" aria-labelledby="adm-editor-h">
+      <div class="modal-header"><h3 id="adm-editor-h">Edit player</h3>
+        <button class="btn btn-ghost" type="button" data-close aria-label="Close">✕</button></div>
+      <div id="adm-editor-body"></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-close]")) ov.style.display = "none"; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && ov.style.display !== "none") ov.style.display = "none"; });
+  }
+  return ov;
+}
+
+async function openAccountEditor(id) {
+  let data;
+  try { data = await API.adminDashboard.user(id); }
+  catch (err) { alert(err.message); return; }
+  const u = data.user;
+  const ov = _admEditorOverlay();
+  const me = currentUser && currentUser.id === u.id;
+  const today = new Date().toISOString().slice(0, 10);
+  const field = (name, label, input, hint = "") =>
+    `<label class="form-group adm-field"><span>${label}${hint ? ` <small>${hint}</small>` : ""}</span>${input}</label>`;
+  const radio = (v, label) => `<label class="adm-choice"><input type="radio" name="role" value="${v}"${u.role === v ? " checked" : ""}${me ? " disabled" : ""}> ${label}</label>`;
+  el("adm-editor-body").innerHTML = `
+    <div class="adm-editor">
+      <div class="adm-editor-who">
+        <span class="adm-editor-flag">${u.country ? flagLgImg(u.country) : ""}</span>
+        <div><b class="adm-editor-name">${escHtml(u.name)}</b>${_admRole(u.role)}
+          <span class="adm-editor-meta">${_admStatus(u.is_active)} · Registered ${escHtml(_day(u.created_at))} ·
+            ${u.online ? "online now" : u.last_seen_at ? "last active " + escHtml(_ago(u.last_seen_at)) : "never active"}</span>
+          <span class="adm-editor-meta">Ratings HIS <b>${u.ratings.his}</b> · VQ <b>${u.ratings.vq}</b> · TM <b>${u.ratings.tm}</b> ·
+            games ${u.games.his + u.games.vq + u.games.tm} · tournaments ${u.tournaments}</span>
+          <span class="adm-editor-meta"><a href="/players/${u.id}" data-nav data-close>View profile</a> ·
+            <a href="/log?user=${u.id}" data-nav data-close>Activity log</a>${u.registration?.ip ? ` · registration sent from ${escHtml(u.registration.ip)}` : ""}${u.theme_pref !== "auto" ? ` · ${u.theme_pref} pages` : ""}</span>
+        </div>
+      </div>
+      <form class="adm-editor-form" id="adm-editor-form" novalidate>
+        <div class="alert alert-error" id="adm-editor-alert" hidden></div>
+        <div class="adm-editor-grid">
+          ${field("first_name", "First name", `<input name="first_name" maxlength="50" value="${escHtml(u.first_name || "")}">`)}
+          ${field("last_name", "Last name", `<input name="last_name" maxlength="50" value="${escHtml(u.last_name || "")}">`)}
+          ${field("email", "Email", `<input name="email" type="email" value="${escHtml(u.email)}">`, "(used to sign in)")}
+          ${field("phone", "Phone", `<input name="phone" type="tel" maxlength="30" value="${escHtml(u.phone || "")}">`)}
+          <label class="form-group adm-field"><span>Flag</span>
+            <span class="adm-country"><span id="adm-editor-flag">${u.country ? flagLgImg(u.country) : ""}</span>
+              <select name="country"><option value="">— Choose a flag —</option>${_countryOptions(u.country || "")}</select></span></label>
+          <div class="form-group adm-field"><span>City of residence <small>(the player's own: not edited here)</small></span>
+            <p class="adm-readonly">${u.city ? escHtml(u.city + (u.city_region ? ", " + u.city_region : "")) : "–"}${u.timezone ? ` <small>· ${escHtml(u.timezone)}</small>` : ""}</p></div>
+          ${field("birth_date", "Date of birth", `<input name="birth_date" type="date" min="1900-01-01" max="${today}" value="${escHtml(u.birth_date || "")}">`)}
+          <label class="form-group adm-field adm-wide"><span>Bio</span><textarea name="bio" rows="3" maxlength="2000">${escHtml(u.bio || "")}</textarea></label>
+        </div>
+        <fieldset class="adm-role"><legend>Role</legend>
+          <div class="adm-choices">${radio("player", "Player")}${radio("moderator", "Moderator")}${radio("admin", "Administrator")}</div>
+          <p class="adm-note">${me ? "You cannot change your own role." : "A moderator registers games and runs tournaments; an administrator also has this admin area."}</p>
+        </fieldset>
+        <p class="adm-note">The city, the ratings, the games and the password are not edited here.</p>
+        <div class="adm-editor-actions">
+          <button type="submit" class="btn btn-primary">Save changes</button>
+          <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        </div>
+      </form>
+      ${me ? "" : `<div class="adm-editor-status"><span>Account: ${_admStatus(u.is_active)}</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="adm-editor-toggle">${u.is_active ? "Suspend" : "Reactivate"}</button></div>`}
+      <section class="adm-editor-history"><h4>Recent changes</h4>${_admEditsHtml(data.edits)}</section>
+    </div>`;
+  ov.style.display = "flex";
+  const form = el("adm-editor-form");
+  const alertBox = el("adm-editor-alert");
+  form.country.addEventListener("change", () => { el("adm-editor-flag").innerHTML = form.country.value ? flagLgImg(form.country.value) : ""; });
+  ["first_name", "last_name"].forEach(n => form[n].addEventListener("blur", () => { form[n].value = _nameAutoCase(form[n].value.trim()); }));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    alertBox.hidden = true;
+    // Only what changed goes.
+    const body = {};
+    for (const n of ["first_name", "last_name", "email", "phone", "country", "birth_date", "bio"]) {
+      const v = (form[n].value || "").trim();
+      if (v !== (u[n] || "")) body[n] = v || null;
+    }
+    const role = form.querySelector("[name=role]:checked")?.value;
+    if (role && role !== u.role) body.role = role;
+    if (!Object.keys(body).length) { alertBox.textContent = "Nothing has changed."; alertBox.hidden = false; return; }
+    if ("first_name" in body && !body.first_name || "last_name" in body && !body.last_name || "email" in body && !body.email) {
+      alertBox.textContent = "The name and the email cannot be empty."; alertBox.hidden = false; return;
+    }
+    try {
+      await API.users.update(u.id, body);
+      ov.style.display = "none";
+      _admAfterEdit();
+    } catch (err) { alertBox.textContent = err.message; alertBox.hidden = false; }
+  });
+  el("adm-editor-toggle")?.addEventListener("click", async () => {
+    if (u.is_active && !confirm(`Suspend ${u.name}? They will not be able to sign in until reactivated.`)) return;
+    try {
+      await API.users.update(u.id, { is_active: !u.is_active });
+      ov.style.display = "none";
+      _admAfterEdit();
+    } catch (err) { alertBox.textContent = err.message; alertBox.hidden = false; }
+  });
+}
+
+function _admAfterEdit() {
+  if (_isPageActive("page-admin")) _admRefresh();
+  if (_isPageActive("page-log")) _logLoad(false);
+}
+
+// ---- Maintenance (/admin/tools) ------------------------------------------------
+async function loadAdminTools() {
+  if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
+  const c = el("admin-tools-content");
+  c.innerHTML = `
+    <div class="adm">
+      <section class="card adm-panel" aria-labelledby="adm-ratings-h">
+        <div class="adm-panel-head"><h2 id="adm-ratings-h">Ratings</h2></div>
+        <div id="adm-ratings-check"><div class="loader"><div class="spinner"></div></div></div>
+        <div>
+          <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
+          <span id="recalc-msg" class="adm-note"></span>
+          <p class="adm-note">Replays every recorded game in order and rebuilds the ratings of the three titles.</p>
+        </div>
+      </section>
+      <section class="card adm-panel" aria-labelledby="adm-backup-h">
+        <div class="adm-panel-head"><h2 id="adm-backup-h">Backup</h2></div>
+        <div class="adm-maint-btns">
+          <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
+          <label class="btn btn-ghost" style="cursor:pointer">⬆ Restore from backup
+            <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)"></label>
+        </div>
+        <span id="backup-msg" class="adm-note"></span>
+        <p class="adm-note">🔒 Backups are always encrypted with the server's backup key; restoring decrypts automatically and replaces all the data.</p>
+      </section>
+    </div>`;
+  try {
+    const r = (await API.adminDashboard.overview()).ratings;
+    const row = (k, label) => {
+      const ok = r[k] == null || Math.abs(r[k] - 5000) <= 1;
+      return `<li class="${ok ? "adm-ok" : "adm-warn"}"><b>${label}</b> ${r[k] ?? "—"} <span>${ok ? "✓" : "⚠ off balance"}</span></li>`;
+    };
+    el("adm-ratings-check").innerHTML = `<p class="adm-note">The ratings are zero-sum: the average over all ${r.users} accounts must stay at 5000.</p>
+      <ul class="adm-checks">${row("his", "HIS")}${row("vq", "VQ")}${row("tm", "TM")}</ul>`;
+  } catch (err) { el("adm-ratings-check").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; }
 }
 
 // ---- CSV Import helpers ----
@@ -4000,163 +4235,197 @@ async function deletePlayer(userId, displayName) {
 }
 
 // ============================================================
-// Activity log (/log): everything recorded, newest first, grouped by day.
-// Filtered by what it is about, who did it, words and dates; 50 at a time.
-// The filters live in the address (/log?kind=tournament&actor=12), so a
-// filtered view can be bookmarked and the members' table links to each
-// member's own history.
+// Activity log (/log), modelled on the User log of /play: every entry with
+// when, what (an icon and its name), whom it concerns (an account opens its
+// editor), who did it (a member, the system, the player themselves) and the
+// details (a field before → after, a reason, a registration as sent).
+// Filtered by event, by account, by who did it and by dates; 50 at a time and
+// "Show more". The filters live in the address (/log?user=12&type=rejected),
+// so an account's editor opens straight on its history.
 // ============================================================
-const LOG_KINDS = [
-  ["game", "🎲", "Games"], ["tournament", "🏆", "Tournaments"], ["user", "👤", "Members"],
-  ["pending_registration", "📝", "Registration requests"], ["lobby_table", "🪑", "Find a game"],
-  ["achievement", "🏅", "Achievements"], ["import", "📥", "Imports"], ["other", "•", "Other"],
+const LOG_TYPES = [
+  ["registration_requested", "📝", "Registration requested"],
+  ["approved", "✅", "Registration approved"],
+  ["rejected", "⛔", "Registration rejected"],
+  ["welcome_sent", "✉️", "Welcome email"],
+  ["user_created", "➕", "Account created"],
+  ["profile_edited", "✏️", "Profile edited"],
+  ["flag_changed", "🏳️", "Flag changed"],
+  ["role_changed", "🛡️", "Role changed"],
+  ["suspended", "⏸️", "Account suspended"],
+  ["reactivated", "▶️", "Account reactivated"],
+  ["deleted", "🗑️", "Account deleted"],
+  ["password_reset_requested", "🔁", "Password reset requested"],
+  ["password_set", "🔑", "Password set"],
+  ["game", "🎲", "Games"],
+  ["tournament", "🏆", "Tournaments"],
+  ["lobby_table", "🪑", "Find a game"],
+  ["achievement", "🏅", "Achievements"],
+  ["import", "📥", "Imports"],
+  ["user", "👤", "Accounts (older entries)"],
+  ["pending_registration", "📝", "Registrations (older entries)"],
 ];
 const LOG_PAGE = 50;
-let _log = { f: {}, entries: [], total: 0, facets: null };
+const LOG_KEYS = ["type", "user", "actor", "from", "to"];
+let _log = { q: {}, offset: 0 };
 
-function _logKind(k) {
-  return LOG_KINDS.find(x => x[0] === (k || "other")) || [k, "•", k];
+function _logType(t) {
+  const x = LOG_TYPES.find(([k]) => k === t);
+  return x ? { icon: x[1], label: x[2] } : { icon: "•", label: t === "other" ? "Other" : t };
 }
 
-function _logLink(e) {
-  const id = e.entity_id;
-  switch (e.entity_type) {
-    case "game": return id ? `/games/${id}` : null;
-    case "tournament": return id ? `/tournaments/${id}` : null;
-    case "user": return id ? `/players/${id}` : null;
-    case "achievement": return id ? `/achievements/${id}` : null;
-    case "pending_registration": return "/registrations";
-    case "lobby_table": return "/lobby";
-    default: return null;
+function _logVal(field, v) {
+  if (v === null || v === undefined || v === "") return `<i class="adm-muted">(empty)</i>`;
+  if (field === "country") return `<span class="log-val">${flagImg(v)}${escHtml(v)}</span>`;
+  return `<span class="log-val">${escHtml(String(v))}</span>`;
+}
+
+function _logRegHtml(r) {
+  if (!r) return "";
+  const rows = [["First name", r.first_name], ["Last name", r.last_name], ["Email", r.email], ["Phone", r.phone],
+    ["Flag", r.country ? flagImg(r.country) + escHtml(r.country) : ""], ["City", r.city], ["Date of birth", r.birth_date],
+    ["Bio", r.bio], ["IP address", r.ip]].filter(([, v]) => v);
+  if (!rows.length) return "";
+  return `<details class="log-reg"><summary>The registration as sent</summary><dl>${rows.map(([k, v]) =>
+    `<dt>${k}</dt><dd>${k === "Flag" ? v : escHtml(String(v))}</dd>`).join("")}</dl></details>`;
+}
+
+// What an entry says besides its type.
+function _logDetails(e) {
+  const d = e.details || {};
+  const parts = [];
+  let block = "";
+  switch (e.event) {
+    case "registration_requested": block = _logRegHtml(d.registration); break;
+    case "rejected": parts.push(d.reason ? `Reason: <q>${escHtml(d.reason)}</q>` : `<i>no reason given</i>`); break;
+    case "welcome_sent": parts.push(d.sent ? "Sent, with the link to set a password" : "Could not be sent"); break;
+    case "password_set": parts.push(d.via === "admin" ? "Set by an administrator" : d.via === "reset" ? "With a reset link" : "Changed in My profile"); break;
+    case "password_reset_requested": parts.push(d.sent === false ? "The email could not be sent" : "A reset link was emailed"); break;
+    case "user_created": parts.push(`As ${escHtml(d.role || "player")}`); break;
+    case "role_changed": case "flag_changed": case "profile_edited":
+      if (d.field === "bio") parts.push(`<b>Bio</b> changed`);
+      else if (d.field) parts.push(`<b>${escHtml(_ADM_FIELD[d.field] || d.field)}</b>: ${_logVal(d.field, d.from)} → ${_logVal(d.field, d.to)}`);
+      break;
+    case null: case undefined:
+      parts.push(escHtml(e.action));   // the older and the non-account entries: their sentence
+      break;
   }
+  const line = parts.filter(Boolean).join(" · ");
+  return (line ? `<span class="log-line">${line}</span>` : "") + block;
 }
 
-function _logDayLabel(d) {
-  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const diff = Math.round((today - day) / 86400000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: day.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+function _logSubject(e) {
+  const s = e.subject;
+  if (!s) return `<span class="adm-muted">—</span>`;
+  const name = escHtml(s.name || `#${s.id}`);
+  if (s.type === "user" && s.id && s.name) return `${s.country ? flagImg(s.country) : ""}<button type="button" class="adm-edit" data-edit="${s.id}">${name}</button>`;
+  return `${s.country ? flagImg(s.country) : ""}${s.link ? `<a href="${s.link}" data-nav>${name}</a>` : name}`;
 }
 
-function _logReadFilters() {
+function _logActor(e) {
+  if (e.actor) return `<button type="button" class="adm-edit" data-edit="${e.actor.id}">${escHtml(e.actor.name)}</button>`;
+  if (e.details?.by === "self") return `<i>the person themselves</i>${e.actor_name ? ` (${escHtml(e.actor_name)})` : ""}`;
+  return e.actor_name ? `<i>${escHtml(e.actor_name)}</i>` : `<i>System</i>`;
+}
+
+function _logRow(e) {
+  const { icon, label } = _logType(e.type);
+  return `<li class="log-row log-row-${escHtml(e.type)}">
+      <time class="log-at" datetime="${escHtml(e.at)}">${escHtml(_dayTime(e.at))}</time>
+      <span class="log-type"><span class="log-icon" aria-hidden="true">${icon}</span>${escHtml(label)}</span>
+      <span class="log-subject">${_logSubject(e)}</span>
+      <span class="log-actor">by ${_logActor(e)}</span>
+      <span class="log-details">${_logDetails(e)}</span>
+    </li>`;
+}
+
+function _logQueryOf() {
   const p = new URLSearchParams(location.search);
-  const f = {};
-  ["kind", "actor", "q", "since", "until"].forEach(k => { const v = p.get(k); if (v) f[k] = v; });
-  return f;
+  const q = {};
+  LOG_KEYS.forEach(k => { const v = (p.get(k) || "").trim(); if (v) q[k] = v; });
+  return q;
 }
 
-function _logSyncUrl() {
+function _logPath(q) {
   const p = new URLSearchParams();
-  Object.entries(_log.f).forEach(([k, v]) => { if (v) p.set(k, v); });
-  const qs = p.toString();
-  const path = "/log" + (qs ? "?" + qs : "");
-  if (location.pathname + location.search !== path) history.replaceState({ his: true, depth: _routeDepth }, "", path);
+  LOG_KEYS.forEach(k => { if (q[k]) p.set(k, q[k]); });
+  const s = p.toString();
+  return "/log" + (s ? "?" + s : "");
 }
 
 async function loadLog() {
   const cont = el("log-content");
-  _log.f = _logReadFilters();
+  _log.q = _logQueryOf();
   if (!cont.querySelector(".log")) {
     cont.innerHTML = `
-      <div class="log">
-        <form class="card log-filters" id="log-filters" onsubmit="return false">
-          <label class="log-search"><span>Search</span><input type="search" name="q" placeholder="Words in the entry or a name…" autocomplete="off"></label>
-          <label><span>About</span><select name="kind"><option value="">Everything</option></select></label>
-          <label><span>Done by</span><select name="actor"><option value="">Anyone</option></select></label>
-          <label><span>From</span><input type="date" name="since"></label>
-          <label><span>To</span><input type="date" name="until"></label>
-          <button type="button" class="btn btn-ghost btn-sm" id="log-clear">Clear</button>
+      <section class="card adm-panel log">
+        <form class="log-filters" id="log-filters" novalidate>
+          <label class="log-field"><span>Event</span>
+            <select name="type"><option value="">All events</option>
+              <optgroup label="Accounts">${LOG_TYPES.slice(0, 13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
+              <optgroup label="The rest">${LOG_TYPES.slice(13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
+            </select></label>
+          <label class="log-field"><span>Account</span><input type="search" name="user" placeholder="Name, email or number" autocomplete="off"></label>
+          <label class="log-field"><span>Done by</span><input type="search" name="actor" placeholder="Name, email, or “system”" autocomplete="off"></label>
+          <label class="log-field log-field-date"><span>From</span><input type="date" name="from"></label>
+          <label class="log-field log-field-date"><span>To</span><input type="date" name="to"></label>
+          <div class="log-buttons">
+            <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="log-clear">Clear</button>
+          </div>
         </form>
         <p class="log-summary" id="log-summary" aria-live="polite"></p>
-        <div id="log-list"></div>
-        <div class="log-more"><button type="button" class="btn btn-ghost" id="log-more" hidden>Show more</button></div>
-      </div>`;
+        <ol class="log-list" id="log-list"></ol>
+        <p class="log-more"><button type="button" class="btn btn-ghost btn-sm" id="log-more" hidden>Show more</button></p>
+      </section>`;
     const form = el("log-filters");
-    let timer = null;
-    const apply = () => {
+    const fromForm = () => {
+      const q = {};
       const fd = new FormData(form);
-      _log.f = {};
-      for (const [k, v] of fd.entries()) if (v) _log.f[k] = v;
-      _logSyncUrl();
-      _logFetch(true);
+      LOG_KEYS.forEach(k => { const v = String(fd.get(k) || "").trim(); if (v) q[k] = v; });
+      return q;
     };
-    form.addEventListener("input", e => {
-      clearTimeout(timer);
-      timer = setTimeout(apply, e.target.name === "q" ? 300 : 0);
-    });
+    const apply = () => {
+      _log.q = fromForm();
+      history.replaceState({ his: true, depth: _routeDepth }, "", _logPath(_log.q));
+      _logLoad(false);
+    };
+    form.addEventListener("submit", e => { e.preventDefault(); apply(); });
+    // The menu and the dates filter at once; the searches on Enter or "Filter".
+    form.querySelectorAll("select, input[type=date]").forEach(x => x.addEventListener("change", apply));
     el("log-clear").addEventListener("click", () => { form.reset(); apply(); });
-    el("log-more").addEventListener("click", () => _logFetch(false));
+    el("log-more").addEventListener("click", () => _logLoad(true));
+    cont.addEventListener("click", e => {
+      const b = e.target.closest("[data-edit]");
+      if (b && currentUser?.role === "admin") openAccountEditor(+b.dataset.edit);
+      else if (b) showPlayerProfile(+b.dataset.edit);
+    });
   }
+  const form = el("log-filters");
+  LOG_KEYS.forEach(k => { form[k].value = _log.q[k] || ""; });
+  _logLoad(false);
+}
+
+async function _logLoad(append) {
+  const list = el("log-list"), more = el("log-more");
+  if (!list) return;
+  if (!append) { _log.offset = 0; list.innerHTML = `<li class="adm-empty">Loading…</li>`; }
+  more.disabled = true;
   try {
-    _log.facets = await API.adminLog.facets();
+    const r = await API.adminLog.list({ ..._log.q, limit: LOG_PAGE, offset: _log.offset });
+    _log.offset += r.entries.length;
+    const html = r.entries.map(_logRow).join("");
+    if (append) list.insertAdjacentHTML("beforeend", html);
+    else list.innerHTML = html || `<li class="adm-empty">No event matches these filters.</li>`;
+    more.hidden = !r.has_more;
+    const filtered = Object.keys(_log.q).length > 0;
+    el("log-summary").textContent = r.total
+      ? `${r.total} event${r.total === 1 ? "" : "s"}${filtered ? (r.total === 1 ? " matches" : " match") + " the filters" : ""} · showing ${_log.offset}` : "";
   } catch (err) {
-    el("log-list").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
-    return;
+    if (!append) list.innerHTML = `<li class="adm-empty">${escHtml(err.message)}</li>`;
+  } finally {
+    more.disabled = false;
   }
-  const form = el("log-filters");
-  const fc = _log.facets;
-  form.kind.innerHTML = `<option value="">Everything (${fc.total})</option>` + LOG_KINDS
-    .filter(([k]) => fc.kinds[k]).map(([k, icon, label]) => `<option value="${k}">${icon} ${label} (${fc.kinds[k]})</option>`).join("");
-  form.actor.innerHTML = `<option value="">Anyone</option>` + fc.actors.slice()
-    .sort((a, b) => (a.id === 0) - (b.id === 0) || a.name.localeCompare(b.name))
-    .map(a => `<option value="${a.id}">${escHtml(a.id === 0 ? "Not a member (system, applicants)" : a.name)} (${a.count})</option>`).join("");
-  ["q", "kind", "actor", "since", "until"].forEach(k => { if (form[k]) form[k].value = _log.f[k] || ""; });
-  _logFetch(true);
-}
-
-async function _logFetch(reset) {
-  const list = el("log-list");
-  if (reset) { _log.entries = []; list.innerHTML = `<div class="loader"><div class="spinner"></div> Loading…</div>`; }
-  const params = { ..._log.f, limit: LOG_PAGE, offset: _log.entries.length };
-  let page;
-  try { page = await API.adminLog.list(params); }
-  catch (err) { list.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
-  _log.entries = _log.entries.concat(page.entries);
-  _log.total = page.total;
-  const filtered = Object.keys(_log.f).length > 0;
-  el("log-summary").textContent = _log.total
-    ? `${_log.total} entr${_log.total === 1 ? "y" : "ies"}${filtered ? (_log.total === 1 ? " matches" : " match") + " the filters" : ""} · showing ${_log.entries.length}`
-    : "";
-  el("log-more").hidden = _log.entries.length >= _log.total;
-  if (!_log.entries.length) {
-    list.innerHTML = `<p class="adm-empty">${filtered ? "Nothing matches these filters." : "No activity recorded yet."}</p>`;
-    return;
-  }
-  let html = "", day = "";
-  for (const e of _log.entries) {
-    const d = _isoDate(e.created_at);
-    const label = _logDayLabel(d);
-    if (label !== day) {
-      if (day) html += `</ol></section>`;
-      day = label;
-      html += `<section class="card log-day"><h2 class="log-day-h">${escHtml(label)}</h2><ol class="log-items">`;
-    }
-    const [, icon, kindLabel] = _logKind(e.entity_type);
-    const link = _logLink(e);
-    const who = e.user_id
-      ? `<a href="/players/${e.user_id}" data-nav>${escHtml(e.user_name || "#" + e.user_id)}</a>`
-      : `<span class="log-system">${escHtml(e.user_name || "System")}</span>`;
-    const filterWho = `<button type="button" class="log-chip" title="Only what ${escHtml(e.user_name || "the system")} did" onclick="_logFilter('actor','${e.user_id || 0}')">⌕</button>`;
-    html += `<li class="log-item">
-      <time class="log-time" datetime="${escHtml(e.created_at)}" title="${escHtml(formatDate(e.created_at))}">${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
-      <button type="button" class="log-kind" title="Only ${escHtml(kindLabel.toLowerCase())}" onclick="_logFilter('kind','${escHtml(e.entity_type || "other")}')" aria-label="${escHtml(kindLabel)}">${icon}</button>
-      <div class="log-body">
-        <div class="log-action">${link ? `<a href="${link}" data-nav>${escHtml(e.action)}</a>` : escHtml(e.action)}</div>
-        <div class="log-who">${who} ${filterWho}</div>
-      </div></li>`;
-  }
-  html += `</ol></section>`;
-  list.innerHTML = html;
-}
-
-function _logFilter(key, value) {
-  const form = el("log-filters");
-  if (!form || !form[key]) return;
-  form[key].value = value;
-  form.dispatchEvent(new Event("input"));
-  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function downloadBackup() {
@@ -4183,7 +4452,7 @@ async function restoreBackup(input) {
     // Legacy synchronous response (no background job): show it and finish.
     if (!start || !start.job_id) {
       if (msg) { msg.textContent = (start && start.message) || "Restored!"; msg.style.color = "var(--gold-light)"; }
-      setTimeout(() => loadAdmin(), 1200);
+      setTimeout(() => loadAdminTools(), 1200);
       input.value = "";
       return;
     }
@@ -4200,7 +4469,7 @@ async function restoreBackup(input) {
       }
       if (st.status === "done") {
         if (msg) { msg.textContent = st.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
-        setTimeout(() => loadAdmin(), 1500);
+        setTimeout(() => loadAdminTools(), 1500);
       } else {
         if (msg) { msg.textContent = "Error: " + (st.message || "restore failed"); msg.style.color = "#e74c3c"; }
       }

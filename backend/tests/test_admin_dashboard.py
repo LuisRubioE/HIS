@@ -44,26 +44,43 @@ def test_online_is_seen_in_the_last_five_minutes(client, users, db):
 
 def test_log_filters(client, users, db):
     admin = db.get(models.User, users["admin"]["id"])
-    tag = "zzlogtest"
-    log_action(db, admin, f"Created tournament '{tag} A'", "tournament", 901)
-    log_action(db, admin, f"Created game {tag} B", "game", 902)
-    log_action(db, None, f"Asked to join the federation ({tag})", "pending_registration", 903, actor_name="New Person")
+    p4 = db.get(models.User, users["p4"]["id"])
+    log_action(db, admin, "Created tournament 'zz A'", "tournament", 901)
+    log_action(db, admin, "Changed p4's flag", "user", p4.id, event="flag_changed",
+               details={"field": "country", "from": None, "to": "PT"})
+    log_action(db, None, "Asked to join (zz)", "pending_registration", 903, actor_name="New Person",
+               event="registration_requested", details={"by": "self"})
     db.commit()
     h = _h(users, "admin")
 
     def get(**params):
-        r = client.get("/api/admin/log/", params={"q": tag, **params}, headers=h)
+        r = client.get("/api/admin/log/", params=params, headers=h)
         assert r.status_code == 200, r.text
         return r.json()
 
-    assert get()["total"] == 3
-    assert [e["entity_id"] for e in get(kind="tournament")["entries"]] == [901]
-    only_system = get(actor=0)["entries"]
-    assert [e["user_name"] for e in only_system] == ["New Person"]
-    assert get(actor=admin.id)["total"] == 2
+    flags = get(type="flag_changed")["entries"]
+    assert flags[0]["subject"]["name"] == p4.display_name and flags[0]["details"]["to"] == "PT"
+    assert flags[0]["actor"]["id"] == admin.id
+    assert any(e["subject"] and e["subject"]["id"] == 901 for e in get(type="tournament")["entries"])
+    assert all(e["subject"]["id"] == p4.id for e in get(user=str(p4.id))["entries"])
+    assert all(e["subject"]["id"] == p4.id for e in get(user=p4.email)["entries"])
+    sys_rows = get(actor="system")["entries"]
+    assert sys_rows and all(e["actor"] is None for e in sys_rows)
     page = get(limit=1)
-    assert page["total"] == 3 and len(page["entries"]) == 1
+    assert len(page["entries"]) == 1 and page["has_more"] is True
     tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
-    assert get(since=tomorrow)["total"] == 0
-    facets = client.get("/api/admin/log/facets", headers=h).json()
-    assert facets["kinds"]["tournament"] >= 1 and any(a["id"] == 0 for a in facets["actors"])
+    assert get(**{"from": tomorrow})["total"] == 0
+
+
+def test_an_admin_edit_is_logged_field_by_field(client, users, db):
+    h = _h(users, "admin")
+    p5 = users["p5"]["id"]
+    r = client.put(f"/api/users/{p5}", json={"role": "moderator", "phone": "+34 600 000 000", "is_active": False}, headers=h)
+    assert r.status_code == 200, r.text
+    d = client.get(f"/api/admin/dashboard/users/{p5}", headers=h).json()
+    events = {e["event"]: e["details"] for e in d["edits"]}
+    assert events["role_changed"] == {"field": "role", "from": "player", "to": "moderator"}
+    assert events["profile_edited"]["field"] == "phone"
+    assert "suspended" in events
+    assert d["user"]["role"] == "moderator" and d["user"]["is_active"] is False
+    client.put(f"/api/users/{p5}", json={"role": "player", "is_active": True}, headers=h)

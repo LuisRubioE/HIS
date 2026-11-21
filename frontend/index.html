@@ -48,7 +48,7 @@
   <link rel="preload" href="/static/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/source-sans-3-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/static/js/theme.js?v=1"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=20261121a">
+  <link rel="stylesheet" href="/static/css/style.css?v=20261121b">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css">
 </head>
 <body data-page="page-home">
@@ -704,23 +704,38 @@
 
     <!-- Admin (requires admin role) -->
     <div id="page-admin" class="page">
+      <nav class="adm-bar" data-adm-bar aria-label="Administration" hidden></nav>
       <header class="page-head">
         <div class="page-head-text">
           <p class="eyebrow">Administration</p>
           <h1>Dashboard</h1>
-          <p class="page-head-sub">Who is here, what waits for a decision, and every member. Refreshes itself every minute.</p>
+          <p class="page-head-sub">Who is here, who is waiting for approval, and every account. The numbers keep up while the page is open.</p>
         </div>
       </header>
       <div id="admin-content"></div>
     </div>
 
+    <!-- Maintenance (admin only) -->
+    <div id="page-admin-tools" class="page">
+      <nav class="adm-bar" data-adm-bar aria-label="Administration" hidden></nav>
+      <header class="page-head">
+        <div class="page-head-text">
+          <p class="eyebrow">Administration</p>
+          <h1>Maintenance</h1>
+          <p class="page-head-sub">The ratings' balance and their recalculation, and the database's backups.</p>
+        </div>
+      </header>
+      <div id="admin-tools-content"></div>
+    </div>
+
     <!-- Activity Log (admin only) -->
     <div id="page-log" class="page">
+      <nav class="adm-bar" data-adm-bar aria-label="Administration" hidden></nav>
       <header class="page-head">
         <div class="page-head-text">
           <p class="eyebrow">Administration</p>
           <h1>Activity log</h1>
-          <p class="page-head-sub">Everything recorded on the site, newest first. Click an icon or ⌕ to keep only that kind or that person.</p>
+          <p class="page-head-sub">Everything that happens to the accounts (registrations, approvals and rejections, roles, edits, passwords) and on the site (games, tournaments, imports), newest first.</p>
         </div>
       </header>
       <div id="log-content"></div>
@@ -744,6 +759,7 @@
 
     <!-- Registrations (admin) -->
     <div id="page-registrations" class="page">
+      <nav class="adm-bar" data-adm-bar aria-label="Administration" hidden></nav>
       <header class="page-head">
         <div class="page-head-text">
           <p class="eyebrow">Administration</p>
@@ -766,6 +782,7 @@
 
     <!-- Birthdays -->
     <div id="page-birthdays" class="page">
+      <nav class="adm-bar" data-adm-bar aria-label="Administration" hidden></nav>
       <header class="page-head">
         <div class="page-head-text">
           <p class="eyebrow">Administration</p>
@@ -947,9 +964,9 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="/static/js/api.js?v=20261121a"></script>
+<script src="/static/js/api.js?v=20261121b"></script>
 <script src="/static/js/push.js?v=20260702a"></script>
-<script src="/static/js/app.js?v=20261121a"></script>
+<script src="/static/js/app.js?v=20261121b"></script>
 <script src="/static/js/achievements-card-patch.js?v=20261013a"></script>
 </body>
 </html>

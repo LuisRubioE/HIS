@@ -110,5 +110,45 @@ def users_table(db: Session = Depends(get_db), _admin: models.User = Depends(aut
             "tournaments": tourn.get(u.id, 0),
             "last_seen_at": _iso(u.last_seen_at), "last_login_at": _iso(u.last_login_at),
             "online": _online(u.last_seen_at, now), "created_at": _iso(u.created_at),
+            "ratings": {"his": round(u.elo_rating), "vq": round(u.elo_rating_vq), "tm": round(u.elo_rating_tm)},
+            "theme_pref": u.theme_pref or "auto",
         })
     return out
+
+
+# The entries an account's editor lists under "Recent changes".
+_EDIT_EVENTS = ("profile_edited", "flag_changed", "role_changed", "suspended", "reactivated", "password_set",
+                "user_created", "approved")
+
+
+@router.get("/users/{user_id}")
+def user_detail(user_id: int, db: Session = Depends(get_db), _admin: models.User = Depends(auth_utils.require_admin)):
+    """One account for the editor: its fields, how it came, and its latest changes."""
+    from fastapi import HTTPException
+    u = db.query(models.User).filter(models.User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    now = datetime.now(timezone.utc)
+    reg = (db.query(models.PendingRegistration)
+           .filter(models.PendingRegistration.email == u.email, models.PendingRegistration.status == "approved")
+           .order_by(models.PendingRegistration.created_at.desc()).first())
+    A = models.AuditLog
+    edits = (db.query(A).filter(A.entity_type == "user", A.entity_id == u.id, A.event.in_(_EDIT_EVENTS))
+             .order_by(A.created_at.desc(), A.id.desc()).limit(20).all())
+    tourn = db.query(func.count(models.TournamentPlayer.id)).filter(models.TournamentPlayer.user_id == u.id).scalar() or 0
+    return {
+        "user": {
+            "id": u.id, "name": u.display_name, "first_name": u.first_name, "last_name": u.last_name,
+            "email": u.email, "phone": u.phone, "country": u.country, "city": u.city, "city_region": u.city_region,
+            "timezone": u.timezone, "birth_date": u.birth_date.isoformat() if u.birth_date else None, "bio": u.bio,
+            "role": getattr(u.role, "value", u.role), "is_active": u.is_active, "theme_pref": u.theme_pref or "auto",
+            "created_at": _iso(u.created_at), "last_seen_at": _iso(u.last_seen_at), "last_login_at": _iso(u.last_login_at),
+            "online": _online(u.last_seen_at, now),
+            "games": {"his": u.games_played, "vq": u.games_played_vq, "tm": u.games_played_tm},
+            "ratings": {"his": round(u.elo_rating), "vq": round(u.elo_rating_vq), "tm": round(u.elo_rating_tm)},
+            "tournaments": tourn,
+            "registration": {"ip": reg.ip_address, "asked_at": _iso(reg.created_at)} if reg else None,
+        },
+        "edits": [{"at": _iso(e.created_at), "event": e.event, "details": e.details or {},
+                   "by": e.user_name if e.user_id else None, "by_self": e.user_id == u.id} for e in edits],
+    }
