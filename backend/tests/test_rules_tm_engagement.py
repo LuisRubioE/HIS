@@ -93,7 +93,9 @@ def test_no_sequence_when_off_or_nobody_can_answer():
     gv2 = _board(portugal=[(frm, 2, None)], castile=[(to, 1, None)])
     assert E.needs_sequence(gv2, 1, frm, to, picks)
     gv2["tm_rules"] = {}
-    assert not E.needs_sequence(gv2, 1, frm, to, picks)                   # the game has not switched it on
+    assert E.needs_sequence(gv2, 1, frm, to, picks)                       # on by default
+    gv2["tm_rules"] = {"engagement": False}
+    assert not E.needs_sequence(gv2, 1, frm, to, picks)                   # unless the moderator switched it off
 
 
 def test_a_successful_interception_goes_straight_to_battle():

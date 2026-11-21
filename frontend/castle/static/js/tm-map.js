@@ -1065,7 +1065,7 @@ function renderEngage() {
   if (!box && sec) { box = document.createElement('div'); box.id = 'tm-engage'; box.className = 'tm-engage'; sec.insertBefore(box, document.getElementById('tm-board-body')); }
   if (!box) return;
   const gv = S.game.game_variables || {}, st = engState(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
-  const on = !!(gv.tm_rules || {}).engagement;
+  const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
   if (!st) {
     box.innerHTML = mod && !ro ? `<div class="tm-row text-xs"><label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label></div>` : '';
     box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {

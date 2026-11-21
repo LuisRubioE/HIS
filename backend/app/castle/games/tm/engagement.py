@@ -33,7 +33,8 @@ allows):
 One sequence at a time per game, in game_variables.tm_engagement; every step
 in the journal. The moderator may answer for any player and may close the
 sequence (the map stays as it is). The sieges it starts are kept in
-game_variables.tm_sieges for the assault (PR 4b).
+game_variables.tm_sieges for the assault (PR 4b). It is on in every game
+unless the moderator switches it off for one (game_variables.tm_rules.engagement).
 """
 import copy
 from types import SimpleNamespace
@@ -72,8 +73,9 @@ def _g(gv):
 
 
 def enabled(gv: dict) -> bool:
-    """Until PR 4a is complete the sequence is switched on per game by the moderator."""
-    return bool(((gv or {}).get("tm_rules") or {}).get("engagement"))
+    """On in every TM game (the owner's decision, 21 November 2026), unless the
+    moderator switched it off in this one (tm_rules.engagement = false)."""
+    return ((gv or {}).get("tm_rules") or {}).get("engagement") is not False
 
 
 def _ms(gv) -> list:
