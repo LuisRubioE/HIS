@@ -7,6 +7,7 @@ import pytest
 
 from app.castle.deck_engine import _tm_board_def
 from app.castle.games.tm import engagement as E
+from app.castle.games.tm.windows import GROUPS
 
 
 class Fake:
@@ -41,7 +42,10 @@ def _board(**where):
             for _ in range(n):
                 ms.append({"kind": "unit", "space": sid, "ctype": ct or UNIT[power], "v": 1, "face": "R"} if "cav" not in (ct or "")
                           else {"kind": "unit", "space": sid, "ctype": ct, "v": 1})
-    return {"tm_board": True, "tm_markers": ms, "tm_rules": {"engagement": True}}
+    # everybody "always ask me" in every window: the owner's first option A,
+    # which these cases walk; the private settings have their own tests
+    ask = {p: {g: "ask" for g in GROUPS} for p in ("muslim", "portugal", "spain", "france")}
+    return {"tm_board": True, "tm_markers": ms, "tm_rules": {"engagement": True}, "tm_window_cfg": ask}
 
 
 def _ctrl(gv, sid):
@@ -277,19 +281,69 @@ def test_the_routes(new_game, admin_api, player_api, db):
     portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
     r = portugal("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
                  params={"faction": "portugal"}).json()
-    assert r["engagement"]["step"] == "rains"
+    # nobody holds Torrential Rains (the test deck has no TM response cards): no pause; Castile decides
+    assert r["engagement"]["step"] == "avoid" and r["engagement"]["waiting"] == ["spain"]
     again = portugal("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
                      params={"faction": "portugal"}, ok=False)
     assert again.status_code == 409
-    for f in ("muslim", "spain", "france"):
-        api = player_api(f"p{FACTIONS['tm'].index(f) + 1}")
-        r = api("POST", f"/games/{gid}/tm/engagement", json={"action": "pass"}, params={"faction": f}).json()
-    assert r["engagement"]["step"] == "avoid"
     wrong = portugal("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "portugal"}, ok=False)
     assert wrong.status_code == 400
-    r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
-    assert r["engagement"]["step"] == "b_resp"                            # the field battle opens
+    # Spain says it wants to be asked before every battle: the window then waits for it, and only it knows
+    spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
+    spain("POST", f"/games/{gid}/tm/window-config", json={"settings": {"before_battle": "ask"}}, params={"faction": "spain"})
+    assert spain("GET", f"/games/{gid}/tm/window-config", params={"faction": "spain"}).json()["settings"]["before_battle"] == "ask"
+    r = spain("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
+    assert r["engagement"]["step"] == "b_resp" and r["engagement"]["waiting"] == [] and r["engagement"]["hidden_wait"]
+    game = admin_api("GET", f"/games/{gid}").json()
+    assert game["game_variables"]["tm_engagement"]["waiting"] == [] and "tm_window_cfg" not in game["game_variables"]
+    assert spain("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "spain"}).json()["asked"] is True
+    assert portugal("GET", f"/games/{gid}/tm/engagement/mine", params={"faction": "portugal"}).json()["asked"] is False
+    assert admin_api("GET", f"/games/{gid}/tm/engagement/mine").json()["waiting"] == ["spain"]
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
     assert r["engagement"]["step"] == "done"
     types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
     assert "tm_engage_start" in types and "tm_engage_enter" in types and "tm_engage_end" in types
+
+
+def test_staying_to_fight_opens_the_battle_at_once():
+    """Found 21 November 2026: after "stay and fight" the sequence stood at
+    "battle" waiting for nobody; the battle must open at once."""
+    frm, to, side, _x = _find("fortified")
+    gv = _board(portugal=[(frm, 4, None)], castile=[(to, 3, None)])
+    port = Fake(gv)
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("withdraw_ask",))
+    assert st["step"] == "withdraw_ask"
+    st = E.answer(port, st["waiting"][0], "stay", {})
+    assert st["step"].startswith("b_") and port.logged("tm_battle_start")
+
+
+# ── the private settings (windows.py) ────────────────────────────────────────
+
+def test_by_default_a_window_asks_only_those_who_hold_a_card_that_fits():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
+    gv.pop("tm_window_cfg")
+    port = Fake(gv, dice=[1, 2], hands={"france": ["TM-048"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    assert st["step"] == "intercept"                                       # nobody holds Torrential Rains: no pause
+    st = E.answer(port, "spain", "intercept", {})
+    assert st["step"] == "ambush" and st["waiting"] == ["france"]          # only the holder of Ambush
+
+
+def test_always_ask_me_and_never():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    gv["tm_window_cfg"] = {"muslim": {"rains": "ask"}, "spain": {"rains": "never"}}
+    port = Fake(gv, hands={"spain": ["TM-059"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    assert st["step"] == "rains" and st["waiting"] == ["muslim"]           # Muslim bluffs; Spain holds it but said never
+
+
+def test_nobody_sees_who_an_open_window_waits_for():
+    from app.castle import schemas
+    from app.castle.games.tm import windows as W
+    st = {"step": "ambush", "waiting": ["france"], "pending": {"card": "ambush"}}
+    out = schemas._scrub_game_variables({"tm_engagement": st, "tm_window_cfg": {"france": {}}})
+    assert out["tm_engagement"]["waiting"] == [] and out["tm_engagement"]["hidden_wait"]
+    assert "tm_window_cfg" not in out
+    assert W.public({"step": "avoid", "waiting": ["spain"]})["waiting"] == ["spain"]   # a player's own decision is public

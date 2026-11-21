@@ -1221,7 +1221,8 @@ def tm_move(
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
         db.commit()
-        return {"engagement": st, "text": None}
+        from ..games.tm.windows import public as _public
+        return {"engagement": _public(st), "text": None}
     try:
         new_gv, res = tm_moves.apply(gv, data.from_, data.to, data.picks, game.current_turn or 1)
     except tm_moves.MoveError as e:
@@ -1268,7 +1269,71 @@ def tm_engagement(
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     db.commit()
-    return {"engagement": st}
+    from ..games.tm.windows import public as _public
+    return {"engagement": _public(st)}
+
+
+@router.get("/games/{game_id}/tm/engagement/mine")
+def tm_engagement_mine(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Is this player asked in the card window now open? (Private: the public
+    state does not say who a window waits for.) The moderator sees who is."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import windows as W
+    game = _tm_participant(db, game_id, current_user)
+    st = tm_eng.state(game.game_variables or {}) or {}
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    f = (faction or "").strip().lower() or None
+    if f and f not in owned and not mod:
+        raise HTTPException(403, "Not your power")
+    waiting = st.get("waiting") or []
+    out = {"window": W.is_window(st), "asked": bool(f and f in waiting)}
+    if mod:
+        out["waiting"] = waiting
+    return out
+
+
+class _TmWindowCfgIn(BaseModel):
+    settings: dict
+
+
+@router.get("/games/{game_id}/tm/window-config")
+def tm_window_config_get(
+    game_id: int, faction: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A player's private card-window settings (games/tm/windows.py)."""
+    from ..games.tm import windows as W
+    game = _tm_participant(db, game_id, current_user)
+    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "Not your power")
+    return {"settings": W.config(game.game_variables or {}, faction), "groups": W.GROUPS, "modes": list(W.MODES)}
+
+
+@router.post("/games/{game_id}/tm/window-config")
+def tm_window_config_set(
+    game_id: int, body: _TmWindowCfgIn, faction: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    from ..games.tm import windows as W
+    game = _tm_participant(db, game_id, current_user)
+    if not any(p.user_id == current_user.id and p.faction == faction and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "Not your power")
+    clean = {g: m for g, m in (body.settings or {}).items() if g in W.GROUPS and m in W.MODES}
+    gv = dict(game.game_variables or {})
+    allcfg = dict(gv.get(W.PRIVATE_KEY) or {})
+    allcfg[faction] = dict(W.config(gv, faction), **clean)
+    gv[W.PRIVATE_KEY] = allcfg
+    deck_engine._tm_save_gv(db, game, gv)
+    db.commit()
+    return {"settings": W.config(gv, faction)}
 
 
 class _TmWeddingIn(BaseModel):

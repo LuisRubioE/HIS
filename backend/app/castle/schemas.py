@@ -10,10 +10,14 @@ def _scrub_game_variables(gv: Dict[str, Any]) -> Dict[str, Any]:
     hold TM-062). We replace it with a count so the UI can still show progress."""
     if not isinstance(gv, dict):
         return gv
-    if "tm_resp_cfg" in gv or "tm_esp_private" in gv:
-        # TM response-card settings and the Espionage decision: private to
-        # their holder (own endpoints)
-        gv = {k: v for k, v in gv.items() if k not in ("tm_resp_cfg", "tm_esp_private")}
+    if "tm_resp_cfg" in gv or "tm_esp_private" in gv or "tm_window_cfg" in gv:
+        # TM response-card settings, the Espionage decision and the card-window
+        # settings: private to their holder (own endpoints)
+        gv = {k: v for k, v in gv.items() if k not in ("tm_resp_cfg", "tm_esp_private", "tm_window_cfg")}
+    if isinstance(gv.get("tm_engagement"), dict):
+        # an open card window does not say who it waits for (games/tm/windows.py)
+        from .games.tm.windows import public
+        gv = {**gv, "tm_engagement": public(gv["tm_engagement"])}
     pending = gv.get("pending_witchcraft")
     if isinstance(pending, dict) and ("no_responses" in pending or "waiting" in pending):
         gv = {**gv}

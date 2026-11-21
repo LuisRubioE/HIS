@@ -1059,6 +1059,23 @@ function readPicks(box, avail, name) {
   });
   return out;
 }
+let _engMine = null;   // whether I am asked in the card window now open (private answer)
+// My card windows: when the windows stop for me (private; backend games/tm/windows.py)
+async function openWindowConfig() {
+  const me = S.ctx.faction();
+  let cfg;
+  try { cfg = await S.ctx.api.tmWindowConfig(S.game.id, me); } catch (e) { alert('Not available: ' + e.message); return; }
+  const LBL = { held: 'only when I hold a card that fits', ask: 'always (bluff: a pause says nothing about my hand)', never: 'never' };
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">My card windows (${ESC(PLAYER_LABEL[me])})</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">When a move into the enemy or a battle reaches a card window, it waits only for the players who want to be asked. Nobody else sees these settings, nor who a window waits for.</div>
+    ${Object.entries(cfg.groups).map(([g, label]) => `<div class="tm-row text-xs"><span style="flex:1">${ESC(label)}</span>
+      <select data-g="${g}">${cfg.modes.map(m => `<option value="${m}" ${cfg.settings[g] === m ? 'selected' : ''}>${ESC(LBL[m] || m)}</option>`).join('')}</select></div>`).join('')}
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-win-save">Save</button></div>`);
+  box.querySelector('#tm-win-save').addEventListener('click', async () => {
+    const settings = {}; box.querySelectorAll('select[data-g]').forEach(sel => { settings[sel.dataset.g] = sel.value; });
+    try { await S.ctx.api.tmWindowConfigSet(S.game.id, me, settings); close(); } catch (e) { alert('Not saved: ' + e.message); }
+  });
+}
 function renderEngage() {
   let box = document.getElementById('tm-engage');
   const sec = document.getElementById('tm-board-section');
@@ -1066,8 +1083,12 @@ function renderEngage() {
   if (!box) return;
   const gv = S.game.game_variables || {}, st = engState(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
   const on = (gv.tm_rules || {}).engagement !== false;   // on unless the moderator switched it off
+  const meP = S.ctx.faction();
+  const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
   if (!st) {
-    box.innerHTML = mod && !ro ? `<div class="tm-row text-xs"><label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label></div>` : '';
+    box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>` : ''}
+      <span class="tm-acts">${cfgBtn}</span></div>` : '';
+    box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
     box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
       try {
         await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
@@ -1077,12 +1098,25 @@ function renderEngage() {
     });
     return;
   }
-  const me = S.ctx.faction(), waiting = st.waiting || [], pend = st.pending || {};
+  const me = S.ctx.faction(), pend = st.pending || {};
+  // An open card window does not say who it waits for (backend games/tm/windows.py):
+  // ask the server, in private, whether I am asked (the moderator learns who is).
+  if (st.hidden_wait) {
+    const key = `${st.id}:${st.step}:${JSON.stringify(pend)}`;
+    if (!_engMine || _engMine.key !== key) {
+      _engMine = { key, asked: false, waiting: [] };
+      S.ctx.api.tmEngagementMine(S.game.id, mod && !PLAYERS.includes(me) ? null : me)
+        .then(r => { if (_engMine && _engMine.key === key) { Object.assign(_engMine, r); renderEngage(); } }).catch(() => {});
+    }
+  }
+  const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
   const head = `<div class="tm-row"><strong>⚔ ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}</strong>
-    <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : ''}</span>
-    ${mod && !ro ? `<span class="tm-acts"><button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button></span>` : ''}</div>`;
+    <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
+      ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
+      : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
+    <span class="tm-acts">${cfgBtn}${mod && !ro ? ` <button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button>` : ''}</span></div>`;
   let ctl = '';
   if (answerFor && !ro) {
     const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
@@ -1125,6 +1159,7 @@ function renderEngage() {
     }
   }
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
+  box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
   box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
     const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
     let body = { action: a, data: {} };

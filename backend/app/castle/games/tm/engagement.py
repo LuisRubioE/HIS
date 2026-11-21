@@ -43,6 +43,7 @@ from typing import Callable, Dict, List, Optional, Protocol, Tuple
 from ... import deck_engine as de
 from . import moves as mv
 from . import spring as sp
+from . import windows as W
 
 IMPULSE = ("muslim", "portugal", "spain", "france")
 CARD = {"rains": "TM-059", "ambush": "TM-048", "organized": "TM-054", "pursuit": "TM-050"}
@@ -389,6 +390,14 @@ def _advance(port: Port) -> dict:
     for _ in range(200):
         gv = port.gv()
         st = copy.deepcopy(gv.get("tm_engagement"))
+        if st and W.is_window(st) and st.get("waiting") and not (st.get("pending") or {}).get("screened"):
+            # a card window waits only for those who want to be asked (windows.py)
+            st["waiting"] = W.screen(gv, st, port.holds)
+            st["pending"] = dict(st.get("pending") or {}, screened=True)
+            if not st["waiting"]:
+                st = _close_unasked(port, st)
+            _set(port, st)
+            continue
         if not st or st.get("step") == "done" or st.get("waiting"):
             return st
         if st.get("losses"):
@@ -439,6 +448,25 @@ def _advance(port: Port) -> dict:
             st = _after_window(port, st, played=None)
         _set(port, st)
     raise RuntimeError("engagement: no progress")
+
+
+def _close_unasked(port: Port, st: dict) -> dict:
+    """A window nobody wants to be asked in closes at once, as if all had passed."""
+    step = st["step"]
+    st["waiting"] = []
+    if step in ("rains", "ambush", "organized", "pursuit"):
+        return _after_window(port, st, played=None)
+    from . import battle as B
+    if step in ("b_resp", "b_after", "b_pursuit", "b_cancel"):
+        return B._window_closed(port, st)
+    b = st["battle"]
+    st["pending"] = None
+    if step == "b_catt":
+        st["step"] = "b_cdef"
+        b["di"] = 0
+    else:                                          # b_cdef: the next defending player
+        b["di"] += 1
+    return st
 
 
 def _enter(port: Port, st: dict) -> None:
@@ -690,7 +718,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             return _advance(port)
         st = _window(st, "ambush", list(port.players()), card="ambush", **pend)
         port.save_gv(dict(gv, tm_engagement=st))
-        return st
+        return _advance(port)
     if step == "avoid":
         if action == "decline":
             port.log("tm_engage_avoid", {"id": st["id"], "player": player, "tried": False})
@@ -725,7 +753,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             return _advance(port)
         st = _window(st, "organized", list(port.players()), card="organized", **pend)
         port.save_gv(dict(gv, tm_engagement=st))
-        return st
+        return _advance(port)
     if step == "losses":
         if action != "losses":
             raise Refused("Choose the units lost")
@@ -752,7 +780,7 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
             port.log("tm_engage_withdraw", {"id": st["id"], "player": player, "withdraw": False})
             st["step"], st["waiting"], st["pending"] = "battle", [], None
             port.save_gv(dict(gv, tm_engagement=st))
-            return st
+            return _advance(port)                 # the battle opens now (it used to wait for nothing)
         raise Refused("Withdraw or stay")
     if step == "after_withdraw":
         if action == "back":

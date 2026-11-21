@@ -387,6 +387,16 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/engagement${q}`, body);
   },
+  async tmEngagementMine(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('GET', `/games/${gameId}/tm/engagement/mine${q}`);
+  },
+  async tmWindowConfig(gameId, faction) {
+    return _request('GET', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`);
+  },
+  async tmWindowConfigSet(gameId, faction, settings) {
+    return _request('POST', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`, { settings });
+  },
   async tmMove(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/move${q}`, body);

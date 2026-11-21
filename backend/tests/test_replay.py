@@ -352,7 +352,8 @@ def test_a_tm_battle_on_the_server_replays(new_game, admin_api, player_api, db):
     for _ in range(80):
         if not st or st["step"] == "done":
             break
-        f = st["waiting"][0]
+        waiting = st["waiting"] or admin_api("GET", f"/games/{gid}/tm/engagement/mine").json().get("waiting") or []
+        f = waiting[0]
         ask = (st.get("pending") or {}).get("ask")
         body = {"action": "pass"}
         if ask in ("avoid", "intercept"):
