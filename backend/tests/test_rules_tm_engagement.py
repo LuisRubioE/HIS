@@ -1,0 +1,285 @@
+"""TM: a land move into the enemy (castle/games/tm/engagement.py; Phase 2, PR
+4a; the printed rulebook 13.1-13.4). Each case is built on the real map, with
+only the pieces it needs, and walked with fixed dice."""
+import copy
+
+import pytest
+
+from app.castle.deck_engine import _tm_board_def
+from app.castle.games.tm import engagement as E
+
+
+class Fake:
+    def __init__(self, gv, dice=(), hands=None):
+        self._gv, self.dice, self.hands, self.journal = copy.deepcopy(gv), list(dice), hands or {}, []
+
+    def gv(self): return copy.deepcopy(self._gv)
+    def turn(self): return 1
+    def players(self): return ["muslim", "portugal", "spain", "france"]
+    def save_gv(self, gv): self._gv = copy.deepcopy(gv)
+    def log(self, t, d): self.journal.append((t, d))
+
+    def roll(self, n, why):
+        out, self.dice = self.dice[:n], self.dice[n:]
+        assert len(out) == n, "the test ran out of dice"
+        return out
+
+    def holds(self, p, nid): return nid in self.hands.get(p, [])
+    def play_out(self, p, nid): self.hands[p].remove(nid); return nid
+    def logged(self, t): return [d for k, d in self.journal if k == t]
+
+
+D = _tm_board_def()
+UNIT = {"portugal": "portugal.inf.1", "castile": "castile.inf.1", "north_africa": "north_africa.inf.1"}
+
+
+def _board(**where):
+    """Only control markers from the set-up, plus the units asked: power=[(space, n, unit kind)]."""
+    ms = [copy.deepcopy(m) for m in D["initial"] if m.get("kind") not in ("unit", "leader", "nao")]
+    for power, places in where.items():
+        for sid, n, ct in places:
+            for _ in range(n):
+                ms.append({"kind": "unit", "space": sid, "ctype": ct or UNIT[power], "v": 1, "face": "R"} if "cav" not in (ct or "")
+                          else {"kind": "unit", "space": sid, "ctype": ct, "v": 1})
+    return {"tm_board": True, "tm_markers": ms, "tm_rules": {"engagement": True}}
+
+
+def _ctrl(gv, sid):
+    return E.board(gv, 1).controller(sid)
+
+
+def _find(kind="simple"):
+    """(from, to, side): a Castilian space of this kind reached by road from a
+    space, with a different neighbour by road for an interceptor."""
+    gv = _board()
+    for to, sp in sorted(D["spaces"].items()):
+        if sp.get("type") != kind or _ctrl(gv, to) != "castile":
+            continue
+        roads = [s for s in E.neighbours(to, passes=False)]
+        if len(roads) >= 3:
+            return roads[0], to, roads[1], roads[2]
+    raise AssertionError("no such place on the map")
+
+
+DEFAULT = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {})}
+
+
+def _walk(port, st, answers, stop=()):
+    """Answer each waiting player from the table {(step or ask): (action, data)};
+    by default pass the windows and decline the rest. Stops at a step in stop."""
+    for _ in range(50):
+        if not st or st.get("step") in ("done", "battle") + tuple(stop) or not st.get("waiting"):
+            return st
+        p = st["waiting"][0]
+        key = (st.get("pending") or {}).get("ask") or st["step"]
+        action, data = answers.get(key, DEFAULT.get(key, ("pass", {})))
+        st = E.answer(port, p, action, data)
+    raise AssertionError("did not finish")
+
+
+def test_no_sequence_when_off_or_nobody_can_answer():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)])
+    picks = E.picks_of(gv, frm, ["portugal"])
+    assert not E.needs_sequence(gv, 1, frm, to, picks)                    # nobody there or next to it
+    gv2 = _board(portugal=[(frm, 2, None)], castile=[(to, 1, None)])
+    assert E.needs_sequence(gv2, 1, frm, to, picks)
+    gv2["tm_rules"] = {}
+    assert not E.needs_sequence(gv2, 1, frm, to, picks)                   # the game has not switched it on
+
+
+def test_a_successful_interception_goes_straight_to_battle():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
+    port = Fake(gv, dice=[5, 4])                                          # 9: success
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    assert st["step"] == "rains" and st["waiting"] == ["muslim", "spain", "france"]
+    st = _walk(port, st, {"intercept": ("intercept", {})})
+    assert st["step"] == "battle"
+    here = E.land_at(port._gv, to)
+    assert E.n_units(here["castile"]["units"]) == 3 and E.n_units(here["portugal"]["units"]) == 2
+    assert port.logged("tm_engage_intercept")[0]["success"]
+
+
+def test_a_failed_interception_and_ambush():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
+    port = Fake(gv, dice=[1, 2], hands={"france": ["TM-048"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {"intercept": ("intercept", {})}, stop=("ambush",))
+    # the ambush window is open to every player; France plays it
+    assert st["step"] == "ambush" and set(st["waiting"]) == {"muslim", "portugal", "spain", "france"}
+    st = E.answer(port, "france", "card", {})
+    assert st["step"] == "battle" and port.hands["france"] == []
+    assert port.logged("tm_engage_card")[0]["window"] == "ambush"
+
+
+def test_without_the_card_the_failed_interception_stands():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(side, 3, None)])
+    port = Fake(gv, dice=[1, 2])
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {"intercept": ("intercept", {})}, stop=("ambush",))
+    with pytest.raises(E.Refused):
+        E.answer(port, "france", "card", {})                              # not in his hand
+    st = _walk(port, st, {})
+    assert st["step"] == "done"                                           # nobody to fight in the space
+    assert E.n_units(E.land_at(port._gv, side)["castile"]["units"]) == 3
+
+
+def test_avoid_battle_and_cavalry_pursuit():
+    frm, to, side, other = _find()
+    gv = _board(portugal=[(frm, 2, None), (frm, 1, "portugal.cav.2-1")], castile=[(to, 2, None)])
+    port = Fake(gv, dice=[6, 6, 4, 5, 1], hands={"portugal": ["TM-050"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {}, stop=("avoid",))
+    assert st["step"] == "avoid" and st["waiting"] == ["spain"]
+    dests = st["pending"]["destinations"]
+    assert dests and frm not in dests
+    st = E.answer(port, "spain", "avoid", {"to": dests[0]})
+    # it got away; Portugal has cavalry: only Portugal is asked for Cavalry Pursuit
+    assert st["step"] == "pursuit" and st["waiting"] == ["portugal"]
+    st = E.answer(port, "portugal", "card", {})
+    lost = port.logged("tm_engage_losses")
+    assert port.logged("tm_engage_pursuit")[0]["hits"] == 2 and lost and lost[0]["auto"]    # one kind of unit: no choice
+    assert "castile" not in E.land_at(port._gv, dests[0])                                # 2 hits on its 2 units
+    assert st["step"] == "done"
+
+
+def test_a_leader_alone_is_captured_with_the_first_capture_vp():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)])
+    lid = next(i for i, l in D["leaders"].items() if l.get("power") == "castile" and not l.get("naval"))
+    gv["tm_markers"].append({"kind": "leader", "space": to, "id": lid})
+    port = Fake(gv)
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {})
+    leader = next(m for m in port._gv["tm_markers"] if m.get("kind") == "leader" and m.get("id") == lid)
+    assert leader["space"] == "dungeon.portugal"
+    assert any(x.get("type") == "vp_captive_p" for x in port._gv["tm_vp"]["store"]["portugal"])
+
+
+def test_withdrawing_into_a_fortified_space_and_the_siege():
+    frm, to, side, _x = _find("fortified")
+    gv = _board(portugal=[(frm, 4, None)], castile=[(to, 3, None)])
+    port = Fake(gv)
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {"withdraw": ("withdraw", {})})
+    assert st["step"] == "done" and port._gv["tm_sieges"][to]["besieger"] == "portugal"
+    # with fewer units than inside, the mover goes back
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 3, None)])
+    port = Fake(gv)
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    st = _walk(port, st, {"withdraw": ("withdraw", {})}, stop=("after_withdraw",))
+    assert st["step"] == "after_withdraw" and st["waiting"] == ["portugal"]
+    st = E.answer(port, "portugal", "back", {})
+    assert E.n_units(E.land_at(port._gv, frm)["portugal"]["units"]) == 2 and to not in (port._gv.get("tm_sieges") or {})
+
+
+def test_more_than_four_fight_in_the_field():
+    frm, to, side, _x = _find("fortified")
+    gv = _board(portugal=[(frm, 6, None)], castile=[(to, 5, None)])
+    port = Fake(gv)
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {})
+    assert st["step"] == "battle"
+
+
+def test_torrential_rains_is_for_the_other_players():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    port = Fake(gv, hands={"spain": ["TM-059"]})
+    st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    with pytest.raises(E.Refused):
+        E.answer(port, "portugal", "pass", {})                            # the mover is not asked
+    st = E.answer(port, "spain", "card", {})
+    assert port.logged("tm_engage_card")[0]["window"] == "rains" and st["step"] == "avoid"
+
+
+def test_one_at_a_time_and_the_moderator_closes_it():
+    frm, to, side, _x = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    port = Fake(gv)
+    E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    with pytest.raises(E.Refused):
+        E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
+    with pytest.raises(E.Refused):
+        E.answer(port, "spain", "close", {})
+    st = E.answer(port, "spain", "close", {}, by_moderator=True)
+    assert st["step"] == "done" and E.state(port._gv) is None
+
+
+def _find_two_sides():
+    """A simple Portuguese space with two road neighbours besides the one it is entered from."""
+    gv = _board()
+    for to, sp in sorted(D["spaces"].items()):
+        if sp.get("type") == "simple" and _ctrl(gv, to) == "portugal":
+            roads = E.neighbours(to, passes=False)
+            if len(roads) >= 3:
+                return roads[0], to, roads[1], roads[2]
+    raise AssertionError("no such place")
+
+
+def test_interceptions_go_in_impulse_order_and_stop_at_the_first_power_that_succeeds():
+    frm, to, a, b = _find_two_sides()
+    gv = _board(portugal=[(frm, 2, None)], north_africa=[(a, 2, None)], castile=[(b, 2, None)])
+    cands = E.intercept_candidates(gv, 1, frm, to, ["portugal"], "portugal")
+    assert [c["player"] for c in cands] == ["muslim", "spain"]
+    port = Fake(gv, dice=[6, 6])
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"),
+               {"intercept": ("intercept", {})})
+    tried = port.logged("tm_engage_intercept")
+    assert [t["player"] for t in tried] == ["muslim"] and st["step"] == "battle"      # Spain never asked
+
+
+def test_never_across_a_pass():
+    gv = _board()
+    for to, sp in sorted(D["spaces"].items()):
+        passes = [s for s in E.neighbours(to) if E.edge(s, to) == "pass"]
+        roads = E.neighbours(to, passes=False)
+        if passes and roads and sp.get("type") == "simple" and _ctrl(gv, to) == "castile":
+            gv = _board(portugal=[(roads[0], 2, None)], castile=[(passes[0], 3, None)])
+            assert E.intercept_candidates(gv, 1, roads[0], to, ["portugal"], "portugal") == []
+            return
+    raise AssertionError("no such place")
+
+
+def test_organized_retreat_makes_a_failed_avoid_succeed():
+    frm, to, side, other = _find()
+    gv = _board(portugal=[(frm, 2, None)], castile=[(to, 2, None)])
+    port = Fake(gv, dice=[1, 1], hands={"france": ["TM-054"]})
+    st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {}, stop=("avoid",))
+    dest = st["pending"]["destinations"][0]
+    st = E.answer(port, "spain", "avoid", {"to": dest})
+    assert st["step"] == "organized"
+    st = E.answer(port, "france", "card", {})
+    assert E.n_units(E.land_at(port._gv, dest)["castile"]["units"]) == 2 and st["step"] == "done"
+
+
+def test_the_routes(new_game, admin_api, player_api, db):
+    from app.castle import models as cm
+    from tests.conftest import FACTIONS
+    frm, to = "trujillo", "seville"                       # the 1470 set-up: Portugal and Castile at war
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(D["initial"]), "tm_rules": {"engagement": True}}
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    picks = E.picks_of(gv, frm, ["portugal"])
+    portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
+    r = portugal("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
+                 params={"faction": "portugal"}).json()
+    assert r["engagement"]["step"] == "rains"
+    again = portugal("POST", f"/games/{gid}/tm/move", json={"from": frm, "to": to, "picks": picks},
+                     params={"faction": "portugal"}, ok=False)
+    assert again.status_code == 409
+    for f in ("muslim", "spain", "france"):
+        api = player_api(f"p{FACTIONS['tm'].index(f) + 1}")
+        r = api("POST", f"/games/{gid}/tm/engagement", json={"action": "pass"}, params={"faction": f}).json()
+    assert r["engagement"]["step"] == "avoid"
+    wrong = portugal("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "portugal"}, ok=False)
+    assert wrong.status_code == 400
+    r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
+    assert r["engagement"]["step"] == "battle"
+    r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
+    assert r["engagement"]["step"] == "done"
+    types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]
+    assert "tm_engage_start" in types and "tm_engage_enter" in types and "tm_engage_end" in types

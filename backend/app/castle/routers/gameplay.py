@@ -1209,6 +1209,19 @@ def tm_move(
     gv = game.game_variables or {}
     if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)):
         raise HTTPException(400, "The map is not in use in this game")
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    if tm_eng.state(gv):
+        raise HTTPException(409, "A move into the enemy is being resolved; finish it first")
+    if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
+        # 13.1: the enemy may answer this move (interception, avoid battle...)
+        try:
+            st = tm_eng.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
+                              by=current_user.display_name)
+        except tm_eng.Refused as e:
+            raise HTTPException(400, str(e))
+        db.commit()
+        return {"engagement": st, "text": None}
     try:
         new_gv, res = tm_moves.apply(gv, data.from_, data.to, data.picks, game.current_turn or 1)
     except tm_moves.MoveError as e:
@@ -1219,6 +1232,43 @@ def tm_move(
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_move", res)
     db.commit()
     return res
+
+
+class _TmEngageIn(BaseModel):
+    action: str
+    data: dict = {}
+
+
+@router.post("/games/{game_id}/tm/engagement")
+def tm_engagement(
+    game_id: int, body: _TmEngageIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Answer the move into the enemy being resolved (castle/games/tm/engagement.py):
+    pass or play a card in a window, intercept, avoid battle, withdraw...
+    The moderator may answer for the player named in ``faction`` and may close it."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    player = (faction or "").strip().lower() or None
+    if body.action != "close":
+        st = tm_eng.state(game.game_variables or {}) or {}
+        if not player:
+            mine = [f for f in (st.get("waiting") or []) if f in owned]
+            player = mine[0] if mine else None
+        if not player or (player not in owned and not mod):
+            raise HTTPException(403, "You do not answer for that power")
+    try:
+        st = tm_eng.answer(_EngPort(db, game, current_user.id, current_user.display_name), player, body.action,
+                           body.data or {}, by_moderator=mod)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"engagement": st}
 
 
 class _TmWeddingIn(BaseModel):
