@@ -1,0 +1,737 @@
+"""TM field battle (section 14 and 14.1 of the printed rulebook), on the
+server, where the 13.1 sequence (engagement.py) leaves it: enemy units still
+outside the fortifications of the destination.
+
+  b_resp     response cards that change the units present (Nobles Return Home 53,
+             Mercenary Militias 61), any player, in Impulse Order (step 1);
+  b_charge   the attacker, then the defender, decide on a cavalry charge;
+  b_catt     the attacker's Combat cards (step 4), each one open to
+  b_cancel   cancellation (Ambush 48 second option, Witchcraft 62) by any other player;
+  b_cdef     each defending player's Combat cards (step 5);
+  (roll)     the dice (step 6), with the formula already proven against the
+             rulebook (deck_engine._tm_hits), and the cards' effects;
+  b_after    Leadership (51), either side (step 6);
+  b_losses   each side's casualties (step 8): the first a cavalry unit if it charged,
+             of the rest at least half regulars or cavalry if possible, split
+             between allied powers; at once when there is only one way;
+  (capture)  leaders of a side wiped out go to the winner's dungeon (step 9);
+  b_pursuit  Cavalry Pursuit (50, first option): the winner with cavalry left;
+  b_retreat  the loser (14.1): up to four units into its fortification, the rest to
+             one legal adjacent space; the attacker goes back where it came from;
+  (siege)    in a fortified space won by the attacker: a siege if it has more units
+             than those inside, otherwise it leaves (15.3) (step 11).
+
+The Combat cards (42-46) change the numbers as their texts say. Heavy
+Cavalry makes the opponent choose units to remove before the battle; Nobles
+Return Home and Mercenary Militias are applied as the player states them
+(the units they take off or add), noted in the journal.
+"""
+import copy
+import math
+from typing import Dict, List, Optional, Tuple
+
+from ... import deck_engine as de
+from . import engagement as E
+from . import moves as mv
+from . import spring as sp
+
+COMBAT = {"TM-042": "Arquebusiers", "TM-043": "Favorable Terrain", "TM-044": "Fierce Defense",
+          "TM-045": "Heavy Cavalry", "TM-046": "Surprise Attack"}
+CANCEL = {"TM-048": "Ambush", "TM-062": "Witchcraft"}
+RESP = {"TM-053": "Nobles Return Home", "TM-061": "Mercenary Militias"}
+GREAT_CAPTAIN = "gran_capitan"
+
+
+# ── the sides ────────────────────────────────────────────────────────────────
+
+def _kind(m) -> str:
+    c = de._tm_board_def()["catalog"].get(m.get("ctype")) or {}
+    u = c.get("unit")
+    if u == "cav":
+        return "cav"
+    if u == "art":
+        return "art"
+    if u == "inf":
+        return "mil" if (m.get("face") or "R") == "M" else "reg"
+    return "reg"                                     # minor regulars, Military Orders
+
+
+def forces(gv, sid: str, powers) -> dict:
+    units = [m for q, f in E.land_at(gv, sid).items() if q in powers for m in f["units"]]
+    leaders = [m for q, f in E.land_at(gv, sid).items() if q in powers for m in f["leaders"]]
+    out = {"reg": 0, "mil": 0, "cav": 0, "art": 0}
+    for m in units:
+        out[_kind(m)] += int(m.get("v") or 0)
+    out["br"] = E.best_br(leaders)
+    out["leaders"] = [m.get("id") for m in leaders]
+    out["total"] = out["reg"] + out["mil"] + out["cav"] + out["art"]
+    return out
+
+
+def charge_dice(cav: int) -> int:
+    return (1 + (cav - 1) // 2) if cav >= 1 else 0
+
+
+def side_dice(f: dict, role: str, strategic: bool, charge: bool, mine: list, theirs: list, mover_player: str) -> dict:
+    """How many dice a side rolls and which of them may hit on a 4 (14 steps 2, 3, 6), with its Combat cards."""
+    n = f["reg"] + f["mil"] + f["cav"] + f["br"]
+    src = f["reg"] + f["cav"]
+    if role == "def":
+        n += 1 + (1 if strategic else 0)
+        src += 1 + (1 if strategic else 0)
+    ch = charge_dice(f["cav"]) if charge else 0
+    if "TM-042" in theirs:
+        ch = 0                                        # Arquebusiers: the opponent loses its charge dice
+    n += ch
+    extra = 0
+    if "TM-042" in mine:
+        extra += 3 + (1 if GREAT_CAPTAIN in f["leaders"] else 0)
+    if "TM-043" in mine and role == "att":
+        extra += 6 if (mover_player == "muslim" and f["cav"] > 0) else 4
+    if "TM-044" in mine and role == "def":
+        extra += math.ceil((f["reg"] + f["mil"] + f["cav"]) / 2)
+    four = src if "TM-042" not in theirs else 0       # Arquebusiers: none of the opponent's 4s hit
+    only_six = "TM-043" in theirs and role == "att"   # Favorable Terrain played by the defender
+    return {"n": n + extra, "src": 0 if only_six else four, "min": 6 if only_six else 5, "charge": ch, "extra": extra}
+
+
+def hits(dice: list, d: dict) -> int:
+    if d["min"] == 6:
+        return sum(1 for x in dice if x == 6)
+    return de._tm_hits(dice, d["src"], 0)
+
+
+# ── losses (14 step 8) ───────────────────────────────────────────────────────
+
+def _classes(gv, sid, powers) -> List[Tuple[str, int, str]]:
+    out = {}
+    for m in E._ms(gv):
+        if m.get("space") == sid and E._is_land_unit(m) and E._power(m) in powers:
+            c = sp._cls(m)
+            k = _kind(m)
+            n, _k = out.get(c, (0, k))
+            out[c] = (n + int(m.get("v") or 0), k)
+    return [(c, n, k) for c, (n, k) in sorted(out.items())]
+
+
+def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = True) -> List[list]:
+    """Every distinct legal way to take n losses there (picks by class); stops at two."""
+    classes = _classes(gv, sid, powers)
+    total = sum(c[1] for c in classes)
+    n = min(n, total)
+    rc_have = sum(c[1] for c in classes if c[2] in ("reg", "cav"))
+    cav_have = sum(c[1] for c in classes if c[2] == "cav")
+    out: List[list] = []
+
+    def ok(vec) -> bool:
+        cav = sum(k for (c, _h, kd), k in zip(classes, vec) if kd == "cav")
+        rc = sum(k for (c, _h, kd), k in zip(classes, vec) if kd in ("reg", "cav"))
+        if first_cav and cav_have and cav < 1:
+            return False
+        rest = n - (1 if (first_cav and cav_have) else 0)
+        need = min(rest // 2, rc_have - (1 if (first_cav and cav_have) else 0)) if half_regular else 0
+        return rc - (1 if (first_cav and cav_have) else 0) >= need
+
+    def rec(i, left, vec):
+        if len(out) > 1:
+            return
+        if i == len(classes):
+            if left == 0 and ok(vec):
+                out.append([{"cls": classes[j][0], "n": k} for j, k in enumerate(vec) if k])
+            return
+        for k in range(min(classes[i][1], left), -1, -1):
+            rec(i + 1, left - k, vec + [k])
+    rec(0, n, [])
+    return out
+
+
+def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list) -> bool:
+    classes = {c: (h, k) for c, h, k in _classes(gv, sid, powers)}
+    total = sum(h for h, _k in classes.values())
+    n = min(n, total)
+    if sum(p.get("n", 0) for p in picks) != n or any(p.get("cls") not in classes or p["n"] < 1 or p["n"] > classes[p["cls"]][0]
+                                                       for p in picks):
+        return False
+    cav = sum(p["n"] for p in picks if classes[p["cls"]][1] == "cav")
+    rc = sum(p["n"] for p in picks if classes[p["cls"]][1] in ("reg", "cav"))
+    cav_have = sum(h for h, k in classes.values() if k == "cav")
+    rc_have = sum(h for h, k in classes.values() if k in ("reg", "cav"))
+    first = 1 if (first_cav and cav_have) else 0
+    if first and cav < 1:
+        return False
+    return rc - first >= min((n - first) // 2, rc_have - first)
+
+
+def split_losses(gv, sid, powers, n: int, roll) -> Dict[str, int]:
+    """9.2: between allied powers as evenly as possible; an odd loss by a die."""
+    have = {q: sum(h for _c, h, _k in _classes(gv, sid, [q])) for q in powers}
+    have = {q: h for q, h in have.items() if h > 0}
+    if not have:
+        return {}
+    out = {q: 0 for q in have}
+    left = min(n, sum(have.values()))
+    while left > 0:
+        open_ = [q for q in have if out[q] < have[q]]
+        if left >= len(open_):
+            for q in open_:
+                out[q] += 1
+            left -= len(open_)
+        else:
+            order = list(open_)
+            dice = roll(1, "TM 9.2 who takes the odd loss") if len(order) > 1 else [1]
+            q = order[(dice[0] - 1) % len(order)]
+            out[q] += 1
+            left -= 1
+    return out
+
+
+# ── retreat (14.1) ───────────────────────────────────────────────────────────
+
+def retreat_spaces(gv, turn, sid: str, powers, attacker_lost: bool, came_from: str) -> List[str]:
+    if attacker_lost:
+        cand = [came_from]
+    else:
+        cand = [s for s in E.neighbours(sid) if s != came_from]
+    b = E.board(gv, turn)
+    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    out = []
+    for s in cand:
+        if s in blocked or not b.in_play(s):
+            continue
+        c = b.controller(s)
+        if not any(c == q or E.friendly(gv, q, c) for q in powers):
+            continue
+        if any(E.at_war(gv, q, r) for q in powers for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+            continue
+        out.append(s)
+    return out
+
+
+# ── the battle as steps of the sequence ──────────────────────────────────────
+
+def _players_of(powers) -> List[str]:
+    ps = []
+    for q in powers:
+        p = E.player_of(q)
+        if p and p not in ps:
+            ps.append(p)
+    return sorted(ps, key=lambda p: E.IMPULSE.index(p) if p in E.IMPULSE else 9)
+
+
+def init(port, st: dict) -> dict:
+    gv = port.gv()
+    defs = E.defenders_in(gv, st["to"], st["powers"])
+    dpow = [q for q in defs if not E._besieged(gv, st["to"], q)]
+    st = dict(st)
+    sid = st["to"]
+    spc = de._tm_board_def()["spaces"].get(sid) or {}
+    ctrl = E.board(gv, st["turn"]).controller(sid)
+    st["battle"] = {"att": {"player": st["mover"], "powers": list(st["powers"])},
+                    "def": {"players": _players_of(dpow), "powers": dpow},
+                    "strategic": spc.get("type") == "strategic" and ctrl in dpow,
+                    "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
+                    "di": 0, "roll": None, "notes": []}
+    port.log("tm_battle_start", {"id": st["id"], "place": mv.place_name(sid),
+                                 "attacker": forces(gv, sid, st["powers"]), "defender": forces(gv, sid, dpow),
+                                 "strategic": st["battle"]["strategic"]})
+    st["step"], st["waiting"], st["pending"] = "b_resp", list(port.players()), {"cards": sorted(RESP)}
+    return st
+
+
+def _lead_def(st) -> str:
+    b = st["battle"]
+    return b["def"]["players"][0] if b["def"]["players"] else None
+
+
+def advance(port, st: dict) -> dict:
+    """One automatic step of the battle; the caller saves and loops."""
+    gv = port.gv()
+    b = st["battle"] if st.get("battle") else None
+    step = st["step"]
+    if step == "battle":
+        return init(port, st)
+    sid = st["to"]
+    if step == "b_resp_done":
+        st["step"] = "b_charge_att"
+        return st
+    if step == "b_charge_att":
+        if forces(gv, sid, b["att"]["powers"])["cav"] > 0:
+            st["waiting"], st["pending"] = [b["att"]["player"]], {"ask": "charge", "side": "att"}
+        else:
+            st["step"] = "b_charge_def"
+        return st
+    if step == "b_charge_def":
+        lead = _lead_def(st)
+        if lead and forces(gv, sid, b["def"]["powers"])["cav"] > 0:
+            st["waiting"], st["pending"] = [lead], {"ask": "charge", "side": "def"}
+        else:
+            st["step"] = "b_catt"
+        return st
+    if step == "b_catt":
+        st["waiting"], st["pending"] = [b["att"]["player"]], {"ask": "combat", "side": "att", "cards": sorted(COMBAT)}
+        return st
+    if step == "b_cdef":
+        ps = b["def"]["players"]
+        if b["di"] < len(ps):
+            st["waiting"], st["pending"] = [ps[b["di"]]], {"ask": "combat", "side": "def", "cards": sorted(COMBAT)}
+        else:
+            st["step"] = "b_roll"
+        return st
+    if step == "b_roll":
+        return _roll(port, st)
+    if step == "b_after_done":
+        return _casualties(port, st)
+    if step == "b_capture":
+        return _capture(port, st)
+    if step == "b_pursuit_done":
+        st["step"] = "b_retreat"
+        return st
+    if step == "b_retreat":
+        return _retreat(port, st)
+    if step == "b_siege":
+        return _siege(port, st)
+    if step == "b_losses":
+        return ask_losses(port, st)
+    if step == "b_pre_losses_done":
+        st["step"] = b.pop("back", "b_catt")
+        return st
+    raise RuntimeError(f"battle: unknown step {step}")
+
+
+def _roll(port, st: dict) -> dict:
+    gv = port.gv()
+    b = st["battle"]
+    sid = st["to"]
+    fa, fd = forces(gv, sid, b["att"]["powers"]), forces(gv, sid, b["def"]["powers"])
+    ca, cd = b["cards"]["att"], b["cards"]["def"]
+    da = side_dice(fa, "att", False, b["charge"]["att"], ca, cd, st["mover"])
+    dd = side_dice(fd, "def", b["strategic"], b["charge"]["def"], cd, ca, st["mover"])
+    surprise = ("att" if "TM-046" in ca and "TM-046" not in cd else "def" if "TM-046" in cd and "TM-046" not in ca else None)
+    r = b.get("roll") or {}
+    if surprise and not r.get("first"):
+        d1 = da if surprise == "att" else dd
+        dice = port.roll(max(0, d1["n"]), "TM 14 field battle (Surprise Attack: rolls first)")
+        h = hits(dice, d1)
+        r = {"first": surprise, surprise: {"dice": dice, "hits": h, "n": d1["n"]}}
+        b["roll"] = r
+        other = "def" if surprise == "att" else "att"
+        port.log("tm_battle_surprise", {"id": st["id"], "side": surprise, "dice": dice, "hits": h})
+        _queue_losses(port, st, other, h, first_cav=b["charge"][other], then="b_roll")
+        return st
+    if surprise:
+        other = "def" if surprise == "att" else "att"
+        d2 = dd if other == "def" else da
+        dice = port.roll(max(0, d2["n"]), "TM 14 field battle")
+        r[other] = {"dice": dice, "hits": hits(dice, d2), "n": d2["n"]}
+        r["applied"] = {other: r[surprise]["hits"]}            # already taken before it rolled
+    else:
+        a_d = port.roll(max(0, da["n"]), "TM 14 field battle: attacker")
+        d_d = port.roll(max(0, dd["n"]), "TM 14 field battle: defender")
+        r = {"att": {"dice": a_d, "hits": hits(a_d, da), "n": da["n"]}, "def": {"dice": d_d, "hits": hits(d_d, dd), "n": dd["n"]}}
+    r["dice_info"] = {"att": da, "def": dd}
+    b["roll"] = r
+    port.log("tm_battle_roll", {"id": st["id"], "place": mv.place_name(sid), "attacker": {"dice": r["att"]["dice"], "hits": r["att"]["hits"]},
+                                "defender": {"dice": r["def"]["dice"], "hits": r["def"]["hits"]},
+                                "cards": {"att": [COMBAT[c] for c in ca], "def": [COMBAT[c] for c in cd]},
+                                "charge": b["charge"], "strategic": b["strategic"]})
+    st["step"] = "b_after"
+    st["waiting"] = [p for p in port.players() if p == b["att"]["player"] or p in b["def"]["players"]]
+    st["pending"] = {"cards": ["TM-051"]}
+    return st
+
+
+def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str) -> None:
+    """Losses for one side, split between its powers, one power at a time."""
+    gv = port.gv()
+    b = st["battle"]
+    powers = b["att"]["powers"] if side == "att" else b["def"]["powers"]
+    split = split_losses(gv, st["to"], powers, n, port.roll)
+    queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side}
+             for q, k in split.items() if k > 0]
+    st.setdefault("loss_queue", [])
+    st["loss_queue"] = queue + st["loss_queue"]
+    st["after_losses"] = then
+    st["step"] = "b_losses"
+
+
+def _casualties(port, st: dict) -> dict:
+    """14 steps 7 and 8: the winner, and both sides' losses."""
+    gv = port.gv()
+    b = st["battle"]
+    r = b["roll"]
+    ah, dh = r["att"]["hits"], r["def"]["hits"]
+    b["winner"] = "att" if ah > dh else "def"
+    fa, fd = forces(gv, st["to"], b["att"]["powers"]), forces(gv, st["to"], b["def"]["powers"])
+    to_att = dh - (r.get("applied") or {}).get("att", 0)
+    to_def = ah - (r.get("applied") or {}).get("def", 0)
+    # both wiped out: the side that rolled more dice keeps one unit (the defender on equal dice)
+    if to_att >= fa["total"] and to_def >= fd["total"] and fa["total"] and fd["total"]:
+        keep = "att" if r["att"]["n"] > r["def"]["n"] else "def"
+        if keep == "att":
+            to_att = fa["total"] - 1
+        else:
+            to_def = fd["total"] - 1
+        b["notes"].append("both sides eliminated: the side with more dice keeps one unit")
+    port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh})
+    st["loss_queue"] = []
+    if to_def > 0:
+        _queue_losses(port, st, "def", to_def, b["charge"]["def"], then="b_capture")
+    if to_att > 0:
+        _queue_losses(port, st, "att", to_att, b["charge"]["att"], then="b_capture")
+    if not st.get("loss_queue"):
+        st["step"] = "b_capture"
+    return st
+
+
+def _capture(port, st: dict) -> dict:
+    gv = port.gv()
+    b = st["battle"]
+    win = b["winner"]
+    lose = "def" if win == "att" else "att"
+    lp = b[lose]["powers"]
+    captor = b["att"]["player"] if win == "att" else _lead_def(st)
+    left = forces(gv, st["to"], lp)
+    caught = []
+    if left["total"] == 0:
+        caught = left["leaders"]
+        gv = E.capture(gv, caught, captor)
+        port.save_gv(dict(gv, tm_engagement=st))
+    if caught:
+        port.log("tm_battle_capture", {"id": st["id"], "captor": captor,
+                                       "leaders": [de._tm_board_def()["leaders"].get(i, {}).get("name", i) for i in caught]})
+    # Cavalry Pursuit (first option): the winner with a cavalry unit left, and something to pursue
+    wf = forces(gv, st["to"], b[win]["powers"])
+    if wf["cav"] > 0 and left["total"] > 0:
+        st["step"] = "b_pursuit"
+        st["waiting"] = [b["att"]["player"]] if win == "att" else list(b["def"]["players"])
+        st["pending"] = {"cards": ["TM-050"]}
+    else:
+        st["step"] = "b_retreat"
+    return st
+
+
+def _retreat(port, st: dict) -> dict:
+    gv = port.gv()
+    b = st["battle"]
+    lose = "def" if b["winner"] == "att" else "att"
+    lp = b[lose]["powers"]
+    left = forces(gv, st["to"], lp)
+    if left["total"] == 0 and not left["leaders"]:
+        st["step"] = "b_siege"
+        return st
+    sid = st["to"]
+    ctrl = E.board(gv, st["turn"]).controller(sid)
+    can_in = lose == "def" and E.fortified(gv, sid) and any(q == ctrl or E.friendly(gv, q, ctrl) for q in lp)
+    dests = retreat_spaces(gv, st["turn"], sid, lp, lose == "att", st["from"])
+    player = b["att"]["player"] if lose == "att" else _lead_def(st)
+    if not can_in and len(dests) <= 1:
+        return _do_retreat(port, st, player, dests[0] if dests else None, inside=[])
+    st["step"] = "b_retreat_ask"
+    st["waiting"] = [player]
+    st["pending"] = {"ask": "retreat", "destinations": dests, "inside_max": 4 if can_in else 0,
+                     "avail": E.picks_of(gv, sid, lp)}
+    return st
+
+
+def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list) -> dict:
+    gv = port.gv()
+    b = st["battle"]
+    lose = "def" if b["winner"] == "att" else "att"
+    lp = b[lose]["powers"]
+    sid = st["to"]
+    outside = []
+    for p in E.picks_of(gv, sid, lp):
+        if p.get("cls"):
+            k = p["n"] - sum(x["n"] for x in inside if x.get("cls") == p["cls"])
+            if k > 0:
+                outside.append({"cls": p["cls"], "n": k})
+        elif not inside:
+            outside.append(p)
+    captured = []
+    if outside:
+        if dest:
+            gv = E.relocate(gv, sid, dest, outside)
+        else:
+            gv = E.remove_units(gv, sid, [p for p in outside if p.get("cls")])
+            captured = [p["item"]["id"] for p in outside if p.get("item")]
+            captor = b["att"]["player"] if lose == "def" else _lead_def(st)
+            gv = E.capture(gv, captured, captor)
+    if inside:
+        s = dict(E.sieges(gv))
+        s[sid] = {"besieger": b["att"]["player"], "powers": b["att"]["powers"], "defender": player, "turn": st["turn"],
+                  "since": st["id"], "pending_check": True}
+        gv = dict(gv, tm_sieges=s)
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,
+                                   "inside": E.describe(gv, sid, inside) if inside else None,
+                                   "eliminated": not dest and bool(outside), "captured": captured})
+    st["step"] = "b_siege"
+    st["waiting"], st["pending"] = [], None
+    return st
+
+
+def _siege(port, st: dict) -> dict:
+    """14 step 11: a fortified space won by the attacker: a siege, or it leaves (15.3)."""
+    gv = port.gv()
+    b = st["battle"]
+    sid = st["to"]
+    s = dict(E.sieges(gv))
+    if b["winner"] == "att" and E.fortified(gv, sid):
+        inside = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in b["def"]["powers"])
+        outside = forces(gv, sid, b["att"]["powers"])["total"]
+        if sid in s and inside > 0 and outside > inside:
+            s[sid].pop("pending_check", None)
+            port.save_gv(dict(gv, tm_sieges=s, tm_engagement=st))
+            port.log("tm_engage_end", {"id": st["id"], "result": "siege", "inside": inside, "outside": outside, "place": mv.place_name(sid)})
+        elif sid in s and inside > 0:
+            s.pop(sid, None)
+            port.save_gv(dict(gv, tm_sieges=s, tm_engagement=st))
+            dests = retreat_spaces(port.gv(), st["turn"], sid, b["att"]["powers"], False, "")
+            st["step"] = "b_break_ask"
+            st["waiting"] = [b["att"]["player"]]
+            st["pending"] = {"ask": "break", "destinations": dests}
+            port.log("tm_battle_break", {"id": st["id"], "inside": inside, "outside": outside})
+            return st
+    st["step"], st["waiting"], st["pending"] = "done", [], None
+    port.log("tm_engage_end", {"id": st["id"], "result": f"battle won by the {'attacker' if b['winner'] == 'att' else 'defender'}"})
+    return st
+
+
+# ── answers in the battle ────────────────────────────────────────────────────
+
+def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
+    b = st["battle"]
+    step, ctx = st["step"], st.get("pending") or {}
+    gv = port.gv()
+    if step in ("b_resp", "b_after", "b_pursuit", "b_cancel"):
+        if action == "pass":
+            st["waiting"] = [p for p in st["waiting"] if p != player]
+            if not st["waiting"]:
+                st = _window_closed(port, st)
+            return st
+        if action != "card":
+            raise E.Refused("Answer pass, or play a card")
+        nid = data.get("nid") or (ctx.get("cards") or [None])[0]
+        if nid not in (ctx.get("cards") or []):
+            raise E.Refused("That card does not answer this")
+        if not port.holds(player, nid):
+            raise E.Refused("That card is not in your hand")
+        if step == "b_cancel" and ctx.get("by") == player:
+            raise E.Refused("You cannot cancel your own card")
+        name = port.play_out(player, nid)
+        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step, "data": data})
+        return _card_played(port, st, player, nid, data)
+    if step in ("b_charge_att", "b_charge_def"):
+        if action not in ("charge", "no_charge"):
+            raise E.Refused("Charge, or not")
+        side = ctx.get("side")
+        b["charge"][side] = action == "charge"
+        port.log("tm_battle_charge", {"id": st["id"], "player": player, "charge": b["charge"][side]})
+        st["step"] = "b_charge_def" if side == "att" else "b_catt"
+        st["waiting"], st["pending"] = [], None
+        return st
+    if step in ("b_catt", "b_cdef"):
+        if action == "done":
+            st["waiting"], st["pending"] = [], None
+            if step == "b_catt":
+                st["step"] = "b_cdef"
+                b["di"] = 0
+            else:
+                b["di"] += 1
+            return st
+        if action != "card":
+            raise E.Refused("Play a Combat card, or done")
+        nid = data.get("nid")
+        if nid not in COMBAT:
+            raise E.Refused("Not a Combat card")
+        side = ctx["side"]
+        if nid == "TM-044" and side != "def":
+            raise E.Refused("Fierce Defense is played by the defender")
+        if nid == "TM-045" and player == "muslim":
+            raise E.Refused("Heavy Cavalry is not playable by the Muslim player")
+        if nid in b["cards"][side]:
+            raise E.Refused("Already played in this battle")
+        if not port.holds(player, nid):
+            raise E.Refused("That card is not in your hand")
+        name = port.play_out(player, nid)
+        port.log("tm_engage_card", {"id": st["id"], "player": player, "card": name, "window": step})
+        b["cards"][side].append(nid)
+        # a Combat card just played may be cancelled (Ambush, Witchcraft) by any other player
+        b["cancel_of"] = {"nid": nid, "side": side, "back": step}
+        st["step"] = "b_cancel"
+        st["waiting"] = [p for p in port.players() if p != player]
+        st["pending"] = {"cards": sorted(CANCEL), "by": player, "card": COMBAT[nid]}
+        return st
+    if step == "b_losses":
+        lo = st["loss_queue"][0]
+        if action != "losses":
+            raise E.Refused("Choose the units lost")
+        picks = data.get("picks") or []
+        if not legal_loss(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks):
+            raise E.Refused(f"Not a legal choice of {lo['n']} loss(es) (14 step 8)")
+        _take(port, st, lo, picks, auto=False)
+        return st
+    if step == "b_retreat_ask":
+        dest = data.get("to")
+        inside = data.get("inside") or []
+        n_in = sum(p.get("n", 0) for p in inside if p.get("cls"))
+        n_all = sum(p["n"] for p in ctx["avail"] if p.get("cls"))
+        if n_all - n_in > 0 and ctx["destinations"] and dest not in ctx["destinations"]:
+            raise E.Refused("Not a legal retreat (14.1)")
+        if n_in > ctx["inside_max"]:
+            raise E.Refused(f"At most {ctx['inside_max']} units withdraw into the fortification (14.1)")
+        avail = [p for p in ctx["avail"] if p.get("cls")]
+        if inside and not E._within(avail, [p for p in inside if p.get("cls")]):
+            raise E.Refused("Those units are not there")
+        return _do_retreat(port, st, player, dest if ctx["destinations"] else None, inside)
+    if step == "b_break_ask":
+        dest = data.get("to")
+        b2 = st["battle"]
+        if ctx["destinations"] and dest not in ctx["destinations"]:
+            raise E.Refused("Not a legal space (15.3)")
+        picks = E.picks_of(gv, st["to"], b2["att"]["powers"])
+        if dest:
+            gv = E.relocate(gv, st["to"], dest, picks)
+        else:
+            gv = E.remove_units(gv, st["to"], [p for p in picks if p.get("cls")])
+        st["step"], st["waiting"], st["pending"] = "done", [], None
+        port.save_gv(dict(gv, tm_engagement=st))
+        port.log("tm_engage_end", {"id": st["id"], "result": "the siege is broken: the attacker leaves",
+                                   "to": mv.place_name(dest) if dest else None})
+        return st
+    raise E.Refused("Nothing to answer at this step")
+
+
+def _take(port, st, lo, picks, auto: bool) -> None:
+    gv = E.remove_units(port.gv(), lo["space"], picks)
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),
+                                  "lost": E.describe(gv, lo["space"], picks), "auto": auto})
+    st["loss_queue"] = st["loss_queue"][1:]
+    st["waiting"], st["pending"] = [], None
+    if not st["loss_queue"]:
+        st["step"] = st.pop("after_losses", "b_capture")
+
+
+def ask_losses(port, st: dict) -> dict:
+    """The next loss in the queue: at once when there is one way, else ask its player."""
+    gv = port.gv()
+    lo = st["loss_queue"][0]
+    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"])
+    if len(opts) <= 1:
+        _take(port, st, lo, opts[0] if opts else [], auto=True)
+        return st
+    st["waiting"] = [lo["player"]]
+    st["pending"] = {"ask": "losses", "n": lo["n"], "first_cav": lo["first_cav"], "avail": E.picks_of(gv, lo["space"], lo["powers"])}
+    return st
+
+
+def _window_closed(port, st: dict) -> dict:
+    b = st["battle"]
+    step = st["step"]
+    st["waiting"], st["pending"] = [], None
+    if step == "b_resp":
+        st["step"] = "b_resp_done"
+    elif step == "b_after":
+        st["step"] = "b_after_done"
+    elif step == "b_pursuit":
+        st["step"] = "b_pursuit_done"
+    elif step == "b_cancel":
+        c = b.pop("cancel_of", {})
+        st["step"] = c.get("back", "b_catt")
+        if c.get("nid") == "TM-045":                   # not cancelled: Heavy Cavalry takes effect now
+            apply_combat_card_effects(port, st, c["side"], c["nid"], back=st["step"])
+    return st
+
+
+def _card_played(port, st: dict, player: str, nid: str, data: dict) -> dict:
+    b = st["battle"]
+    step = st["step"]
+    gv = port.gv()
+    if step == "b_cancel":
+        c = b.pop("cancel_of", {})
+        if c.get("nid") in b["cards"].get(c.get("side"), []):
+            b["cards"][c["side"]].remove(c["nid"])
+        port.log("tm_battle_cancel", {"id": st["id"], "player": player, "cancelled": COMBAT.get(c.get("nid"), c.get("nid"))})
+        st["step"], st["waiting"], st["pending"] = c.get("back", "b_catt"), [], None
+        return st
+    if step == "b_resp":
+        # Nobles Return Home / Mercenary Militias: the units the player takes off or adds, as stated
+        gv = _adjust(gv, data.get("remove") or [], data.get("add") or [])
+        port.save_gv(dict(gv, tm_engagement=st))
+        st["waiting"] = [p for p in st["waiting"] if p != player]
+        if not st["waiting"]:
+            st = _window_closed(port, st)
+        return st
+    if step == "b_after":                              # Leadership
+        r = b["roll"]
+        side = "att" if player == b["att"]["player"] else "def"
+        opt = data.get("option") or "reroll"
+        if opt == "reroll":
+            misses = sum(1 for x in r[side]["dice"] if x < 5)
+            dice = port.roll(misses, "TM Leadership: the dice that missed again, hitting on 5-6")
+            add = sum(1 for x in dice if x >= 5)
+            r[side]["hits"] += add
+            port.log("tm_battle_leadership", {"id": st["id"], "player": player, "reroll": dice, "added": add})
+        else:
+            lid = data.get("leader")
+            f = forces(gv, st["to"], b[side]["powers"])
+            if lid not in f["leaders"]:
+                raise E.Refused("Choose one of your participating leaders")
+            br = int((de._tm_board_def()["leaders"].get(lid) or {}).get("battle") or 0)
+            r[side]["hits"] += br + 1
+            gv = copy.deepcopy(gv)
+            gv["tm_markers"] = [m for m in gv.get("tm_markers") or [] if not (m.get("kind") == "leader" and m.get("id") == lid)]
+            port.save_gv(dict(gv, tm_engagement=st))
+            port.log("tm_battle_leadership", {"id": st["id"], "player": player, "leader": de._tm_board_def()["leaders"].get(lid, {}).get("name", lid),
+                                              "added": br + 1, "removed": True})
+        st["waiting"] = [p for p in st["waiting"] if p != player]
+        if not st["waiting"]:
+            st = _window_closed(port, st)
+        return st
+    if step == "b_pursuit":                            # Cavalry Pursuit, first option
+        dice = port.roll(5, "TM Cavalry Pursuit")
+        h = sum(1 for x in dice if x >= 5)
+        lose = "def" if b["winner"] == "att" else "att"
+        port.log("tm_engage_pursuit", {"id": st["id"], "dice": dice, "hits": h, "place": mv.place_name(st["to"])})
+        st["waiting"], st["pending"] = [], None
+        if h:
+            _queue_losses(port, st, lose, h, first_cav=False, then="b_pursuit_done")
+        else:
+            st["step"] = "b_pursuit_done"
+        return st
+    return st
+
+
+def apply_combat_card_effects(port, st: dict, side: str, nid: str, back: str) -> None:
+    """Heavy Cavalry: before the battle the opponent removes 1 unit per cavalry
+    unit of the player (2 per French cavalry unit for the French player)."""
+    gv = port.gv()
+    b = st["battle"]
+    if nid != "TM-045":
+        return
+    f = forces(gv, st["to"], b[side]["powers"])
+    player = b["att"]["player"] if side == "att" else _lead_def(st)
+    per = 2 if player == "france" else 1
+    n = f["cav"] * per
+    if n:
+        other = "def" if side == "att" else "att"
+        b["back"] = back
+        port.log("tm_battle_heavy_cavalry", {"id": st["id"], "player": player, "units": n})
+        _queue_losses(port, st, other, n, first_cav=False, then="b_pre_losses_done")
+
+
+def _adjust(gv, remove: list, add: list) -> dict:
+    """Units taken off or added by a response card, as the player states them:
+    remove [{space, cls, n}], add [{space, power, n}] (militia)."""
+    for r in remove:
+        gv = E.remove_units(gv, r["space"], [{"cls": r["cls"], "n": int(r["n"])}])
+    for a in add:
+        cls = f"{a['power']}|inf|M"
+        ms = E._ms(gv)
+        t = sum(int(m.get("v") or 0) for m in ms if m.get("kind") == "unit" and m.get("space") == a["space"] and sp._cls(m) == cls)
+        nxt = sp._remake(ms, cls, [(a["space"], t + int(a["n"]))])
+        if nxt is None:
+            raise E.Refused("The pool has no militia counters left for that")
+        gv = dict(gv, tm_markers=nxt)
+    return gv

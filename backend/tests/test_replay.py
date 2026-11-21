@@ -333,3 +333,47 @@ def test_a_tm_move_on_the_server_replays(new_game, admin_api, db):
     assert rc == 0, out
     assert "0 diverged, 0 not replayable" in out
     assert sum(1 for ln in out.splitlines() if "gameplay.tm_move" in ln and ln.rstrip().endswith("OK")) == 2
+
+
+def test_a_tm_battle_on_the_server_replays(new_game, admin_api, player_api, db):
+    """Phase 2, PR 4a: a move into the enemy with its windows, the field battle,
+    the losses and the retreat, all server actions; the replay gives the same."""
+    from app.castle.deck_engine import _tm_board_def
+    from app.castle.games.tm import engagement as E
+    import copy
+    g = new_game("tm")
+    gid = g["id"]
+    gv = {"tm_board": True, "tm_markers": copy.deepcopy(_tm_board_def()["initial"]), "tm_rules": {"engagement": True}}
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": gv})
+    api = lambda f: player_api(f"p{FACTIONS['tm'].index(f) + 1}")
+    r = api("portugal")("POST", f"/games/{gid}/tm/move", json={"from": "trujillo", "to": "seville",
+                        "picks": E.picks_of(gv, "trujillo", ["portugal"])}, params={"faction": "portugal"}).json()
+    st = r["engagement"]
+    for _ in range(80):
+        if not st or st["step"] == "done":
+            break
+        f = st["waiting"][0]
+        ask = (st.get("pending") or {}).get("ask")
+        body = {"action": "pass"}
+        if ask in ("avoid", "intercept"):
+            body = {"action": "decline"}
+        elif ask == "charge":
+            body = {"action": "charge"}
+        elif ask == "combat":
+            body = {"action": "done"}
+        elif ask == "losses":
+            avail = [p for p in st["pending"]["avail"] if p.get("cls")]
+            n, picks = st["pending"]["n"], []
+            for p in sorted(avail, key=lambda p: "|cav|" not in p["cls"]):
+                k = min(n, p["n"])
+                if k:
+                    picks.append({"cls": p["cls"], "n": k})
+                    n -= k
+            body = {"action": "losses", "data": {"picks": picks}}
+        elif ask == "retreat":
+            body = {"action": "retreat", "data": {"to": (st["pending"]["destinations"] or [None])[0]}}
+        st = api(f)("POST", f"/games/{gid}/tm/engagement", json=body, params={"faction": f}).json()["engagement"]
+    assert st["step"] == "done"
+    rc, out = _replay(gid)
+    assert rc == 0, out
+    assert "0 diverged, 0 not replayable" in out

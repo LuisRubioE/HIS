@@ -61,18 +61,26 @@ def _find(kind="simple"):
     raise AssertionError("no such place on the map")
 
 
-DEFAULT = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {})}
+def in_battle(st):
+    return st["step"] == "battle" or st["step"].startswith("b_")
+
+
+DEFAULT = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {}),
+           "charge": ("no_charge", {}), "combat": ("done", {}),
+           "retreat": lambda st: ("retreat", {"to": (st["pending"]["destinations"] or [None])[0]})}
 
 
 def _walk(port, st, answers, stop=()):
     """Answer each waiting player from the table {(step or ask): (action, data)};
     by default pass the windows and decline the rest. Stops at a step in stop."""
     for _ in range(50):
-        if not st or st.get("step") in ("done", "battle") + tuple(stop) or not st.get("waiting"):
+        if not st or st.get("step") in ("done", "battle") + tuple(stop) or not st.get("waiting") \
+                or (st.get("step", "").startswith("b_") and "battle" not in stop):
             return st
         p = st["waiting"][0]
         key = (st.get("pending") or {}).get("ask") or st["step"]
-        action, data = answers.get(key, DEFAULT.get(key, ("pass", {})))
+        v = answers.get(key, DEFAULT.get(key, ("pass", {})))
+        action, data = v(st) if callable(v) else v
         st = E.answer(port, p, action, data)
     raise AssertionError("did not finish")
 
@@ -95,7 +103,7 @@ def test_a_successful_interception_goes_straight_to_battle():
     st = E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t")
     assert st["step"] == "rains" and st["waiting"] == ["muslim", "spain", "france"]
     st = _walk(port, st, {"intercept": ("intercept", {})})
-    assert st["step"] == "battle"
+    assert in_battle(st)
     here = E.land_at(port._gv, to)
     assert E.n_units(here["castile"]["units"]) == 3 and E.n_units(here["portugal"]["units"]) == 2
     assert port.logged("tm_engage_intercept")[0]["success"]
@@ -110,7 +118,7 @@ def test_a_failed_interception_and_ambush():
     # the ambush window is open to every player; France plays it
     assert st["step"] == "ambush" and set(st["waiting"]) == {"muslim", "portugal", "spain", "france"}
     st = E.answer(port, "france", "card", {})
-    assert st["step"] == "battle" and port.hands["france"] == []
+    assert in_battle(st) and port.hands["france"] == []
     assert port.logged("tm_engage_card")[0]["window"] == "ambush"
 
 
@@ -181,7 +189,7 @@ def test_more_than_four_fight_in_the_field():
     gv = _board(portugal=[(frm, 6, None)], castile=[(to, 5, None)])
     port = Fake(gv)
     st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"), {})
-    assert st["step"] == "battle"
+    assert in_battle(st)
 
 
 def test_torrential_rains_is_for_the_other_players():
@@ -228,7 +236,7 @@ def test_interceptions_go_in_impulse_order_and_stop_at_the_first_power_that_succ
     st = _walk(port, E.start(port, frm, to, E.picks_of(gv, frm, ["portugal"]), by="t"),
                {"intercept": ("intercept", {})})
     tried = port.logged("tm_engage_intercept")
-    assert [t["player"] for t in tried] == ["muslim"] and st["step"] == "battle"      # Spain never asked
+    assert [t["player"] for t in tried] == ["muslim"] and in_battle(st)      # Spain never asked
 
 
 def test_never_across_a_pass():
@@ -278,7 +286,7 @@ def test_the_routes(new_game, admin_api, player_api, db):
     wrong = portugal("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "portugal"}, ok=False)
     assert wrong.status_code == 400
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "decline"}, params={"faction": "spain"}).json()
-    assert r["engagement"]["step"] == "battle"
+    assert r["engagement"]["step"] == "b_resp"                            # the field battle opens
     r = admin_api("POST", f"/games/{gid}/tm/engagement", json={"action": "close"}).json()
     assert r["engagement"]["step"] == "done"
     types = [e.action_type for e in db.query(cm.CastleActionLog).filter_by(game_id=gid)]

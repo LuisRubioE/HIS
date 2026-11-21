@@ -393,8 +393,11 @@ def _advance(port: Port) -> dict:
             _set(port, st)
             continue
         step = st["step"]
-        if step == "battle":
-            return st                             # the field battle (battle.py) takes it from here
+        if step == "battle" or step.startswith("b_"):
+            from . import battle as B             # the field battle takes it from here
+            st = B.advance(port, st)
+            _set(port, st)
+            continue
         if step == "rains":
             st["step"] = "intercept"
             st["cands"] = intercept_candidates(gv, st["turn"], st["from"], st["to"], st["powers"], st["mover"])
@@ -621,6 +624,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("b_"):
+        from . import battle as B
+        st = B.answer(port, st, player, action, data)
+        _set(port, st)
+        return _advance(port)
     if step in WINDOWS:
         if action == "pass":
             st["waiting"] = [p for p in st["waiting"] if p != player]
