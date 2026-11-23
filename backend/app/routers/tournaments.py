@@ -10,6 +10,7 @@ from typing import List, Optional
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_ELO_ATTR
+from ..audit import log_action
 
 router = APIRouter(prefix="/api/tournaments", tags=["tournaments"])
 
@@ -494,6 +495,8 @@ def create_tournament(
         created_by_id=admin.id,
     )
     db.add(t)
+    db.flush()
+    log_action(db, admin, f"Created tournament '{t.name}'", "tournament", t.id)
     db.commit()
     db.refresh(t)
     return _t_out(t, player_count=0)
@@ -767,6 +770,8 @@ def backfill_from_sheets(
                    lambda sb=sb, v=turn: setattr(sb, "turn", v))
 
     if apply and changes:
+        log_action(db, current_user, f"Imported {len(changes)} change(s) to tournament '{t.name}' from its Google Sheet",
+                   "tournament", t.id)
         db.commit()
     return {"tournament": t.name, "sheet": key, "applied": bool(apply and changes),
             "changes": changes, "warnings": warnings, "checks": checks}
@@ -776,7 +781,7 @@ def backfill_from_sheets(
 def delete_tournament(
     tournament_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    actor: models.User = Depends(auth_utils.require_admin),
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
@@ -784,6 +789,7 @@ def delete_tournament(
     if t.games:
         raise HTTPException(status_code=400, detail="Cannot delete a tournament that has games")
     db.query(models.TournamentPlayer).filter(models.TournamentPlayer.tournament_id == tournament_id).delete()
+    log_action(db, actor, f"Deleted tournament '{t.name}'", "tournament", t.id)
     db.delete(t)
     db.commit()
 
@@ -829,6 +835,9 @@ def add_player(
 
     tp = models.TournamentPlayer(tournament_id=tournament_id, user_id=target_id)
     db.add(tp)
+    log_action(db, current_user,
+               f"Joined tournament '{t.name}'" if target_id == current_user.id
+               else f"Added {user.display_name} to tournament '{t.name}'", "tournament", t.id)
     db.commit()
     db.refresh(tp)
     return _tp_out(tp)
@@ -859,13 +868,17 @@ def remove_or_disqualify_player(
         if not is_staff and not is_self:
             raise HTTPException(status_code=403, detail="Not authorized")
         db.delete(tp)
+        verb = "Left" if is_self else "Removed {name} from"
     elif t.status == models.TournamentStatus.in_progress:
         if not is_staff:
             raise HTTPException(status_code=403, detail="Only admin/moderator can disqualify players")
         tp.disqualified = True
+        verb = "Disqualified {name} in"
     else:
         raise HTTPException(status_code=400, detail="Cannot modify players of a completed tournament")
-
+    who = db.query(models.User).filter(models.User.id == user_id).first()
+    log_action(db, current_user, verb.format(name=who.display_name if who else f"player #{user_id}")
+               + f" tournament '{t.name}'", "tournament", t.id)
     db.commit()
 
 
@@ -875,7 +888,7 @@ def remove_or_disqualify_player(
 def start_tournament(
     tournament_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
@@ -884,6 +897,7 @@ def start_tournament(
         raise HTTPException(status_code=400, detail="Tournament has already started or finished")
     t.status = models.TournamentStatus.in_progress
     t.started_at = datetime.now(timezone.utc)
+    log_action(db, actor, f"Started tournament '{t.name}'", "tournament", t.id)
     db.commit()
     db.refresh(t)
     return _t_out(t)
@@ -894,7 +908,7 @@ def close_tournament(
     tournament_id: int,
     data: schemas.TournamentClose,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
@@ -919,6 +933,7 @@ def close_tournament(
 
     t.status = models.TournamentStatus.completed
     t.ended_at = datetime.now(timezone.utc)
+    log_action(db, actor, f"Closed tournament '{t.name}' with its final standings", "tournament", t.id)
     db.commit()
     db.refresh(t)
     return _t_detail(t)
@@ -929,7 +944,7 @@ def patch_tournament(
     tournament_id: int,
     data: schemas.TournamentPatch,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     """Admin or moderator can update tournament description (any status)."""
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
@@ -941,6 +956,9 @@ def patch_tournament(
         t.rules = data.rules or None
     if "format" in data.model_fields_set:
         t.format = data.format or None
+    changed = [f for f in ("description", "rules", "format") if f in data.model_fields_set]
+    if changed:
+        log_action(db, actor, f"Edited the {', '.join(changed)} of tournament '{t.name}'", "tournament", t.id)
     db.commit()
     db.refresh(t)
     return _t_out(t)
@@ -952,7 +970,7 @@ def patch_tournament_player(
     user_id: int,
     data: schemas.TournamentPlayerPatch,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     """Staff update per-player tournament attributes: round, status (active /
     waiting list / withdrawn), notes, license and yellow cards."""
@@ -977,6 +995,11 @@ def patch_tournament_player(
     if data.replaces is not None:
         ids = [i for i in dict.fromkeys(data.replaces) if i != user_id]
         tp.replaces = ",".join(map(str, ids)) or None
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    fields = [f for f in ("round", "status", "notes", "license", "yellow_cards", "replaces") if f in data.model_fields_set]
+    who = tp.user.display_name if getattr(tp, "user", None) else f"player #{user_id}"
+    log_action(db, actor, f"Edited {who} in tournament '{t.name if t else tournament_id}' ({', '.join(fields) or 'no change'})",
+               "tournament", tournament_id)
     db.commit()
     db.refresh(tp)
     return _tp_out(tp)
@@ -987,7 +1010,7 @@ def undisqualify_player(
     tournament_id: int,
     user_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_moderator_or_admin),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
 ):
     """Admin or moderator can reverse a disqualification."""
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
@@ -1002,6 +1025,9 @@ def undisqualify_player(
     if not tp.disqualified:
         raise HTTPException(status_code=400, detail="Player is not disqualified")
     tp.disqualified = False
+    who = db.query(models.User).filter(models.User.id == user_id).first()
+    log_action(db, actor, f"Lifted the disqualification of {who.display_name if who else f'player #{user_id}'} "
+               f"in tournament '{t.name}'", "tournament", t.id)
     db.commit()
 
 
@@ -1009,7 +1035,7 @@ def undisqualify_player(
 def reopen_tournament(
     tournament_id: int,
     db: Session = Depends(get_db),
-    _: models.User = Depends(auth_utils.require_admin),
+    actor: models.User = Depends(auth_utils.require_admin),
 ):
     t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
@@ -1022,6 +1048,7 @@ def reopen_tournament(
         tp.final_position = None
     t.status = models.TournamentStatus.in_progress
     t.ended_at = None
+    log_action(db, actor, f"Reopened tournament '{t.name}'", "tournament", t.id)
     db.commit()
     db.refresh(t)
     return _t_detail(t)

@@ -121,6 +121,39 @@ def _resolve_token(request: Request, bearer_token: Optional[str]) -> Optional[st
     return request.cookies.get(_COOKIE_NAME) or bearer_token
 
 
+# ---- Last seen ----
+# Every authenticated request marks users.last_seen_at, at most once a minute
+# per member: this process remembers when it last wrote, so most requests do
+# not touch the database. It is written on its own connection, so it never
+# commits or rolls back anything of the request's own session.
+SEEN_EVERY_S = 60
+ONLINE_WINDOW_S = 5 * 60
+_seen_written: dict = {}
+
+
+def touch_last_seen(user_id: int) -> None:
+    import time
+    from datetime import datetime, timezone
+    from sqlalchemy import update
+    from .database import engine
+    now = time.time()
+    last = _seen_written.get(user_id)
+    if last is not None and 0 <= now - last < SEEN_EVERY_S:
+        return
+    _seen_written[user_id] = now
+    if len(_seen_written) > 5000:   # members who have not come back need not be remembered
+        for uid, at in list(_seen_written.items()):
+            if now - at >= SEEN_EVERY_S:
+                del _seen_written[uid]
+    try:
+        with engine.begin() as conn:
+            conn.execute(update(models.User.__table__)
+                         .where(models.User.__table__.c.id == user_id)
+                         .values(last_seen_at=datetime.now(timezone.utc)))
+    except Exception:
+        _seen_written.pop(user_id, None)   # never fail a request over it; try again next time
+
+
 def get_current_user(
     request: Request,
     token: Optional[str] = Depends(oauth2_scheme),
@@ -148,6 +181,7 @@ def get_current_user(
     # Revocation check: reject tokens issued under an older token_version.
     if int(payload.get("tv", 0)) != int(user.token_version or 0):
         raise credentials_exc
+    touch_last_seen(user.id)
     return user
 
 
@@ -174,6 +208,7 @@ def get_optional_user(
         return None
     if int(payload.get("tv", 0)) != int(user.token_version or 0):
         return None
+    touch_last_seen(user.id)
     return user
 
 

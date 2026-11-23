@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary, JSON, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from typing import Optional
@@ -145,6 +145,8 @@ class User(Base):
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+    # Last authenticated request, written at most once a minute (auth.touch_last_seen).
+    last_seen_at  = Column(DateTime(timezone=True), nullable=True)
 
     # Profile extras
     birth_date    = Column(Date, nullable=True)
@@ -344,7 +346,14 @@ class AuditLog(Base):
     action      = Column(String(300), nullable=False)
     entity_type = Column(String(30), nullable=True)
     entity_id   = Column(Integer, nullable=True)
+    # The entry's type (registration_requested, approved, role_changed...) and
+    # what else it says ({field, from, to}, a reason...); NULL on the entries
+    # shown by what they are about (games, tournaments...) and the old ones.
+    event       = Column(String(40), nullable=True)
+    details     = Column(JSON, nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
 
 
 class GameSubstitution(Base):

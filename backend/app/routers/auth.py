@@ -10,6 +10,7 @@ from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..email_utils import send_password_reset_email, smtp_config_summary
 from ..rate_limit import limiter
+from ..audit import log_action
 
 _COOKIE_NAME = "his_session"
 _ENV = os.getenv("ENVIRONMENT", "development").lower()
@@ -108,12 +109,15 @@ def forgot_password(request: Request, data: schemas.ForgotPassword, db: Session 
         expires_at=expires_at,
     )
     db.add(reset_token)
-    db.commit()
-
+    sent = True
     try:
         send_password_reset_email(user.email, token, user.display_name)
     except Exception as e:
+        sent = False
         logger.error("Unexpected error sending password reset email to %s: %s", user.email, e)
+    log_action(db, user, "Asked for a password reset link", "user", user.id,
+               event="password_reset_requested", details={"sent": sent, "by": "self"})
+    db.commit()
     return ok_msg
 
 
@@ -142,6 +146,8 @@ def reset_password(request: Request, data: schemas.ResetPassword, db: Session = 
     # Invalidate every outstanding session — a reset often follows a compromise.
     user.token_version = (user.token_version or 0) + 1
     token_obj.used = True
+    log_action(db, user, "Set a new password from an emailed link", "user", user.id,
+               event="password_set", details={"via": "reset", "by": "self"})
     db.commit()
 
     return {"message": "Password reset successfully. You can now sign in."}
@@ -204,6 +210,8 @@ def change_password(
     current_user.hashed_password = auth_utils.hash_password(data.new_password)
     # Revoke all other sessions, then re-issue this one so the caller stays in.
     current_user.token_version = (current_user.token_version or 0) + 1
+    log_action(db, current_user, "Changed own password", "user", current_user.id,
+               event="password_set", details={"via": "profile", "by": "self"})
     db.commit()
     db.refresh(current_user)
     _issue_session(response, current_user)
