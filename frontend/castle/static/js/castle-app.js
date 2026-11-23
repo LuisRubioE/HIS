@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=67';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=59';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=68';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=60';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9008,6 +9008,11 @@ const ACTION_EMOJI = {
   ie_prep_discard: '⚖',
   tm_move: '⤳',
   tm_siege_start: '🏰',
+  tm_assault_start: '🏰',
+  tm_assault_roll: '🏰',
+  tm_assault_result: '🏰',
+  tm_assault_siege_master: '🏰',
+  tm_assault_sack: '🏰',
   tm_siege_end: '🏰',
   tm_siege_retreat: '🏰',
   tm_sieges_winter: '🏰',
@@ -9518,6 +9523,18 @@ function _formatLogEntryText(e) {
       return `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside): ${P} `
         + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}`) + ' (15.3)';
     }
+    case 'tm_assault_start': return `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`
+      + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
+    case 'tm_assault_roll': {
+      const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];
+      return `Assault on ${d.place}: attacker ${(d.attacker.dice || []).join(' ') || '—'} → ${d.attacker.hits} · defender ${(d.defender.dice || []).join(' ') || '—'} → ${d.defender.hits}${c.length ? ` · cards: ${c.join(', ')}` : ''}`;
+    }
+    case 'tm_assault_result': return d.success
+      ? `${d.place} is taken: ${d.control} gains control${(d.captured || []).length ? `; captured: ${d.captured.join(', ')}` : ''}${(d.removed || []).length ? `; removed: ${d.removed.join(', ')}` : ''}${(d.turn_track || []).length ? `; to the Turn Track: ${d.turn_track.join(', ')}` : ''}`
+      : `The assault on ${d.place} fails${d.displaced && Object.keys(d.displaced).length ? `; leaders displaced: ${Object.entries(d.displaced).map(([l, p]) => `${l} → ${p}`).join(', ')}` : ''}`;
+    case 'tm_assault_siege_master': return `Master of Siege Artillery: ${(d.dice || []).join(' ')} → +${d.added} hits (3-6)`;
+    case 'tm_assault_sack': return `Sack: a naval resource from the pool; deck roll ${(d.deck || []).join('')}${d.deck_card ? ': a card from the deck' : ': no card'}`
+      + (d.hand ? `; ${d.from_player}'s hand roll ${d.hand.join('')}${d.hand_card ? ': a card from it' : ': no card'}` : '') + ' (the draws by hand)';
     case 'tm_siege_retreat': return `The besiegers of ${d.space} retreat to ${d.to} (15.3)`;
     case 'tm_sieges_winter': return `Winter: the units go home, the sieges end (${(d.ended || []).join(', ')})`;
     case 'ie_prep_discard':

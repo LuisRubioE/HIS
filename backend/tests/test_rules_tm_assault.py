@@ -1,0 +1,199 @@
+"""TM assault (castle/games/tm/assault.py; Phase 2, PR 4b step 2; the printed
+rulebook 15.1, 12.1, 12.5 and the card texts). Each requirement on its own,
+then the sequence, on the real map with fixed dice."""
+import pytest
+
+from app.castle.games.tm import assault as A
+from app.castle.games.tm import engagement as E
+from app.castle.games.tm import sieges as SG
+from tests.test_rules_tm_engagement import D, Fake, _board, _find, _walk
+
+
+def _besieged(n_out=4, n_in=1, impulse=0, turn=1, kind="fortified", **extra):
+    frm, to, side, other = _find(kind)
+    gv = _board(portugal=[(to, n_out, None)], castile=[(to, n_in, None)] if n_in else [], **extra)
+    gv = SG.record(gv, to, "portugal", ["portugal"], "spain" if n_in else None, ["castile"] if n_in else [], turn, impulse)
+    return gv, to
+
+
+def _req(gv, sid, impulse=1, turn=1, picks=None):
+    picks = picks if picks is not None else E.picks_of(gv, sid, ["portugal"])
+    return {r["code"]: r for r in A.requirements(gv, turn, sid, "portugal", ["portugal"], picks, impulse)}
+
+
+def test_without_a_siege_by_this_power_there_is_no_assault():
+    gv, to = _besieged()
+    gv["tm_sieges"] = {}
+    r = _req(gv, to)
+    assert not r["siege"]["ok"] and r["siege"]["refuse"]
+
+
+def test_not_in_the_impulse_the_siege_began():
+    gv, to = _besieged(impulse=2)
+    assert not _req(gv, to, impulse=2)["previous"]["ok"]           # no card played since
+    assert _req(gv, to, impulse=3)["previous"]["ok"]
+    assert _req(gv, to, impulse=0, turn=2)["previous"]["ok"]        # a new turn
+
+
+def test_one_assault_per_space_per_impulse():
+    gv, to = _besieged()
+    gv["tm_sieges"][to].update(assaults=[3], assault_turn=1)
+    assert not _req(gv, to, impulse=3)["once"]["ok"] and _req(gv, to, impulse=4)["once"]["ok"]
+
+
+def test_the_naval_blockade_corsairs_ignored():
+    for sid, s in sorted(D["spaces"].items()):
+        if s.get("type") in ("fortified", "key") and s.get("ports"):
+            break
+    gv = _board(portugal=[(sid, 3, None)])
+    from app.castle import deck_engine as de
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, "castile")
+    gv = SG.record(gv, sid, "portugal", ["portugal"], None, [], 1, 0)
+    zone = s["ports"][0]
+    assert _req(gv, sid)["blockade"]["ok"]
+    gv["tm_markers"].append({"kind": "unit", "space": zone, "ctype": "spain.ns", "v": 1, "face": "C"})   # a corsair
+    assert _req(gv, sid)["blockade"]["ok"]
+    gv["tm_markers"].append({"kind": "unit", "space": zone, "ctype": "spain.ns", "v": 1, "face": "S"})
+    assert not _req(gv, sid)["blockade"]["ok"]
+
+
+def test_a_single_formation():
+    gv, to = _besieged(n_out=6)
+    assert not _req(gv, to)["formation"]["ok"]                        # no leader: at most 4
+    assert _req(gv, to, picks=[{"cls": "portugal|inf|R", "n": 4}])["formation"]["ok"]
+
+
+def test_the_line_of_communication():
+    gv, to = _besieged()
+    # cut every way in: every neighbour of the space in unrest
+    cut = _board(portugal=[(to, 4, None)], castile=[(to, 1, None)])
+    cut = SG.record(cut, to, "portugal", ["portugal"], "spain", ["castile"], 1, 0)
+    for s in E.neighbours(to):
+        cut["tm_markers"].append({"kind": "status", "space": s, "type": "unrest"})
+    assert not A.has_loc(cut, 1, ["portugal"], to)
+    # a Portuguese home key next to it gives one
+    from app.castle import deck_engine as de
+    lis = next(s for s, x in D["spaces"].items() if x.get("home") == "portugal" and x.get("type") == "key")
+    assert A.has_loc(_board(), 1, ["portugal"], lis)
+
+
+def test_the_dice_with_and_without_defenders():
+    f = {"reg": 3, "mil": 2, "cav": 4, "art": 1, "br": 1, "leaders": []}
+    assert A.attacker_dice(f, True, []) == 3 + 1 + 1                  # ceil(5/2) + artillery + leader; cavalry ignored
+    assert A.attacker_dice(f, False, []) == 5 + 2 + 1                 # all the infantry + 2 per artillery
+    assert A.attacker_dice(f, True, ["TM-042"]) == 5 + 2              # Arquebusiers
+    n, src = A.defender_dice({"reg": 2, "mil": 1, "cav": 1, "art": 0, "br": 0, "leaders": []}, [])
+    assert (n, src) == (3 + 1, 2 + 1)                                 # infantry + 1; 4s from regulars and the defender die
+    n, src = A.defender_dice({"reg": 2, "mil": 1, "cav": 0, "art": 0, "br": 0, "leaders": []}, ["TM-044"])
+    assert n == 4 + 3                                                 # Fierce Defense: one more per unit contributing
+
+
+def _start(gv, to, dice, hands=None):
+    port = Fake(gv, dice=dice, hands=hands or {})
+    port.impulses = lambda p: 1
+    st = A.start(port, to, E.picks_of(gv, to, ["portugal"]), "portugal")
+    return port, st
+
+
+def test_a_successful_assault_takes_the_space_and_captures_the_leaders_inside():
+    gv, to = _besieged(n_out=4, n_in=1)
+    lid = next(i for i, l in D["leaders"].items() if l.get("power") == "castile" and not l.get("naval") and i not in A.SPECIAL_LEADERS)
+    gv["tm_markers"].append({"kind": "leader", "space": to, "id": lid})
+    br = int(D["leaders"][lid].get("battle") or 0)
+    port, st = _start(gv, to, dice=[6, 6] + [1] * (1 + br + 1))       # attacker ceil(4/2)=2 dice: 2 hits
+    st = _walk(port, st, {}, stop=("battle",))
+    res = port.logged("tm_assault_result")[0]
+    assert res["success"] and res["control"] == "Portugal"
+    assert E.board(port._gv, 1).controller(to) == "portugal"
+    assert next(m for m in port._gv["tm_markers"] if m.get("id") == lid)["space"] == "dungeon.portugal"
+    assert st["step"] == "done"
+
+
+def test_a_failed_assault_keeps_the_siege():
+    gv, to = _besieged(n_out=4, n_in=1)
+    port, st = _start(gv, to, dice=[1, 1] + [1, 1])
+    st = _walk(port, st, {}, stop=("battle",))
+    assert not port.logged("tm_assault_result")[0]["success"] and E.board(port._gv, 1).controller(to) == "castile"
+    assert to in port._gv["tm_sieges"]
+
+
+def test_torrential_rains_prohibits_it():
+    gv, to = _besieged()
+    port, st = _start(gv, to, dice=[], hands={"spain": ["TM-059"]})
+    st = E.answer(port, "spain", "card", {"nid": "TM-059"})
+    assert st["step"] == "done" and not port.logged("tm_assault_roll")
+
+
+def test_master_of_siege_artillery_adds_dice_hitting_on_three():
+    gv, to = _besieged(n_out=4, n_in=2)
+    port, st = _start(gv, to, dice=[1, 1] + [1, 1, 1] + [3, 4, 1], hands={"france": ["TM-052"]})
+    st = _walk(port, st, {"a_after": lambda s: ("card", {"nid": "TM-052"}) if s["waiting"][0] == "france" else ("pass", {})},
+               stop=("battle",))
+    assert port.logged("tm_assault_siege_master")[0]["added"] == 2
+
+
+def test_the_route(new_game, admin_api, player_api, db):
+    import copy
+    from app.castle import models as cm
+    from tests.conftest import FACTIONS
+    gv, to = _besieged(n_out=3, n_in=0, impulse=0)
+    gv["tm_markers"] = copy.deepcopy(D["initial"]) + [m for m in gv["tm_markers"] if m.get("kind") == "unit"]
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    portugal = player_api(f"p{FACTIONS['tm'].index('portugal') + 1}")
+    r = portugal("POST", f"/games/{gid}/tm/assault", json={"space": to, "picks": [{"cls": "portugal|inf|R", "n": 3}]},
+                 params={"faction": "portugal"}).json()
+    start = db.query(cm.CastleActionLog).filter_by(game_id=gid, action_type="tm_assault_start").one().action_data
+    assert any("same impulse" in w for w in start["warnings"])          # siege laid this impulse: a warning, not a refusal
+    spain = player_api(f"p{FACTIONS['tm'].index('spain') + 1}")
+    wrong = spain("POST", f"/games/{gid}/tm/assault", json={"space": to, "picks": [{"cls": "portugal|inf|R", "n": 3}]},
+                  params={"faction": "spain"}, ok=False)
+    assert wrong.status_code in (403, 409)
+
+
+def test_a_line_of_communication_by_sea_needs_a_friendly_ship():
+    from app.castle import deck_engine as de
+    base = _board()
+    b = E.board(base, 1)
+    pick = None
+    for t, s in sorted(D["spaces"].items()):
+        if s.get("type") not in ("fortified", "key") or b.controller(t) != "castile" or not s.get("ports"):
+            continue
+        for z in s["ports"]:
+            ports = [p for p, x in D["spaces"].items() if z in (x.get("ports") or []) and b.controller(p) == "portugal"
+                     and x.get("home") == "portugal" and x.get("type") in ("key", "fortified", "strategic")]
+            if ports:
+                pick = (t, z)
+                break
+        if pick:
+            break
+    assert pick, "no such place"
+    t, z = pick
+    gv = _board()
+    for s in E.neighbours(t):
+        gv["tm_markers"].append({"kind": "status", "space": s, "type": "unrest"})
+    # (a Portuguese home port on the same Sea Zone may itself be next to the target: then it is in unrest too)
+    assert not A.has_loc(gv, 1, ["portugal"], t)                    # cut by land, no ship at sea
+    gv["tm_markers"].append({"kind": "unit", "space": z, "ctype": "portugal.ns", "v": 1, "face": "S"})
+    assert A.has_loc(gv, 1, ["portugal"], t)
+
+
+def test_enemy_units_on_the_path_cut_it():
+    base = _board()
+    b = E.board(base, 1)
+    pick = None
+    for x, sp in sorted(D["spaces"].items()):
+        if b.controller(x) != "castile":
+            continue
+        # every friendly way in: Portugal's spaces and its allies' (the Beltranejos): 12.1
+        ways = [y for y in E.neighbours(x) if b.controller(y) == "portugal" or E.friendly(base, "portugal", b.controller(y))]
+        if ways and A.has_loc(base, 1, ["portugal"], x):
+            pick = (x, ways)
+            break
+    assert pick, "no such place"
+    x, ways = pick
+    gv = _board()
+    for y in ways:                                    # enemies in every friendly space next to it
+        gv["tm_markers"].append({"kind": "unit", "space": y, "ctype": "castile.inf.1", "v": 1, "face": "R"})
+    assert not A.has_loc(gv, 1, ["portugal"], x)

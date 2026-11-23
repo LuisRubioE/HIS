@@ -405,6 +405,11 @@ def _advance(port: Port) -> dict:
             _set(port, st)
             continue
         step = st["step"]
+        if step.startswith("a_"):
+            from . import assault as A              # an assault (15.1)
+            st = A.advance(port, st)
+            _set(port, st)
+            continue
         if step == "battle" or step.startswith("b_"):
             from . import battle as B             # the field battle takes it from here
             st = B.advance(port, st)
@@ -459,8 +464,18 @@ def _close_unasked(port: Port, st: dict) -> dict:
     from . import battle as B
     if step in ("b_resp", "b_after", "b_pursuit", "b_cancel"):
         return B._window_closed(port, st)
+    if step in ("a_rains", "a_resp", "a_cancel", "a_after", "a_sack"):
+        from . import assault as A
+        return A.window_closed(port, st)
     b = st["battle"]
     st["pending"] = None
+    if step == "a_catt":
+        st["step"] = "a_cdef"
+        b["di"] = 0
+        return st
+    if step == "a_cdef":
+        b["di"] += 1
+        return st
     if step == "b_catt":
         st["step"] = "b_cdef"
         b["di"] = 0
@@ -660,6 +675,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("a_"):
+        from . import assault as A
+        st = A.answer(port, st, player, action, data)
+        _set(port, st)
+        return _advance(port)
     if step.startswith("b_"):
         from . import battle as B
         st = B.answer(port, st, player, action, data)

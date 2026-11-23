@@ -145,7 +145,7 @@ def loss_options(gv, sid, powers, n: int, first_cav: bool, half_regular: bool = 
     return out
 
 
-def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list) -> bool:
+def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list, half_regular: bool = True) -> bool:
     classes = {c: (h, k) for c, h, k in _classes(gv, sid, powers)}
     total = sum(h for h, _k in classes.values())
     n = min(n, total)
@@ -159,6 +159,8 @@ def legal_loss(gv, sid, powers, n: int, first_cav: bool, picks: list) -> bool:
     first = 1 if (first_cav and cav_have) else 0
     if first and cav < 1:
         return False
+    if not half_regular:
+        return True
     return rc - first >= min((n - first) // 2, rc_have - first)
 
 
@@ -340,18 +342,20 @@ def _roll(port, st: dict) -> dict:
     return st
 
 
-def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str) -> None:
-    """Losses for one side, split between its powers, one power at a time."""
+def _queue_losses(port, st, side: str, n: int, first_cav: bool, then: str, half: bool = True, step: str = "b_losses") -> None:
+    """Losses for one side, split between its powers, one power at a time.
+    half: the field battle's "at least half regulars or cavalry" (14 step 8);
+    the assault has no such rule (15.1 step 8)."""
     gv = port.gv()
     b = st["battle"]
     powers = b["att"]["powers"] if side == "att" else b["def"]["powers"]
     split = split_losses(gv, st["to"], powers, n, port.roll)
-    queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side}
-             for q, k in split.items() if k > 0]
+    queue = [{"player": E.player_of(q), "space": st["to"], "powers": [q], "n": k, "first_cav": first_cav, "side": side,
+              "half": half} for q, k in split.items() if k > 0]
     st.setdefault("loss_queue", [])
     st["loss_queue"] = queue + st["loss_queue"]
     st["after_losses"] = then
-    st["step"] = "b_losses"
+    st["step"] = step
 
 
 def _casualties(port, st: dict) -> dict:
@@ -569,7 +573,7 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
         if action != "losses":
             raise E.Refused("Choose the units lost")
         picks = data.get("picks") or []
-        if not legal_loss(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks):
+        if not legal_loss(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], picks, lo.get("half", True)):
             raise E.Refused(f"Not a legal choice of {lo['n']} loss(es) (14 step 8)")
         _take(port, st, lo, picks, auto=False)
         return st
@@ -619,7 +623,7 @@ def ask_losses(port, st: dict) -> dict:
     """The next loss in the queue: at once when there is one way, else ask its player."""
     gv = port.gv()
     lo = st["loss_queue"][0]
-    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"])
+    opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True))
     if len(opts) <= 1:
         _take(port, st, lo, opts[0] if opts else [], auto=True)
         return st

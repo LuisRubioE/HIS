@@ -1354,6 +1354,41 @@ def tm_window_config_set(
     return {"settings": W.config(gv, faction)}
 
 
+class _TmAssaultIn(BaseModel):
+    space: str
+    picks: list
+
+
+@router.post("/games/{game_id}/tm/assault")
+def tm_assault(
+    game_id: int, body: _TmAssaultIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Assault a besieged fortified space (15.1; castle/games/tm/assault.py).
+    The requirements are checked one by one; most only warn for now."""
+    from ..games.tm import assault as tm_assault_rules
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    game = _tm_participant(db, game_id, current_user)
+    powers = tm_eng.mover_powers(body.picks)
+    player = tm_eng.player_of(powers[0]) if powers else None
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    if not player or not (mod or any(p.user_id == current_user.id and p.faction == player and p.status == "confirmed"
+                                     for p in game.players)):
+        raise HTTPException(403, "You do not assault for that power")
+    if tm_eng.state(game.game_variables or {}):
+        raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    try:
+        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, body.picks, player)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"engagement": _public(st)}
+
+
 class _TmSiegeRetreatIn(BaseModel):
     space: str
     to: str

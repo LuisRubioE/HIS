@@ -34,6 +34,14 @@ WINDOWS: Dict[str, tuple] = {
     "b_pursuit": ("pursuit", ("TM-050",)),
     "b_catt": ("combat", COMBAT),
     "b_cdef": ("combat", COMBAT),
+    # the assault (assault.py)
+    "a_rains": ("rains", ("TM-059",)),
+    "a_resp": ("before_battle", ("TM-053", "TM-061")),
+    "a_cancel": ("cancel", ("TM-048", "TM-062")),
+    "a_after": ("after_assault", ("TM-051", "TM-052")),
+    "a_sack": ("sack", ("TM-056",)),
+    "a_catt": ("combat", ("TM-042", "TM-046")),
+    "a_cdef": ("combat", ("TM-042", "TM-044", "TM-046")),
 }
 GROUPS = {
     "rains": "Torrential Rains, against another player's move",
@@ -44,6 +52,8 @@ GROUPS = {
     "combat": "my Combat cards, in a battle of mine",
     "cancel": "Ambush or Witchcraft, against a Combat card just played",
     "leadership": "Leadership, after the roll of a battle of mine",
+    "after_assault": "Leadership or Master of Siege Artillery, after an assault roll",
+    "sack": "Sack, after taking a space by assault",
 }
 
 
@@ -59,8 +69,8 @@ def config(gv: dict, player: str) -> Dict[str, str]:
 def fits(step: str, player: str, side: Optional[str] = None) -> tuple:
     """The cards that answer this window for this player."""
     cards = WINDOWS[step][1]
-    if step in ("b_catt", "b_cdef"):
-        out = [c for c in cards if not (c == "TM-044" and step == "b_catt") and not (c == "TM-045" and player == "muslim")]
+    if step in ("b_catt", "b_cdef", "a_catt", "a_cdef"):
+        out = [c for c in cards if not (c == "TM-044" and step in ("b_catt", "a_catt")) and not (c == "TM-045" and player == "muslim")]
         return tuple(out)
     return cards
 
