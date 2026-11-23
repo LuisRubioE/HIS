@@ -233,11 +233,85 @@ def init(port, st: dict) -> dict:
                     "strategic": spc.get("type") == "strategic" and ctrl in dpow,
                     "charge": {"att": False, "def": False}, "cards": {"att": [], "def": []},
                     "di": 0, "roll": None, "notes": []}
+    relief = relief_of(gv, st)
+    if relief:
+        st["battle"]["relief"] = relief
     port.log("tm_battle_start", {"id": st["id"], "place": mv.place_name(sid),
                                  "attacker": forces(gv, sid, st["powers"]), "defender": forces(gv, sid, dpow),
-                                 "strategic": st["battle"]["strategic"]})
+                                 "strategic": st["battle"]["strategic"], "relief": bool(relief)})
+    if relief and relief["inside"]:
+        # 15.2: the units inside of the same power may join the battle, or be held back
+        st["step"], st["waiting"] = "b_relief_ask", [st["mover"]]
+        st["pending"] = {"ask": "relief", "avail": relief["inside"]}
+        return st
     st["step"], st["waiting"], st["pending"] = "b_resp", list(port.players()), {"cards": sorted(RESP)}
     return st
+
+
+# ── relief forces (15.2) ─────────────────────────────────────────────────────
+
+def _hold(sid: str) -> str:
+    """Where the units held back inside wait while the battle is fought (not a place on the map)."""
+    return f"{sid}~inside"
+
+
+def relief_of(gv, st: dict) -> Optional[dict]:
+    """A move into a space where the mover's own power is besieged: a relief
+    force. The units of that power that were inside before it came, by class
+    (and their leaders), are 'inside'; the relief force is what moved in."""
+    from . import sieges as SG
+    sid = st["to"]
+    siege = SG.sieges(gv).get(sid)
+    if not siege or st.get("kind") == "assault":
+        return None
+    inside = SG.inside_powers(gv, sid, siege["powers"])
+    if not any(q in st["powers"] or E.player_of(q) == st["mover"] for q in inside):
+        return None
+    moved = {p["cls"]: p["n"] for p in st["picks"] if p.get("cls")}
+    moved_leaders = {p["item"]["id"] for p in st["picks"] if p.get("item")}
+    was_inside = []
+    for p in E.picks_of(gv, sid, st["powers"]):
+        if p.get("cls"):
+            k = p["n"] - moved.get(p["cls"], 0)
+            if k > 0:
+                was_inside.append({"cls": p["cls"], "n": k})
+        elif p["item"]["id"] not in moved_leaders:
+            was_inside.append(p)
+    return {"inside": was_inside, "held": [], "joined": was_inside, "besiegers": list(siege["powers"])}
+
+
+def _relief_join(port, st: dict, chosen: list) -> dict:
+    """The units inside that the player keeps out of the battle wait aside (15.2)."""
+    b = st["battle"]
+    rel = b["relief"]
+    joined = {p["cls"]: p["n"] for p in chosen if p.get("cls")}
+    joined_leaders = {p["item"]["id"] for p in chosen if p.get("item")}
+    held = []
+    for p in rel["inside"]:
+        if p.get("cls"):
+            k = p["n"] - joined.get(p["cls"], 0)
+            if k > 0:
+                held.append({"cls": p["cls"], "n": k})
+        elif p["item"]["id"] not in joined_leaders:
+            held.append(p)
+    gv = port.gv()
+    if held:
+        gv = E.relocate(gv, st["to"], _hold(st["to"]), held)
+    rel["held"], rel["joined"] = held, [p for p in rel["inside"] if p not in held] if not held else \
+        [{"cls": c, "n": n} for c, n in joined.items() if n] + [p for p in chosen if p.get("item")]
+    port.save_gv(dict(gv, tm_engagement=st))
+    port.log("tm_battle_relief", {"id": st["id"], "joined": E.describe(gv, st["to"], rel["joined"]) if rel["joined"] else "none",
+                                  "held": E.describe(gv, _hold(st["to"]), held) if held else "none"})
+    st["step"], st["waiting"], st["pending"] = "b_resp", list(port.players()), {"cards": sorted(RESP)}
+    return st
+
+
+def _relief_back(gv: dict, st: dict) -> dict:
+    """The units held back return inside the fortification."""
+    rel = st["battle"].get("relief") or {}
+    if rel.get("held"):
+        gv = E.relocate(gv, _hold(st["to"]), st["to"], E.picks_of(gv, _hold(st["to"]), st["powers"]))
+    return gv
 
 
 def _lead_def(st) -> str:
@@ -378,10 +452,11 @@ def _casualties(port, st: dict) -> dict:
         b["notes"].append("both sides eliminated: the side with more dice keeps one unit")
     port.log("tm_battle_result", {"id": st["id"], "winner": b["winner"], "attacker_hits": ah, "defender_hits": dh})
     st["loss_queue"] = []
+    free = not b.get("relief")          # 14 step 8 (printed): no distribution rules with relief forces
     if to_def > 0:
-        _queue_losses(port, st, "def", to_def, b["charge"]["def"], then="b_capture")
+        _queue_losses(port, st, "def", to_def, b["charge"]["def"] and free, then="b_capture", half=free)
     if to_att > 0:
-        _queue_losses(port, st, "att", to_att, b["charge"]["att"], then="b_capture")
+        _queue_losses(port, st, "att", to_att, b["charge"]["att"] and free, then="b_capture", half=free)
     if not st.get("loss_queue"):
         st["step"] = "b_capture"
     return st
@@ -414,9 +489,43 @@ def _capture(port, st: dict) -> dict:
     return st
 
 
+def _relief_retreat(port, st: dict) -> dict:
+    """15.2 when the relief force lost: with equal hits the player chooses who
+    goes inside (at most four inside in all); with fewer hits those who were
+    inside go back in and the rest retreat (14.1); a relief force wiped out
+    loses its leaders."""
+    gv = port.gv()
+    b = st["battle"]
+    rel = b["relief"]
+    sid = st["to"]
+    r = b["roll"]
+    survivors = [p for p in E.picks_of(gv, sid, st["powers"]) if p.get("cls")]
+    held_n = sum(p["n"] for p in rel.get("held") or [] if p.get("cls"))
+    if r["att"]["hits"] == r["def"]["hits"]:
+        dests = retreat_spaces(gv, st["turn"], sid, st["powers"], True, st["from"])
+        st["step"], st["waiting"] = "b_retreat_ask", [st["mover"]]
+        st["pending"] = {"ask": "retreat", "destinations": dests, "inside_max": max(0, 4 - held_n),
+                         "avail": E.picks_of(gv, sid, st["powers"]), "relief": True}
+        return st
+    joined = {p["cls"]: p["n"] for p in rel.get("joined") or [] if p.get("cls")}
+    back_in = []
+    for p in survivors:
+        k = min(p["n"], joined.get(p["cls"], 0))
+        if k:
+            back_in.append({"cls": p["cls"], "n": k})
+    inside_leaders = {p["item"]["id"] for p in rel.get("inside") or [] if p.get("item")}
+    dests = retreat_spaces(gv, st["turn"], sid, st["powers"], True, st["from"])
+    relief_left = sum(p["n"] for p in survivors) - sum(p["n"] for p in back_in)
+    # a relief force wiped out: its leaders are captured and there is no retreat (15.2)
+    dest = (dests[0] if dests else None) if relief_left > 0 else None
+    return _do_retreat(port, st, st["mover"], dest, back_in, keep_leaders=inside_leaders)
+
+
 def _retreat(port, st: dict) -> dict:
     gv = port.gv()
     b = st["battle"]
+    if b.get("relief") and b["winner"] == "def":
+        return _relief_retreat(port, st)
     lose = "def" if b["winner"] == "att" else "att"
     lp = b[lose]["powers"]
     left = forces(gv, st["to"], lp)
@@ -437,18 +546,22 @@ def _retreat(port, st: dict) -> dict:
     return st
 
 
-def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list) -> dict:
+def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list, keep_leaders=None) -> dict:
     gv = port.gv()
     b = st["battle"]
     lose = "def" if b["winner"] == "att" else "att"
     lp = b[lose]["powers"]
     sid = st["to"]
+    relief = bool(b.get("relief")) and lose == "att"
     outside = []
     for p in E.picks_of(gv, sid, lp):
         if p.get("cls"):
             k = p["n"] - sum(x["n"] for x in inside if x.get("cls") == p["cls"])
             if k > 0:
                 outside.append({"cls": p["cls"], "n": k})
+        elif keep_leaders is not None:
+            if p["item"]["id"] not in keep_leaders:
+                outside.append(p)                     # the relief force's leaders go with it
         elif not inside:
             outside.append(p)
     captured = []
@@ -460,7 +573,9 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list) 
             captured = [p["item"]["id"] for p in outside if p.get("item")]
             captor = b["att"]["player"] if lose == "def" else _lead_def(st)
             gv = E.capture(gv, captured, captor)
-    if inside:
+    if relief:
+        gv = _relief_back(gv, st)                     # the siege goes on or breaks: the recount decides
+    elif inside:
         from . import sieges as SG
         gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], player, lp, st["turn"],
                        E._impulses(port, b["att"]["player"]), since=st["id"])
@@ -468,9 +583,10 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list) 
         s[sid] = dict(s[sid], pending_check=True)
         gv = dict(gv, tm_sieges=s)
     port.save_gv(dict(gv, tm_engagement=st))
-    port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,
-                                   "inside": E.describe(gv, sid, inside) if inside else None,
-                                   "eliminated": not dest and bool(outside), "captured": captured})
+    if outside or inside:                             # nobody left (a relief force wiped out): nothing retreats
+        port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,
+                                       "inside": E.describe(gv, sid, inside) if inside else None,
+                                       "eliminated": not dest and bool(outside), "captured": captured})
     st["step"] = "b_siege"
     st["waiting"], st["pending"] = [], None
     return st
@@ -481,6 +597,13 @@ def _siege(port, st: dict) -> dict:
     gv = port.gv()
     b = st["battle"]
     sid = st["to"]
+    if b.get("relief"):
+        gv = _relief_back(gv, st)
+        port.save_gv(dict(gv, tm_engagement=st))
+        st["step"], st["waiting"], st["pending"] = "done", [], None
+        port.log("tm_engage_end", {"id": st["id"], "result": "relief force: " + ("the siege is broken" if b["winner"] == "att"
+                                                                                  else "the relief force is beaten")})
+        return st
     s = dict(E.sieges(gv))
     if b["winner"] == "att" and E.fortified(gv, sid):
         inside = sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in b["def"]["powers"])
@@ -577,6 +700,14 @@ def answer(port, st: dict, player: str, action: str, data: dict) -> dict:
             raise E.Refused(f"Not a legal choice of {lo['n']} loss(es) (14 step 8)")
         _take(port, st, lo, picks, auto=False)
         return st
+    if step == "b_relief_ask":
+        if action != "relief":
+            raise E.Refused("Choose which units inside join the battle")
+        chosen = data.get("picks")
+        chosen = ctx["avail"] if chosen is None else chosen
+        if chosen and not E._within(ctx["avail"], chosen):
+            raise E.Refused("Those units are not inside")
+        return _relief_join(port, st, chosen)
     if step == "b_retreat_ask":
         dest = data.get("to")
         inside = data.get("inside") or []

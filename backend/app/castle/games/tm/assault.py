@@ -187,11 +187,13 @@ def counts(gv, sid: str, picks: Optional[list], powers) -> dict:
     return out
 
 
-def attacker_dice(f: dict, defended: bool, cards: list) -> int:
+def attacker_dice(f: dict, defended: bool, cards: list, immediate: Optional[str] = None) -> int:
     inf = f["reg"] + f["mil"]
     n = (math.ceil(inf / 2) + f["art"] if defended else inf + 2 * f["art"]) + f["br"]
     if "TM-042" in cards:
         n += 2 + (1 if B.GREAT_CAPTAIN in f["leaders"] else 0)
+    if immediate == "TM-052":                          # Master of Siege Artillery, second option
+        n += 1
     return n
 
 
@@ -210,26 +212,78 @@ def defender_dice(f: dict, cards: list) -> Tuple[int, int]:
 
 # ── the sequence ─────────────────────────────────────────────────────────────
 
-def start(port, sid: str, picks: list, player: str) -> dict:
+# Immediate assaults: a Response card starts the assault out of the normal
+# order. What each one waives, and the card's own condition (Part 4 of the
+# card texts in docs/CASTLE_FASE2_DISENO.md section 12):
+#   TM-052 Master of Siege Artillery, second option: "Allows an immediate
+#     assault to take place against a space besieged this same impulse by any
+#     player. Attacker adds 1 extra die."
+#   TM-055 Sabotaged Port Entrance: "Play to immediately initiate an assault on
+#     a besieged fortified port space on behalf of the besieging power. Assault
+#     may take place regardless of the presence of defending naval squadrons in
+#     the port or adjacent sea zones, if the port was just placed under siege
+#     this impulse, and even if the assaulting power is not the active power."
+IMMEDIATE = {"TM-052": ("previous",), "TM-055": ("previous", "blockade", "blockade_port")}
+
+
+def immediate_problem(gv, turn, sid: str, card: str, impulse: int) -> Optional[dict]:
+    """The card's own condition, as a requirement row (None when it has none)."""
+    siege = SG.sieges(gv).get(sid) or {}
+    if card == "TM-055":
+        port_space = bool((de._tm_board_def()["spaces"].get(sid) or {}).get("ports"))
+        return {"code": "card", "ok": port_space, "refuse": True,
+                "text": "Sabotaged Port Entrance: a besieged fortified port space"}
+    if card == "TM-052":
+        same = siege.get("turn") == turn and impulse <= int(siege.get("since_impulse") or 0)
+        return {"code": "card", "ok": same, "refuse": False,
+                "text": "Master of Siege Artillery: a space besieged this same impulse"}
+    return None
+
+
+def start(port, sid: str, picks: list, player: str, card: Optional[str] = None) -> dict:
+    """An assault by player's formation (picks); or, with card (IMMEDIATE),
+    played by player for the besieging power: then the besieger assaults, with
+    the picks if player is the besieger, else with every besieging unit there."""
     gv = port.gv()
     if E.state(gv):
         raise E.Refused("A move or an assault is being resolved; finish it first")
+    by = player
+    if card:
+        if card not in IMMEDIATE:
+            raise E.Refused("That card does not start an assault")
+        siege = SG.sieges(gv).get(sid)
+        if not siege:
+            raise E.Refused("the space must be under siege (15.1)")
+        if not port.holds(by, card):
+            raise E.Refused("You do not hold that card")
+        player = siege["besieger"]
+        if by != player or not picks:
+            picks = E.picks_of(gv, sid, siege["powers"])
     powers = E.mover_powers(picks)
     if not powers:
         raise E.Refused("Choose the formation that assaults")
     turn = port.turn()
     impulse = E._impulses(port, player)
     reqs = requirements(gv, turn, sid, player, powers, picks, impulse)
+    if card:
+        for r in reqs:
+            if r["code"] in IMMEDIATE[card] and not r["ok"]:
+                r["ok"], r["waived"] = True, card
+        extra = immediate_problem(gv, turn, sid, card, impulse)
+        if extra:
+            reqs.append(extra)
     hard = [r for r in reqs if not r["ok"] and r["refuse"]]
     if hard:
         raise E.Refused("; ".join(r["text"] for r in hard))
     warn = [r["text"] for r in reqs if not r["ok"]]
+    card_name = port.play_out(by, card) if card else None
     inside = SG.inside_powers(gv, sid, powers)
     st = {"id": int(((gv.get("tm_engagement") or {}).get("id") or 0)) + 1, "kind": "assault", "turn": turn,
           "mover": player, "powers": powers, "from": sid, "to": sid, "picks": picks, "warnings": warn,
           "battle": {"att": {"player": player, "powers": list(powers)},
                      "def": {"players": B._players_of(inside), "powers": inside},
-                     "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": []},
+                     "cards": {"att": [], "def": []}, "di": 0, "roll": None, "notes": [],
+                     **({"immediate": card, "immediate_by": by} if card else {})},
           "step": "a_rains", "waiting": [p for p in port.players() if p != player], "pending": {"cards": ["TM-059"]}}
     s = dict(SG.sieges(gv))
     if sid in s:
@@ -238,7 +292,9 @@ def start(port, sid: str, picks: list, player: str) -> dict:
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_assault_start", {"id": st["id"], "player": player, "place": mv.place_name(sid),
                                   "what": E.describe(gv, sid, picks), "warnings": warn,
-                                  "defenders": B.forces(gv, sid, inside)["total"]})
+                                  "defenders": B.forces(gv, sid, inside)["total"],
+                                  **({"card": card_name or card, "by": by,
+                                      "waived": [r["text"] for r in reqs if r.get("waived")]} if card else {})})
     return E._advance(port)
 
 
@@ -289,7 +345,7 @@ def _roll(port, st: dict) -> dict:
     r = b.get("roll") or {}
     if surprise and not r.get("first"):
         if surprise == "att":
-            dice = port.roll(max(0, attacker_dice(fa, defended, ca)), "TM 15.1 assault (Surprise Attack: the attacker first)")
+            dice = port.roll(max(0, attacker_dice(fa, defended, ca, b.get("immediate"))), "TM 15.1 assault (Surprise Attack: the attacker first)")
             h = de._tm_hits(dice, 0, 0)
         else:
             n, src = defender_dice(fd, cd)
@@ -304,7 +360,7 @@ def _roll(port, st: dict) -> dict:
     if surprise:
         other = "def" if surprise == "att" else "att"
         if other == "att":
-            dice = port.roll(max(0, attacker_dice(fa, defended, ca)), "TM 15.1 assault: attacker")
+            dice = port.roll(max(0, attacker_dice(fa, defended, ca, b.get("immediate"))), "TM 15.1 assault: attacker")
             r["att"] = {"dice": dice, "hits": de._tm_hits(dice, 0, 0)}
         else:
             n, src = defender_dice(fd, cd)
@@ -312,7 +368,7 @@ def _roll(port, st: dict) -> dict:
             r["def"] = {"dice": dice, "hits": de._tm_hits(dice, src, 0), "src": src}
         r["applied"] = {other: r[surprise]["hits"]}
     else:
-        a_d = port.roll(max(0, attacker_dice(fa, defended, ca)), "TM 15.1 assault: attacker")
+        a_d = port.roll(max(0, attacker_dice(fa, defended, ca, b.get("immediate"))), "TM 15.1 assault: attacker")
         n, src = defender_dice(fd, cd)
         d_d = port.roll(max(0, n), "TM 15.1 assault: defender")
         r = {"att": {"dice": a_d, "hits": de._tm_hits(a_d, 0, 0)}, "def": {"dice": d_d, "hits": de._tm_hits(d_d, src, 0), "src": src}}

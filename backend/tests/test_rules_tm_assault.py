@@ -197,3 +197,87 @@ def test_enemy_units_on_the_path_cut_it():
     for y in ways:                                    # enemies in every friendly space next to it
         gv["tm_markers"].append({"kind": "unit", "space": y, "ctype": "castile.inf.1", "v": 1, "face": "R"})
     assert not A.has_loc(gv, 1, ["portugal"], x)
+
+
+# ── immediate assaults: Master of Siege Artillery (second option), Sabotaged Port Entrance ──
+
+def _immediate(gv, to, by, card, dice, hands, picks=None, impulse=1):
+    port = Fake(gv, dice=dice, hands=hands)
+    port.impulses = lambda p: impulse
+    st = A.start(port, to, picks if picks is not None else [], by, card=card)
+    return port, st
+
+
+def _port_siege(n_out=3, n_in=1):
+    for sid, s in sorted(D["spaces"].items()):
+        if s.get("type") == "fortified" and s.get("ports"):
+            break
+    gv = _board(portugal=[(sid, n_out, None)], castile=[(sid, n_in, None)] if n_in else [])
+    from app.castle import deck_engine as de
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), sid, "castile")
+    gv = SG.record(gv, sid, "portugal", ["portugal"], "spain" if n_in else None, ["castile"] if n_in else [], 1, 1)
+    return gv, sid, s["ports"][0]
+
+
+def test_master_of_siege_artillery_allows_an_assault_in_the_impulse_of_the_siege_with_one_more_die():
+    gv, to = _besieged(n_out=4, n_in=1, impulse=1)
+    port, st = _immediate(gv, to, "portugal", "TM-052", dice=[1, 1, 1] + [1, 1], hands={"portugal": ["TM-052"]})
+    start = port.logged("tm_assault_start")[0]
+    assert not any("same impulse" in w for w in start["warnings"])            # waived by the card
+    assert start["card"] == "TM-052" and start["waived"] and port.hands["portugal"] == []
+    st = _walk(port, st, {}, stop=("battle",))
+    assert len(port.logged("tm_assault_roll")[0]["attacker"]["dice"]) == 2 + 1   # ceil(4/2) and the card's die
+
+
+def test_the_card_may_be_played_by_another_player_for_the_besieger():
+    gv, to = _besieged(n_out=4, n_in=1, impulse=1)
+    port, st = _immediate(gv, to, "france", "TM-052", dice=[1, 1, 1] + [1, 1], hands={"france": ["TM-052"]})
+    start = port.logged("tm_assault_start")[0]
+    assert start["player"] == "portugal" and start["by"] == "france"
+    assert st["battle"]["att"]["player"] == "portugal" and port.hands["france"] == []
+    assert "TM-052" not in port.hands.get("portugal", [])
+
+
+def test_master_of_siege_artillery_on_an_older_siege_only_warns():
+    gv, to = _besieged(n_out=4, n_in=1, impulse=0)
+    port, st = _immediate(gv, to, "portugal", "TM-052", dice=[1, 1, 1] + [1, 1], hands={"portugal": ["TM-052"]}, impulse=3)
+    assert any("besieged this same impulse" in w for w in port.logged("tm_assault_start")[0]["warnings"])
+
+
+def test_sabotaged_port_entrance_ignores_the_blockade_and_the_impulse():
+    gv, sid, zone = _port_siege()
+    gv["tm_markers"].append({"kind": "unit", "space": zone, "ctype": "spain.ns", "v": 1, "face": "S"})
+    assert not _req(gv, sid)["blockade"]["ok"]
+    port, st = _immediate(gv, sid, "spain", "TM-055", dice=[1, 1] + [1, 1], hands={"spain": ["TM-055"]})
+    start = port.logged("tm_assault_start")[0]
+    assert start["player"] == "portugal" and start["by"] == "spain"
+    assert not any("blockade" in w.lower() or "adjacent Sea Zone" in w or "same impulse" in w for w in start["warnings"])
+    assert st["battle"].get("immediate") == "TM-055"
+    st = _walk(port, st, {}, stop=("battle",))
+    assert len(port.logged("tm_assault_roll")[0]["attacker"]["dice"]) == 2        # no extra die with this card
+
+
+def test_sabotaged_port_entrance_only_on_a_port_and_only_from_the_hand():
+    gv, to = _besieged(n_out=4, n_in=1, impulse=1)
+    assert not D["spaces"][to].get("ports")                                   # an inland fortification
+    with pytest.raises(E.Refused, match="port"):
+        _immediate(gv, to, "portugal", "TM-055", dice=[], hands={"portugal": ["TM-055"]})
+    gv, sid, zone = _port_siege()
+    with pytest.raises(E.Refused, match="hold"):
+        _immediate(gv, sid, "portugal", "TM-055", dice=[], hands={})
+    gv["tm_sieges"] = {}
+    with pytest.raises(E.Refused, match="siege"):
+        _immediate(gv, sid, "portugal", "TM-055", dice=[], hands={"portugal": ["TM-055"]})
+
+
+def test_an_immediate_assault_through_the_route_needs_the_card(new_game, admin_api, player_api, db):
+    import copy
+    from tests.conftest import FACTIONS
+    gv, to = _besieged(n_out=3, n_in=0, impulse=0)
+    gv["tm_markers"] = copy.deepcopy(D["initial"]) + [m for m in gv["tm_markers"] if m.get("kind") == "unit"]
+    g = new_game("tm")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": {k: v for k, v in gv.items() if k != "tm_window_cfg"}})
+    france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
+    r = france("POST", f"/games/{gid}/tm/assault", json={"space": to, "card": "TM-052"}, params={"faction": "france"}, ok=False)
+    assert r.status_code == 400 and "hold" in r.json()["detail"]

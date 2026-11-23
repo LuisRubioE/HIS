@@ -1044,7 +1044,7 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_charge_att: 'Attacker: cavalry charge?', b_charge_def: 'Defender: cavalry charge?', b_catt: "Attacker's Combat cards (14 step 4)",
   b_cdef: "Defender's Combat cards (14 step 5)", b_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   b_after: 'Leadership? (either side, after the roll)', b_losses: 'Casualties (14 step 8)', b_pursuit: 'Cavalry Pursuit? (the winner)',
-  b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
+  b_relief_ask: 'Relief force (15.2): which units inside join the battle?', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
   a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)' };
@@ -1101,6 +1101,38 @@ function openAssault(sid, siege) {
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
+// Immediate assaults (backend assault.IMMEDIATE): a Response card played by
+// anyone who holds it, for the besieger. The server checks the hand.
+function openImmediateAssault(sid, siege) {
+  const me = S.ctx.faction(), mod = S.ctx.canEnable();
+  const port = !!(spaceOf(sid)?.ports || []).length;
+  const mine = siege.besieger === me;
+  const players = Object.keys(PLAYER_LABEL).filter(p => p !== 'moderator');
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Immediate assault on ${ESC(placeName(sid))}</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">${ESC(PLAYER_LABEL[siege.besieger] || siege.besieger)} assaults${mine ? ' with the formation below' : ' with every besieging unit there'}. The server refuses a card you do not hold.</div>
+    <label class="text-xs" style="display:block"><input type="radio" name="tm-imm" value="TM-052" checked> <strong>Master of Siege Artillery</strong> (second option): a space besieged this same impulse; the attacker adds 1 die</label>
+    <label class="text-xs" style="display:block;${port ? '' : 'opacity:.5'}"><input type="radio" name="tm-imm" value="TM-055" ${port ? '' : 'disabled'}> <strong>Sabotaged Port Entrance</strong>: a port; regardless of naval squadrons, of the siege being laid this impulse, and of whose impulse it is${port ? '' : ' (not a port)'}</label>
+    ${mod && !players.includes(me) ? `<div class="text-xs" style="margin-top:.4rem">Played by <select id="tm-imm-by">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
+    <div id="tm-imm-picks" class="text-xs" style="margin-top:.4rem"></div>
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-imm-go">Play it and assault →</button></div>`);
+  let avail = [];
+  if (mine) {
+    const powers = siege.powers || [], classes = {};
+    S.markers.filter(m => m.kind === 'unit' && m.space === sid && powers.includes(cat(m.ctype)?.power) && cat(m.ctype)?.unit !== 'ns')
+      .forEach(m => { const c = clsOf(m); classes[c] = (classes[c] || 0) + (Number(m.v) || 0); });
+    avail = Object.entries(classes).map(([cls, n]) => ({ cls, n }))
+      .concat(S.markers.filter(m => m.kind === 'leader' && m.space === sid && powers.includes(leaderOf(m.id)?.power) && !leaderOf(m.id)?.naval)
+        .map(m => ({ item: { kind: 'leader', id: m.id } })));
+    box.querySelector('#tm-imm-picks').innerHTML = picksEditor(avail, 'imm');
+  }
+  box.querySelector('#tm-imm-go').addEventListener('click', async () => {
+    const card = box.querySelector('input[name="tm-imm"]:checked')?.value;
+    const by = box.querySelector('#tm-imm-by')?.value || me;
+    const body = { space: sid, card, picks: mine ? readPicks(box, avail, 'imm') : [] };
+    try { await S.ctx.api.tmAssault(S.game.id, body, by); close(); S.ctx.reload(); }
+    catch (e) { alert('No assault: ' + e.message); }
+  });
+}
 function renderSieges(box) {
   const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
   const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
@@ -1108,8 +1140,8 @@ function renderSieges(box) {
     && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
     .reduce((t, m) => t + (Number(m.v) || 0), 0);
   const busy = !!engState();
-  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy && (x.besieger === me || mod) ? `<span class="tm-acts" style="order:2"><button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1): the requirements are checked by the server">Assault (1 CP)</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
-    ${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside</div>`);
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy ? `<span class="tm-acts" style="order:2">${x.besieger === me || mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1): the requirements are checked by the server">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+    ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
   pend.forEach(p => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
@@ -1122,6 +1154,7 @@ function renderSieges(box) {
   div.innerHTML = rows.join('');
   box.appendChild(div);
   div.querySelectorAll('[data-assault]').forEach(b => b.addEventListener('click', () => openAssault(b.dataset.assault, sg[b.dataset.assault])));
+  div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, sg[b.dataset.imm])));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
     const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
     b.disabled = true;
@@ -1204,9 +1237,12 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs">Choose ${pend.n} unit${pend.n === 1 ? '' : 's'} lost${pend.first_cav ? ' (the first a cavalry unit: it charged)' : ''}: ${picksEditor((pend.avail || []).filter(p => p.cls), 'eng', false)}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
     } else if (ask === 'retreat') {
-      ctl = `${who}<div class="text-xs">${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
+      ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+    } else if (ask === 'relief') {
+      ctl = `${who}<div class="text-xs">Your formation relieves the besieged. Those inside that join fight with it (and may be lost); those held back neither roll nor suffer, and stay inside: ${picksEditor(pend.avail, 'eng')}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="relief">Join the battle with these</button></span>`;
     } else if (ask === 'break') {
       ctl = `${who}<div class="text-xs">to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="break">Leave</button></span>`;
@@ -1232,6 +1268,7 @@ function renderEngage() {
     else if (a === 'losses') body.data.picks = readPicks(box, (pend.avail || []).filter(p => p.cls), 'eng');
     else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin'); }
     else if (a === 'break') body.data.to = dest;
+    else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {

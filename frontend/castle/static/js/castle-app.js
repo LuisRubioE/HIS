@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=68';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=60';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=61';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4242,7 +4242,7 @@ function _tmEngageLine(t, d) {
     case 'tm_engage_withdraw': return `${P(d.player)} ${d.withdraw ? 'withdraws into the fortification' : 'stays outside to fight'}`;
     case 'tm_engage_withdrawn': return `${d.inside} inside ${d.place}, ${d.outside} outside: not enough for a siege`;
     case 'tm_engage_end': return `End of the move: ${d.result}${d.place ? ` (${d.place}${d.inside != null ? `: ${d.inside} inside, ${d.outside} outside` : ''})` : ''}${d.to ? ` → ${d.to}` : ''}`;
-    case 'tm_battle_start': return `Field battle in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
+    case 'tm_battle_start': return `${d.relief ? 'Relief force: field battle' : 'Field battle'} in ${d.place}: attacker ${side(d.attacker)} · defender ${side(d.defender)}${d.strategic ? ' (strategic space: +1 die to the defender)' : ''}`;
     case 'tm_battle_charge': return `${P(d.player)} ${d.charge ? 'charges with its cavalry' : 'does not charge'}`;
     case 'tm_battle_surprise': return `Surprise Attack: the ${d.side === 'att' ? 'attacker' : 'defender'} rolls first: ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_battle_roll': {
@@ -4256,6 +4256,7 @@ function _tmEngageLine(t, d) {
     case 'tm_battle_leadership': return d.leader ? `Leadership: ${d.leader} adds ${d.added} hits and leaves the game` : `Leadership: ${P(d.player)} rerolls the misses: ${(d.reroll || []).join(' ')} → +${d.added}`;
     case 'tm_battle_heavy_cavalry': return `Heavy Cavalry: the opponent removes ${d.units} unit${d.units === 1 ? '' : 's'} before the battle`;
     case 'tm_battle_break': return `The siege is broken: ${d.inside} inside, only ${d.outside} outside`;
+    case 'tm_battle_relief': return `Relief force (15.2): from inside, joining the battle: ${d.joined}; held back: ${d.held}`;
   }
   return t;
 }
@@ -9037,6 +9038,7 @@ const ACTION_EMOJI = {
   tm_battle_leadership: '⚔',
   tm_battle_heavy_cavalry: '⚔',
   tm_battle_break: '⚔',
+  tm_battle_relief: '⚔',
   tm_wedding: '💍',
   tm_cartography: '⭐',
   admin_move_card: '⚙️',
@@ -9510,7 +9512,7 @@ function _formatLogEntryText(e) {
     case 'tm_engage_pursuit': case 'tm_engage_losses': case 'tm_engage_withdraw': case 'tm_engage_withdrawn': case 'tm_engage_end':
     case 'tm_battle_start': case 'tm_battle_charge': case 'tm_battle_surprise': case 'tm_battle_roll': case 'tm_battle_result':
     case 'tm_battle_capture': case 'tm_battle_retreat': case 'tm_battle_cancel': case 'tm_battle_leadership':
-    case 'tm_battle_heavy_cavalry': case 'tm_battle_break':
+    case 'tm_battle_heavy_cavalry': case 'tm_battle_break': case 'tm_battle_relief':
       return _tmEngageLine(e.action_type, d);
     case 'tm_move':
       return (d.text || '').replace(/^⤳ /, '') + (d.siege ? ' · under siege from now (an empty fortification)' : '')
@@ -9523,7 +9525,8 @@ function _formatLogEntryText(e) {
       return `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside): ${P} `
         + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}`) + ' (15.3)';
     }
-    case 'tm_assault_start': return `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`
+    case 'tm_assault_start': return `${d.card ? `${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.by] || d.by} plays ${d.card}: immediate assault. ` : ''}${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.player] || d.player} assaults ${d.place} with ${d.what} (${d.defenders} defender${d.defenders === 1 ? '' : 's'})`
+      + ((d.waived || []).length ? ` · waived by the card: ${d.waived.join('; ')}` : '')
       + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
     case 'tm_assault_roll': {
       const c = [...((d.cards || {}).att || []), ...((d.cards || {}).def || [])];

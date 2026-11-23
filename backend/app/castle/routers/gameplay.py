@@ -1356,7 +1356,8 @@ def tm_window_config_set(
 
 class _TmAssaultIn(BaseModel):
     space: str
-    picks: list
+    picks: list = []
+    card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -1372,17 +1373,24 @@ def tm_assault(
     from ..games.tm.engagement_db import DbPort as _EngPort
     from ..games.tm.windows import public as _public
     game = _tm_participant(db, game_id, current_user)
-    powers = tm_eng.mover_powers(body.picks)
-    player = tm_eng.player_of(powers[0]) if powers else None
     mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
         p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
-    if not player or not (mod or any(p.user_id == current_user.id and p.faction == player and p.status == "confirmed"
-                                     for p in game.players)):
-        raise HTTPException(403, "You do not assault for that power")
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    if body.card:
+        # an immediate assault: whoever holds the card plays it for the besieger
+        player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+        if not player or (player not in owned and not mod):
+            raise HTTPException(403, "Say for which power you play the card")
+    else:
+        powers = tm_eng.mover_powers(body.picks)
+        player = tm_eng.player_of(powers[0]) if powers else None
+        if not player or not (mod or player in owned):
+            raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
     try:
-        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, body.picks, player)
+        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, body.picks,
+                                    player, card=body.card)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
     db.commit()
