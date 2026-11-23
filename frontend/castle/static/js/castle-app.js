@@ -4261,12 +4261,16 @@ function _tmEngageLine(t, d) {
 }
 
 function _pipMinorDetail(r) {
+  // Each roll piece by piece: die + influence (+1 for controlling Hungary) + manual adjustment = total.
+  // (It used to read "die+X=total" with X already holding the adjustments, which were then listed
+  // again at the end: it looked as if they counted twice. The totals were right.)
   const L = p => _pipPowerLabel(p);
-  let detail = r.outright ? `${L(r.resolver)} has the highest influence (${r.eff[r.resolver]}) — auto-resolves`
-    : r.rollers.map((p, i) => `${L(p)} ${r.dice[i]}+${r.eff[p]}=${r.totals[p]}`).join(' · ') + (r.tie ? ` (tie → ${L(r.winner)})` : '');
+  const adjOf = p => (r.adj || {})[p] || 0, hu = p => (r.hungary_bonus === p ? 1 : 0);
+  const infl = p => r.eff[p] - adjOf(p) - hu(p);
+  const parts = p => `${infl(p)} infl${hu(p) ? ' +1 Hungary' : ''}${adjOf(p) ? ` ${adjOf(p) > 0 ? '+' : '−'}${Math.abs(adjOf(p))} adj` : ''}`;
+  let detail = r.outright ? `${L(r.resolver)} has the highest influence (${parts(r.resolver)} = ${r.eff[r.resolver]}) — auto-resolves`
+    : r.rollers.map((p, i) => `${L(p)} ${r.dice[i]} + ${parts(p)} = ${r.totals[p]}`).join(' · ') + (r.tie ? ` (tie → ${L(r.winner)})` : '');
   if (r.hungary_bonus) detail += ` (+1 to ${L(r.hungary_bonus)} for controlling Hungary)`;
-  const adj = PIP_MINOR_MAJ.filter(p => (r.adj || {})[p]).map(p => `${L(p)} ${r.adj[p] > 0 ? '+' : ''}${r.adj[p]}`).join(', ');
-  if (adj) detail += ` (manual adj: ${adj})`;
   return detail;
 }
 function _pipMinorResolvedLine(r) {
