@@ -1098,7 +1098,8 @@ async function loadDashboard() {
     const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const [activeAsPlayer, activeAsMod, recentCompleted, ranking] = await Promise.all([
       API.games.list(0, 100, null, currentUser.id, null, "in_progress"),
-      isPrivileged ? API.games.list(0, 100, null, null, null, "in_progress", currentUser.id) : Promise.resolve([]),
+      // Any member can moderate a table: their tables are theirs to report.
+      API.games.list(0, 100, null, null, null, "in_progress", currentUser.id),
       API.games.list(0, 5, null, currentUser.id, null, "completed"),
       API.users.ranking(),
     ]);
@@ -1147,10 +1148,10 @@ async function loadDashboard() {
     el("dash-active").innerHTML = activeGames.length ? `
       <section class="await-card">
         <h3>Games awaiting a result <span class="await-count">${activeGames.length}</span></h3>
-        <p class="await-hint">When a game ends, any of its players can report the final result.</p>
+        <p class="await-hint">When a game ends, any of its players or its table moderator can report the final result.</p>
         <div class="await-list">
           ${activeGames.map(g => {
-            const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
+            const canReport = isPrivileged || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id);
             const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
             const type = (GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase();
             return `<div class="await-game" onclick="showGameDetail(${g.id})">
@@ -2323,7 +2324,7 @@ function renderGamesPage() {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
             const isPrivileged = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
             const canReport = currentUser && g.status === "in_progress" &&
-              (isPrivileged || g.players.some(p => p.user_id === currentUser.id));
+              (isPrivileged || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id));
             return `<tr class="clickable" onclick="showGameDetail(${g.id})" style="cursor:pointer">
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
@@ -2762,7 +2763,7 @@ async function showGameDetail(gameId, opts = {}) {
     const canEditResult = isPrivilegedUser && g.status === "completed";
     const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
     const canReport = currentUser && g.status === "in_progress" &&
-      (isPrivilegedUser || g.players.some(p => p.user_id === currentUser.id));
+      (isPrivilegedUser || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id));
     const reportHtml = g.status !== "in_progress" ? "" : `
       <div class="report-callout${canReport ? "" : " is-quiet"}">
         <div><strong>This game is in progress.</strong>
