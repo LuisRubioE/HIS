@@ -1263,7 +1263,12 @@ def _tm_winter_upkeep(db: Session, game: models.CastleGame, turn: int,
     if not (gv.get("tm_board") and isinstance(gv.get("tm_markers"), list)) or gv.get("tm_winter_done_turn") == turn:
         return   # once per turn (a reverted victory re-runs the advance)
     gv["tm_winter_done_turn"] = turn
+    # the units go home: the sieges end, but on the Canary Islands map (21.8)
+    from .games.tm import sieges as _tm_sieges
+    gv, ended = _tm_sieges.winter(gv)
     _tm_save_gv(db, game, gv)
+    if ended:
+        _log(db, game.id, turn, user_id, user_name, "tm_sieges_winter", {"ended": ended})
     gv = dict(gv)
     # the decisions and the dice, in their order: castle/games/tm/winter.py (PR 10)
     from .games.tm import winter as _tmw

@@ -1229,8 +1229,26 @@ def tm_move(
         raise HTTPException(400, str(e))
     if not res["text"]:
         return res                       # nothing moved
+    from ..games.tm import sieges as tm_sieges
+    from ..games.tm.engagement_db import impulses_of
+    turn = game.current_turn or 1
+    powers = tm_eng.mover_powers(data.picks)
+    player = tm_eng.player_of(powers[0]) if powers else None
+    held = tm_sieges.sieges(gv).get(data.from_)
+    if held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
+            and any(tm_moves.pick_cat(p) == "land" for p in data.picks):
+        res["warning"] = "units under siege may not move until the siege is broken (15)"
+    land = [p for p in data.picks if tm_moves.pick_cat(p) == "land"]
+    if land and player and data.to not in tm_sieges.sieges(new_gv) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
+            and not tm_eng.defenders_in(new_gv, data.to, powers) and any(p.get("cls") for p in land):
+        # an empty fortified space of the enemy: under siege from now (15.1)
+        new_gv = tm_sieges.record(new_gv, data.to, player, powers, None, [], turn, impulses_of(db, game, player))
+        res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
-    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_move", res)
+    deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
+    if res.get("siege"):
+        deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_siege_start",
+                         {"place": tm_moves.place_name(data.to), "besieger": player, "inside": 0})
     db.commit()
     return res
 
@@ -1334,6 +1352,40 @@ def tm_window_config_set(
     deck_engine._tm_save_gv(db, game, gv)
     db.commit()
     return {"settings": W.config(gv, faction)}
+
+
+class _TmSiegeRetreatIn(BaseModel):
+    space: str
+    to: str
+
+
+@router.post("/games/{game_id}/tm/siege-retreat")
+def tm_siege_retreat(
+    game_id: int, body: _TmSiegeRetreatIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A broken siege (15.3): its besieger chooses where the stack retreats."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import sieges as tm_sieges
+    game = _tm_participant(db, game_id, current_user)
+    gv = game.game_variables or {}
+    pend = next((p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == body.space), None)
+    if not pend:
+        raise HTTPException(400, "No broken siege to leave there")
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owns = any(p.user_id == current_user.id and p.faction == pend["player"] and p.status == "confirmed" for p in game.players)
+    if not (owns or mod):
+        raise HTTPException(403, "Not your siege")
+    try:
+        new_gv, res = tm_sieges.retreat(gv, game.current_turn or 1, body.space, pend["player"], body.to)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
+    db.commit()
+    return res
 
 
 class _TmWeddingIn(BaseModel):

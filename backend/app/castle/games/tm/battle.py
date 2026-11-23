@@ -457,9 +457,11 @@ def _do_retreat(port, st: dict, player: str, dest: Optional[str], inside: list) 
             captor = b["att"]["player"] if lose == "def" else _lead_def(st)
             gv = E.capture(gv, captured, captor)
     if inside:
+        from . import sieges as SG
+        gv = SG.record(gv, sid, b["att"]["player"], b["att"]["powers"], player, lp, st["turn"],
+                       E._impulses(port, b["att"]["player"]), since=st["id"])
         s = dict(E.sieges(gv))
-        s[sid] = {"besieger": b["att"]["player"], "powers": b["att"]["powers"], "defender": player, "turn": st["turn"],
-                  "since": st["id"], "pending_check": True}
+        s[sid] = dict(s[sid], pending_check=True)
         gv = dict(gv, tm_sieges=s)
     port.save_gv(dict(gv, tm_engagement=st))
     port.log("tm_battle_retreat", {"id": st["id"], "player": player, "to": mv.place_name(dest) if dest else None,

@@ -18,6 +18,9 @@ def refresh(db, game) -> dict:
     code = getattr(game, "game_type_code", None)
     out = {}
     if code == "tm":
+        # the sieges first (a broken siege moves units and may capture leaders)
+        from .games.tm.sieges import refresh as tm_sieges
+        out["sieges"] = tm_sieges(db, game)
         from .tm_vp import refresh as tm
         out["vp"] = tm(db, game)
     if code == "pip":

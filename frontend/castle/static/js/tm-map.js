@@ -1076,6 +1076,34 @@ async function openWindowConfig() {
     try { await S.ctx.api.tmWindowConfigSet(S.game.id, me, settings); close(); } catch (e) { alert('Not saved: ' + e.message); }
   });
 }
+// Sieges (backend castle/games/tm/sieges.py): who besieges what, and a
+// broken siege's retreat for its besieger to choose (15.3).
+function renderSieges(box) {
+  const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
+  const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
+  const count = (sid, powers, not) => S.markers.filter(m => m.kind === 'unit' && m.space === sid && cat(m.ctype)?.unit !== 'ns'
+    && (not ? !(powers || []).includes(cat(m.ctype)?.power) : (powers || []).includes(cat(m.ctype)?.power)))
+    .reduce((t, m) => t + (Number(m.v) || 0), 0);
+  const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
+    ${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside</div>`);
+  pend.forEach(p => {
+    const mine = p.player === me || mod;
+    rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
+      ${mine && !ro ? `<span class="tm-acts"><select data-sr="${p.space}">${p.destinations.map(d => `<option value="${d}">${ESC(placeName(d))}</option>`).join('')}</select>
+      <button class="btn-primary btn-sm" data-srgo="${p.space}">Retreat</button></span>` : ''}</div>`);
+  });
+  if (!rows.length) return;
+  const div = document.createElement('div');
+  div.className = 'tm-tool';
+  div.innerHTML = rows.join('');
+  box.appendChild(div);
+  div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
+    const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
+    b.disabled = true;
+    try { await S.ctx.api.tmSiegeRetreat(S.game.id, { space: sid, to }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('Not done: ' + e.message); b.disabled = false; }
+  }));
+}
 function renderEngage() {
   let box = document.getElementById('tm-engage');
   const sec = document.getElementById('tm-board-section');
@@ -1089,6 +1117,7 @@ function renderEngage() {
     box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>` : ''}
       <span class="tm-acts">${cfgBtn}</span></div>` : '';
     box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
+    renderSieges(box);
     box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
       try {
         await S.ctx.api.updateVariables(S.game.id, { game_variables: { tm_rules: Object.assign({}, gv.tm_rules || {}, { engagement: e.target.checked }) },
@@ -1160,6 +1189,7 @@ function renderEngage() {
   }
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
+  renderSieges(box);
   box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
     const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
     let body = { action: a, data: {} };

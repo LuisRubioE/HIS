@@ -232,3 +232,15 @@ Los PR 1 a 3 cierran huecos de integridad y no cambian la forma de jugar; son lo
 - Los ajustes son privados (`tm_window_cfg`, en el registro de claves privadas y fuera de toda respuesta).
 - Comprobado con tres navegadores a la vez (España, Portugal y el moderador): España, que pidió que se le preguntara antes de cada batalla, tiene los botones; Portugal solo ve «esperando una posible carta (no se muestra quién)»; el moderador ve que se espera a España; el estado público no lo dice.
 - **Defecto encontrado y corregido de paso**: tras «quedarse a luchar» en vez de replegarse a la fortificación, la secuencia quedaba en «batalla» sin esperar a nadie (la partida se habría quedado parada hasta que el moderador la cerrara). Ahora la batalla se abre al momento; tiene su prueba.
+
+## 12. PR 4b: asedio y asalto en TM
+
+**Decisiones del responsable (23 de noviembre)**: el bloqueo naval como dice el reglamento (no como la ayuda de juego); «impulso anterior» y «un asalto por impulso» medidos con las cartas jugadas y los pases del sitiador en el turno, hasta que el PR 9 lleve el impulso, y empezando en «avisa»; la línea de comunicación (12.1) empieza también en «avisa». Orden: 4b-1 el asedio, 4b-2 el asalto, 4b-3 las fuerzas de socorro.
+
+**4b-1 hecho (23 de noviembre): la vida del asedio.** `castle/games/tm/sieges.py`.
+- **Empieza** al replegarse los defensores (13.4, 14.1; ya en el 4a) y, nuevo, al entrar en una fortificación **vacía** del enemigo o independiente (15.1: también hay que sitiarla en un impulso antes de asaltarla en otro). Cada asedio guarda quién sitia, desde qué turno y en qué impulso del sitiador.
+- **Se recuenta tras cada escritura** (como los PV). Termina: tomado (el espacio pasa al sitiador), levantado (no queda sitiador) o **roto** (15.3: los sitiadores ya no superan a los de dentro; caballería y artillería cuentan). Al romperse, el sitiador se retira a un espacio adyacente legal: solo si hay uno, sin preguntar; sin ninguno, eliminados y líderes capturados; con varios, elige él (aviso y botón sobre el mapa). Quién está dentro se calcula cada vez a partir del espacio, no de lo guardado al empezar.
+- **Los sitiados no pueden moverse** (15): por ahora, aviso en el diario si lo hacen.
+- **Invierno**: la sección 18 no habla de asedios; lo que dice (18.5) es que las unidades en una fortificación que su potencia no controla vuelven a casa, así que el asedio termina. Excepciones donde pueden quedarse: Canarias (18.5, 21.8), y L'Aquila, Atella y Otranto tras sus eventos (21.7, 20.2); ahí el asedio se mantiene y el recuento lo acaba si se van.
+- **Encontrado en el navegador y corregido**: un asedio empezado sobre una fortificación vacía nunca se rompía si un evento metía defensores, porque «los de dentro» eran los guardados al empezar (nadie). Tiene su prueba.
+- Comprobado: 8 pruebas sobre el mapa real (entre ellas la ruta) y, en un navegador real, el ciclo completo en Gibraltar: empieza vacío, un evento mete tres castellanos, se rompe, Portugal elige entre Ceuta y Jerez y se retira.

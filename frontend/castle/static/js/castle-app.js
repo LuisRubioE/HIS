@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=66';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=57';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=67';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=59';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9007,6 +9007,10 @@ const ACTION_EMOJI = {
   pip_minor_resolved: '🤝',
   ie_prep_discard: '⚖',
   tm_move: '⤳',
+  tm_siege_start: '🏰',
+  tm_siege_end: '🏰',
+  tm_siege_retreat: '🏰',
+  tm_sieges_winter: '🏰',
   tm_engage_start: '⚔',
   tm_engage_card: '⚔',
   tm_engage_intercept: '⚔',
@@ -9504,7 +9508,18 @@ function _formatLogEntryText(e) {
     case 'tm_battle_heavy_cavalry': case 'tm_battle_break':
       return _tmEngageLine(e.action_type, d);
     case 'tm_move':
-      return (d.text || '').replace(/^⤳ /, '');
+      return (d.text || '').replace(/^⤳ /, '') + (d.siege ? ' · under siege from now (an empty fortification)' : '')
+        + (d.warning ? ` · ⚠ ${d.warning}` : '');
+    case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}`;
+    case 'tm_siege_end': {
+      const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger;
+      if (d.result === 'taken') return `The siege of ${d.space} ends: the space is ${P}'s`;
+      if (d.result === 'lifted') return `The siege of ${d.space} is lifted: ${P} has no units left there`;
+      return `The siege of ${d.space} is broken (${d.inside} inside, ${d.outside} outside): ${P} `
+        + (d.choose ? 'must choose where to retreat' : d.eliminated ? `has no legal space: eliminated${(d.captured || []).length ? ', leaders captured' : ''}` : `retreats to ${d.to}`) + ' (15.3)';
+    }
+    case 'tm_siege_retreat': return `The besiegers of ${d.space} retreat to ${d.to} (15.3)`;
+    case 'tm_sieges_winter': return `Winter: the units go home, the sieges end (${(d.ended || []).join(', ')})`;
     case 'ie_prep_discard':
       return d.kind === 'india' ? `Prep Phase: the UK discards a random card (${d.card_name}) and flips India to stable (10.4)`
         : `Prep Phase: ${d.power_name} discards a random card (${d.card_name}) for +1 stability, ${d.from} → ${d.to} (10.4)`;

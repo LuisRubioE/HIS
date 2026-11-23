@@ -36,6 +36,11 @@ class DbPort:
             self._rng = rng_for(self.db, self.game)
         return self._rng.dice(n, why=why)
 
+    def impulses(self, faction: str) -> int:
+        """The player's impulses this turn so far: cards played and passes (no
+        impulse is tracked until PR 9; this is the stand-in 15.1 needs)."""
+        return impulses_of(self.db, self.game, faction)
+
     def _player(self, faction: str):
         return next((p for p in self.game.players if p.faction == faction and p.status == "confirmed"), None)
 
@@ -59,3 +64,10 @@ class DbPort:
         inst.played_at = datetime.now(timezone.utc)
         self.db.flush()
         return inst.card.name
+
+
+def impulses_of(db, game, faction: str) -> int:
+    rows = (db.query(m.CastleActionLog.action_data)
+            .filter(m.CastleActionLog.game_id == game.id, m.CastleActionLog.turn_number == (game.current_turn or 1),
+                    m.CastleActionLog.action_type.in_(("play_event", "play_ops", "player_passed"))).all())
+    return sum(1 for (d,) in rows if isinstance(d, dict) and d.get("faction") == faction)

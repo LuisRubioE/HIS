@@ -397,6 +397,10 @@ const CastleAPI = {
   async tmWindowConfigSet(gameId, faction, settings) {
     return _request('POST', `/games/${gameId}/tm/window-config?faction=${encodeURIComponent(faction)}`, { settings });
   },
+  async tmSiegeRetreat(gameId, body, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/tm/siege-retreat${q}`, body);
+  },
   async tmMove(gameId, body, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/tm/move${q}`, body);

@@ -535,6 +535,12 @@ def _withdraw_or_battle(port: Port, st: dict) -> None:
     st = dict(st)
     if not outside:
         st["step"], st["waiting"], st["pending"] = "done", [], None
+        from . import sieges as SG
+        if to not in sieges(gv) and SG.besiegeable(gv, st["turn"], to, st["powers"]) \
+                and any(f["units"] for q, f in land_at(gv, to).items() if q in st["powers"]):
+            # an empty fortified space of the enemy: under siege from now (15.1)
+            gv = SG.record(gv, to, st["mover"], st["powers"], None, [], st["turn"], _impulses(port, st["mover"]), since=st["id"])
+            port.log("tm_siege_start", {"place": mv.place_name(to), "besieger": st["mover"], "inside": 0})
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "no battle: the enemy left"})
         return
@@ -565,9 +571,8 @@ def _withdrawn(port: Port, gv: dict, st: dict, defender: str) -> dict:
     mine = sum(n_units(f["units"]) for q, f in land_at(gv, to).items() if q in st["powers"])
     st = dict(st)
     if mine > inside:
-        s = dict(sieges(gv))
-        s[to] = {"besieger": st["mover"], "powers": st["powers"], "defender": defender, "turn": st["turn"], "since": st["id"]}
-        gv = dict(gv, tm_sieges=s)
+        from . import sieges as SG
+        gv = SG.record(gv, to, st["mover"], st["powers"], defender, list(defs), st["turn"], _impulses(port, st["mover"]), since=st["id"])
         st["step"], st["waiting"], st["pending"] = "done", [], None
         port.save_gv(dict(gv, tm_engagement=st))
         port.log("tm_engage_end", {"id": st["id"], "result": "siege", "inside": inside, "outside": mine,
@@ -877,3 +882,8 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     st["waiting"] = [lo["player"]]
     st["pending"] = {"ask": "losses", "n": lo["n"], "space": lo["space"], "avail": picks_of(gv, lo["space"], lo["powers"])}
     return st
+
+
+def _impulses(port, player: str) -> int:
+    f = getattr(port, "impulses", None)
+    return f(player) if f else 0

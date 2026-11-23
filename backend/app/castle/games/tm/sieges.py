@@ -1,0 +1,201 @@
+"""TM sieges (section 15 of the printed rulebook): their life on the server
+(Phase 2, PR 4b, step 1; docs/CASTLE_FASE2_DISENO.md section 12).
+
+game_variables.tm_sieges = {space: siege}, one per besieged fortified space:
+  besieger, powers          the player and powers besieging (outside);
+  defender, def_powers      the player and powers inside (none for an empty space);
+  turn, since_impulse       when it began: the besieger's impulse count that
+                            turn (cards played or passes; the app tracks no
+                            impulse until PR 9), for "not in the same impulse"
+                            of the assault (15.1);
+  assaults                  the impulse counts at which it was assaulted.
+
+A siege begins (15) when the defenders withdraw into the fortification as the
+enemy enters (13.4) or after losing a field battle (14.1) and the enemy
+outnumbers them, and when a formation enters an empty fortified space of an
+enemy (or an independent one): "Fortified spaces that are empty also have to
+be put under siege in one impulse before they can be assaulted" (15.1).
+
+It is recounted after every write (castle/derived.py). It ends:
+  - taken: the space is now the besieger's (an assault, a negotiation, an event);
+  - lifted: no besieging unit is left there;
+  - broken (15.3): the besiegers no longer outnumber those inside (cavalry and
+    artillery count). Then they "must retreat to any adjacent space" that is
+    not in unrest or plague, holds no units but their own or their allies',
+    is not a sea zone, and is not independent or another power's unless an
+    ally's. With one such space they go at once; with none they are
+    eliminated and their leaders captured; with several their player chooses
+    (game_variables.tm_siege_retreats).
+"""
+import copy
+from typing import Dict, List, Optional, Tuple
+
+from . import engagement as E
+from . import moves as mv
+
+CANARIES = "Canarias"            # the Canary Islands map section (21.8)
+
+
+def sieges(gv) -> dict:
+    return E.sieges(gv)
+
+
+def _units(gv, sid: str, powers) -> int:
+    return sum(E.n_units(f["units"]) for q, f in E.land_at(gv, sid).items() if q in (powers or []))
+
+
+def inside_powers(gv, sid: str, besiegers) -> List[str]:
+    """Who is inside: every power in the space not on the besiegers' side. Worked
+    out each time, not kept from the start: an empty fortification may be
+    garrisoned later (an event, a relief force)."""
+    return [q for q, f in E.land_at(gv, sid).items()
+            if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers) and (f["units"] or f["leaders"])]
+
+
+def besiegeable(gv, turn, sid: str, powers) -> bool:
+    """A fortified space held by an enemy of these powers, or independent."""
+    if not E.fortified(gv, sid):
+        return False
+    ctrl = E.board(gv, turn).controller(sid)
+    if any(ctrl == p or E.friendly(gv, p, ctrl) for p in powers):
+        return False
+    return ctrl in (None, "independent") or any(E.at_war(gv, p, ctrl) for p in powers)
+
+
+def record(gv: dict, sid: str, besieger: str, powers, defender: Optional[str], def_powers, turn: int,
+           impulse: int, since: Optional[int] = None) -> dict:
+    s = dict(sieges(gv))
+    s[sid] = {"besieger": besieger, "powers": list(powers), "defender": defender, "def_powers": list(def_powers or []),
+              "turn": turn, "since_impulse": impulse, "assaults": [], **({"since": since} if since else {})}
+    return dict(gv, tm_sieges=s)
+
+
+def retreat_spaces(gv, turn, sid: str, powers) -> List[str]:
+    """15.3: where a broken siege's stack may go."""
+    b = E.board(gv, turn)
+    blocked = {m.get("space") for m in E._ms(gv) if m.get("kind") == "status" and m.get("type") in ("unrest", "plague")}
+    out = []
+    for s in E.neighbours(sid):
+        if s in blocked or not b.in_play(s):
+            continue
+        c = b.controller(s)
+        if not any(c == q or E.friendly(gv, q, c) for q in powers):
+            continue
+        if any(not (r in powers or any(E.friendly(gv, q, r) for q in powers))
+               for r, f in E.land_at(gv, s).items() if f["units"] or f["leaders"]):
+            continue
+        out.append(s)
+    return out
+
+
+def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, dict]:
+    """The besieging stack leaves for dest, or is eliminated (no legal space)."""
+    picks = E.picks_of(gv, sid, siege["powers"])
+    if dest:
+        return E.relocate(gv, sid, dest, picks), {"to": mv.place_name(dest)}
+    gv = E.remove_units(gv, sid, [p for p in picks if p.get("cls")])
+    caught = [p["item"]["id"] for p in picks if p.get("item")]
+    captor = siege.get("defender")
+    if captor and caught:
+        gv = E.capture(gv, caught, captor)
+    return gv, {"eliminated": True, "captured": caught}
+
+
+def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
+    """Recount every siege: (new gv, what happened, for the journal)."""
+    s = dict(sieges(gv))
+    if not s:
+        return gv, []
+    open_eng = E.state(gv)
+    busy = open_eng.get("to") if open_eng else None
+    b = E.board(gv, turn)
+    events, pending = [], list(gv.get("tm_siege_retreats") or [])
+    for sid, siege in sorted(s.items()):
+        if sid == busy:
+            continue                                  # a move or battle there is still being resolved
+        outside = _units(gv, sid, siege["powers"])
+        inside = _units(gv, sid, inside_powers(gv, sid, siege["powers"]))
+        ctrl = b.controller(sid)
+        name = mv.place_name(sid)
+        if ctrl in siege["powers"] or any(E.friendly(gv, q, ctrl) for q in siege["powers"]):
+            s.pop(sid)
+            events.append({"space": name, "result": "taken", "besieger": siege["besieger"]})
+            continue
+        if outside == 0:
+            s.pop(sid)
+            events.append({"space": name, "result": "lifted", "besieger": siege["besieger"]})
+            continue
+        if outside > inside:
+            continue
+        # 15.3: broken; the besiegers retreat
+        s.pop(sid)
+        dests = retreat_spaces(dict(gv, tm_sieges=s), turn, sid, siege["powers"])
+        ev = {"space": name, "result": "broken", "besieger": siege["besieger"], "inside": inside, "outside": outside}
+        if len(dests) <= 1:
+            gv, how = _leave(dict(gv, tm_sieges=s), turn, sid, siege, dests[0] if dests else None)
+            ev.update(how)
+        else:
+            pending = [p for p in pending if p.get("space") != sid] + [
+                {"space": sid, "player": siege["besieger"], "powers": siege["powers"], "defender": siege.get("defender"),
+                 "destinations": dests}]
+            ev["choose"] = True
+        events.append(ev)
+    gv = dict(gv, tm_sieges=s)
+    if pending or gv.get("tm_siege_retreats"):
+        gv["tm_siege_retreats"] = pending
+    return gv, events
+
+
+def retreat(gv: dict, turn: int, sid: str, player: str, dest: str) -> Tuple[dict, dict]:
+    """The besieger of a broken siege chooses where its stack goes (15.3)."""
+    pend = [p for p in (gv.get("tm_siege_retreats") or []) if p.get("space") == sid]
+    if not pend:
+        raise E.Refused("No broken siege to leave there")
+    p = pend[0]
+    if p["player"] != player:
+        raise E.Refused("Not your siege")
+    if dest not in p["destinations"]:
+        raise E.Refused("Not a legal space (15.3)")
+    gv2, how = _leave(gv, turn, sid, {"powers": p["powers"], "defender": p.get("defender")}, dest)
+    gv2 = dict(gv2, tm_siege_retreats=[x for x in (gv.get("tm_siege_retreats") or []) if x.get("space") != sid])
+    return gv2, dict(how, space=mv.place_name(sid), player=player)
+
+
+# 18.5: besiegers stand in a fortified space their power does not control, so
+# in Winter they "must return to a fortified space that is controlled by their
+# power": the siege ends. Section 18 says nothing else of sieges. The
+# exceptions where units may stay: the Canary Islands (18.5, 21.8: "even in
+# non-controlled spaces"), and L'Aquila, Atella (after Death of Ferrante of
+# Naples, 21.7) and Otranto (after the Ottomans take Otranto, 20.2). There the
+# siege is kept, and the recount ends it when the besiegers leave.
+WINTER_KEEP = ("l_aquila", "atella", "otranto")
+
+
+def winter(gv: dict) -> Tuple[dict, List[str]]:
+    """Winter (18.5): the besiegers go home, so the sieges end, but where units may stay."""
+    from ... import deck_engine as de
+    s = sieges(gv)
+    spaces = de._tm_board_def()["spaces"]
+    keep = {sid: x for sid, x in s.items() if (spaces.get(sid) or {}).get("zone") == CANARIES or sid in WINTER_KEEP}
+    ended = [mv.place_name(sid) for sid in s if sid not in keep]
+    if not ended and not gv.get("tm_siege_retreats"):
+        return gv, []
+    return dict(gv, tm_sieges=keep, tm_siege_retreats=[]), ended
+
+
+def refresh(db, game, user_id=None, user_name="system") -> List[dict]:
+    """After every write (castle/derived.py): recount the sieges and journal what changed."""
+    gv = game.game_variables or {}
+    if getattr(game, "game_type_code", None) != "tm" or not (gv.get("tm_sieges") or gv.get("tm_siege_retreats")):
+        return []
+    new, events = check(copy.deepcopy(gv), game.current_turn or 1)
+    if not events:
+        return []
+    game.game_variables = new
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    from ...deck_engine import _log
+    for ev in events:
+        _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_siege_end", ev)
+    return events
