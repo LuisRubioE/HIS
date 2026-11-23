@@ -1582,9 +1582,15 @@ function openAdjust(m, mode, resolver, popeKey) {
   const who = mode === 'event' ? `an event played by <strong>${PLAYER_LABEL[resolver]}</strong>` : mode === 'pope' ? `a new Pope, <strong>${ESC(pope.name)}</strong>`
     : mode === 'curia' ? '<strong>the Roman Curia</strong>' : '<strong>nobody</strong> (all compete)';
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling: ${ESC(powerName(m))}</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">Called by ${who}. Each roll is d6 + influence + the modifier below${mode === 'pope' ? ' (the Pope\'s affinity is filled in)' : ''}.</div>
-    ${PLAYERS.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${pswatch(p)}<span style="flex:1">${PLAYER_LABEL[p]} <span class="text-muted text-xs">(influence ${st.infl[p]})</span></span><input type="number" class="pip-madj" data-p="${p}" value="${pre[p] || 0}" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Called by ${who}. Each roll is d6 + influence + a <strong>modifier</strong>: type what to <strong>add</strong> (e.g. +2, −1), <strong>not</strong> the new value${mode === 'pope' ? ' (the Pope\'s affinity is filled in)' : ''}. Leave 0 for no change.</div>
+    <div class="text-muted text-xs" style="display:flex;gap:.4rem;margin:.1rem 0"><span style="flex:1"></span><span style="width:4.2rem;text-align:center">modifier ±</span><span style="width:9.5rem">the roll</span></div>
+    ${PLAYERS.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${pswatch(p)}<span style="flex:1">${PLAYER_LABEL[p]} <span class="text-muted text-xs">(influence ${st.infl[p]})</span></span><input type="number" class="pip-madj" data-p="${p}" data-infl="${st.infl[p]}" value="${pre[p] || 0}" step="1" style="width:4.2rem" /><span class="text-xs pip-madj-sum" data-p="${p}" style="width:9.5rem"></span></div>`).join('')}
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm tm-roll">Roll →</button></div>`);
+  box.querySelectorAll('.pip-madj').forEach(inp => {   // what each roll becomes, as the player types
+    const upd = () => { const v = parseInt(inp.value, 10) || 0, infl = Number(inp.dataset.infl) || 0;
+      box.querySelector(`.pip-madj-sum[data-p="${inp.dataset.p}"]`).textContent = `= d6 + ${infl}${v ? ` ${v > 0 ? '+' : '−'} ${Math.abs(v)} = d6 + ${infl + v}` : ''}`; };
+    upd(); inp.addEventListener('input', upd);
+  });
   box.querySelector('.tm-roll').addEventListener('click', () => {
     const adj = {}; box.querySelectorAll('.pip-madj').forEach(i => { const v = parseInt(i.value, 10) || 0; if (v) adj[i.dataset.p] = v; });
     close();

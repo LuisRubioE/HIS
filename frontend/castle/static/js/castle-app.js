@@ -1,5 +1,5 @@
 import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=66';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=56';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=57';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4309,6 +4309,16 @@ function _pipOpenMinorResolve(minorKey) {
 }
 // Manual pre-roll adjustment: some effects modify a power's influence/roll before
 // the minor-power roll. Show a +/- per power, then roll with those deltas.
+// The adjustment dialogs: show, as the player types, what each roll becomes
+// (d6 + influence ± modifier), so the box reads as a modifier, not a new value.
+function _madjSums(box) {
+  const upd = (inp) => {
+    const v = parseInt(inp.value, 10) || 0, infl = Number(inp.dataset.infl) || 0;
+    const out = box.querySelector(`.pip-madj-sum[data-p="${inp.dataset.p}"]`);
+    if (out) out.textContent = `= d6 + ${infl}${v ? ` ${v > 0 ? '+' : '−'} ${Math.abs(v)} = d6 + ${infl + v}` : ''}`;
+  };
+  box.querySelectorAll('.pip-madj').forEach(inp => { upd(inp); inp.addEventListener('input', () => upd(inp)); });
+}
 function _pipOpenMinorAdjust(minorKey, resolver) {
   const m = PIP_MINORS.find(x => x.key === minorKey);
   const overlay = el('div', 'modal-overlay');
@@ -4316,10 +4326,12 @@ function _pipOpenMinorAdjust(minorKey, resolver) {
   const box = el('div', 'card'); box.style.cssText = 'min-width:300px;max-width:92vw;padding:1rem';
   const sw = p => `<span class="pip-swatch" style="background:${_pipPowerColor(p)}"></span>`;
   box.innerHTML = `<div class="section-title" style="margin-bottom:.4rem">Adjust before rolling — ${esc(m.name)}</div>
-    <div class="text-muted text-xs" style="margin-bottom:.5rem">Resolver: <strong>${resolver ? esc(_pipPowerLabel(resolver)) : 'Nobody (war / forced)'}</strong>. Set a manual +/- for any power (some cards/effects modify the roll), then roll.</div>
-    ${PIP_MINOR_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${sw(p)}<span style="flex:1">${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(infl ${_pipMinors[minorKey].infl[p]})</span></span><input type="number" class="pip-madj" data-p="${esc(p)}" value="0" step="1" style="width:4.2rem" /></div>`).join('')}
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">Resolver: <strong>${resolver ? esc(_pipPowerLabel(resolver)) : 'Nobody (war / forced)'}</strong>. Some cards or effects change a roll: type the <strong>modifier</strong> to <strong>add</strong> to the power's influence (e.g. +2, −1), <strong>not</strong> the new value. Leave 0 for no change.</div>
+    <div class="text-muted text-xs" style="display:flex;gap:.4rem;margin:.1rem 0"><span style="flex:1"></span><span style="width:4.2rem;text-align:center">modifier ±</span><span style="width:9.5rem">the roll</span></div>
+    ${PIP_MINOR_MAJ.map(p => `<div style="display:flex;align-items:center;gap:.4rem;margin:.25rem 0">${sw(p)}<span style="flex:1">${esc(_pipPowerLabel(p))} <span class="text-muted text-xs">(influence ${_pipMinors[minorKey].infl[p]})</span></span><input type="number" class="pip-madj" data-p="${esc(p)}" data-infl="${_pipMinors[minorKey].infl[p]}" value="0" step="1" style="width:4.2rem" /><span class="text-xs pip-madj-sum" data-p="${esc(p)}" style="width:9.5rem">= d6 + ${_pipMinors[minorKey].infl[p]}</span></div>`).join('')}
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm pip-madj-cancel">Cancel</button> <button class="btn-primary btn-sm pip-madj-roll">Roll →</button></div>`;
   overlay.appendChild(box); document.body.appendChild(overlay);
+  _madjSums(box);
   const close = () => overlay.remove();
   box.querySelector('.pip-madj-cancel').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
