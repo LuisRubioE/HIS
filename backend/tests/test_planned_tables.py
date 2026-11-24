@@ -236,3 +236,16 @@ def test_the_standings_give_no_points_or_games_for_a_table_only_helped(client, u
     assert row["cells"]["Round 2"] == "Z013"
     player = next(p for p in d["players"] if p["user_id"] == ps[1].id)
     assert player["games_count"] == 1 and player["wins_count"] == 1
+
+
+def test_a_waiting_list_player_who_never_played_is_removed_not_disqualified(client, users, db):
+    admin = users["admin"]["id"]
+    t = _league_s2(db, admin)
+    t.status = models.TournamentStatus.in_progress
+    w = _user(db, "Wait", "Listed")
+    db.add(models.TournamentPlayer(tournament_id=t.id, user_id=w.id, status="waiting"))
+    db.commit()
+    r = client.delete(f"/api/tournaments/{t.id}/players/{w.id}", headers=_h(users["admin"]["token"]))
+    assert r.status_code == 204, r.text
+    db.expire_all()
+    assert not db.query(models.TournamentPlayer).filter_by(tournament_id=t.id, user_id=w.id).first()

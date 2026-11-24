@@ -3455,7 +3455,9 @@ function _tournPlayersHtml(t, canEdit) {
       : `<span class="tourn-notes">${escHtml(p.notes || "")}${(p.replaces || []).length ? `${p.notes ? "<br>" : ""}Replaces ${escHtml(repNames(p))}` : ""}</span>`}</td>` : ""}
     ${isStaff ? `<td><select class="tourn-inp" onchange="_patchTournPlayer(${t.id},${p.user_id},{status:this.value})">
       ${["active", "waiting", "withdrawn"].map(s => `<option value="${s}" ${(p.status || "active") === s ? "selected" : ""}>${s === "active" ? "Playing" : s === "waiting" ? "Waiting list" : "Withdrawn"}</option>`).join("")}
-    </select></td>` : ""}
+    </select>${p.status === "waiting" && !p.games_count && t.status !== "completed"
+      ? ` <button class="btn btn-ghost btn-sm" title="Take them off the waiting list (they never played)"
+          onclick="if(confirm('Remove ${escHtml(p.user_name).replace(/'/g, "\\'")} from the waiting list?'))_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>` : ""}</td>` : ""}
   </tr>`;
   const table = (list, title) => list.length ? `
     <h4 style="margin:1rem 0 0.4rem">${title} <span style="color:var(--text-muted);font-weight:normal;font-size:0.8rem">(${list.length})</span></h4>

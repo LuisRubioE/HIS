@@ -1175,7 +1175,12 @@ def remove_or_disqualify_player(
     is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
     is_self = current_user.id == user_id
 
-    if t.status == models.TournamentStatus.upcoming:
+    played = any(gp.user_id == user_id for g in t.games for gp in g.players) or any(
+        user_id in (sb.out_user_id, sb.in_user_id) for g in t.games for sb in g.substitutions)
+    if t.status == models.TournamentStatus.upcoming or (
+            (tp.status or "active") == "waiting" and not played and t.status != models.TournamentStatus.completed):
+        # Before the start, or someone on the waiting list who never played:
+        # the registration goes (a disqualification would be wrong for them)
         if not is_staff and not is_self:
             raise HTTPException(status_code=403, detail="Not authorized")
         db.delete(tp)
