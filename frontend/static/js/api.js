@@ -87,6 +87,7 @@ const API = {
     delete:     (id)        => apiFetch(`/api/games/${id}`,        { method: "DELETE" }),
     addSubstitution:    (id, body)    => apiFetch(`/api/games/${id}/substitutions`,         { method: "POST",   body }),
     removeSubstitution: (id, subId)   => apiFetch(`/api/games/${id}/substitutions/${subId}`, { method: "DELETE" }),
+    patchSubstitution:  (id, subId, body) => apiFetch(`/api/games/${id}/substitutions/${subId}`, { method: "PATCH", body }),
   },
   tournaments: {
     list:   ()     => apiFetch("/api/tournaments/"),

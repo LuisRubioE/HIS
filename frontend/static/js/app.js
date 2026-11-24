@@ -2778,14 +2778,15 @@ async function showGameDetail(gameId, opts = {}) {
       ? `<div style="margin-top:0.9rem">
            <strong style="font-size:0.9rem">Substitutions</strong>
            <div class="table-wrap" style="margin-top:0.4rem"><table>
-             <thead><tr><th>#</th><th>Faction</th><th>Out</th><th>In</th><th>Turn</th><th>Recorded</th>${isPrivilegedUser ? "<th></th>" : ""}</tr></thead>
+             <thead><tr><th>#</th><th>Faction</th><th>Out</th><th>In</th><th>Turn</th><th title="Came in only to help finish the table: in a tournament the result does not count for them">Only helped</th><th>Recorded</th>${isPrivilegedUser ? "<th></th>" : ""}</tr></thead>
              <tbody>
                ${g.substitutions.map(s => `<tr>
                  <td>${s.seq}</td>
                  <td>${factionBadge(s.faction, g.game_type)}</td>
                  <td>${escHtml(s.out_user_name)}</td>
                  <td>${escHtml(s.in_user_name)}</td>
-                 <td>${s.turn ?? "—"}</td>
+                 <td>${s.turn === 0 ? "before it began" : (s.turn ?? "—")}${canSubstitute ? ` <button class="btn btn-ghost" style="padding:0 0.3rem;font-size:0.75rem" title="Change the turn" onclick="editSubstitutionTurn(${g.id},${s.id},${s.turn ?? "null"})">✎</button>` : ""}</td>
+                 <td>${canSubstitute ? `<input type="checkbox" ${s.helped ? "checked" : ""} title="Only helped to finish: the result does not count for them in the tournament" onchange="patchSubstitution(${g.id},${s.id},{helped:this.checked})">` : (s.helped ? "✓" : "")}</td>
                  <td style="font-size:0.8rem;color:var(--text-muted)">${formatDate(s.created_at)}</td>
                  ${isPrivilegedUser ? `<td><button class="btn btn-ghost" style="padding:0.1rem 0.4rem;font-size:0.75rem;color:#e74c3c" onclick="removeSubstitution(${g.id},${s.id})">✕</button></td>` : ""}
                </tr>`).join("")}
@@ -2821,10 +2822,13 @@ async function showGameDetail(gameId, opts = {}) {
             </select>
           </div>
           <div class="form-group" style="margin:0">
-            <label style="font-size:0.8rem">Turn</label>
-            <input id="sub-turn-${g.id}" type="number" min="1" max="10" placeholder="—">
+            <label style="font-size:0.8rem" title="0 = before the game began: whoever comes in is the original player (rating included)">Turn (0 = start)</label>
+            <input id="sub-turn-${g.id}" type="number" min="0" max="10" placeholder="—">
           </div>
         </div>
+        <label style="display:flex;gap:0.4rem;align-items:center;margin-top:0.4rem;font-size:0.82rem">
+          <input type="checkbox" id="sub-helped-${g.id}"> Only helped to finish the table (in a tournament the result does not count for them)
+        </label>
         <div id="sub-alert-${g.id}" style="margin-top:0.4rem"></div>
         <button class="btn btn-primary" style="margin-top:0.5rem;font-size:0.85rem" onclick="submitSubstitution(${g.id})">Add substitution</button>
       </div>` : "";
@@ -2850,7 +2854,7 @@ async function showGameDetail(gameId, opts = {}) {
               : "—";
             // If player was subbed IN and their faction didn't win, ELO belongs to original player
             const isNonWinningSub = (g.substitutions || []).some(
-              s => s.in_user_id === p.user_id && s.faction === p.faction && p.faction !== g.winning_faction
+              s => s.in_user_id === p.user_id && s.faction === p.faction && p.faction !== g.winning_faction && s.turn !== 0
             );
             const eloBefore = isNonWinningSub ? "—" : (p.elo_before != null ? Math.round(p.elo_before) : "—");
             const eloAfterStr = isNonWinningSub ? `<span style="color:var(--text-muted);font-size:0.8rem" title="ELO credited to original player">—</span>`
@@ -2898,11 +2902,27 @@ async function submitSubstitution(gameId) {
   if (alertEl) alertEl.innerHTML = "";
   try {
     const turn = parseInt(el(`sub-turn-${gameId}`)?.value || "", 10);
-    await API.games.addSubstitution(gameId, { faction, in_user_id: inUserId, turn: Number.isFinite(turn) ? turn : null });
+    await API.games.addSubstitution(gameId, { faction, in_user_id: inUserId, turn: Number.isFinite(turn) ? turn : null,
+                                              helped: !!el(`sub-helped-${gameId}`)?.checked });
     showGameDetail(gameId);
   } catch (err) {
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
+}
+
+async function patchSubstitution(gameId, subId, body) {
+  try {
+    await API.games.patchSubstitution(gameId, subId, body);
+    showGameDetail(gameId);
+  } catch (err) { alert(err.message); showGameDetail(gameId); }
+}
+
+function editSubstitutionTurn(gameId, subId, current) {
+  const v = prompt("Turn of this substitution (0 = before the game began; empty = unknown)", current ?? "");
+  if (v === null) return;
+  const turn = v.trim() === "" ? null : parseInt(v, 10);
+  if (turn !== null && !(turn >= 0 && turn <= 10)) { alert("A turn from 0 to 10, or empty."); return; }
+  patchSubstitution(gameId, subId, { turn });
 }
 
 async function removeSubstitution(gameId, subId) {
@@ -3524,6 +3544,9 @@ function _tournRulesHtml(t, isStaff) {
             ${[["", "Auto (from series)"], ["cup", "Cup"], ["league", "League"], ["swiss", "Swiss"]].map(([v, l]) => `<option value="${v}" ${(t.format || "") === v ? "selected" : ""}>${l}</option>`).join("")}
           </select>
         </label>
+        <label style="font-size:0.85rem;color:var(--text-muted)" title="Points for the 1st, 2nd, 3rd… place. Empty: the standard 10000, 1000, 100, 10, 1, 0">Points per place
+          <input id="tourn-points-${t.id}" value="${escHtml(t.points || "")}" placeholder="standard" style="margin-left:0.3rem;width:9rem">
+        </label>
       </div>
     </details>`;
 }
@@ -3533,6 +3556,7 @@ async function _saveTournRules(tid) {
     await API.tournaments.patch(tid, {
       rules: el(`tourn-rules-${tid}`).value,
       format: el(`tourn-format-${tid}`).value,
+      points: el(`tourn-points-${tid}`).value.trim(),
     });
     _renderTournamentDetail(tid);
   } catch (err) { alert(err.message || "Could not save the rules."); }

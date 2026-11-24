@@ -151,6 +151,29 @@ def forfeits_from_note(name: str, note: str) -> list[dict]:
     return out
 
 
+def helped(players: dict) -> list[dict]:
+    """'C011: Helped ending the game after Turn 5', 'Helped finishing C038-Hapsburgs in
+    Turn 7', 'Also helped ending T16 (T8-Pap)' -> who only helped to finish which table
+    (the result does not count for them), with the power when the note gives it."""
+    out = []
+    for name, p in players.items():
+        note = p.get("notes") or ""
+        if not re.search(r"helped (ending|finishing|to (end|finish))", note, re.I):
+            continue
+        m = re.search(r"\b([CLT]\d{2,3})\b(?:\s*-\s*([A-Za-z]+))?", note)
+        if not m:
+            continue
+        word = (m.group(2) or "").lower()
+        fac = FACTION_WORDS.get(word.rstrip("s")) or FACTION_WORDS.get(word)
+        out.append({"player": name, "code": code_of(m.group(1)), "faction": fac})
+    return out
+
+
+# League and Cup Season 1 gave 7, 4, 2, 1, 0, 0 points per place (the sheets' Points
+# columns); from Season 2 on, the standard 10000, 1000, 100, 10, 1, 0
+SEASON1_POINTS = "7,4,2,1,0,0"
+
+
 def standings_rounds(stem: str) -> tuple[dict, list]:
     """Cup and Swiss standings: round (➡️), DISQ and notes per player."""
     players, subs, hdr = {}, [], None
@@ -287,17 +310,18 @@ def build() -> dict:
     cup1_f, cup2_f, tr1_f = forfeits(cup1_p), forfeits(cup2_p), forfeits(tr1_p)
     return {
         "_source": "scripts/tournaments/build_backfill.py (CSV snapshot of the IHISC, IHISL and IHIST sheets)",
-        "IHISC-1": {"format": "cup", "games": schedule("cup_sched1"), "players": cup1_p, "subs": cup1_s,
-                    "forfeits": cup1_f},
+        "IHISC-1": {"format": "cup", "points": SEASON1_POINTS, "games": schedule("cup_sched1"), "players": cup1_p,
+                    "subs": cup1_s, "forfeits": cup1_f, "helped": helped(cup1_p)},
         "IHISC-2": {"format": "cup", "games": schedule("cup_sched2"),
                     "players": merge(welcome("cup_welcome"), cup2_p), "subs": cup2_s, "forfeits": cup2_f,
-                    "rules": rules("cup_rules")},
-        "IHISL-1": {"format": "league", "games": schedule("lg_sched1"), "players": standings_league("lg_stand1"), "subs": []},
+                    "helped": helped(cup2_p), "rules": rules("cup_rules")},
+        "IHISL-1": {"format": "league", "points": SEASON1_POINTS, "games": schedule("lg_sched1"),
+                    "players": standings_league("lg_stand1"), "subs": []},
         "IHISL-2": {"format": "league", "games": schedule("lg_sched2"), "players": lg2_players, "subs": lg2_subs,
                     "rules": rules("lg_rules")},
         "IHIST-1": {"format": "swiss", "games": schedule("tr_sched1"),
                     "players": merge(welcome("tr_welcome"), tr1_p), "subs": tr1_s, "forfeits": tr1_f,
-                    "rules": rules("tr_rules")},
+                    "helped": helped(tr1_p), "rules": rules("tr_rules")},
     }
 
 

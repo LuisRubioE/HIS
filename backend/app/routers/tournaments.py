@@ -25,6 +25,21 @@ _POINTS: dict[str, dict[int, int]] = {
     "tm":  {1: 10000, 2: 215,  3: 4,   4: 0},
 }
 
+
+def _parse_points(raw) -> Optional[dict[int, int]]:
+    """'7,4,2,1,0,0' → {1: 7, 2: 4, …}; None or empty → None (the standard table)."""
+    if not raw:
+        return None
+    vals = [int(x) for x in str(raw).replace(" ", "").split(",") if x != ""]
+    return {i + 1: v for i, v in enumerate(vals)} or None
+
+
+def _points_of(t: models.Tournament, g: models.Game) -> dict[int, int]:
+    """Points per place of a game in a tournament: the tournament's own table
+    (League and Cup Season 1), else the standard one of the game's title."""
+    return _parse_points(getattr(t, "points", None)) or _POINTS.get(g.game_type or "his", _POINTS["his"])
+
+
 # Victory types that grant 10 bonus VP to the winner in tournament rankings
 _AUTO_VICTORY_BONUS_VP = 10
 _AUTO_VICTORY_TYPES = {"military", "religious", "catholic_rebellion"}
@@ -91,7 +106,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     pgames: dict = {}
     helped = _helped(t)     # a table only helped to finish gives that player nothing
     for g in completed:
-        g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        g_pts           = _points_of(t, g)
         finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
@@ -228,10 +243,11 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
 
 
 def _helped(t: models.Tournament) -> set:
-    """(game id, user id) of the tables a player only helped to finish: they came
-    in as a substitute while they had a game of their own in the same stage (round,
-    group). The result of such a table does not count for them in the tournament;
-    their own game does. (The rating is another matter: games.py, _elo_recipient.)"""
+    """(game id, user id) of the tables a player only helped to finish: the
+    substitution says so (helped), or they came in as a substitute while they had
+    a game of their own in the same stage (round, group). The result of such a
+    table does not count for them in the tournament; their own game does. (The
+    rating is another matter: games.py, _elo_recipient.)"""
     seated: dict = {}
     for g in t.games:
         if g.stage:
@@ -239,11 +255,14 @@ def _helped(t: models.Tournament) -> set:
                 seated.setdefault((gp.user_id, g.stage), []).append(g)
     out = set()
     for g in t.games:
-        if not g.stage:
-            continue
         for sb in g.substitutions:
             uid = sb.in_user_id
             if not any(gp.user_id == uid for gp in g.players):
+                continue
+            if getattr(sb, "helped", False):
+                out.add((g.id, uid))
+                continue
+            if not g.stage:
                 continue
             own = [o for o in seated.get((uid, g.stage), []) if o.id != g.id
                    and not any(s2.in_user_id == uid for s2 in o.substitutions)]
@@ -260,7 +279,7 @@ def _game_entries(t: models.Tournament) -> dict:
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
-        g_pts = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        g_pts = _points_of(t, g)
         auto = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         ids = [gp.user_id for gp in g.players]
         for gp in g.players:
@@ -290,7 +309,7 @@ def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
     bits = []
     for g in sorted(t.games, key=lambda g: g.external_id or ""):
         for s in g.substitutions:
-            when = f" in Turn {s.turn}" if s.turn else ""
+            when = " before it began" if s.turn == 0 else f" in Turn {s.turn}" if s.turn else ""
             code = g.external_id or f"#{g.id}"
             if s.in_user_id == uid:
                 helped_only = any(gp.user_id == uid for gp in g.players) and (g.id, uid) in _helped(t)
@@ -301,11 +320,23 @@ def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
     return "; ".join(bits) or None
 
 
+def _hidden_helped(t: models.Tournament, uid: int) -> set:
+    """Game ids of the tables uid only helped to finish that their stage's cell
+    leaves out: those beside a table of their own there (the note says it). A
+    helped table that is all they played in a stage stays in the cell (Cup
+    Season 1: Daniel Squindo's Round 2 is C016), marked as not counting."""
+    helped = {gid for gid, u in _helped(t) if u == uid}
+    own = {g.stage for g in t.games if g.stage and g.id not in helped
+           and any(gp.user_id == uid for gp in g.players)}
+    return {g.id for g in t.games if g.id in helped and g.stage in own}
+
+
 def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
     """Per stage, the seats behind the table codes of _player_cells: the power
     the player had at each table (the sheets coloured the cell with it), and
     the tables they left (DISQ) with the power they left."""
-    helped = _helped(t)
+    helped = {gid for gid, u in _helped(t) if u == uid}
+    hidden = _hidden_helped(t, uid)
     out: dict = {}
     for g in sorted(t.games, key=lambda g: g.external_id or ""):
         if not g.stage:
@@ -313,8 +344,9 @@ def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
         code = g.external_id or f"#{g.id}"
         gt = g.game_type or "his"
         for gp in g.players:
-            if gp.user_id == uid and (g.id, uid) not in helped:   # a table only helped: just the note
-                out.setdefault(g.stage, []).append({"code": code, "game_id": g.id, "faction": gp.faction, "game_type": gt})
+            if gp.user_id == uid and g.id not in hidden:   # a table only helped beside their own: just the note
+                out.setdefault(g.stage, []).append({"code": code, "game_id": g.id, "faction": gp.faction, "game_type": gt,
+                                                    **({"helped": True} if g.id in helped else {})})
         for sb in g.substitutions:
             if sb.out_user_id == uid:
                 out.setdefault(g.stage, []).append({"code": code, "game_id": g.id, "faction": sb.faction, "game_type": gt,
@@ -326,11 +358,11 @@ def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict
     """Per stage: the table code the player sits at, DISQ where they left it,
     BYE where their round says they skipped that stage (Cup)."""
     cells: dict = {}
-    helped = _helped(t)
+    hidden = _hidden_helped(t, uid)
     for g in t.games:
         if not g.stage:
             continue
-        if any(gp.user_id == uid for gp in g.players) and (g.id, uid) not in helped:   # helped: only the note
+        if any(gp.user_id == uid for gp in g.players) and g.id not in hidden:   # helped beside their own: only the note
             cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
     for g, s in faults.get(uid, []):
         if g.stage:
@@ -632,6 +664,7 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         completed_game_count=completed,
         format=fmt,
         rules=t.rules,
+        points=t.points,
         stages=stages,
         stage_tables=[{k: v for k, v in tb.items() if k != "_keys"} for tb in league_tables],
         league_outlook=_league_outlook(t, league_tables) if league_tables else None,
@@ -889,6 +922,10 @@ def backfill_from_sheets(
     fmt = data.get("format")
     if fmt and t.format != fmt:
         change("tournament", t.name, "format", t.format, fmt, lambda: setattr(t, "format", fmt))
+    pts = data.get("points")
+    if pts and (t.points or "") != pts:
+        change("tournament", t.name, "points per place", t.points or "standard", pts,
+               lambda: setattr(t, "points", pts))
     rules = data.get("rules")
     if rules and (t.rules or "") != rules:
         change("tournament", t.name, "rules", f"{len(t.rules or '')} characters", f"{len(rules)} characters",
@@ -1025,6 +1062,8 @@ def backfill_from_sheets(
     # Substitutions the site never recorded: the sheet says who left which seat and when;
     # the player in that seat now is who came in (a chain in one seat goes in turn order)
     chains: dict = {}
+    open_ends: dict = {}
+    planned: set = set()
     next_seq = {g.id: max((sb.seq for sb in g.substitutions), default=0) + 1 for g in t.games}
     for f in data.get("forfeits", []):
         g = games.get(f["code"])
@@ -1045,18 +1084,62 @@ def backfill_from_sheets(
                 continue                      # already recorded
             nxt = items[i + 1][1] if i + 1 < len(items) else (seat.user if seat.user_id != u.id else None)
             if nxt is None or nxt.id == u.id:
-                warnings.append(f"{g.external_id} {fac}: the sheet says {u.display_name} left, "
-                                f"but the site still has them in that seat")
+                open_ends.setdefault(g.id, []).append((g, fac, f, u, seat))
                 continue
             seq = next_seq[g.id]
             next_seq[g.id] += 1
+            planned.add((g.id, u.id))
             change("substitution", f"{g.external_id} {fac}", "created", None,
                    f"{u.display_name} → {nxt.display_name}" + (f" (turn {f['turn']})" if f["turn"] else ""),
                    lambda g=g, fac=fac, u=u, nxt=nxt, f=f, seq=seq: db.add(models.GameSubstitution(
                        game_id=g.id, faction=fac, out_user_id=u.id, in_user_id=nxt.id,
                        substituted_by_id=current_user.id, seq=seq, turn=f["turn"])))
 
+    # Who took a seat its player left while the site still has them in it: the one
+    # who "helped ending" that table, when the sheet names exactly one for exactly
+    # one such seat (Cup S1: C016 Daniel Squindo, C004 Joan Robles; C011 had two)
+    helpers: dict = {}
+    for h in data.get("helped", []):
+        g = games.get(h["code"])
+        u = user_of(h["player"], "Helped")
+        if g and u:
+            helpers.setdefault(g.id, []).append((h, u))
+    for gid, ends in open_ends.items():
+        cand = [(h, u) for h, u in helpers.get(gid, [])
+                if not any(gp.user_id == u.id for gp in ends[0][0].players)
+                and not any(sb.in_user_id == u.id for sb in ends[0][0].substitutions)]
+        if len(ends) == 1 and len(cand) == 1 and cand[0][0].get("faction") in (None, ends[0][1]):
+            g, fac, f, u, seat = ends[0]
+            hu = cand[0][1]
+            seq = next_seq[g.id]
+            next_seq[g.id] += 1
+            planned.add((g.id, u.id))
+            change("substitution", f"{g.external_id} {fac}", "created", None,
+                   f"{u.display_name} → {hu.display_name}" + (f" (turn {f['turn']})" if f["turn"] else "")
+                   + ", only helped to finish",
+                   lambda g=g, fac=fac, u=u, hu=hu, f=f, seq=seq, seat=seat: (db.add(models.GameSubstitution(
+                       game_id=g.id, faction=fac, out_user_id=u.id, in_user_id=hu.id, helped=True,
+                       substituted_by_id=current_user.id, seq=seq, turn=f["turn"])), setattr(seat, "user_id", hu.id)))
+            continue
+        for g, fac, f, u, _ in ends:
+            warnings.append(f"{g.external_id} {fac}: the sheet says {u.display_name} left, "
+                            f"but the site still has them in that seat"
+                            + (f" (helped to finish: {', '.join(x.display_name for _, x in cand)}; record it by hand)"
+                               if cand else ""))
+
+    # Substitutions already on the site that only helped to finish a table (the sheet's notes)
+    for gid, hs in helpers.items():
+        g = next(x for x in t.games if x.id == gid)
+        for h, u in hs:
+            for sb in g.substitutions:
+                if sb.in_user_id == u.id and not sb.helped:
+                    change("substitution", f"{g.external_id} {sb.faction}", "only helped to finish", "no",
+                           f"yes ({u.display_name})", lambda sb=sb: setattr(sb, "helped", True))
+
     # Substitution turns, read from the sheet notes (the incoming player's note wins a conflict)
+    # A player the sheet says left a table: their turn is that of their exit, not of
+    # their coming in (C011 Cup S1: Jeff Kane came in for Brent Celmins, left in turn 5)
+    left = {(f["code"], _norm_name(f["player"])) for f in data.get("forfeits", [])}
     wanted: dict = {}
     for sub in data.get("subs", []):
         u = user_of(sub["player"], "Substitution")
@@ -1066,8 +1149,9 @@ def backfill_from_sheets(
             g = games.get(code)
             if not g:
                 continue
-            mine = [sb for sb in g.substitutions if u.id in (sb.in_user_id, sb.out_user_id)]
-            if not mine:
+            mine = [sb for sb in g.substitutions if sb.out_user_id == u.id
+                    or (sb.in_user_id == u.id and (code, _norm_name(sub["player"])) not in left)]
+            if not mine and (g.id, u.id) not in planned:
                 warnings.append(f"{code}: no substitution of {u.display_name} recorded on the site (turn {sub['turn']})")
             for sb in mine:
                 incoming = sb.in_user_id == u.id
@@ -1274,7 +1358,9 @@ def patch_tournament(
         t.rules = data.rules or None
     if "format" in data.model_fields_set:
         t.format = data.format or None
-    changed = [f for f in ("description", "rules", "format") if f in data.model_fields_set]
+    if "points" in data.model_fields_set:
+        t.points = data.points or None
+    changed = [f for f in ("description", "rules", "format", "points") if f in data.model_fields_set]
     if changed:
         log_action(db, actor, f"Edited the {', '.join(changed)} of tournament '{t.name}'", "tournament", t.id)
     db.commit()
