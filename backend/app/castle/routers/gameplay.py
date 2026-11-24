@@ -1247,7 +1247,7 @@ def tm_move(
     from ..games.tm import engagement as tm_eng
     from ..games.tm.engagement_db import DbPort as _EngPort
     if tm_eng.state(gv):
-        raise HTTPException(409, "A move into the enemy is being resolved; finish it first")
+        raise HTTPException(409, tm_eng.busy_text(tm_eng.state(gv)))
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     from ..games.tm import naval as tm_naval
     if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):

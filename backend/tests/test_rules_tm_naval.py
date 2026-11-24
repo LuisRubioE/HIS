@@ -227,3 +227,48 @@ def test_the_route_opens_the_naval_sequence(new_game, admin_api, player_api, db)
     r = spain("POST", f"/games/{gid}/tm/move", json={"from": "cadiz", "to": "portuguese", "picks": SP},
               params={"faction": "spain"}).json()
     assert r["engagement"]["kind"] == "naval"
+
+
+# ── no side waits for an answer nobody can give ──────────────────────────────
+
+def test_a_minor_that_loses_retreats_at_once(monkeypatch):
+    real = E.at_war
+    monkeypatch.setattr(E, "at_war", lambda g, a, b: {a, b} == {"spain", "genoa"} or real(g, a, b))
+    gv = _gv(_ship("lion"), _ship("lion"), _ship("barbary", "genoa"), _ship("barbary", "genoa"))
+    assert len(N.retreat_destinations(gv, 1, "barbary", ["genoa"], "genoa", False)) > 1      # a choice to make
+    # 1 hit against Genoa, the loser: one of its two squadrons (the odd hit); the other must retreat
+    port, st = _go(gv, "lion", "barbary", [{"cls": "spain|ns|S", "n": 2}], dice=[5, 1, 1, 1] + [1, 1, 1, 1])
+    assert port.logged("tm_naval_combat")[0]["defender"] == "Genoa"
+    assert port.logged("tm_naval_result")[0]["winner"] == "att"
+    assert port.logged("tm_naval_retreat") and st["step"] == "done"                        # nobody was asked
+
+
+def test_ragusa_defends_its_port_with_two_dice():
+    gv = _gv(_ship("central_med"), _ship("ragusa", "ragusa"))
+    assert N.needs_sequence(gv, 1, "central_med", "ragusa", SP)
+    port, st = _go(gv, "central_med", "ragusa", SP, dice=[1, 1] + [1, 1, 1, 1])
+    assert len(port.logged("tm_naval_roll")[0]["defender"]["dice"]) == 2 + 2   # a squadron, and 2 in Ragusa's port
+    assert st["step"] == "done"
+
+
+def test_the_busy_message_says_what_is_open():
+    gv = _gv(_ship("cadiz"), _ship("portuguese", "portugal"))
+    port = Fake(gv, dice=[])
+    N.start(port, "cadiz", "portuguese", SP, by="t")
+    with pytest.raises(E.Refused) as e:
+        N.start(port, "cadiz", "portuguese", SP, by="t")
+    assert "Spain's naval move Gulf of Cadiz → Portuguese Coast" in str(e.value) and "moderator" in str(e.value)
+
+
+# ── 16.8: Seville, an inland river port ─────────────────────────────────────
+
+def test_seville_reaches_the_gulf_of_cadiz_only_with_jerez():
+    from tests.test_rules_tm_movecheck import _set
+    gv = _gv(_ship("seville"), _ship("cadiz", "portugal"))
+    assert N.adjacent(gv, 1, "seville", ["spain"]) == []                  # Jerez is the Beltranejos' at the start
+    assert not N.intercept_candidates(_gv(_ship("seville")), 1, "cadiz", ["portugal"], "portugal")
+    _set(gv, "jerez", "castile")
+    assert N.adjacent(gv, 1, "seville", ["spain"]) == ["cadiz"]
+    gv2 = _gv(_ship("seville"))
+    _set(gv2, "jerez", "castile")
+    assert [c["space"] for c in N.intercept_candidates(gv2, 1, "cadiz", ["portugal"], "portugal")] == ["seville"]

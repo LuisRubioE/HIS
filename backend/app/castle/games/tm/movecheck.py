@@ -86,6 +86,19 @@ def ports_of(sid: str) -> List[str]:
     return list(_space(sid).get("ports") or [])
 
 
+def river_open(gv, turn, sid: str, powers) -> bool:
+    """16.8: Seville, an inland river port, reaches the Gulf of Cadiz only for a
+    power that controls Jerez or is allied to the power that does (that it lets
+    you through the server cannot know: it is taken as given, as for the straits)."""
+    river = _space(sid).get("riverPort")
+    return not river or _on_side(gv, powers, E.board(gv, turn).controller(river))
+
+
+def port_seas(gv, turn, sid: str, powers) -> List[str]:
+    """The Sea Zones a port reaches for these powers (16.1, 16.8)."""
+    return ports_of(sid) if river_open(gv, turn, sid, powers) else []
+
+
 def sea_link(a: str, b: str) -> Optional[str]:
     """The border between two Sea Zones: 'blue', 'direct', 'conditional', or None."""
     for x in _raw().get("seaAdjacency", []):
@@ -163,11 +176,12 @@ def formation_problem(units: list, leaders: list) -> Optional[str]:
 
 # ── 16.3 naval transport ─────────────────────────────────────────────────────
 
-def transport_path(gv, frm: str, to: str, player: str) -> Optional[List[str]]:
+def transport_path(gv, frm: str, to: str, player: str, turn: int = 1, powers=()) -> Optional[List[str]]:
     """The Sea Zones a formation crosses from port frm to port to, each holding a
     naval unit of the mover's player (16.3), shortest first; None if there is none."""
-    starts = [z for z in ports_of(frm) if z in _seas() and _has_ships(gv, z, player)]
-    ends = set(ports_of(to))
+    powers = list(powers) or [player]
+    starts = [z for z in port_seas(gv, turn, frm, powers) if z in _seas() and _has_ships(gv, z, player)]
+    ends = set(port_seas(gv, turn, to, powers))
     seas = _seas()
     prev = {z: None for z in starts}
     queue = list(starts)
@@ -194,7 +208,7 @@ def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
     bd = E.board(gv, turn)
     a, b = _space(frm), _space(to)
     # outside their home spaces the map does not tell Castile from Aragon: a Spanish marker
-    return ("cadiz" in (a.get("ports") or []) and "castile" in (a.get("home"), a.get("home2"))
+    return ("cadiz" in port_seas(gv, turn, frm, powers) and "castile" in (a.get("home"), a.get("home2"))
             and bd.controller(frm) == "castile" and CANARY_SEA in (b.get("ports") or [])
             and _player(bd.controller(to)) == "spain")
 
@@ -223,7 +237,7 @@ def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str],
             cost = 4
             notes.append("Castilian naval transport to the Canary Islands (16.3, 4 CP)")
         else:
-            path = transport_path(gv, frm, to, player)
+            path = transport_path(gv, frm, to, player, turn, powers)
             if path is None:
                 warn.append(f"{mv.place_name(to)} is not adjacent, and no Sea Zone between the two ports holds "
                             f"a naval unit of yours for a naval transport (13.1, 16.3)")
@@ -313,6 +327,8 @@ def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[st
                     f"(16.1)")
     elif kf == "space" and to not in ports_of(frm) or kt == "space" and frm not in ports_of(to):
         warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+    elif not river_open(gv, turn, frm if kf == "space" else to, powers):
+        warn.append("between Seville and the Gulf of Cadiz only if you or an ally control Jerez (16.8)")
     elif kf == "sea" and kt == "sea":
         link = sea_link(frm, to)
         if not link:

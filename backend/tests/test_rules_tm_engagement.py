@@ -347,3 +347,40 @@ def test_nobody_sees_who_an_open_window_waits_for():
     assert out["tm_engagement"]["waiting"] == [] and out["tm_engagement"]["hidden_wait"]
     assert "tm_window_cfg" not in out
     assert W.public({"step": "avoid", "waiting": ["spain"]})["waiting"] == ["spain"]   # a player's own decision is public
+
+
+# ── a side no player answers for (21.1, 21.3) ────────────────────────────────
+
+def _navarre(monkeypatch, gv_extra=None):
+    real = E.at_war
+    monkeypatch.setattr(E, "at_war", lambda g, a, b: {a, b} == {"castile", "navarre"} or real(g, a, b))
+    gv = _board(castile=[("fuenterrabia", 3, None)], navarre=[("pamplona", 1, "navarre.reg.2-1")])
+    gv.update(gv_extra or {})
+    return gv
+
+
+def test_an_inactive_minor_is_answered_by_the_server(monkeypatch):
+    gv = _navarre(monkeypatch)
+    port = Fake(gv, dice=[6] * 3 + [1] * 3 + [1] * 10)
+    st = E.start(port, "fuenterrabia", "pamplona", E.picks_of(gv, "fuenterrabia", ["castile"]), by="t")
+    st = _walk(port, st, {}, stop=("battle",))
+    assert None not in (st.get("waiting") or []) and st["step"] == "done"
+    assert port.logged("tm_battle_result")
+
+
+def test_an_allied_minor_is_answered_by_its_ally(monkeypatch):
+    gv = _navarre(monkeypatch, {"tm_minors": {"navarre": {"control": "france"}}})
+    port = Fake(gv, dice=[6] * 3 + [1] * 3 + [1] * 10)
+    st = E.start(port, "fuenterrabia", "pamplona", E.picks_of(gv, "fuenterrabia", ["castile"]), by="t")
+    asked = []
+    for _ in range(30):
+        if st["step"] == "done" or not st.get("waiting"):
+            break
+        p = st["waiting"][0]
+        key = (st.get("pending") or {}).get("ask") or st["step"]
+        if key in ("avoid", "withdraw"):
+            asked.append((key, p))
+        v = DEFAULT.get(key, ("pass", {}))
+        action, data = v(st) if callable(v) else v
+        st = E.answer(port, p, action, data)
+    assert asked and all(p == "france" for _k, p in asked)
