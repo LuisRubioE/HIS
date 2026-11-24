@@ -1032,7 +1032,9 @@ def backfill_from_sheets(
         if g and u:
             chains.setdefault((g.id, f["faction"]), []).append((f, u, g))
     for (_, fac), items in chains.items():
-        items.sort(key=lambda x: (x[0]["turn"] is None, x[0]["turn"] or 0))
+        # a leaver whose turn the sheet doesn't give went first (C011 Cup S1: Brent Celmins
+        # quit early, Jeff Kane took the seat and left in turn 5)
+        items.sort(key=lambda x: (x[0]["turn"] is not None, x[0]["turn"] or 0))
         g = items[0][2]
         seat = next((gp for gp in g.players if gp.faction == fac), None)
         if not seat:
