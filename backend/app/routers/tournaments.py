@@ -89,12 +89,15 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     # Phase 1 – per-player raw data
     # Points come from each game's own game_type — correct for multigame tournaments
     pgames: dict = {}
+    helped = _helped(t)     # a table only helped to finish gives that player nothing
     for g in completed:
         g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
         finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
             uid   = gp.user_id
+            if (g.id, uid) in helped:
+                continue
             won   = gp.faction == g.winning_faction
             bonus = _AUTO_VICTORY_BONUS_VP if (won and is_auto_victory) else 0
             pgames.setdefault(uid, []).append({

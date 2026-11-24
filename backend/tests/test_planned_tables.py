@@ -198,3 +198,41 @@ def test_a_table_only_helped_to_finish_does_not_count_for_the_tournament():
     assert [e["code"] for e in entries[1]] == ["T013"]
     assert [e["code"] for e in entries[2]] == ["T013"]
     assert [e["code"] for e in entries[9]] == ["T016"]      # a real substitute keeps the table
+
+
+def test_the_standings_give_no_points_or_games_for_a_table_only_helped(client, users, db):
+    """Through the whole tournament page: the helper's points, games and round
+    cell come from their own table only."""
+    admin = users["admin"]["id"]
+    series = db.query(models.TournamentSeries).filter_by(code="IHIST").first() or models.TournamentSeries(
+        code="IHIST", name="IHIS Trilogy", game_type="his")
+    db.add(series)
+    db.flush()
+    t = models.Tournament(series_id=series.id, name="Helped test", season=99, game_type="his", created_by_id=admin,
+                          format="swiss")
+    db.add(t)
+    db.flush()
+    ps = [_user(db, "Help", f"Q{i}") for i in range(12)]
+    F = models.GAME_FACTIONS["his"]
+
+    def game(code, seats):
+        g = models.Game(game_type="his", status=models.GameStatus.completed, created_by_id=admin, tournament_id=t.id,
+                        external_id=code, stage="Round 2", winning_faction="hapsburg", turn_ended=6, is_tournament=True)
+        db.add(g)
+        db.flush()
+        for i, (u, f) in enumerate(zip(seats, F)):
+            db.add(models.GamePlayer(game_id=g.id, user_id=u.id, faction=f, final_position=i + 1, victory_points=25 - i))
+        return g
+    game("Z013", ps[0:6])                                       # ps[1] wins its own table (hapsburg)
+    g16 = game("Z016", [ps[6], ps[1], ps[8], ps[9], ps[10], ps[11]])   # ps[1] helps and "wins" Z016 too
+    db.add(models.GameSubstitution(game_id=g16.id, faction="hapsburg", out_user_id=ps[7].id, in_user_id=ps[1].id,
+                                   substituted_by_id=admin, seq=1, turn=8))
+    for u in ps:
+        db.add(models.TournamentPlayer(tournament_id=t.id, user_id=u.id))
+    db.commit()
+    d = client.get(f"/api/tournaments/{t.id}").json()
+    row = next(r for r in d["standings"] if r["user_id"] == ps[1].id)
+    assert row["points"] == 1000                        # 2nd in Z013 only; with Z016 it would be 2000
+    assert row["cells"]["Round 2"] == "Z013"
+    player = next(p for p in d["players"] if p["user_id"] == ps[1].id)
+    assert player["games_count"] == 1 and player["wins_count"] == 1
