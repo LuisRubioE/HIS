@@ -66,6 +66,34 @@ class DbPort:
         return inst.card.name
 
 
+    # ── piracy (games/tm/piracy.py): the target's hand, never its resources (6.3) ──
+    def _hand(self, faction: str):
+        pl = self._player(faction)
+        if pl is None:
+            return []
+        return (self.db.query(m.CastleGameCardInstance)
+                .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "in_hand",
+                        m.CastleGameCardInstance.held_by_player_id == pl.id,
+                        ~m.CastleGameCardInstance.deck_type.in_(("naval", "caravan")))
+                .order_by(m.CastleGameCardInstance.id).all())
+
+    def hand_size(self, faction: str) -> int:
+        return len(self._hand(faction))
+
+    def steal_card(self, from_faction: str, to_faction: str) -> bool:
+        """A card of from_faction's hand, drawn at random (the verifiable dice), to to_faction's."""
+        cards = self._hand(from_faction)
+        to = self._player(to_faction)
+        if not cards or to is None:
+            return False
+        if self._rng is None:
+            self._rng = rng_for(self.db, self.game)
+        inst = self._rng.choice(cards, key=lambda i: i.id, why=f"TM 16.4 piracy: a card from {from_faction}'s hand")
+        inst.held_by_player_id = to.id
+        self.db.flush()
+        return True
+
+
 def impulses_of(db, game, faction: str) -> int:
     rows = (db.query(m.CastleActionLog.action_data)
             .filter(m.CastleActionLog.game_id == game.id, m.CastleActionLog.turn_number == (game.current_turn or 1),

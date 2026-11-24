@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=68';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=62';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=69';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=63';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4270,6 +4270,10 @@ function _tmEngageLine(t, d) {
     }
     case 'tm_naval_result': return `${d.winner === 'att' ? 'The attacker' : 'The defender'} wins the naval combat (${d.attacker_hits} hits to ${d.defender_hits}${d.attacker_hits === d.defender_hits ? ': a tie goes to the defender' : ''})${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}`;
     case 'tm_naval_losses': return `${P(d.player)} loses ${d.lost} to the Turn Track${(d.leaders || []).length ? `; with them, ${d.leaders.join(', ')}` : ''}`;
+    case 'tm_piracy_start': return `${P(d.player)} initiates piracy in ${d.zone} against ${P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
+    case 'tm_piracy_defence': return `${P(d.target)} rolls ${(d.dice || []).length} dice against the pirates (${['in_zone', 'ships', 'fortresses', 'order'].filter(k => (d.from || {})[k]).map(k => `${({ in_zone: 'ships in the zone', ships: 'squadrons next to it', fortresses: 'fortresses', order: 'Military Order' })[k]} ${d.from[k]}`).join(', ') || 'nothing'}): ${(d.dice || []).join(' ') || '—'} → ${d.hits} hit${d.hits === 1 ? '' : 's'}${d.lost ? `; lost: ${d.lost}` : ''}${(d.leaders || []).length ? `; ${d.leaders.join(', ')} to the Turn Track` : ''}`;
+    case 'tm_piracy_roll': return `${P(d.player)} rolls ${(d.dice || []).length} piracy dice (${d.base}${d.rating ? ` + leaders' Piracy ${d.rating}` : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
+    case 'tm_piracy_awards': return `Piracy: ${P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
     case 'tm_naval_retreat': return d.eliminated ? `${P(d.player)}: no place to retreat, ${d.what} to the Turn Track` : `${P(d.player)} retreats ${d.what} to ${d.to}`;
   }
   return t;
@@ -9054,6 +9058,7 @@ const ACTION_EMOJI = {
   tm_battle_break: '⚔',
   tm_battle_relief: '⚔',
   tm_naval_start: '⚓', tm_naval_enter: '⚓', tm_naval_intercept: '⚓', tm_naval_avoid: '⚓', tm_naval_avoid_end: '⚓',
+  tm_piracy_start: '☠', tm_piracy_defence: '☠', tm_piracy_roll: '☠', tm_piracy_awards: '☠',
   tm_naval_card: '⚓', tm_naval_combat: '⚓', tm_naval_roll: '⚓', tm_naval_result: '⚓', tm_naval_losses: '⚓', tm_naval_retreat: '⚓',
   tm_wedding: '💍',
   tm_cartography: '⭐',
@@ -9531,6 +9536,7 @@ function _formatLogEntryText(e) {
     case 'tm_battle_heavy_cavalry': case 'tm_battle_break': case 'tm_battle_relief':
     case 'tm_naval_start': case 'tm_naval_enter': case 'tm_naval_intercept': case 'tm_naval_avoid': case 'tm_naval_avoid_end':
     case 'tm_naval_card': case 'tm_naval_combat': case 'tm_naval_roll': case 'tm_naval_result': case 'tm_naval_losses': case 'tm_naval_retreat':
+    case 'tm_piracy_start': case 'tm_piracy_defence': case 'tm_piracy_roll': case 'tm_piracy_awards':
       return _tmEngageLine(e.action_type, d);
     case 'tm_move':
       return (d.text || '').replace(/^⤳ /, '') + ((d.notes || []).length ? ` (${d.notes.join('; ')})` : '')

@@ -51,6 +51,8 @@ WINDOWS: Dict[str, tuple] = {
     "n_cancel": ("cancel", ("TM-062",)),
     "n_adm_before": ("admiralty", ("TM-047",)),
     "n_after": ("admiralty", ("TM-047",)),
+    # piracy (piracy.py)
+    "p_rains": ("rains", ("TM-059",)),
 }
 GROUPS = {
     "rains": "Torrential Rains, against another player's move",

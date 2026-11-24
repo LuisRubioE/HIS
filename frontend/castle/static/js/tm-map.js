@@ -177,10 +177,12 @@ function neighbours(id, naval) {
     if (naval) return;
     if (e.a === id) add(e.b, e.kind); else if (e.b === id) add(e.a, e.kind);
   });
+  // 16.8: Seville, an inland river port, reaches the Gulf of Cadiz only with Jerez (the server warns otherwise)
+  const portTag = (s) => s.riverPort ? `port (only with ${placeName(s.riverPort)}, 16.8)` : 'port';
   const sp = S.def.spaces.find(s => s.id === id);
-  if (sp && naval) (sp.ports || []).forEach(z => add(z, 'port'));
+  if (sp && naval) (sp.ports || []).forEach(z => add(z, portTag(sp)));
   if (isSea(id)) {
-    S.def.spaces.forEach(s => { if ((s.ports || []).includes(id)) add(s.id, 'port'); });
+    S.def.spaces.forEach(s => { if ((s.ports || []).includes(id)) add(s.id, portTag(s)); });
     S.def.seaAdjacency.forEach(a => {
       const tag = a.border === 'conditional' ? 'strait (conditional)' : 'sea';
       if (a.a === id) add(a.b, tag); else if (a.b === id) add(a.a, tag);
@@ -1054,7 +1056,8 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   n_catt: "Naval combat: the attacker's Combat cards", n_cdef: "Naval combat: the defender's Combat cards",
   n_cancel: 'A Combat card was played: Witchcraft?', n_adm_before: 'Naval combat: Admiralty for the Nasrid? (before the roll)',
   n_after: 'Naval combat: Admiralty? (after the roll, 5 dice for either side)', n_losses: 'Naval casualties (16.2 step 8)',
-  n_retreat: 'Naval retreat (16.2 step 9)' };
+  n_retreat: 'Naval retreat (16.2 step 9)',
+  p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
 function picksEditor(avail, name, full = true) {
   return (avail || []).map((p, i) => p.cls
@@ -1140,6 +1143,32 @@ function openImmediateAssault(sid, siege) {
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
+// Piracy on the main map (backend castle/games/tm/piracy.py, 16.4)
+function openPiracy() {
+  const me = S.ctx.faction(), mod = S.ctx.canEnable();
+  const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
+  const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(cat(m.ctype)?.power) === pl
+    && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4)</div>
+    <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. Out-of-the-rules declarations (not at war, the marker limits) are allowed but noted.</div>
+    ${players.length > 1 ? `<div class="text-xs">Pirate <select id="tm-pi-who">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
+    <div class="tm-row text-xs"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Target</span><select id="tm-pi-target"></select></div>
+    <label class="text-xs"><input type="checkbox" id="tm-pi-event"> by Barbary Pirates of Tlemcen or Algiers Regency (no piracy marker)</label>
+    <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-pi-go">Piracy →</button></div>`);
+  const who = () => box.querySelector('#tm-pi-who')?.value || players[0];
+  const fill = () => {
+    const zs = zonesOf(who());
+    box.querySelector('#tm-pi-zone').innerHTML = zs.map(z => `<option value="${z}">${ESC(placeName(z))}</option>`).join('') || '<option value="">(no ships of yours at sea)</option>';
+    box.querySelector('#tm-pi-target').innerHTML = PLAYERS.filter(p => p !== who()).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('');
+  };
+  box.querySelector('#tm-pi-who')?.addEventListener('change', fill); fill();
+  box.querySelector('#tm-pi-go').addEventListener('click', async () => {
+    const body = { zone: box.querySelector('#tm-pi-zone').value, target: box.querySelector('#tm-pi-target').value, event: box.querySelector('#tm-pi-event').checked };
+    try { await S.ctx.api.tmPiracy(S.game.id, body, who()); close(); S.ctx.reload(); }
+    catch (e) { alert('No piracy: ' + e.message); }
+  });
+}
 function renderSieges(box) {
   const gv = S.game.game_variables || {}, sg = gv.tm_sieges || {}, pend = gv.tm_siege_retreats || [];
   const me = S.ctx.faction(), mod = S.ctx.canEnable(), ro = S.ctx.readOnly();
@@ -1180,8 +1209,9 @@ function renderEngage() {
   const cfgBtn = !ro && PLAYERS.includes(meP) ? `<button class="btn-ghost btn-sm" id="tm-win-cfg" title="When the card windows of a move into the enemy and of a battle stop for you (private)">My card windows ⚙</button>` : '';
   if (!st) {
     box.innerHTML = (mod && !ro) || cfgBtn ? `<div class="tm-row text-xs">${mod && !ro ? `<label><input type="checkbox" id="tm-eng-on" ${on ? 'checked' : ''}> The server resolves moves into the enemy (interception, avoid battle, field battle: 13.1-14) <span class="text-muted">· beta</span></label>` : ''}
-      <span class="tm-acts">${cfgBtn}</span></div>` : '';
+      <span class="tm-acts">${!ro && (PLAYERS.includes(meP) || mod) ? '<button class="btn-ghost btn-sm" id="tm-piracy" title="Initiate Piracy (16.4, 2 CP): the server rolls and applies it">☠ Piracy…</button> ' : ''}${cfgBtn}</span></div>` : '';
     box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
+    box.querySelector('#tm-piracy')?.addEventListener('click', openPiracy);
     renderSieges(box);
     box.querySelector('#tm-eng-on')?.addEventListener('change', async (e) => {
       try {
@@ -1206,7 +1236,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : st.kind === 'piracy' ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -1216,7 +1246,7 @@ function renderEngage() {
     const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
-         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel'].includes(st.step)) {
+         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains'].includes(st.step)) {
       ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
         ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
       if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
@@ -1249,6 +1279,12 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+    } else if (ask === 'p_awards') {
+      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed' };
+      ctl = `${who}<div class="text-xs">${pend.n} hit${pend.n === 1 ? '' : 's'}: divide them as equally as possible among the awards that help the pirate (none a second time until each possible one is given once).
+        ${['ship', 'card', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<label class="tm-cb-f">${NAME[a]} (max ${caps[a]}) <input type="number" min="0" max="${caps[a]}" value="0" data-aw="${a}" style="width:3.5rem"></label>`).join(' ')}
+        ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<label class="tm-cb-f">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <input type="number" min="0" max="${x.n}" value="0" data-aws="${i}" style="width:3.5rem"></label>`).join(' ')}</div>` : ''}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="awards">Give these awards</button></span>`;
     } else if (ask === 'n_intercept') {
       ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + naval leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
@@ -1295,6 +1331,10 @@ function renderEngage() {
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
     else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
+    else if (a === 'awards') {
+      body.data.choice = {}; box.querySelectorAll('[data-aw]').forEach(i => { body.data.choice[i.dataset.aw] = parseInt(i.value, 10) || 0; });
+      body.data.ships = (pend.ships || []).map((x, i) => ({ space: x.space, cls: x.cls, n: parseInt(box.querySelector(`[data-aws="${i}"]`)?.value, 10) || 0 })).filter(x => x.n);
+    }
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {

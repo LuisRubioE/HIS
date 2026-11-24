@@ -425,6 +425,8 @@ def busy_text(st: dict) -> str:
     who = lambda p: {"muslim": "Muslim", "portugal": "Portugal", "spain": "Spain", "france": "France"}.get(p, p)
     if st.get("kind") == "assault":
         what = f"{who(st.get('mover'))}'s assault on {mv.place_name(st.get('to'))}"
+    elif st.get("kind") == "piracy":
+        what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {who(st.get('target'))}"
     else:
         what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
                 f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")
@@ -474,6 +476,11 @@ def _advance(port: Port) -> dict:
             _set(port, st)
             continue
         step = st["step"]
+        if step.startswith("p_"):
+            from . import piracy as PI              # piracy (16.4)
+            st = PI.advance(port, st)
+            _set(port, st)
+            continue
         if step.startswith("n_"):
             from . import naval as N                # a naval move (16.1, 16.2)
             st = N.advance(port, st)
@@ -533,6 +540,9 @@ def _close_unasked(port: Port, st: dict) -> dict:
     """A window nobody wants to be asked in closes at once, as if all had passed."""
     step = st["step"]
     st["waiting"] = []
+    if step.startswith("p_"):
+        from . import piracy as PI
+        return PI.window_closed(port, st)
     if step.startswith("n_"):
         from . import naval as N
         return N.window_closed(port, st)
@@ -752,6 +762,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("p_"):
+        from . import piracy as PI
+        st = PI.answer(port, st, player, action, data)
+        _set(port, st)
+        return _advance(port)
     if step.startswith("n_"):
         from . import naval as N
         st = N.answer(port, st, player, action, data)
