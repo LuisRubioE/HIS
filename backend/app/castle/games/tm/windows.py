@@ -42,6 +42,15 @@ WINDOWS: Dict[str, tuple] = {
     "a_sack": ("sack", ("TM-056",)),
     "a_catt": ("combat", ("TM-042", "TM-046")),
     "a_cdef": ("combat", ("TM-042", "TM-044", "TM-046")),
+    # a naval move (naval.py)
+    "n_rains": ("rains", ("TM-059",)),
+    "n_fog_i": ("sea_fog", ("TM-057",)),
+    "n_fog_a": ("sea_fog", ("TM-057",)),
+    "n_catt": ("combat", ("TM-042",)),
+    "n_cdef": ("combat", ("TM-042",)),
+    "n_cancel": ("cancel", ("TM-062",)),
+    "n_adm_before": ("admiralty", ("TM-047",)),
+    "n_after": ("admiralty", ("TM-047",)),
 }
 GROUPS = {
     "rains": "Torrential Rains, against another player's move",
@@ -54,6 +63,8 @@ GROUPS = {
     "leadership": "Leadership, after the roll of a battle of mine",
     "after_assault": "Leadership or Master of Siege Artillery, after an assault roll",
     "sack": "Sack, after taking a space by assault",
+    "sea_fog": "Sea Fog, after a naval interception or a failed naval avoid battle",
+    "admiralty": "Admiralty, before (for the Nasrid) or after the roll of a naval combat",
 }
 
 

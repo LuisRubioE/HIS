@@ -408,6 +408,11 @@ def _advance(port: Port) -> dict:
             _set(port, st)
             continue
         step = st["step"]
+        if step.startswith("n_"):
+            from . import naval as N                # a naval move (16.1, 16.2)
+            st = N.advance(port, st)
+            _set(port, st)
+            continue
         if step.startswith("a_"):
             from . import assault as A              # an assault (15.1)
             st = A.advance(port, st)
@@ -462,6 +467,9 @@ def _close_unasked(port: Port, st: dict) -> dict:
     """A window nobody wants to be asked in closes at once, as if all had passed."""
     step = st["step"]
     st["waiting"] = []
+    if step.startswith("n_"):
+        from . import naval as N
+        return N.window_closed(port, st)
     if step in ("rains", "ambush", "organized", "pursuit"):
         return _after_window(port, st, played=None)
     from . import battle as B
@@ -678,6 +686,11 @@ def answer(port: Port, player: str, action: str, data: dict, by_moderator: bool 
     if player not in (st.get("waiting") or []):
         raise Refused("Nothing for you to answer now")
     step, ctx = st["step"], st.get("pending") or {}
+    if step.startswith("n_"):
+        from . import naval as N
+        st = N.answer(port, st, player, action, data)
+        _set(port, st)
+        return _advance(port)
     if step.startswith("a_"):
         from . import assault as A
         st = A.answer(port, st, player, action, data)

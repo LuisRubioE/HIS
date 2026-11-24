@@ -1249,6 +1249,20 @@ def tm_move(
     if tm_eng.state(gv):
         raise HTTPException(409, "A move into the enemy is being resolved; finish it first")
     chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
+    from ..games.tm import naval as tm_naval
+    if tm_naval.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
+        # 16.1: a naval move the enemy may answer (interception, avoid battle, naval combat)
+        if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
+            chk = None
+        try:
+            st = tm_naval.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
+                                by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
+        except tm_eng.Refused as e:
+            raise HTTPException(400, str(e))
+        _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
+        db.commit()
+        from ..games.tm.windows import public as _public
+        return {"engagement": _public(st), "text": None}
     if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
         # 13.1: the enemy may answer this move (interception, avoid battle...)
         if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):

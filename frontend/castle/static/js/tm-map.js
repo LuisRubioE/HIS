@@ -1034,7 +1034,7 @@ function pswatch(p) { return `<span class="pip-swatch" style="background:${S.def
 const ENG_CARD = { 'TM-059': 'Torrential Rains', 'TM-048': 'Ambush', 'TM-054': 'Organized Retreat', 'TM-050': 'Cavalry Pursuit',
   'TM-053': 'Nobles Return Home', 'TM-061': 'Mercenary Militias', 'TM-051': 'Leadership', 'TM-062': 'Witchcraft',
   'TM-042': 'Arquebusiers', 'TM-043': 'Favorable Terrain', 'TM-044': 'Fierce Defense', 'TM-045': 'Heavy Cavalry', 'TM-046': 'Surprise Attack',
-  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack' };
+  'TM-052': 'Master of Siege Artillery', 'TM-056': 'Sack', 'TM-057': 'Sea Fog', 'TM-047': 'Admiralty' };
 const ENG_WINDOW_CARD = { rains: ['TM-059'], ambush: ['TM-048'], organized: ['TM-054'], pursuit: ['TM-050'] };
 const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', intercept: 'Interception (13.2)',
   ambush: 'The interception failed: Ambush? (any player)', avoid: 'Avoid battle (13.3)',
@@ -1047,7 +1047,14 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   b_relief_ask: 'Relief force (15.2): which units inside join the battle?', b_retreat_ask: 'Retreat (14.1)', b_break_ask: 'The siege is broken: the attacker leaves (15.3)',
   a_rains: 'Assault: Torrential Rains? (the other players; it prohibits the assault)', a_resp: 'Assault: Nobles Return Home or Mercenary Militias? (any player)',
   a_catt: "Assault: the attacker's Combat cards", a_cdef: "Assault: the defender's Combat cards", a_cancel: 'A Combat card was played: cancel it? (Ambush, Witchcraft)',
-  a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)' };
+  a_after: 'Assault: Leadership or Master of Siege Artillery? (after the roll)', a_losses: 'Assault: casualties (15.1 step 8)', a_sack: 'The space is taken: Sack? (the attacker)',
+  n_rains: 'Naval move: Torrential Rains? (the other players)', n_intercept: 'Naval interception (16.1 step 4)',
+  n_fog_i: 'The naval interception succeeded: Sea Fog? (any player)', n_avoid: 'Naval avoid battle (16.1 step 6)',
+  n_fog_a: 'The naval avoid battle failed: Sea Fog? (any player)', n_order: 'Several enemies: whom to fight first (16.1 step 9)',
+  n_catt: "Naval combat: the attacker's Combat cards", n_cdef: "Naval combat: the defender's Combat cards",
+  n_cancel: 'A Combat card was played: Witchcraft?', n_adm_before: 'Naval combat: Admiralty for the Nasrid? (before the roll)',
+  n_after: 'Naval combat: Admiralty? (after the roll, 5 dice for either side)', n_losses: 'Naval casualties (16.2 step 8)',
+  n_retreat: 'Naval retreat (16.2 step 9)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
 function picksEditor(avail, name, full = true) {
   return (avail || []).map((p, i) => p.cls
@@ -1199,7 +1206,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>⚔ ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -1208,9 +1215,11 @@ function renderEngage() {
   if (answerFor && !ro) {
     const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
-    if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack'].includes(st.step)) {
+    if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
+         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel'].includes(st.step)) {
       ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
         ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
+      if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
       if (st.step === 'b_after' || st.step === 'a_after') ctl += `<div class="text-xs">Leadership: <label><input type="radio" name="tm-lead" value="reroll" checked> reroll the dice that missed (hit on 5-6)</label>
         <label><input type="radio" name="tm-lead" value="leader"> add a leader's Battle Rating + 1 hits (he leaves the game):</label>
         <select id="tm-lead-id">${S.markers.filter(m => m.kind === 'leader' && m.space === st.to).map(m => `<option value="${m.id}">${ESC(leaderOf(m.id)?.name || m.id)}</option>`).join('')}</select></div>`;
@@ -1240,6 +1249,21 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
+    } else if (ask === 'n_intercept') {
+      ctl = `${who}<div class="text-xs">From ${ESC(placeName(pend.space))}: ${picksEditor(pend.avail, 'eng')}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="intercept">Try to intercept (2D6 + naval leader, 9+)</button> <button class="btn-secondary btn-sm" data-eng="decline">Do not intercept</button></span>`;
+    } else if (ask === 'n_avoid') {
+      ctl = `${who}<div class="text-xs">All your ships there, with their leaders → <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
+        <span class="tm-acts">${(pend.destinations || []).length ? '<button class="btn-primary btn-sm" data-eng="avoid">Try to avoid battle (2D6 + naval leader, 9+)</button>' : '<span class="text-muted text-xs">no place to go</span>'} <button class="btn-secondary btn-sm" data-eng="decline">Stay and fight</button></span>`;
+    } else if (ask === 'n_order') {
+      ctl = `${who}<span class="tm-acts"><select id="tm-eng-pw">${(pend.options || []).map(x => `<option value="${x}">${ESC(powerName(x))}</option>`).join('')}</select>
+        <button class="btn-primary btn-sm" data-eng="order">Fight this one first</button></span>`;
+    } else if (ask === 'n_losses') {
+      ctl = `${who}<div class="text-xs">Choose ${pend.n} squadron${pend.n === 1 ? '' : 's'} lost: ${picksEditor(pend.avail, 'eng', false)}</div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="losses">Take these losses</button></span>`;
+    } else if (ask === 'n_retreat') {
+      ctl = `${who}<div class="text-xs">Retreat to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('')}</select></div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
     } else if (ask === 'relief') {
       ctl = `${who}<div class="text-xs">Your formation relieves the besieged. Those inside that join fight with it (and may be lost); those held back neither roll nor suffer, and stay inside: ${picksEditor(pend.avail, 'eng')}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="relief">Join the battle with these</button></span>`;
@@ -1256,6 +1280,7 @@ function renderEngage() {
     let body = { action: a, data: {} };
     if (a === 'card') {
       body.data.nid = b.dataset.nid;
+      if (st.step === 'n_after') body.data.side = box.querySelector('input[name="tm-adm"]:checked')?.value;
       if (b.dataset.nid === 'TM-051') { body.data.option = box.querySelector('input[name="tm-lead"]:checked')?.value; body.data.leader = box.querySelector('#tm-lead-id')?.value; }
       if (st.step === 'b_resp' || st.step === 'a_resp') {
         const n = parseInt(box.querySelector('#tm-rm-n')?.value, 10) || 0, k = parseInt(box.querySelector('#tm-add-n')?.value, 10) || 0;
@@ -1269,6 +1294,7 @@ function renderEngage() {
     else if (a === 'retreat') { body.data.to = dest; body.data.inside = readPicks(box, (pend.avail || []).filter(p => p.cls), 'engin'); }
     else if (a === 'break') body.data.to = dest;
     else if (a === 'relief') body.data.picks = readPicks(box, pend.avail, 'eng');
+    else if (a === 'order') body.data.power = box.querySelector('#tm-eng-pw')?.value;
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {
@@ -2581,7 +2607,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=22');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=23');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

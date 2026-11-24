@@ -273,8 +273,13 @@ for power, piece, sq, cor in NAVAL:
 
 # Battle and Command Ratings, read off the counters (top number, boxed number)
 LEADER_RATINGS = {'ferdinand_aragon': (2, 10), 'ferdinand': (2, 10), 'isabella': (1, 8), 'mendoza': (1, 6), 'gran_capitan': (2, 12), 'duke_alba': (1, 8), 'john_ii': (1, 7), 'maximilian': (2, 8), 'borgia': (1, 7), 'alfonso_v': (1, 9), 'joao_ii': (2, 8), 'manuel_i': (1, 7), 'braganza': (1, 8), 'a_carrillo': (0, 6), 'pacheco': (1, 8), 'louis_xi': (1, 8), 'charles_viii': (2, 9), 'louis_xii': (1, 8), 'tremoille': (1, 10), 'albret': (1, 6), 'anjou': (1, 7), 'roger': (1, 6), 'muley_hacen': (1, 9), 'el_zagal': (2, 8), 'boabdil': (0, 7), 'ibn_yahya': (1, 7), 'a_abdallah': (1, 8), 'al_burgutali': (1, 9), 'bencomo': (1, 6)}
+# Naval leaders: Battle Rating (beside the anchor) and Piracy Rating ("P"), read off the counters
+# (Kemal Reis 2: 20.9 names "the counter with the Battle Rating of 2"; the Foreign War one is 1)
+NAVAL_RATINGS = {'bernat': (1, 0), 'a_leon': (2, 0), 'casanove': (2, 1), 'kemal_reis': (2, 1), 'barbarossa': (1, 2)}
 leaders = [dict({'id': i, 'name': n, 'power': p, 'naval': nav, 'img': save_art(img, 'leader_' + i)},
-                **({'battle': LEADER_RATINGS[i][0], 'command': LEADER_RATINGS[i][1]} if i in LEADER_RATINGS else {}))
+                **({'battle': LEADER_RATINGS[i][0], 'command': LEADER_RATINGS[i][1]} if i in LEADER_RATINGS else {}),
+                **({'battle': NAVAL_RATINGS[i][0], **({'piracy': NAVAL_RATINGS[i][1]} if NAVAL_RATINGS[i][1] else {})}
+                   if i in NAVAL_RATINGS else {}))
            for i, n, p, img, nav in LEADERS]
 naos = [{'id': i, 'power': p, 'crew': c, 'piracy': pr,
          'img': save_art(f, i), 'img_d': save_art(d, i + '_d')} for p, i, c, pr, f, d in NAOS]
