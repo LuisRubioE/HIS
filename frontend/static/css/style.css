@@ -2584,13 +2584,6 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-inp { font-size: 0.82rem; padding: 0.15rem 0.3rem; max-width: 9rem; }
 .tourn-inp-wide { max-width: none; width: 100%; min-width: 10rem; }
 @media (max-width: 600px) { .tourn-stage-grid, .tourn-sched { grid-template-columns: 1fr; } }
-.tourn-bf { border: 1px solid var(--border-light); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; background: var(--bg-card); font-size: 0.88rem; }
-.tourn-bf details { margin-top: 0.4rem; }
-.tourn-bf summary { cursor: pointer; }
-.tourn-bf-list { margin: 0.3rem 0 0 1.1rem; padding: 0; font-size: 0.82rem; }
-.tourn-bf td { vertical-align: top; }
-.tourn-bf table { width: auto; min-width: 50%; }
-.tourn-bf td { padding: 0.2rem 0.6rem; }
 .tourn-carries { font-size: 0.72rem; color: var(--text-muted); font-weight: normal; }
 .tourn-mini th, .tourn-mini td { padding: 0.35rem 0.4rem; }
 .tourn-mini thead th { letter-spacing: 0.04em; }
@@ -2803,3 +2796,69 @@ body.env-testing .nav-links { background-color: inherit; }
 .help-chapter-time { font: 600 .82rem var(--sans); font-variant-numeric: tabular-nums; color: var(--rubric); min-width: 2.6rem; }
 .help-chapter.is-on { background: var(--rubric-wash); }
 .help-chapter.is-on .help-chapter-title { font-weight: 600; }
+
+/* ---------------------------------------------- tournaments: planned tables -- */
+.tourn-sched-card.is-planned { border-style: dashed; background: var(--paper); }
+.tourn-planned-badge { background: var(--leaf-wash); color: var(--leaf-ink); }
+.tourn-seat-label { font-style: italic; color: var(--ink-soft); }
+.tourn-seat-open { font-style: italic; color: var(--ink-faint); }
+.tourn-cands { color: var(--ink-soft); }
+.tourn-cands i { color: var(--ink-faint); font-size: .85em; }
+.pt-editor { max-width: 860px !important; }
+.pt-grid { display: grid; grid-template-columns: 8rem 1fr 1fr; gap: 0 var(--s3); }
+.pt-help { font-size: .82rem; color: var(--ink-faint); margin: 0 0 var(--s2); }
+.pt-seats { display: grid; gap: .4rem; margin-bottom: var(--s3); }
+.pt-seat { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: .4rem; align-items: start; }
+.pt-seat-head { font-size: .78rem; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .05em; }
+.pt-seat-head small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.pt-seat select, .pt-seat input { width: 100%; min-width: 0; font-size: .88rem; }
+.pt-actions { display: flex; gap: var(--s2); }
+.pt-del { margin-left: auto; color: var(--rubric) !important; }
+@media (max-width: 720px) {
+  .pt-grid { grid-template-columns: 1fr; }
+  .pt-seat { grid-template-columns: 1fr; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
+  .pt-seat-head { display: none; }
+}
+
+/* ------------------------------------------- League: who goes where -- */
+.standings-table tbody tr.adv-final td { background: rgba(217, 178, 90, 0.24); font-weight: 600; }
+.standings-table tbody tr.adv-final td:first-child { box-shadow: inset 4px 0 0 var(--leaf); }
+.standings-table tbody tr.adv-playin td { background: rgba(36, 80, 122, 0.09); }
+.standings-table tbody tr.adv-playin td:first-child { box-shadow: inset 4px 0 0 var(--info); }
+.tourn-legend { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .82rem; color: var(--ink-faint); margin: .6rem 0 0; }
+.tourn-legend-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-left: .6rem; }
+.tourn-legend-sw:first-child { margin-left: 0; }
+.tourn-legend-sw.adv-final { background: rgba(217, 178, 90, 0.45); box-shadow: inset 3px 0 0 var(--leaf); }
+.tourn-legend-sw.adv-playin { background: rgba(36, 80, 122, 0.18); box-shadow: inset 3px 0 0 var(--info); }
+.tourn-stage-card.is-outlook { border-style: dashed; }
+.tourn-outlook { list-style: none; margin: 0; padding: 0; }
+.tourn-outlook li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .2rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.tourn-outlook li:first-child { border-top: 0; }
+.tourn-outlook li.is-confirmed { font-weight: 600; }
+.tourn-outlook-src { color: var(--ink-faint); font-size: .8rem; font-weight: 400; white-space: nowrap; }
+.tourn-outlook-note { margin: .4rem 0 0; font-size: .78rem; color: var(--ink-faint); }
+.tourn-legend { margin: 0 0 .6rem; }
+.tourn-legend-sw.is-dashed { border: 1.5px dashed var(--line-strong); background: transparent; }
+.tourn-outlook.is-numbered li { justify-content: flex-start; align-items: baseline; }
+.tourn-outlook.is-numbered .tourn-outlook-src { margin-left: auto; }
+.tourn-outlook-n { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  background: var(--paper-deep); font: 700 .75rem var(--sans); color: var(--ink-soft); margin-right: .2rem; }
+.tourn-outlook-lead { margin: 0 0 .3rem; }
+.pos-prov { color: var(--ink-soft); font-style: italic; }
+
+/* ------------- standings: each table in the colour of the power played there -- */
+.tourn-seat-chip { display: inline-block; padding: .1rem .4rem; border-radius: 4px; font: 600 .78rem var(--sans);
+  font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.tourn-seat-chip.fac-ottoman, .tourn-seat-chip.fac-muslim { background: var(--ottoman); }
+.tourn-seat-chip.fac-hapsburg, .tourn-seat-chip.fac-spain { background: var(--hapsburg); color: #2b2410; }
+.tourn-seat-chip.fac-england { background: var(--england); }
+.tourn-seat-chip.fac-france { background: var(--france); }
+.tourn-seat-chip.fac-papacy { background: var(--papacy); }
+.tourn-seat-chip.fac-protestant { background: var(--protestant); }
+.tourn-seat-chip.fac-protestant-vq { background: var(--prot-vq, #f7941d); color: #2b2410; }
+.tourn-seat-chip.fac-hre { background: #1f1b17; }
+.tourn-seat-chip.fac-portugal { background: var(--portugal); }
+.tourn-seat-chip.is-left { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 4px, transparent 4px 8px); text-decoration: line-through; }
+.tourn-seat-chip.is-helped { opacity: .55; }
+a.tourn-seat-chip { text-decoration: none; }
+a.tourn-seat-chip:hover, a.tourn-seat-chip:focus-visible { box-shadow: 0 0 0 2px var(--ink); outline: none; }

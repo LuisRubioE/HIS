@@ -289,11 +289,16 @@ class Tournament(Base):
     # None = from the series code (IHISC / IHISL / IHIST)
     format        = Column(String(10), nullable=True)
     rules         = Column(Text, nullable=True)
+    # points per place, "7,4,2,1,0,0" (League and Cup Season 1); None = the
+    # standard table of the game (_POINTS in routers/tournaments.py)
+    points        = Column(String(40), nullable=True)
 
     series     = relationship("TournamentSeries", back_populates="seasons")
     created_by = relationship("User", foreign_keys=[created_by_id])
     games      = relationship("Game", back_populates="tournament")
     players    = relationship("TournamentPlayer", back_populates="tournament", cascade="all, delete-orphan")
+    planned_tables = relationship("TournamentPlannedTable", back_populates="tournament",
+                                  cascade="all, delete-orphan", order_by="TournamentPlannedTable.id")
 
 
 class TournamentPlayer(Base):
@@ -356,6 +361,29 @@ class AuditLog(Base):
     __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
 
 
+class TournamentPlannedTable(Base):
+    """A table of a tournament that is not a game yet: who will sit at it, as
+    far as it is known. Each seat (in its game's faction order) is a confirmed
+    player, a few candidates, or a text such as "Group 3 Winner":
+    [{"faction", "user_id", "candidates": [user ids], "label"}]. It stops
+    showing once a game with the same code exists."""
+    __tablename__ = "tournament_planned_tables"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True)
+    code          = Column(String(20), nullable=False)
+    stage         = Column(String(40), nullable=True)
+    game_type     = Column(String(10), nullable=True)
+    moderator_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
+    note          = Column(Text, nullable=True)
+    seats         = Column(JSON, nullable=False, default=list)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at    = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    tournament = relationship("Tournament", back_populates="planned_tables")
+    moderator  = relationship("User", foreign_keys=[moderator_id])
+
+
 class GameSubstitution(Base):
     __tablename__ = "game_substitutions"
 
@@ -366,7 +394,9 @@ class GameSubstitution(Base):
     in_user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
     substituted_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     seq               = Column(Integer, nullable=False)   # 1-based, sequential within the game
-    turn              = Column(Integer, nullable=True)    # game turn of the substitution
+    turn              = Column(Integer, nullable=True)    # game turn of the substitution; 0 = before the game began
+    # came in only to help finish the table: in a tournament the result does not count for them
+    helped            = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at        = Column(DateTime(timezone=True), server_default=func.now())
 
     game           = relationship("Game", back_populates="substitutions")

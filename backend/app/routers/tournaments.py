@@ -1,10 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session, selectinload, joinedload
+from sqlalchemy.orm import Session, selectinload, joinedload, object_session
 from datetime import datetime, timezone
-from pathlib import Path
-import json
 import re
-import unicodedata
 from typing import List, Optional
 
 from ..database import get_db
@@ -24,6 +21,21 @@ _POINTS: dict[str, dict[int, int]] = {
     "vq":  {1: 10000, 2: 1000, 3: 100, 4: 10, 5: 1, 6: 0},
     "tm":  {1: 10000, 2: 215,  3: 4,   4: 0},
 }
+
+
+def _parse_points(raw) -> Optional[dict[int, int]]:
+    """'7,4,2,1,0,0' → {1: 7, 2: 4, …}; None or empty → None (the standard table)."""
+    if not raw:
+        return None
+    vals = [int(x) for x in str(raw).replace(" ", "").split(",") if x != ""]
+    return {i + 1: v for i, v in enumerate(vals)} or None
+
+
+def _points_of(t: models.Tournament, g: models.Game) -> dict[int, int]:
+    """Points per place of a game in a tournament: the tournament's own table
+    (League and Cup Season 1), else the standard one of the game's title."""
+    return _parse_points(getattr(t, "points", None)) or _POINTS.get(g.game_type or "his", _POINTS["his"])
+
 
 # Victory types that grant 10 bonus VP to the winner in tournament rankings
 _AUTO_VICTORY_BONUS_VP = 10
@@ -89,12 +101,15 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     # Phase 1 – per-player raw data
     # Points come from each game's own game_type — correct for multigame tournaments
     pgames: dict = {}
+    helped = _helped(t)     # a table only helped to finish gives that player nothing
     for g in completed:
-        g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        g_pts           = _points_of(t, g)
         finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
             uid   = gp.user_id
+            if (g.id, uid) in helped:
+                continue
             won   = gp.faction == g.winning_faction
             bonus = _AUTO_VICTORY_BONUS_VP if (won and is_auto_victory) else 0
             pgames.setdefault(uid, []).append({
@@ -136,6 +151,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             wins=sum(1 for e in pgames.get(uid, []) if e["position"] == 1),
             faults=len(faults.get(uid, [])),
             cells=_player_cells(t, uid, stages, tp, faults),
+            cell_seats=_player_cell_seats(t, uid),
             notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
             rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
                    if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
@@ -209,6 +225,9 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
     for g in sorted(t.games, key=lambda g: g.id):
         if g.stage and g.stage not in seen:
             seen[g.stage] = len(seen)
+    for pt in _open_planned(t):
+        if pt.stage and pt.stage not in seen:
+            seen[pt.stage] = len(seen)
     if _format_of(t) == "cup":
         # Rounds a qualified player skips (BYE) show even before their tables exist
         top = max((tp.round or 1 for tp in t.players), default=1)
@@ -220,16 +239,49 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
     return sorted(seen, key=lambda st: _stage_key(st, seen[st]))
 
 
+def _helped(t: models.Tournament) -> set:
+    """(game id, user id) of the tables a player only helped to finish: the
+    substitution says so (helped), or they came in as a substitute while they had
+    a game of their own in the same stage (round, group). The result of such a
+    table does not count for them in the tournament; their own game does. (The
+    rating is another matter: games.py, _elo_recipient.)"""
+    seated: dict = {}
+    for g in t.games:
+        if g.stage:
+            for gp in g.players:
+                seated.setdefault((gp.user_id, g.stage), []).append(g)
+    out = set()
+    for g in t.games:
+        for sb in g.substitutions:
+            uid = sb.in_user_id
+            if not any(gp.user_id == uid for gp in g.players):
+                continue
+            if getattr(sb, "helped", False):
+                out.add((g.id, uid))
+                continue
+            if not g.stage:
+                continue
+            own = [o for o in seated.get((uid, g.stage), []) if o.id != g.id
+                   and not any(s2.in_user_id == uid for s2 in o.substitutions)]
+            if own:
+                out.add((g.id, uid))
+    return out
+
+
 def _game_entries(t: models.Tournament) -> dict:
-    """Per player, one entry per completed game: stage, code, place, points, VP."""
+    """Per player, one entry per completed game: stage, code, place, points, VP.
+    A table a player only helped to finish (_helped) gives them nothing."""
     out: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
-        g_pts = _POINTS.get(g.game_type or "his", _POINTS["his"])
+        g_pts = _points_of(t, g)
         auto = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         ids = [gp.user_id for gp in g.players]
         for gp in g.players:
+            if (g.id, gp.user_id) in helped:
+                continue
             won = gp.faction == g.winning_faction
             out.setdefault(gp.user_id, []).append({
                 "stage": g.stage, "code": g.external_id or f"#{g.id}", "position": gp.final_position or 999,
@@ -254,23 +306,60 @@ def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
     bits = []
     for g in sorted(t.games, key=lambda g: g.external_id or ""):
         for s in g.substitutions:
-            when = f" in Turn {s.turn}" if s.turn else ""
+            when = " before it began" if s.turn == 0 else f" in Turn {s.turn}" if s.turn else ""
             code = g.external_id or f"#{g.id}"
             if s.in_user_id == uid:
-                bits.append(f"Substitution in {code}{when}")
+                helped_only = any(gp.user_id == uid for gp in g.players) and (g.id, uid) in _helped(t)
+                bits.append(f"{'Helped to finish' if helped_only else 'Substitution in'} {code}{when}"
+                            + (" (does not count)" if helped_only else ""))
             if s.out_user_id == uid:
                 bits.append(f"Left {code}-{s.faction.capitalize()}{when}")
     return "; ".join(bits) or None
+
+
+def _hidden_helped(t: models.Tournament, uid: int) -> set:
+    """Game ids of the tables uid only helped to finish that their stage's cell
+    leaves out: those beside a table of their own there (the note says it). A
+    helped table that is all they played in a stage stays in the cell (Cup
+    Season 1: Daniel Squindo's Round 2 is C016), marked as not counting."""
+    helped = {gid for gid, u in _helped(t) if u == uid}
+    own = {g.stage for g in t.games if g.stage and g.id not in helped
+           and any(gp.user_id == uid for gp in g.players)}
+    return {g.id for g in t.games if g.id in helped and g.stage in own}
+
+
+def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
+    """Per stage, the seats behind the table codes of _player_cells: the power
+    the player had at each table (the sheets coloured the cell with it), and
+    the tables they left (DISQ) with the power they left."""
+    helped = {gid for gid, u in _helped(t) if u == uid}
+    hidden = _hidden_helped(t, uid)
+    out: dict = {}
+    for g in sorted(t.games, key=lambda g: g.external_id or ""):
+        if not g.stage:
+            continue
+        code = g.external_id or f"#{g.id}"
+        gt = g.game_type or "his"
+        for gp in g.players:
+            if gp.user_id == uid and g.id not in hidden:   # a table only helped beside their own: just the note
+                out.setdefault(g.stage, []).append({"code": code, "game_id": g.id, "faction": gp.faction, "game_type": gt,
+                                                    **({"helped": True} if g.id in helped else {})})
+        for sb in g.substitutions:
+            if sb.out_user_id == uid:
+                out.setdefault(g.stage, []).append({"code": code, "game_id": g.id, "faction": sb.faction, "game_type": gt,
+                                                    "left": True})
+    return out
 
 
 def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict) -> dict:
     """Per stage: the table code the player sits at, DISQ where they left it,
     BYE where their round says they skipped that stage (Cup)."""
     cells: dict = {}
+    hidden = _hidden_helped(t, uid)
     for g in t.games:
         if not g.stage:
             continue
-        if any(gp.user_id == uid for gp in g.players):
+        if any(gp.user_id == uid for gp in g.players) and g.id not in hidden:   # helped beside their own: only the note
             cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
     for g, s in faults.get(uid, []):
         if g.stage:
@@ -330,14 +419,130 @@ def _stage_table(t: models.Tournament, stage: str, entries: dict, faults: dict, 
         rows[-1]["_key"] = (-rows[-1]["points"], rows[-1]["faults"], -rows[-1]["total_vp"],
                             *[-x for x in places], *win_turns)
     rows.sort(key=lambda r: r["_key"])
-    for r in rows:
-        r.pop("_key")
+    keys = [r.pop("_key") for r in rows]
     done = sum(1 for g in games if g.status == models.GameStatus.completed)
-    return {"stage": stage, "rows": rows, "games": len(games), "completed": done}
+    pending = sum(1 for pt in _open_planned(t) if pt.stage == stage)
+    out = {"stage": stage, "rows": rows, "games": len(games) + pending, "completed": done}
+    out["_keys"] = keys
+    return out
+
+
+_ORD = {1: "Best", 2: "2nd", 3: "3rd", 4: "4th"}
+
+
+def _league_outlook(t: models.Tournament, tables: list) -> Optional[dict]:
+    """The League's way to the Final while it is being played: who goes straight
+    to the Final (each group's winner, confirmed once the group is over), the
+    provisional Play-In tables, and the Final's six seats with where each comes from.
+
+    Play-In (as the League's sheet computes it): the 2nds, 3rds and 4ths of the
+    groups are each ranked among themselves (points, then the group tiebreakers)
+    and dealt in zigzag: table 1 takes the best and the 4th best 2nd, the 2nd and
+    3rd best 3rd, the best and the 4th best 4th; table 2 the rest. If a table
+    would hold three players of the same group, the 4ths are swapped."""
+    groups = [tb for tb in tables if tb["stage"].lower().startswith("group")]
+    if len(groups) < 2:
+        return None
+    dq = {tp.user_id for tp in t.players if tp.disqualified}
+
+    def person(r, group):
+        return {"user_id": r["user_id"], "user_name": r["user_name"], "country": r["country"], "group": group}
+
+    winners, by_rank = [], {2: [], 3: [], 4: []}
+    for tb in groups:
+        eligible = [(r, k) for r, k in zip(tb["rows"], tb["_keys"]) if r["user_id"] not in dq]
+        complete = tb["games"] > 0 and tb["completed"] >= tb["games"]
+        if eligible:
+            winners.append({"source": f"{tb['stage']} Winner", "confirmed": complete,
+                            "player": person(eligible[0][0], tb["stage"])})
+        else:
+            winners.append({"source": f"{tb['stage']} Winner", "confirmed": False, "player": None})
+        for rank in (2, 3, 4):
+            if len(eligible) >= rank:
+                r, k = eligible[rank - 1]
+                by_rank[rank].append((k, person(r, tb["stage"])))
+
+    playin_codes = sorted({g.external_id for g in t.games if (g.stage or "").lower() == "play-in" and g.external_id}
+                          | {pt.code for pt in t.planned_tables if (pt.stage or "").lower() == "play-in"})
+    codes = (playin_codes + ["Play-In 1", "Play-In 2"])[:2]
+    playin = None
+    if all(len(v) == 4 for v in by_rank.values()):
+        ranked = {rank: [p for _, p in sorted(v, key=lambda x: x[0])] for rank, v in by_rank.items()}
+        for rank, ps in ranked.items():
+            for i, p in enumerate(ps):
+                p["role"] = f"{_ORD[i + 1]} {_ORD[rank]}"     # "Best 2nd", "2nd 2nd", … "4th 4th"
+                p["_order"] = (rank, i)
+        deal = {2: ([0, 3], [1, 2]), 3: ([1, 2], [0, 3]), 4: ([0, 3], [1, 2])}
+        tables_ = [[], []]
+        for rank in (2, 3, 4):
+            for ti in (0, 1):
+                tables_[ti] += [ranked[rank][i] for i in deal[rank][ti]]
+
+        def crowded(tb):
+            return any(sum(1 for p in tb if p["group"] == gname) >= 3 for gname in {p["group"] for p in tb})
+        if crowded(tables_[0]) or crowded(tables_[1]):
+            a4 = [p for p in tables_[0] if p in ranked[4]]
+            b4 = [p for p in tables_[1] if p in ranked[4]]
+            for x, y in ((a4[1], b4[1]), (a4[1], b4[0]), (a4[0], b4[1]), (a4[0], b4[0])):
+                t0 = [y if p is x else p for p in tables_[0]]
+                t1 = [x if p is y else p for p in tables_[1]]
+                if not crowded(t0) and not crowded(t1):
+                    x["adjusted"] = y["adjusted"] = True
+                    tables_ = [t0, t1]
+                    break
+        groups_done = all(w["confirmed"] for w in winners)
+        # The order in which they choose their powers: the 2nds, then the 3rds,
+        # then the 4ths, each by their standing (the sheet: position, then points)
+        playin = []
+        for i in (0, 1):
+            ps = sorted(tables_[i], key=lambda p: p["_order"])
+            for n, p in enumerate(ps, 1):
+                p["pick"] = n
+            playin.append({"code": codes[i], "provisional": not groups_done,
+                           "players": [{k: v for k, v in p.items() if k != "_order"} for p in ps]})
+
+    # The Final: the group winners, then the Play-In winners (once those games are over)
+    final = list(winners)
+    for code in codes:
+        g = next((g for g in t.games if g.external_id == code), None)
+        win = None
+        if g and g.status == models.GameStatus.completed:
+            gp = next((gp for gp in g.players if gp.final_position == 1), None)
+            if gp and gp.user:
+                win = {"user_id": gp.user_id, "user_name": gp.user.display_name, "country": gp.user.country, "group": code}
+        final.append({"source": f"{code} Winner", "confirmed": bool(win), "player": win})
+    return {"playin": playin, "final": final}
+
+
+def _open_planned(t: models.Tournament) -> list:
+    """The planned tables that are not games yet (a game with the same code replaces its plan)."""
+    codes = {(g.external_id or "").upper() for g in t.games}
+    return [pt for pt in (t.planned_tables or []) if pt.code.upper() not in codes]
+
+
+def _planned_out(t: models.Tournament, pt: models.TournamentPlannedTable, users: dict) -> dict:
+    def person(uid):
+        u = users.get(uid)
+        return {"user_id": uid, "name": u.display_name if u else f"#{uid}", "country": u.country if u else None}
+    seats = []
+    for s in pt.seats or []:
+        seats.append({
+            "faction": s.get("faction"),
+            "player": person(s["user_id"]) if s.get("user_id") else None,
+            "candidates": [person(c) for c in s.get("candidates") or []],
+            "label": s.get("label") or None,
+        })
+    return {
+        "id": None, "planned_id": pt.id, "code": pt.code, "stage": pt.stage,
+        "game_type": pt.game_type or t.game_type or "his", "status": "planned",
+        "moderator": pt.moderator.display_name if pt.moderator else None, "moderator_id": pt.moderator_id,
+        "note": pt.note, "seats": seats, "players": [], "substitutions": [],
+    }
 
 
 def _schedule(t: models.Tournament, stages: list) -> list:
-    """Every table of the tournament by stage, the ones still to play included."""
+    """Every table of the tournament by stage, the ones still to play included,
+    and the planned tables that are not games yet."""
     order = {st: i for i, st in enumerate(stages)}
     out = []
     for g in sorted(t.games, key=lambda g: (order.get(g.stage, 999), g.external_id or "", g.id)):
@@ -356,6 +561,15 @@ def _schedule(t: models.Tournament, stages: list) -> list:
                                "in": sb.in_user.display_name if sb.in_user else None, "turn": sb.turn}
                               for sb in g.substitutions],
         })
+    planned = _open_planned(t)
+    if planned:
+        ids = {uid for pt in planned for st in (pt.seats or [])
+               for uid in [st.get("user_id")] + list(st.get("candidates") or []) if uid}
+        db = object_session(t)
+        users = {u.id: u for u in db.query(models.User).filter(models.User.id.in_(ids)).all()} if ids and db else {}
+        rows = [_planned_out(t, pt, users) for pt in planned]
+        out.extend(rows)
+        out.sort(key=lambda r: (order.get(r["stage"], 999), r["status"] == "planned", r["code"]))
     return out
 
 
@@ -375,6 +589,7 @@ def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
 def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
     fmt = _format_of(t)
     stages = _ordered_stages(t)
+    league_tables = []
     entries = _game_entries(t)
     faults = _faults(t)
     users = {tp.user_id: tp.user for tp in t.players if tp.user}
@@ -387,13 +602,19 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
                 users.setdefault(sb.out_user_id, sb.out_user)
     game_count = len(t.games)
     completed = sum(1 for g in t.games if g.status == models.GameStatus.completed)
+    if fmt == "league":
+        league_tables = [_stage_table(t, st, entries, faults, users) for st in stages]
 
-    # Per-player games/wins counts within this tournament
+    # Per-player games/wins counts within this tournament (a table only helped
+    # to finish is not one of the player's games: _helped)
     stats: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
         for gp in g.players:
+            if (g.id, gp.user_id) in helped:
+                continue
             s = stats.setdefault(gp.user_id, {"games": 0, "wins": 0})
             s["games"] += 1
             if gp.faction == g.winning_faction:
@@ -440,8 +661,10 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         completed_game_count=completed,
         format=fmt,
         rules=t.rules,
+        points=t.points,
         stages=stages,
-        stage_tables=[_stage_table(t, st, entries, faults, users) for st in stages] if fmt == "league" else [],
+        stage_tables=[{k: v for k, v in tb.items() if k != "_keys"} for tb in league_tables],
+        league_outlook=_league_outlook(t, league_tables) if league_tables else None,
         schedule=_schedule(t, stages),
     )
 
@@ -546,235 +769,90 @@ def get_tournament(tournament_id: int, db: Session = Depends(get_db)):
     return _t_detail(t)
 
 
-# ---- One-off import from the Google Sheets the tournaments used to live in ----
-_BACKFILL_FILE = Path(__file__).resolve().parent.parent / "data" / "tournament_backfill.json"
+# ── Planned tables (the ones that are not games yet) ───────────────────────────
+
+def _clean_seats(db: Session, t: models.Tournament, seats: list) -> list:
+    factions = GAME_FACTIONS.get(t.game_type or "his", GAME_FACTIONS["his"])
+    known = {u.id for u in db.query(models.User.id).all()}
+    out = []
+    for i, s in enumerate(seats[:len(factions)]):
+        uid = s.user_id if s.user_id in known else None
+        cands = [c for c in dict.fromkeys(s.candidates or []) if c in known and c != uid]
+        out.append({"faction": s.faction if s.faction in factions else factions[i],
+                    "user_id": uid, "candidates": [] if uid else cands,
+                    "label": None if uid else ((s.label or "").strip()[:80] or None)})
+    return out
 
 
-def _norm_name(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "")
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"[\s\-.]+", " ", s).strip().casefold()
-
-
-@router.post("/{tournament_id}/backfill")
-def backfill_from_sheets(
-    tournament_id: int,
-    apply: bool = False,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth_utils.require_admin),
-):
-    """Compare this edition with its Google Sheet (snapshot in data/tournament_backfill.json):
-    game stages and moderators, player notes, round, DISQ, licenses, waiting list and
-    withdrawals, substitution turns and the rules. Without ?apply=true nothing is written;
-    the answer lists what would change, what could not be matched, and every result on
-    the site that differs from the sheet (those are reported, never changed)."""
-    t = (
-        db.query(models.Tournament)
-        .options(
-            joinedload(models.Tournament.series),
-            selectinload(models.Tournament.players).joinedload(models.TournamentPlayer.user),
-            selectinload(models.Tournament.games).selectinload(models.Game.players),
-            selectinload(models.Tournament.games).selectinload(models.Game.substitutions),
-        )
-        .filter(models.Tournament.id == tournament_id)
-        .first()
-    )
+def _planned_or_404(db: Session, tournament_id: int, planned_id: Optional[int] = None):
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
     if not t:
         raise HTTPException(status_code=404, detail="Tournament not found")
-    key = f"{(t.series.code or '').upper() if t.series else ''}-{t.season}"
-    try:
-        data = json.loads(_BACKFILL_FILE.read_text(encoding="utf-8")).get(key)
-    except (OSError, ValueError):
-        data = None
-    if not data:
-        raise HTTPException(status_code=404, detail=f"No sheet data for {key}")
+    if planned_id is None:
+        return t, None
+    pt = db.query(models.TournamentPlannedTable).filter(
+        models.TournamentPlannedTable.id == planned_id,
+        models.TournamentPlannedTable.tournament_id == tournament_id).first()
+    if not pt:
+        raise HTTPException(status_code=404, detail="Planned table not found")
+    return t, pt
 
-    users: dict = {}
-    for u in db.query(models.User).all():
-        users.setdefault(_norm_name(u.display_name), []).append(u)
-    changes, warnings, checks = [], [], []
 
-    def user_of(name: str, what: str):
-        found = users.get(_norm_name(name)) or []
-        if len(found) == 1:
-            return found[0]
-        warnings.append(f"{what}: {'no user' if not found else 'several users'} named “{name}”")
-        return None
+@router.post("/{tournament_id}/planned", status_code=201)
+def create_planned_table(
+    tournament_id: int,
+    data: schemas.PlannedTableIn,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, _ = _planned_or_404(db, tournament_id)
+    code = data.code.strip().upper()
+    if any((g.external_id or "").upper() == code for g in t.games) or any(p.code.upper() == code for p in t.planned_tables):
+        raise HTTPException(status_code=409, detail=f"{code} already exists in this tournament")
+    pt = models.TournamentPlannedTable(
+        tournament_id=t.id, code=code, stage=(data.stage or "").strip() or None, game_type=t.game_type,
+        moderator_id=data.moderator_id, note=(data.note or "").strip() or None, seats=_clean_seats(db, t, data.seats))
+    db.add(pt)
+    db.flush()
+    log_action(db, actor, f"Planned table {code} in tournament '{t.name}'", "tournament", t.id)
+    db.commit()
+    return {"id": pt.id}
 
-    def change(kind, target, field, old, new, do):
-        changes.append({"kind": kind, "target": target, "field": field, "old": old, "new": new})
-        if apply:
-            do()
 
-    # Tournament
-    fmt = data.get("format")
-    if fmt and t.format != fmt:
-        change("tournament", t.name, "format", t.format, fmt, lambda: setattr(t, "format", fmt))
-    rules = data.get("rules")
-    if rules and (t.rules or "") != rules:
-        change("tournament", t.name, "rules", f"{len(t.rules or '')} characters", f"{len(rules)} characters",
-               lambda: setattr(t, "rules", rules))
+@router.put("/{tournament_id}/planned/{planned_id}")
+def update_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    data: schemas.PlannedTableIn,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    code = data.code.strip().upper()
+    if code != pt.code.upper() and (any((g.external_id or "").upper() == code for g in t.games)
+                                    or any(p.code.upper() == code for p in t.planned_tables if p.id != pt.id)):
+        raise HTTPException(status_code=409, detail=f"{code} already exists in this tournament")
+    pt.code = code
+    pt.stage = (data.stage or "").strip() or None
+    pt.moderator_id = data.moderator_id
+    pt.note = (data.note or "").strip() or None
+    pt.seats = _clean_seats(db, t, data.seats)
+    log_action(db, actor, f"Edited planned table {code} in tournament '{t.name}'", "tournament", t.id)
+    db.commit()
+    return {"id": pt.id}
 
-    # Games: stage, moderator; results only checked
-    games = {(g.external_id or "").upper(): g for g in t.games}
-    missing = []
-    for row in data.get("games", []):
-        g = games.get(row["code"])
-        if not g:
-            missing.append(row["code"])
-            continue
-        if row.get("stage") and g.stage != row["stage"]:
-            change("game", row["code"], "stage", g.stage, row["stage"], lambda g=g, v=row["stage"]: setattr(g, "stage", v))
-        if row.get("moderator"):
-            mu = user_of(row["moderator"], f"{row['code']} moderator")
-            if mu and g.table_moderator_id != mu.id:
-                old = g.table_moderator.display_name if g.table_moderator else None
-                change("game", row["code"], "moderator", old, mu.display_name,
-                       lambda g=g, v=mu.id: setattr(g, "table_moderator_id", v))
-        if g.status == models.GameStatus.completed and any(s.get("position") for s in row.get("seats", [])):
-            by_user = {gp.user_id: gp for gp in g.players}
-            by_fac = {gp.faction: gp for gp in g.players}
-            for sb in g.substitutions:          # the sheet may name the player who left the seat
-                if sb.faction in by_fac:
-                    by_user.setdefault(sb.out_user_id, by_fac[sb.faction])
-            for seat in row["seats"]:
-                found = users.get(_norm_name(seat["name"])) or []
-                gp = next((by_user[u.id] for u in found if u.id in by_user), None)
-                if not gp:
-                    checks.append(f"{row['code']}: {seat['name']} is not among the site's players")
-                    continue
-                if seat.get("position") is not None and gp.final_position != seat["position"]:
-                    checks.append(f"{row['code']}: {seat['name']} position site {gp.final_position} · sheet {seat['position']}")
-                if seat.get("vp") is not None and gp.victory_points is not None and int(gp.victory_points) != seat["vp"]:
-                    checks.append(f"{row['code']}: {seat['name']} VP site {gp.victory_points} · sheet {seat['vp']}")
-            if row.get("turn") and g.turn_ended and g.turn_ended != row["turn"]:
-                checks.append(f"{row['code']}: turn site {g.turn_ended} · sheet {row['turn']}")
-            if row.get("victory_type") and g.victory_type and g.victory_type != row["victory_type"]:
-                checks.append(f"{row['code']}: victory site {g.victory_type} · sheet {row['victory_type']}")
-    if missing:
-        warnings.append("In the sheet but not on the site yet (skipped): " + ", ".join(missing))
-    in_sheet = {r["code"] for r in data.get("games", [])}
-    extra = sorted(c for c in games if c and c not in in_sheet)
-    if extra:
-        warnings.append("On the site but not in the sheet: " + ", ".join(extra))
 
-    # Players
-    tps = {tp.user_id: tp for tp in t.players}
-    played = {gp.user_id for g in t.games for gp in g.players} | \
-             {sb.out_user_id for g in t.games for sb in g.substitutions}
-    seated_open = {gp.user_id for g in t.games if g.status != models.GameStatus.completed for gp in g.players}
-    for name, p in data.get("players", {}).items():
-        u = user_of(name, "Player")
-        if not u:
-            continue
-        tp = tps.get(u.id)
-        status = p.get("status")
-        if status == "waiting" and u.id in played:
-            status = None                     # on the waiting list, but has played since
-        if status == "withdrawn" and u.id in seated_open:
-            status = None                     # listed as gone, but still has a table to play
-        if not tp:
-            if status == "waiting":
-                change("player", u.display_name, "registered", None, "waiting list",
-                       lambda u=u: db.add(models.TournamentPlayer(tournament_id=t.id, user_id=u.id, status="waiting",
-                                                                  notes=p.get("notes"), license=p.get("license"))))
-            elif any(p.get(k) for k in ("notes", "license", "disqualified", "status")):
-                warnings.append(f"{u.display_name} is in the sheet but not registered in this tournament (skipped)")
-            continue
-        if status and (tp.status or "active") != status:
-            change("player", u.display_name, "status", tp.status or "active", status,
-                   lambda tp=tp, v=status: setattr(tp, "status", v))
-        for field in ("notes", "license"):
-            v = p.get(field)
-            if v and (getattr(tp, field) or "") != v:
-                change("player", u.display_name, field, getattr(tp, field), v,
-                       lambda tp=tp, f=field, v=v: setattr(tp, f, v))
-        if "replaces" in p:
-            want = []
-            for n in p["replaces"]:
-                x = user_of(n, f"{u.display_name} replaces")
-                if x and (x.id in tps or x.id in played):
-                    want.append(x.id)
-                elif x:
-                    warnings.append(f"{u.display_name} replaces {x.display_name}, who is not in this tournament (skipped)")
-            if set(want) != set(_replaces(tp)):
-                names = lambda ids: ", ".join(next((x.display_name for x in sum(users.values(), []) if x.id == i), str(i))
-                                               for i in ids) or None
-                change("player", u.display_name, "replaces", names(_replaces(tp)), names(want),
-                       lambda tp=tp, v=want: setattr(tp, "replaces", ",".join(map(str, v)) or None))
-        if p.get("round") and (tp.round or 1) != p["round"]:
-            change("player", u.display_name, "round", tp.round, p["round"],
-                   lambda tp=tp, v=p["round"]: setattr(tp, "round", v))
-        if p.get("disqualified") and not tp.disqualified:
-            change("player", u.display_name, "disqualified", False, True,
-                   lambda tp=tp: setattr(tp, "disqualified", True))
-        elif p.get("disqualified") is False and tp.disqualified:
-            warnings.append(f"{u.display_name} is DQ on the site but not in the sheet (left as it is)")
-
-    # Substitutions the site never recorded: the sheet says who left which seat and when;
-    # the player in that seat now is who came in (a chain in one seat goes in turn order)
-    chains: dict = {}
-    next_seq = {g.id: max((sb.seq for sb in g.substitutions), default=0) + 1 for g in t.games}
-    for f in data.get("forfeits", []):
-        g = games.get(f["code"])
-        u = user_of(f["player"], "Forfeit")
-        if g and u:
-            chains.setdefault((g.id, f["faction"]), []).append((f, u, g))
-    for (_, fac), items in chains.items():
-        items.sort(key=lambda x: (x[0]["turn"] is None, x[0]["turn"] or 0))
-        g = items[0][2]
-        seat = next((gp for gp in g.players if gp.faction == fac), None)
-        if not seat:
-            warnings.append(f"{g.external_id}: no {fac} seat on the site")
-            continue
-        for i, (f, u, _) in enumerate(items):
-            if any(sb.out_user_id == u.id for sb in g.substitutions):
-                continue                      # already recorded
-            nxt = items[i + 1][1] if i + 1 < len(items) else (seat.user if seat.user_id != u.id else None)
-            if nxt is None or nxt.id == u.id:
-                warnings.append(f"{g.external_id} {fac}: the sheet says {u.display_name} left, "
-                                f"but the site still has them in that seat")
-                continue
-            seq = next_seq[g.id]
-            next_seq[g.id] += 1
-            change("substitution", f"{g.external_id} {fac}", "created", None,
-                   f"{u.display_name} → {nxt.display_name}" + (f" (turn {f['turn']})" if f["turn"] else ""),
-                   lambda g=g, fac=fac, u=u, nxt=nxt, f=f, seq=seq: db.add(models.GameSubstitution(
-                       game_id=g.id, faction=fac, out_user_id=u.id, in_user_id=nxt.id,
-                       substituted_by_id=current_user.id, seq=seq, turn=f["turn"])))
-
-    # Substitution turns, read from the sheet notes (the incoming player's note wins a conflict)
-    wanted: dict = {}
-    for sub in data.get("subs", []):
-        u = user_of(sub["player"], "Substitution")
-        if not u:
-            continue
-        for code in sub["codes"]:
-            g = games.get(code)
-            if not g:
-                continue
-            mine = [sb for sb in g.substitutions if u.id in (sb.in_user_id, sb.out_user_id)]
-            if not mine:
-                warnings.append(f"{code}: no substitution of {u.display_name} recorded on the site (turn {sub['turn']})")
-            for sb in mine:
-                incoming = sb.in_user_id == u.id
-                prev = wanted.get(sb.id)
-                if prev and prev[1] != sub["turn"]:
-                    warnings.append(f"{code} {sb.faction}: the sheet gives turn {prev[1]} and turn {sub['turn']}")
-                    if prev[2] or not incoming:
-                        continue
-                wanted[sb.id] = (sb, sub["turn"], incoming, code)
-    for sb, turn, _, code in wanted.values():
-        if sb.turn != turn:
-            change("substitution", f"{code} {sb.faction}", "turn", sb.turn, turn,
-                   lambda sb=sb, v=turn: setattr(sb, "turn", v))
-
-    if apply and changes:
-        log_action(db, current_user, f"Imported {len(changes)} change(s) to tournament '{t.name}' from its Google Sheet",
-                   "tournament", t.id)
-        db.commit()
-    return {"tournament": t.name, "sheet": key, "applied": bool(apply and changes),
-            "changes": changes, "warnings": warnings, "checks": checks}
+@router.delete("/{tournament_id}/planned/{planned_id}", status_code=204)
+def delete_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    log_action(db, actor, f"Removed planned table {pt.code} from tournament '{t.name}'", "tournament", t.id)
+    db.delete(pt)
+    db.commit()
 
 
 @router.delete("/{tournament_id}", status_code=204)
@@ -864,7 +942,12 @@ def remove_or_disqualify_player(
     is_staff = current_user.role in (models.UserRole.admin, models.UserRole.moderator)
     is_self = current_user.id == user_id
 
-    if t.status == models.TournamentStatus.upcoming:
+    played = any(gp.user_id == user_id for g in t.games for gp in g.players) or any(
+        user_id in (sb.out_user_id, sb.in_user_id) for g in t.games for sb in g.substitutions)
+    if t.status == models.TournamentStatus.upcoming or (
+            (tp.status or "active") == "waiting" and not played and t.status != models.TournamentStatus.completed):
+        # Before the start, or someone on the waiting list who never played:
+        # the registration goes (a disqualification would be wrong for them)
         if not is_staff and not is_self:
             raise HTTPException(status_code=403, detail="Not authorized")
         db.delete(tp)
@@ -956,7 +1039,9 @@ def patch_tournament(
         t.rules = data.rules or None
     if "format" in data.model_fields_set:
         t.format = data.format or None
-    changed = [f for f in ("description", "rules", "format") if f in data.model_fields_set]
+    if "points" in data.model_fields_set:
+        t.points = data.points or None
+    changed = [f for f in ("description", "rules", "format", "points") if f in data.model_fields_set]
     if changed:
         log_action(db, actor, f"Edited the {', '.join(changed)} of tournament '{t.name}'", "tournament", t.id)
     db.commit()

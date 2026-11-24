@@ -375,7 +375,7 @@ def player_profile(
 
     for s in user_subs:
         g = games_cache.get(s.game_id)
-        if not g:
+        if not g or s.turn == 0:      # turn 0: before the game began, whoever came in played it
             continue
         wf = g.winning_faction
         if s.in_user_id == user_id and s.faction != wf:
