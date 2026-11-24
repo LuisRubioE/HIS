@@ -1922,37 +1922,37 @@
     "seats": [
      {
       "name": "Simon Hepple",
-      "position": null,
-      "vp": null
+      "position": 3,
+      "vp": 24
      },
      {
       "name": "Felix Yu",
-      "position": null,
-      "vp": null
+      "position": 5,
+      "vp": 22
      },
      {
       "name": "Kirk Harris",
-      "position": null,
-      "vp": null
+      "position": 1,
+      "vp": 26
      },
      {
       "name": "Eoin Corrigan",
-      "position": null,
-      "vp": null
+      "position": 4,
+      "vp": 22
      },
      {
       "name": "Alexis Veya",
-      "position": null,
-      "vp": null
+      "position": 6,
+      "vp": 19
      },
      {
       "name": "Rick Byrens",
-      "position": null,
-      "vp": null
+      "position": 2,
+      "vp": 26
      }
     ],
-    "turn": null,
-    "victory_type": null
+    "turn": 7,
+    "victory_type": "standard"
    },
    {
     "code": "C039",
@@ -2078,37 +2078,37 @@
     "seats": [
      {
       "name": "Taylor Harmon",
-      "position": null,
-      "vp": null
+      "position": 5,
+      "vp": 20
      },
      {
       "name": "Enrique Prieto",
-      "position": null,
-      "vp": null
+      "position": 1,
+      "vp": 27
      },
      {
       "name": "Nick Benedict",
-      "position": null,
-      "vp": null
+      "position": 2,
+      "vp": 24
      },
      {
       "name": "Remi Majorel",
-      "position": null,
-      "vp": null
+      "position": 3,
+      "vp": 23
      },
      {
       "name": "Emilio Perrone",
-      "position": null,
-      "vp": null
+      "position": 4,
+      "vp": 21
      },
      {
       "name": "Konstantin Sakaev",
-      "position": null,
-      "vp": null
+      "position": 6,
+      "vp": 15
      }
     ],
-    "turn": null,
-    "victory_type": null
+    "turn": 8,
+    "victory_type": "standard"
    },
    {
     "code": "C043",
@@ -2656,6 +2656,7 @@
     "round": 2
    },
    "Aaron Lipka": {
+    "notes": "Helped finishing C038-Hapsburgs in Turn 7",
     "disqualified": false,
     "round": 1
    },
@@ -2746,13 +2747,14 @@
    },
    "Enrique Prieto": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Eoin Corrigan": {
     "disqualified": false,
     "round": 1
    },
    "Felix Yu": {
+    "notes": "Forfeited from C038-Hapsburg in Turn 7",
     "disqualified": false,
     "round": 1
    },
@@ -2775,7 +2777,7 @@
    },
    "Gonzalo Pro": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Guillaume Lucas": {
     "disqualified": false,
@@ -2856,7 +2858,7 @@
    },
    "Kirk Harris": {
     "disqualified": false,
-    "round": 1
+    "round": 2
    },
    "Luis Rubio": {
     "disqualified": false,
@@ -2868,7 +2870,7 @@
    },
    "Marek Piwonski": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Mark Benson": {
     "disqualified": false,
@@ -2895,7 +2897,7 @@
     "round": 2
    },
    "Michal Gehrke": {
-    "notes": "3 missing games... 26-27 winners",
+    "notes": "1 remaining game: 26 winners. TOP 14 go to Round 2, 15-26 play 2 games",
     "disqualified": false,
     "round": 3
    },
@@ -2909,7 +2911,7 @@
    },
    "Nick Benedict": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Olivier Barthelemy": {
     "disqualified": false,
@@ -2927,7 +2929,7 @@
    },
    "Pep Monne": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Piotr Pilawski": {
     "disqualified": false,
@@ -2947,7 +2949,7 @@
    },
    "Ryan Irving": {
     "disqualified": false,
-    "round": 2
+    "round": 3
    },
    "Sergi Coma": {
     "disqualified": false,
@@ -3134,6 +3136,13 @@
     "turn": 5
    },
    {
+    "player": "Felix Yu",
+    "codes": [
+     "C038"
+    ],
+    "turn": 7
+   },
+   {
     "player": "Gus Ingenluyff",
     "codes": [
      "C027"
@@ -3203,6 +3212,12 @@
    }
   ],
   "forfeits": [
+   {
+    "player": "Felix Yu",
+    "code": "C038",
+    "faction": "hapsburg",
+    "turn": 7
+   },
    {
     "player": "Gus Ingenluyff",
     "code": "C027",
