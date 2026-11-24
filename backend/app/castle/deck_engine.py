@@ -3301,8 +3301,11 @@ def _tm_colony_take_resource(
     extra_data: Optional[dict] = None,
     container: Optional[int] = None,
     acting_faction: Optional[str] = None,
+    secret: bool = False,
 ) -> models.CastleGameCardInstance:
     """Generic: move the resource off a colony to a target state/player.
+    secret: the journal does not name the resource (it stays hidden from the
+    other players, as a resource under a Nao is).
 
     `acting_faction` overrides the log's 'faction' attribution — used when
     the mod triggers the action on behalf of a colony (so the log reads
@@ -3356,7 +3359,7 @@ def _tm_colony_take_resource(
         "colony": colony_name,
         "faction": actor or col.get("owner", "none"),
         "owner_faction": col.get("owner", "none"),
-        "card_name": inst.card.name,
+        **({} if secret else {"card_name": inst.card.name}),
         "target_state": target_state,
         "target_faction": target_player.faction if target_player else None,
         **(extra_data or {}),
@@ -3364,7 +3367,7 @@ def _tm_colony_take_resource(
     if loot_container_value is not None:
         data["container"] = loot_container_value
     _log(db, game.id, turn, user_id, user_name, action_type, data,
-         card_instance_id=inst.id)
+         card_instance_id=None if secret else inst.id)
     return inst
 
 

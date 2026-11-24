@@ -1057,7 +1057,9 @@ const ENG_STEP = { rains: 'Torrential Rains? (the other players, 13.1 step 4)', 
   n_cancel: 'A Combat card was played: Witchcraft?', n_adm_before: 'Naval combat: Admiralty for the Nasrid? (before the roll)',
   n_after: 'Naval combat: Admiralty? (after the roll, 5 dice for either side)', n_losses: 'Naval casualties (16.2 step 8)',
   n_retreat: 'Naval retreat (16.2 step 9)',
-  p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)' };
+  p_rains: 'Piracy: Torrential Rains? (the other players; it prohibits it)', p_awards: 'Piracy: the target chooses the awards (16.4 step 5)',
+  x_rains: 'Nao piracy: Torrential Rains? (the other players; it prohibits it)', x_awards: 'Nao piracy: the target chooses the awards (16.5 step 5)',
+  x_keep: 'Nao piracy: over its capacity, which resources the Nao keeps (16.5 step 6)', x_home: 'Nao piracy: does the Nao return home now? (16.5 step 7)' };
 function engState() { const st = (S.game.game_variables || {}).tm_engagement; return st && st.step !== 'done' ? st : null; }
 function picksEditor(avail, name, full = true) {
   return (avail || []).map((p, i) => p.cls
@@ -1153,24 +1155,44 @@ function openPiracy() {
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
   const zonesOf = (pl) => [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit === 'ns' && playerOf(cat(m.ctype)?.power) === pl
     && (S.def.seas || []).some(z => z.id === m.space && !String(z.id).startsWith('ocean_'))).map(m => m.space))];
-  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4)</div>
+  const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">☠ Initiate Piracy (16.4, 16.5)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">The server rolls the target's dice against your ships, then yours; the target chooses the awards. Out-of-the-rules declarations (not at war, the marker limits) are allowed but noted.</div>
     ${players.length > 1 ? `<div class="text-xs">Pirate <select id="tm-pi-who">${players.map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('')}</select></div>` : ''}
-    <div class="tm-row text-xs"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Where</span><select id="tm-pi-mode"><option value="main">Main map: squadrons or corsairs in a Sea Zone (16.4)</option><option value="nao">Exploration Map: a Nao in an Ocean Zone (16.5)</option></select></div>
+    <div class="tm-row text-xs" id="tm-pi-zone-row"><span class="tm-lbl">Sea Zone</span><select id="tm-pi-zone"></select></div>
+    <div class="tm-row text-xs" id="tm-pi-nao-row" style="display:none"><span class="tm-lbl">Nao</span><select id="tm-pi-nao"></select></div>
     <div class="tm-row text-xs"><span class="tm-lbl">Target</span><select id="tm-pi-target"></select></div>
     <label class="text-xs"><input type="checkbox" id="tm-pi-event"> by Barbary Pirates of Tlemcen or Algiers Regency (no piracy marker)</label>
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-pi-go">Piracy →</button></div>`);
   const who = () => box.querySelector('#tm-pi-who')?.value || players[0];
+  const naoMode = () => box.querySelector('#tm-pi-mode').value === 'nao';
+  const naosOf = (pl) => S.markers.filter(m => m.kind === 'nao' && String(m.space || '').startsWith('ocean_') && playerOf(S.def.naos.find(n => n.id === m.id)?.power) === pl);
+  const settlers = (zone) => { const cols = (S.game.game_variables || {}).colonies || {};
+    return [...new Set(Object.values(cols).filter(c => c && c.ocean === zone && PLAYERS.includes(c.owner) && c.owner !== who()).map(c => c.owner))]; };
   const fill = () => {
+    box.querySelector('#tm-pi-zone-row').style.display = naoMode() ? 'none' : ''; box.querySelector('#tm-pi-nao-row').style.display = naoMode() ? '' : 'none';
+    if (naoMode()) {
+      const ns = naosOf(who());
+      box.querySelector('#tm-pi-nao').innerHTML = ns.map(m => `<option value="${m.id}">${ESC(itemName({ kind: 'nao', id: m.id }))} in ${ESC(placeName(m.space))}${m.damaged ? ' (damaged)' : ''}</option>`).join('') || '<option value="">(no Nao of yours in an Ocean Zone)</option>';
+      const z = ns.find(m => m.id === box.querySelector('#tm-pi-nao').value)?.space;
+      box.querySelector('#tm-pi-target').innerHTML = settlers(z).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('') || '<option value="">(no settlement of another player there)</option>';
+      return;
+    }
     const zs = zonesOf(who());
     box.querySelector('#tm-pi-zone').innerHTML = zs.map(z => `<option value="${z}">${ESC(placeName(z))}</option>`).join('') || '<option value="">(no ships of yours at sea)</option>';
     box.querySelector('#tm-pi-target').innerHTML = PIRACY_TARGETS.filter(([, pw]) => playerOf(pw) !== who())
       .map(([t]) => `<option value="${t}">${ESC(t === 'spain' ? 'Spain (Castile and Aragon)' : powerName(t))}</option>`).join('');
   };
-  box.querySelector('#tm-pi-who')?.addEventListener('change', fill); fill();
+  box.querySelector('#tm-pi-who')?.addEventListener('change', fill);
+  box.querySelector('#tm-pi-mode').addEventListener('change', fill);
+  box.querySelector('#tm-pi-nao').addEventListener('change', fill); fill();
   box.querySelector('#tm-pi-go').addEventListener('click', async () => {
-    const body = { zone: box.querySelector('#tm-pi-zone').value, target: box.querySelector('#tm-pi-target').value, event: box.querySelector('#tm-pi-event').checked };
-    try { await S.ctx.api.tmPiracy(S.game.id, body, who()); close(); S.ctx.reload(); }
+    const event = box.querySelector('#tm-pi-event').checked, target = box.querySelector('#tm-pi-target').value;
+    try {
+      if (naoMode()) await S.ctx.api.tmNaoPiracy(S.game.id, { nao: box.querySelector('#tm-pi-nao').value, target, event }, who());
+      else await S.ctx.api.tmPiracy(S.game.id, { zone: box.querySelector('#tm-pi-zone').value, target, event }, who());
+      close(); S.ctx.reload();
+    }
     catch (e) { alert('No piracy: ' + e.message); }
   });
 }
@@ -1241,7 +1263,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : st.kind === 'piracy' ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : (st.kind === 'piracy' || st.kind === 'ocean_piracy') ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'ocean_piracy' ? `Nao piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>
@@ -1251,7 +1273,7 @@ function renderEngage() {
     const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
-         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains'].includes(st.step)) {
+         'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
       ctl = `${who}<span class="tm-acts"><button class="btn-secondary btn-sm" data-eng="pass">Pass</button>
         ${(cards || []).map(c => `<button class="btn-primary btn-sm" data-eng="card" data-nid="${c}">Play ${ESC(ENG_CARD[c] || c)}</button>`).join(' ')}</span>`;
       if (st.step === 'n_after') ctl += `<div class="text-xs">Admiralty: 5 more dice for <label><input type="radio" name="tm-adm" value="att" checked> the attacker</label> <label><input type="radio" name="tm-adm" value="def"> the defender</label></div>`;
@@ -1284,10 +1306,22 @@ function renderEngage() {
       ctl = `${who}<div class="text-xs">${pend.relief ? 'The relief force lost on equal hits (15.2): choose who goes inside; ' : ''}${pend.inside_max ? `Into the fortification (up to ${pend.inside_max}): ${picksEditor((pend.avail || []).filter(p => p.cls), 'engin', false)} · ` : ''}
         the rest to <select id="tm-eng-dest">${(pend.destinations || []).map(x => `<option value="${x}">${ESC(placeName(x))}</option>`).join('') || '<option value="">(no legal space: eliminated)</option>'}</select></div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="retreat">Retreat</button></span>`;
-    } else if (ask === 'p_awards') {
-      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed' };
+    } else if (ask === 'x_keep') {
+      ctl = `${who}<div class="text-xs">The Nao carries ${pend.keep}: choose ${pend.keep === 1 ? 'the resource it keeps' : 'the resources it keeps'}; the rest are discarded. <span id="tm-keep-list">…</span></div>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="keep">Keep these</button></span>`;
+      S.ctx.api.getStoredLoot(S.game.id, answerFor).then(rows => {     // names: only the pirate sees them
+        const el = document.getElementById('tm-keep-list'); if (!el) return;
+        el.innerHTML = (pend.ids || []).map(id => { const r = (rows || []).find(x => x.id === id);
+          return `<label class="tm-cb-f"><input type="checkbox" data-keep="${id}"> ${ESC(r?.card?.name || r?.card_name || ('resource #' + id))}</label>`; }).join(' ');
+      }).catch(() => {});
+    } else if (ask === 'x_home') {
+      ctl = `${who}<span class="text-xs">Its resources to your Warehouse (revealed) and the Nao to the Turn Track, or it stays in the Ocean Zone.</span>
+        <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="home">Return home</button> <button class="btn-secondary btn-sm" data-eng="stay">Stay</button></span>`;
+    } else if (ask === 'p_awards' || ask === 'x_awards') {
+      const caps = pend.caps || {}, NAME = { ship: 'naval units of yours eliminated', card: 'cards drawn at random from your hand', vp: 'VP for the pirate', order: 'Military Orders removed', resource: 'resources from your settlements' };
       ctl = `${who}<div class="text-xs">${pend.n} hit${pend.n === 1 ? '' : 's'}: divide them as equally as possible among the awards that help the pirate (none a second time until each possible one is given once).
-        ${['ship', 'card', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<label class="tm-cb-f">${NAME[a]} (max ${caps[a]}) <input type="number" min="0" max="${caps[a]}" value="0" data-aw="${a}" style="width:3.5rem"></label>`).join(' ')}
+        ${['ship', 'card', 'resource', 'vp', 'order'].filter(a => caps[a] > 0).map(a => `<label class="tm-cb-f">${NAME[a]} (max ${caps[a]}) <input type="number" min="0" max="${caps[a]}" value="0" data-aw="${a}" style="width:3.5rem"></label>`).join(' ')}
+        ${(pend.colonies || []).length ? `<div>Your fortress let you choose the settlements the resources come from: ${pend.colonies.map(c => `<label class="tm-cb-f"><input type="checkbox" data-awc="${c}"> ${ESC(placeName(c))}</label>`).join(' ')}</div>` : ''}
         ${caps.ship > 0 ? `<div>Which naval units: ${(pend.ships || []).map((x, i) => `<label class="tm-cb-f">${ESC(clsShort(x.cls, x.n))} in ${ESC(placeName(x.space))} <input type="number" min="0" max="${x.n}" value="0" data-aws="${i}" style="width:3.5rem"></label>`).join(' ')}</div>` : ''}</div>
         <span class="tm-acts"><button class="btn-primary btn-sm" data-eng="awards">Give these awards</button></span>`;
     } else if (ask === 'n_intercept') {
@@ -1339,7 +1373,9 @@ function renderEngage() {
     else if (a === 'awards') {
       body.data.choice = {}; box.querySelectorAll('[data-aw]').forEach(i => { body.data.choice[i.dataset.aw] = parseInt(i.value, 10) || 0; });
       body.data.ships = (pend.ships || []).map((x, i) => ({ space: x.space, cls: x.cls, n: parseInt(box.querySelector(`[data-aws="${i}"]`)?.value, 10) || 0 })).filter(x => x.n);
+      body.data.colonies = [...box.querySelectorAll('[data-awc]:checked')].map(i => i.dataset.awc);
     }
+    else if (a === 'keep') body.data.keep = [...box.querySelectorAll('[data-keep]:checked')].map(i => parseInt(i.dataset.keep, 10));
     if (a === 'close' && !confirm('Close this sequence? The map stays as it is now.')) return;
     b.disabled = true;
     try {

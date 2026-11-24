@@ -94,6 +94,53 @@ class DbPort:
         return True
 
 
+    # ── the Exploration Map (games/tm/ocean_piracy.py): settlements and Nao loot ──
+    def choose(self, items: list, why: str):
+        if self._rng is None:
+            self._rng = rng_for(self.db, self.game)
+        return self._rng.choice(sorted(items), why=why)
+
+    def loot_containers(self, faction: str) -> int:
+        return de._max_loot_containers(self.game, faction)
+
+    def loot_ids(self, faction: str, container: int) -> List[int]:
+        pl = self._player(faction)
+        if pl is None:
+            return []
+        q = (self.db.query(m.CastleGameCardInstance.id)
+             .filter(m.CastleGameCardInstance.game_id == self.game.id, m.CastleGameCardInstance.state == "stored_loot",
+                     m.CastleGameCardInstance.held_by_player_id == pl.id,
+                     m.CastleGameCardInstance.loot_container == container)
+             .order_by(m.CastleGameCardInstance.id))
+        return [i for (i,) in q.all()]
+
+    def discard_loot(self, ids: List[int]) -> None:
+        for i in ids:
+            inst = self.db.query(m.CastleGameCardInstance).filter(m.CastleGameCardInstance.id == i).first()
+            if inst is not None and inst.state == "stored_loot":
+                inst.state, inst.held_by_player_id, inst.loot_container = "discarded", None, None
+                inst.played_at = datetime.now(timezone.utc)
+        self.db.flush()
+
+    def colony_to_loot(self, colony: str, faction: str, container: int) -> None:
+        de._tm_colony_take_resource(self.db, self.game, colony, "stored_loot", self._player(faction), self.uid, self.uname,
+                                    action_type="tm_ocean_piracy_resource", extra_data={"piracy": True},
+                                    container=container, acting_faction=faction, secret=True)
+
+    def loot_home(self, faction: str, container: int) -> int:
+        """A Nao home with its loot: the resources to the Warehouse, revealed as in 18.8."""
+        pl = self._player(faction)
+        ids = self.loot_ids(faction, container)
+        for i in ids:
+            inst = self.db.query(m.CastleGameCardInstance).filter(m.CastleGameCardInstance.id == i).first()
+            inst.state, inst.held_by_player_id, inst.loot_container = "in_hand", pl.id, None
+            inst.drawn_at = datetime.now(timezone.utc)
+            self.db.flush()
+            de._tm_reveal_resource(self.db, self.game, inst, faction, self.uid, self.uname, now=True)
+        self.db.flush()
+        return len(ids)
+
+
 def impulses_of(db, game, faction: str) -> int:
     rows = (db.query(m.CastleActionLog.action_data)
             .filter(m.CastleActionLog.game_id == game.id, m.CastleActionLog.turn_number == (game.current_turn or 1),

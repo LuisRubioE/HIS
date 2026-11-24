@@ -1496,6 +1496,40 @@ def tm_piracy(
     return {"engagement": _public(st)}
 
 
+class _TmNaoPiracyIn(BaseModel):
+    nao: str
+    target: str
+    event: bool = False
+
+
+@router.post("/games/{game_id}/tm/nao-piracy")
+def tm_nao_piracy(
+    game_id: int, body: _TmNaoPiracyIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Piracy on the Exploration Map by a Nao (16.5; castle/games/tm/ocean_piracy.py)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import ocean_piracy as tm_op
+    from ..games.tm.engagement_db import DbPort as _EngPort
+    from ..games.tm.windows import public as _public
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owned = [p.faction for p in game.players if p.user_id == current_user.id and p.status == "confirmed"]
+    player = (faction or "").strip().lower() or (owned[0] if len(owned) == 1 else None)
+    if not player or (player not in owned and not mod):
+        raise HTTPException(403, "Say for which player the piracy is")
+    try:
+        st = tm_op.start(_EngPort(db, game, current_user.id, current_user.display_name), body.nao, body.target, player,
+                         event=body.event)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, current_user, st.get("warnings") or [], "Piracy", st.get("to") or "", st.get("to") or "")
+    db.commit()
+    return {"engagement": _public(st)}
+
+
 class _TmSiegeRetreatIn(BaseModel):
     space: str
     to: str

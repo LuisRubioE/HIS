@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=69';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=63';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=70';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=64';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -4274,6 +4274,13 @@ function _tmEngageLine(t, d) {
     case 'tm_piracy_defence': return `${d.target_name || P(d.target)} rolls ${(d.dice || []).length} dice against the pirates (${['in_zone', 'ships', 'fortresses', 'order'].filter(k => (d.from || {})[k]).map(k => `${({ in_zone: 'ships in the zone', ships: 'squadrons next to it', fortresses: 'fortresses', order: 'Military Order' })[k]} ${d.from[k]}`).join(', ') || 'nothing'}): ${(d.dice || []).join(' ') || '—'} → ${d.hits} hit${d.hits === 1 ? '' : 's'}${d.lost ? `; lost: ${d.lost}` : ''}${(d.leaders || []).length ? `; ${d.leaders.join(', ')} to the Turn Track` : ''}`;
     case 'tm_piracy_roll': return `${P(d.player)} rolls ${(d.dice || []).length} piracy dice (${d.base}${d.rating ? ` + leaders' Piracy ${d.rating}` : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
     case 'tm_piracy_awards': return `Piracy: ${d.target_name || P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
+    case 'tm_ocean_piracy_start': return `${P(d.player)}'s ${d.nao} initiates piracy in ${d.zone} against ${P(d.target)}${d.event ? ' (by event: no marker)' : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
+    case 'tm_ocean_piracy_defence': return `${P(d.target)} rolls ${(d.dice || []).length} dice against the Nao (fortresses ${(d.from || {}).fortresses || 0}, squadrons ${(d.from || {}).squadrons || 0}, 2 as defender): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}: the Nao is ${({ removed: 'removed from the game', damaged: 'damaged', unharmed: 'unharmed' })[d.nao] || d.nao}`;
+    case 'tm_ocean_piracy_roll': return `${P(d.player)}'s Nao rolls ${(d.dice || []).length} piracy dice (Piracy ${d.rating}${d.damaged ? ', damaged' : ''}): ${(d.dice || []).join(' ')} → ${d.hits} hit${d.hits === 1 ? '' : 's'}`;
+    case 'tm_ocean_piracy_resource': return `A resource from ${(d.colony || '').replace(/_/g, ' ')} goes under ${P(d.target_faction)}'s Nao (hidden)`;
+    case 'tm_ocean_piracy_awards': return `Nao piracy: ${P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
+    case 'tm_ocean_piracy_keep': return `${P(d.player)}'s Nao is over its capacity: ${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded`;
+    case 'tm_ocean_piracy_home': return `${P(d.player)}'s Nao returns home${d.resources ? ` with ${d.resources} resource${d.resources === 1 ? '' : 's'} for the Warehouse` : ''}; to the Turn Track`;
     case 'tm_naval_retreat': return d.eliminated ? `${P(d.player)}: no place to retreat, ${d.what} to the Turn Track` : `${P(d.player)} retreats ${d.what} to ${d.to}`;
   }
   return t;
@@ -9058,6 +9065,8 @@ const ACTION_EMOJI = {
   tm_battle_break: '⚔',
   tm_battle_relief: '⚔',
   tm_naval_start: '⚓', tm_naval_enter: '⚓', tm_naval_intercept: '⚓', tm_naval_avoid: '⚓', tm_naval_avoid_end: '⚓',
+  tm_ocean_piracy_start: '☠', tm_ocean_piracy_defence: '☠', tm_ocean_piracy_roll: '☠', tm_ocean_piracy_resource: '☠',
+  tm_ocean_piracy_awards: '☠', tm_ocean_piracy_keep: '☠', tm_ocean_piracy_home: '☠',
   tm_piracy_start: '☠', tm_piracy_defence: '☠', tm_piracy_roll: '☠', tm_piracy_awards: '☠',
   tm_naval_card: '⚓', tm_naval_combat: '⚓', tm_naval_roll: '⚓', tm_naval_result: '⚓', tm_naval_losses: '⚓', tm_naval_retreat: '⚓',
   tm_wedding: '💍',
@@ -9537,6 +9546,8 @@ function _formatLogEntryText(e) {
     case 'tm_naval_start': case 'tm_naval_enter': case 'tm_naval_intercept': case 'tm_naval_avoid': case 'tm_naval_avoid_end':
     case 'tm_naval_card': case 'tm_naval_combat': case 'tm_naval_roll': case 'tm_naval_result': case 'tm_naval_losses': case 'tm_naval_retreat':
     case 'tm_piracy_start': case 'tm_piracy_defence': case 'tm_piracy_roll': case 'tm_piracy_awards':
+    case 'tm_ocean_piracy_start': case 'tm_ocean_piracy_defence': case 'tm_ocean_piracy_roll': case 'tm_ocean_piracy_resource':
+    case 'tm_ocean_piracy_awards': case 'tm_ocean_piracy_keep': case 'tm_ocean_piracy_home':
       return _tmEngageLine(e.action_type, d);
     case 'tm_move':
       return (d.text || '').replace(/^⤳ /, '') + ((d.notes || []).length ? ` (${d.notes.join('; ')})` : '')
