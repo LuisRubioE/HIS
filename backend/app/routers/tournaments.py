@@ -310,9 +310,8 @@ def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
         code = g.external_id or f"#{g.id}"
         gt = g.game_type or "his"
         for gp in g.players:
-            if gp.user_id == uid:
-                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt,
-                                                    "helped": (g.id, uid) in helped})
+            if gp.user_id == uid and (g.id, uid) not in helped:   # a table only helped: just the note
+                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt})
         for sb in g.substitutions:
             if sb.out_user_id == uid:
                 out.setdefault(g.stage, []).append({"code": code, "faction": sb.faction, "game_type": gt, "left": True})
@@ -327,9 +326,8 @@ def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict
     for g in t.games:
         if not g.stage:
             continue
-        if any(gp.user_id == uid for gp in g.players):
-            code = g.external_id or f"#{g.id}"
-            cells.setdefault(g.stage, []).append(f"{code} (helped)" if (g.id, uid) in helped else code)
+        if any(gp.user_id == uid for gp in g.players) and (g.id, uid) not in helped:   # helped: only the note
+            cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
     for g, s in faults.get(uid, []):
         if g.stage:
             cells.setdefault(g.stage, []).append("DISQ")
