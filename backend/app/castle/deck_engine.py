@@ -7386,31 +7386,52 @@ def _apply_ruler_succession(
         "reason": reason,
         "source_card": source_card,
     })
-    if game.game_type_code == "tm" and new_ruler == "ferdinand_ii":
-        _tm_flip_ferdinand(db, game, turn, user_id, user_name)
+    if game.game_type_code == "tm" and new_ruler in ("ferdinand_ii", "cardinal_cisneros"):
+        tm_ferdinand_sync(db, game, user_id, user_name)
 
 
 # 20.5: Ferdinand's counter is one, two-sided: Aragon and Castile (it commands
 # both, 5.1), and on its red reverse the Crown of Aragon alone. "Isabella Dies,
-# Crown of Castile Split" flips it to the red side. The map keeps the sides as
-# two leader ids; the flip changes the one on the map. (The displacements of
-# 20.5 stay with the players.)
+# Crown of Castile Split" flips it to the red side, and "Cardinal Cisneros
+# Regent", which cancels Isabella's death's restrictions, back (the owner's
+# ruling, 24 November 2026). So the side follows the Spanish ruler: red while
+# it is Ferdinand II. The map keeps the sides as two leader ids; this puts the
+# right one wherever Ferdinand is, after every write (castle/derived.py), which
+# also corrects games set up with the red side. (20.5's displacements stay with
+# the players.)
 TM_FERDINAND_SIDES = ("ferdinand", "ferdinand_aragon")
 
 
-def _tm_flip_ferdinand(db: Session, game: models.CastleGame, turn: int,
-                       user_id: Optional[int], user_name: str) -> bool:
+def tm_ferdinand_side(gv: dict) -> str:
+    return "ferdinand_aragon" if ((gv or {}).get("rulers") or {}).get("spain") == "ferdinand_ii" else "ferdinand"
+
+
+def tm_ferdinand_sync(db: Session, game: models.CastleGame, user_id: Optional[int] = None,
+                      user_name: str = "system") -> Optional[str]:
+    """Ferdinand's counter on the side the Spanish ruler calls for; the side put, or None."""
+    if game.game_type_code != "tm":
+        return None
     gv = dict(game.game_variables or {})
     ms = gv.get("tm_markers")
     if not isinstance(ms, list):
-        return False
-    hit = [m for m in ms if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == "ferdinand"]
-    if not hit:
-        return False
-    gv["tm_markers"] = [dict(m, id="ferdinand_aragon") if m in hit else m for m in ms]
+        return None
+    st = gv.get("tm_engagement")
+    if isinstance(st, dict) and st.get("step") not in (None, "done"):
+        return None                                   # a sequence holds leaders by id: after it
+    want = tm_ferdinand_side(gv)
+    board = _tm_board_def()
+    on_map = lambda sp: sp in board["spaces"] or sp in (board.get("seas") or {})
+    # only on the map: a captive in a dungeon (the Diplomacy captive list holds his id)
+    # or on the Turn Track keeps his side until he is back
+    wrong = [m for m in ms if isinstance(m, dict) and m.get("kind") == "leader"
+             and m.get("id") in TM_FERDINAND_SIDES and m.get("id") != want and on_map(m.get("space"))]
+    if not wrong:
+        return None
+    gv["tm_markers"] = [dict(m, id=want) if any(m is w for w in wrong) else m for m in ms]
     _tm_save_gv(db, game, gv)
-    _log(db, game.id, turn, user_id, user_name, "tm_ferdinand_flipped", {"space": hit[0].get("space")})
-    return True
+    _log(db, game.id, game.current_turn or 1, user_id, user_name, "tm_ferdinand_flipped",
+         {"side": "red" if want == "ferdinand_aragon" else "two_colour", "space": wrong[0].get("space")})
+    return want
 
 
 def kill_ruler(

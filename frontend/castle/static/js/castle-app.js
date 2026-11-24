@@ -4281,7 +4281,7 @@ function _tmEngageLine(t, d) {
     case 'tm_ocean_piracy_awards': return `Nao piracy: ${P(d.target)} gives ${(d.awards || []).join('; ') || 'nothing'}`;
     case 'tm_ocean_piracy_keep': return `${P(d.player)}'s Nao is over its capacity: ${d.discarded} resource${d.discarded === 1 ? '' : 's'} discarded`;
     case 'tm_ocean_piracy_home': return `${P(d.player)}'s Nao returns home${d.resources ? ` with ${d.resources} resource${d.resources === 1 ? '' : 's'} for the Warehouse` : ''}; to the Turn Track`;
-    case 'tm_ferdinand_flipped': return `Isabella dies: Ferdinand's counter is flipped to its red side, the Crown of Aragon only (20.5)`;
+    case 'tm_ferdinand_flipped': return d.side === 'two_colour' ? `Ferdinand's counter on its two-colour side: Aragon and Castile (5.1, 20.5)` : `Ferdinand's counter flipped to its red side, the Crown of Aragon only (20.5)`;
     case 'tm_naval_retreat': return d.eliminated ? `${P(d.player)}: no place to retreat, ${d.what} to the Turn Track` : `${P(d.player)} retreats ${d.what} to ${d.to}`;
   }
   return t;
