@@ -289,6 +289,9 @@ class Tournament(Base):
     # None = from the series code (IHISC / IHISL / IHIST)
     format        = Column(String(10), nullable=True)
     rules         = Column(Text, nullable=True)
+    # points per place, "7,4,2,1,0,0" (League and Cup Season 1); None = the
+    # standard table of the game (_POINTS in routers/tournaments.py)
+    points        = Column(String(40), nullable=True)
 
     series     = relationship("TournamentSeries", back_populates="seasons")
     created_by = relationship("User", foreign_keys=[created_by_id])
@@ -391,7 +394,9 @@ class GameSubstitution(Base):
     in_user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
     substituted_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     seq               = Column(Integer, nullable=False)   # 1-based, sequential within the game
-    turn              = Column(Integer, nullable=True)    # game turn of the substitution
+    turn              = Column(Integer, nullable=True)    # game turn of the substitution; 0 = before the game began
+    # came in only to help finish the table: in a tournament the result does not count for them
+    helped            = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at        = Column(DateTime(timezone=True), server_default=func.now())
 
     game           = relationship("Game", back_populates="substitutions")

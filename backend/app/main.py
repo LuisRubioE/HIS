@@ -264,6 +264,9 @@ def _migrate_schema():
             ("users", "last_seen_at", "TIMESTAMP WITH TIME ZONE"),
             ("audit_logs", "event", "VARCHAR(40)"),
             ("audit_logs", "details", "JSON"),
+            # tournaments' own points per place, substitutes who only helped (Alembic 0008)
+            ("tournaments", "points", "VARCHAR(40)"),
+            ("game_substitutions", "helped", "BOOLEAN NOT NULL DEFAULT false"),
         ]:
             if inspector.has_table(table) and col not in {c["name"] for c in inspector.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))

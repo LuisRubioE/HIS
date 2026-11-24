@@ -1,3 +1,4 @@
+import re
 from pydantic import BaseModel, EmailStr, Field, field_validator, computed_field, model_validator
 from typing import Optional, List, Literal
 from datetime import datetime, date
@@ -440,7 +441,13 @@ class PlannedTableIn(BaseModel):
 class SubstituteIn(BaseModel):
     faction: str
     in_user_id: int
-    turn: Optional[int] = None
+    turn: Optional[int] = Field(None, ge=0, le=10)   # 0 = before the game began
+    helped: bool = False                             # only came in to help finish the table
+
+
+class SubstitutionPatch(BaseModel):
+    turn: Optional[int] = Field(None, ge=0, le=10)
+    helped: Optional[bool] = None
 
 
 class SubstitutionOut(BaseModel):
@@ -452,6 +459,7 @@ class SubstitutionOut(BaseModel):
     in_user_name: str
     seq: int
     turn: Optional[int] = None
+    helped: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -499,6 +507,17 @@ class TournamentPatch(BaseModel):
     description: Optional[str] = None
     rules: Optional[str] = None
     format: Optional[Literal["cup", "league", "swiss", ""]] = None   # "" = from the series
+    points: Optional[str] = None      # "7,4,2,1,0,0"; "" = the standard table
+
+    @field_validator("points")
+    @classmethod
+    def _points_list(cls, v):
+        if v is None:
+            return v
+        v = v.replace(" ", "")
+        if v and not re.fullmatch(r"\d{1,5}(,\d{1,5}){1,7}", v):
+            raise ValueError("Points per place: whole numbers separated by commas, e.g. 7,4,2,1,0,0")
+        return v
 
 
 class TournamentOut(BaseModel):
@@ -594,6 +613,7 @@ class TournamentDetailOut(BaseModel):
     completed_game_count: int = 0
     format: Optional[str] = None             # effective format: cup | league | swiss | None
     rules: Optional[str] = None
+    points: Optional[str] = None             # the tournament's own points per place; None = standard
     stages: List[str] = []                   # stage names in play order
     stage_tables: List[dict] = []            # per-stage standings (league groups, play-in, final)
     league_outlook: Optional[dict] = None    # League: provisional Play-In tables and the Final's seats
