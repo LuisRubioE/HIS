@@ -3237,12 +3237,28 @@ function _tournStageTables(t) {
   const who = p => p ? `<span onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" class="clickable-link" style="cursor:pointer">${p.country ? flagImg(p.country) : ""}${escHtml(p.user_name)}</span>` : "";
   const card = (title, sub, body, cls = "") => `<div class="tourn-stage-card ${cls}">
       <div class="tourn-stage-head"><strong>${title}</strong><span style="color:var(--text-muted);font-size:0.8rem">${sub}</span></div>${body}</div>`;
+  // Who goes where from the groups. Once the Final (or the Play-In) has been
+  // played, the players who actually played it; before that, the format's rule:
+  // with a Play-In, the 1st to the Final and the 2nd–4th to the Play-In; without,
+  // the first of each group, as many as the Final's six seats allow.
+  const tables = t.stage_tables || [];
+  const byStage = name => tables.find(tb => tb.stage.toLowerCase() === name);
+  const groupCount = tables.filter(tb => tb.stage.toLowerCase().startsWith("group")).length || 1;
+  const played = tb => tb && tb.completed ? new Set(tb.rows.filter(r => r.games).flatMap(r => [r.user_id])) : null;
+  const finalIds = played(byStage("final")), playinIds = played(byStage("play-in"));
+  const hasPlayin = !!(byStage("play-in") || out.playin);
+  const directSeats = hasPlayin ? 1 : Math.max(1, Math.floor(6 / groupCount));
+  const advClass = (r, i) => {
+    if (finalIds) return finalIds.has(r.user_id) ? "adv-final" : playinIds && playinIds.has(r.user_id) ? "adv-playin" : "";
+    if (i < directSeats) return "adv-final";
+    return hasPlayin && i <= 3 ? "adv-playin" : "";
+  };
   const table = tb => {
     const showF = tb.rows.some(r => r.faults);
     const st = tb.stage.toLowerCase();
     const cls = i => {
       if (!tb.rows[i].games) return "";
-      if (st.startsWith("group")) return i === 0 ? "adv-final" : i <= 3 ? "adv-playin" : "";
+      if (st.startsWith("group")) return advClass(tb.rows[i], i);
       if (st === "play-in") return i === 0 ? "adv-final" : "";
       return i < 3 ? `rank-${i + 1}` : "";
     };
@@ -3279,9 +3295,13 @@ function _tournStageTables(t) {
   }
   if (!didPlayin && out.playin && !(t.stage_tables || []).some(tb => tb.stage.toLowerCase() === "play-in")) cards.push(...playinCards());
   if (!didFinal && out.final && !(t.stage_tables || []).some(tb => tb.stage.toLowerCase() === "final")) cards.push(finalCard());
-  return `<p class="tourn-legend"><span class="tourn-legend-sw adv-final"></span>1st of each group: straight to the Final
-      <span class="tourn-legend-sw adv-playin"></span>2nd to 4th: to the Play-In
-      <span class="tourn-legend-sw is-dashed"></span>Dashed: still to be played (provisional)</p>
+  const legend = finalIds
+    ? `<span class="tourn-legend-sw adv-final"></span>Played the Final${hasPlayin ? `
+       <span class="tourn-legend-sw adv-playin"></span>Played the Play-In` : ""}`
+    : `<span class="tourn-legend-sw adv-final"></span>${directSeats === 1 ? "1st" : `1st to ${_ordinal(directSeats)}`} of each group: straight to the Final${hasPlayin ? `
+       <span class="tourn-legend-sw adv-playin"></span>2nd to 4th: to the Play-In` : ""}
+       <span class="tourn-legend-sw is-dashed"></span>Dashed: still to be played (provisional)`;
+  return `<p class="tourn-legend">${legend}</p>
     <div class="tourn-stage-grid">${cards.join("")}</div>`;
 }
 
