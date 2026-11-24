@@ -3625,6 +3625,18 @@ async function _renderTournamentDetail(id) {
     const extraCells = (st) => (showRating ? `<td class="num">${st?.rating != null ? Math.round(st.rating) : "—"}</td>` : "")
       + stageCols.map(sn => {
           const v = st?.cells?.[sn] || "";
+          const seats = st?.cell_seats?.[sn] || [];
+          // As the sheets did: each table in the colour of the power played there
+          if (seats.length) {
+            return `<td class="num tourn-stage-col">${seats.map(x => {
+              const key = GAME_CONFIG[x.game_type]?.factionColorKey?.[x.faction] || x.faction;
+              const name = GAME_CONFIG[x.game_type]?.factionNames?.[x.faction] || x.faction;
+              const what = x.left ? `Left ${x.code} (${name})` : x.helped ? `Helped to finish ${x.code} (${name}): does not count`
+                : `${x.code}: ${name}`;
+              return `<span class="tourn-seat-chip fac-${escHtml(key)}${x.left ? " is-left" : ""}${x.helped ? " is-helped" : ""}" title="${escHtml(what)}">${
+                x.left ? "DISQ" : escHtml(x.code)}</span>`;
+            }).join(" ")}</td>`;
+          }
           const cls = v === "DISQ" ? "tourn-cell-disq" : v === "BYE" ? "tourn-cell-bye" : "";
           return `<td class="num tourn-stage-col ${cls}">${v ? escHtml(v) : "—"}</td>`;
         }).join("")

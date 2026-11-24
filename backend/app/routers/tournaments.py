@@ -136,6 +136,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             wins=sum(1 for e in pgames.get(uid, []) if e["position"] == 1),
             faults=len(faults.get(uid, [])),
             cells=_player_cells(t, uid, stages, tp, faults),
+            cell_seats=_player_cell_seats(t, uid),
             notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
             rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
                    if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
@@ -295,6 +296,27 @@ def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
             if s.out_user_id == uid:
                 bits.append(f"Left {code}-{s.faction.capitalize()}{when}")
     return "; ".join(bits) or None
+
+
+def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
+    """Per stage, the seats behind the table codes of _player_cells: the power
+    the player had at each table (the sheets coloured the cell with it), and
+    the tables they left (DISQ) with the power they left."""
+    helped = _helped(t)
+    out: dict = {}
+    for g in sorted(t.games, key=lambda g: g.external_id or ""):
+        if not g.stage:
+            continue
+        code = g.external_id or f"#{g.id}"
+        gt = g.game_type or "his"
+        for gp in g.players:
+            if gp.user_id == uid:
+                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt,
+                                                    "helped": (g.id, uid) in helped})
+        for sb in g.substitutions:
+            if sb.out_user_id == uid:
+                out.setdefault(g.stage, []).append({"code": code, "faction": sb.faction, "game_type": gt, "left": True})
+    return out
 
 
 def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict) -> dict:
