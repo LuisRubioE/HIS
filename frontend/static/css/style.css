@@ -2783,3 +2783,12 @@ body.env-testing .nav-links { background-color: inherit; }
   .adm-table th:nth-child(3), .adm-table td:nth-child(3), .adm-table th:nth-child(5), .adm-table td:nth-child(5),
   .adm-table th:nth-child(8), .adm-table td:nth-child(8) { display: none; }
 }
+
+/* ------------------------------------------------ help: the video tutorial -- */
+.help-learn-video { display: grid; gap: var(--s3); max-width: 56rem; margin: 0 auto; }
+.help-learn-video h2 { margin: 0; }
+.help-learn-video .lede { margin: 0; }
+.help-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden;
+  background: #000; box-shadow: var(--lift-2); }
+.help-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.help-video-links { margin: 0; font-size: .9rem; color: var(--ink-faint); }
