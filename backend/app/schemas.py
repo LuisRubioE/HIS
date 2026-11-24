@@ -566,6 +566,7 @@ class TournamentStandingRow(BaseModel):
     wins: int = 0
     faults: int = 0                          # forfeits / removals (substituted out)
     cells: dict = {}                         # stage -> table code, "BYE" or "DISQ"
+    cell_seats: dict = {}                    # stage -> [{code, faction, game_type, helped | left}]
     notes: Optional[str] = None
     rating: Optional[float] = None
 

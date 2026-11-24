@@ -3625,6 +3625,18 @@ async function _renderTournamentDetail(id) {
     const extraCells = (st) => (showRating ? `<td class="num">${st?.rating != null ? Math.round(st.rating) : "—"}</td>` : "")
       + stageCols.map(sn => {
           const v = st?.cells?.[sn] || "";
+          const seats = st?.cell_seats?.[sn] || [];
+          // As the sheets did: each table in the colour of the power played there
+          if (seats.length) {
+            return `<td class="num tourn-stage-col">${seats.map(x => {
+              const key = GAME_CONFIG[x.game_type]?.factionColorKey?.[x.faction] || x.faction;
+              const name = GAME_CONFIG[x.game_type]?.factionNames?.[x.faction] || x.faction;
+              const what = x.left ? `Left ${x.code} (${name})` : x.helped ? `Helped to finish ${x.code} (${name}): does not count`
+                : `${x.code}: ${name}`;
+              return `<span class="tourn-seat-chip fac-${escHtml(key)}${x.left ? " is-left" : ""}${x.helped ? " is-helped" : ""}" title="${escHtml(what)}">${
+                x.left ? "DISQ" : escHtml(x.code)}</span>`;
+            }).join(" ")}</td>`;
+          }
           const cls = v === "DISQ" ? "tourn-cell-disq" : v === "BYE" ? "tourn-cell-bye" : "";
           return `<td class="num tourn-stage-col ${cls}">${v ? escHtml(v) : "—"}</td>`;
         }).join("")
@@ -3643,9 +3655,14 @@ async function _renderTournamentDetail(id) {
                       return [...compPlayers].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
                     })()
                   : compPlayers
-              ).map((p, _idx) => {
+              ).map((p, _idx, list) => {
               const medal = POSITION_MEDAL[p.final_position] || "";
-              const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
+              // Until the tournament closes: the live order, marked provisional (DQ players aside)
+              const provPos = !hasRanking && showStandingCols && !p.disqualified
+                ? list.slice(0, _idx + 1).filter(x => !x.disqualified).length : null;
+              const pos = p.final_position ? `${medal} ${p.final_position}`
+                : p.disqualified ? "DQ"
+                : provPos ? `<span class="pos-prov" title="Provisional: the tournament is still being played">${provPos}</span>` : "—";
               const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
               const st = standingsMap[p.user_id];
               // Podium accent for the top 3 (by final ranking, or live standing order)

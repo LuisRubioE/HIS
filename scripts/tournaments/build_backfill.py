@@ -138,8 +138,9 @@ FACTION_WORDS = {"ottoman": "ottoman", "otto": "ottoman", "haps": "hapsburg", "h
 
 
 def forfeits_from_note(name: str, note: str) -> list[dict]:
-    """'Forfeited from C029-France and C043-Ottoman in Turn 3' -> the seats the player left."""
-    if not re.search(r"forfeit|kicked|left", note, re.I):
+    """'Forfeited from C029-France and C043-Ottoman in Turn 3' (or 'Disqualified in T04 -
+    Muslim (turn 5)') -> the seats the player left."""
+    if not re.search(r"forfeit|kicked|left|disqualif", note, re.I):
         return []
     m = re.search(r"turn\s*(\d+)", note, re.I)
     out = []

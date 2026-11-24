@@ -2851,3 +2851,19 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-outlook-n { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; border-radius: 50%;
   background: var(--paper-deep); font: 700 .75rem var(--sans); color: var(--ink-soft); margin-right: .2rem; }
 .tourn-outlook-lead { margin: 0 0 .3rem; }
+.pos-prov { color: var(--ink-soft); font-style: italic; }
+
+/* ------------- standings: each table in the colour of the power played there -- */
+.tourn-seat-chip { display: inline-block; padding: .1rem .4rem; border-radius: 4px; font: 600 .78rem var(--sans);
+  font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.tourn-seat-chip.fac-ottoman, .tourn-seat-chip.fac-muslim { background: var(--ottoman); }
+.tourn-seat-chip.fac-hapsburg, .tourn-seat-chip.fac-spain { background: var(--hapsburg); color: #2b2410; }
+.tourn-seat-chip.fac-england { background: var(--england); }
+.tourn-seat-chip.fac-france { background: var(--france); }
+.tourn-seat-chip.fac-papacy { background: var(--papacy); }
+.tourn-seat-chip.fac-protestant { background: var(--protestant); }
+.tourn-seat-chip.fac-protestant-vq { background: var(--prot-vq, #f7941d); color: #2b2410; }
+.tourn-seat-chip.fac-hre { background: #1f1b17; }
+.tourn-seat-chip.fac-portugal { background: var(--portugal); }
+.tourn-seat-chip.is-left { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 4px, transparent 4px 8px); text-decoration: line-through; }
+.tourn-seat-chip.is-helped { opacity: .55; }

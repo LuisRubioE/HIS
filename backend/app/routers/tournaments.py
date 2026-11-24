@@ -136,6 +136,7 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
             wins=sum(1 for e in pgames.get(uid, []) if e["position"] == 1),
             faults=len(faults.get(uid, [])),
             cells=_player_cells(t, uid, stages, tp, faults),
+            cell_seats=_player_cell_seats(t, uid),
             notes=(tp.notes if tp and tp.notes else None) or _auto_notes(t, uid, faults),
             rating=(getattr(user, GAME_ELO_ATTR.get(t.game_type, "elo_rating"), None) if user else None)
                    if t.game_type in GAME_ELO_ATTR else (user.elo_rating if user else None),
@@ -223,9 +224,36 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
     return sorted(seen, key=lambda st: _stage_key(st, seen[st]))
 
 
+def _helped(t: models.Tournament) -> set:
+    """(game id, user id) of the tables a player only helped to finish: they came
+    in as a substitute while they had a game of their own in the same stage (round,
+    group). The result of such a table does not count for them in the tournament;
+    their own game does. (The rating is another matter: games.py, _elo_recipient.)"""
+    seated: dict = {}
+    for g in t.games:
+        if g.stage:
+            for gp in g.players:
+                seated.setdefault((gp.user_id, g.stage), []).append(g)
+    out = set()
+    for g in t.games:
+        if not g.stage:
+            continue
+        for sb in g.substitutions:
+            uid = sb.in_user_id
+            if not any(gp.user_id == uid for gp in g.players):
+                continue
+            own = [o for o in seated.get((uid, g.stage), []) if o.id != g.id
+                   and not any(s2.in_user_id == uid for s2 in o.substitutions)]
+            if own:
+                out.add((g.id, uid))
+    return out
+
+
 def _game_entries(t: models.Tournament) -> dict:
-    """Per player, one entry per completed game: stage, code, place, points, VP."""
+    """Per player, one entry per completed game: stage, code, place, points, VP.
+    A table a player only helped to finish (_helped) gives them nothing."""
     out: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
@@ -233,6 +261,8 @@ def _game_entries(t: models.Tournament) -> dict:
         auto = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         ids = [gp.user_id for gp in g.players]
         for gp in g.players:
+            if (g.id, gp.user_id) in helped:
+                continue
             won = gp.faction == g.winning_faction
             out.setdefault(gp.user_id, []).append({
                 "stage": g.stage, "code": g.external_id or f"#{g.id}", "position": gp.final_position or 999,
@@ -260,21 +290,46 @@ def _auto_notes(t: models.Tournament, uid: int, faults: dict) -> Optional[str]:
             when = f" in Turn {s.turn}" if s.turn else ""
             code = g.external_id or f"#{g.id}"
             if s.in_user_id == uid:
-                bits.append(f"Substitution in {code}{when}")
+                helped_only = any(gp.user_id == uid for gp in g.players) and (g.id, uid) in _helped(t)
+                bits.append(f"{'Helped to finish' if helped_only else 'Substitution in'} {code}{when}"
+                            + (" (does not count)" if helped_only else ""))
             if s.out_user_id == uid:
                 bits.append(f"Left {code}-{s.faction.capitalize()}{when}")
     return "; ".join(bits) or None
+
+
+def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
+    """Per stage, the seats behind the table codes of _player_cells: the power
+    the player had at each table (the sheets coloured the cell with it), and
+    the tables they left (DISQ) with the power they left."""
+    helped = _helped(t)
+    out: dict = {}
+    for g in sorted(t.games, key=lambda g: g.external_id or ""):
+        if not g.stage:
+            continue
+        code = g.external_id or f"#{g.id}"
+        gt = g.game_type or "his"
+        for gp in g.players:
+            if gp.user_id == uid:
+                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt,
+                                                    "helped": (g.id, uid) in helped})
+        for sb in g.substitutions:
+            if sb.out_user_id == uid:
+                out.setdefault(g.stage, []).append({"code": code, "faction": sb.faction, "game_type": gt, "left": True})
+    return out
 
 
 def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict) -> dict:
     """Per stage: the table code the player sits at, DISQ where they left it,
     BYE where their round says they skipped that stage (Cup)."""
     cells: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if not g.stage:
             continue
         if any(gp.user_id == uid for gp in g.players):
-            cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
+            code = g.external_id or f"#{g.id}"
+            cells.setdefault(g.stage, []).append(f"{code} (helped)" if (g.id, uid) in helped else code)
     for g, s in faults.get(uid, []):
         if g.stage:
             cells.setdefault(g.stage, []).append("DISQ")

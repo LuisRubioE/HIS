@@ -1466,6 +1466,18 @@
     "code": "C011",
     "faction": "ottoman",
     "turn": 5
+   },
+   {
+    "player": "Pierre Ho",
+    "code": "C008",
+    "faction": "england",
+    "turn": null
+   },
+   {
+    "player": "Richard Li",
+    "code": "C007",
+    "faction": "hapsburg",
+    "turn": 2
    }
   ]
  },
@@ -6769,6 +6781,12 @@
     "code": "T018",
     "faction": "protestant",
     "turn": 4
+   },
+   {
+    "player": "Claudia Kochs",
+    "code": "T004",
+    "faction": "muslim",
+    "turn": 5
    },
    {
     "player": "Viktor Protsenko",
