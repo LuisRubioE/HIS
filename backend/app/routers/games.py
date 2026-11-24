@@ -902,12 +902,16 @@ def add_substitution(
     db: Session = Depends(get_db),
     moderator: models.User = Depends(auth_utils.require_admin),
 ):
-    """Record a player substitution for a faction in an in-progress game."""
+    """Record a player substitution for a faction: in an in-progress game, or
+    afterwards in a finished one (to bring an old game's record up to date).
+    In a finished game the ratings of its title are recalculated, since who
+    gets a faction's result depends on its substitutions (_elo_recipient)."""
     game = db.query(models.Game).filter(models.Game.id == game_id).first()
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
-    if game.status != models.GameStatus.in_progress:
-        raise HTTPException(status_code=400, detail="Substitutions can only be added to in-progress games")
+    if game.status not in (models.GameStatus.in_progress, models.GameStatus.completed):
+        raise HTTPException(status_code=400, detail="Substitutions can only be added to in-progress or finished games")
+    finished = game.status == models.GameStatus.completed
 
     # Validate faction is actually in this game
     gp = db.query(models.GamePlayer).filter(
@@ -924,7 +928,7 @@ def add_substitution(
     ).first()
     if not in_user:
         raise HTTPException(status_code=404, detail="Incoming player not found")
-    if in_user.email.endswith("@no-email.his"):
+    if not finished and in_user.email.endswith("@no-email.his"):
         raise HTTPException(status_code=422, detail=f"Player '{in_user.display_name}' has no real email")
 
     # The current player for this faction is the out_user
@@ -960,12 +964,17 @@ def add_substitution(
     # Update the game_players row so the new player is the active one
     gp.user_id = data.in_user_id
 
+    out_user = db.query(models.User).filter(models.User.id == out_user_id).first()
     log_action(
         db, moderator,
         f"Substitution in game {_game_label(game)}: {data.faction} "
-        f"out={out_user_id} in={data.in_user_id}",
+        f"{out_user.display_name if out_user else out_user_id} → {in_user.display_name}"
+        + (f" in turn {data.turn}" if data.turn else "") + (" (recorded after the game)" if finished else ""),
         "game", game_id,
     )
+    if finished:
+        db.flush()
+        _recalculate_ratings_for_game(db, game.game_type or "his")
     db.commit()
     db.refresh(game)
     return _game_out(game, db)
@@ -1016,6 +1025,9 @@ def remove_substitution(
         "game", game_id,
     )
     db.delete(sub)
+    if game.status == models.GameStatus.completed:
+        db.flush()
+        _recalculate_ratings_for_game(db, game.game_type or "his")
     db.commit()
     db.refresh(game)
     return _game_out(game, db)

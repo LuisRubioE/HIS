@@ -101,6 +101,9 @@ const API = {
     removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
     undisqualify:  (id, userId)       => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
     patchPlayer:   (id, userId, body) => apiFetch(`/api/tournaments/${id}/players/${userId}`,             { method: "PATCH", body }),
+    createPlanned: (id, body)         => apiFetch(`/api/tournaments/${id}/planned`,                       { method: "POST", body }),
+    updatePlanned: (id, pid, body)    => apiFetch(`/api/tournaments/${id}/planned/${pid}`,                { method: "PUT", body }),
+    deletePlanned: (id, pid)          => apiFetch(`/api/tournaments/${id}/planned/${pid}`,                { method: "DELETE" }),
     backfill:      (id, apply) => apiFetch(`/api/tournaments/${id}/backfill${apply ? "?apply=true" : ""}`, { method: "POST" }),
   },
   series: {

@@ -422,6 +422,21 @@ class GamePlayerOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PlannedSeatIn(BaseModel):
+    faction: Optional[str] = None
+    user_id: Optional[int] = None
+    candidates: List[int] = []
+    label: Optional[str] = Field(None, max_length=80)
+
+
+class PlannedTableIn(BaseModel):
+    code: str = Field(..., min_length=1, max_length=20)
+    stage: Optional[str] = Field(None, max_length=40)
+    moderator_id: Optional[int] = None
+    note: Optional[str] = Field(None, max_length=1000)
+    seats: List[PlannedSeatIn] = []
+
+
 class SubstituteIn(BaseModel):
     faction: str
     in_user_id: int
@@ -580,6 +595,7 @@ class TournamentDetailOut(BaseModel):
     rules: Optional[str] = None
     stages: List[str] = []                   # stage names in play order
     stage_tables: List[dict] = []            # per-stage standings (league groups, play-in, final)
+    league_outlook: Optional[dict] = None    # League: provisional Play-In tables and the Final's seats
     schedule: List[dict] = []                # every table, by stage, pending ones included
 
     model_config = {"from_attributes": True}

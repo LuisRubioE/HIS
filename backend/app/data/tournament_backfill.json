@@ -39,6 +39,7 @@
       "vp": 19
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -78,6 +79,7 @@
       "vp": 24
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "military"
    },
@@ -117,6 +119,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -156,6 +159,7 @@
       "vp": 7
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -195,6 +199,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -234,6 +239,7 @@
       "vp": 16
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -273,6 +279,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "religious"
    },
@@ -312,6 +319,7 @@
       "vp": 5
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": "standard"
    },
@@ -351,6 +359,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -390,6 +399,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -429,6 +439,7 @@
       "vp": 28
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -468,6 +479,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -507,6 +519,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -546,6 +559,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -585,6 +599,7 @@
       "vp": 22
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -624,6 +639,7 @@
       "vp": 17
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -663,6 +679,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "military"
    },
@@ -702,6 +719,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "military"
    },
@@ -741,6 +759,7 @@
       "vp": 9
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": "standard"
    },
@@ -780,6 +799,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -819,6 +839,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -858,6 +879,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -897,6 +919,7 @@
       "vp": 14
      }
     ],
+    "plan": null,
     "turn": 8,
     "victory_type": "standard"
    },
@@ -936,6 +959,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 8,
     "victory_type": "standard"
    },
@@ -975,6 +999,7 @@
       "vp": 19
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    }
@@ -1483,6 +1508,7 @@
       "vp": 15
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -1521,6 +1547,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Curro Calderon",
+     "Jamie Lear",
+     "Jack Meslow",
+     "Chihung Lee",
+     "Gus Ingenluyff",
+     "Luis Vieira"
     ],
     "turn": null,
     "victory_type": null
@@ -1561,6 +1595,7 @@
       "vp": 2
      }
     ],
+    "plan": null,
     "turn": 2,
     "victory_type": "standard"
    },
@@ -1600,6 +1635,7 @@
       "vp": 11
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -1639,6 +1675,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -1678,6 +1715,7 @@
       "vp": 8
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": "military"
    },
@@ -1717,6 +1755,7 @@
       "vp": 23
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -1756,6 +1795,7 @@
       "vp": 28
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -1795,6 +1835,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -1834,6 +1875,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "religious"
    },
@@ -1873,6 +1915,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -1912,6 +1955,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -1951,6 +1995,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -1990,6 +2035,7 @@
       "vp": 28
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -2029,6 +2075,7 @@
       "vp": 15
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "military"
    },
@@ -2068,6 +2115,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -2107,6 +2155,7 @@
       "vp": 15
      }
     ],
+    "plan": null,
     "turn": 8,
     "victory_type": "standard"
    },
@@ -2146,6 +2195,7 @@
       "vp": 23
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -2185,6 +2235,7 @@
       "vp": 16
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -2224,6 +2275,7 @@
       "vp": 28
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -2263,6 +2315,7 @@
       "vp": 24
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -2302,6 +2355,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -2341,6 +2395,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -2380,6 +2435,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -2419,6 +2475,7 @@
       "vp": 9
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -2458,6 +2515,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -2497,6 +2555,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -2536,6 +2595,7 @@
       "vp": 8
      }
     ],
+    "plan": null,
     "turn": 2,
     "victory_type": "military"
    },
@@ -2575,6 +2635,7 @@
       "vp": 8
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -2614,6 +2675,7 @@
       "vp": 16
      }
     ],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -2622,6 +2684,7 @@
     "stage": "Round 2a",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -2630,6 +2693,7 @@
     "stage": "Round 2a",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -2638,6 +2702,7 @@
     "stage": "Round 2a",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -2646,6 +2711,7 @@
     "stage": "Round 2b",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    }
@@ -3344,6 +3410,7 @@
       "vp": 22
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": null
    },
@@ -3383,6 +3450,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3422,6 +3490,7 @@
       "vp": 13
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3461,6 +3530,7 @@
       "vp": 13
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3500,6 +3570,7 @@
       "vp": 11
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -3539,6 +3610,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -3578,6 +3650,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": null
    },
@@ -3617,6 +3690,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3656,6 +3730,7 @@
       "vp": 2
      }
     ],
+    "plan": null,
     "turn": 2,
     "victory_type": null
    },
@@ -3695,6 +3770,7 @@
       "vp": 14
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -3734,6 +3810,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3773,6 +3850,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -3812,6 +3890,7 @@
       "vp": 2
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3851,6 +3930,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": null
    },
@@ -3890,6 +3970,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    },
@@ -3929,6 +4010,7 @@
       "vp": 10
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -3968,6 +4050,7 @@
       "vp": 17
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": null
    },
@@ -4007,6 +4090,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": null
    },
@@ -4046,6 +4130,7 @@
       "vp": 17
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": null
    }
@@ -4099,6 +4184,7 @@
       "vp": 5
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4138,6 +4224,7 @@
       "vp": 12
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": "standard"
    },
@@ -4177,6 +4264,7 @@
       "vp": 23
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4216,6 +4304,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -4255,6 +4344,7 @@
       "vp": 23
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -4294,6 +4384,7 @@
       "vp": 13
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4333,6 +4424,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4372,6 +4464,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4411,6 +4504,7 @@
       "vp": 27
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -4450,6 +4544,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4489,6 +4584,7 @@
       "vp": 16
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "military"
    },
@@ -4528,6 +4624,7 @@
       "vp": 12
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4567,6 +4664,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4606,6 +4704,7 @@
       "vp": 16
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4645,6 +4744,7 @@
       "vp": 14
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "military"
    },
@@ -4684,6 +4784,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4723,6 +4824,7 @@
       "vp": 22
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4761,6 +4863,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Jason Leggett",
+     "Aaron Lipka",
+     "John Riston",
+     "Rick Byrens",
+     "Michael Dauer",
+     "Jeromey Martin"
     ],
     "turn": null,
     "victory_type": null
@@ -4801,6 +4911,7 @@
       "vp": 20
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -4840,6 +4951,7 @@
       "vp": 7
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -4879,6 +4991,7 @@
       "vp": 11
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -4918,6 +5031,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -4957,6 +5071,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -4996,6 +5111,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -5004,6 +5120,7 @@
     "stage": "Play-In",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -5012,6 +5129,7 @@
     "stage": "Play-In",
     "moderator": null,
     "seats": [],
+    "plan": null,
     "turn": null,
     "victory_type": null
    },
@@ -5035,6 +5153,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Jamie Lear",
+     "Ziemowit Pazderski",
+     "Group 3 Winner",
+     "Luis Rubio",
+     "L045 Winner",
+     "L044 Winner"
     ],
     "turn": null,
     "victory_type": null
@@ -5060,6 +5186,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "Luis Rubio",
+     "Jamie Lear",
+     "L044 Winner",
+     "Ziemowit Pazderski",
+     "Group 3 Winner",
+     "L045 Winner"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -5083,6 +5217,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "L044 Winner",
+     "Group 3 Winner",
+     "Ziemowit Pazderski",
+     "L045 Winner",
+     "Luis Rubio",
+     "Jamie Lear"
     ],
     "turn": null,
     "victory_type": null
@@ -5108,6 +5250,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "Group 3 Winner",
+     "L045 Winner",
+     "Luis Rubio",
+     "L044 Winner",
+     "Jamie Lear",
+     "Ziemowit Pazderski"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -5132,6 +5282,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "L045 Winner",
+     "L044 Winner",
+     "Jamie Lear",
+     "Group 3 Winner",
+     "Ziemowit Pazderski",
+     "Luis Rubio"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -5155,6 +5313,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Ziemowit Pazderski",
+     "Luis Rubio",
+     "L045 Winner",
+     "Jamie Lear",
+     "L044 Winner",
+     "Group 3 Winner"
     ],
     "turn": null,
     "victory_type": null
@@ -5319,6 +5485,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -5348,6 +5515,7 @@
       "vp": 42
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "military"
    },
@@ -5377,6 +5545,7 @@
       "vp": 54
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -5406,6 +5575,7 @@
       "vp": 39
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -5435,6 +5605,7 @@
       "vp": 42
      }
     ],
+    "plan": null,
     "turn": 5,
     "victory_type": "standard"
    },
@@ -5464,6 +5635,7 @@
       "vp": 44
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -5493,6 +5665,7 @@
       "vp": 42
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -5522,6 +5695,7 @@
       "vp": 31
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -5551,6 +5725,7 @@
       "vp": 34
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "military"
    },
@@ -5580,6 +5755,7 @@
       "vp": 29
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "domination"
    },
@@ -5609,6 +5785,7 @@
       "vp": 32
      }
     ],
+    "plan": null,
     "turn": 3,
     "victory_type": "military"
    },
@@ -5638,6 +5815,7 @@
       "vp": 17
      }
     ],
+    "plan": null,
     "turn": 2,
     "victory_type": "military"
    },
@@ -5677,6 +5855,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 7,
     "victory_type": "standard"
    },
@@ -5716,6 +5895,7 @@
       "vp": 15
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -5755,6 +5935,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -5794,6 +5975,7 @@
       "vp": 18
      }
     ],
+    "plan": null,
     "turn": 8,
     "victory_type": "military"
    },
@@ -5833,6 +6015,7 @@
       "vp": 21
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -5872,6 +6055,7 @@
       "vp": 12
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -5911,6 +6095,7 @@
       "vp": 26
      }
     ],
+    "plan": null,
     "turn": 4,
     "victory_type": "standard"
    },
@@ -5950,6 +6135,7 @@
       "vp": 25
      }
     ],
+    "plan": null,
     "turn": 6,
     "victory_type": "standard"
    },
@@ -5988,6 +6174,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Ryan Irving",
+     "YinJoe Lin",
+     "Kirk Harris",
+     "Luis Martinez",
+     "Chihung Lee",
+     "Justin Rice"
     ],
     "turn": null,
     "victory_type": null
@@ -6028,6 +6222,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "Sophie Zhang",
+     "Joan Robles",
+     "Enrique Prieto",
+     "Piotr Pilawski",
+     "Brian Gregory",
+     "Trevor Sturmy"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -6066,6 +6268,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Alan Smithee",
+     "Karel Nejedlik",
+     "Aaron Friberg",
+     "Luis Rubio",
+     "Jamie Lear",
+     "Sergi Coma"
     ],
     "turn": null,
     "victory_type": null
@@ -6106,6 +6316,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "Daniel Hartsig",
+     "Michael Dauer",
+     "Gonzalo Pro",
+     "Aaron Lipka",
+     "Stan Smith",
+     "Peter Tierney"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -6145,6 +6363,14 @@
       "vp": null
      }
     ],
+    "plan": [
+     "Pep Monne",
+     "Luis Vieira",
+     "Rich Gaffin",
+     "Brad Merrill",
+     "Franck Rondepierre",
+     "Walter Furness"
+    ],
     "turn": null,
     "victory_type": null
    },
@@ -6183,6 +6409,14 @@
       "position": null,
       "vp": null
      }
+    ],
+    "plan": [
+     "Laurens Jonkers",
+     "Mike Hodgkins",
+     "Taylor Harmon",
+     "Georgios Iosifidis",
+     "Denis Galesic",
+     "Gerry Boily"
     ],
     "turn": null,
     "victory_type": null

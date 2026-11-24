@@ -2761,7 +2761,9 @@ async function showGameDetail(gameId, opts = {}) {
     if (_isPageActive("page-game")) setPageTitle(`Game ${g.external_id || "#" + g.id}`);
     const isPrivilegedUser = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const canEditResult = isPrivilegedUser && g.status === "completed";
-    const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
+    // Admins record substitutions while a game runs, and afterwards on a finished
+    // game to bring its record up to date (the server then recalculates the ratings).
+    const canSubstitute = currentUser?.role === "admin" && (g.status === "in_progress" || g.status === "completed");
     const canReport = currentUser && g.status === "in_progress" &&
       (isPrivilegedUser || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id));
     const reportHtml = g.status !== "in_progress" ? "" : `
@@ -2776,13 +2778,14 @@ async function showGameDetail(gameId, opts = {}) {
       ? `<div style="margin-top:0.9rem">
            <strong style="font-size:0.9rem">Substitutions</strong>
            <div class="table-wrap" style="margin-top:0.4rem"><table>
-             <thead><tr><th>#</th><th>Faction</th><th>Out</th><th>In</th><th>When</th>${isPrivilegedUser ? "<th></th>" : ""}</tr></thead>
+             <thead><tr><th>#</th><th>Faction</th><th>Out</th><th>In</th><th>Turn</th><th>Recorded</th>${isPrivilegedUser ? "<th></th>" : ""}</tr></thead>
              <tbody>
                ${g.substitutions.map(s => `<tr>
                  <td>${s.seq}</td>
                  <td>${factionBadge(s.faction, g.game_type)}</td>
                  <td>${escHtml(s.out_user_name)}</td>
                  <td>${escHtml(s.in_user_name)}</td>
+                 <td>${s.turn ?? "—"}</td>
                  <td style="font-size:0.8rem;color:var(--text-muted)">${formatDate(s.created_at)}</td>
                  ${isPrivilegedUser ? `<td><button class="btn btn-ghost" style="padding:0.1rem 0.4rem;font-size:0.75rem;color:#e74c3c" onclick="removeSubstitution(${g.id},${s.id})">✕</button></td>` : ""}
                </tr>`).join("")}
@@ -2804,7 +2807,8 @@ async function showGameDetail(gameId, opts = {}) {
     const addSubHtml = canSubstitute ? `
       <div style="margin-top:1rem;padding:0.8rem;background:var(--bg-card);border-radius:6px;border:1px solid var(--border)">
         <strong style="font-size:0.9rem">Record substitution</strong>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-top:0.5rem">
+        ${g.status === "completed" ? `<p style="font-size:0.8rem;color:var(--text-muted);margin:0.3rem 0 0">This game has finished: the substitution brings its record up to date, and the ratings of its title are recalculated.</p>` : ""}
+        <div style="display:grid;grid-template-columns:1fr 1fr 5.5rem;gap:0.5rem;margin-top:0.5rem">
           <div class="form-group" style="margin:0">
             <label style="font-size:0.8rem">Faction</label>
             <select id="sub-faction-${g.id}">${factionOpts}</select>
@@ -2815,6 +2819,10 @@ async function showGameDetail(gameId, opts = {}) {
               <option value="">— Select player —</option>
               ${userOpts}
             </select>
+          </div>
+          <div class="form-group" style="margin:0">
+            <label style="font-size:0.8rem">Turn</label>
+            <input id="sub-turn-${g.id}" type="number" min="1" max="10" placeholder="—">
           </div>
         </div>
         <div id="sub-alert-${g.id}" style="margin-top:0.4rem"></div>
@@ -2889,7 +2897,8 @@ async function submitSubstitution(gameId) {
   if (!inUserId) { if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">Select a player.</div>`; return; }
   if (alertEl) alertEl.innerHTML = "";
   try {
-    await API.games.addSubstitution(gameId, { faction, in_user_id: inUserId });
+    const turn = parseInt(el(`sub-turn-${gameId}`)?.value || "", 10);
+    await API.games.addSubstitution(gameId, { faction, in_user_id: inUserId, turn: Number.isFinite(turn) ? turn : null });
     showGameDetail(gameId);
   } catch (err) {
     if (alertEl) alertEl.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
@@ -3218,15 +3227,29 @@ function _stageShort(name) {
   return s;
 }
 
-// League: one standings card per group, play-in and final (as in the sheet)
+// League: one standings card per group, play-in and final (as in the sheet).
+// In a group, the 1st goes straight to the Final and the 2nd–4th to the Play-In;
+// before they are played, the Play-In shows its provisional tables and the Final
+// its six seats (confirmed, provisional, or "L044 Winner"); a played Final
+// shows gold, silver and bronze.
 function _tournStageTables(t) {
-  return `<div class="tourn-stage-grid">${(t.stage_tables || []).map(tb => { const showF = tb.rows.some(r => r.faults); return `
-    <div class="tourn-stage-card">
-      <div class="tourn-stage-head"><strong>${escHtml(tb.stage)}</strong>
-        <span style="color:var(--text-muted);font-size:0.8rem">${tb.completed}/${tb.games} played</span></div>
+  const out = t.league_outlook || {};
+  const who = p => p ? `<span onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" class="clickable-link" style="cursor:pointer">${p.country ? flagImg(p.country) : ""}${escHtml(p.user_name)}</span>` : "";
+  const card = (title, sub, body, cls = "") => `<div class="tourn-stage-card ${cls}">
+      <div class="tourn-stage-head"><strong>${title}</strong><span style="color:var(--text-muted);font-size:0.8rem">${sub}</span></div>${body}</div>`;
+  const table = tb => {
+    const showF = tb.rows.some(r => r.faults);
+    const st = tb.stage.toLowerCase();
+    const cls = i => {
+      if (!tb.rows[i].games) return "";
+      if (st.startsWith("group")) return i === 0 ? "adv-final" : i <= 3 ? "adv-playin" : "";
+      if (st === "play-in") return i === 0 ? "adv-final" : "";
+      return i < 3 ? `rank-${i + 1}` : "";
+    };
+    return card(escHtml(tb.stage), `${tb.completed}/${tb.games} played`, `
       <div class="table-wrap"><table class="standings-table tourn-mini">
         <thead><tr><th class="pos">#</th><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">VP</th><th class="num">W</th>${showF ? `<th class="num" title="Faults (abandoned or replaced)">F</th>` : ""}</tr></thead>
-        <tbody>${tb.rows.map((r, i) => `<tr class="${i < 3 && r.games ? `rank-${i + 1}` : ""}">
+        <tbody>${tb.rows.map((r, i) => `<tr class="${cls(i)}">
           <td class="pos">${i + 1}</td>
           <td onclick="closeTournamentDetail();showPlayerProfile(${r.user_id})" style="cursor:pointer"><span class="clickable-link">${r.country ? flagImg(r.country) : ""}${escHtml(r.user_name)}</span>${(r.carries || []).length ? `<div class="tourn-carries" title="Took over the slot, with its record">↳ ${escHtml(r.carries.join(", "))}</div>` : ""}</td>
           <td class="num">${r.games}</td>
@@ -3235,8 +3258,31 @@ function _tournStageTables(t) {
           <td class="num">${r.wins || 0}</td>
           ${showF ? `<td class="num ${r.faults ? "tourn-cell-disq" : ""}">${r.faults || ""}</td>` : ""}
         </tr>`).join("")}</tbody>
-      </table></div>
-    </div>`; }).join("")}</div>`;
+      </table></div>`);
+  };
+  const playinCards = () => (out.playin || []).map(tb => card(`Play-In ${escHtml(tb.code)}`, tb.provisional ? "provisional" : "from the groups", `
+      <p class="tourn-outlook-note tourn-outlook-lead">In this order they choose their powers.</p>
+      <ol class="tourn-outlook is-numbered">${tb.players.map(p => `<li><span class="tourn-outlook-n">${p.pick}</span>${who(p)}
+        <span class="tourn-outlook-src">${escHtml(p.role)} · ${escHtml(p.group)}${p.adjusted ? " (adj.)" : ""}</span></li>`).join("")}</ol>
+      ${tb.provisional ? `<p class="tourn-outlook-note">Provisional while the groups are being played. The winner goes to the Final.</p>` : ""}`, "is-outlook"));
+  const finalCard = () => card("Final", "who will play it", `
+      <ol class="tourn-outlook">${(out.final || []).map(f => `<li class="${f.confirmed ? "is-confirmed" : ""}">
+        ${f.player ? who(f.player) : `<span class="tourn-seat-label">${escHtml(f.source)}</span>`}
+        <span class="tourn-outlook-src">${f.confirmed ? `✓ ${escHtml(f.source)}` : f.player ? `${escHtml(f.source)} · for now` : "to be played"}</span></li>`).join("")}</ol>`, "is-outlook");
+  const cards = [];
+  let didPlayin = false, didFinal = false;
+  for (const tb of (t.stage_tables || [])) {
+    const st = tb.stage.toLowerCase();
+    if (st === "play-in" && !tb.completed && out.playin) { cards.push(...playinCards()); didPlayin = true; continue; }
+    if (st === "final" && !tb.completed && out.final) { cards.push(finalCard()); didFinal = true; continue; }
+    cards.push(table(tb));
+  }
+  if (!didPlayin && out.playin && !(t.stage_tables || []).some(tb => tb.stage.toLowerCase() === "play-in")) cards.push(...playinCards());
+  if (!didFinal && out.final && !(t.stage_tables || []).some(tb => tb.stage.toLowerCase() === "final")) cards.push(finalCard());
+  return `<p class="tourn-legend"><span class="tourn-legend-sw adv-final"></span>1st of each group: straight to the Final
+      <span class="tourn-legend-sw adv-playin"></span>2nd to 4th: to the Play-In
+      <span class="tourn-legend-sw is-dashed"></span>Dashed: still to be played (provisional)</p>
+    <div class="tourn-stage-grid">${cards.join("")}</div>`;
 }
 
 function _ordinal(n) {
@@ -3245,9 +3291,23 @@ function _ordinal(n) {
 }
 
 // Every table by stage, unplayed ones included: seats, result, turn, date, moderator
-function _tournScheduleHtml(t) {
+// A planned seat: the confirmed player, the candidates ("A or B"), a text such as
+// "Group 3 Winner", or still open.
+function _plannedSeatHtml(seat) {
+  if (seat.player) return `${seat.player.country ? flagImg(seat.player.country) : ""}${escHtml(seat.player.name)}`;
+  if (seat.candidates && seat.candidates.length)
+    return `${seat.label ? `<span class="tourn-seat-label">${escHtml(seat.label)}:</span> ` : ""}<span class="tourn-cands" title="One of these">${
+      seat.candidates.map(c => `${c.country ? flagImg(c.country) : ""}${escHtml(c.name)}`).join(" <i>or</i> ")}</span>`;
+  if (seat.label) return `<span class="tourn-seat-label">${escHtml(seat.label)}</span>`;
+  return `<span class="tourn-seat-open">to be decided</span>`;
+}
+
+function _tournScheduleHtml(t, isStaff) {
+  _tournPlanned = { t };
   const sched = t.schedule || [];
-  if (!sched.length) return `<p style="color:var(--text-muted)">No tables scheduled yet.</p>`;
+  const addBtn = isStaff && t.status !== "completed"
+    ? `<div style="display:flex;justify-content:flex-end;margin-bottom:0.4rem"><button class="btn btn-ghost btn-sm" onclick="_openPlannedEditor(null)">+ Planned table</button></div>` : "";
+  if (!sched.length) return addBtn + `<p style="color:var(--text-muted)">No tables scheduled yet.</p>`;
   const groups = [];
   for (const g of sched) {
     const k = g.stage || "Unassigned";
@@ -3255,10 +3315,21 @@ function _tournScheduleHtml(t) {
     if (!grp) groups.push(grp = { k, games: [] });
     grp.games.push(g);
   }
-  return groups.map(grp => `
+  return addBtn + groups.map(grp => `
     <h4 style="margin:1rem 0 0.4rem">${escHtml(grp.k)}
       <span style="color:var(--text-muted);font-weight:normal;font-size:0.8rem">· ${grp.games.filter(g => g.status === "completed").length}/${grp.games.length} played</span></h4>
     <div class="tourn-sched">${grp.games.map(g => {
+      if (g.status === "planned") {
+        const seats = (g.seats || []).map(seat => `<div class="tourn-seat">
+          <span class="tourn-seat-fac">${seat.faction ? factionBadge(seat.faction, g.game_type) : ""}</span>
+          <span class="tourn-seat-name">${_plannedSeatHtml(seat)}</span><span class="tourn-seat-res"></span></div>`).join("");
+        const meta = [g.moderator ? `Mod: ${escHtml(g.moderator)}` : "", g.note ? escHtml(g.note) : ""].filter(Boolean).join(" · ");
+        return `<div class="tourn-sched-card is-planned"${isStaff ? ` onclick="_openPlannedEditor(${g.planned_id})" title="Edit this planned table"` : ""}>
+          <div class="tourn-sched-head"><strong>${escHtml(g.code)}</strong> <span class="badge tourn-planned-badge">Planned</span></div>
+          ${seats || `<div class="tourn-seat"><span class="tourn-seat-open">Players to be decided</span></div>`}
+          ${meta ? `<div class="tourn-sched-meta">${meta}</div>` : ""}
+        </div>`;
+      }
       const done = g.status === "completed";
       const seats = g.players.map(p => {
         const sub = (g.substitutions || []).find(sb => sb.faction === p.faction);
@@ -3280,6 +3351,85 @@ function _tournScheduleHtml(t) {
         ${meta ? `<div class="tourn-sched-meta">${meta}</div>` : ""}
       </div>`;
     }).join("")}</div>`).join("");
+}
+
+// ---- Planned tables: editor (staff) ----
+let _tournPlanned = { t: null };
+
+async function _openPlannedEditor(plannedId) {
+  const t = _tournPlanned.t;
+  if (!t) return;
+  const pt = plannedId ? (t.schedule || []).find(r => r.planned_id === plannedId) : null;
+  let users = [];
+  try { users = await API.users.list(); } catch { /* the roster still serves */ }
+  const factions = (GAME_CONFIG[t.game_type] || GAME_CONFIG.his).factions;
+  const roster = [...t.players].sort((a, b) => a.user_name.localeCompare(b.user_name));
+  const opt = (id, name, sel) => `<option value="${id}"${sel ? " selected" : ""}>${escHtml(name)}</option>`;
+  const seats = factions.map((f, i) => {
+    const s = pt ? (pt.seats[i] || {}) : {};
+    const uid = s.player?.user_id, cands = new Set((s.candidates || []).map(c => c.user_id));
+    return `<div class="pt-seat">
+      <span class="pt-fac">${factionBadge(f, t.game_type)}</span>
+      <select data-seat="${i}" data-k="player"><option value="">— nobody confirmed —</option>${roster.map(p => opt(p.user_id, p.user_name, p.user_id === uid)).join("")}</select>
+      <select data-seat="${i}" data-k="cands" multiple size="3" title="Candidates: hold Ctrl or ⌘ to pick several">${roster.map(p => opt(p.user_id, p.user_name, cands.has(p.user_id))).join("")}</select>
+      <input data-seat="${i}" data-k="label" maxlength="80" placeholder="or a text: Group 3 Winner…" value="${escHtml(s.label || "")}">
+    </div>`;
+  }).join("");
+  const stages = [...new Set((t.schedule || []).map(r => r.stage).filter(Boolean))];
+  let ov = el("pt-editor-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "pt-editor-overlay"; ov.className = "modal-overlay";
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-close]")) ov.style.display = "none"; });
+  }
+  ov.innerHTML = `<div class="modal-box pt-editor" role="dialog" aria-modal="true" aria-labelledby="pt-h">
+    <div class="modal-header"><h3 id="pt-h">${pt ? `Planned table ${escHtml(pt.code)}` : "New planned table"}</h3>
+      <button class="btn btn-ghost" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="alert alert-error" id="pt-alert" hidden></div>
+    <div class="pt-grid">
+      <label class="form-group">Code<input id="pt-code" maxlength="20" value="${escHtml(pt?.code || "")}" placeholder="L044"></label>
+      <label class="form-group">Stage<input id="pt-stage" maxlength="40" list="pt-stages" value="${escHtml(pt?.stage || "")}" placeholder="Play-In">
+        <datalist id="pt-stages">${stages.map(st => `<option value="${escHtml(st)}">`).join("")}</datalist></label>
+      <label class="form-group">Table moderator<select id="pt-mod"><option value="">—</option>${users.slice().sort((a, b) => a.display_name.localeCompare(b.display_name))
+        .map(u => opt(u.id, u.display_name, u.id === pt?.moderator_id)).join("")}</select></label>
+    </div>
+    <p class="pt-help">For each power: the confirmed player; if there is none yet, the candidates and/or a text (“Group 3 Winner”).</p>
+    <div class="pt-seats"><div class="pt-seat pt-seat-head"><span></span><span>Confirmed player</span>
+      <span>Candidates <small>(Ctrl or ⌘ for several)</small></span><span>Text</span></div>${seats}</div>
+    <label class="form-group">Note<input id="pt-note" maxlength="1000" value="${escHtml(pt?.note || "")}" placeholder="Anything players should know"></label>
+    <div class="pt-actions">
+      <button class="btn btn-primary" type="button" id="pt-save">Save</button>
+      <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+      ${pt ? `<button class="btn btn-ghost pt-del" type="button" id="pt-delete">Delete</button>` : ""}
+    </div>
+  </div>`;
+  ov.style.display = "flex";
+  const alertBox = el("pt-alert");
+  const fail = msg => { alertBox.textContent = msg; alertBox.hidden = false; };
+  el("pt-save").addEventListener("click", async () => {
+    const body = {
+      code: el("pt-code").value.trim(), stage: el("pt-stage").value.trim() || null,
+      moderator_id: +el("pt-mod").value || null, note: el("pt-note").value.trim() || null,
+      seats: factions.map((f, i) => {
+        const get = k => ov.querySelector(`[data-seat="${i}"][data-k="${k}"]`);
+        return { faction: f, user_id: +get("player").value || null,
+                 candidates: [...get("cands").selectedOptions].map(o => +o.value), label: get("label").value.trim() || null };
+      }),
+    };
+    if (!body.code) return fail("The table needs a code, such as L044.");
+    try {
+      if (pt) await API.tournaments.updatePlanned(t.id, pt.planned_id, body);
+      else await API.tournaments.createPlanned(t.id, body);
+      ov.style.display = "none";
+      _renderTournamentDetail(t.id);
+    } catch (err) { fail(err.message); }
+  });
+  el("pt-delete")?.addEventListener("click", async () => {
+    if (!confirm(`Delete the planned table ${pt.code}?`)) return;
+    try { await API.tournaments.deletePlanned(t.id, pt.planned_id); ov.style.display = "none"; _renderTournamentDetail(t.id); }
+    catch (err) { fail(err.message); }
+  });
 }
 
 // Roster: competing players, waiting list and withdrawals, with license, cards and notes
@@ -3379,7 +3529,8 @@ async function _tournBackfill(tid, apply = false) {
     "player license": "License", "player round": "Cup round", "player status": "Status", "player disqualified": "DISQ",
     "player registered": "Added to the waiting list", "player replaces": "Replaces (League slot)", "substitution turn": "Substitution turn",
     "substitution created": "Substitution recorded",
-    "tournament format": "Format", "tournament rules": "Rules" };
+    "tournament format": "Format", "tournament rules": "Rules",
+    "planned table created": "Planned tables (new)", "planned table seats": "Planned tables (updated)" };
   const groups = {};
   r.changes.forEach(c => (groups[`${c.kind} ${c.field}`] ||= []).push(c));
   const val = v => v == null || v === "" ? `<span style="color:var(--text-muted)">—</span>` : escHtml(String(v));
