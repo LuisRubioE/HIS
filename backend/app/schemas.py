@@ -537,6 +537,7 @@ class TournamentOut(BaseModel):
     ended_at: Optional[datetime]
     player_count: int = 0
     top_players: List["TournamentPlayerOut"] = []
+    summary: Optional[dict] = None      # the list page: stages and progress, latest results, years
 
     model_config = {"from_attributes": True}
 

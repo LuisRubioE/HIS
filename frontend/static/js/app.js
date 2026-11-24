@@ -3074,107 +3074,166 @@ async function submitPatchGame() {
 // ---- Tournaments ----
 const POSITION_MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
+// ── Tournaments page: what is in play, and the roll of honour of each series ──
+const TN_MARK = { IHISL: "L", IHISC: "C", IHIST: "T" };
+
+function _tnMark(code, name) {
+  const m = TN_MARK[code] || (name || "?").replace(/^IHIS\s+/i, "").trim().charAt(0).toUpperCase();
+  return `<span class="tn-mark tn-mark-${escHtml((code || "x").toLowerCase())}" aria-hidden="true">${escHtml(m)}</span>`;
+}
+
+function _tnYears(y) {
+  if (!y) return "";
+  return y[0] === y[1] ? String(y[0]) : `${y[0]}–${String(y[1]).slice(-2)}`;
+}
+
+function _tnAgo(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), days = Math.floor((Date.now() - d) / 864e5);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return formatDate(iso);
+}
+
+// Stages as the track shows them: the groups of a League are played side by side,
+// so they make one step; rounds, play-ins and finals go one after another
+function _tnSteps(stages) {
+  const out = [];
+  for (const st of stages || []) {
+    if (/^group\b/i.test(st.name)) {
+      const g = out.find(x => x.group);
+      if (g) { g.done += st.done; g.total += st.total; continue; }
+      out.push({ name: "Groups", done: st.done, total: st.total, group: true });
+    } else out.push({ ...st });
+  }
+  return out;
+}
+
+function _tnLiveCard(t, isStaff) {
+  const s = t.summary || {};
+  const steps = _tnSteps(s.stages);
+  const cur = steps.find(x => x.done < x.total);
+  const pct = s.tables_total ? Math.round(100 * s.tables_done / s.tables_total) : 0;
+  const track = steps.length ? `<ol class="tn-track">${steps.map(x => {
+      const st = x.done >= x.total && x.total ? "is-done" : x === cur ? "is-now" : "";
+      return `<li class="${st}"><span class="tn-step-name">${escHtml(x.name)}</span><span class="tn-step-n">${x.done}/${x.total}</span></li>`;
+    }).join("")}</ol>` : "";
+  const latest = (s.latest || []).map(r => {
+    const key = GAME_CONFIG[r.game_type]?.factionColorKey?.[r.faction] || r.faction;
+    const power = GAME_CONFIG[r.game_type]?.factionNames?.[r.faction] || r.faction || "";
+    return `<li>
+      <a class="tourn-seat-chip fac-${escHtml(key || "")}" href="/games/${r.game_id}" data-nav onclick="event.stopPropagation()" title="${escHtml(power)} · open the game">${escHtml(r.code)}</a>
+      <span class="tn-result">
+        ${r.winner ? `<span class="tn-winner">${r.winner.country ? flagImg(r.winner.country) + " " : ""}<a href="#" class="clickable-link" onclick="event.stopPropagation();showPlayerProfile(${r.winner.user_id});return false">${escHtml(r.winner.name || "")}</a></span>` : ""}
+        <span class="tn-won">${r.winner ? `won with ${escHtml(power)} · ` : ""}${escHtml(_tnAgo(r.date))}</span>
+      </span>
+    </li>`;
+  }).join("");
+  const season = t.season ? `Season ${t.season}` : escHtml(t.name);
+  const upcoming = t.status === "upcoming";
+  return `<article class="tn-live" onclick="viewTournamentDetail(${t.id})" tabindex="0"
+      onkeydown="if(event.key==='Enter')viewTournamentDetail(${t.id})">
+    <header class="tn-live-head">
+      ${_tnMark(t.series_code, t.series_name || t.name)}
+      <div class="tn-live-title">
+        <p class="tn-kicker">${season}${s.years ? ` · ${_tnYears(s.years)}` : ""}</p>
+        <h3>${escHtml(t.series_name || t.name)}</h3>
+      </div>
+      <span class="game-type-badge">${escHtml((GAME_CONFIG[t.game_type]?.shortName || t.game_type || "his").toUpperCase())}</span>
+    </header>
+    ${upcoming ? `<p class="tn-now"><strong>Registration open</strong> · ${t.player_count} player${t.player_count === 1 ? "" : "s"} so far</p>` : `
+    <p class="tn-now">${cur ? `Now playing <strong>${escHtml(cur.name)}</strong>` : "All known tables played"}</p>
+    <div class="tn-progress" role="img" aria-label="${s.tables_done} of ${s.tables_total} tables played">
+      <span style="width:${pct}%"></span></div>
+    <p class="tn-progress-label"><span>${s.tables_done} of ${s.tables_total} tables played</span>
+      <span>${t.player_count} players${s.tables_live ? ` · ${s.tables_live} in play` : ""}</span></p>
+    ${track}`}
+    ${latest ? `<div class="tn-latest"><p class="tn-sub">Latest results</p><ul>${latest}</ul></div>` : ""}
+    <footer class="tn-live-foot" onclick="event.stopPropagation()">
+      <a href="/tournaments/${t.id}" data-nav class="tn-cta">${upcoming ? "See the edition" : "Standings &amp; tables"} <span aria-hidden="true">→</span></a>
+      ${upcoming && currentUser ? `<button class="btn btn-primary btn-sm" onclick="selfRegisterTournament(${t.id},this)">Register</button>` : ""}
+      ${isStaff && upcoming ? `<button class="btn btn-ghost btn-sm" onclick="startTournament(${t.id})">Start</button>` : ""}
+    </footer>
+  </article>`;
+}
+
+function _tnHonours(series, list) {
+  const bySeries = {};
+  for (const t of list) (bySeries[t.series_id || `x${t.id}`] ||= []).push(t);
+  const known = series.length ? series : [];
+  const cols = known.map(se => ({ se, eds: bySeries[se.id] || [] }));
+  for (const [k, eds] of Object.entries(bySeries))     // editions of a series not listed
+    if (!known.some(se => String(se.id) === String(k))) cols.push({ se: { code: eds[0].series_code, name: eds[0].series_name || eds[0].name }, eds });
+  return cols.filter(c => c.eds.length).map(({ se, eds }) => {
+    const rows = eds.slice().sort((a, b) => (b.season || 0) - (a.season || 0)).map(t => {
+      const yrs = _tnYears(t.summary?.years);
+      const head = `<span class="tn-roll-season">${t.season ? `Season ${t.season}` : escHtml(t.name)}${yrs ? `<small>${yrs}</small>` : ""}</span>`;
+      if (t.status !== "completed") {
+        return `<li class="tn-roll-open"><a href="/tournaments/${t.id}" data-nav>${head}
+          <span class="tn-roll-pending">${t.status === "upcoming" ? "Registration open" : "In play"} <span aria-hidden="true">→</span></span></a></li>`;
+      }
+      const [c, ...rest] = t.top_players || [];
+      return `<li><a href="/tournaments/${t.id}" data-nav>${head}
+        ${c ? `<span class="tn-champ"><span class="tn-laurel" aria-hidden="true">❦</span>
+            ${c.country ? flagImg(c.country) + " " : ""}<span class="tn-champ-name">${escHtml(c.user_name)}</span></span>
+          ${rest.length ? `<span class="tn-podium">${rest.map((p, i) => `<span>${i ? "3rd" : "2nd"} ${p.country ? flagImg(p.country) + " " : ""}${escHtml(p.user_name)}</span>`).join("")}</span>` : ""}`
+        : `<span class="tn-roll-pending">No final ranking</span>`}</a></li>`;
+    }).join("");
+    const champs = eds.filter(t => t.status === "completed").length;
+    return `<section class="tn-honour">
+      <header>${_tnMark(se.code, se.name)}
+        <div><h3>${escHtml(se.name || "")}</h3>
+        <p>${champs ? `${champs} champion${champs === 1 ? "" : "s"} crowned` : "Its first champion is still to be crowned"}</p></div>
+      </header>
+      <ol class="tn-roll">${rows}</ol>
+    </section>`;
+  }).join("");
+}
+
 async function loadTournaments() {
   const cont = el("tournaments-content");
   cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   try {
-    const list = await API.tournaments.list();
     const isStaff = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
-
-    const completed  = list.filter(t => t.status === "completed");
-    const active     = list.filter(t => t.status === "in_progress");
-    const upcoming   = list.filter(t => t.status === "upcoming");
-
-    // Hall of Fame
-    let palmaresHtml = "";
-    if (completed.length > 0) {
-      const podiumMedals = ["🥇","🥈","🥉"];
-      palmaresHtml = `<h3 style="margin-bottom:1rem">🏆 Hall of Fame</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:1.2rem;margin-bottom:2rem">
-          ${completed.map(t => {
-            const podiumHtml = t.top_players && t.top_players.length > 0
-              ? t.top_players.map((p, i) => `
-                  <div style="display:flex;align-items:center;gap:0.45rem;margin-top:${i===0?"0.7":"0.3"}rem">
-                    <span style="font-size:${i===0?"1.5":"1.1"}rem">${podiumMedals[i]}</span>
-                    ${p.country ? `<span style="font-size:${i===0?"18":"14"}px;flex-shrink:0">${flagLgImg(p.country)}</span>` : ""}
-                    <span style="${i===0?"font-size:1.05rem;font-weight:700;color:var(--gold-light)":"font-size:0.9rem;color:var(--text-muted)"}"
-                      class="clickable-link" onclick="event.stopPropagation();showPlayerProfile(${p.user_id})">
-                      ${escHtml(p.user_name)}
-                    </span>
-                  </div>`).join("")
-              : `<div style="color:var(--text-muted);font-size:0.85rem;margin-top:0.5rem">No ranking yet</div>`;
-            return `
-            <div class="card clickable hof-card" onclick="viewTournamentDetail(${t.id})">
-              <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.3rem">
-                <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
-                <span style="font-size:0.8rem;color:var(--text-muted)">${t.series_code ? escHtml(t.series_code) : ""} ${t.season ? "S"+t.season : ""}</span>
-                <span style="font-size:0.8rem;color:var(--text-muted);margin-left:auto">${formatDate(t.ended_at||t.created_at)}</span>
-              </div>
-              <div style="font-size:1.1rem;font-weight:700">${escHtml(t.series_name || t.name)}</div>
-              ${podiumHtml}
-            </div>`;
-          }).join("")}
-        </div>`;
-    }
-
-    // Active + Upcoming combined
-    const liveList = [...active, ...upcoming];
-    let liveHtml = "";
-    if (liveList.length > 0) {
-      liveHtml = `<h3 style="margin-bottom:0.8rem">Active &amp; Upcoming</h3>
-        <div class="card" style="margin-bottom:2rem"><div class="table-wrap"><table>
-          <thead><tr><th>Name</th><th>Series</th><th>Game</th><th>Status</th><th>Players</th><th></th></tr></thead>
-          <tbody>
-            ${liveList.map(t => {
-              const canSelfReg = currentUser && t.status === "upcoming";
-              return `<tr class="clickable" onclick="viewTournamentDetail(${t.id})">
-                <td><strong>${escHtml(t.name)}</strong></td>
-                <td style="color:var(--text-muted);font-size:0.85rem">${t.series_code ? escHtml(t.series_code) : "—"}</td>
-                <td><span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span></td>
-                <td>${statusBadge(t.status)}</td>
-                <td>${t.player_count}</td>
-                <td onclick="event.stopPropagation()">
-                  ${isStaff && t.status === "upcoming"
-                    ? `<button class="btn btn-primary btn-sm" onclick="startTournament(${t.id})">Start</button>` : ""}
-                  ${isStaff && t.status === "in_progress"
-                    ? `<button class="btn btn-warning btn-sm" onclick="viewTournamentDetail(${t.id})">Manage</button>` : ""}
-                  ${canSelfReg && t.status === "upcoming"
-                    ? `<button class="btn btn-sm" onclick="selfRegisterTournament(${t.id},this)">Register</button>` : ""}
-                </td>
-              </tr>`;
-            }).join("")}
-          </tbody>
-        </table></div></div>`;
-    }
-
-    // Create form (admin/mod)
-    let createHtml = "";
-    if (isStaff) {
-      let seriesList = [];
-      try { seriesList = await API.series.list(); } catch {}
-      const seriesOpts = seriesList.length === 0
-        ? `<option value="">— no series yet —</option>`
-        : seriesList.map(s => `<option value="${s.id}">[${escHtml(s.code)}] ${escHtml(s.name)}</option>`).join("");
-      createHtml = `
-        <h3 style="margin-bottom:0.8rem">New tournament edition</h3>
-        <div class="card" style="margin-bottom:2rem">
-          <div id="tournament-create-alert"></div>
-          <div class="form-group">
-            <label>Series</label>
-            <select id="t-series">${seriesOpts}</select>
-          </div>
-          <div class="form-group"><label>Name</label><input id="t-name" placeholder="e.g. IHISL Season 3"></div>
-          <div class="form-group"><label>Season #</label><input id="t-season" type="number" min="1" placeholder="optional"></div>
-          <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
-          <button class="btn btn-primary" onclick="createTournament()">Create</button>
-        </div>`;
-    }
-
+    const [list, series] = await Promise.all([API.tournaments.list(), API.series.list().catch(() => [])]);
     if (list.length === 0 && !isStaff) {
       cont.innerHTML = `<div class="loader">No tournaments yet.</div>`;
       return;
     }
-    cont.innerHTML = palmaresHtml + liveHtml + createHtml;
+    const live = [...list.filter(t => t.status === "in_progress"), ...list.filter(t => t.status === "upcoming")];
+    const order = code => ["IHISL", "IHISC", "IHIST"].indexOf(code) + 1 || 9;
+    live.sort((a, b) => (a.status === b.status ? 0 : a.status === "in_progress" ? -1 : 1) || order(a.series_code) - order(b.series_code));
+    const seriesSorted = series.slice().sort((a, b) => order(a.code) - order(b.code));
+
+    const createHtml = isStaff ? `
+      <details class="tn-admin" id="tn-admin">
+        <summary>＋ New tournament edition</summary>
+        <div class="tn-admin-body">
+          <div id="tournament-create-alert"></div>
+          <div class="tn-admin-grid">
+            <div class="form-group"><label>Series</label>
+              <select id="t-series">${seriesSorted.length ? seriesSorted.map(s => `<option value="${s.id}">[${escHtml(s.code)}] ${escHtml(s.name)}</option>`).join("") : `<option value="">— no series yet —</option>`}</select></div>
+            <div class="form-group"><label>Name</label><input id="t-name" placeholder="e.g. IHIS League Season 3"></div>
+            <div class="form-group"><label>Season #</label><input id="t-season" type="number" min="1" placeholder="optional"></div>
+          </div>
+          <div class="form-group"><label>Description</label><textarea id="t-desc" rows="2"></textarea></div>
+          <button class="btn btn-primary" onclick="createTournament()">Create</button>
+        </div>
+      </details>` : "";
+
+    cont.innerHTML = `<div class="tn">
+      ${live.length ? `<section class="tn-section">
+        <div class="tn-section-head"><p class="eyebrow">In play</p><h2>This season</h2></div>
+        <div class="tn-live-grid">${live.map(t => _tnLiveCard(t, isStaff)).join("")}</div>
+      </section>` : ""}
+      <section class="tn-section">
+        <div class="tn-section-head"><p class="eyebrow">Roll of honour</p><h2>Champions</h2>
+          <p class="tn-section-sub">Every edition of the federation's competitions, and who won it.</p></div>
+        <div class="tn-honours">${_tnHonours(seriesSorted, list)}</div>
+      </section>
+      ${createHtml}
+    </div>`;
   } catch (err) {
     cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
   }
