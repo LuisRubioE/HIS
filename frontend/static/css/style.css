@@ -2584,13 +2584,6 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-inp { font-size: 0.82rem; padding: 0.15rem 0.3rem; max-width: 9rem; }
 .tourn-inp-wide { max-width: none; width: 100%; min-width: 10rem; }
 @media (max-width: 600px) { .tourn-stage-grid, .tourn-sched { grid-template-columns: 1fr; } }
-.tourn-bf { border: 1px solid var(--border-light); border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; background: var(--bg-card); font-size: 0.88rem; }
-.tourn-bf details { margin-top: 0.4rem; }
-.tourn-bf summary { cursor: pointer; }
-.tourn-bf-list { margin: 0.3rem 0 0 1.1rem; padding: 0; font-size: 0.82rem; }
-.tourn-bf td { vertical-align: top; }
-.tourn-bf table { width: auto; min-width: 50%; }
-.tourn-bf td { padding: 0.2rem 0.6rem; }
 .tourn-carries { font-size: 0.72rem; color: var(--text-muted); font-weight: normal; }
 .tourn-mini th, .tourn-mini td { padding: 0.35rem 0.4rem; }
 .tourn-mini thead th { letter-spacing: 0.04em; }

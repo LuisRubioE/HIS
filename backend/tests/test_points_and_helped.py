@@ -124,38 +124,3 @@ def test_the_turn_of_a_substitution_can_be_corrected(client, users, db):
     rows = {r["user_id"]: r for r in client.get(f"/api/tournaments/{t.id}").json()["standings"]}
     assert rows[ps[1].id]["notes"] == "Left Y025-Hapsburg before it began"
     assert rows[newcomer.id]["notes"] == "Substitution in Y025 before it began"
-
-
-def test_the_import_gives_a_left_seat_to_the_one_who_helped_finish_it(client, users, db):
-    """Cup Season 1 from the sheet snapshot: C016 Protestant, Arnaldo Quagliato left in
-    turn 5 and Daniel Squindo helped to finish; C011 Protestant, Brent Celmins quit
-    first and Jeff Kane, who took the seat, left in turn 5."""
-    admin = users["admin"]["id"]
-    t = _tournament(db, admin, "IHISC", 1, format="cup")
-    names = {}
-    for full in ("Sergi Coma", "Michael Dauer", "Julien Loueillot", "Matthias van Dalen", "Luis Martinez",
-                 "Arnaldo Quagliato", "Daniel Squindo", "Nick Vanderslice", "Olivier Barthelemy", "Ryan Irving",
-                 "Denis Galesic", "Tasos Manolopoulos", "Jeff Kane", "Brent Celmins"):
-        first, last = full.split(" ", 1)
-        names[full] = _user(db, first, last)
-    n = lambda *xs: [names[x] for x in xs]
-    _game(db, t, admin, "C016", "Round 2", n("Sergi Coma", "Michael Dauer", "Julien Loueillot", "Matthias van Dalen",
-                                             "Luis Martinez", "Arnaldo Quagliato"))
-    _game(db, t, admin, "C011", "Round 2", n("Nick Vanderslice", "Olivier Barthelemy", "Ryan Irving", "Denis Galesic",
-                                             "Tasos Manolopoulos", "Jeff Kane"))
-    db.commit()
-    h = _h(users)
-    preview = client.post(f"/api/tournaments/{t.id}/backfill", headers=h).json()
-    subs = {(c["target"], c["new"]) for c in preview["changes"] if c["kind"] == "substitution"}
-    assert ("C016 protestant", "Arnaldo Quagliato → Daniel Squindo (turn 5), only helped to finish") in subs
-    assert ("C011 protestant", "Brent Celmins → Jeff Kane") in subs
-    assert not any(x[1].startswith("Jeff Kane →") for x in subs)
-    assert any(c["field"] == "points per place" and c["new"] == "7,4,2,1,0,0" for c in preview["changes"])
-    assert not any("no substitution of Arnaldo" in w for w in preview["warnings"])
-    r = client.post(f"/api/tournaments/{t.id}/backfill", params={"apply": "true"}, headers=h)
-    assert r.status_code == 200, r.text
-    d = client.get(f"/api/tournaments/{t.id}").json()
-    row = next(x for x in d["standings"] if x["user_id"] == names["Daniel Squindo"].id)
-    assert row["points"] == 0 and row["cells"]["Round 2"] == "C016"
-    again = client.post(f"/api/tournaments/{t.id}/backfill", headers=h).json()
-    assert not [c for c in again["changes"] if c["kind"] == "substitution"]

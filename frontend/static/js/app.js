@@ -3562,54 +3562,6 @@ async function _saveTournRules(tid) {
   } catch (err) { alert(err.message || "Could not save the rules."); }
 }
 
-// Admin: one-off import of stages, moderators, notes, rules… from the old Google Sheet.
-// The first call is a dry run; "Apply" writes exactly what the preview listed.
-async function _tournBackfill(tid, apply = false) {
-  const box = el(`tourn-backfill-${tid}`);
-  if (!box) return;
-  box.innerHTML = `<div class="tourn-bf"><div class="loader"><div class="spinner"></div> ${apply ? "Applying…" : "Comparing with the sheet…"}</div></div>`;
-  let r;
-  try { r = await API.tournaments.backfill(tid, apply); }
-  catch (err) { box.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
-  const LABEL = { "game stage": "Game stage", "game moderator": "Table moderator", "player notes": "Player notes",
-    "player license": "License", "player round": "Cup round", "player status": "Status", "player disqualified": "DISQ",
-    "player registered": "Added to the waiting list", "player replaces": "Replaces (League slot)", "substitution turn": "Substitution turn",
-    "substitution created": "Substitution recorded",
-    "tournament format": "Format", "tournament rules": "Rules",
-    "planned table created": "Planned tables (new)", "planned table seats": "Planned tables (updated)" };
-  const groups = {};
-  r.changes.forEach(c => (groups[`${c.kind} ${c.field}`] ||= []).push(c));
-  const val = v => v == null || v === "" ? `<span style="color:var(--text-muted)">—</span>` : escHtml(String(v));
-  const list = (title, items, open) => items.length ? `<details ${open ? "open" : ""}><summary><strong>${title}</strong> (${items.length})</summary>
-      <ul class="tourn-bf-list">${items.map(x => `<li>${escHtml(x)}</li>`).join("")}</ul></details>` : "";
-  const head = r.applied
-    ? `<strong>✓ Applied ${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}.</strong>`
-    : r.changes.length
-      ? `<strong>${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}</strong> — nothing has been written yet.`
-      : `<strong>The site already matches ${escHtml(r.sheet)}.</strong>`;
-  box.innerHTML = `<div class="tourn-bf">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap">
-      <div>${head}</div>
-      <div style="display:flex;gap:0.4rem">
-        ${!r.applied && r.changes.length ? `<button class="btn btn-primary btn-sm" onclick="if(confirm('Apply ${r.changes.length} changes from the sheet?'))_tournBackfill(${tid}, true)">Apply ${r.changes.length} changes</button>` : ""}
-        <button class="btn btn-ghost btn-sm" onclick="el('tourn-backfill-${tid}').innerHTML=''">Close</button>
-      </div>
-    </div>
-    ${Object.entries(groups).map(([k, cs]) => `<details><summary>${escHtml(LABEL[k] || k)} (${cs.length})</summary>
-      <div class="table-wrap"><table class="standings-table tourn-mini"><tbody>
-        ${cs.map(c => `<tr><td>${escHtml(c.target)}</td><td>${val(c.old)}</td><td>→</td><td>${val(c.new)}</td></tr>`).join("")}
-      </tbody></table></div></details>`).join("")}
-    ${list("Results on the site that differ from the sheet (not changed)", r.checks, true)}
-    ${list("Could not be matched or applied", r.warnings, false)}
-  </div>`;
-  if (r.applied) {
-    const keep = box.innerHTML;
-    await _renderTournamentDetail(tid);
-    const nb = el(`tourn-backfill-${tid}`);
-    if (nb) nb.innerHTML = keep.replace(/<button class="btn btn-primary[^>]*>[^<]*<\/button>/, "");
-  }
-}
-
 async function _renderTournamentDetail(id) {
   try {
     const [t, allUsers] = await Promise.all([
@@ -3846,9 +3798,7 @@ async function _renderTournamentDetail(id) {
         &nbsp;·&nbsp; ${statusBadge(t.status)}
         ${t.game_count ? ` &nbsp;·&nbsp; ${t.completed_game_count}/${t.game_count} games played` : ""}
         ${isStaff ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.5rem;font-size:0.78rem" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='block'">✎ Edit description</button>` : ""}
-        ${isAdmin && ["IHISC", "IHISL", "IHIST"].includes(seriesCode) ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.3rem;font-size:0.78rem" onclick="_tournBackfill(${t.id})">⇪ Import from sheet</button>` : ""}
       </div>
-      <div id="tourn-backfill-${t.id}"></div>
       ${t.description ? `<p style="margin-bottom:0.5rem;white-space:pre-line">${escHtml(t.description)}</p>` : ""}
       ${editDescHtml}
       <div class="tourn-tabs">${tabs.map(([k, l]) => `<button class="tourn-tab ${k === tab ? "active" : ""}" onclick="_setTournTab('${k}')">${escHtml(l)}</button>`).join("")}</div>

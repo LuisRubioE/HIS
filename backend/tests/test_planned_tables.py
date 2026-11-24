@@ -1,5 +1,5 @@
-"""Planned tables (the tables of a tournament that are not games yet), their
-import from the sheet snapshot, and substitutions recorded after a game."""
+"""Planned tables (the tables of a tournament that are not games yet), the
+League outlook, tables only helped, and substitutions recorded after a game."""
 from app import models
 from app.auth import hash_password, create_access_token
 
@@ -32,33 +32,6 @@ def _league_s2(db, admin_id):
         db.add(t)
         db.flush()
     return t
-
-
-def test_the_import_plans_the_final_from_the_sheet(client, users, db):
-    t = _league_s2(db, users["admin"]["id"])
-    for first, last in (("Jamie", "Lear"), ("Ziemowit", "Pazderski"), ("Luis", "Rubio")):
-        u = _user(db, first, last)
-        if not db.query(models.TournamentPlayer).filter_by(tournament_id=t.id, user_id=u.id).first():
-            db.add(models.TournamentPlayer(tournament_id=t.id, user_id=u.id))
-    db.commit()
-    h = _h(users["admin"]["token"])
-    preview = client.post(f"/api/tournaments/{t.id}/backfill", headers=h).json()
-    created = [c for c in preview["changes"] if c["kind"] == "planned table" and c["field"] == "created"]
-    assert {c["target"] for c in created} >= {"L044", "L045", "L046", "L051"}
-    r = client.post(f"/api/tournaments/{t.id}/backfill", params={"apply": "true"}, headers=h)
-    assert r.status_code == 200 and r.json()["applied"]
-
-    detail = client.get(f"/api/tournaments/{t.id}").json()
-    l046 = next(r for r in detail["schedule"] if r["code"] == "L046")
-    assert l046["status"] == "planned" and l046["stage"] == "Final"
-    seats = {s["faction"]: s for s in l046["seats"]}
-    assert seats["ottoman"]["player"]["name"] == "Jamie Lear"
-    assert seats["england"]["label"] == "Group 3 Winner" and seats["england"]["player"] is None
-    assert seats["protestant"]["label"] == "L044 Winner"
-    assert "Final" in detail["stages"] and "Play-In" in detail["stages"]
-    # Applying again changes nothing
-    again = client.post(f"/api/tournaments/{t.id}/backfill", headers=h).json()
-    assert not [c for c in again["changes"] if c["kind"] == "planned table"]
 
 
 def test_planned_tables_are_edited_and_give_way_to_the_game(client, users, db):

@@ -105,7 +105,6 @@ const API = {
     createPlanned: (id, body)         => apiFetch(`/api/tournaments/${id}/planned`,                       { method: "POST", body }),
     updatePlanned: (id, pid, body)    => apiFetch(`/api/tournaments/${id}/planned/${pid}`,                { method: "PUT", body }),
     deletePlanned: (id, pid)          => apiFetch(`/api/tournaments/${id}/planned/${pid}`,                { method: "DELETE" }),
-    backfill:      (id, apply) => apiFetch(`/api/tournaments/${id}/backfill${apply ? "?apply=true" : ""}`, { method: "POST" }),
   },
   series: {
     list: () => apiFetch("/api/tournament-series/"),
