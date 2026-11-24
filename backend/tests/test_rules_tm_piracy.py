@@ -185,3 +185,31 @@ def test_the_route(new_game, admin_api, player_api, db):
     bad = spain("POST", f"/games/{gid}/tm/piracy", json={"zone": "lion", "target": "portugal"},
                 params={"faction": "spain"}, ok=False)
     assert bad.status_code in (400, 409)
+
+
+# ── the target: a major power, Castile and Aragon one Spain (the owner's ruling) ──
+
+def test_the_target_is_a_major_power_spain_being_castile_and_aragon():
+    gv = _gv(_ship("barbary", "north_africa", "C"))
+    assert P.target_ports(gv, 1, "barbary", "spain", ["north_africa"]) == ["cagliari", "cartagena", "denia", "mallorca", "palermo"]
+    gv = _gv(_ship("portuguese"))
+    assert P.target_ports(gv, 1, "portuguese", "beltranejos", ["spain"]) == ["tui"]
+    assert P.target_ports(gv, 1, "portuguese", "portugal", ["spain"]) == ["lisbon", "oporto"]
+    with pytest.raises(E.Refused, match="Target Spain"):
+        P.start(PFake(gv), "portuguese", "muslim", "spain")
+
+
+def test_no_piracy_against_ones_own_powers():
+    gv = _gv(_ship("portuguese", "portugal"))
+    with pytest.raises(E.Refused, match="another player's power"):
+        P.start(PFake(gv), "portuguese", "beltranejos", "portugal")
+
+
+def test_the_awards_and_the_card_are_the_targets_players():
+    gv = _gv(_ship("portuguese"), _ship("portuguese"), vp={"store": {"spain": []}, "corsairs": 0})
+    # one port of the Beltranejos on the zone (Tui): one piracy die (16.4 step 4), one award
+    port, st = _go(gv, "portuguese", "beltranejos", "spain", dice=[5], cards={"portugal": ["c1", "c2"]},
+                   answers={"p_awards": ("awards", {"choice": {"card": 1}})})
+    assert port.logged("tm_piracy_roll")[0]["base"] == 1
+    assert port.cards["spain"] == ["c1"]                               # from the Portuguese player's hand
+    assert st["step"] == "done"

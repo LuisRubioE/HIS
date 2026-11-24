@@ -426,7 +426,7 @@ def busy_text(st: dict) -> str:
     if st.get("kind") == "assault":
         what = f"{who(st.get('mover'))}'s assault on {mv.place_name(st.get('to'))}"
     elif st.get("kind") == "piracy":
-        what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {who(st.get('target'))}"
+        what = f"{who(st.get('mover'))}'s piracy in {mv.place_name(st.get('to'))} against {mv.power_name(st.get('target'))}"
     else:
         what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
                 f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")

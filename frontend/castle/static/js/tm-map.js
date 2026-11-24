@@ -1143,7 +1143,11 @@ function openImmediateAssault(sid, siege) {
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
-// Piracy on the main map (backend castle/games/tm/piracy.py, 16.4)
+// Piracy on the main map (backend castle/games/tm/piracy.py, 16.4). The target is a
+// major power: Spain (Castile and Aragon, one foreign policy), Portugal, the
+// Beltranejos, France, Catalonia, the Nasrids or North Africa.
+const PIRACY_TARGETS = [['spain', 'castile'], ['portugal', 'portugal'], ['beltranejos', 'beltranejos'], ['france', 'france'],
+  ['catalonia', 'catalonia'], ['nasrid', 'nasrid'], ['north_africa', 'north_africa']];
 function openPiracy() {
   const me = S.ctx.faction(), mod = S.ctx.canEnable();
   const players = PLAYERS.includes(me) ? [me] : PLAYERS.slice();
@@ -1160,7 +1164,8 @@ function openPiracy() {
   const fill = () => {
     const zs = zonesOf(who());
     box.querySelector('#tm-pi-zone').innerHTML = zs.map(z => `<option value="${z}">${ESC(placeName(z))}</option>`).join('') || '<option value="">(no ships of yours at sea)</option>';
-    box.querySelector('#tm-pi-target').innerHTML = PLAYERS.filter(p => p !== who()).map(p => `<option value="${p}">${ESC(PLAYER_LABEL[p])}</option>`).join('');
+    box.querySelector('#tm-pi-target').innerHTML = PIRACY_TARGETS.filter(([, pw]) => playerOf(pw) !== who())
+      .map(([t]) => `<option value="${t}">${ESC(t === 'spain' ? 'Spain (Castile and Aragon)' : powerName(t))}</option>`).join('');
   };
   box.querySelector('#tm-pi-who')?.addEventListener('change', fill); fill();
   box.querySelector('#tm-pi-go').addEventListener('click', async () => {
@@ -1236,7 +1241,7 @@ function renderEngage() {
   const waiting = st.hidden_wait ? (_engMine.asked ? [me] : (_engMine.waiting || [])) : (st.waiting || []);
   const answerFor = waiting.includes(me) ? me : (mod ? waiting[0] : null);
   const ask = pend.ask || st.step;
-  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : st.kind === 'piracy' ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(PLAYER_LABEL[st.target] || st.target)}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
+  const head = `<div class="tm-row"><strong>${st.kind === 'naval' ? '⚓' : st.kind === 'piracy' ? '☠' : '⚔'} ${ESC(PLAYER_LABEL[st.mover] || st.mover)}: ${st.kind === 'piracy' ? `piracy in ${ESC(placeName(st.to))} against ${ESC(st.target === 'spain' ? 'Spain' : powerName(st.target))}` : st.kind === 'assault' ? `assault on ${ESC(placeName(st.to))}` : `${ESC(placeName(st.from))} → ${ESC(placeName(st.to))}`}</strong>
     <span class="text-muted text-xs">${ESC(ENG_STEP[st.step] || st.step)}${st.hidden_wait
       ? (waiting.length && mod ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')} (only you see who)` : ' · waiting for a possible card (who is not shown)')
       : (waiting.length ? ` · waiting for ${waiting.map(p => ESC(PLAYER_LABEL[p] || p)).join(', ')}` : '')}</span>

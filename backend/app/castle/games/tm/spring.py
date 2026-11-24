@@ -108,9 +108,10 @@ def _friendly(game, me_power: str, other: Optional[str]) -> bool:
 
 # 20.4, 20.8, 9.4: the Beltranejos and the Principality of Catalonia are not on
 # the Diplomacy Chart; they "are locked into their initial wars with Castile
-# and Aragon" and may never make peace. A plain Spanish marker (outside the
-# home spaces the map does not tell Castile from Aragon) counts as either.
-LOCKED_WARS = {"beltranejos": ("castile", "spain"), "catalonia": ("aragon", "spain")}
+# and Aragon" and may never make peace. Castile and Aragon have one foreign
+# policy (one Spain on the Diplomacy Chart, the owner's ruling of 24 November
+# 2026): both are at war with both.
+LOCKED_WARS = {"beltranejos": ("castile", "aragon", "spain"), "catalonia": ("castile", "aragon", "spain")}
 
 
 def _at_war(game, me_power, other) -> bool:

@@ -384,3 +384,11 @@ def test_an_allied_minor_is_answered_by_its_ally(monkeypatch):
         action, data = v(st) if callable(v) else v
         st = E.answer(port, p, action, data)
     assert asked and all(p == "france" for _k, p in asked)
+
+
+def test_aragon_fights_the_beltranejos_and_castile_the_catalans():
+    """One Spain (the owner's ruling, 24 November 2026): both Spanish powers are at war with both factions."""
+    a, x = None, None
+    gv = _board(aragon=[("zaragoza", 2, "aragon.inf.1")], beltranejos=[("tudela", 1, "beltranejos.inf.2")])
+    assert E.needs_sequence(gv, 1, "zaragoza", "tudela", E.picks_of(gv, "zaragoza", ["aragon"]))
+    assert E.at_war(gv, "castile", "catalonia")
