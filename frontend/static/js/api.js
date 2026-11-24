@@ -66,6 +66,7 @@ const API = {
     list:            ()               => apiFetch("/api/users/"),
     listAll:         ()               => apiFetch("/api/users/?include_inactive=true"),
     community:       ()               => apiFetch("/api/users/community"),
+    map:             ()               => apiFetch("/api/users/map"),
     ranking:         (game="his")     => apiFetch(`/api/users/ranking?game=${game}`),
     get:             (id)             => apiFetch(`/api/users/${id}`),
     profile:         (id, game="his") => apiFetch(`/api/users/${id}/profile?game=${game}`),
@@ -100,6 +101,7 @@ const API = {
     removePlayer: (id, userId) => apiFetch(`/api/tournaments/${id}/players/${userId}`, { method: "DELETE" }),
     undisqualify:  (id, userId)       => apiFetch(`/api/tournaments/${id}/players/${userId}/undisqualify`, { method: "POST" }),
     patchPlayer:   (id, userId, body) => apiFetch(`/api/tournaments/${id}/players/${userId}`,             { method: "PATCH", body }),
+    backfill:      (id, apply) => apiFetch(`/api/tournaments/${id}/backfill${apply ? "?apply=true" : ""}`, { method: "POST" }),
   },
   series: {
     list: () => apiFetch("/api/tournament-series/"),
@@ -146,7 +148,14 @@ const API = {
     review:  (id, body)     => apiFetch(`/api/admin/registrations/${id}/review`,        { method: "POST", body }),
   },
   adminLog: {
-    list: (limit = 500) => apiFetch(`/api/admin/log/?limit=${limit}`),
+    // params: { type, user, actor, from, to, limit, offset } → { total, entries, has_more }
+    list:   (params = {}) => apiFetch("/api/admin/log/?" + new URLSearchParams(
+              Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""))),
+  },
+  adminDashboard: {
+    overview: () => apiFetch("/api/admin/dashboard/overview"),
+    users:    () => apiFetch("/api/admin/dashboard/users"),
+    user:     (id) => apiFetch(`/api/admin/dashboard/users/${id}`),
   },
   activity: {
     recent: (limit = 3) => apiFetch(`/api/activity/recent?limit=${limit}`),

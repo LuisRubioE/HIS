@@ -282,7 +282,7 @@ let currentGame = "his";   // active game type: his | vq | tm
 let newGameType = "his";   // game type selector in the "new game" form
 
 // Pages that require login
-const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays"];
+const PROTECTED_PAGES = ["page-dashboard", "page-new-game", "page-admin", "page-log", "page-lobby", "page-profile", "page-registrations", "page-birthdays", "page-map", "page-admin-tools"];
 
 // ---- Utility ----
 function el(id) { return document.getElementById(id); }
@@ -454,11 +454,13 @@ function updateNav() {
   el("nav-signin").style.display      = loggedIn ? "none" : "";
   el("nav-user-menu").style.display   = loggedIn ? "" : "none";
   el("nav-admin-dropdown").style.display = isAdmin ? "" : "none";
-  el("nav-log-dropdown").style.display   = isPrivileged ? "" : "none";
+  // Administrators reach the log, the requests and the birthdays from the
+  // admin area's own bar; moderators keep the log and the birthdays here.
+  el("nav-log-dropdown").style.display   = isPrivileged && !isAdmin ? "" : "none";
   const navReg = el("nav-registrations-dropdown");
-  if (navReg) navReg.style.display = isAdmin ? "" : "none";
+  if (navReg) navReg.style.display = "none";
   const navBd = el("nav-birthdays-dropdown");
-  if (navBd) navBd.style.display = isPrivileged ? "" : "none";
+  if (navBd) navBd.style.display = isPrivileged && !isAdmin ? "" : "none";
   if (!loggedIn) {
     const ki = el("nav-karma-indicator");  if (ki) ki.style.display = "none";
     const ii = el("nav-invite-indicator"); if (ii) ii.style.display = "none";
@@ -499,6 +501,7 @@ const PAGE_PATHS = {
   "page-lobby":         "/lobby",
   "page-tournaments":   "/tournaments",
   "page-stats":         "/stats",
+  "page-map":           "/map",
   "page-achievements":  "/achievements",
   "page-help":          "/help",
   "page-info":          "/links",
@@ -506,6 +509,7 @@ const PAGE_PATHS = {
   "page-profile":       "/profile",
   "page-register":      "/join",
   "page-admin":         "/admin",
+  "page-admin-tools":   "/admin/tools",
   "page-log":           "/log",
   "page-registrations": "/registrations",
   "page-birthdays":     "/birthdays",
@@ -519,13 +523,15 @@ const PAGE_TITLES = {
   "page-lobby":         "Find a game",
   "page-tournaments":   "Tournaments",
   "page-stats":         "Statistics",
+  "page-map":           "Players map",
   "page-achievements":  "Achievements",
   "page-help":          "Help & game guide",
   "page-info":          "Links",
   "page-dashboard":     "My stats",
   "page-profile":       "My profile",
   "page-register":      "Join the federation",
-  "page-admin":         "User management",
+  "page-admin":         "Admin dashboard",
+  "page-admin-tools":   "Maintenance",
   "page-log":           "Activity log",
   "page-registrations": "Registration requests",
   "page-birthdays":     "Birthdays",
@@ -646,6 +652,8 @@ function routeFromLocation({ initial = false, fromPop = false } = {}) {
     return navigate(initial && currentUser ? "page-dashboard" : "page-home", { ...opts, replace: initial || opts.replace });
   }
   if (path === "/register") return navigate("page-register", { ...opts, replace: true });
+  // The log keeps its filters in the address (/log?kind=game&actor=12).
+  if (path === "/log") return navigate("page-log", { ...opts, path: "/log" + location.search });
   const pageId = Object.keys(PAGE_PATHS).find(k => PAGE_PATHS[k] === path);
   if (pageId) return navigate(pageId, opts);
   return navigate("page-home", { replace: true });
@@ -724,6 +732,7 @@ function navigate(pageId, opts = {}) {
   if (pageId === "page-new-game")    loadNewGame();
   if (pageId === "page-tournaments") loadTournaments();
   if (pageId === "page-stats")       loadStats();
+  if (pageId === "page-map")         loadPlayersMap();
   if (pageId === "page-achievements") loadAchievements();
   if (pageId === "page-help") {
     // Each entry to Help resets to the chooser — no anchoring to last view —
@@ -735,6 +744,8 @@ function navigate(pageId, opts = {}) {
     loadHelp();
   }
   if (pageId === "page-admin")         loadAdmin();
+  if (pageId === "page-admin-tools")   loadAdminTools();
+  _renderAdminBar(pageId);
   if (pageId === "page-log")           loadLog();
   if (pageId === "page-lobby")         loadLobby();
   if (pageId === "page-profile")       loadProfile();
@@ -1087,7 +1098,8 @@ async function loadDashboard() {
     const isPrivileged = currentUser?.role === "admin" || currentUser?.role === "moderator";
     const [activeAsPlayer, activeAsMod, recentCompleted, ranking] = await Promise.all([
       API.games.list(0, 100, null, currentUser.id, null, "in_progress"),
-      isPrivileged ? API.games.list(0, 100, null, null, null, "in_progress", currentUser.id) : Promise.resolve([]),
+      // Any member can moderate a table: their tables are theirs to report.
+      API.games.list(0, 100, null, null, null, "in_progress", currentUser.id),
       API.games.list(0, 5, null, currentUser.id, null, "completed"),
       API.users.ranking(),
     ]);
@@ -1136,10 +1148,10 @@ async function loadDashboard() {
     el("dash-active").innerHTML = activeGames.length ? `
       <section class="await-card">
         <h3>Games awaiting a result <span class="await-count">${activeGames.length}</span></h3>
-        <p class="await-hint">When a game ends, any of its players can report the final result.</p>
+        <p class="await-hint">When a game ends, any of its players or its table moderator can report the final result.</p>
         <div class="await-list">
           ${activeGames.map(g => {
-            const canReport = isPrivileged || g.players.some(p => p.user_id === currentUser.id);
+            const canReport = isPrivileged || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id);
             const idLabel = g.external_id ? escHtml(g.external_id) : `#${g.id}`;
             const type = (GAME_CONFIG[g.game_type]?.shortName || g.game_type || "HIS").toUpperCase();
             return `<div class="await-game" onclick="showGameDetail(${g.id})">
@@ -1246,7 +1258,8 @@ async function loadProfile() {
           </div>
           <h4 style="margin:1rem 0 0.6rem">Location &amp; timezone</h4>
           <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:0.6rem">
-            Visible to logged-in users on your profile.
+            Visible to logged-in users on your profile. Your city also places you on the
+            <a href="/map" data-nav>players map</a>, at the city's centre: never a more precise location.
           </p>
           <div class="form-group" id="city-picker-section">
             <label>City of residence</label>
@@ -1593,6 +1606,18 @@ function filterRanking() {
   renderRankingRows(filtered);
 }
 
+// Gold, silver and bronze by a name: its podiums in tournaments that have
+// finished; the tooltip names them.
+function honourMedals(honours) {
+  if (!honours || !honours.length) return "";
+  return `<span class="honour-medals">${[1, 2, 3].map(pos => {
+    const won = honours.filter(h => h.position === pos);
+    if (!won.length) return "";
+    const tip = won.map(h => h.name).join(" · ");
+    return `<span class="honour-medal" title="${escHtml(tip)}">${POSITION_MEDAL[pos]}${won.length > 1 ? `<small>×${won.length}</small>` : ""}</span>`;
+  }).join("")}</span>`;
+}
+
 function renderRankingRows(players) {
   const tbody = el("ranking-tbody");
   if (!tbody) return;
@@ -1614,7 +1639,7 @@ function renderRankingRows(players) {
       <td>
         <div class="player-name-cell">
           ${flagLgImg(u.country)}
-          <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}</span>
+          <span><strong>${escHtml(u.display_name)}</strong>${isMe ? ' <small>(you)</small>' : ""}${honourMedals(u.honours)}</span>
         </div>
       </td>
       <td style="white-space:nowrap"><span class="elo-badge">${Math.round(elo)}</span></td>
@@ -2299,7 +2324,7 @@ function renderGamesPage() {
             const winnerPlayer = g.players.find(p => p.final_position === 1);
             const isPrivileged = currentUser && (currentUser.role === "admin" || currentUser.role === "moderator");
             const canReport = currentUser && g.status === "in_progress" &&
-              (isPrivileged || g.players.some(p => p.user_id === currentUser.id));
+              (isPrivileged || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id));
             return `<tr class="clickable" onclick="showGameDetail(${g.id})" style="cursor:pointer">
               <td style="font-size:0.8rem;color:var(--text-muted)">${g.external_id ? escHtml(g.external_id) : `#${g.id}`}</td>
               <td>${formatDate(g.completed_at ?? g.created_at)}</td>
@@ -2466,6 +2491,11 @@ function renderNewGameForm() {
         <label>Game code</label>
         <input id="game-ext-id" placeholder='e.g. "Table 109" or "L045"' maxlength="40" required>
       </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label>Stage <span style="color:var(--text-muted);font-size:0.8rem">(tournament round or group)</span></label>
+        <input id="game-stage" list="stage-suggestions" placeholder='e.g. "Round 1a", "Group 2", "Final"' maxlength="40">
+        ${_stageDatalist()}
+      </div>
     </div>
     <p style="margin-bottom:1rem;color:var(--text-muted)">Assign a player to each faction.</p>
     <div class="players-grid">${playerSlots}</div>
@@ -2481,6 +2511,12 @@ function renderNewGameForm() {
       <textarea id="game-notes" rows="4" readonly onfocus="this.removeAttribute('readonly')" placeholder='e.g. "Async game", "Live session on June 19 at 15:00 London", "Newbie-friendly, 2+ moves/day"'></textarea>
     </div>
     <button class="btn btn-primary" onclick="submitNewGame()">Register game</button>`;
+}
+
+function _stageDatalist() {
+  const names = ["Round 1a", "Round 1b", "Round 2a", "Round 2b", "Round 3a", "Round 3b", "Round 1", "Round 2", "Round 3",
+    "Group 1", "Group 2", "Group 3", "Group 4", "Group 5", "Group 6", "Group 7", "Play-In", "Semifinals A", "Semifinals B", "Final"];
+  return `<datalist id="stage-suggestions">${names.map(n => `<option value="${n}">`).join("")}</datalist>`;
 }
 
 async function submitNewGame() {
@@ -2506,6 +2542,7 @@ async function submitNewGame() {
       players,
       tournament_id: tournamentId,
       external_id: extId,
+      stage: el("game-stage")?.value.trim() || null,
       notes: el("game-notes").value || null,
       table_moderator_id: tmId || null,
     });
@@ -2726,7 +2763,7 @@ async function showGameDetail(gameId, opts = {}) {
     const canEditResult = isPrivilegedUser && g.status === "completed";
     const canSubstitute = currentUser?.role === "admin" && g.status === "in_progress";
     const canReport = currentUser && g.status === "in_progress" &&
-      (isPrivilegedUser || g.players.some(p => p.user_id === currentUser.id));
+      (isPrivilegedUser || g.table_moderator_id === currentUser.id || g.players.some(p => p.user_id === currentUser.id));
     const reportHtml = g.status !== "in_progress" ? "" : `
       <div class="report-callout${canReport ? "" : " is-quiet"}">
         <div><strong>This game is in progress.</strong>
@@ -2947,6 +2984,11 @@ async function openPatchGame(gameId) {
             ${tOpts}
           </select>
         </div>
+        <div class="form-group" style="margin:0">
+          <label>Stage</label>
+          <input id="patch-stage" list="stage-suggestions" value="${escHtml(g.stage || "")}" placeholder='e.g. "Round 1a", "Group 2", "Final"' maxlength="40">
+          ${_stageDatalist()}
+        </div>
       </div>
       <div class="form-group">
         <label>Table moderator <span style="color:var(--text-muted);font-size:0.8rem">(optional 7th person, not a player)</span></label>
@@ -2987,6 +3029,7 @@ async function submitPatchGame() {
   const payload = {
     notes:              el("patch-notes").value,
     external_id:        el("patch-ext-id").value.trim() || null,
+    stage:              el("patch-stage")?.value.trim() ?? null,
     tournament_id:      parseInt(el("patch-tournament").value || "0") || -1,
     table_moderator_id: tmVal > 0 ? tmVal : -1,
     players,
@@ -3146,6 +3189,7 @@ let _tournEditMode = false;   // staff-only: reveal per-row editing controls
 async function viewTournamentDetail(id, opts = {}) {
   _tournDetailId = id;
   _tournEditMode = false;   // always open in the clean, read-only view
+  if (opts.tab) _tournTab = opts.tab; else if (!opts.keepTab) _tournTab = "standings";
   _showDetailPage("page-tournament", `/tournaments/${id}`, opts);
   el("tourn-detail-body").innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
   await _renderTournamentDetail(id);
@@ -3154,6 +3198,219 @@ async function viewTournamentDetail(id, opts = {}) {
 function _toggleTournEdit() {
   _tournEditMode = !_tournEditMode;
   if (_tournDetailId != null) _renderTournamentDetail(_tournDetailId);
+}
+
+let _tournTab = "standings";  // Standings | Schedule | Players | Rules
+
+function _setTournTab(k) {
+  _tournTab = k;
+  if (_tournDetailId != null) _renderTournamentDetail(_tournDetailId);
+}
+
+// "Round 1a" → "R1a", "Group 2" → "G2", "Semifinals A" → "SF A", "Play-In" → "PI"
+function _stageShort(name) {
+  const s = String(name || "").trim();
+  let m;
+  if ((m = s.match(/^round\s*(.+)$/i))) return "R" + m[1].replace(/\s+/g, "");
+  if ((m = s.match(/^group\s*(.+)$/i))) return "G" + m[1].replace(/\s+/g, "");
+  if ((m = s.match(/^semi[- ]?finals?\s*(.*)$/i))) return ("SF " + m[1]).trim();
+  if (/^play[- ]?in/i.test(s)) return "PI";
+  return s;
+}
+
+// League: one standings card per group, play-in and final (as in the sheet)
+function _tournStageTables(t) {
+  return `<div class="tourn-stage-grid">${(t.stage_tables || []).map(tb => { const showF = tb.rows.some(r => r.faults); return `
+    <div class="tourn-stage-card">
+      <div class="tourn-stage-head"><strong>${escHtml(tb.stage)}</strong>
+        <span style="color:var(--text-muted);font-size:0.8rem">${tb.completed}/${tb.games} played</span></div>
+      <div class="table-wrap"><table class="standings-table tourn-mini">
+        <thead><tr><th class="pos">#</th><th>Player</th><th class="num">G</th><th class="num">Pts</th><th class="num">VP</th><th class="num">W</th>${showF ? `<th class="num" title="Faults (abandoned or replaced)">F</th>` : ""}</tr></thead>
+        <tbody>${tb.rows.map((r, i) => `<tr class="${i < 3 && r.games ? `rank-${i + 1}` : ""}">
+          <td class="pos">${i + 1}</td>
+          <td onclick="closeTournamentDetail();showPlayerProfile(${r.user_id})" style="cursor:pointer"><span class="clickable-link">${r.country ? flagImg(r.country) : ""}${escHtml(r.user_name)}</span>${(r.carries || []).length ? `<div class="tourn-carries" title="Took over the slot, with its record">↳ ${escHtml(r.carries.join(", "))}</div>` : ""}</td>
+          <td class="num">${r.games}</td>
+          <td class="num"><strong>${(r.points || 0).toLocaleString()}</strong></td>
+          <td class="num">${r.total_vp || 0}</td>
+          <td class="num">${r.wins || 0}</td>
+          ${showF ? `<td class="num ${r.faults ? "tourn-cell-disq" : ""}">${r.faults || ""}</td>` : ""}
+        </tr>`).join("")}</tbody>
+      </table></div>
+    </div>`; }).join("")}</div>`;
+}
+
+function _ordinal(n) {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// Every table by stage, unplayed ones included: seats, result, turn, date, moderator
+function _tournScheduleHtml(t) {
+  const sched = t.schedule || [];
+  if (!sched.length) return `<p style="color:var(--text-muted)">No tables scheduled yet.</p>`;
+  const groups = [];
+  for (const g of sched) {
+    const k = g.stage || "Unassigned";
+    let grp = groups.find(x => x.k === k);
+    if (!grp) groups.push(grp = { k, games: [] });
+    grp.games.push(g);
+  }
+  return groups.map(grp => `
+    <h4 style="margin:1rem 0 0.4rem">${escHtml(grp.k)}
+      <span style="color:var(--text-muted);font-weight:normal;font-size:0.8rem">· ${grp.games.filter(g => g.status === "completed").length}/${grp.games.length} played</span></h4>
+    <div class="tourn-sched">${grp.games.map(g => {
+      const done = g.status === "completed";
+      const seats = g.players.map(p => {
+        const sub = (g.substitutions || []).find(sb => sb.faction === p.faction);
+        return `<div class="tourn-seat ${done && p.position === 1 ? "is-winner" : ""}">
+          <span class="tourn-seat-fac">${factionBadge(p.faction, g.game_type)}</span>
+          <span class="tourn-seat-name">${p.country ? flagImg(p.country) : ""}${escHtml(p.name)}${sub ? ` <span class="tourn-sub" title="Replaced ${escHtml(sub.out || "?")}${sub.turn ? ` in turn ${sub.turn}` : ""}">⇄</span>` : ""}</span>
+          <span class="tourn-seat-res">${done ? `${p.position ? _ordinal(p.position) : "—"} · ${p.vp ?? 0} VP` : ""}</span>
+        </div>`;
+      }).join("");
+      const meta = [
+        done && g.victory_type ? (VICTORY_LABEL[g.victory_type] || escHtml(g.victory_type)) : "",
+        done && g.turn ? `Turn ${g.turn}` : "",
+        done && g.completed_at ? formatDate(g.completed_at) : "",
+        g.moderator ? `Mod: ${escHtml(g.moderator)}` : "",
+      ].filter(Boolean).join(" · ");
+      return `<div class="tourn-sched-card" onclick="closeTournamentDetail();showGameDetail(${g.id})">
+        <div class="tourn-sched-head"><strong>${escHtml(g.code)}</strong> ${statusBadge(g.status)}</div>
+        ${seats}
+        ${meta ? `<div class="tourn-sched-meta">${meta}</div>` : ""}
+      </div>`;
+    }).join("")}</div>`).join("");
+}
+
+// Roster: competing players, waiting list and withdrawals, with license, cards and notes
+function _tournPlayersHtml(t, canEdit) {
+  const isStaff = canEdit && _tournEditMode;   // inputs only while editing
+  const by = { active: [], waiting: [], withdrawn: [] };
+  [...t.players].sort((a, b) => (b.elo ?? 0) - (a.elo ?? 0))
+    .forEach(p => (by[p.status || "active"] || by.active).push(p));
+  const showLic = t.players.some(p => p.license) || isStaff;
+  const showCards = t.players.some(p => p.yellow_cards) || isStaff;
+  const showNotes = t.players.some(p => p.notes || (p.replaces || []).length) || isStaff;
+  const nameOf = Object.fromEntries(t.players.map(p => [p.user_id, p.user_name]));
+  const repNames = p => (p.replaces || []).map(id => nameOf[id] || `#${id}`).join(", ");
+  const row = (p, i) => `<tr>
+    <td class="pos">${i + 1}</td>
+    <td onclick="closeTournamentDetail();showPlayerProfile(${p.user_id})" style="cursor:pointer"><span class="clickable-link">${p.country ? flagImg(p.country) : ""}${escHtml(p.user_name)}</span>${p.disqualified ? ` <span class="tourn-cell-disq">DQ</span>` : ""}</td>
+    <td class="num">${p.elo != null ? Math.round(p.elo) : "—"}</td>
+    ${showLic ? `<td>${isStaff ? `<input class="tourn-inp" value="${escHtml(p.license || "")}" onchange="_patchTournPlayer(${t.id},${p.user_id},{license:this.value})">` : escHtml(p.license || "")}</td>` : ""}
+    ${showCards ? `<td class="num">${isStaff ? `<input class="tourn-inp" type="number" min="0" style="width:48px" value="${p.yellow_cards || 0}" onchange="_patchTournPlayer(${t.id},${p.user_id},{yellow_cards:parseInt(this.value)||0})">` : (p.yellow_cards ? "🟨".repeat(Math.min(p.yellow_cards, 5)) : "")}</td>` : ""}
+    ${showNotes ? `<td>${isStaff
+      ? `<input class="tourn-inp tourn-inp-wide" value="${escHtml(p.notes || "")}" placeholder="e.g. Substitute of …" onchange="_patchTournPlayer(${t.id},${p.user_id},{notes:this.value})">
+         <input class="tourn-inp tourn-inp-wide" style="margin-top:0.2rem" value="${escHtml(repNames(p))}" placeholder="Replaces (League slot): names, comma-separated" onchange="_patchTournReplaces(${t.id},${p.user_id},this.value)">`
+      : `<span class="tourn-notes">${escHtml(p.notes || "")}${(p.replaces || []).length ? `${p.notes ? "<br>" : ""}Replaces ${escHtml(repNames(p))}` : ""}</span>`}</td>` : ""}
+    ${isStaff ? `<td><select class="tourn-inp" onchange="_patchTournPlayer(${t.id},${p.user_id},{status:this.value})">
+      ${["active", "waiting", "withdrawn"].map(s => `<option value="${s}" ${(p.status || "active") === s ? "selected" : ""}>${s === "active" ? "Playing" : s === "waiting" ? "Waiting list" : "Withdrawn"}</option>`).join("")}
+    </select></td>` : ""}
+  </tr>`;
+  const table = (list, title) => list.length ? `
+    <h4 style="margin:1rem 0 0.4rem">${title} <span style="color:var(--text-muted);font-weight:normal;font-size:0.8rem">(${list.length})</span></h4>
+    <div class="table-wrap"><table class="standings-table">
+      <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Rating</th>${showLic ? "<th>License</th>" : ""}${showCards ? `<th class="num">Cards</th>` : ""}${showNotes ? "<th>Notes</th>" : ""}${isStaff ? "<th>Status</th>" : ""}</tr></thead>
+      <tbody>${list.map(row).join("")}</tbody>
+    </table></div>` : "";
+  const html = table(by.active, "Registered players") + table(by.waiting, "Waiting list") + table(by.withdrawn, "Withdrawn");
+  const btn = canEdit ? `<div style="display:flex;justify-content:flex-end"><button class="btn btn-ghost btn-sm" onclick="_toggleTournEdit()">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button></div>` : "";
+  return btn + (html || `<p style="color:var(--text-muted)">No players registered yet.</p>`);
+}
+
+// "Replaces" takes names of players of this tournament; unknown names are refused
+async function _patchTournReplaces(tid, uid, text) {
+  const t = await API.tournaments.get(tid);
+  const norm = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const byName = Object.fromEntries(t.players.map(p => [norm(p.user_name), p.user_id]));
+  const names = text.split(",").map(s => s.trim()).filter(Boolean);
+  const bad = names.filter(n => !byName[norm(n)]);
+  if (bad.length) { alert(`Not in this tournament: ${bad.join(", ")}`); return; }
+  await _patchTournPlayer(tid, uid, { replaces: names.map(n => byName[norm(n)]) });
+}
+
+async function _patchTournPlayer(tid, uid, body) {
+  try {
+    await API.tournaments.patchPlayer(tid, uid, body);
+    if ("status" in body || "replaces" in body) _renderTournamentDetail(tid);
+  } catch (err) { alert(err.message || "Could not save."); }
+}
+
+// Rules text of this edition (staff can edit it in place)
+function _tournRulesHtml(t, isStaff) {
+  const view = t.rules
+    ? `<div class="tourn-rules">${escHtml(t.rules)}</div>`
+    : `<p style="color:var(--text-muted)">No rules published yet.</p>`;
+  if (!isStaff) return view;
+  return `${view}
+    <details style="margin-top:0.8rem"><summary style="cursor:pointer">✎ Edit rules</summary>
+      <textarea id="tourn-rules-${t.id}" rows="16" style="width:100%;margin-top:0.5rem;font-size:0.9rem">${escHtml(t.rules || "")}</textarea>
+      <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.4rem">
+        <button class="btn btn-primary btn-sm" onclick="_saveTournRules(${t.id})">Save rules</button>
+        <label style="font-size:0.85rem;color:var(--text-muted)">Format
+          <select id="tourn-format-${t.id}" style="margin-left:0.3rem">
+            ${[["", "Auto (from series)"], ["cup", "Cup"], ["league", "League"], ["swiss", "Swiss"]].map(([v, l]) => `<option value="${v}" ${(t.format || "") === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </label>
+      </div>
+    </details>`;
+}
+
+async function _saveTournRules(tid) {
+  try {
+    await API.tournaments.patch(tid, {
+      rules: el(`tourn-rules-${tid}`).value,
+      format: el(`tourn-format-${tid}`).value,
+    });
+    _renderTournamentDetail(tid);
+  } catch (err) { alert(err.message || "Could not save the rules."); }
+}
+
+// Admin: one-off import of stages, moderators, notes, rules… from the old Google Sheet.
+// The first call is a dry run; "Apply" writes exactly what the preview listed.
+async function _tournBackfill(tid, apply = false) {
+  const box = el(`tourn-backfill-${tid}`);
+  if (!box) return;
+  box.innerHTML = `<div class="tourn-bf"><div class="loader"><div class="spinner"></div> ${apply ? "Applying…" : "Comparing with the sheet…"}</div></div>`;
+  let r;
+  try { r = await API.tournaments.backfill(tid, apply); }
+  catch (err) { box.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  const LABEL = { "game stage": "Game stage", "game moderator": "Table moderator", "player notes": "Player notes",
+    "player license": "License", "player round": "Cup round", "player status": "Status", "player disqualified": "DISQ",
+    "player registered": "Added to the waiting list", "player replaces": "Replaces (League slot)", "substitution turn": "Substitution turn",
+    "substitution created": "Substitution recorded",
+    "tournament format": "Format", "tournament rules": "Rules" };
+  const groups = {};
+  r.changes.forEach(c => (groups[`${c.kind} ${c.field}`] ||= []).push(c));
+  const val = v => v == null || v === "" ? `<span style="color:var(--text-muted)">—</span>` : escHtml(String(v));
+  const list = (title, items, open) => items.length ? `<details ${open ? "open" : ""}><summary><strong>${title}</strong> (${items.length})</summary>
+      <ul class="tourn-bf-list">${items.map(x => `<li>${escHtml(x)}</li>`).join("")}</ul></details>` : "";
+  const head = r.applied
+    ? `<strong>✓ Applied ${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}.</strong>`
+    : r.changes.length
+      ? `<strong>${r.changes.length} change${r.changes.length !== 1 ? "s" : ""} from ${escHtml(r.sheet)}</strong> — nothing has been written yet.`
+      : `<strong>The site already matches ${escHtml(r.sheet)}.</strong>`;
+  box.innerHTML = `<div class="tourn-bf">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap">
+      <div>${head}</div>
+      <div style="display:flex;gap:0.4rem">
+        ${!r.applied && r.changes.length ? `<button class="btn btn-primary btn-sm" onclick="if(confirm('Apply ${r.changes.length} changes from the sheet?'))_tournBackfill(${tid}, true)">Apply ${r.changes.length} changes</button>` : ""}
+        <button class="btn btn-ghost btn-sm" onclick="el('tourn-backfill-${tid}').innerHTML=''">Close</button>
+      </div>
+    </div>
+    ${Object.entries(groups).map(([k, cs]) => `<details><summary>${escHtml(LABEL[k] || k)} (${cs.length})</summary>
+      <div class="table-wrap"><table class="standings-table tourn-mini"><tbody>
+        ${cs.map(c => `<tr><td>${escHtml(c.target)}</td><td>${val(c.old)}</td><td>→</td><td>${val(c.new)}</td></tr>`).join("")}
+      </tbody></table></div></details>`).join("")}
+    ${list("Results on the site that differ from the sheet (not changed)", r.checks, true)}
+    ${list("Could not be matched or applied", r.warnings, false)}
+  </div>`;
+  if (r.applied) {
+    const keep = box.innerHTML;
+    await _renderTournamentDetail(tid);
+    const nb = el(`tourn-backfill-${tid}`);
+    if (nb) nb.innerHTML = keep.replace(/<button class="btn btn-primary[^>]*>[^<]*<\/button>/, "");
+  }
 }
 
 async function _renderTournamentDetail(id) {
@@ -3179,7 +3436,9 @@ async function _renderTournamentDetail(id) {
     // Determine column set based on series code (only for unranked in-progress tournaments)
     let colSet = "all";
     if (!hasRanking && t.status === "in_progress") {
-      if (seriesCode === "IHISC") colSet = "IHISC";
+      const _f = { cup: "IHISC", league: "IHISL", swiss: "IHIST" }[t.format];
+      if (_f) colSet = _f;
+      else if (seriesCode === "IHISC") colSet = "IHISC";
       else if (seriesCode === "IHISL") colSet = "IHISL";
       else if (seriesCode === "IHIST") colSet = "IHIST";
     }
@@ -3204,19 +3463,35 @@ async function _renderTournamentDetail(id) {
       showTotalVPCol   ? `<th class="num">Total VP</th>` : "",
       showAvgVPCol     ? `<th class="num">Avg VP</th>`   : "",
     ].join("") : "";
-    const playersHtml = t.players.length === 0
+    // Per-round table codes (BYE / DISQ) and notes, like the sheets (Cup and Swiss)
+    const fmt = t.format || "";
+    const stageCols = showStandingCols && (fmt === "cup" || fmt === "swiss") ? (t.stages || []) : [];
+    const showNotes = showStandingCols && (t.standings || []).some(s => s.notes);
+    const showRating = showStandingCols && fmt === "swiss";
+    const extraHeaders = (showRating ? `<th class="num">Rating</th>` : "")
+      + stageCols.map(st => `<th class="num tourn-stage-col">${escHtml(_stageShort(st))}</th>`).join("")
+      + (showNotes ? `<th>Notes</th>` : "");
+    const extraCells = (st) => (showRating ? `<td class="num">${st?.rating != null ? Math.round(st.rating) : "—"}</td>` : "")
+      + stageCols.map(sn => {
+          const v = st?.cells?.[sn] || "";
+          const cls = v === "DISQ" ? "tourn-cell-disq" : v === "BYE" ? "tourn-cell-bye" : "";
+          return `<td class="num tourn-stage-col ${cls}">${v ? escHtml(v) : "—"}</td>`;
+        }).join("")
+      + (showNotes ? `<td class="tourn-notes">${st?.notes ? escHtml(st.notes) : ""}</td>` : "");
+    const compPlayers = t.players.filter(p => (p.status || "active") !== "waiting");
+    const playersHtml = compPlayers.length === 0
       ? `<p style="color:var(--text-muted)">No players registered yet.</p>`
       : `<div class="standings-scroll"><div class="table-wrap standings-wrap"><table class="standings-table">
-          <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Games</th><th class="num">Victories</th>${standingHeaders}${editMode ? "<th></th>" : ""}</tr></thead>
+          <thead><tr><th class="pos">#</th><th>Player</th><th class="num">Games</th><th class="num">Victories</th>${standingHeaders}${extraHeaders}${editMode ? "<th></th>" : ""}</tr></thead>
           <tbody>
             ${(hasRanking
-                ? [...t.players].sort((a, b) => (a.final_position ?? 9999) - (b.final_position ?? 9999))
+                ? [...compPlayers].sort((a, b) => (a.final_position ?? 9999) - (b.final_position ?? 9999))
                 : showStandingCols && t.standings?.length
                   ? (() => {
                       const order = Object.fromEntries(t.standings.map((s, i) => [s.user_id, i]));
-                      return [...t.players].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
+                      return [...compPlayers].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
                     })()
-                  : t.players
+                  : compPlayers
               ).map((p, _idx) => {
               const medal = POSITION_MEDAL[p.final_position] || "";
               const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
@@ -3236,7 +3511,7 @@ async function _renderTournamentDetail(id) {
               const standingCells = showStandingCols ? `
                 ${roundCell}
                 ${showTotalPtsCol  ? `<td class="num"><strong>${(st?.points ?? 0).toLocaleString()}</strong></td>` : ""}
-                ${showAvgPtsCol    ? `<td class="num">${(st?.avg_points ?? 0).toFixed(1)}</td>`                    : ""}
+                ${showAvgPtsCol    ? `<td class="num">${(st?.avg_points ?? 0).toLocaleString("en-US", { maximumFractionDigits: 1 })}</td>` : ""}
                 ${showBuchholtzCol ? `<td class="num">${(st?.buchholtz ?? 0).toLocaleString()}</td>`               : ""}
                 ${showTotalVPCol   ? `<td class="num">${(st?.total_vp ?? 0).toLocaleString()}</td>`                : ""}
                 ${showAvgVPCol     ? `<td class="num">${(st?.avg_vp ?? 0).toFixed(2)}</td>`                        : ""}
@@ -3249,6 +3524,7 @@ async function _renderTournamentDetail(id) {
                 <td class="num">${p.games_count||0}</td>
                 <td class="num">${p.wins_count||0}</td>
                 ${standingCells}
+                ${extraCells(st)}
                 ${editMode ? `<td>
                   ${t.status === "upcoming"
                     ? `<button class="btn btn-danger btn-sm" onclick="_removePlayerFromTournament(${t.id},${p.user_id})">Remove</button>`
@@ -3328,30 +3604,40 @@ async function _renderTournamentDetail(id) {
         </div>
       </div>` : "";
 
+    // Tabs: Standings | Schedule | Players | Rules (the sheets' tabs)
+    const tab = _tournTab || "standings";
+    const tabs = [["standings", "Standings"], ["schedule", "Schedule"], ["players", `Players (${t.players.filter(p => (p.status || "active") !== "waiting").length})`], ["rules", "Rules"]];
+    const leagueHtml = fmt === "league" && (t.stage_tables || []).length ? _tournStageTables(t) : "";
+    let paneHtml;
+    if (tab === "schedule") paneHtml = _tournScheduleHtml(t, isStaff);
+    else if (tab === "players") paneHtml = _tournPlayersHtml(t, isStaff) + addPlayerHtml + selfRegHtml;
+    else if (tab === "rules") paneHtml = _tournRulesHtml(t, isStaff);
+    else paneHtml = `${leagueHtml}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin:${leagueHtml ? "1.2rem" : "0"} 0 0.5rem">
+        <h4 style="margin:0">${leagueHtml ? "Overall" : "Standings"}</h4>
+        ${isStaff && t.status !== "completed" ? `<button class="btn btn-ghost btn-sm" onclick="${_tournEditMode ? `_saveTournEdits(${t.id})` : "_toggleTournEdit()"}">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button>` : ""}
+      </div>
+      ${playersHtml}
+      <h4 style="margin:1.2rem 0 0.5rem">Games</h4>
+      ${gamesHtml}
+      ${closeFormHtml}
+      ${reopenHtml}`;
+
     el("tourn-detail-body").innerHTML = `
       <div style="margin-bottom:0.5rem;color:var(--text-muted);font-size:0.85rem">
         ${t.series_code ? `<strong>${escHtml(t.series_code)}</strong> ` : ""}
         ${t.season ? `Season ${t.season} &nbsp;·&nbsp; ` : ""}
         <span class="game-type-badge">${(t.game_type||"his").toUpperCase()}</span>
         &nbsp;·&nbsp; ${statusBadge(t.status)}
+        ${t.game_count ? ` &nbsp;·&nbsp; ${t.completed_game_count}/${t.game_count} games played` : ""}
         ${isStaff ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.5rem;font-size:0.78rem" onclick="document.getElementById('tourn-edit-desc-panel-${t.id}').style.display='block'">✎ Edit description</button>` : ""}
+        ${isAdmin && ["IHISC", "IHISL", "IHIST"].includes(seriesCode) ? `<button class="btn btn-ghost btn-sm" style="margin-left:0.3rem;font-size:0.78rem" onclick="_tournBackfill(${t.id})">⇪ Import from sheet</button>` : ""}
       </div>
-      ${t.description ? `<p style="margin-bottom:0.5rem">${escHtml(t.description)}</p>` : ""}
+      <div id="tourn-backfill-${t.id}"></div>
+      ${t.description ? `<p style="margin-bottom:0.5rem;white-space:pre-line">${escHtml(t.description)}</p>` : ""}
       ${editDescHtml}
-
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem">
-        <h4 style="margin:0">Players (${t.players.length})</h4>
-        ${isStaff && t.status !== "completed" ? `<button class="btn btn-ghost btn-sm" onclick="${_tournEditMode ? `_saveTournEdits(${t.id})` : "_toggleTournEdit()"}">${_tournEditMode ? "✓ Done" : "✎ Edit"}</button>` : ""}
-      </div>
-      ${playersHtml}
-      ${addPlayerHtml}
-      ${selfRegHtml}
-
-      <h4 style="margin:1.2rem 0 0.5rem">Games</h4>
-      ${gamesHtml}
-
-      ${closeFormHtml}
-      ${reopenHtml}`;
+      <div class="tourn-tabs">${tabs.map(([k, l]) => `<button class="tourn-tab ${k === tab ? "active" : ""}" onclick="_setTournTab('${k}')">${escHtml(l)}</button>`).join("")}</div>
+      ${paneHtml}`;
 
     _initStandingsScroll();
   } catch (err) {
@@ -3485,7 +3771,7 @@ async function recalculateRatings() {
   try {
     await API.games.recalculate();
     if (msg) { msg.textContent = "Done!"; msg.style.color = "var(--gold-light)"; }
-    setTimeout(() => loadAdmin(), 800);
+    setTimeout(() => loadAdminTools(), 800);
   } catch (err) {
     if (msg) { msg.textContent = err.message; msg.style.color = "#e74c3c"; }
   } finally {
@@ -3493,102 +3779,449 @@ async function recalculateRatings() {
   }
 }
 
+// ============================================================
+// The admin area, modelled on the Admin tab of Twilight Struggle's /play:
+// a bar of its own (Dashboard · Registrations · Birthdays · Activity log ·
+// Maintenance), a dashboard with three numbers, the requests waiting with
+// Approve / Reject at hand, who was seen lately and every account in one
+// table; each account opens an editor with its latest changes.
+// "Online now" = seen in the last 5 minutes (users.last_seen_at, written by
+// every signed-in request at most once a minute).
+// ============================================================
+const ADMIN_PAGES = [
+  ["page-admin", "/admin", "Dashboard"],
+  ["page-registrations", "/registrations", "Registrations"],
+  ["page-birthdays", "/birthdays", "Birthdays"],
+  ["page-log", "/log", "Activity log"],
+  ["page-admin-tools", "/admin/tools", "Maintenance"],
+];
+let _adm = { users: [], sort: { key: "name", dir: 1 }, q: "", status: "", timer: null, pending: 0 };
+
+function _renderAdminBar(pageId) {
+  const bar = document.querySelector(`#${pageId} [data-adm-bar]`);
+  if (!bar) return;
+  if (currentUser?.role !== "admin") { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = ADMIN_PAGES.map(([id, path, label]) =>
+    `<a href="${path}" data-nav class="adm-bar-link${id === pageId ? " is-on" : ""}"${id === pageId ? ' aria-current="page"' : ""}>${label}${
+      id === "page-registrations" && _adm.pending ? ` <span class="adm-bar-count">${_adm.pending}</span>` : ""}</a>`).join("");
+}
+
+function _isoDate(s) {
+  if (!s) return null;
+  return new Date(/[Zz]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z");
+}
+
+// "just now", "12 min ago", "3 h ago", "5 days ago", then the date.
+function _ago(iso) {
+  const d = _isoDate(iso);
+  if (!d) return "—";
+  const s = (Date.now() - d.getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 86400 * 14) return `${Math.floor(s / 86400)} day${s < 86400 * 2 ? "" : "s"} ago`;
+  return _day(iso);
+}
+
+function _day(iso) {
+  const d = _isoDate(iso);
+  return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+}
+
+function _dayTime(iso) {
+  const d = _isoDate(iso);
+  return d ? d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+}
+
+function _admSeen(p) {
+  if (p.online) return `<span class="adm-seen adm-seen-on">online now</span>`;
+  if (p.last_seen_at) return `<span class="adm-seen" title="${escHtml(_dayTime(p.last_seen_at))}">${escHtml(_ago(p.last_seen_at))}</span>`;
+  return `<span class="adm-seen adm-seen-never">never</span>`;
+}
+
+function _admPerson(p) {
+  return `<button type="button" class="adm-person" data-edit="${p.id}">${p.country ? flagImg(p.country) : ""}<span>${escHtml(p.name)}</span></button>`;
+}
+
+function _admStatus(active) {
+  return `<span class="adm-status adm-status-${active ? "on" : "off"}">${active ? "Active" : "Suspended"}</span>`;
+}
+
+function _admRole(role) {
+  return role && role !== "player" ? ` ${roleBadge(role)}` : "";
+}
+
 async function loadAdmin() {
   if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
   const cont = el("admin-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
-  try {
-    const users = await API.users.listAll();
-    const sorted = [...users].sort((a, b) => a.display_name.localeCompare(b.display_name));
-    // Average over ALL users — zero-sum system means this must equal 5000
-    const avgHis = users.length ? (users.reduce((s,u) => s + u.elo_rating, 0) / users.length).toFixed(2) : "—";
-    const avgVq  = users.length ? (users.reduce((s,u) => s + u.elo_rating_vq, 0) / users.length).toFixed(2) : "—";
-    const avgTm  = users.length ? (users.reduce((s,u) => s + u.elo_rating_tm, 0) / users.length).toFixed(2) : "—";
-    const activePlayers = sorted.filter(u => u.is_active && u.role !== "admin");
-    const ONLINE_MS = 30 * 60 * 1000; // 30 min threshold
-    const now = Date.now();
-    const onlineUsers = sorted.filter(u => u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS));
-    const recentlyActive = [...sorted]
-      .filter(u => u.last_login_at)
-      .sort((a, b) => new Date(b.last_login_at) - new Date(a.last_login_at))
-      .slice(0, 8);
-    const lastSeenHtml = recentlyActive.length
-      ? recentlyActive.map(u => {
-          const isOn = now - new Date(u.last_login_at).getTime() < ONLINE_MS;
-          return `<span style="white-space:nowrap">${isOn ? "🟢" : "⚫"} <span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span> <span style="color:var(--text-muted);font-size:0.78rem">(${formatDate(u.last_login_at)})</span></span>`;
-        }).join(" &nbsp;·&nbsp; ")
-      : `<span style="color:var(--text-muted)">No login data yet.</span>`;
-    const onlineSummary = onlineUsers.length
-      ? `<span style="color:#27ae60;font-weight:600">● ${onlineUsers.length} online now:</span> ${onlineUsers.map(u => `<span class="clickable-link" onclick="showPlayerProfile(${u.id})">${escHtml(u.display_name)}</span>`).join(", ")}`
-      : `<span style="color:var(--text-muted)">No users online right now (last 30 min).</span>`;
+  if (!cont.querySelector(".adm")) {
     cont.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+      <div class="adm">
+        <div class="adm-stats" id="adm-stats"><div class="loader"><div class="spinner"></div> Loading…</div></div>
+        <div class="adm-row">
+          <section class="card adm-panel" id="adm-queue-box" aria-labelledby="adm-queue-h">
+            <div class="adm-panel-head"><h2 id="adm-queue-h">Waiting for approval <span class="adm-count" id="adm-queue-count" hidden></span></h2>
+              <a href="/registrations" data-nav class="adm-more">All requests →</a></div>
+            <div id="adm-queue"><div class="loader"><div class="spinner"></div></div></div>
+          </section>
+          <section class="card adm-panel" aria-labelledby="adm-recent-h">
+            <div class="adm-panel-head"><h2 id="adm-recent-h">Recently active</h2></div>
+            <div id="adm-recent"></div>
+          </section>
+        </div>
+        <section class="card adm-panel" aria-labelledby="adm-members-h">
+          <div class="adm-panel-head">
+            <h2 id="adm-members-h">Players <span class="adm-count" id="adm-members-count" hidden></span></h2>
+            <button class="btn btn-ghost btn-sm" onclick="openUserModal(null)">+ Create account</button>
+          </div>
+          <div class="adm-tools-row">
+            <label class="adm-search"><span class="sr-only">Search players</span>
+              <input type="search" id="adm-q" placeholder="Search by name, email, phone, flag or city" autocomplete="off"></label>
+            <label><span class="sr-only">Status</span><select id="adm-status">
+              <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+              <option value="staff">Admins and moderators</option></select></label>
+            <p class="adm-note adm-themes" id="adm-themes"></p>
+          </div>
+          <div class="table-wrap"><table class="adm-table">
+            <thead><tr>
+              <th data-col="name"><button type="button">Name</button></th>
+              <th data-col="country"><button type="button">Flag</button></th>
+              <th data-col="email"><button type="button">Email</button></th>
+              <th data-col="status"><button type="button">Status</button></th>
+              <th data-col="rating" class="adm-num"><button type="button">HIS rating</button></th>
+              <th data-col="games" class="adm-num"><button type="button">Games</button></th>
+              <th data-col="seen"><button type="button">Last active</button></th>
+              <th data-col="created"><button type="button">Registered</button></th>
+            </tr></thead>
+            <tbody id="adm-rows"><tr><td colspan="8"><div class="loader"><div class="spinner"></div> Loading…</div></td></tr></tbody>
+          </table></div>
+          <p class="adm-shown" id="adm-shown" aria-live="polite"></p>
+        </section>
+      </div>`;
+    el("adm-q").addEventListener("input", e => { _adm.q = e.target.value; _admRenderRows(); });
+    el("adm-status").addEventListener("change", e => { _adm.status = e.target.value; _admRenderRows(); });
+    cont.querySelectorAll(".adm-table th[data-col] button").forEach(b => b.addEventListener("click", () => {
+      const key = b.parentElement.dataset.col;
+      // Again: the other way round. First: the highest and most recent first, names A→Z.
+      _adm.sort = _adm.sort.key === key ? { key, dir: -_adm.sort.dir }
+        : { key, dir: ["rating", "games", "seen", "created"].includes(key) ? -1 : 1 };
+      _admRenderRows();
+    }));
+    cont.addEventListener("click", async e => {
+      const ed = e.target.closest("[data-edit]");
+      if (ed) { openAccountEditor(+ed.dataset.edit); return; }
+      if (e.target.closest("[data-to-queue]")) {
+        e.preventDefault();
+        el("adm-queue-box").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      const dec = e.target.closest("[data-decide]");
+      if (dec) {
+        dec.disabled = true;
+        if (await _admDecide(+dec.dataset.id, dec.dataset.decide)) _admRefresh();
+        else dec.disabled = false;
+      }
+    });
+  }
+  el("adm-q").value = _adm.q;
+  el("adm-status").value = _adm.status;
+  _admRefresh();
+  clearInterval(_adm.timer);
+  // The numbers keep up while the page is open.
+  _adm.timer = setInterval(() => {
+    if (_isPageActive("page-admin") && !document.hidden) _admLoadOverview();
+  }, 30000);
+}
+
+function _admRefresh() { return Promise.all([_admLoadOverview(), _admLoadUsers(), _admLoadQueue()]); }
+
+async function _admLoadOverview() {
+  let o;
+  try { o = await API.adminDashboard.overview(); }
+  catch (err) { el("adm-stats").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  _adm.pending = o.pending.length;
+  _renderAdminBar("page-admin");
+  const names = o.online.slice(0, 8).map(_admPerson).join(", ");
+  el("adm-stats").innerHTML = `
+    <div class="adm-stat adm-stat-ink">
+      <span class="adm-stat-label"><span class="adm-dot adm-dot-on" aria-hidden="true"></span>Online now</span>
+      <span class="adm-stat-value">${o.online.length}</span>
+      ${names ? `<span class="adm-stat-names">${names}${o.online.length > 8 ? ` +${o.online.length - 8}` : ""}</span>` : ""}
+      <span class="adm-stat-hint">Online: seen in the last ${o.online_window_minutes} minutes.</span>
+    </div>
+    <div class="adm-stat">
+      <span class="adm-stat-label">Players</span>
+      <span class="adm-stat-value">${o.members.active}</span>
+      <span class="adm-stat-hint">Active accounts; ${o.members.total} in all. ${o.members.seen_30d} seen in the last 30 days.</span>
+    </div>
+    <a class="adm-stat adm-stat-link${o.pending.length ? " adm-stat-hot" : ""}" href="#adm-queue-box" data-to-queue>
+      <span class="adm-stat-label">Waiting for approval</span>
+      <span class="adm-stat-value">${o.pending.length}</span>
+      <span class="adm-stat-hint">${o.pending.length ? "Registrations to approve or reject." : "Nobody is waiting."}</span>
+    </a>`;
+  el("adm-recent").innerHTML = o.recent.length
+    ? `<ol class="adm-list">${o.recent.map(p => `<li${p.online ? ' class="is-on"' : ""}>
+        <span class="adm-dot${p.online ? " adm-dot-on" : ""}" aria-hidden="true"></span>${_admPerson(p)}${_admSeen(p)}</li>`).join("")}</ol>`
+    : `<p class="adm-empty">Nobody has been seen yet.</p>`;
+}
+
+async function _admLoadQueue() {
+  let regs;
+  try { regs = await API.registrations.list("pending"); }
+  catch (err) { el("adm-queue").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; return; }
+  const cnt = el("adm-queue-count");
+  cnt.hidden = !regs.length; cnt.textContent = regs.length;
+  el("adm-queue").innerHTML = regs.length ? `<ul class="adm-queue">${regs.map(r => `
+    <li class="adm-req">
+      <div class="adm-req-who">
+        <b>${r.country ? flagImg(r.country) : ""}${escHtml(r.first_name + " " + r.last_name)}</b>
+        <span>${escHtml(r.email)}${r.phone ? ` · <span class="nowrap">${escHtml(r.phone)}</span>` : ""}</span>
+        <span>${[r.country ? escHtml(countryName(r.country)) : "", r.city ? escHtml(r.city + (r.city_region ? ", " + r.city_region : "")) : "",
+                 r.birth_date ? `<span class="nowrap">born ${escHtml(r.birth_date)}</span>` : ""].filter(Boolean).join(" · ")}</span>
+        <span class="adm-muted">Asked ${escHtml(_day(r.created_at))}${r.ip_address ? ` · from ${escHtml(r.ip_address)}` : ""}</span>
+        ${r.bio ? `<q>${escHtml(r.bio)}</q>` : ""}
+      </div>
+      <div class="adm-req-actions">
+        <button class="btn btn-primary btn-sm" data-decide="approve" data-id="${r.id}">Approve</button>
+        <button class="btn btn-ghost btn-sm" data-decide="reject" data-id="${r.id}">Reject</button>
+      </div>
+    </li>`).join("")}</ul>` : `<p class="adm-empty">Nobody is waiting.</p>`;
+}
+
+// Approve, or reject with a reason (it goes to the log). True if done.
+async function _admDecide(regId, action) {
+  let body = { action };
+  if (action === "reject") {
+    const reason = prompt("Reason for rejecting (kept in the activity log; leave empty for none):", "");
+    if (reason === null) return false;
+    body.admin_notes = reason.trim() || null;
+  }
+  try {
+    await API.registrations.review(regId, body);
+    return true;
+  } catch (err) {
+    alert(err.message);
+    return false;
+  }
+}
+
+async function _admLoadUsers() {
+  try { _adm.users = await API.adminDashboard.users(); }
+  catch (err) { el("adm-rows").innerHTML = `<tr><td colspan="8"><div class="alert alert-error">${escHtml(err.message)}</div></td></tr>`; return; }
+  const c = el("adm-members-count"); c.hidden = false; c.textContent = _adm.users.length;
+  const act = _adm.users.filter(u => u.is_active);
+  const dark = act.filter(u => u.theme_pref === "dark").length, light = act.filter(u => u.theme_pref === "light").length;
+  el("adm-themes").textContent = `Appearance of the active players: ${dark} dark, ${light} light, ${act.length - dark - light} auto.`;
+  _admRenderRows();
+}
+
+function _admFold(s) { return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+
+function _admRenderRows() {
+  const want = _admFold(_adm.q.trim());
+  const st = _adm.status;
+  let rows = _adm.users.filter(u => !st || (st === "active" && u.is_active) || (st === "suspended" && !u.is_active)
+    || (st === "staff" && (u.role === "admin" || u.role === "moderator")));
+  if (want) rows = rows.filter(u => _admFold([u.name, u.email, u.phone, u.city, u.country, u.country ? countryName(u.country) : ""].join(" ")).includes(want));
+  const t = s => (_isoDate(s)?.getTime() ?? -Infinity);
+  const { key, dir } = _adm.sort;
+  const cn = u => (u.country ? countryName(u.country) : "");
+  const by = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    country: (a, b) => (!a.country === !b.country ? cn(a).localeCompare(cn(b)) : a.country ? -dir : dir),
+    email: (a, b) => (a.email || "").localeCompare(b.email || ""),
+    status: (a, b) => (a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1),
+    rating: (a, b) => a.ratings.his - b.ratings.his,
+    games: (a, b) => a.games_total - b.games_total,
+    seen: (a, b) => (a.online === b.online ? t(a.last_seen_at) - t(b.last_seen_at) : a.online ? 1 : -1),
+    created: (a, b) => t(a.created_at) - t(b.created_at),
+  };
+  rows = [...rows].sort((a, b) => dir * by[key](a, b) || a.name.localeCompare(b.name) || a.id - b.id);
+  document.querySelectorAll(".adm-table th[data-col]").forEach(th => {
+    if (th.dataset.col === key) th.setAttribute("aria-sort", dir > 0 ? "ascending" : "descending");
+    else th.removeAttribute("aria-sort");
+  });
+  el("adm-shown").textContent = `${rows.length} of ${_adm.users.length} accounts`;
+  el("adm-rows").innerHTML = rows.length ? rows.map(u => `
+    <tr class="${u.is_active ? "" : "adm-inactive"}">
+      <td><div class="adm-name"><button type="button" class="adm-edit" data-edit="${u.id}" aria-label="Edit ${escHtml(u.name)}">${escHtml(u.name)}</button>${_admRole(u.role)}</div></td>
+      <td class="adm-flag">${u.country ? flagImg(u.country) + escHtml(countryName(u.country)) : "–"}${u.city ? `<small>${escHtml(u.city)}</small>` : ""}</td>
+      <td class="adm-email">${escHtml(u.email)}</td>
+      <td>${_admStatus(u.is_active)}</td>
+      <td class="adm-num">${u.games.his ? u.ratings.his : "–"}</td>
+      <td class="adm-num" title="HIS ${u.games.his} · VQ ${u.games.vq} · TM ${u.games.tm}">${u.games_total}</td>
+      <td>${_admSeen(u)}</td>
+      <td class="adm-date">${escHtml(_day(u.created_at))}</td>
+    </tr>`).join("") : `<tr><td colspan="8" class="adm-empty">No player matches the search.</td></tr>`;
+}
+
+// ---- the account editor ----------------------------------------------------
+const _ADM_FIELD = { first_name: "First name", last_name: "Last name", email: "Email", phone: "Phone", country: "Flag",
+                     birth_date: "Date of birth", bio: "Bio", role: "Role", city: "City" };
+
+function _admEditsHtml(edits) {
+  if (!edits.length) return `<p class="adm-note">No changes yet.</p>`;
+  const val = (f, v) => v === null || v === undefined || v === "" ? `<i class="adm-muted">(empty)</i>`
+    : f === "country" ? `${flagImg(v)}${escHtml(v)}` : `<span>${escHtml(String(v))}</span>`;
+  const what = e => {
+    const d = e.details || {};
+    if (d.field) return d.field === "bio" ? `<b>Bio</b> changed` : `<b>${escHtml(_ADM_FIELD[d.field] || d.field)}</b>: ${val(d.field, d.from)} → ${val(d.field, d.to)}`;
+    return { suspended: "Account suspended", reactivated: "Account reactivated", user_created: "Account created",
+             approved: "Registration approved",
+             password_set: d.via === "admin" ? "Password set by an administrator" : d.via === "reset" ? "Password set with a reset link" : "Password changed in My profile",
+           }[e.event] || escHtml(e.event);
+  };
+  return `<ol class="adm-edits">${edits.map(e => `<li>
+      <span class="adm-edits-meta"><time title="${escHtml(_dayTime(e.at))}">${escHtml(_ago(e.at))}</time> · ${e.by_self ? "by the player" : e.by ? escHtml(e.by) : "System"}</span>
+      <span>${what(e)}</span></li>`).join("")}</ol>`;
+}
+
+function _admEditorOverlay() {
+  let ov = el("adm-editor-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "adm-editor-overlay"; ov.className = "modal-overlay"; ov.style.display = "none";
+    ov.innerHTML = `<div class="modal-box adm-editor-box" role="dialog" aria-modal="true" aria-labelledby="adm-editor-h">
+      <div class="modal-header"><h3 id="adm-editor-h">Edit player</h3>
+        <button class="btn btn-ghost" type="button" data-close aria-label="Close">✕</button></div>
+      <div id="adm-editor-body"></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-close]")) ov.style.display = "none"; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && ov.style.display !== "none") ov.style.display = "none"; });
+  }
+  return ov;
+}
+
+async function openAccountEditor(id) {
+  let data;
+  try { data = await API.adminDashboard.user(id); }
+  catch (err) { alert(err.message); return; }
+  const u = data.user;
+  const ov = _admEditorOverlay();
+  const me = currentUser && currentUser.id === u.id;
+  const today = new Date().toISOString().slice(0, 10);
+  const field = (name, label, input, hint = "") =>
+    `<label class="form-group adm-field"><span>${label}${hint ? ` <small>${hint}</small>` : ""}</span>${input}</label>`;
+  const radio = (v, label) => `<label class="adm-choice"><input type="radio" name="role" value="${v}"${u.role === v ? " checked" : ""}${me ? " disabled" : ""}> ${label}</label>`;
+  el("adm-editor-body").innerHTML = `
+    <div class="adm-editor">
+      <div class="adm-editor-who">
+        <span class="adm-editor-flag">${u.country ? flagLgImg(u.country) : ""}</span>
+        <div><b class="adm-editor-name">${escHtml(u.name)}</b>${_admRole(u.role)}
+          <span class="adm-editor-meta">${_admStatus(u.is_active)} · Registered ${escHtml(_day(u.created_at))} ·
+            ${u.online ? "online now" : u.last_seen_at ? "last active " + escHtml(_ago(u.last_seen_at)) : "never active"}</span>
+          <span class="adm-editor-meta">Ratings HIS <b>${u.ratings.his}</b> · VQ <b>${u.ratings.vq}</b> · TM <b>${u.ratings.tm}</b> ·
+            games ${u.games.his + u.games.vq + u.games.tm} · tournaments ${u.tournaments}</span>
+          <span class="adm-editor-meta"><a href="/players/${u.id}" data-nav data-close>View profile</a> ·
+            <a href="/log?user=${u.id}" data-nav data-close>Activity log</a>${u.registration?.ip ? ` · registration sent from ${escHtml(u.registration.ip)}` : ""}${u.theme_pref !== "auto" ? ` · ${u.theme_pref} pages` : ""}</span>
+        </div>
+      </div>
+      <form class="adm-editor-form" id="adm-editor-form" novalidate>
+        <div class="alert alert-error" id="adm-editor-alert" hidden></div>
+        <div class="adm-editor-grid">
+          ${field("first_name", "First name", `<input name="first_name" maxlength="50" value="${escHtml(u.first_name || "")}">`)}
+          ${field("last_name", "Last name", `<input name="last_name" maxlength="50" value="${escHtml(u.last_name || "")}">`)}
+          ${field("email", "Email", `<input name="email" type="email" value="${escHtml(u.email)}">`, "(used to sign in)")}
+          ${field("phone", "Phone", `<input name="phone" type="tel" maxlength="30" value="${escHtml(u.phone || "")}">`)}
+          <label class="form-group adm-field"><span>Flag</span>
+            <span class="adm-country"><span id="adm-editor-flag">${u.country ? flagLgImg(u.country) : ""}</span>
+              <select name="country"><option value="">— Choose a flag —</option>${_countryOptions(u.country || "")}</select></span></label>
+          <div class="form-group adm-field"><span>City of residence <small>(the player's own: not edited here)</small></span>
+            <p class="adm-readonly">${u.city ? escHtml(u.city + (u.city_region ? ", " + u.city_region : "")) : "–"}${u.timezone ? ` <small>· ${escHtml(u.timezone)}</small>` : ""}</p></div>
+          ${field("birth_date", "Date of birth", `<input name="birth_date" type="date" min="1900-01-01" max="${today}" value="${escHtml(u.birth_date || "")}">`)}
+          <label class="form-group adm-field adm-wide"><span>Bio</span><textarea name="bio" rows="3" maxlength="2000">${escHtml(u.bio || "")}</textarea></label>
+        </div>
+        <fieldset class="adm-role"><legend>Role</legend>
+          <div class="adm-choices">${radio("player", "Player")}${radio("moderator", "Moderator")}${radio("admin", "Administrator")}</div>
+          <p class="adm-note">${me ? "You cannot change your own role." : "A moderator registers games and runs tournaments; an administrator also has this admin area."}</p>
+        </fieldset>
+        <p class="adm-note">The city, the ratings, the games and the password are not edited here.</p>
+        <div class="adm-editor-actions">
+          <button type="submit" class="btn btn-primary">Save changes</button>
+          <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        </div>
+      </form>
+      ${me ? "" : `<div class="adm-editor-status"><span>Account: ${_admStatus(u.is_active)}</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="adm-editor-toggle">${u.is_active ? "Suspend" : "Reactivate"}</button></div>`}
+      <section class="adm-editor-history"><h4>Recent changes</h4>${_admEditsHtml(data.edits)}</section>
+    </div>`;
+  ov.style.display = "flex";
+  const form = el("adm-editor-form");
+  const alertBox = el("adm-editor-alert");
+  form.country.addEventListener("change", () => { el("adm-editor-flag").innerHTML = form.country.value ? flagLgImg(form.country.value) : ""; });
+  ["first_name", "last_name"].forEach(n => form[n].addEventListener("blur", () => { form[n].value = _nameAutoCase(form[n].value.trim()); }));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    alertBox.hidden = true;
+    // Only what changed goes.
+    const body = {};
+    for (const n of ["first_name", "last_name", "email", "phone", "country", "birth_date", "bio"]) {
+      const v = (form[n].value || "").trim();
+      if (v !== (u[n] || "")) body[n] = v || null;
+    }
+    const role = form.querySelector("[name=role]:checked")?.value;
+    if (role && role !== u.role) body.role = role;
+    if (!Object.keys(body).length) { alertBox.textContent = "Nothing has changed."; alertBox.hidden = false; return; }
+    if ("first_name" in body && !body.first_name || "last_name" in body && !body.last_name || "email" in body && !body.email) {
+      alertBox.textContent = "The name and the email cannot be empty."; alertBox.hidden = false; return;
+    }
+    try {
+      await API.users.update(u.id, body);
+      ov.style.display = "none";
+      _admAfterEdit();
+    } catch (err) { alertBox.textContent = err.message; alertBox.hidden = false; }
+  });
+  el("adm-editor-toggle")?.addEventListener("click", async () => {
+    if (u.is_active && !confirm(`Suspend ${u.name}? They will not be able to sign in until reactivated.`)) return;
+    try {
+      await API.users.update(u.id, { is_active: !u.is_active });
+      ov.style.display = "none";
+      _admAfterEdit();
+    } catch (err) { alertBox.textContent = err.message; alertBox.hidden = false; }
+  });
+}
+
+function _admAfterEdit() {
+  if (_isPageActive("page-admin")) _admRefresh();
+  if (_isPageActive("page-log")) _logLoad(false);
+}
+
+// ---- Maintenance (/admin/tools) ------------------------------------------------
+async function loadAdminTools() {
+  if (!currentUser || currentUser.role !== "admin") { navigate("page-ranking"); return; }
+  const c = el("admin-tools-content");
+  c.innerHTML = `
+    <div class="adm">
+      <section class="card adm-panel" aria-labelledby="adm-ratings-h">
+        <div class="adm-panel-head"><h2 id="adm-ratings-h">Ratings</h2></div>
+        <div id="adm-ratings-check"><div class="loader"><div class="spinner"></div></div></div>
         <div>
           <button class="btn btn-ghost" id="recalc-btn" onclick="recalculateRatings()">↻ Recalculate ratings</button>
-          <span id="recalc-msg" style="margin-left:0.8rem;font-size:0.85rem;color:var(--text-muted)"></span>
+          <span id="recalc-msg" class="adm-note"></span>
+          <p class="adm-note">Replays every recorded game in order and rebuilds the ratings of the three titles.</p>
         </div>
-        <button class="btn btn-primary" onclick="openUserModal(null)">+ Create user</button>
-      </div>
-      <div class="card" style="margin-bottom:1rem;display:flex;gap:2rem;flex-wrap:wrap;padding:0.9rem 1.2rem;align-items:flex-start">
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg HIS rating</span><br><strong>${avgHis}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg VQ rating</span><br><strong>${avgVq}</strong></div>
-        <div><span style="color:var(--text-muted);font-size:0.82rem">Avg TM rating</span><br><strong>${avgTm}</strong></div>
-        <div style="color:var(--text-muted);font-size:0.78rem;align-self:flex-end;padding-bottom:0.1rem">(all ${users.length} users — should always be ~5000)</div>
-        <div style="flex:1;min-width:200px;font-size:0.85rem;align-self:center">${onlineSummary}</div>
-      </div>
-      <div class="card" style="margin-bottom:1rem;padding:0.9rem 1.2rem;font-size:0.83rem">
-        <span style="color:var(--text-muted);font-size:0.8rem;display:block;margin-bottom:0.4rem">Last connected (top 8)</span>
-        ${lastSeenHtml}
-      </div>
-      <div class="card"><div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Games</th><th>Last login</th><th></th></tr></thead>
-        <tbody>
-          ${sorted.map(u => {
-            const hasGames = (u.games_played + u.games_played_vq + u.games_played_tm) > 0;
-            const hasTournaments = (u.tournaments_count || 0) > 0;
-            const canDelete = !hasGames && !hasTournaments && u.role !== "admin" && u.role !== "moderator";
-            const online = u.last_login_at && (now - new Date(u.last_login_at).getTime() < ONLINE_MS);
-            const loginCell = online
-              ? `<span style="color:#27ae60;font-weight:600;font-size:0.8rem">● Online now</span>`
-              : `<span style="font-size:0.8rem;color:var(--text-muted)">${u.last_login_at ? formatDate(u.last_login_at) : '—'}</span>`;
-            return `
-            <tr${u.is_active ? "" : ' style="opacity:0.55"'}>
-              <td><div style="display:flex;align-items:center;gap:0.4rem">${u.country ? flagImg(u.country) : ""}${escHtml(u.display_name)}</div></td>
-              <td>${escHtml(u.email)}</td>
-              <td>${roleBadge(u.role)} ${u.is_active ? "" : '<span class="badge badge-completed">Inactive</span>'}</td>
-              <td>${u.games_played + u.games_played_vq + u.games_played_tm}</td>
-              <td>${loginCell}</td>
-              <td style="display:flex;gap:0.4rem">
-                <button class="btn btn-ghost" onclick="openUserModal(${u.id})">Edit</button>
-                ${canDelete
-                  ? `<button class="btn btn-ghost" style="color:#e74c3c" onclick="deletePlayer(${u.id}, '${escHtml(u.display_name).replace(/'/g, "\\'")}')">Delete</button>`
-                  : ""}
-              </td>
-            </tr>`;
-          }).join("")}
-        </tbody>
-      </table></div></div>
-
-      <div class="card" style="margin-top:2rem">
-  <h3 style="margin-bottom:1rem">Database Backup</h3>
-  <div style="display:flex;gap:0.8rem;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
-    <label class="btn btn-ghost" style="cursor:pointer">
-      ⬆ Restore from backup
-      <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)">
-    </label>
-    <span id="backup-msg" style="font-size:0.85rem;color:var(--text-muted)"></span>
-  </div>
-  <p style="font-size:0.8rem;color:var(--text-muted);margin-top:0.8rem">
-    🔒 Backups are always encrypted with the server's backup key. The downloaded
-    file is unreadable without it; restore decrypts automatically.
-  </p>
-</div>`;
-
-
-  } catch (err) {
-    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
-  }
+      </section>
+      <section class="card adm-panel" aria-labelledby="adm-backup-h">
+        <div class="adm-panel-head"><h2 id="adm-backup-h">Backup</h2></div>
+        <div class="adm-maint-btns">
+          <button class="btn btn-ghost" onclick="downloadBackup()">⬇ Download backup</button>
+          <label class="btn btn-ghost" style="cursor:pointer">⬆ Restore from backup
+            <input type="file" accept=".json" style="display:none" onchange="restoreBackup(this)"></label>
+        </div>
+        <span id="backup-msg" class="adm-note"></span>
+        <p class="adm-note">🔒 Backups are always encrypted with the server's backup key; restoring decrypts automatically and replaces all the data.</p>
+      </section>
+    </div>`;
+  try {
+    const r = (await API.adminDashboard.overview()).ratings;
+    const row = (k, label) => {
+      const ok = r[k] == null || Math.abs(r[k] - 5000) <= 1;
+      return `<li class="${ok ? "adm-ok" : "adm-warn"}"><b>${label}</b> ${r[k] ?? "—"} <span>${ok ? "✓" : "⚠ off balance"}</span></li>`;
+    };
+    el("adm-ratings-check").innerHTML = `<p class="adm-note">The ratings are zero-sum: the average over all ${r.users} accounts must stay at 5000.</p>
+      <ul class="adm-checks">${row("his", "HIS")}${row("vq", "VQ")}${row("tm", "TM")}</ul>`;
+  } catch (err) { el("adm-ratings-check").innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`; }
 }
 
 // ---- CSV Import helpers ----
@@ -3602,35 +4235,197 @@ async function deletePlayer(userId, displayName) {
   }
 }
 
+// ============================================================
+// Activity log (/log), modelled on the User log of /play: every entry with
+// when, what (an icon and its name), whom it concerns (an account opens its
+// editor), who did it (a member, the system, the player themselves) and the
+// details (a field before → after, a reason, a registration as sent).
+// Filtered by event, by account, by who did it and by dates; 50 at a time and
+// "Show more". The filters live in the address (/log?user=12&type=rejected),
+// so an account's editor opens straight on its history.
+// ============================================================
+const LOG_TYPES = [
+  ["registration_requested", "📝", "Registration requested"],
+  ["approved", "✅", "Registration approved"],
+  ["rejected", "⛔", "Registration rejected"],
+  ["welcome_sent", "✉️", "Welcome email"],
+  ["user_created", "➕", "Account created"],
+  ["profile_edited", "✏️", "Profile edited"],
+  ["flag_changed", "🏳️", "Flag changed"],
+  ["role_changed", "🛡️", "Role changed"],
+  ["suspended", "⏸️", "Account suspended"],
+  ["reactivated", "▶️", "Account reactivated"],
+  ["deleted", "🗑️", "Account deleted"],
+  ["password_reset_requested", "🔁", "Password reset requested"],
+  ["password_set", "🔑", "Password set"],
+  ["game", "🎲", "Games"],
+  ["tournament", "🏆", "Tournaments"],
+  ["lobby_table", "🪑", "Find a game"],
+  ["achievement", "🏅", "Achievements"],
+  ["import", "📥", "Imports"],
+  ["user", "👤", "Accounts (older entries)"],
+  ["pending_registration", "📝", "Registrations (older entries)"],
+];
+const LOG_PAGE = 50;
+const LOG_KEYS = ["type", "user", "actor", "from", "to"];
+let _log = { q: {}, offset: 0 };
+
+function _logType(t) {
+  const x = LOG_TYPES.find(([k]) => k === t);
+  return x ? { icon: x[1], label: x[2] } : { icon: "•", label: t === "other" ? "Other" : t };
+}
+
+function _logVal(field, v) {
+  if (v === null || v === undefined || v === "") return `<i class="adm-muted">(empty)</i>`;
+  if (field === "country") return `<span class="log-val">${flagImg(v)}${escHtml(v)}</span>`;
+  return `<span class="log-val">${escHtml(String(v))}</span>`;
+}
+
+function _logRegHtml(r) {
+  if (!r) return "";
+  const rows = [["First name", r.first_name], ["Last name", r.last_name], ["Email", r.email], ["Phone", r.phone],
+    ["Flag", r.country ? flagImg(r.country) + escHtml(r.country) : ""], ["City", r.city], ["Date of birth", r.birth_date],
+    ["Bio", r.bio], ["IP address", r.ip]].filter(([, v]) => v);
+  if (!rows.length) return "";
+  return `<details class="log-reg"><summary>The registration as sent</summary><dl>${rows.map(([k, v]) =>
+    `<dt>${k}</dt><dd>${k === "Flag" ? v : escHtml(String(v))}</dd>`).join("")}</dl></details>`;
+}
+
+// What an entry says besides its type.
+function _logDetails(e) {
+  const d = e.details || {};
+  const parts = [];
+  let block = "";
+  switch (e.event) {
+    case "registration_requested": block = _logRegHtml(d.registration); break;
+    case "rejected": parts.push(d.reason ? `Reason: <q>${escHtml(d.reason)}</q>` : `<i>no reason given</i>`); break;
+    case "welcome_sent": parts.push(d.sent ? "Sent, with the link to set a password" : "Could not be sent"); break;
+    case "password_set": parts.push(d.via === "admin" ? "Set by an administrator" : d.via === "reset" ? "With a reset link" : "Changed in My profile"); break;
+    case "password_reset_requested": parts.push(d.sent === false ? "The email could not be sent" : "A reset link was emailed"); break;
+    case "user_created": parts.push(`As ${escHtml(d.role || "player")}`); break;
+    case "role_changed": case "flag_changed": case "profile_edited":
+      if (d.field === "bio") parts.push(`<b>Bio</b> changed`);
+      else if (d.field) parts.push(`<b>${escHtml(_ADM_FIELD[d.field] || d.field)}</b>: ${_logVal(d.field, d.from)} → ${_logVal(d.field, d.to)}`);
+      break;
+    case null: case undefined:
+      parts.push(escHtml(e.action));   // the older and the non-account entries: their sentence
+      break;
+  }
+  const line = parts.filter(Boolean).join(" · ");
+  return (line ? `<span class="log-line">${line}</span>` : "") + block;
+}
+
+function _logSubject(e) {
+  const s = e.subject;
+  if (!s) return `<span class="adm-muted">—</span>`;
+  const name = escHtml(s.name || `#${s.id}`);
+  if (s.type === "user" && s.id && s.name) return `${s.country ? flagImg(s.country) : ""}<button type="button" class="adm-edit" data-edit="${s.id}">${name}</button>`;
+  return `${s.country ? flagImg(s.country) : ""}${s.link ? `<a href="${s.link}" data-nav>${name}</a>` : name}`;
+}
+
+function _logActor(e) {
+  if (e.actor) return `<button type="button" class="adm-edit" data-edit="${e.actor.id}">${escHtml(e.actor.name)}</button>`;
+  if (e.details?.by === "self") return `<i>the person themselves</i>${e.actor_name ? ` (${escHtml(e.actor_name)})` : ""}`;
+  return e.actor_name ? `<i>${escHtml(e.actor_name)}</i>` : `<i>System</i>`;
+}
+
+function _logRow(e) {
+  const { icon, label } = _logType(e.type);
+  return `<li class="log-row log-row-${escHtml(e.type)}">
+      <time class="log-at" datetime="${escHtml(e.at)}">${escHtml(_dayTime(e.at))}</time>
+      <span class="log-type"><span class="log-icon" aria-hidden="true">${icon}</span>${escHtml(label)}</span>
+      <span class="log-subject">${_logSubject(e)}</span>
+      <span class="log-actor">by ${_logActor(e)}</span>
+      <span class="log-details">${_logDetails(e)}</span>
+    </li>`;
+}
+
+function _logQueryOf() {
+  const p = new URLSearchParams(location.search);
+  const q = {};
+  LOG_KEYS.forEach(k => { const v = (p.get(k) || "").trim(); if (v) q[k] = v; });
+  return q;
+}
+
+function _logPath(q) {
+  const p = new URLSearchParams();
+  LOG_KEYS.forEach(k => { if (q[k]) p.set(k, q[k]); });
+  const s = p.toString();
+  return "/log" + (s ? "?" + s : "");
+}
+
 async function loadLog() {
   const cont = el("log-content");
-  cont.innerHTML = `<div class="loader"><div class="spinner"></div> Loading...</div>`;
-  try {
-    const entries = await API.adminLog.list();
-    if (!entries.length) {
-      cont.innerHTML = `<p style="color:var(--text-muted)">No activity recorded yet.</p>`;
-      return;
-    }
+  _log.q = _logQueryOf();
+  if (!cont.querySelector(".log")) {
     cont.innerHTML = `
-      <table class="table" style="font-size:0.88rem">
-        <thead>
-          <tr>
-            <th style="white-space:nowrap">Date</th>
-            <th>User</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${entries.map(e => `
-            <tr>
-              <td style="white-space:nowrap;color:var(--text-muted)">${formatDate(e.created_at)}</td>
-              <td style="white-space:nowrap">${escHtml(e.user_name || '—')}</td>
-              <td>${escHtml(e.action)}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table>`;
+      <section class="card adm-panel log">
+        <form class="log-filters" id="log-filters" novalidate>
+          <label class="log-field"><span>Event</span>
+            <select name="type"><option value="">All events</option>
+              <optgroup label="Accounts">${LOG_TYPES.slice(0, 13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
+              <optgroup label="The rest">${LOG_TYPES.slice(13).map(([k, i, l]) => `<option value="${k}">${i} ${l}</option>`).join("")}</optgroup>
+            </select></label>
+          <label class="log-field"><span>Account</span><input type="search" name="user" placeholder="Name, email or number" autocomplete="off"></label>
+          <label class="log-field"><span>Done by</span><input type="search" name="actor" placeholder="Name, email, or “system”" autocomplete="off"></label>
+          <label class="log-field log-field-date"><span>From</span><input type="date" name="from"></label>
+          <label class="log-field log-field-date"><span>To</span><input type="date" name="to"></label>
+          <div class="log-buttons">
+            <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="log-clear">Clear</button>
+          </div>
+        </form>
+        <p class="log-summary" id="log-summary" aria-live="polite"></p>
+        <ol class="log-list" id="log-list"></ol>
+        <p class="log-more"><button type="button" class="btn btn-ghost btn-sm" id="log-more" hidden>Show more</button></p>
+      </section>`;
+    const form = el("log-filters");
+    const fromForm = () => {
+      const q = {};
+      const fd = new FormData(form);
+      LOG_KEYS.forEach(k => { const v = String(fd.get(k) || "").trim(); if (v) q[k] = v; });
+      return q;
+    };
+    const apply = () => {
+      _log.q = fromForm();
+      history.replaceState({ his: true, depth: _routeDepth }, "", _logPath(_log.q));
+      _logLoad(false);
+    };
+    form.addEventListener("submit", e => { e.preventDefault(); apply(); });
+    // The menu and the dates filter at once; the searches on Enter or "Filter".
+    form.querySelectorAll("select, input[type=date]").forEach(x => x.addEventListener("change", apply));
+    el("log-clear").addEventListener("click", () => { form.reset(); apply(); });
+    el("log-more").addEventListener("click", () => _logLoad(true));
+    cont.addEventListener("click", e => {
+      const b = e.target.closest("[data-edit]");
+      if (b && currentUser?.role === "admin") openAccountEditor(+b.dataset.edit);
+      else if (b) showPlayerProfile(+b.dataset.edit);
+    });
+  }
+  const form = el("log-filters");
+  LOG_KEYS.forEach(k => { form[k].value = _log.q[k] || ""; });
+  _logLoad(false);
+}
+
+async function _logLoad(append) {
+  const list = el("log-list"), more = el("log-more");
+  if (!list) return;
+  if (!append) { _log.offset = 0; list.innerHTML = `<li class="adm-empty">Loading…</li>`; }
+  more.disabled = true;
+  try {
+    const r = await API.adminLog.list({ ..._log.q, limit: LOG_PAGE, offset: _log.offset });
+    _log.offset += r.entries.length;
+    const html = r.entries.map(_logRow).join("");
+    if (append) list.insertAdjacentHTML("beforeend", html);
+    else list.innerHTML = html || `<li class="adm-empty">No event matches these filters.</li>`;
+    more.hidden = !r.has_more;
+    const filtered = Object.keys(_log.q).length > 0;
+    el("log-summary").textContent = r.total
+      ? `${r.total} event${r.total === 1 ? "" : "s"}${filtered ? (r.total === 1 ? " matches" : " match") + " the filters" : ""} · showing ${_log.offset}` : "";
   } catch (err) {
-    cont.innerHTML = `<div class="alert alert-error">${escHtml(err.message)}</div>`;
+    if (!append) list.innerHTML = `<li class="adm-empty">${escHtml(err.message)}</li>`;
+  } finally {
+    more.disabled = false;
   }
 }
 
@@ -3658,7 +4453,7 @@ async function restoreBackup(input) {
     // Legacy synchronous response (no background job): show it and finish.
     if (!start || !start.job_id) {
       if (msg) { msg.textContent = (start && start.message) || "Restored!"; msg.style.color = "var(--gold-light)"; }
-      setTimeout(() => loadAdmin(), 1200);
+      setTimeout(() => loadAdminTools(), 1200);
       input.value = "";
       return;
     }
@@ -3675,7 +4470,7 @@ async function restoreBackup(input) {
       }
       if (st.status === "done") {
         if (msg) { msg.textContent = st.message || "Restored!"; msg.style.color = "var(--gold-light)"; }
-        setTimeout(() => loadAdmin(), 1500);
+        setTimeout(() => loadAdminTools(), 1500);
       } else {
         if (msg) { msg.textContent = "Error: " + (st.message || "restore failed"); msg.style.color = "#e74c3c"; }
       }
@@ -4787,9 +5582,9 @@ function _helpChooser() {
   return `
     <div class="help-mode-chooser">
       <button class="help-mode-card" type="button" onclick="setHelpMode('learn')">
-        <div class="help-mode-icon" aria-hidden="true">📚</div>
+        <div class="help-mode-icon" aria-hidden="true">🎬</div>
         <h3 class="help-mode-card-title">Learn to play</h3>
-        <p class="help-mode-card-sub">20–25 min · first time playing? Start here.</p>
+        <p class="help-mode-card-sub">Video tutorial · first time playing? Start here.</p>
       </button>
       <button class="help-mode-card" type="button" onclick="setHelpMode('glossary')">
         <div class="help-mode-icon" aria-hidden="true">🔍</div>
@@ -4807,7 +5602,7 @@ function _helpModeHeader(currentMode) {
     ? "Glossary &amp; Quick Reference"
     : "Learn to play";
   const title = currentMode === "learn"
-    ? "📚 Learn to play"
+    ? "🎬 Learn to play"
     : "🔍 Glossary &amp; Quick Reference";
   return `
     <div class="help-mode-header">
@@ -4819,13 +5614,123 @@ function _helpModeHeader(currentMode) {
     </div>`;
 }
 
+// Learn to play: the Here I Stand Channel's video tutorial, narrated by David
+// Hood (it replaced the written ten-chapter guide in November 2026; that text
+// is in the repository's history). Embedded from youtube-nocookie.com, so
+// YouTube sets no cookies until the visitor presses play.
+const HELP_TUTORIAL_VIDEO = "QRiYcqsqOfE";
+const HELP_CHANNEL_URL = "https://www.youtube.com/@HereIStandChannel-t5b";
+// Where each chapter starts in the final cut (19:14), truncated to the second:
+// a mark can come up to a second before its title card, never after.
+const HELP_TUTORIAL_CHAPTERS = [
+  [0, "Introduction to Here I Stand"],
+  [31, "The six powers"],
+  [103, "The map"],
+  [239, "How to win"],
+  [335, "A turn"],
+  [413, "Cards and impulses"],
+  [528, "Spending command points"],
+  [633, "War, battles and sieges"],
+  [814, "Faith, Reformation and debates"],
+  [1022, "Diplomacy and alliances"],
+  [1123, "Take your stand"],
+];
+const HELP_TUTORIAL_LENGTH = 1154;
+let _helpVideo = { ready: false, at: 0 };
+
+function _helpClock(sec) {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function _helpChaptersHtml() {
+  return `<section class="help-chapters" aria-label="Chapters of the video">
+    <h3>Chapters</h3>
+    <ol>${HELP_TUTORIAL_CHAPTERS.map(([at, title], i) => {
+      const end = (HELP_TUTORIAL_CHAPTERS[i + 1] || [HELP_TUTORIAL_LENGTH])[0];
+      return `<li><button type="button" class="help-chapter" data-at="${at}" data-end="${end}">
+        <span class="help-chapter-time">${_helpClock(at)}</span><span class="help-chapter-title">${escHtml(title)}</span></button></li>`;
+    }).join("")}</ol></section>`;
+}
+
+// The chapters talk to the embedded player through YouTube's postMessage
+// interface (enablejsapi=1): a click seeks and plays without reloading, and
+// the chapter being watched is marked. Until the player answers, a click
+// reloads it at that second instead.
+function _helpVideoHydrate() {
+  const frame = document.getElementById("help-video-frame");
+  if (!frame) return;
+  _helpVideo = { ready: false, at: 0 };
+  const send = (func, args = []) =>
+    frame.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  frame.addEventListener("load", () => {
+    frame.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "help-video", channel: "widget" }), "*");
+  });
+  if (!window._helpVideoListening) {
+    window._helpVideoListening = true;
+    window.addEventListener("message", e => {
+      if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+      let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+      if (!d || !d.event) return;
+      if (d.event === "onReady" || d.event === "initialDelivery" || d.event === "infoDelivery") _helpVideo.ready = true;
+      const t = d.info && typeof d.info.currentTime === "number" ? d.info.currentTime : null;
+      if (t !== null) { _helpVideo.at = t; _helpMarkChapter(t); }
+    });
+  }
+  document.querySelectorAll(".help-chapter").forEach(b => b.addEventListener("click", () => {
+    const at = +b.dataset.at;
+    if (_helpVideo.ready) {
+      send("seekTo", [at, true]);
+      send("playVideo");
+    } else {
+      frame.src = `https://www.youtube-nocookie.com/embed/${HELP_TUTORIAL_VIDEO}?rel=0&enablejsapi=1&autoplay=1&start=${at}`
+        + `&origin=${encodeURIComponent(location.origin)}`;
+    }
+    _helpMarkChapter(at);
+    const r = frame.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+}
+
+function _helpMarkChapter(t) {
+  document.querySelectorAll(".help-chapter").forEach(b => {
+    const on = t >= +b.dataset.at && t < +b.dataset.end;
+    b.classList.toggle("is-on", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
+}
+
 function _helpLearnShell() {
   return `
     ${_helpModeHeader("learn")}
     <div class="help-learn">
-      <div class="help-learn-content" id="help-learn-chapters">
-        ${_helpLearnHIS()}
-      </div>
+      <section id="learn-intro" class="help-learn-video">
+        <h2>Learn to Play Here I Stand</h2>
+        <p class="lede">New to the game? This video tutorial from the <strong>Here I Stand Channel</strong>,
+          narrated by David Hood, walks you through it from the start.</p>
+        <div class="help-video">
+          <iframe id="help-video-frame"
+            src="https://www.youtube-nocookie.com/embed/${HELP_TUTORIAL_VIDEO}?rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
+            title="GMT's Here I Stand: Board Game Tutorial (Here I Stand Channel)" loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <p class="help-video-links">
+          <a href="https://youtu.be/${HELP_TUTORIAL_VIDEO}" target="_blank" rel="noopener">Watch it on YouTube</a> ·
+          <a href="${HELP_CHANNEL_URL}" target="_blank" rel="noopener">More videos on the Here I Stand Channel</a>
+        </p>
+        ${_helpChaptersHtml()}
+        <p class="note">
+          <strong>A note on editions and setup.</strong> All Here I Stand games organized through this
+          site use the <strong>500th Anniversary Edition</strong> (GMT, 2024), the <strong>full 1517
+          scenario</strong>, and the <strong>six-player configuration</strong>. If you are coming from the
+          original 2006 edition, most rules are unchanged, but a few numbers and timings have been
+          adjusted. When in doubt, the 500th Anniversary rulebook is the source of truth.
+        </p>
+        <p class="note">
+          <strong>Next step.</strong> Keep the <a href="#glossary-terms">Glossary &amp; Quick Reference</a>
+          at hand during your first games: the terms, the combat tables and the reference tables for online play.
+        </p>
+      </section>
     </div>`;
 }
 
@@ -4867,8 +5772,8 @@ function _helpHydrate() {
     _helpScrollObserver = null;
   }
 
-  _helpHydrateLearn();
   _helpHydrateGlossary();
+  _helpVideoHydrate();
   _helpWrapTables();
 
   // Single delegated click handler at the help-card level for any
@@ -4928,44 +5833,6 @@ function _helpWrapTables() {
     w.className = "help-table-wrap";
     t.parentNode.insertBefore(w, t);
     w.appendChild(t);
-  });
-}
-
-function _helpHydrateLearn() {
-  const wrap = document.getElementById("help-learn-chapters");
-  if (!wrap) return;
-
-  // Only sections whose direct child is an <h3> are treated as numbered chapters
-  // for prev/next navigation. The intro section (with <h2>) is rendered but
-  // excluded from chapter navigation.
-  const chapters = Array.from(wrap.querySelectorAll("section[id]"))
-    .filter(s => s.querySelector(":scope > h3"));
-  if (!chapters.length) return;
-
-  chapters.forEach((sec, i) => {
-    if (sec.querySelector(".help-chapter-nav")) return;
-    const prev = chapters[i - 1];
-    const next = chapters[i + 1];
-    const navHtml = `
-      <div class="help-chapter-nav">
-        ${prev
-          ? `<a class="help-chapter-prev" href="#${prev.id}" data-target="${prev.id}">← Previous chapter</a>`
-          : `<span class="help-chapter-spacer"></span>`}
-        ${next
-          ? `<a class="help-chapter-next" href="#${next.id}" data-target="${next.id}">Next chapter →</a>`
-          : `<span class="help-chapter-spacer"></span>`}
-      </div>`;
-    sec.insertAdjacentHTML("beforeend", navHtml);
-  });
-
-  // Smooth-scroll for prev/next chapter links.
-  document.querySelectorAll(
-    "#help-learn-chapters a[data-target]"
-  ).forEach(a => {
-    a.addEventListener("click", (e) => {
-      e.preventDefault();
-      _helpScrollToAnchor(a.dataset.target);
-    });
   });
 }
 
@@ -5057,1180 +5924,6 @@ function _helpOnGlossarySearch(e) {
   }
 }
 
-// ── Here I Stand: LEARN content ─────────────────────────────────────────────
-
-function _helpLearnHIS() {
-  return `
-<section id="learn-intro">
-  <h2>Learn to Play Here I Stand</h2>
-  <p class="lede">
-    Welcome. This guide teaches you Here I Stand from scratch. If you have
-    never played a wargame before, you are in the right place. Read each
-    chapter in order, and by the end you will be ready to sit down for your
-    first game with confidence.
-  </p>
-  <p>
-    Reading time: roughly 20 to 25 minutes.
-  </p>
-  <p class="note">
-    <strong>A note on editions and setup.</strong> All Here I Stand games
-    organized through this site use the
-    <strong>500th Anniversary Edition</strong> (GMT, 2024), the
-    <strong>full 1517 scenario</strong>, and the
-    <strong>six-player configuration</strong>. The rulebook does describe
-    variants for three to five players (and even a two-player variant in
-    the Scenario Book), which can be useful if you are playing
-    face-to-face with a smaller group. Those variants are not used here.
-    If you are coming from the original 2006 edition, most rules are
-    unchanged, but a few numbers and timings have been adjusted. When in
-    doubt, the 500th Anniversary rulebook is the source of truth.
-  </p>
-  <p class="note">
-    <strong>How to actually play.</strong> This site does not run the
-    game itself — it is for organizing matches, tracking results, and
-    running tournaments. Most online play happens through
-    <strong>Vassal + ACTS</strong>. Face-to-face play uses the physical
-    GMT boxed game. The rules below apply to both.
-  </p>
-</section>
-
-<section id="learn-ch1">
-  <h3>Chapter 1 — What is Here I Stand?</h3>
-  <p>
-    Here I Stand is a six-player game about Europe between 1517 and 1555 —
-    the years of the Protestant Reformation, the rise of the Ottoman Empire
-    under Suleiman, the dynastic chaos of Henry VIII, and the first
-    European voyages to the New World.
-  </p>
-  <p>
-    Each player controls one of the six <term>Major Powers</term>:
-    the <strong>Ottomans</strong>, the <strong>Hapsburgs</strong>,
-    <strong>England</strong>, <strong>France</strong>,
-    the <strong>Papacy</strong>, and the <strong>Protestants</strong>.
-    You play that power for the entire game. There is no team play in the
-    formal sense, but alliances form and break every turn, and no one wins
-    alone for long.
-  </p>
-  <p>
-    A full game lasts up to nine turns, each covering about four years of
-    history. Turn 1 covers 1517 to 1523; Turn 9 ends in 1555. Most games
-    end before Turn 9 because someone reaches a winning condition first.
-  </p>
-  <p>
-    A real game runs five to eight hours face-to-face, longer online. This
-    is a long, deep, social game — closer to a diplomatic dinner party with
-    dice than to a chess match.
-  </p>
-  <h4>What makes Here I Stand different</h4>
-  <p>
-    Three things set Here I Stand apart from other wargames:
-  </p>
-  <ul>
-    <li>
-      <strong>It is asymmetric.</strong> Each power has its own goals,
-      strengths, and special rules. The Ottomans pirate the Mediterranean.
-      The Papacy excommunicates kings and burns books. The Protestants do
-      not even fight militarily for the first few turns — they fight with
-      sermons and translations.
-    </li>
-    <li>
-      <strong>It is card-driven.</strong> Every turn you receive a hand of
-      cards, and almost every action you take comes from playing a card —
-      either for its historical event or for its <term>Command Points</term>
-      (CP) value. Hand management is the single most important skill in
-      this game.
-    </li>
-    <li>
-      <strong>Diplomacy is half the game.</strong> Before every Action
-      Phase there is a Diplomacy Phase where players negotiate in private,
-      form alliances, declare wars, and trade cards and territory. Deals
-      made in private are binding only when they change the board state
-      immediately. Promises about the future are not enforceable. This is
-      not a bug — it is the heart of the game.
-    </li>
-  </ul>
-</section>
-
-<section id="learn-ch2">
-  <h3>Chapter 2 — The turn loop</h3>
-  <p>
-    Every turn of Here I Stand follows the same sequence of phases. Most
-    of the action happens in three of them: Diplomacy, Action, and Victory
-    Determination. The others are short.
-  </p>
-  <h4>The nine phases of a turn</h4>
-  <ol>
-    <li>
-      <strong>Luther's 95 Theses</strong> — Turn 1 only. The Protestant
-      player triggers the Reformation.
-    </li>
-    <li>
-      <strong>Card Draw</strong> — New leaders, debaters, and reformers
-      enter play. Cards are dealt for the turn.
-    </li>
-    <li>
-      <strong>Diplomacy</strong> — Private negotiations, alliances, peace
-      treaties, declarations of war. The most political phase of the game.
-    </li>
-    <li>
-      <strong>Diet of Worms</strong> — Turn 1 only. Hapsburg, Papacy, and
-      Protestant clash over Luther's fate.
-    </li>
-    <li>
-      <strong>Spring Deployment</strong> — Each power may move one stack of
-      troops out of its capital, free of charge.
-    </li>
-    <li>
-      <strong>Action Phase</strong> — The longest phase. Powers take turns
-      playing cards one at a time until everyone passes. This is where
-      battles, sieges, religious conversions, and exploration happen.
-    </li>
-    <li>
-      <strong>Winter</strong> — Armies return to fortified spaces, units
-      that cannot reach safety suffer attrition, and each capital gains one
-      new regular.
-    </li>
-    <li>
-      <strong>New World</strong> — Voyages of exploration and conquest are
-      resolved.
-    </li>
-    <li>
-      <strong>Victory Determination</strong> — Check if anyone has won. If
-      not, advance the turn marker and go again.
-    </li>
-  </ol>
-  <p>
-    Phases 1 and 4 only happen on Turn 1. From Turn 2 onward, every turn
-    runs through phases 2, 3, 5, 6, 7, 8, and 9 in order.
-  </p>
-  <p class="callout">
-    <strong>The key insight:</strong> roughly 80% of the time you spend
-    playing Here I Stand is inside the Diplomacy Phase and the Action
-    Phase. Master those two and you have mastered the game.
-  </p>
-</section>
-
-<section id="learn-ch3">
-  <h3>Chapter 3 — How to win</h3>
-  <p>
-    Here I Stand offers <strong>five ways to win</strong>. Two of them end
-    the game instantly the moment they trigger. The other three are checked
-    at the end of each turn during the Victory Determination Phase. You
-    need to know all five — partly to pursue them, and partly to stop
-    others from achieving them.
-  </p>
-
-  <h4>Standard Victory — the most common</h4>
-  <p>
-    At the end of any turn, if at least one power has 25 or more Victory
-    Points (VP), the player with the highest VP total wins. Most games end
-    this way.
-  </p>
-  <p>
-    Tiebreaker: if two powers tie at the end, the one with the higher VP
-    total in the previous turn wins. If they were tied then too, go back
-    further.
-  </p>
-
-  <h4>Domination Victory — the squeeze play</h4>
-  <p>
-    From Turn 4 onward, if your VP total is below 25 but at least 5 ahead
-    of <em>every</em> other power at the end of a turn, you win. This is
-    rare but very real — a power running away with the game can win without
-    ever crossing 25 VP. It is also the main reason coalitions form against
-    leaders.
-  </p>
-
-  <h4>Time Limit Victory — the long haul</h4>
-  <p>
-    If nobody wins by the end of Turn 9, whoever has the most VP wins.
-    Same tiebreaker rule as Standard Victory.
-  </p>
-
-  <h4>Military Victory — the conqueror</h4>
-  <p>
-    Every power except the Protestants has a row of squares on its
-    <term>power card</term> labeled with key counts. The rightmost square
-    is the "Auto Win" space. If, <strong>during the Action Phase</strong>,
-    you control enough enemy keys that this Auto Win square is uncovered
-    by your own square markers and none of those keys are in unrest, you
-    win immediately.
-  </p>
-  <p>
-    The Action Phase requirement matters. If during the Diplomacy Phase
-    you temporarily meet the condition (because of an alliance or a peace
-    deal) but you no longer meet it when the Action Phase begins, no win.
-    The condition must hold at the moment the Action Phase actually starts.
-  </p>
-  <p>
-    Military Victory is hard. It usually requires a Hapsburg or Ottoman
-    juggernaut and the other powers asleep at the wheel. But the threat
-    of it shapes diplomacy from Turn 1.
-  </p>
-
-  <h4>Religious Victory — the Protestants only</h4>
-  <p>
-    If the Protestant power ever has 50 or more spaces under Protestant
-    religious influence, with none of those spaces in unrest, the
-    Protestants win the game on the spot.
-  </p>
-  <p>
-    Note the unrest clause. The Papacy can deny a Religious Victory by
-    placing unrest markers (through events like
-    <em>Cloth Prices Fluctuate</em> or excommunication) on Protestant
-    spaces. Watch for this if you play the Protestants.
-  </p>
-
-  <h4>Where do VP come from?</h4>
-  <p>
-    Three sources:
-  </p>
-  <ul>
-    <li>
-      <strong>Base VP</strong> — Mostly from controlling keys. Each power
-      has a chart on its power card showing how many VP it earns from each
-      key it controls. The Protestants are the exception: they earn 2 base
-      VP per electorate they control both politically and religiously.
-    </li>
-    <li>
-      <strong>Special VP</strong> — Each power has unique VP sources tied
-      to its identity. England earns big VP for producing a male heir.
-      France earns VP for building chateaux. The Papacy earns VP for
-      building St. Peter's. The Ottomans earn VP for piracy. And so on.
-    </li>
-    <li>
-      <strong>Bonus VP</strong> — One-off rewards from winning wars,
-      successful voyages, burning Protestant debaters, disgracing Papal
-      debaters, completing Bible translations, and triggering specific
-      events.
-    </li>
-  </ul>
-  <p>
-    Your power card shows you all three categories at a glance. Look at it
-    often.
-  </p>
-</section>
-
-<section id="learn-ch4">
-  <h3>Chapter 4 — The map in 60 seconds</h3>
-  <p>
-    The Here I Stand map shows Europe, North Africa, and a small slice of
-    the Atlantic. Cities and towns are represented as
-    <term>spaces</term> connected by lines. Land units move from space to
-    space along those connections. Naval units move through
-    <term>sea zones</term> — the blue regions between coasts.
-  </p>
-
-  <h4>Four shapes of space</h4>
-  <ul>
-    <li>
-      <strong>Squares = Keys.</strong> The most valuable spaces. Controlling
-      keys gives you VP and extra cards. London, Paris, Vienna, Rome,
-      Istanbul, and Valladolid are the six capitals (double-bordered
-      squares). Most games are decided by who controls which keys.
-    </li>
-    <li>
-      <strong>Hexagons = Electorates.</strong> Six special German cities
-      whose princes vote for the Holy Roman Emperor. Electorates are not
-      keys, but they are the central battleground of the religious struggle
-      in Germany. Hapsburgs, Papacy, and Protestants all want them.
-    </li>
-    <li>
-      <strong>Eight-pointed stars = Fortresses.</strong> Walled towns with
-      no economic value — they grant no VP and no cards. But they are
-      fortified, so an enemy must besiege them rather than walk in.
-    </li>
-    <li>
-      <strong>Circles = Unfortified spaces.</strong> Most spaces on the
-      map. Anyone can take them with a single Control action; no siege
-      required.
-    </li>
-  </ul>
-  <p>
-    A space is either <strong>fortified</strong> (squares, hexagons,
-    stars) or <strong>unfortified</strong> (circles). Fortified spaces
-    require a siege followed by an assault to capture; unfortified spaces
-    fall to a 1 CP Control action.
-  </p>
-
-  <h4>Religion on the map</h4>
-  <p>
-    Every non-Ottoman space starts the game Catholic. As the Reformation
-    spreads, spaces flip to Protestant. Religion is shown by the
-    <term>religious marker</term> on the space:
-  </p>
-  <ul>
-    <li>Solid color marker (or no marker on a Catholic home space) = Catholic.</li>
-    <li>Marker with white interior = Protestant.</li>
-  </ul>
-  <p>
-    A space's religion and its political control are tracked separately.
-    Magdeburg can be Protestant in religion while under Hapsburg political
-    control. The two are independent variables, and both matter for VP.
-  </p>
-
-  <h4>Home colors</h4>
-  <p>
-    Each power's home spaces are tinted in that power's color: dark green
-    for Ottomans, yellow for Hapsburgs, red for England, dark blue for
-    France, purple for Papacy, brown-and-white for Protestants. Gray
-    spaces are independent. Minor powers (Genoa, Hungary-Bohemia,
-    Scotland, Venice) have their own colors.
-  </p>
-
-  <h4>Language zones</h4>
-  <p>
-    The map background is also color-coded by language: English, French,
-    German, Italian, Spanish. Language zones matter for the religious
-    struggle — debates and Bible translations happen in specific language
-    zones, and many Reformation attempts must target spaces inside the
-    relevant zone.
-  </p>
-
-  <h4>Passes</h4>
-  <p>
-    Some connections between spaces are dashed lines — those are
-    <term>passes</term>, mostly through the Pyrenees, Alps, and Balkans.
-    Moving over a pass costs 2 CP instead of 1, and passes block several
-    things: spring deployment, interception, religious influence at
-    distance. Passes are a defensive blessing and an offensive headache.
-  </p>
-</section>
-
-<section id="learn-ch5">
-  <h3>Chapter 5 — Your hand of cards</h3>
-  <p>
-    The card deck is the engine of Here I Stand. Almost everything you do
-    in the Action Phase comes from playing a card. Understanding how cards
-    work is the difference between flailing and playing.
-  </p>
-
-  <h4>Card anatomy</h4>
-  <p>
-    Every card has two things in its top-left corner: a number in a shield
-    (the <term>CP value</term>, from 1 to 5) and a name. Below that is the
-    event text — what happens if you play the card for its event instead
-    of its CP.
-  </p>
-
-  <h4>The two ways to play a card</h4>
-  <ul>
-    <li>
-      <strong>For its CP.</strong> You ignore the event text and use the
-      CP value to take actions: move troops, build units, control spaces,
-      assault fortifications, translate scripture, and so on. CP are spent
-      one action at a time and cannot be saved between impulses.
-    </li>
-    <li>
-      <strong>For its event.</strong> You execute the historical effect
-      printed on the card. Some events are huge — they reshape the war,
-      kill a leader, flip ten spaces, or hand you a free military victory.
-      Many events also give you a small CP allowance after the event
-      resolves.
-    </li>
-  </ul>
-  <p>
-    Most cards can be played either way. The choice is always agonizing,
-    and that agony is the game.
-  </p>
-
-  <h4>Card types</h4>
-  <ul>
-    <li>
-      <strong>Home Cards.</strong> Each power has one (the Papacy has two).
-      Home cards are powerful, and they start in your hand every turn —
-      they do not need to be drawn. Once played, they go on your power
-      card until next turn. <em>You may not pass while a Home card is
-      still in your hand.</em>
-    </li>
-    <li>
-      <strong>Mandatory Events.</strong> Marked in red. Must be played
-      during the turn they are drawn. The event always resolves; you then
-      get 2 CP to spend. <em>You may not pass while you hold a Mandatory
-      card.</em>
-    </li>
-    <li>
-      <strong>Response Cards.</strong> Marked in blue. Can be played out
-      of turn to interrupt another player's action — for example,
-      <em>Foul Weather</em> can disrupt an enemy move.
-    </li>
-    <li>
-      <strong>Combat Cards.</strong> Marked with a sword icon. Played only
-      during a battle, assault, or naval combat, to add dice or change the
-      result.
-    </li>
-    <li>
-      <strong>Event Cards.</strong> Everything else. Played as events
-      during your impulse, or for CP if you prefer.
-    </li>
-  </ul>
-
-  <h4>How many cards you get</h4>
-  <p>
-    For every power except the Protestants, your hand size is determined
-    by how many keys you control (shown on your power card). Lose keys,
-    lose cards. Add keys, add cards. The Protestants instead draw based on
-    how many electorates they control religiously and politically.
-  </p>
-  <p>
-    Your <strong>ruler</strong> can also grant a card bonus: an extra card
-    per turn if your ruler is exceptionally resourceful.
-  </p>
-
-  <h4>The fundamental tension</h4>
-  <p>
-    A 5 CP card is gold for an action turn. But played as an event, it
-    might also win you the game. Every turn you will hold a card that is
-    fantastic both ways and have to choose. There is no right answer —
-    only context.
-  </p>
-</section>
-
-<section id="learn-ch6">
-  <h3>Chapter 6 — Actions: what you can do with CP</h3>
-  <p>
-    Once you decide to play a card for its CP, you spend those points on
-    <term>actions</term>. Each action costs a fixed number of CP. You can
-    do the same action multiple times in one impulse if you have the CP
-    and the situation allows.
-  </p>
-  <p>
-    Below is the full list of actions. Some are available to all powers;
-    others are restricted. Your power card has a quick summary of which
-    actions you can take. Numbers show CP cost; a dash means the action
-    is not available to that power.
-  </p>
-
-  <table class="action-table">
-    <thead>
-      <tr>
-        <th>Action</th>
-        <th>Ott</th><th>Hap</th><th>Eng</th><th>Fra</th><th>Pap</th><th>Pro</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr><td>Move formation in clear</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
-      <tr><td>Move formation over pass</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
-      <tr><td>Naval move</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>—</td></tr>
-      <tr><td>Buy mercenary</td><td>—</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
-      <tr><td>Raise regular troop</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
-      <tr><td>Raise cavalry</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><td>Build naval squadron</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>—</td></tr>
-      <tr><td>Build corsair</td><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><td>Assault</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
-      <tr><td>Control unfortified space</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
-      <tr><td>Initiate piracy</td><td>2</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><td>Explore (New World)</td><td>—</td><td>2</td><td>2</td><td>2</td><td>—</td><td>—</td></tr>
-      <tr><td>Colonize</td><td>—</td><td>2</td><td>3</td><td>3</td><td>—</td><td>—</td></tr>
-      <tr><td>Conquer (New World)</td><td>—</td><td>4</td><td>4</td><td>4</td><td>—</td><td>—</td></tr>
-      <tr><td>Translate scripture</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td></tr>
-      <tr><td>Publish treatise</td><td>—</td><td>—</td><td>3</td><td>—</td><td>—</td><td>2</td></tr>
-      <tr><td>Call theological debate</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>3</td></tr>
-      <tr><td>Build St. Peter's</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1</td><td>—</td></tr>
-      <tr><td>Burn books</td><td>—</td><td>—</td><td>—</td><td>—</td><td>2</td><td>—</td></tr>
-      <tr><td>Found Jesuit university</td><td>—</td><td>—</td><td>—</td><td>—</td><td>3</td><td>—</td></tr>
-    </tbody>
-  </table>
-
-  <p>
-    <strong>Two important rules of CP spending:</strong>
-  </p>
-  <ul>
-    <li>
-      You spend CP one action at a time. You resolve the action fully
-      before deciding what to do with the rest. No pre-planning required.
-    </li>
-    <li>
-      You cannot save CP between impulses. Whatever you do not spend on
-      the impulse where the card was played is lost.
-    </li>
-  </ul>
-  <p>
-    A few actions (Explore, Colonize, Conquer) can only be taken once per
-    turn per power.
-  </p>
-</section>
-
-<section id="learn-ch7">
-  <h3>Chapter 7 — Combat and siege</h3>
-  <p>
-    War in Here I Stand happens in three flavors: <strong>field
-    battles</strong> (in the open), <strong>sieges and assaults</strong>
-    (against fortified spaces), and <strong>naval combat</strong> (at sea
-    or in port). The mechanics are similar across all three: each side
-    rolls a pile of dice, every 5 or 6 is a hit, the side with more hits
-    wins.
-  </p>
-
-  <h4>Field battles</h4>
-  <p>
-    A field battle happens when you move into a space that contains enemy
-    units who do not retreat into a fortification or avoid battle, or when
-    an enemy successfully intercepts your move.
-  </p>
-  <p>
-    Each side rolls dice as follows:
-  </p>
-  <ul>
-    <li>1 die for each land unit in the battle.</li>
-    <li>1 die per Battle Rating point of the highest-rated leader present.</li>
-    <li>The defender gets <strong>1 extra die</strong>.</li>
-  </ul>
-  <p>
-    Both sides may play Combat Cards before rolling — these can swing the
-    fight dramatically. Then both sides roll. Hits are 5s and 6s. Each hit
-    eliminates one enemy land unit. The side that scored more hits wins;
-    ties go to the defender.
-  </p>
-  <p>
-    The loser retreats one space (with restrictions — see the glossary
-    entries on retreat and avoid battle for full details). If the loser
-    was inside a fortified space, up to 4 of their units may withdraw
-    inside the fortifications instead, putting them under siege.
-  </p>
-
-  <h4>Worked example: Suleiman attacks Vienna</h4>
-  <p>
-    Suleiman, Ibrahim Pasha, 7 regulars, and 1 cavalry move from Pressburg
-    to Vienna. Charles V and 8 Hapsburg regulars are in adjacent Graz; they
-    intercept successfully, joining the defense.
-  </p>
-  <ul>
-    <li>
-      <strong>Ottoman dice:</strong> 8 (units) + 2 (Suleiman's Battle
-      Rating of 2) = <strong>10 dice</strong>.
-    </li>
-    <li>
-      <strong>Hapsburg dice:</strong> 10 (units) + 2 (Charles's Battle
-      Rating of 2) + 1 (defender) = <strong>13 dice</strong>.
-    </li>
-  </ul>
-  <p>
-    The Ottomans roll 10 dice and score 3 hits. The Hapsburgs roll 13 and
-    score 5. The Ottomans lose: they remove 5 land units of their choice
-    (1 cavalry, 4 regulars). The Hapsburgs lose 3 regulars. Suleiman,
-    Ibrahim, and the surviving 3 Ottoman regulars retreat to Pressburg.
-    Vienna holds.
-  </p>
-
-  <h4>Sieges and assaults</h4>
-  <p>
-    To capture a fortified space (key, electorate, or fortress), you cannot
-    just walk in. You must:
-  </p>
-  <ol>
-    <li>
-      <strong>Move</strong> into the space with more units than the
-      defender has inside the walls. The space is now <em>under siege</em>.
-    </li>
-    <li>
-      <strong>Wait until your next impulse.</strong> You cannot assault on
-      the same impulse you placed the siege (with rare card exceptions).
-    </li>
-    <li>
-      <strong>Spend 1 CP for an Assault</strong> in a later impulse. Roll
-      dice and try to break the defenders.
-    </li>
-  </ol>
-  <p>
-    Assault dice work differently from field battles. If the fortification
-    is empty (only walls, no defenders), you roll 1 die per attacking unit.
-    If there are defenders inside, you roll <strong>1 die for every 2
-    attacking units</strong> (round up) — walls cut your firepower in half.
-    The defender rolls 1 die per unit, plus leader, plus 1 for being the
-    defender.
-  </p>
-  <p>
-    If you score at least one hit and eliminate every defending land unit
-    while keeping at least one of your own alive, the space falls. If you
-    fail, you may have to assault again next turn — or relief forces
-    arrive and the situation gets messy.
-  </p>
-  <p class="callout">
-    <strong>Why sieges matter:</strong> capitals and other key keys are
-    almost always fortified. Capturing them takes at least two impulses
-    (siege + assault), often more, and gives the defender time to bring
-    relief. Plan campaigns around this rhythm.
-  </p>
-
-  <h4>Naval combat</h4>
-  <p>
-    Naval combat happens when fleets of warring powers occupy the same sea
-    zone or port. Roll dice as follows:
-  </p>
-  <ul>
-    <li>2 dice per naval squadron.</li>
-    <li>1 die per corsair.</li>
-    <li>1 die per Battle Rating point of the highest-rated naval leader.</li>
-    <li>Defender gets 1 extra die <em>only if</em> the combat is in a port.</li>
-  </ul>
-  <p>
-    Hits at sea work in pairs: every 2 hits eliminates one naval squadron.
-    Odd hits against the loser eliminate one extra squadron; odd hits
-    against the winner are wasted. After combat, one side retreats to an
-    adjacent location.
-  </p>
-  <p>
-    Naval combat is decisive in two regions: the Mediterranean (where
-    Ottoman corsairs prey on the Hapsburgs) and the English Channel /
-    North Sea (where England and France clash). The Atlantic matters for
-    New World voyages.
-  </p>
-</section>
-
-<section id="learn-ch8">
-  <h3>Chapter 8 — Diplomacy</h3>
-  <p>
-    The Diplomacy Phase happens once per turn, before the Action Phase.
-    From Turn 2 onward it is where alliances are built, peace deals are
-    cut, wars are declared, and players gang up on whoever is winning. Do
-    not skip this chapter — diplomacy is half of Here I Stand, and skipping
-    it is the fastest way to lose.
-  </p>
-
-  <h4>The five segments of the Diplomacy Phase</h4>
-  <ol>
-    <li>
-      <strong>Negotiation.</strong> Private discussions away from the
-      table. Players make deals, form alliances, exchange cards or
-      mercenaries, hand over territory.
-    </li>
-    <li>
-      <strong>Peace.</strong> Powers losing a war may sue for peace.
-    </li>
-    <li>
-      <strong>Ransom.</strong> Captured leaders can be bought back for one
-      card.
-    </li>
-    <li>
-      <strong>Excommunication.</strong> Excommunicated rulers can be
-      reconciled with the Papacy by paying a card.
-    </li>
-    <li>
-      <strong>War.</strong> Powers declare war for the next Action Phase.
-    </li>
-  </ol>
-
-  <h4>Negotiation: what is binding and what is not</h4>
-  <p>
-    This is the single most important rule in diplomacy:
-    <strong>only changes to the current game state are binding.</strong>
-    Promises about the future — "I will not attack you next turn",
-    "I will play this card as an event", "I will support you in Italy"
-    — are <em>not</em> enforceable. Players can break them with no
-    in-game consequence.
-  </p>
-  <p>
-    What <em>is</em> binding (because it changes the game state
-    immediately) includes:
-  </p>
-  <ul>
-    <li>Forming an alliance for the current turn.</li>
-    <li>Loaning naval squadrons to an ally.</li>
-    <li>Ending a war by mutual agreement (a "white peace").</li>
-    <li>Ceding control of a space (with restrictions).</li>
-    <li>Giving an opponent up to two random card draws from your hand.</li>
-    <li>Giving an opponent up to four mercenaries.</li>
-    <li>Returning a captured army leader.</li>
-    <li>The Papacy granting Henry VIII his divorce.</li>
-    <li>The Papacy lifting an excommunication.</li>
-  </ul>
-  <p>
-    Negotiations happen simultaneously, in private. A typical limit in
-    face-to-face play is 10 minutes; online play allows longer. When
-    negotiations end, each power announces in turn order the deals it has
-    accepted. The other side must confirm. If they do not confirm
-    everything, <em>none</em> of it takes effect.
-  </p>
-
-  <h4>Alliances</h4>
-  <p>
-    Alliances last <strong>one turn only</strong>. They cannot be created
-    between two powers currently at war (unless they are also ending the
-    war as part of the same deal). The Papacy and Ottomans can never
-    ally. The benefits:
-  </p>
-  <ul>
-    <li>
-      You can move and retreat through your ally's spaces as if they were
-      your own.
-    </li>
-    <li>
-      You can loan naval squadrons (not corsairs) to your ally for the
-      turn.
-    </li>
-    <li>
-      If you are attacked together in the same space, both armies defend
-      jointly.
-    </li>
-  </ul>
-  <p>
-    But: alliances do <em>not</em> let you move armies together, conduct
-    sieges together, or share a state of war with your ally's enemies.
-    Alliances are quieter than they sound.
-  </p>
-
-  <h4>Declaring war</h4>
-  <p>
-    Wars are declared in the War Segment of the Diplomacy Phase, costing
-    CP from the declaring power. The cost depends on the target —
-    declaring on a major power has a CP cost printed on the Diplomatic
-    Status Display; declaring on a minor power costs 1 or 2 CP.
-  </p>
-  <p>
-    Once at war, you stay at war until either side sues for peace in a
-    later Diplomacy Phase or both agree to a white peace. Wars between
-    Hapsburg-Protestant and Papacy-Protestant triggered by the
-    Schmalkaldic League event can never be ended — those wars run to the
-    end of the game.
-  </p>
-
-  <h4>The diplomatic mindset</h4>
-  <p>
-    The strongest player in any given turn becomes everyone's target.
-    Coalitions form to bleed leaders, not to enrich allies. If you sprint
-    out to 18 VP on Turn 4, expect every other power to ally against you
-    on Turn 5. Pace yourself. Hide your VP gains when you can. Make
-    yourself useful to two or three powers so that none of them want to
-    burn you.
-  </p>
-</section>
-
-<section id="learn-ch9">
-  <h3>Chapter 9 — The religious struggle</h3>
-  <p>
-    Here I Stand is, at its heart, a game about the Reformation. Half the
-    map will change religion before Turn 9. Even if you play a power that
-    does not seem to care about religion (say, France or the Ottomans),
-    the religious struggle decides who controls Germany, whether England
-    becomes Anglican, whether the Papacy can build St. Peter's, and
-    whether the Protestants can win outright.
-  </p>
-
-  <h4>The four religious mechanics</h4>
-  <p>
-    Religion changes through four kinds of action:
-  </p>
-  <ul>
-    <li>
-      <strong>Reformation attempts</strong> — the Protestants flip Catholic
-      spaces to Protestant.
-    </li>
-    <li>
-      <strong>Counter-Reformation attempts</strong> — the Papacy flips
-      Protestant spaces back to Catholic.
-    </li>
-    <li>
-      <strong>Theological debates</strong> — Papal and Protestant debaters
-      duel; the winner flips spaces and may burn or disgrace the loser.
-    </li>
-    <li>
-      <strong>Bible translation</strong> — the Protestants advance markers
-      on three language tracks (German, English, French); finishing a
-      track triggers six free Reformation attempts.
-    </li>
-  </ul>
-
-  <h4>How a Reformation attempt works</h4>
-  <p>
-    The Protestant player picks a Catholic space adjacent to (or
-    containing) a Protestant element — another Protestant space, a
-    reformer, or a Protestant army. Both sides then roll dice based on
-    nearby religious presence:
-  </p>
-  <ul>
-    <li>
-      <strong>Protestant dice:</strong> 1 per adjacent Protestant space,
-      1 per adjacent reformer, 1 per adjacent Protestant army stack, 2 if
-      a reformer or Protestant army is in the target space, plus bonus
-      dice from events and committed debaters.
-    </li>
-    <li>
-      <strong>Papal dice:</strong> 1 per adjacent Catholic space, 1 per
-      adjacent Jesuit university, 1 per adjacent Catholic army stack, 2
-      if a university or Catholic army is in the target space.
-    </li>
-  </ul>
-  <p>
-    Both sides roll. The <em>highest single die</em> on each side is what
-    matters — not the total number of hits. If the Protestant high beats
-    the Papal high, the space flips. The Protestants automatically win on
-    a 6 if the space is in the target language zone. Ties go to whoever
-    is in their target language zone — Protestants in their target zone,
-    Papacy elsewhere.
-  </p>
-  <p>
-    Counter-Reformation works the same way in reverse. The Papacy needs
-    Paul III or Julius III as ruler to win on an automatic 6.
-  </p>
-
-  <h4>Theological debates</h4>
-  <p>
-    Both Papacy and Protestant can spend 3 CP to call a debate in a
-    language zone. A random uncommitted debater is chosen for each side.
-    The attacker rolls (debater value + 3) dice; the defender rolls
-    (debater value + 1 or +2) depending on whether they were already
-    committed. Hits are 5s and 6s. The winner flips spaces equal to the
-    hit difference.
-  </p>
-  <p>
-    If the win is bigger than the loser's debate value, the loser is
-    <strong>burned</strong> (Protestant) or <strong>disgraced</strong>
-    (Papacy), giving the winner VP equal to the loser's debate value.
-    This is one of the highest VP-per-action plays in the game.
-  </p>
-
-  <h4>Bible translation</h4>
-  <p>
-    The Protestant power can spend 1 CP per CP advancement on the
-    Translate Scripture action, advancing markers on the German, English,
-    or French translation tracks. Each track has a New Testament half (6
-    spaces) and a Full Bible half (10 spaces). When you finish a New
-    Testament, you get 6 free Reformation attempts in that language.
-    When you finish a Full Bible, you get 6 more attempts <em>with +1 to
-    every Protestant die</em>, plus 1 bonus VP.
-  </p>
-  <p>
-    Translation is the Protestant power's slow, grinding engine of
-    victory.
-  </p>
-</section>
-
-<section id="learn-ch10">
-  <h3>Chapter 10 — Your first turn, by power</h3>
-  <p>
-    Below are six walkthroughs, one per power, sketching what your Turn 1
-    typically looks like for an experienced field. These are not optimal
-    plays in every game — they are sane defaults, the lines you reach for
-    when you do not have a clear reason to deviate.
-  </p>
-
-  <article class="walkthrough">
-    <h4>Ottoman: Belgrade first, set up piracy, keep Janissaries flexible</h4>
-    <p>
-      You start at war with Hungary-Bohemia, with Suleiman and Ibrahim
-      Pasha leading a strong army. Your Home card,
-      <em>Janissaries</em>, is a 5 CP card that also lets you roll extra
-      dice in any one battle (land or naval) you fight this turn — a huge
-      tempo weapon when you commit to a fight.
-    </p>
-    <p>
-      Turn 1 priority: <strong>Belgrade</strong>. Move Suleiman's
-      formation north and besiege Belgrade. It sits on the road into
-      Hungary and gives you a forward base for the next two turns. Buda
-      comes later, once your siege strength is built up and Belgrade is
-      secured.
-    </p>
-    <p>
-      <em>Janissaries</em> is unusual: it has three distinct uses. You
-      can spend it as a normal 5 CP card, or use it to build 4 regulars
-      in one impulse (the equivalent of 8 CP for that action — by far
-      the strongest tempo build in the game), or save it as a battle
-      lifeline. Its battle ability lets you roll extra dice
-      <em>after</em> a combat is resolved — which means you can wait
-      until you see how badly things went and then play it to claw back
-      a losing fight. Few cards in the game are this versatile.
-    </p>
-    <p>
-      A common Turn 1 line: spend <em>Janissaries</em> for 5 CP, move
-      Suleiman's formation toward Belgrade, and raise four cavalry — one
-      at each Ottoman key. That single play unlocks regulars at those
-      keys to return to Istanbul during Winter, consolidating your core
-      while still pushing on the Balkan front. It is one of the
-      strongest opening tempos in the game.
-    </p>
-    <p>
-      Once <em>Barbary Pirates</em> triggers (mandatory by Turn 3), build
-      corsairs and start pirating the Hapsburgs. Piracy is a steady VP
-      drip — up to 10 VP across the game — and it bleeds Hapsburg cards
-      while you bleed Hungarian keys.
-    </p>
-    <p>
-      Diplomatically: France usually wants to ally — the natural
-      Franco-Ottoman alignment against the Hapsburgs. Take it when
-      offered. Stay out of Italy on Turn 1.
-    </p>
-  </article>
-
-  <article class="walkthrough">
-    <h4>Hapsburg: Metz, hold Tunis, do not invite trouble</h4>
-    <p>
-      You are the largest power on the map, with two capitals and the most
-      starting territory. Your Home card,
-      <em>Holy Roman Emperor</em>, lets Charles V teleport between
-      Hapsburg home spaces — a unique strategic asset that lets you
-      respond to crises anywhere in your empire.
-    </p>
-    <p>
-      Turn 1 priority: <strong>Metz</strong>. The independent key of Metz
-      sits between France and your Imperial holdings; taking it on Turn 1
-      cements your western flank and denies it to France. Beyond Metz,
-      keep an eye on Tunis (do not let it fall to the Ottomans through
-      neglect) and on Vienna (an over-ambitious Ottoman could push past
-      Hungary faster than expected).
-    </p>
-    <p>
-      Your real enemies on Turn 1 are the Ottomans and France. The
-      Protestants are not yet your enemy — that only happens when the
-      Schmalkaldic League event triggers. Until then, ignore them
-      militarily and focus on managing the two real fronts.
-    </p>
-    <p>
-      You cannot fight France and the Ottomans at the same time. Divide
-      and conquer: cut a generous deal with one of them and concentrate
-      your forces against the other. The diplomacy phase decides the war
-      before the war begins.
-    </p>
-    <p>
-      Italy is not a Turn 1 priority unless you have <em>Andrea Doria</em>
-      in hand. From Turn 2 onward, Italy opens up as a serious theater.
-    </p>
-    <p>
-      The Diet of Worms is largely a non-event for you. Commit a low-CP
-      card; the religious struggle is not your fight yet, and you need
-      every CP for the real battles.
-    </p>
-  </article>
-
-  <article class="walkthrough">
-    <h4>England: get a key, marry forward, explore if you can</h4>
-    <p>
-      Henry VIII rules, married to Catherine of Aragon, who will not
-      produce a male heir. Your Home card,
-      <em>Six Wives of Henry VIII</em>, drives Henry through successive
-      wives in pursuit of Edward VI — your single biggest VP source in
-      the game.
-    </p>
-    <p>
-      Turn 1 priority: <strong>get a key</strong>. England is the only
-      power that does not start with enough keys to draw a healthy hand,
-      so adding one quickly compounds for the rest of the game. Two
-      realistic targets:
-    </p>
-    <ul>
-      <li>
-        <strong>Edinburgh</strong>, by negotiating with France (Scotland
-        is a French-aligned minor) or by going to war for it. The war is
-        difficult unless the Hapsburgs pressure France elsewhere and the
-        cards and dice cooperate.
-      </li>
-      <li>
-        <strong>Antwerp</strong>, by negotiating a purchase from the
-        Hapsburgs.
-      </li>
-    </ul>
-    <p>
-      You negotiate <em>before</em> anyone else on Turn 1 — a special
-      English privilege baked into the Diplomacy Phase. Use it to lock
-      down the deal that gives you that key.
-    </p>
-    <p>
-      If you have CP left over after the key push, spend on
-      <em>Explore</em>. New World VP are essential for England — they
-      cover the gap when other VP sources fall short, and that gap always
-      shows up by mid-game.
-    </p>
-    <p>
-      From Turn 2 onward, your overriding priority is producing Edward —
-      sick or healthy, with the divorce or without. Five VP for a male
-      heir, two for Elizabeth, are non-negotiable benchmarks.
-    </p>
-  </article>
-
-  <article class="walkthrough">
-    <h4>France: most cards, most fronts, choose where to push</h4>
-    <p>
-      Francis I is your ruler — a strong leader at court and in the field.
-      Your Home card, <em>Patron of the Arts</em>, builds chateaux for VP
-      and is also a 5 CP workhorse for action turns.
-    </p>
-    <p>
-      You start Turn 1 with the largest hand of any power and full
-      control of Milan. That is the good news. The bad news: you almost
-      always face three fronts at once.
-    </p>
-    <ul>
-      <li>
-        <strong>The Papacy</strong> may push for Florence (independent at
-        start). Usually the Papacy gets it — but if your hand is loaded
-        with Italian-friendly cards, contesting Florence is viable.
-      </li>
-      <li>
-        <strong>The Hapsburgs</strong> almost always take Metz on Turn 1,
-        and Metz sits dangerously close to Paris.
-      </li>
-      <li>
-        <strong>England</strong> is fighting you over Scotland.
-      </li>
-    </ul>
-    <p>
-      France is the most versatile power in the game — and the most
-      stretched. Turn 1, you cannot win all three fronts. Pick where you
-      want to push hard, and accept losses elsewhere.
-    </p>
-    <p>
-      The strongest French play often emerges in Turn 2: <strong>buy
-      peace on every front possible</strong>, especially if the Ottomans
-      are slow to reach Buda and pressure Vienna. Then pivot to chateau
-      VP, New World voyages, and Genoa. France that diversifies its VP
-      sources beats France that fights everyone.
-    </p>
-  </article>
-
-  <article class="walkthrough">
-    <h4>Papacy: bind Charles to you, take Florence, set up debates</h4>
-    <p>
-      Leo X is your starting Pope. You face two simultaneous fights — the
-      political/military fight in Italy, and the rearguard action against
-      Luther in Germany — but the deepest truth of Papal play is this:
-      <strong>without a loyal Hapsburg ally, you lose</strong>. A Charles
-      V invading Rome is the Papal nightmare and the Protestant dream.
-      Win Charles over, and he defends you against France and the
-      Ottomans while you focus on your real game: St. Peter's, debates,
-      and the Counter-Reformation.
-    </p>
-    <p>
-      Turn 1 priority: <strong>take Florence</strong>. It is the most
-      contested independent key in Italy, and you are the natural taker.
-      If CP allows after Florence, start spending on St. Peter's — every
-      CP into the basilica is a step toward 5 VP — and consider buying
-      mercenaries you can later negotiate away as bargaining chips.
-    </p>
-    <p>
-      You can argue to your alliance partners that burning books is
-      premature without Paul IV (his bonus makes it powerful), so you are
-      "saving CP" for later. In reality, you are stockpiling for St.
-      Peter's and theological debates. Use the cover.
-    </p>
-    <p>
-      <em>Leipzig Debate</em> is your strongest religious weapon early —
-      especially in an Eck-versus-Tyndale matchup. Save it for the right
-      moment.
-    </p>
-    <p>
-      Turns 2 and 3 are about <strong>Venice</strong> (sometimes through
-      a risky phony war with the Hapsburgs), granting Henry VIII his
-      divorce, building St. Peter's, and steady debating. The Protestant
-      will not run away from you in the early turns — and if they do,
-      the Schmalkaldic League is your safety net. If it triggers before
-      Turn 4, that is a gift: use Charles's appetite for control to push
-      him into reclaiming the electorates while you focus on
-      Counter-Reformation and St. Peter's.
-    </p>
-  </article>
-
-  <article class="walkthrough">
-    <h4>Protestant: translations, restraint, Printing Press explosion</h4>
-    <p>
-      You are unlike any other power. Until the Schmalkaldic League event
-      triggers (mandatory by the end of Turn 4, sometimes earlier), you
-      cannot move or build any military units. Your entire early game is
-      religious.
-    </p>
-    <p>
-      Turn 1 priority: <strong>translations and discipline</strong>.
-      Luther's 95 Theses gives you 5 free Reformation attempts at the
-      start of Turn 1, with one extra die each. Use them to flip key
-      adjacencies. After that, spend CP on
-      <em>Translate Scripture</em> to push the German New Testament
-      track.
-    </p>
-    <p>
-      The most important strategic discipline of Protestant play is
-      <strong>restraint</strong>. Stay around 10–11 Protestant German
-      spaces through Turn 3 — including all six electorates and ideally a
-      North Sea port. Going above 12 triggers the Schmalkaldic League
-      early, and you usually want that delayed: more time to build
-      translations and debaters before the Hapsburgs can attack you.
-    </p>
-    <p>
-      <em>Printing Press</em> deserves special attention. It has two
-      distinct uses. The first: if you draw it (or retrieve it via
-      <em>Here I Stand</em>) on Turn 1, 2, or 3, play it as soon as you
-      can use it — its event gives every Reformation attempt one extra
-      die for the rest of the turn, and that bonus stacks with the bonus
-      attempts from finishing a translation. Combine the two and you can
-      flip more spaces in one impulse than the Papacy can defend.
-    </p>
-    <p>
-      The second, deeper use: hold three translations
-      <em>almost</em> complete — one space short on the German, English,
-      and French New Testament tracks — through Turn 3. On Turn 4, with
-      <em>Printing Press</em> in play, finish all three translations in
-      a single turn. Each completion gives you 6 free Reformation
-      attempts in its language zone, all rolling with Printing Press's
-      extra die. That is up to 18 attempts in one turn, with a die
-      bonus, hitting three different language zones. It can flip the
-      table. The setup takes restraint — you are deliberately
-      under-converting in earlier turns to maximize the explosion later
-      — but no other Protestant strategy threatens an instant Religious
-      Victory the way this one does.
-    </p>
-  </article>
-</section>
-
-<section id="learn-ch11">
-  <h3>Chapter 11 — Are you ready?</h3>
-  <p>
-    Test yourself against these ten questions. If you can answer most of
-    them, you are ready to play. If a question stumps you, click through
-    to the relevant chapter for a refresher.
-  </p>
-
-  <ol class="self-check">
-    <li>
-      What are the five ways to win Here I Stand, and which one is
-      restricted to the Protestant power? <a href="#learn-ch3">→ Chapter 3</a>
-    </li>
-    <li>
-      What is the difference between a key, an electorate, and a fortress?
-      <a href="#learn-ch4">→ Chapter 4</a>
-    </li>
-    <li>
-      What are the two ways to play a card, and why is the choice usually
-      hard? <a href="#learn-ch5">→ Chapter 5</a>
-    </li>
-    <li>
-      How much CP does it cost to move a formation? To assault a
-      fortified space? To control an unfortified space?
-      <a href="#learn-ch6">→ Chapter 6</a>
-    </li>
-    <li>
-      In a field battle, how many dice does the defender roll for being
-      the defender? <a href="#learn-ch7">→ Chapter 7</a>
-    </li>
-    <li>
-      To capture a fortified key, how many separate impulses do you
-      typically need at minimum? <a href="#learn-ch7">→ Chapter 7</a>
-    </li>
-    <li>
-      In the Diplomacy Phase, what kinds of agreements are
-      <em>binding</em>, and what kinds are not?
-      <a href="#learn-ch8">→ Chapter 8</a>
-    </li>
-    <li>
-      What does the Schmalkaldic League event change for the Protestant
-      power? <a href="#learn-ch9">→ Chapter 9</a>
-    </li>
-    <li>
-      In a Reformation attempt, do you count <em>total hits</em> or only
-      the <em>highest single die</em> on each side?
-      <a href="#learn-ch9">→ Chapter 9</a>
-    </li>
-    <li>
-      What is your Home card for the power you are playing, and what does
-      it do? <a href="#learn-ch5">→ Chapter 5</a>
-    </li>
-  </ol>
-
-  <p class="callout">
-    If you got most of these right, you are ready. Sit down to your first
-    game knowing two things: you will make mistakes, and you will have
-    fun anyway. That is how everyone learns Here I Stand.
-  </p>
-</section>
-  `;
-}
 
 // ── Here I Stand: GLOSSARY content ──────────────────────────────────────────
 
@@ -6357,7 +6050,7 @@ function _helpGlossaryEntriesHIS() {
 <dd>A ruler attribute. Indicates how many cards a power may hold from one turn to the next. A power with too many cards must play down to this number before passing.</dd>
 
 <dt id="g-allied">Allied</dt>
-<dd>A one-turn pact between two major powers. Allows shared movement spaces and naval loans, but not combined offensive operations. See <a href="#learn-ch8">LEARN Chapter 8</a>.</dd>
+<dd>A one-turn pact between two major powers. Allows shared movement spaces and naval loans, but not combined offensive operations.</dd>
 
 <dt id="g-army-leader">Army leader</dt>
 <dd>A leader counter that affects land combat. Has a Battle Rating (extra dice in field battle, intercept, assault, avoid battle) and a Command Rating (max units in a formation).</dd>
@@ -6435,7 +6128,7 @@ function _helpGlossaryEntriesHIS() {
 <dd>The fourth phase of Turn 1 only. Hapsburg, Papacy, and Protestant secretly commit one card each. Protestant adds 4 to their card's CP value for dice; Hapsburg and Papacy combine their hits. Winner flips spaces in the German language zone equal to the hit difference.</dd>
 
 <dt id="g-diplomacy-phase">Diplomacy Phase</dt>
-<dd>The third phase of each turn. Five segments: Negotiation, Peace, Ransom, Excommunication, War. See <a href="#learn-ch8">LEARN Chapter 8</a>.</dd>
+<dd>The third phase of each turn. Five segments: Negotiation, Peace, Ransom, Excommunication, War.</dd>
 
 <dt id="g-disgraced-debater">Disgraced</dt>
 <dd>A Papal debater eliminated in a theological debate they lost decisively (Protestant hits exceeded the Papal's debate value). Awards the Protestant VP equal to the debater's debate value.</dd>
@@ -7176,8 +6869,33 @@ async function loadRegisterPage() {
             <div id="reg-lname-err" class="field-error"></div>
           </div>
         </div>
-        <div class="form-group" style="margin-top:0.75rem;margin-bottom:0">
+      </div>
+
+      <!-- Block 2: Where you live, then the flag (chosen freely: it need not match the city) -->
+      <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 0 0.75rem">
+          📍 Where you live <span style="text-transform:none;letter-spacing:0;font-weight:400">(visible only to registered members)</span>
+        </p>
+        <div class="form-group" id="reg-city-picker-section">
+          <label>City of residence</label>
+          <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
+          <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>
+        </div>
+        <div class="form-group">
+          <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
+          <div style="display:flex;align-items:center;gap:0.75rem">
+            <input id="reg-timezone" type="text" readonly value="" style="flex:1;background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
+            <span id="reg-tz-local-time" style="color:var(--text-muted);font-size:0.9rem;white-space:nowrap;min-width:3.5rem;text-align:right"></span>
+          </div>
+          <input id="reg-timezone-iana" type="hidden" value="">
+          <input id="reg-city-id" type="hidden" value="">
+        </div>
+        <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold-light);margin:1rem 0 0.5rem;padding-top:0.75rem;border-top:1px solid var(--border)">
+          🌍 Your flag <span style="text-transform:none;letter-spacing:0;font-weight:400">(visible to everyone)</span>
+        </p>
+        <div class="form-group" style="margin-bottom:0">
           <label>Country <span style="color:var(--danger)">*</span></label>
+          <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">The flag shown next to your name. Choose it freely: it does not have to match the city where you live.</p>
           <div style="display:flex;align-items:center;gap:0.6rem">
             <span id="reg-country-flag" style="flex:0 0 29px;width:29px;height:22px;display:inline-flex;align-items:center"></span>
             <select id="reg-country" onchange="_onRegCountryChange(this)" style="flex:0 1 200px;min-width:0">
@@ -7189,7 +6907,7 @@ async function loadRegisterPage() {
         </div>
       </div>
 
-      <!-- Block 2: Private info -->
+      <!-- Block 3: Private info -->
       <div style="background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
         <p style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 0 0.75rem">
           🔒 Visible only to registered members
@@ -7202,7 +6920,7 @@ async function loadRegisterPage() {
         <div class="form-group">
           <label>Phone <span style="color:var(--danger)">*</span></label>
           <div style="display:flex;gap:0.5rem">
-            <select id="reg-phone-prefix" style="flex:0 0 auto;width:72px" onchange="_onRegPrefixChange()">
+            <select id="reg-phone-prefix" style="flex:0 0 auto;width:72px" onchange="this.dataset.touched=1;_onRegPrefixChange()">
               ${_phonePrefixOptions("")}
             </select>
             <input id="reg-phone-number" type="tel" placeholder="612 345 678" style="flex:1;min-width:0"
@@ -7218,19 +6936,6 @@ async function loadRegisterPage() {
         <div class="form-group">
           <label>Date of birth</label>
           <input id="reg-birthdate" type="date" max="${new Date().toISOString().split('T')[0]}">
-        </div>
-        <div class="form-group" id="reg-city-picker-section">
-          <label>City of residence</label>
-          <p style="color:var(--text-muted);font-size:0.82rem;margin:0.2rem 0 0.4rem">Detecting nearest cities…</p>
-        </div>
-        <div class="form-group">
-          <label>Timezone <span style="color:var(--text-muted);font-size:0.8rem">(from selected city)</span></label>
-          <div style="display:flex;align-items:center;gap:0.75rem">
-            <input id="reg-timezone" type="text" readonly value="" style="flex:1;background:var(--bg-input-disabled,var(--bg-card));color:var(--text-muted)">
-            <span id="reg-tz-local-time" style="color:var(--text-muted);font-size:0.9rem;white-space:nowrap;min-width:3.5rem;text-align:right"></span>
-          </div>
-          <input id="reg-timezone-iana" type="hidden" value="">
-          <input id="reg-city-id" type="hidden" value="">
         </div>
         <div class="form-group" style="margin-bottom:0">
           <label>Bio <span style="color:var(--text-muted);font-size:0.8rem">(tell us about yourself)</span></label>
@@ -7282,10 +6987,11 @@ async function _loadRegisterCityPicker() {
   section.innerHTML = `
     <label>City of residence</label>
     <p style="color:var(--text-muted);font-size:0.78rem;margin:0.2rem 0 0.4rem">${hint}</p>
-    <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>`;
+    <select id="reg-city-select" onchange="_onRegCityChange(this)">${opts}</select>
+    <p class="reg-map-note">Your city will also place you on the <strong>players map</strong>, so members near you can find you. Only the city is used, shown at the city's centre: never your address or exact location.</p>`;
 
   if (nearest.length) {
-    _applyRegCityData(nearest[0], { onlyCountryIfEmpty: true });
+    _applyRegCityData(nearest[0]);
   }
 }
 
@@ -7298,24 +7004,21 @@ function _onRegCityChange(sel) {
     return;
   }
   try {
-    _applyRegCityData(JSON.parse(sel.value), { onlyCountryIfEmpty: false });
+    _applyRegCityData(JSON.parse(sel.value));
   } catch { /* ignore */ }
 }
 
-// Applies city data (tz, country, phone prefix, flag, local time) to the register form.
-// onlyCountryIfEmpty: true = set country only if currently blank (used on auto-detect load).
-function _applyRegCityData(city, { onlyCountryIfEmpty } = {}) {
+// Applies city data (timezone, city id, local time, suggested phone prefix) to the register form.
+function _applyRegCityData(city) {
   const tz    = el("reg-timezone");     if (tz)   tz.value   = city.tz      || "";
   const tzI   = el("reg-timezone-iana"); if (tzI)  tzI.value  = city.tz_iana || "";
   const cid   = el("reg-city-id");       if (cid)  cid.value  = city.id      || "";
-  if (city.country) {
-    const csel = el("reg-country");
-    if (csel && (!onlyCountryIfEmpty || !csel.value)) {
-      csel.value = city.country;
-      _updateRegCountryFlag(city.country);
-    }
-    const psel = el("reg-phone-prefix");
-    if (psel) { psel.value = DIAL_CODES[city.country] || ""; _onRegPrefixChange(); }
+  // The city never changes the flag: where someone lives and the flag they
+  // play under are separate choices. It only suggests a phone prefix while
+  // the member has not picked one.
+  const psel = el("reg-phone-prefix");
+  if (city.country && psel && !psel.dataset.touched) {
+    psel.value = DIAL_CODES[city.country] || ""; _onRegPrefixChange();
   }
   _updateRegLocalTime();
 }
@@ -7831,4 +7534,157 @@ async function _applyEnvBanner() {
       }
     }
   } catch { /* if the check fails, assume production styling */ }
+}
+
+// ============================================================
+// Players map (/map, members only): every member in the city of their profile.
+// A player is drawn at the centre of their city and the map stops at a zoom
+// where whole cities are told apart, so it never reaches street level.
+// Nearby cities merge into one numbered circle until there is room for them.
+// ============================================================
+const PMAP_CDN = "https://cdnjs.cloudflare.com/ajax/libs/";
+const PMAP_MAX_ZOOM = 10;   // the level of a metropolitan area; streets begin around 13
+let _pmap = null;           // { map, cluster, markers: {cityId: marker}, ring, data }
+let _pmapLibs = null;
+
+function _pmapLoadLibs() {
+  if (_pmapLibs) return _pmapLibs;
+  const css = href => new Promise(res => {
+    const l = document.createElement("link");
+    l.rel = "stylesheet"; l.href = href; l.crossOrigin = "anonymous";
+    l.onload = l.onerror = res;
+    document.head.appendChild(l);
+  });
+  const js = src => new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src; s.crossOrigin = "anonymous";
+    s.onload = res; s.onerror = () => rej(new Error("Could not load the map library"));
+    document.head.appendChild(s);
+  });
+  _pmapLibs = Promise.all([
+    css(PMAP_CDN + "leaflet/1.9.4/leaflet.min.css"),
+    css(PMAP_CDN + "leaflet.markercluster/1.5.3/MarkerCluster.min.css"),
+  ]).then(() => js(PMAP_CDN + "leaflet/1.9.4/leaflet.min.js"))
+    .then(() => js(PMAP_CDN + "leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"))
+    .catch(e => { _pmapLibs = null; throw e; });
+  return _pmapLibs;
+}
+
+function _pmapKm(a, b) {
+  const R = 6371, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function _pmapPinSize(n) { return Math.round(26 + 7 * Math.sqrt(n - 1)); }
+
+function _pmapIcon(n, many) {
+  const d = _pmapPinSize(n) + (many ? 6 : 0);
+  return L.divIcon({
+    className: "",
+    html: `<span class="pmap-pin${many ? " pmap-pin-many" : ""}" style="width:${d}px;height:${d}px">${n}</span>`,
+    iconSize: [d, d], iconAnchor: [d / 2, d / 2], popupAnchor: [0, -d / 2],
+  });
+}
+
+function _pmapPlace(c) {
+  return c.region && c.region !== c.name ? `${c.name}, ${c.region}` : c.name;
+}
+
+function _pmapPlayersHtml(c) {
+  return `<div class="pmap-chips">${(c.players || []).map(p =>
+    `<a class="pmap-chip" href="/players/${p.id}" data-nav>${escHtml(p.name)}</a>`).join("")}</div>`;
+}
+
+async function loadPlayersMap() {
+  const box = el("pmap-map");
+  if (!box) return;
+  let data;
+  try {
+    [data] = await Promise.all([API.users.map(), _pmapLoadLibs()]);
+  } catch (e) {
+    box.innerHTML = `<div class="alert alert-error" style="margin:1rem">${escHtml(e.message || "Could not load the map")}</div>`;
+    return;
+  }
+  const n = data.cities.length;
+  el("pmap-sub").innerHTML = `<b>${data.total} player${data.total === 1 ? "" : "s"}</b> in <b>${n} cit${n === 1 ? "y" : "ies"}</b>. ` +
+    `Everyone appears in the city of their profile, at the city's centre: never a more precise location.`;
+
+  if (!_pmap) {
+    box.innerHTML = "";
+    const map = L.map(box, {
+      minZoom: 2, maxZoom: PMAP_MAX_ZOOM, worldCopyJump: true,
+      maxBounds: [[-75, -200], [85, 200]], maxBoundsViscosity: 0.8,
+    }).setView([30, 0], 2);
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: PMAP_MAX_ZOOM,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    }).addTo(map);
+    const cluster = L.markerClusterGroup({
+      maxClusterRadius: 48, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+      iconCreateFunction: cl => _pmapIcon(cl.getAllChildMarkers().reduce((a, m) => a + m.options.count, 0), true),
+    });
+    map.addLayer(cluster);
+    _pmap = { map, cluster, markers: {}, ring: null, data: null };
+    el("pmap-center").addEventListener("change", () => _pmapNear(true));
+    el("pmap-radius").addEventListener("change", () => _pmapNear(true));
+  } else {
+    _pmap.map.invalidateSize();
+  }
+
+  _pmap.data = data;
+  _pmap.cluster.clearLayers();
+  _pmap.markers = {};
+  data.cities.forEach(c => {
+    const m = L.marker([c.lat, c.lon], { icon: _pmapIcon(c.count, false), count: c.count, title: _pmapPlace(c), keyboard: true });
+    m.bindPopup(() => `<div class="pmap-pop"><strong>${escHtml(_pmapPlace(c))}</strong>${_pmapPlayersHtml(c)}</div>`, { maxWidth: 280 });
+    m.on("click", () => { const s = el("pmap-center"); if (s) { s.value = String(c.id); _pmapNear(false); } });
+    _pmap.markers[c.id] = m;
+    _pmap.cluster.addLayer(m);
+  });
+
+  const sel = el("pmap-center");
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">Choose a city…</option>` + data.cities.slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(c => `<option value="${c.id}">${escHtml(_pmapPlace(c))} (${c.count})</option>`).join("");
+  const mine = data.cities.find(c => c.id === data.my_city_id);
+  sel.value = prev && data.cities.some(c => String(c.id) === prev) ? prev : (mine ? String(mine.id) : "");
+  _pmapNear(true);
+  setTimeout(() => _pmap && _pmap.map.invalidateSize(), 0);
+}
+
+function _pmapNear(fly) {
+  if (!_pmap) return;
+  const { map, data } = _pmap;
+  const id = +el("pmap-center").value;
+  const r = +el("pmap-radius").value;
+  if (_pmap.ring) { map.removeLayer(_pmap.ring); _pmap.ring = null; }
+  const c = data.cities.find(x => x.id === id);
+  if (!c) {
+    el("pmap-summary").textContent = "Choose a city, or click one on the map, to see who lives nearby.";
+    el("pmap-results").innerHTML = "";
+    if (fly && data.cities.length) map.fitBounds(L.latLngBounds(data.cities.map(x => [x.lat, x.lon])), { padding: [30, 30], maxZoom: 4 });
+    return;
+  }
+  const hits = data.cities.map(x => ({ x, d: _pmapKm(c, x) })).filter(h => h.d <= r).sort((a, b) => a.d - b.d);
+  const total = hits.reduce((a, h) => a + h.x.count, 0);
+  el("pmap-summary").innerHTML = `<b>${total} player${total === 1 ? "" : "s"}</b> within ${r} km of ${escHtml(c.name)}, in ${hits.length} cit${hits.length === 1 ? "y" : "ies"}.`;
+  el("pmap-results").innerHTML = hits.map(h => `
+    <div class="pmap-res">
+      <div class="pmap-res-h"><button type="button" class="pmap-res-city" onclick="_pmapShowCity(${h.x.id})">${escHtml(_pmapPlace(h.x))}</button>
+        <span class="pmap-km">${h.d < 1 ? "here" : Math.round(h.d) + " km"}</span></div>
+      ${_pmapPlayersHtml(h.x)}
+    </div>`).join("");
+  _pmap.ring = L.circle([c.lat, c.lon], { radius: r * 1000, className: "pmap-ring", interactive: false }).addTo(map);
+  if (fly) map.fitBounds(_pmap.ring.getBounds(), { padding: [20, 20] });
+}
+
+function _pmapShowCity(id) {
+  const m = _pmap && _pmap.markers[id];
+  if (!m) return;
+  _pmap.cluster.zoomToShowLayer(m, () => m.openPopup());
+  el("pmap-map")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

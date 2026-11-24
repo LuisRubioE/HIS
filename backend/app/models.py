@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, ForeignKey, Enum, Text, UniqueConstraint, LargeBinary, JSON, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from typing import Optional
@@ -145,6 +145,8 @@ class User(Base):
     is_active    = Column(Boolean, default=True, nullable=False)
     created_at   = Column(DateTime(timezone=True), server_default=func.now())
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+    # Last authenticated request, written at most once a minute (auth.touch_last_seen).
+    last_seen_at  = Column(DateTime(timezone=True), nullable=True)
 
     # Profile extras
     birth_date    = Column(Date, nullable=True)
@@ -227,6 +229,9 @@ class Game(Base):
     edited_by_id         = Column(Integer, ForeignKey("users.id"), nullable=True)
     edited_at            = Column(DateTime(timezone=True), nullable=True)
     table_moderator_id   = Column(Integer, ForeignKey("users.id"), nullable=True)
+    # Tournament round/stage the table belongs to: "Round 1a", "Group 2",
+    # "Play-In", "Final", "Round 3"… (free text, ordered by the tournament)
+    stage                = Column(String(40), nullable=True)
 
     created_by       = relationship("User", foreign_keys=[created_by_id])
     table_moderator  = relationship("User", foreign_keys=[table_moderator_id])
@@ -280,6 +285,10 @@ class Tournament(Base):
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
     started_at    = Column(DateTime(timezone=True), nullable=True)
     ended_at      = Column(DateTime(timezone=True), nullable=True)
+    # cup (paired rounds to a final), league (groups, play-in, final) or swiss;
+    # None = from the series code (IHISC / IHISL / IHIST)
+    format        = Column(String(10), nullable=True)
+    rules         = Column(Text, nullable=True)
 
     series     = relationship("TournamentSeries", back_populates="seasons")
     created_by = relationship("User", foreign_keys=[created_by_id])
@@ -297,6 +306,14 @@ class TournamentPlayer(Base):
     final_position = Column(Integer, nullable=True)
     disqualified   = Column(Boolean, default=False, nullable=False)
     round          = Column(Integer, default=1, nullable=False, server_default="1")
+    # active | waiting (waiting list) | withdrawn
+    status         = Column(String(12), default="active", nullable=False, server_default="active")
+    notes          = Column(Text, nullable=True)           # shown in the standings (forfeits, replacements…)
+    license        = Column(String(120), nullable=True)    # League roster: Founder, Permanent License…
+    yellow_cards   = Column(Integer, default=0, nullable=False, server_default="0")
+    # League: players whose slot this one took over ("1,2"); in a stage they share,
+    # the replacement carries their record
+    replaces       = Column(Text, nullable=True)
     joined_at      = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("tournament_id", "user_id", name="uq_tournament_player"),)
@@ -329,7 +346,14 @@ class AuditLog(Base):
     action      = Column(String(300), nullable=False)
     entity_type = Column(String(30), nullable=True)
     entity_id   = Column(Integer, nullable=True)
+    # The entry's type (registration_requested, approved, role_changed...) and
+    # what else it says ({field, from, to}, a reason...); NULL on the entries
+    # shown by what they are about (games, tournaments...) and the old ones.
+    event       = Column(String(40), nullable=True)
+    details     = Column(JSON, nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
 
 
 class GameSubstitution(Base):
@@ -342,6 +366,7 @@ class GameSubstitution(Base):
     in_user_id        = Column(Integer, ForeignKey("users.id"), nullable=False)
     substituted_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     seq               = Column(Integer, nullable=False)   # 1-based, sequential within the game
+    turn              = Column(Integer, nullable=True)    # game turn of the substitution
     created_at        = Column(DateTime(timezone=True), server_default=func.now())
 
     game           = relationship("Game", back_populates="substitutions")

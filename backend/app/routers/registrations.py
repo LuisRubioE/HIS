@@ -114,6 +114,12 @@ def submit_registration(
             entity_type="pending_registration",
             entity_id=reg.id,
         ))
+    log_action(db, None, f"Asked to join the federation ({reg.email})", "pending_registration", reg.id,
+               actor_name=f"{reg.first_name} {reg.last_name}".strip(), event="registration_requested",
+               details={"by": "self", "registration": {
+                   "first_name": reg.first_name, "last_name": reg.last_name, "email": reg.email, "phone": reg.phone,
+                   "country": reg.country, "city": reg.city_obj.name if reg.city_obj else None,
+                   "birth_date": reg.birth_date.isoformat() if reg.birth_date else None, "bio": reg.bio, "ip": ip}})
 
     db.commit()
     logger.info("New registration request #%d from %s", reg.id, email_lower)
@@ -218,16 +224,21 @@ def review_registration(
 
         log_action(db, current_user,
                    f"Approved registration from {first_name} {last_name} ({email}); new user #{new_user.id} created",
-                   "user", new_user.id)
+                   "user", new_user.id, event="approved", details={"registration_id": reg.id, "email": email})
         db.commit()
 
         # Send welcome email (use the final email/name after overrides)
         app_url = os.getenv("APP_URL", "http://localhost:8000").rstrip("/")
         set_password_url = f"{app_url}/?reset_token={token_str}"
+        sent = True
         try:
             send_welcome_email(email, f"{first_name} {last_name}", set_password_url)
         except Exception as e:
+            sent = False
             logger.error("Failed to send welcome email to %s: %s", email, e)
+        log_action(db, None, f"Welcome email to {email}" + ("" if sent else " could not be sent"), "user", new_user.id,
+                   event="welcome_sent", details={"sent": sent})
+        db.commit()
 
         logger.info(
             "Registration #%d approved by admin #%d; new user #%d created",
@@ -241,7 +252,9 @@ def review_registration(
         reg.reviewed_at    = now
         log_action(db, current_user,
                    f"Rejected registration from {reg.first_name} {reg.last_name} ({reg.email})",
-                   "pending_registration", reg.id)
+                   "pending_registration", reg.id, event="rejected",
+                   details={"reason": (data.admin_notes or "").strip() or None,
+                            "name": f"{reg.first_name} {reg.last_name}".strip(), "email": reg.email})
         db.commit()
         logger.info("Registration #%d rejected by admin #%d", reg_id, current_user.id)
 

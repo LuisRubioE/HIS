@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from ..database import get_db
 from .. import models, schemas, auth as auth_utils
 from ..models import GAME_FACTIONS, GAME_ELO_ATTR
-from ..audit import log_action
+from ..audit import log_action, log_field_changes
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -61,6 +61,35 @@ def community_players(db: Session = Depends(get_db)):
     ]
 
 
+@router.get("/map")
+def players_map(
+    db: Session = Depends(get_db),
+    viewer: models.User = Depends(auth_utils.get_current_user),
+):
+    """Members only: every active member whose city has coordinates, grouped by
+    city. A player is always placed at the centre of their city, never anywhere
+    more precise (the city is asked in the members-only part of registration)."""
+    rows = (
+        db.query(models.User.id, models.User.first_name, models.User.last_name, models.City)
+        .join(models.City, models.City.id == models.User.city_id)
+        .filter(models.User.is_active == True,  # noqa: E712
+                models.City.lat.isnot(None), models.City.lon.isnot(None))
+        .all()
+    )
+    cities: dict = {}
+    for uid, first, last, city in rows:
+        c = cities.setdefault(city.id, {
+            "id": city.id, "name": city.name, "region": city.region, "country": city.country,
+            "lat": round(city.lat, 4), "lon": round(city.lon, 4), "count": 0, "players": [],
+        })
+        c["count"] += 1
+        c["players"].append({"id": uid, "name": f"{first} {last}".strip()})
+    out = sorted(cities.values(), key=lambda c: (-c["count"], c["name"]))
+    for c in out:
+        c["players"].sort(key=lambda p: p["name"].lower())
+    return {"cities": out, "total": sum(c["count"] for c in out), "my_city_id": viewer.city_id}
+
+
 @router.get("/ranking", response_model=List[schemas.UserSummary])
 def ranking(
     game: str = Query("his"),
@@ -99,6 +128,24 @@ def ranking(
     for u in users:
         u.last_game_at = last_game_map.get(u.id)
     result = [schemas.UserSummary.model_validate(u) for u in users]
+    # Podiums (1st-3rd) in tournaments that have finished, for the medals by each name.
+    pod_rows = (
+        db.query(models.TournamentPlayer.user_id, models.TournamentPlayer.final_position,
+                 models.Tournament.name, models.Tournament.ended_at)
+        .join(models.Tournament, models.Tournament.id == models.TournamentPlayer.tournament_id)
+        .filter(
+            models.Tournament.status == models.TournamentStatus.completed,
+            models.TournamentPlayer.final_position.between(1, 3),
+            models.TournamentPlayer.disqualified == False,  # noqa: E712
+        )
+        .order_by(models.TournamentPlayer.final_position, models.Tournament.ended_at)
+        .all()
+    )
+    honours: dict = {}
+    for uid, pos, name, _ in pod_rows:
+        honours.setdefault(uid, []).append({"position": pos, "name": name})
+    for r in result:
+        r.honours = honours.get(r.id, [])
     # Contact details (email) are visible only to authenticated viewers.
     if viewer is None:
         for r in result:
@@ -117,7 +164,8 @@ def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), admin: 
     )
     db.add(user)
     db.flush()
-    log_action(db, admin, f"Created user '{user.display_name}' ({data.role.value})", "user", user.id)
+    log_action(db, admin, f"Created user '{user.display_name}' ({data.role.value})", "user", user.id,
+               event="user_created", details={"role": data.role.value, "email": user.email})
     db.commit(); db.refresh(user)
     return user
 
@@ -205,6 +253,9 @@ def get_user(user_id: int, db: Session = Depends(get_db), _: models.User = Depen
 def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(get_db), admin: models.User = Depends(auth_utils.require_admin)):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
+    fields = ("first_name", "last_name", "email", "phone", "country", "birth_date", "bio", "role")
+    before = {f: getattr(user, f) for f in fields}
+    was_active = user.is_active
     if data.email and data.email.lower() != user.email:
         if db.query(models.User).filter(models.User.email == data.email.lower()).first():
             raise HTTPException(status_code=400, detail="Email is already in use")
@@ -221,8 +272,16 @@ def update_user(user_id: int, data: schemas.UserUpdate, db: Session = Depends(ge
         if user.id == admin.id and not data.is_active:
             raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
         user.is_active = data.is_active
+    if "birth_date" in data.model_fields_set: user.birth_date = data.birth_date
+    if "bio" in data.model_fields_set:        user.bio = (data.bio or "").strip() or None
     if data.password: user.hashed_password = auth_utils.hash_password(data.password)
-    log_action(db, admin, f"Updated user '{user.display_name}'", "user", user.id)
+    log_field_changes(db, admin, user, before, {f: getattr(user, f) for f in fields})
+    if user.is_active != was_active:
+        log_action(db, admin, f"{'Reactivated' if user.is_active else 'Suspended'} {user.display_name}'s account",
+                   "user", user.id, event="reactivated" if user.is_active else "suspended")
+    if data.password:
+        log_action(db, admin, f"Set a new password for {user.display_name}", "user", user.id,
+                   event="password_set", details={"via": "admin"})
     db.commit(); db.refresh(user)
     return user
 
@@ -234,6 +293,8 @@ def update_my_profile(
     current_user: models.User = Depends(auth_utils.get_current_user),
 ):
     """Authenticated user updates their own non-sensitive profile fields."""
+    mine = ("country", "bio", "birth_date", "city")
+    before = {f: getattr(current_user, f) for f in mine}
     if "country" in data.model_fields_set and data.country is not None:
         current_user.country = data.country.upper() if data.country else None
     if "bio" in data.model_fields_set:
@@ -254,6 +315,10 @@ def update_my_profile(
             current_user.city_legacy   = None
             current_user.timezone      = None
             current_user.timezone_iana = None
+    after = {"country": current_user.country, "bio": current_user.bio, "birth_date": current_user.birth_date,
+             "city": current_user.city_legacy if current_user.city_id else None}
+    # One entry per field that changed; the colour scheme is not worth a line.
+    log_field_changes(db, current_user, current_user, before, after, own=True)
     db.commit()
     db.refresh(current_user)
     return current_user
@@ -438,10 +503,20 @@ def player_profile(
         ))
 
     user_out = schemas.UserPublic.model_validate(user)
-    # Contact details (email, phone) are visible only to authenticated viewers.
+    # Contact details and the members-only part of the profile (city, the
+    # timezone that comes from it, date of birth) are visible only to
+    # authenticated viewers, as the registration form promises.
     if viewer is None:
         user_out.email = None
         user_out.phone = None
+        user_out.city_id = None
+        user_out.city = None
+        user_out.city_region = None
+        user_out.city_lat = None
+        user_out.city_lon = None
+        user_out.timezone = None
+        user_out.timezone_iana = None
+        user_out.birth_date = None
     return schemas.PlayerProfile(
         user=user_out,
         recent_games=recent_games,
@@ -496,7 +571,8 @@ def delete_user(
             status_code=400,
             detail=f"Cannot delete: player is registered in {tourn_count} tournament(s). Remove them from tournaments first.",
         )
-    log_action(db, admin, f"Deleted user '{user.display_name}' ({user.email})", "user", user_id)
+    log_action(db, admin, f"Deleted user '{user.display_name}' ({user.email})", "user", user_id,
+               event="deleted", details={"name": user.display_name, "email": user.email})
     db.query(models.PasswordResetToken).filter(models.PasswordResetToken.user_id == user_id).delete()
     db.delete(user)
     db.commit()

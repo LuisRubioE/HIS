@@ -1,0 +1,26 @@
+IHISL,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+Code,Group,Ottoman,,Pos,VP's,Hapsburgs,,Pos,VPs,England,,Pos,VPs,France,,Pos,VPs,Papacy,,Pos,VPs,Protestant,,Pos,VPs,Turn,Type of Victory,End Date
+L001,Group 1,,Chun Yik Lim,4,22,,Ryan Irving,2,23,,Konstantin Sakaev,5,19,,Steve Greenwood,1,27,,Davide Piazzoli,6,17,,Aaron Lipka,3,22,6,Standard Victory (>=25),14 mar 2023
+L004,Group 1,,Steve Greenwood,5,20,,Chun Yik Lim,3,22,,Aaron Lipka,2,25,,Ryan Irving,4,22,,Konstantin Sakaev,6,12,,Davide Piazzoli,1,25,5,Standard Victory (>=25),7 jun 2023
+L007,Group 1,,Aaron Lipka,1,25,,Konstantin Sakaev,5,16,,Ryan Irving,2,23,,Davide Piazzoli,3,23,,Steve Greenwood,4,18,,Chun Yik Lim,6,13,5,Standard Victory (>=25),7 aug 2023
+L010,Group 1,,Konstantin Sakaev,4,21,,Davide Piazzoli,5,15,,Steve Greenwood,2,26,,Aaron Lipka,1,27,,Chun Yik Lim,3,25,,Ryan Irving,6,13,5,Standard Victory (>=25),20 sep 2023
+L013,Group 1,,Davide Piazzoli,2,24,,Aaron Lipka,4,16,,Chun Yik Lim,3,20,,Konstantin Sakaev,5,12,,Ryan Irving,1,27,,Steve Greenwood,6,11,4,Standard Victory (>=25),27 nov 2023
+L016,Group 1,,Ryan Irving,6,17,,Steve Greenwood,5,19,,Davide Piazzoli,4,20,,Chun Yik Lim,2,25,,Aaron Lipka,3,21,,Konstantin Sakaev,1,26,4,Standard Victory (>=25),31 jan 2024
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+L002,Group 2,,Peter Tierney,3,24,,Dimitris Paraskevopoulos,5,20,,Luis Rubio,1,29,,Daniel Squindo,4,23,,Mark Greenwood,6,14,,Steve LeBlanc,2,27,6,Standard Victory (>=25),8 jan 2023
+L005,Group 2,,Daniel Squindo,1,27,,Peter Tierney,5,17,,Steve LeBlanc,2,26,,Dimitris Paraskevopoulos,3,23,,Luis Rubio,6,16,,Mark Greenwood,4,21,5,Standard Victory (>=25),11 feb 2023
+L008,Group 2,,Steve LeBlanc,5,5,,Luis Rubio,1,17,,Dimitris Paraskevopoulos,4,11,,Mark Greenwood,3,17,,Daniel Squindo,2,23,,Peter Tierney,6,2,2,Military Victory,25 feb 2023
+L011,Group 2,,Luis Rubio,6,11,,Mark Greenwood,1,22,,Daniel Squindo,3,18,,Steve LeBlanc,2,19,,Peter Tierney,4,16,,Dimitris Paraskevopoulos,5,14,4,Military Victory,31 mar 2023
+L014,Group 2,,Mark Greenwood,2,23,,Steve LeBlanc,3,21,,Peter Tierney,1,25,,Luis Rubio,5,17,,Dimitris Paraskevopoulos,6,13,,Daniel Squindo,4,20,5,Standard Victory (>=25),16 jun 2023
+L017,Group 2,,Dimitris Paraskevopoulos,6,12,,Daniel Squindo,4,18,,Mark Greenwood,2,25,,Peter Tierney,3,21,,Steve LeBlanc,5,16,,Luis Rubio,1,26,4,Standard Victory (>=25),1 aug 2023
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+L003,Group 3,,John Riston,5,19,,Jason Leggett,3,23,,Nick Vanderslice,4,20,,Justin Rice,2,26,,Tasos Manolopoulos,1,28,,Nando Martorana,6,2,5,Standard Victory (>=25),18 jan 2023
+L006,Group 3,,Justin Rice,3,20,,John Riston,6,16,,Nando Martorana,1,25,,Jason Leggett,2,24,,Nick Vanderslice,5,20,,Tasos Manolopoulos,4,20,6,Standard Victory (>=25),11 apr 2023
+L009,Group 3,,Nando Martorana,2,22,,Nick Vanderslice,3,21,,Jason Leggett,6,18,,Tasos Manolopoulos,1,26,,Justin Rice,4,19,,John Riston,5,18,5,Standard Victory (>=25),5 jun 2023
+L012,Group 3,,Nick Vanderslice,6,9,,Tasos Manolopoulos,1,22,,Justin Rice,4,17,,Nando Martorana,3,18,,John Riston,2,20,,Jason Leggett,5,10,4,Military Victory,27 jul 2023
+L015,Group 3,,Tasos Manolopoulos,1,25,,Nando Martorana,6,15,,John Riston,5,16,,Nick Vanderslice,2,20,,Jason Leggett,3,18,,Justin Rice,4,17,3,Standard Victory (>=25),1 sep 2023
+L018,Group 3,,Jason Leggett,3,21,,Justin Rice,5,17,,Tasos Manolopoulos,4,20,,John Riston,2,22,,Nando Martorana,6,9,,Nick Vanderslice,1,25,4,Standard Victory (>=25),13 oct 2023
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+L019,Final,,Tasos Manolopoulos,6,16,,Aaron Lipka,1,25,,Ryan Irving,2,23,,Mark Greenwood,3,21,,Luis Rubio,4,17,,Nando Martorana,5,17,5,Standard Victory (>=25),20 mar 2024
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,Average,,,3.7,19,,,3.6,19,,,3.0,21,,,2.7,22,,,4.1,18,,,3.9,17,,,

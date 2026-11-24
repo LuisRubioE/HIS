@@ -15,7 +15,7 @@ from .rate_limit import limiter
 
 from .database import engine, Base, SessionLocal
 from . import models
-from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push, achievements, activity
+from .routers import auth, users, games, tournaments, karma, admin_import, admin_log, lobby, notifications, stats, cities, registrations, email_test, push, achievements, activity, admin_dashboard
 from .castle.routers import games as castle_games_router
 from .castle.routers import cards as castle_cards_router
 from .castle.routers import gameplay as castle_gameplay_router
@@ -233,6 +233,47 @@ def _migrate_schema():
             if altered:
                 conn.commit()
                 logger.info("Added columns to games.")
+
+    # Tournament structure (stages, formats, rules, roster notes)
+    with engine.connect() as conn:
+        altered = False
+        for table, col, ddl in [
+            ("games", "stage", "VARCHAR(40)"),
+            ("tournaments", "format", "VARCHAR(10)"),
+            ("tournaments", "rules", "TEXT"),
+            ("tournament_players", "status", "VARCHAR(12) NOT NULL DEFAULT 'active'"),
+            ("tournament_players", "notes", "TEXT"),
+            ("tournament_players", "license", "VARCHAR(120)"),
+            ("tournament_players", "yellow_cards", "INTEGER NOT NULL DEFAULT 0"),
+            ("tournament_players", "replaces", "TEXT"),
+            ("game_substitutions", "turn", "INTEGER"),
+        ]:
+            if inspector.has_table(table) and col not in {c["name"] for c in inspector.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                altered = True
+        if altered:
+            conn.commit()
+            logger.info("Added tournament structure columns.")
+
+    # Web release of Nov 2026, ahead of CASTLE Phase 0 (and so of Alembic):
+    # the admin area's "last seen" and its typed log. When develop reaches
+    # production, Alembic's 0005 and 0006 find these and change nothing.
+    with engine.connect() as conn:
+        altered = False
+        for table, col, ddl in [
+            ("users", "last_seen_at", "TIMESTAMP WITH TIME ZONE"),
+            ("audit_logs", "event", "VARCHAR(40)"),
+            ("audit_logs", "details", "JSON"),
+        ]:
+            if inspector.has_table(table) and col not in {c["name"] for c in inspector.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                altered = True
+        if inspector.has_table("audit_logs"):
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_entity ON audit_logs (entity_type, entity_id)"))
+            altered = True
+        if altered:
+            conn.commit()
+            logger.info("Added the admin area's columns (last_seen_at, audit_logs.event/details).")
 
     # Add final_position to game_players if missing
     if inspector.has_table("game_players"):
@@ -1115,6 +1156,7 @@ app.include_router(tournaments.series_router)
 app.include_router(karma.router)
 app.include_router(admin_import.router)
 app.include_router(admin_log.router)
+app.include_router(admin_dashboard.router)
 app.include_router(lobby.router)
 app.include_router(notifications.router)
 app.include_router(stats.router)
