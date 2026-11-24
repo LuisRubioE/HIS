@@ -2792,3 +2792,14 @@ body.env-testing .nav-links { background-color: inherit; }
   background: #000; box-shadow: var(--lift-2); }
 .help-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .help-video-links { margin: 0; font-size: .9rem; color: var(--ink-faint); }
+.help-chapters { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--paper); padding: var(--s3) var(--s4); }
+.help-chapters h3 { margin: 0 0 var(--s2); font: 600 1.15rem var(--serif); }
+.help-chapters ol { list-style: none; margin: 0; padding: 0; columns: 3 15rem; column-gap: var(--s4); }
+.help-chapters li { break-inside: avoid; }
+.help-chapter { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: .7rem; align-items: baseline; width: 100%;
+  padding: .4rem .55rem; border-radius: var(--r); color: var(--ink); }
+.help-chapter:hover { background: var(--paper-deep); }
+.help-chapter:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.help-chapter-time { font: 600 .82rem var(--sans); font-variant-numeric: tabular-nums; color: var(--rubric); min-width: 2.6rem; }
+.help-chapter.is-on { background: var(--rubric-wash); }
+.help-chapter.is-on .help-chapter-title { font-weight: 600; }

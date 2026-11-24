@@ -5620,6 +5620,84 @@ function _helpModeHeader(currentMode) {
 // YouTube sets no cookies until the visitor presses play.
 const HELP_TUTORIAL_VIDEO = "QRiYcqsqOfE";
 const HELP_CHANNEL_URL = "https://www.youtube.com/@HereIStandChannel-t5b";
+// Where each chapter starts in the final cut (19:14), truncated to the second:
+// a mark can come up to a second before its title card, never after.
+const HELP_TUTORIAL_CHAPTERS = [
+  [0, "Introduction to Here I Stand"],
+  [31, "The six powers"],
+  [103, "The map"],
+  [239, "How to win"],
+  [335, "A turn"],
+  [413, "Cards and impulses"],
+  [528, "Spending command points"],
+  [633, "War, battles and sieges"],
+  [814, "Faith, Reformation and debates"],
+  [1022, "Diplomacy and alliances"],
+  [1123, "Take your stand"],
+];
+const HELP_TUTORIAL_LENGTH = 1154;
+let _helpVideo = { ready: false, at: 0 };
+
+function _helpClock(sec) {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function _helpChaptersHtml() {
+  return `<section class="help-chapters" aria-label="Chapters of the video">
+    <h3>Chapters</h3>
+    <ol>${HELP_TUTORIAL_CHAPTERS.map(([at, title], i) => {
+      const end = (HELP_TUTORIAL_CHAPTERS[i + 1] || [HELP_TUTORIAL_LENGTH])[0];
+      return `<li><button type="button" class="help-chapter" data-at="${at}" data-end="${end}">
+        <span class="help-chapter-time">${_helpClock(at)}</span><span class="help-chapter-title">${escHtml(title)}</span></button></li>`;
+    }).join("")}</ol></section>`;
+}
+
+// The chapters talk to the embedded player through YouTube's postMessage
+// interface (enablejsapi=1): a click seeks and plays without reloading, and
+// the chapter being watched is marked. Until the player answers, a click
+// reloads it at that second instead.
+function _helpVideoHydrate() {
+  const frame = document.getElementById("help-video-frame");
+  if (!frame) return;
+  _helpVideo = { ready: false, at: 0 };
+  const send = (func, args = []) =>
+    frame.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  frame.addEventListener("load", () => {
+    frame.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "help-video", channel: "widget" }), "*");
+  });
+  if (!window._helpVideoListening) {
+    window._helpVideoListening = true;
+    window.addEventListener("message", e => {
+      if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+      let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+      if (!d || !d.event) return;
+      if (d.event === "onReady" || d.event === "initialDelivery" || d.event === "infoDelivery") _helpVideo.ready = true;
+      const t = d.info && typeof d.info.currentTime === "number" ? d.info.currentTime : null;
+      if (t !== null) { _helpVideo.at = t; _helpMarkChapter(t); }
+    });
+  }
+  document.querySelectorAll(".help-chapter").forEach(b => b.addEventListener("click", () => {
+    const at = +b.dataset.at;
+    if (_helpVideo.ready) {
+      send("seekTo", [at, true]);
+      send("playVideo");
+    } else {
+      frame.src = `https://www.youtube-nocookie.com/embed/${HELP_TUTORIAL_VIDEO}?rel=0&enablejsapi=1&autoplay=1&start=${at}`
+        + `&origin=${encodeURIComponent(location.origin)}`;
+    }
+    _helpMarkChapter(at);
+    const r = frame.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+}
+
+function _helpMarkChapter(t) {
+  document.querySelectorAll(".help-chapter").forEach(b => {
+    const on = t >= +b.dataset.at && t < +b.dataset.end;
+    b.classList.toggle("is-on", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
+}
 
 function _helpLearnShell() {
   return `
@@ -5630,15 +5708,17 @@ function _helpLearnShell() {
         <p class="lede">New to the game? This video tutorial from the <strong>Here I Stand Channel</strong>,
           narrated by David Hood, walks you through it from the start.</p>
         <div class="help-video">
-          <iframe src="https://www.youtube-nocookie.com/embed/${HELP_TUTORIAL_VIDEO}?rel=0"
+          <iframe id="help-video-frame"
+            src="https://www.youtube-nocookie.com/embed/${HELP_TUTORIAL_VIDEO}?rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
             title="GMT's Here I Stand: Board Game Tutorial (Here I Stand Channel)" loading="lazy"
-            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         </div>
         <p class="help-video-links">
           <a href="https://youtu.be/${HELP_TUTORIAL_VIDEO}" target="_blank" rel="noopener">Watch it on YouTube</a> ·
           <a href="${HELP_CHANNEL_URL}" target="_blank" rel="noopener">More videos on the Here I Stand Channel</a>
         </p>
+        ${_helpChaptersHtml()}
         <p class="note">
           <strong>A note on editions and setup.</strong> All Here I Stand games organized through this
           site use the <strong>500th Anniversary Edition</strong> (GMT, 2024), the <strong>full 1517
@@ -5693,6 +5773,7 @@ function _helpHydrate() {
   }
 
   _helpHydrateGlossary();
+  _helpVideoHydrate();
   _helpWrapTables();
 
   // Single delegated click handler at the help-card level for any
