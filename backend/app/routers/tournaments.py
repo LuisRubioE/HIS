@@ -89,12 +89,15 @@ def _compute_standings(t: models.Tournament) -> list[schemas.TournamentStandingR
     # Phase 1 – per-player raw data
     # Points come from each game's own game_type — correct for multigame tournaments
     pgames: dict = {}
+    helped = _helped(t)     # a table only helped to finish gives that player nothing
     for g in completed:
         g_pts           = _POINTS.get(g.game_type or "his", _POINTS["his"])
         finisher_ids    = [gp.user_id for gp in g.players]
         is_auto_victory = (g.victory_type or "") in _AUTO_VICTORY_TYPES
         for gp in g.players:
             uid   = gp.user_id
+            if (g.id, uid) in helped:
+                continue
             won   = gp.faction == g.winning_faction
             bonus = _AUTO_VICTORY_BONUS_VP if (won and is_auto_victory) else 0
             pgames.setdefault(uid, []).append({
@@ -310,9 +313,8 @@ def _player_cell_seats(t: models.Tournament, uid: int) -> dict:
         code = g.external_id or f"#{g.id}"
         gt = g.game_type or "his"
         for gp in g.players:
-            if gp.user_id == uid:
-                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt,
-                                                    "helped": (g.id, uid) in helped})
+            if gp.user_id == uid and (g.id, uid) not in helped:   # a table only helped: just the note
+                out.setdefault(g.stage, []).append({"code": code, "faction": gp.faction, "game_type": gt})
         for sb in g.substitutions:
             if sb.out_user_id == uid:
                 out.setdefault(g.stage, []).append({"code": code, "faction": sb.faction, "game_type": gt, "left": True})
@@ -327,9 +329,8 @@ def _player_cells(t: models.Tournament, uid: int, stages: list, tp, faults: dict
     for g in t.games:
         if not g.stage:
             continue
-        if any(gp.user_id == uid for gp in g.players):
-            code = g.external_id or f"#{g.id}"
-            cells.setdefault(g.stage, []).append(f"{code} (helped)" if (g.id, uid) in helped else code)
+        if any(gp.user_id == uid for gp in g.players) and (g.id, uid) not in helped:   # helped: only the note
+            cells.setdefault(g.stage, []).append(g.external_id or f"#{g.id}")
     for g, s in faults.get(uid, []):
         if g.stage:
             cells.setdefault(g.stage, []).append("DISQ")
@@ -574,12 +575,16 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
     if fmt == "league":
         league_tables = [_stage_table(t, st, entries, faults, users) for st in stages]
 
-    # Per-player games/wins counts within this tournament
+    # Per-player games/wins counts within this tournament (a table only helped
+    # to finish is not one of the player's games: _helped)
     stats: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
         for gp in g.players:
+            if (g.id, gp.user_id) in helped:
+                continue
             s = stats.setdefault(gp.user_id, {"games": 0, "wins": 0})
             s["games"] += 1
             if gp.faction == g.winning_faction:
