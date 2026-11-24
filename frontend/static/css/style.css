@@ -2851,3 +2851,4 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-outlook-n { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; border-radius: 50%;
   background: var(--paper-deep); font: 700 .75rem var(--sans); color: var(--ink-soft); margin-right: .2rem; }
 .tourn-outlook-lead { margin: 0 0 .3rem; }
+.pos-prov { color: var(--ink-soft); font-style: italic; }

@@ -3643,9 +3643,14 @@ async function _renderTournamentDetail(id) {
                       return [...compPlayers].sort((a, b) => (order[a.user_id] ?? 9999) - (order[b.user_id] ?? 9999));
                     })()
                   : compPlayers
-              ).map((p, _idx) => {
+              ).map((p, _idx, list) => {
               const medal = POSITION_MEDAL[p.final_position] || "";
-              const pos = p.final_position ? `${medal} ${p.final_position}` : (p.disqualified ? "DQ" : "—");
+              // Until the tournament closes: the live order, marked provisional (DQ players aside)
+              const provPos = !hasRanking && showStandingCols && !p.disqualified
+                ? list.slice(0, _idx + 1).filter(x => !x.disqualified).length : null;
+              const pos = p.final_position ? `${medal} ${p.final_position}`
+                : p.disqualified ? "DQ"
+                : provPos ? `<span class="pos-prov" title="Provisional: the tournament is still being played">${provPos}</span>` : "—";
               const statusStyle = p.disqualified ? "color:var(--error)" : (p.final_position ? "color:var(--gold-light)" : "");
               const st = standingsMap[p.user_id];
               // Podium accent for the top 3 (by final ranking, or live standing order)

@@ -172,3 +172,29 @@ def test_the_play_in_lists_players_in_their_power_choosing_order():
         assert [p["pick"] for p in tb["players"]] == [1, 2, 3, 4, 5, 6]
         ranks = [p["role"].split()[1] for p in tb["players"]]
         assert ranks == ["2nd", "2nd", "3rd", "3rd", "4th", "4th"]
+
+
+def test_a_table_only_helped_to_finish_does_not_count_for_the_tournament():
+    """Aaron Friberg and Daniel Hartsig in the Trilogy: each had their own Round 2
+    game (T013) and helped to finish T016; T016 gives them no tournament points.
+    A volunteer with no other game in that stage (Jamie Lear in the Cup's C013) keeps it."""
+    from types import SimpleNamespace as NS
+    from app.routers.tournaments import _game_entries, _helped
+    done = models.GameStatus.completed
+
+    def game(gid, stage, seats, subs=()):
+        return NS(id=gid, stage=stage, status=done, game_type="his", victory_type="standard", winning_faction="ottoman",
+                  turn_ended=6, external_id=f"T{gid:03d}",
+                  players=[NS(user_id=u, faction=f, final_position=i + 1, victory_points=25 - i)
+                           for i, (u, f) in enumerate(seats)],
+                  substitutions=[NS(in_user_id=i, out_user_id=o, faction=f, turn=8) for o, i, f in subs])
+    F = models.GAME_FACTIONS["his"]
+    t13 = game(13, "Round 2", list(zip([1, 2, 3, 4, 5, 6], F)))              # 1 = Friberg, 2 = Hartsig
+    t16 = game(16, "Round 2", list(zip([7, 1, 2, 8, 9, 10], F)), subs=[(20, 1, "hapsburg"), (21, 2, "england"),
+                                                                         (22, 9, "papacy")])  # 9 had no other game
+    t = NS(games=[t13, t16])
+    assert _helped(t) == {(16, 1), (16, 2)}
+    entries = _game_entries(t)
+    assert [e["code"] for e in entries[1]] == ["T013"]
+    assert [e["code"] for e in entries[2]] == ["T013"]
+    assert [e["code"] for e in entries[9]] == ["T016"]      # a real substitute keeps the table
