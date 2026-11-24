@@ -572,12 +572,16 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
     if fmt == "league":
         league_tables = [_stage_table(t, st, entries, faults, users) for st in stages]
 
-    # Per-player games/wins counts within this tournament
+    # Per-player games/wins counts within this tournament (a table only helped
+    # to finish is not one of the player's games: _helped)
     stats: dict = {}
+    helped = _helped(t)
     for g in t.games:
         if g.status != models.GameStatus.completed:
             continue
         for gp in g.players:
+            if (g.id, gp.user_id) in helped:
+                continue
             s = stats.setdefault(gp.user_id, {"games": 0, "wins": 0})
             s["games"] += 1
             if gp.faction == g.winning_faction:
