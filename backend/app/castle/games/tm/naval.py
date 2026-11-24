@@ -52,6 +52,9 @@ from . import spring as sp
 TURN_TRACK = "turn_track"
 KEMAL = "kemal_reis"
 RAGUSA = "ragusa"
+# 21.8: Ragusa's squadron is an independent one: it never moves, and any major power may attack it in its port
+# (the Djerba corsair, based in Tunis, has its own rules: by hand)
+INDEPENDENT_NAVY = ("independent", "ragusa")
 CARD_NAME = {"TM-059": "Torrential Rains", "TM-057": "Sea Fog", "TM-047": "Admiralty", "TM-042": "Arquebusiers",
              "TM-062": "Witchcraft"}
 WINDOW_STEPS = ("n_rains", "n_fog_i", "n_fog_a", "n_adm_before", "n_after", "n_cancel")
@@ -107,7 +110,7 @@ def war_at_sea(gv) -> bool:
 def naval_war(gv, a: Optional[str], b: Optional[str]) -> bool:
     if not a or not b or _player(a) and _player(a) == _player(b):
         return False
-    if "independent" in (a, b):
+    if any(x in INDEPENDENT_NAVY for x in (a, b)):
         return True                                   # independent ships defend their port against anybody (21.8)
     if E.at_war(gv, a, b):
         return True
@@ -123,10 +126,10 @@ def adjacent(gv, turn, loc: str, powers) -> List[str]:
     boundaries (the straits of Gibraltar and Messina only when open to these powers)."""
     seas = C._seas()
     if C.kind(loc) == "space":
-        return [z for z in C.ports_of(loc) if z in seas]
+        return [z for z in C.port_seas(gv, turn, loc, powers) if z in seas]
     if loc not in seas:
         return []
-    out = [s for s, x in _d()["spaces"].items() if loc in (x.get("ports") or [])]
+    out = [s for s, x in _d()["spaces"].items() if loc in (x.get("ports") or []) and C.river_open(gv, turn, s, powers)]
     for y in seas:
         link = C.sea_link(loc, y)
         if link and (link != "conditional" or C.strait_open(gv, turn, loc, y, powers)):
@@ -179,6 +182,8 @@ def intercept_candidates(gv, turn, to: str, powers, mover_player: str) -> List[d
             link = C.sea_link(loc, to) if C.kind(loc) == "sea" else "port"
             if link == "conditional" and not C.strait_open(gv, turn, loc, to, qs):
                 continue
+            if link == "port" and not C.river_open(gv, turn, loc, qs):
+                continue                              # 16.8: Seville without Jerez
             if any(_player(r) not in (pl, mover_player) and _hostile(gv, r, qs) for r in here):
                 continue                              # hostile ships already there, normally oriented
             out.append({"player": pl, "space": loc, "powers": qs})
@@ -211,7 +216,7 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
 def start(port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None) -> dict:
     gv = port.gv()
     if E.state(gv):
-        raise E.Refused("A move into the enemy is being resolved; finish it first")
+        raise E.Refused(E.busy_text(E.state(gv)))
     why = mv.problem(gv, frm, to, picks, port.turn())
     if why:
         raise E.Refused(why)
@@ -430,7 +435,7 @@ def _apply_next_loss(port, st: dict) -> dict:
         gv = port.gv()
         p = f["plan"][side]
         sq_classes = [x for x in picks_at(gv, st["to"], powers, pl) if x.get("cls") and mv.cls_parts(x["cls"])[2] != "C"]
-        if p["ks"] and len(sq_classes) > 1:
+        if p["ks"] and len(sq_classes) > 1 and pl in port.players():
             st["step"], st["waiting"] = "n_losses", [pl]
             st["pending"] = {"ask": "n_losses", "side": side, "n": p["ks"], "avail": sq_classes}
             return st
@@ -498,7 +503,8 @@ def _retreat_open(port, st: dict) -> dict:
         return _next_fight(port, dict(st, step="n_fights"))
     dests = retreat_destinations(gv, st["turn"], loc, powers, pl, in_port)
     f["retreat"] = {"side": side, "player": pl, "powers": powers}
-    if len(dests) == 1 or not dests:
+    if len(dests) == 1 or not dests or pl not in port.players():
+        # one place, none, or a minor or independent side no player answers for: at once
         return _do_retreat(port, st, dests[0] if dests else None)
     st["step"], st["waiting"], st["pending"] = "n_retreat", [pl], {"ask": "n_retreat", "destinations": dests}
     return st

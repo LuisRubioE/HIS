@@ -189,6 +189,7 @@ def test_ferdinand_and_the_great_captain_never_add_up():
 
 def test_naval_transport_needs_our_ship_in_the_sea_zone():
     gv = _gv(_unit("seville"))
+    _set(gv, "jerez", "castile")                                        # Seville a port of the Gulf (16.8)
     _set(gv, "palos", "castile")
     lisbon = "lisbon"                                                  # Portuguese: at war, so it may be entered
     res = _chk(gv, "seville", lisbon, INF)
@@ -203,6 +204,7 @@ def test_naval_transport_carries_five_units_at_most():
                                                        _unit("seville", "castile.cav.2-1", face=None),
                                                        _unit("cadiz", "spain.ns", face="S"),
                                                        {"kind": "leader", "space": "seville", "id": "mendoza"}]))
+    _set(gv, "jerez", "castile")                                        # Seville a port of the Gulf (16.8)
     cav = next(q["cls"] for q in E.picks_of(gv, "seville", ["castile"]) if "|cav|" in q["cls"])
     picks = [{"cls": "castile|inf|R", "n": 4}, {"cls": cav, "n": 2}, {"item": {"kind": "leader", "id": "mendoza"}}]
     assert _warned(_chk(gv, "seville", "lisbon", picks), "at most 5")
@@ -217,9 +219,12 @@ def test_naval_transport_never_ends_in_a_port_with_enemy_ships():
 
 def test_the_castilian_move_to_the_canaries_needs_no_ship():
     gv = _gv(_unit("seville"))
+    _set(gv, "jerez", "castile")                                        # Seville a port of the Gulf (16.8)
     _set(gv, "lanzarote", "castile")
     res = _chk(gv, "seville", "lanzarote", INF)
     assert not res["warnings"] and res["cost"] == 4
+    _set(gv, "jerez", "beltranejos")                                  # without Jerez, Seville is not on the Gulf (16.8)
+    assert _chk(gv, "seville", "lanzarote", INF)["warnings"]
 
 
 # ── 16.1: naval moves ────────────────────────────────────────────────────────
@@ -229,6 +234,7 @@ NS = [{"cls": "spain|ns|S", "n": 1}]
 
 def test_ships_go_to_an_adjacent_sea_zone_or_port():
     gv = _gv(_unit("seville", "spain.ns", face="S"))
+    _set(gv, "jerez", "castile")                                        # Seville a port of the Gulf (16.8)
     assert not _chk(gv, "seville", "cadiz", NS)["warnings"]
     assert _warned(_chk(gv, "seville", "alboran", NS), "not adjacent")
     gv = _gv(_unit("cadiz", "spain.ns", face="S"))
@@ -352,3 +358,15 @@ def test_the_beltranejos_and_catalonia_are_locked_in_their_wars():
     picks = [q for q in E.picks_of(gv, a, ["beltranejos"]) if q.get("cls")]
     assert E.needs_sequence(gv, 1, a, x, picks)
     assert not _chk(gv, a, x, picks)["warnings"]
+
+
+
+def test_seville_and_jerez():
+    gv = _gv(_unit("seville", "spain.ns", face="S"))
+    assert _warned(_chk(gv, "seville", "cadiz", NS), "control Jerez (16.8)")         # the Beltranejos hold Jerez
+    _set(gv, "jerez", "castile")
+    assert not _chk(gv, "seville", "cadiz", NS)["warnings"]
+    gv = _gv(_unit("seville"), _unit("cadiz", "spain.ns", face="S"))
+    assert _warned(_chk(gv, "seville", "lisbon", INF), "no Sea Zone between the two ports")   # no transport without Jerez
+    _set(gv, "jerez", "castile")
+    assert not _chk(gv, "seville", "lisbon", INF)["warnings"]

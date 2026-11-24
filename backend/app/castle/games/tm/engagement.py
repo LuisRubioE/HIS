@@ -354,7 +354,7 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
     that did not check it (then only the formation size is noted)."""
     gv = port.gv()
     if state(gv):
-        raise Refused("A move into the enemy is being resolved; finish it first")
+        raise Refused(busy_text(state(gv)))
     why = mv.problem(gv, frm, to, picks, port.turn())
     if why:
         raise Refused(why)
@@ -374,6 +374,68 @@ def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optiona
                                  "what": describe(gv, frm, picks),
                                  "cost": st["cost"], "notes": st["notes"], **({"warnings": warnings} if warnings else {})})
     return _advance(port)
+
+
+# 21.1, 21.3, 21.8: a minor power's units answer through the player it is allied
+# to; an inactive minor or an independent has no player, and its units "simply
+# defend": the server answers for it at once with what follows.
+STAND_IN = {"intercept": ("decline", {}), "avoid": ("decline", {}), "withdraw": ("stay", {}),
+            "charge": ("no_charge", {}), "combat": ("done", {}),
+            "retreat": lambda st: ("retreat", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0], "inside": []}),
+            "break": lambda st: ("break", {"to": ((st.get("pending") or {}).get("destinations") or [None])[0]})}
+
+
+def minor_player(gv, powers) -> Optional[str]:
+    """The player a minor power among these is allied to (21.3), if any."""
+    from . import diplomacy as dip
+    mins = dip.minors(gv)
+    for q in powers or []:
+        ctrl = (mins.get(q) or {}).get("control")
+        if ctrl and player_of(ctrl):
+            return player_of(ctrl)
+    return None
+
+
+def _stand_in(port: Port, gv: dict, st: dict) -> Optional[dict]:
+    """A question put to a side no player answers for: to the minor's ally, or
+    answered at once. None when everybody it waits for is a player."""
+    players = port.players()
+    lost = [w for w in st["waiting"] if w not in players]
+    if not lost:
+        return None
+    pend = st.get("pending") or {}
+    ally = minor_player(gv, pend.get("powers") or (st.get("battle") or {}).get("def", {}).get("powers"))
+    if ally in players:
+        st["waiting"] = [ally if w in lost else w for w in st["waiting"]]
+        _set(port, st)
+        return _advance(port)
+    v = STAND_IN.get(pend.get("ask") or st["step"])
+    if v is None:
+        return st                                     # nothing to say for it: the moderator answers or closes it
+    action, data = v(st) if callable(v) else v
+    try:
+        return answer(port, lost[0], action, data)
+    except Refused:
+        return st
+
+
+def busy_text(st: dict) -> str:
+    """Why nothing else moves now: which sequence is open and whom it waits for
+    (an open card window does not say who, windows.py)."""
+    who = lambda p: {"muslim": "Muslim", "portugal": "Portugal", "spain": "Spain", "france": "France"}.get(p, p)
+    if st.get("kind") == "assault":
+        what = f"{who(st.get('mover'))}'s assault on {mv.place_name(st.get('to'))}"
+    else:
+        what = (f"{who(st.get('mover'))}'s {'naval ' if st.get('kind') == 'naval' else ''}move "
+                f"{mv.place_name(st.get('from'))} → {mv.place_name(st.get('to'))}")
+    if W.is_window(st):
+        wait = "a possible card from another player"
+    elif st.get("waiting"):
+        wait = ", ".join(who(p) for p in st["waiting"])
+    else:
+        wait = "nobody (the moderator can close it)"
+    return (f"{what} is still being resolved (waiting for {wait}). Finish it first in the panel above the map; "
+            f"the moderator can close it")
 
 
 def _set(port: Port, st: dict) -> None:
@@ -401,6 +463,10 @@ def _advance(port: Port) -> dict:
                 st = _close_unasked(port, st)
             _set(port, st)
             continue
+        if st and st.get("waiting") and not W.is_window(st):
+            out = _stand_in(port, gv, st)
+            if out is not None:
+                return out
         if not st or st.get("step") == "done" or st.get("waiting"):
             return st
         if st.get("losses"):
@@ -906,7 +972,10 @@ def _ask_losses(port: Port, gv: dict, st: dict) -> dict:
     lo = st["losses"]
     st = dict(st)
     choices = loss_choices(gv, lo["space"], lo["powers"], lo["n"])
-    if len(choices) == 1:
+    ally = None if lo["player"] in port.players() else minor_player(gv, lo["powers"])
+    if ally:
+        lo = st["losses"] = dict(lo, player=ally)
+    if len(choices) == 1 or (choices and lo["player"] not in port.players()):
         gv2 = remove_units(gv, lo["space"], choices[0])
         port.save_gv(dict(gv2, tm_engagement=st))
         port.log("tm_engage_losses", {"id": st["id"], "player": lo["player"], "place": mv.place_name(lo["space"]),

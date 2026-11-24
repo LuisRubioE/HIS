@@ -755,7 +755,11 @@ def ask_losses(port, st: dict) -> dict:
     gv = port.gv()
     lo = st["loss_queue"][0]
     opts = loss_options(gv, lo["space"], lo["powers"], lo["n"], lo["first_cav"], lo.get("half", True))
-    if len(opts) <= 1:
+    if lo["player"] not in port.players():
+        ally = E.minor_player(gv, lo["powers"])
+        if ally:
+            lo["player"] = ally
+    if len(opts) <= 1 or lo["player"] not in port.players():      # a minor or independent no player answers for
         _take(port, st, lo, opts[0] if opts else [], auto=True)
         return st
     st["waiting"] = [lo["player"]]

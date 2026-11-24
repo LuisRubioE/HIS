@@ -162,6 +162,12 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
             mine = sum(squadrons(gv, z, p) for z in zones for p in set(_navy(p) for p in powers))
             out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False,
                         "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)"})
+    river = (spc.get("riverPort"))
+    if river and siege:
+        held = E.board(gv, turn).controller(river)
+        inside = SG.inside_powers(gv, sid, powers)
+        out.append({"code": "river", "ok": not any(held == q or E.friendly(gv, q, held) for q in inside if held), "refuse": False,
+                    "text": "no assault on Seville while the besieged power controls Jerez, unless with Treachery (16.8)"})
     units, leaders = E.picked(gv, sid, picks)
     from .movecheck import formation_problem           # the same 5.1 as a move (PR 5)
     why = formation_problem(units, leaders) if units else None
