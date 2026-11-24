@@ -124,3 +124,24 @@ def test_the_turn_of_a_substitution_can_be_corrected(client, users, db):
     rows = {r["user_id"]: r for r in client.get(f"/api/tournaments/{t.id}").json()["standings"]}
     assert rows[ps[1].id]["notes"] == "Left Y025-Hapsburg before it began"
     assert rows[newcomer.id]["notes"] == "Substitution in Y025 before it began"
+
+
+def test_the_tournaments_page_gets_each_edition_in_summary(client, users, db):
+    """Stages in play order with tables played of tables known (planned ones
+    included), the stage being played, the latest results and the years."""
+    from datetime import datetime, timezone
+    admin = users["admin"]["id"]
+    t = _tournament(db, admin, "IHISL", 93, format="league")
+    ps = [_user(db, "Sum", f"P{i}") for i in range(6)]
+    g = _game(db, t, admin, "S001", "Group 1", ps)
+    g.completed_at = datetime(2024, 9, 3, tzinfo=timezone.utc)
+    db.add(models.TournamentPlannedTable(tournament_id=t.id, code="S002", stage="Final", game_type="his",
+                                         seats=[{"faction": "ottoman", "user_id": None, "candidates": [], "label": "Group 1 Winner"}]))
+    db.commit()
+    row = next(x for x in client.get("/api/tournaments/").json() if x["id"] == t.id)
+    s = row["summary"]
+    assert s["stages"] == [{"name": "Group 1", "done": 1, "total": 1}, {"name": "Final", "done": 0, "total": 1}]
+    assert s["current_stage"] == "Final" and s["tables_done"] == 1 and s["tables_total"] == 2
+    assert s["years"] == [2024, 2024]
+    assert s["latest"][0]["code"] == "S001" and s["latest"][0]["winner"]["user_id"] == ps[0].id
+    assert s["latest"][0]["faction"] == "ottoman"

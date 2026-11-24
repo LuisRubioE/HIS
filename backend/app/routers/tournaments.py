@@ -44,7 +44,42 @@ _AUTO_VICTORY_TYPES = {"military", "religious", "catholic_rebellion"}
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
-def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.TournamentOut:
+def _t_summary(t: models.Tournament) -> dict:
+    """What the Tournaments page shows of an edition: its stages in play order
+    with tables played of tables known (planned ones included), the stage being
+    played, the latest results and the years it spans (from its games: the
+    edition's own dates are when it was opened and closed on the site)."""
+    stages = _ordered_stages(t)
+    planned = _open_planned(t)
+    done = [g for g in t.games if g.status == models.GameStatus.completed]
+    per = []
+    for st in stages:
+        gs = [g for g in t.games if g.stage == st and g.status != models.GameStatus.cancelled]
+        n_done = sum(1 for g in gs if g.status == models.GameStatus.completed)
+        per.append({"name": st, "done": n_done, "total": len(gs) + sum(1 for p in planned if p.stage == st)})
+    current = next((p["name"] for p in per if p["done"] < p["total"]), None)
+    dates = [g.completed_at or g.created_at for g in done if (g.completed_at or g.created_at)]
+    latest = []
+    for g in sorted(done, key=lambda g: (g.completed_at or g.created_at), reverse=True)[:3]:
+        w = next((gp for gp in g.players if gp.final_position == 1), None)
+        latest.append({
+            "game_id": g.id, "code": g.external_id or f"#{g.id}", "stage": g.stage,
+            "date": (g.completed_at or g.created_at).isoformat() if (g.completed_at or g.created_at) else None,
+            "game_type": g.game_type or "his", "faction": w.faction if w else None,
+            "winner": {"user_id": w.user_id, "name": w.user.display_name if w.user else None,
+                       "country": w.user.country if w.user else None} if w else None,
+        })
+    return {
+        "stages": per, "current_stage": current,
+        "tables_done": len(done),
+        "tables_total": sum(p["total"] for p in per) + sum(1 for g in t.games if not g.stage and g.status != models.GameStatus.cancelled),
+        "tables_live": sum(1 for g in t.games if g.status == models.GameStatus.in_progress),
+        "years": [min(dates).year, max(dates).year] if dates else None,
+        "latest": latest,
+    }
+
+
+def _t_out(t: models.Tournament, player_count: Optional[int] = None, summary: bool = False) -> schemas.TournamentOut:
     cnt = player_count if player_count is not None else len(t.players)
     top = sorted(
         [p for p in t.players if p.final_position is not None and not p.disqualified],
@@ -67,6 +102,7 @@ def _t_out(t: models.Tournament, player_count: Optional[int] = None) -> schemas.
         ended_at=t.ended_at,
         player_count=cnt,
         top_players=[_tp_out(p) for p in top],
+        summary=_t_summary(t) if summary else None,
     )
 
 
@@ -735,7 +771,8 @@ def list_tournaments(db: Session = Depends(get_db)):
         .options(
             joinedload(models.Tournament.series),
             selectinload(models.Tournament.players),
-            selectinload(models.Tournament.games).selectinload(models.Game.players),
+            selectinload(models.Tournament.games).selectinload(models.Game.players).joinedload(models.GamePlayer.user),
+            selectinload(models.Tournament.planned_tables),
         )
         .order_by(models.Tournament.created_at.desc())
         .all()
@@ -745,7 +782,7 @@ def list_tournaments(db: Session = Depends(get_db)):
         db.commit()
         for t in ts:
             db.refresh(t)
-    return [_t_out(t) for t in ts]
+    return [_t_out(t, summary=True) for t in ts]
 
 
 @router.get("/{tournament_id}", response_model=schemas.TournamentDetailOut)
