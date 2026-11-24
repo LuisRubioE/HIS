@@ -2867,3 +2867,5 @@ body.env-testing .nav-links { background-color: inherit; }
 .tourn-seat-chip.fac-portugal { background: var(--portugal); }
 .tourn-seat-chip.is-left { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 4px, transparent 4px 8px); text-decoration: line-through; }
 .tourn-seat-chip.is-helped { opacity: .55; }
+a.tourn-seat-chip { text-decoration: none; }
+a.tourn-seat-chip:hover, a.tourn-seat-chip:focus-visible { box-shadow: 0 0 0 2px var(--ink); outline: none; }
