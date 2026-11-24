@@ -2803,3 +2803,51 @@ body.env-testing .nav-links { background-color: inherit; }
 .help-chapter-time { font: 600 .82rem var(--sans); font-variant-numeric: tabular-nums; color: var(--rubric); min-width: 2.6rem; }
 .help-chapter.is-on { background: var(--rubric-wash); }
 .help-chapter.is-on .help-chapter-title { font-weight: 600; }
+
+/* ---------------------------------------------- tournaments: planned tables -- */
+.tourn-sched-card.is-planned { border-style: dashed; background: var(--paper); }
+.tourn-planned-badge { background: var(--leaf-wash); color: var(--leaf-ink); }
+.tourn-seat-label { font-style: italic; color: var(--ink-soft); }
+.tourn-seat-open { font-style: italic; color: var(--ink-faint); }
+.tourn-cands { color: var(--ink-soft); }
+.tourn-cands i { color: var(--ink-faint); font-size: .85em; }
+.pt-editor { max-width: 860px !important; }
+.pt-grid { display: grid; grid-template-columns: 8rem 1fr 1fr; gap: 0 var(--s3); }
+.pt-help { font-size: .82rem; color: var(--ink-faint); margin: 0 0 var(--s2); }
+.pt-seats { display: grid; gap: .4rem; margin-bottom: var(--s3); }
+.pt-seat { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: .4rem; align-items: start; }
+.pt-seat-head { font-size: .78rem; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .05em; }
+.pt-seat-head small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.pt-seat select, .pt-seat input { width: 100%; min-width: 0; font-size: .88rem; }
+.pt-actions { display: flex; gap: var(--s2); }
+.pt-del { margin-left: auto; color: var(--rubric) !important; }
+@media (max-width: 720px) {
+  .pt-grid { grid-template-columns: 1fr; }
+  .pt-seat { grid-template-columns: 1fr; padding-bottom: .4rem; border-bottom: 1px solid var(--line); }
+  .pt-seat-head { display: none; }
+}
+
+/* ------------------------------------------- League: who goes where -- */
+.standings-table tbody tr.adv-final td { background: rgba(217, 178, 90, 0.24); font-weight: 600; }
+.standings-table tbody tr.adv-final td:first-child { box-shadow: inset 4px 0 0 var(--leaf); }
+.standings-table tbody tr.adv-playin td { background: rgba(36, 80, 122, 0.09); }
+.standings-table tbody tr.adv-playin td:first-child { box-shadow: inset 4px 0 0 var(--info); }
+.tourn-legend { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .82rem; color: var(--ink-faint); margin: .6rem 0 0; }
+.tourn-legend-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-left: .6rem; }
+.tourn-legend-sw:first-child { margin-left: 0; }
+.tourn-legend-sw.adv-final { background: rgba(217, 178, 90, 0.45); box-shadow: inset 3px 0 0 var(--leaf); }
+.tourn-legend-sw.adv-playin { background: rgba(36, 80, 122, 0.18); box-shadow: inset 3px 0 0 var(--info); }
+.tourn-stage-card.is-outlook { border-style: dashed; }
+.tourn-outlook { list-style: none; margin: 0; padding: 0; }
+.tourn-outlook li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .2rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.tourn-outlook li:first-child { border-top: 0; }
+.tourn-outlook li.is-confirmed { font-weight: 600; }
+.tourn-outlook-src { color: var(--ink-faint); font-size: .8rem; font-weight: 400; white-space: nowrap; }
+.tourn-outlook-note { margin: .4rem 0 0; font-size: .78rem; color: var(--ink-faint); }
+.tourn-legend { margin: 0 0 .6rem; }
+.tourn-legend-sw.is-dashed { border: 1.5px dashed var(--line-strong); background: transparent; }
+.tourn-outlook.is-numbered li { justify-content: flex-start; align-items: baseline; }
+.tourn-outlook.is-numbered .tourn-outlook-src { margin-left: auto; }
+.tourn-outlook-n { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  background: var(--paper-deep); font: 700 .75rem var(--sans); color: var(--ink-soft); margin-right: .2rem; }
+.tourn-outlook-lead { margin: 0 0 .3rem; }

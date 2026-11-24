@@ -294,6 +294,8 @@ class Tournament(Base):
     created_by = relationship("User", foreign_keys=[created_by_id])
     games      = relationship("Game", back_populates="tournament")
     players    = relationship("TournamentPlayer", back_populates="tournament", cascade="all, delete-orphan")
+    planned_tables = relationship("TournamentPlannedTable", back_populates="tournament",
+                                  cascade="all, delete-orphan", order_by="TournamentPlannedTable.id")
 
 
 class TournamentPlayer(Base):
@@ -354,6 +356,29 @@ class AuditLog(Base):
     created_at  = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
+
+
+class TournamentPlannedTable(Base):
+    """A table of a tournament that is not a game yet: who will sit at it, as
+    far as it is known. Each seat (in its game's faction order) is a confirmed
+    player, a few candidates, or a text such as "Group 3 Winner":
+    [{"faction", "user_id", "candidates": [user ids], "label"}]. It stops
+    showing once a game with the same code exists."""
+    __tablename__ = "tournament_planned_tables"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True)
+    code          = Column(String(20), nullable=False)
+    stage         = Column(String(40), nullable=True)
+    game_type     = Column(String(10), nullable=True)
+    moderator_id  = Column(Integer, ForeignKey("users.id"), nullable=True)
+    note          = Column(Text, nullable=True)
+    seats         = Column(JSON, nullable=False, default=list)
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at    = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    tournament = relationship("Tournament", back_populates="planned_tables")
+    moderator  = relationship("User", foreign_keys=[moderator_id])
 
 
 class GameSubstitution(Base):

@@ -106,8 +106,16 @@ def schedule(stem: str) -> list[dict]:
         if date_idx is not None:
             mod = next((c for c in r[date_idx + 1:] if is_name(c)), None)
         vt = r[vt_idx] if vt_idx is not None and vt_idx < len(r) else ""
+        # The six seats in faction order (each takes four columns from the fourth):
+        # a player, a text such as "Group 3 Winner", or nothing yet. The import
+        # turns the tables not on the site into planned tables with it.
+        plan = []
+        for k in range(6):
+            c = r[3 + 4 * k].strip() if 3 + 4 * k < len(r) else ""
+            plan.append("" if c.startswith("#") else c)
         out.append({
             "code": code, "stage": stage_name(r[1]), "moderator": mod, "seats": seats,
+            "plan": plan if any(plan) and not any(st["position"] for st in seats) else None,
             "turn": num(r[vt_idx - 1]) if vt_idx and vt_idx - 1 < len(r) else None,
             "victory_type": next((v for k, v in VICTORY.items() if vt.startswith(k)), None),
         })

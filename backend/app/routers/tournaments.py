@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session, selectinload, joinedload
+from sqlalchemy.orm import Session, selectinload, joinedload, object_session
 from datetime import datetime, timezone
 from pathlib import Path
 import json
@@ -209,6 +209,9 @@ def _ordered_stages(t: models.Tournament) -> list[str]:
     for g in sorted(t.games, key=lambda g: g.id):
         if g.stage and g.stage not in seen:
             seen[g.stage] = len(seen)
+    for pt in _open_planned(t):
+        if pt.stage and pt.stage not in seen:
+            seen[pt.stage] = len(seen)
     if _format_of(t) == "cup":
         # Rounds a qualified player skips (BYE) show even before their tables exist
         top = max((tp.round or 1 for tp in t.players), default=1)
@@ -330,14 +333,130 @@ def _stage_table(t: models.Tournament, stage: str, entries: dict, faults: dict, 
         rows[-1]["_key"] = (-rows[-1]["points"], rows[-1]["faults"], -rows[-1]["total_vp"],
                             *[-x for x in places], *win_turns)
     rows.sort(key=lambda r: r["_key"])
-    for r in rows:
-        r.pop("_key")
+    keys = [r.pop("_key") for r in rows]
     done = sum(1 for g in games if g.status == models.GameStatus.completed)
-    return {"stage": stage, "rows": rows, "games": len(games), "completed": done}
+    pending = sum(1 for pt in _open_planned(t) if pt.stage == stage)
+    out = {"stage": stage, "rows": rows, "games": len(games) + pending, "completed": done}
+    out["_keys"] = keys
+    return out
+
+
+_ORD = {1: "Best", 2: "2nd", 3: "3rd", 4: "4th"}
+
+
+def _league_outlook(t: models.Tournament, tables: list) -> Optional[dict]:
+    """The League's way to the Final while it is being played: who goes straight
+    to the Final (each group's winner, confirmed once the group is over), the
+    provisional Play-In tables, and the Final's six seats with where each comes from.
+
+    Play-In (as the League's sheet computes it): the 2nds, 3rds and 4ths of the
+    groups are each ranked among themselves (points, then the group tiebreakers)
+    and dealt in zigzag: table 1 takes the best and the 4th best 2nd, the 2nd and
+    3rd best 3rd, the best and the 4th best 4th; table 2 the rest. If a table
+    would hold three players of the same group, the 4ths are swapped."""
+    groups = [tb for tb in tables if tb["stage"].lower().startswith("group")]
+    if len(groups) < 2:
+        return None
+    dq = {tp.user_id for tp in t.players if tp.disqualified}
+
+    def person(r, group):
+        return {"user_id": r["user_id"], "user_name": r["user_name"], "country": r["country"], "group": group}
+
+    winners, by_rank = [], {2: [], 3: [], 4: []}
+    for tb in groups:
+        eligible = [(r, k) for r, k in zip(tb["rows"], tb["_keys"]) if r["user_id"] not in dq]
+        complete = tb["games"] > 0 and tb["completed"] >= tb["games"]
+        if eligible:
+            winners.append({"source": f"{tb['stage']} Winner", "confirmed": complete,
+                            "player": person(eligible[0][0], tb["stage"])})
+        else:
+            winners.append({"source": f"{tb['stage']} Winner", "confirmed": False, "player": None})
+        for rank in (2, 3, 4):
+            if len(eligible) >= rank:
+                r, k = eligible[rank - 1]
+                by_rank[rank].append((k, person(r, tb["stage"])))
+
+    playin_codes = sorted({g.external_id for g in t.games if (g.stage or "").lower() == "play-in" and g.external_id}
+                          | {pt.code for pt in t.planned_tables if (pt.stage or "").lower() == "play-in"})
+    codes = (playin_codes + ["Play-In 1", "Play-In 2"])[:2]
+    playin = None
+    if all(len(v) == 4 for v in by_rank.values()):
+        ranked = {rank: [p for _, p in sorted(v, key=lambda x: x[0])] for rank, v in by_rank.items()}
+        for rank, ps in ranked.items():
+            for i, p in enumerate(ps):
+                p["role"] = f"{_ORD[i + 1]} {_ORD[rank]}"     # "Best 2nd", "2nd 2nd", … "4th 4th"
+                p["_order"] = (rank, i)
+        deal = {2: ([0, 3], [1, 2]), 3: ([1, 2], [0, 3]), 4: ([0, 3], [1, 2])}
+        tables_ = [[], []]
+        for rank in (2, 3, 4):
+            for ti in (0, 1):
+                tables_[ti] += [ranked[rank][i] for i in deal[rank][ti]]
+
+        def crowded(tb):
+            return any(sum(1 for p in tb if p["group"] == gname) >= 3 for gname in {p["group"] for p in tb})
+        if crowded(tables_[0]) or crowded(tables_[1]):
+            a4 = [p for p in tables_[0] if p in ranked[4]]
+            b4 = [p for p in tables_[1] if p in ranked[4]]
+            for x, y in ((a4[1], b4[1]), (a4[1], b4[0]), (a4[0], b4[1]), (a4[0], b4[0])):
+                t0 = [y if p is x else p for p in tables_[0]]
+                t1 = [x if p is y else p for p in tables_[1]]
+                if not crowded(t0) and not crowded(t1):
+                    x["adjusted"] = y["adjusted"] = True
+                    tables_ = [t0, t1]
+                    break
+        groups_done = all(w["confirmed"] for w in winners)
+        # The order in which they choose their powers: the 2nds, then the 3rds,
+        # then the 4ths, each by their standing (the sheet: position, then points)
+        playin = []
+        for i in (0, 1):
+            ps = sorted(tables_[i], key=lambda p: p["_order"])
+            for n, p in enumerate(ps, 1):
+                p["pick"] = n
+            playin.append({"code": codes[i], "provisional": not groups_done,
+                           "players": [{k: v for k, v in p.items() if k != "_order"} for p in ps]})
+
+    # The Final: the group winners, then the Play-In winners (once those games are over)
+    final = list(winners)
+    for code in codes:
+        g = next((g for g in t.games if g.external_id == code), None)
+        win = None
+        if g and g.status == models.GameStatus.completed:
+            gp = next((gp for gp in g.players if gp.final_position == 1), None)
+            if gp and gp.user:
+                win = {"user_id": gp.user_id, "user_name": gp.user.display_name, "country": gp.user.country, "group": code}
+        final.append({"source": f"{code} Winner", "confirmed": bool(win), "player": win})
+    return {"playin": playin, "final": final}
+
+
+def _open_planned(t: models.Tournament) -> list:
+    """The planned tables that are not games yet (a game with the same code replaces its plan)."""
+    codes = {(g.external_id or "").upper() for g in t.games}
+    return [pt for pt in (t.planned_tables or []) if pt.code.upper() not in codes]
+
+
+def _planned_out(t: models.Tournament, pt: models.TournamentPlannedTable, users: dict) -> dict:
+    def person(uid):
+        u = users.get(uid)
+        return {"user_id": uid, "name": u.display_name if u else f"#{uid}", "country": u.country if u else None}
+    seats = []
+    for s in pt.seats or []:
+        seats.append({
+            "faction": s.get("faction"),
+            "player": person(s["user_id"]) if s.get("user_id") else None,
+            "candidates": [person(c) for c in s.get("candidates") or []],
+            "label": s.get("label") or None,
+        })
+    return {
+        "id": None, "planned_id": pt.id, "code": pt.code, "stage": pt.stage,
+        "game_type": pt.game_type or t.game_type or "his", "status": "planned",
+        "moderator": pt.moderator.display_name if pt.moderator else None, "moderator_id": pt.moderator_id,
+        "note": pt.note, "seats": seats, "players": [], "substitutions": [],
+    }
 
 
 def _schedule(t: models.Tournament, stages: list) -> list:
-    """Every table of the tournament by stage, the ones still to play included."""
+    """Every table of the tournament by stage, the ones still to play included,
+    and the planned tables that are not games yet."""
     order = {st: i for i, st in enumerate(stages)}
     out = []
     for g in sorted(t.games, key=lambda g: (order.get(g.stage, 999), g.external_id or "", g.id)):
@@ -356,6 +475,15 @@ def _schedule(t: models.Tournament, stages: list) -> list:
                                "in": sb.in_user.display_name if sb.in_user else None, "turn": sb.turn}
                               for sb in g.substitutions],
         })
+    planned = _open_planned(t)
+    if planned:
+        ids = {uid for pt in planned for st in (pt.seats or [])
+               for uid in [st.get("user_id")] + list(st.get("candidates") or []) if uid}
+        db = object_session(t)
+        users = {u.id: u for u in db.query(models.User).filter(models.User.id.in_(ids)).all()} if ids and db else {}
+        rows = [_planned_out(t, pt, users) for pt in planned]
+        out.extend(rows)
+        out.sort(key=lambda r: (order.get(r["stage"], 999), r["status"] == "planned", r["code"]))
     return out
 
 
@@ -375,6 +503,7 @@ def _sync_players_from_games(db: Session, t: models.Tournament) -> bool:
 def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
     fmt = _format_of(t)
     stages = _ordered_stages(t)
+    league_tables = []
     entries = _game_entries(t)
     faults = _faults(t)
     users = {tp.user_id: tp.user for tp in t.players if tp.user}
@@ -387,6 +516,8 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
                 users.setdefault(sb.out_user_id, sb.out_user)
     game_count = len(t.games)
     completed = sum(1 for g in t.games if g.status == models.GameStatus.completed)
+    if fmt == "league":
+        league_tables = [_stage_table(t, st, entries, faults, users) for st in stages]
 
     # Per-player games/wins counts within this tournament
     stats: dict = {}
@@ -441,7 +572,8 @@ def _t_detail(t: models.Tournament) -> schemas.TournamentDetailOut:
         format=fmt,
         rules=t.rules,
         stages=stages,
-        stage_tables=[_stage_table(t, st, entries, faults, users) for st in stages] if fmt == "league" else [],
+        stage_tables=[{k: v for k, v in tb.items() if k != "_keys"} for tb in league_tables],
+        league_outlook=_league_outlook(t, league_tables) if league_tables else None,
         schedule=_schedule(t, stages),
     )
 
@@ -556,6 +688,92 @@ def _norm_name(s: str) -> str:
     return re.sub(r"[\s\-.]+", " ", s).strip().casefold()
 
 
+# ── Planned tables (the ones that are not games yet) ───────────────────────────
+
+def _clean_seats(db: Session, t: models.Tournament, seats: list) -> list:
+    factions = GAME_FACTIONS.get(t.game_type or "his", GAME_FACTIONS["his"])
+    known = {u.id for u in db.query(models.User.id).all()}
+    out = []
+    for i, s in enumerate(seats[:len(factions)]):
+        uid = s.user_id if s.user_id in known else None
+        cands = [c for c in dict.fromkeys(s.candidates or []) if c in known and c != uid]
+        out.append({"faction": s.faction if s.faction in factions else factions[i],
+                    "user_id": uid, "candidates": [] if uid else cands,
+                    "label": None if uid else ((s.label or "").strip()[:80] or None)})
+    return out
+
+
+def _planned_or_404(db: Session, tournament_id: int, planned_id: Optional[int] = None):
+    t = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Tournament not found")
+    if planned_id is None:
+        return t, None
+    pt = db.query(models.TournamentPlannedTable).filter(
+        models.TournamentPlannedTable.id == planned_id,
+        models.TournamentPlannedTable.tournament_id == tournament_id).first()
+    if not pt:
+        raise HTTPException(status_code=404, detail="Planned table not found")
+    return t, pt
+
+
+@router.post("/{tournament_id}/planned", status_code=201)
+def create_planned_table(
+    tournament_id: int,
+    data: schemas.PlannedTableIn,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, _ = _planned_or_404(db, tournament_id)
+    code = data.code.strip().upper()
+    if any((g.external_id or "").upper() == code for g in t.games) or any(p.code.upper() == code for p in t.planned_tables):
+        raise HTTPException(status_code=409, detail=f"{code} already exists in this tournament")
+    pt = models.TournamentPlannedTable(
+        tournament_id=t.id, code=code, stage=(data.stage or "").strip() or None, game_type=t.game_type,
+        moderator_id=data.moderator_id, note=(data.note or "").strip() or None, seats=_clean_seats(db, t, data.seats))
+    db.add(pt)
+    db.flush()
+    log_action(db, actor, f"Planned table {code} in tournament '{t.name}'", "tournament", t.id)
+    db.commit()
+    return {"id": pt.id}
+
+
+@router.put("/{tournament_id}/planned/{planned_id}")
+def update_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    data: schemas.PlannedTableIn,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    code = data.code.strip().upper()
+    if code != pt.code.upper() and (any((g.external_id or "").upper() == code for g in t.games)
+                                    or any(p.code.upper() == code for p in t.planned_tables if p.id != pt.id)):
+        raise HTTPException(status_code=409, detail=f"{code} already exists in this tournament")
+    pt.code = code
+    pt.stage = (data.stage or "").strip() or None
+    pt.moderator_id = data.moderator_id
+    pt.note = (data.note or "").strip() or None
+    pt.seats = _clean_seats(db, t, data.seats)
+    log_action(db, actor, f"Edited planned table {code} in tournament '{t.name}'", "tournament", t.id)
+    db.commit()
+    return {"id": pt.id}
+
+
+@router.delete("/{tournament_id}/planned/{planned_id}", status_code=204)
+def delete_planned_table(
+    tournament_id: int,
+    planned_id: int,
+    db: Session = Depends(get_db),
+    actor: models.User = Depends(auth_utils.require_moderator_or_admin),
+):
+    t, pt = _planned_or_404(db, tournament_id, planned_id)
+    log_action(db, actor, f"Removed planned table {pt.code} from tournament '{t.name}'", "tournament", t.id)
+    db.delete(pt)
+    db.commit()
+
+
 @router.post("/{tournament_id}/backfill")
 def backfill_from_sheets(
     tournament_id: int,
@@ -651,8 +869,40 @@ def backfill_from_sheets(
                 checks.append(f"{row['code']}: turn site {g.turn_ended} · sheet {row['turn']}")
             if row.get("victory_type") and g.victory_type and g.victory_type != row["victory_type"]:
                 checks.append(f"{row['code']}: victory site {g.victory_type} · sheet {row['victory_type']}")
-    if missing:
-        warnings.append("In the sheet but not on the site yet (skipped): " + ", ".join(missing))
+    # Tables not on the site yet: their plan as the sheet has it (confirmed
+    # players, or texts such as "Group 3 Winner"), as planned tables
+    factions = GAME_FACTIONS.get(t.game_type or "his", GAME_FACTIONS["his"])
+    have_plan = {p.code.upper(): p for p in t.planned_tables}
+    rows_by_code = {r["code"]: r for r in data.get("games", [])}
+    played_missing = [code for code in missing
+                      if any(st.get("position") for st in rows_by_code[code].get("seats", []))]
+    if played_missing:
+        warnings.append("Played in the sheet but not on the site (skipped): " + ", ".join(played_missing))
+    for code in missing:
+        if code in played_missing:
+            continue    # a game already played is recorded as a game, never planned
+        row = rows_by_code[code]
+        seats, shown = [], []
+        plan = row.get("plan") or []
+        for i, fac in enumerate(factions):
+            text = (plan[i] if i < len(plan) else "") or ""
+            found = users.get(_norm_name(text)) or [] if text else []
+            u = found[0] if len(found) == 1 else None
+            seats.append({"faction": fac, "user_id": u.id if u else None, "candidates": [],
+                          "label": None if u else (text or None)})
+            shown.append(u.display_name if u else (text or "?"))
+        shown = " · ".join(shown)
+        mu = users.get(_norm_name(row.get("moderator") or "")) or [] if row.get("moderator") else []
+        mod_id = mu[0].id if len(mu) == 1 else None
+        pt = have_plan.get(code)
+        if not pt:
+            change("planned table", code, "created", None, f"{row.get('stage') or '—'}: {shown}",
+                   lambda code=code, row=row, seats=seats, mod_id=mod_id: db.add(models.TournamentPlannedTable(
+                       tournament_id=t.id, code=code, stage=row.get("stage"), game_type=t.game_type,
+                       moderator_id=mod_id, seats=seats)))
+        elif (pt.seats or []) != seats or (pt.stage or None) != (row.get("stage") or None):
+            change("planned table", code, "seats", "as on the site", f"{row.get('stage') or '—'}: {shown}",
+                   lambda pt=pt, row=row, seats=seats: (setattr(pt, "seats", seats), setattr(pt, "stage", row.get("stage"))))
     in_sheet = {r["code"] for r in data.get("games", [])}
     extra = sorted(c for c in games if c and c not in in_sheet)
     if extra:
