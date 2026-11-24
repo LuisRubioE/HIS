@@ -34,7 +34,7 @@ def report_client_event(
     db: Session = Depends(get_db),
     current_user: his_models.User = Depends(get_castle_user),
 ):
-    kind = data.kind if data.kind in KINDS - {"stale_client", "map_guard"} else "js_error"
+    kind = data.kind if data.kind in KINDS - {"stale_client", "map_guard", "rule_warning"} else "js_error"
     detail = dict(data.detail or {})
     detail.setdefault("user_agent", request.headers.get("user-agent", "")[:300])
     ev = record(db, kind, data.message, user_id=current_user.id, game_id=data.game_id,

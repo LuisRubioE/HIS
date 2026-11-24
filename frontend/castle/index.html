@@ -543,7 +543,7 @@
         <p class="text-muted text-sm" style="margin-bottom:.75rem">What went wrong where nobody would see it: script errors in players' browsers, saves that failed, out-of-date tabs refused, saves that would have emptied a map. The same problem within 10 minutes is counted on one line.</p>
         <div class="card" id="problems-card">
           <div class="flex gap-sm" style="margin-bottom:.5rem">
-            <select id="problems-kind"><option value="">All kinds</option><option value="js_error">Script errors</option><option value="write_failed">Failed saves</option><option value="load_failed">Failed loads</option><option value="stale_client">Out-of-date tabs</option><option value="map_guard">Map saves refused</option></select>
+            <select id="problems-kind"><option value="">All kinds</option><option value="js_error">Script errors</option><option value="write_failed">Failed saves</option><option value="load_failed">Failed loads</option><option value="stale_client">Out-of-date tabs</option><option value="map_guard">Map saves refused</option><option value="rule_warning">Outside the rules (moves, assaults)</option></select>
             <button class="btn-ghost btn-sm" id="problems-reload">Reload</button>
           </div>
           <div id="problems-list"><p class="text-muted text-sm">Loading…</p></div>
@@ -595,7 +595,7 @@
 <script src="/castle/static/js/pip-board.js?v=36"></script>
 <script src="/castle/static/js/tm-board.js?v=7"></script>
 <script src="/castle/static/js/ie-board.js?v=1"></script>
-<script type="module" src="/castle/static/js/castle-app.js?v=427"></script>
+<script type="module" src="/castle/static/js/castle-app.js?v=428"></script>
 <script>
   // Non-production: loud maroon header plus a striped ribbon, so it's obvious
   // this is the testing environment (mirrors the main app).

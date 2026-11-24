@@ -163,10 +163,10 @@ def requirements(gv, turn, sid: str, player: str, powers, picks: list, impulse: 
             out.append({"code": "blockade_port", "ok": mine > inport, "refuse": False,
                         "text": "more squadrons than the defender's in the port, in adjacent Sea Zones (15.1)"})
     units, leaders = E.picked(gv, sid, picks)
-    limit, _bonus = sp.formation_limit(leaders, units)
-    n = sum(int(m.get("v") or 0) for m in units if (de._tm_board_def()["catalog"].get(m.get("ctype")) or {}).get("unit") != "art")
-    out.append({"code": "formation", "ok": n <= limit, "refuse": False,
-                "text": f"a single formation: {n} units, limit {limit} (5.1)"})
+    from .movecheck import formation_problem           # the same 5.1 as a move (PR 5)
+    why = formation_problem(units, leaders) if units else None
+    out.append({"code": "formation", "ok": why is None, "refuse": False,
+                "text": f"a single formation: {why}" if why else "a single formation (5.1)"})
     out.append({"code": "units", "ok": bool(units), "refuse": True, "text": "land units to assault with"})
     return out
 

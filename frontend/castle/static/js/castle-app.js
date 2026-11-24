@@ -4232,7 +4232,7 @@ function _tmEngageLine(t, d) {
   const roll = (x) => `${(x.dice || []).join('+')} + leader ${x.br || 0}${x.cav ? ` ${x.cav > 0 ? '+1' : '−1'} cavalry` : ''} = ${x.total}: ${x.success ? 'succeeds' : 'fails (needs 9)'}`;
   const side = (f) => f ? `${f.reg || 0}R ${f.mil || 0}M ${f.cav || 0}C${f.art ? ` ${f.art}A` : ''}, leader ${f.br || 0}` : '';
   switch (t) {
-    case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}`;
+    case 'tm_engage_start': return `${P(d.mover)} moves ${d.what}: ${d.from} → ${d.to}${d.cost === 2 ? ' (over a pass, 2 CP)' : ''}${(d.notes || []).length ? ` · ${d.notes.join('; ')}` : ''}${(d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : ''}`;
     case 'tm_engage_card': return `${P(d.player)} plays ${d.card}${d.effect ? `: ${d.effect}` : ''}`;
     case 'tm_engage_intercept': return d.tried ? `${P(d.player)} intercepts from ${d.space} with ${d.what}: ${roll(d)}` : `${P(d.player)} does not intercept from ${d.space}`;
     case 'tm_engage_enter': return `The formation enters ${d.to}${(d.captured || []).length ? `; captured, alone there: ${d.captured.join(', ')}` : ''}`;
@@ -9515,8 +9515,10 @@ function _formatLogEntryText(e) {
     case 'tm_battle_heavy_cavalry': case 'tm_battle_break': case 'tm_battle_relief':
       return _tmEngageLine(e.action_type, d);
     case 'tm_move':
-      return (d.text || '').replace(/^⤳ /, '') + (d.siege ? ' · under siege from now (an empty fortification)' : '')
-        + (d.warning ? ` · ⚠ ${d.warning}` : '');
+      return (d.text || '').replace(/^⤳ /, '') + ((d.notes || []).length ? ` (${d.notes.join('; ')})` : '')
+        + (d.siege ? ' · under siege from now (an empty fortification)' : '')
+        + (d.warning ? ` · ⚠ ${d.warning}` : '')
+        + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}`;
     case 'tm_siege_end': {
       const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger;
@@ -11633,7 +11635,7 @@ qs('#cancel-new-game').addEventListener('click', () => navigateTo('games'));
 // ── Admin ─────────────────────────────────────────────────────────────────────
 // ── Problems (castle/client_events.py): the admin's list, and a game's ───────
 const _PROBLEM_KIND = { js_error: 'Script error', write_failed: 'Failed save', load_failed: 'Failed load',
-  stale_client: 'Out-of-date tab', map_guard: 'Map save refused' };
+  stale_client: 'Out-of-date tab', map_guard: 'Map save refused', rule_warning: 'Outside the rules' };
 function _problemsTable(rows, withGame) {
   if (!rows.length) return '<p class="text-muted text-sm">Nothing went wrong. 🎉</p>';
   const fmt = (d) => d ? new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';

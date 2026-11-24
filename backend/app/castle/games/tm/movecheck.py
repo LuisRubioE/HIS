@@ -1,0 +1,374 @@
+"""TM: is this move within the rules? (Phase 2, PR 5; docs/CASTLE_FASE2_DISENO.md
+section 13). Every check only WARNS (G3, "avisa"): the move is made and the
+journal and the game's Problems list say what it broke, so the warnings can be
+measured in real games before any of them refuses.
+
+What it checks, from the printed rulebook:
+  land moves (13 and 13.1):
+    - the destination is adjacent (over a pass it costs 2 CP: noted, not a
+      warning), or it is a naval transport (16.3);
+    - a single formation (5.1): the leaders' command (four with none; one
+      leader's rating plus one cavalry; the two best, but Ferdinand and the
+      Great Captain never add up, plus one cavalry), artillery and leaders not
+      counted; two major powers only under a leader who commands both;
+    - the destination's control: own, independent, or a power the mover is at
+      war or allied with;
+    - the units already there: allies only, enemies only, the enemy
+      controller's side, or a siege where the mover sides with one side
+      against the other; independent regulars never stop it;
+    - army leaders alone never enter an enemy space or enemy units;
+    - no unit enters a Plague space (and leaving one, the dice: noted);
+    - besiegers do not move in the impulse they laid the siege (the impulse
+      counted as in 4b: cards played and passes);
+  the Strait of Gibraltar (2.4, 20.1): its two passes only with a friendly
+    space at one end (south to north a normal connection for the Muslim who
+    holds Gibraltar); Castile and the Nasrids fight in Gibraltar without a war,
+    entering from Jerez and Sohail (or by sea), Aragonese and North African
+    units not at all while they are not at war;
+  naval transport (16.3): five land units at most (artillery and cavalry
+    count), a naval unit of the mover in every Sea Zone crossed, no enemy
+    naval unit in the destination port; the special Castilian move to the
+    Canary Islands (4 CP) needs none;
+  naval moves (16.1): to an adjacent port or Sea Zone (the straits of
+    Gibraltar and Messina only with a controller on the mover's side); into
+    another player's port only to attack enemy naval units there; naval
+    leaders go with a naval unit of their power and never stay behind alone.
+
+Not checked (said in the design doc): Naos and the Exploration Map; a
+formation that lost a field battle (or a naval combat) earlier in the impulse
+(the impulse is not kept until PR 9); permission to pass a strait; CP.
+"""
+from typing import Dict, List, Optional, Tuple
+
+from ... import deck_engine as de
+from . import engagement as E
+from . import moves as mv
+from . import spring as sp
+
+# 21.8, 9.4: independent spaces may be entered at any time, and "the Guanches
+# can be attacked without a declaration of war like the Independents"; tribal
+# units are independents too (21.8).
+INDEPENDENT = (None, "independent", "guanche", "tribal")
+STRAITS = {frozenset(("alboran", "cadiz")): ("tangier", "ceuta", "gibraltar"),
+           frozenset(("tyrrhenian", "central_med")): ("messina",)}
+CANARY_SEA = "canaries"
+STRAIT_PASSES = {frozenset(("ceuta", "gibraltar")), frozenset(("tangier", "gibraltar"))}
+MUSLIM = ("north_africa", "nasrid")
+TRANSPORT_MAX = 5
+
+
+def _d():
+    return de._tm_board_def()
+
+
+def _raw():
+    return mv.raw()
+
+
+def _seas() -> Dict[str, dict]:
+    return {z["id"]: z for z in _raw().get("seas", []) if not str(z.get("id", "")).startswith("ocean_")}
+
+
+def _space(sid: str) -> dict:
+    return _d()["spaces"].get(sid) or {}
+
+
+def kind(pid: str) -> Optional[str]:
+    """'space' (a land space on the main map), 'sea' (a Sea Zone), or None (a box, a settlement, an Ocean Zone)."""
+    if pid in _d()["spaces"]:
+        return "space"
+    if pid in _seas():
+        return "sea"
+    return None
+
+
+def ports_of(sid: str) -> List[str]:
+    return list(_space(sid).get("ports") or [])
+
+
+def sea_link(a: str, b: str) -> Optional[str]:
+    """The border between two Sea Zones: 'blue', 'direct', 'conditional', or None."""
+    for x in _raw().get("seaAdjacency", []):
+        if {x.get("a"), x.get("b")} == {a, b}:
+            return x.get("border")
+    return None
+
+
+def _player(power: Optional[str]) -> Optional[str]:
+    return E.player_of(power) if power else None
+
+
+def _on_side(gv, powers, other: Optional[str]) -> bool:
+    """other is one of these powers, the same player's, or an ally."""
+    return bool(other) and any(other == p or E.friendly(gv, p, other) for p in powers)
+
+
+def _enemy(gv, powers, other: Optional[str]) -> bool:
+    return bool(other) and any(E.at_war(gv, p, other) for p in powers)
+
+
+def _naval_powers_at(gv, pid: str) -> Dict[str, int]:
+    out: Dict[str, int] = {}
+    for m in E._ms(gv):
+        if m.get("kind") == "unit" and m.get("space") == pid:
+            c = _d()["catalog"].get(m.get("ctype")) or {}
+            if c.get("unit") == "ns":
+                out[c.get("power")] = out.get(c.get("power"), 0) + int(m.get("v") or 0)
+    return out
+
+
+def _has_ships(gv, pid: str, player: str) -> bool:
+    return any(_player(q) == player and n > 0 for q, n in _naval_powers_at(gv, pid).items())
+
+
+def _enemy_ships(gv, pid: str, powers) -> bool:
+    return any(n > 0 and _enemy(gv, powers, q) for q, n in _naval_powers_at(gv, pid).items())
+
+
+def strait_open(gv, turn, a: str, b: str, powers) -> bool:
+    keys = STRAITS.get(frozenset((a, b)))
+    if not keys:
+        return True
+    bd = E.board(gv, turn)
+    return any(_on_side(gv, powers, bd.controller(s)) for s in keys)
+
+
+def _power_of_unit(m) -> Optional[str]:
+    return (_d()["catalog"].get(m.get("ctype")) or {}).get("power")
+
+
+# ── 5.1 a single formation ───────────────────────────────────────────────────
+
+def formation_problem(units: list, leaders: list) -> Optional[str]:
+    """Why these land units and army leaders are not one formation (5.1), or None."""
+    cat = _d()["catalog"]
+    powers = {(cat.get(m.get("ctype")) or {}).get("power") for m in units}
+    players = {_player(p) for p in powers if _player(p)}
+    if len(players) > 1:
+        return "units of two players in one formation (5.1)"
+    lids = [m.get("id") for m in leaders]
+    for a in sorted(powers):
+        b = sp.COMPANION.get(a)
+        if b in powers and not any({a, b} <= sp.MULTI.get(l, set()) for l in lids):
+            names = ", ".join(sorted({(_d()["leaders"].get(l) or {}).get("name", l)
+                                      for l, ps in sp.MULTI.items() if {a, b} <= ps}))
+            return (f"{mv.power_name(a)} and {mv.power_name(b)} units together only under a leader who "
+                    f"commands both ({names}) (5.1)")
+    n, cav = sp._count(units)
+    lim, bonus = sp.formation_limit(leaders, units)
+    if n > lim + (bonus if cav else 0):
+        return f"a formation of {n} units; its leaders allow {lim}{' plus one cavalry' if bonus else ''} (5.1)"
+    return None
+
+
+# ── 16.3 naval transport ─────────────────────────────────────────────────────
+
+def transport_path(gv, frm: str, to: str, player: str) -> Optional[List[str]]:
+    """The Sea Zones a formation crosses from port frm to port to, each holding a
+    naval unit of the mover's player (16.3), shortest first; None if there is none."""
+    starts = [z for z in ports_of(frm) if z in _seas() and _has_ships(gv, z, player)]
+    ends = set(ports_of(to))
+    seas = _seas()
+    prev = {z: None for z in starts}
+    queue = list(starts)
+    while queue:
+        z = queue.pop(0)
+        if z in ends:
+            path = [z]
+            while prev[path[0]]:
+                path.insert(0, prev[path[0]])
+            return path
+        for y in seas:
+            if y in prev or not sea_link(z, y) or not _has_ships(gv, y, player):
+                continue
+            prev[y] = z
+            queue.append(y)
+    return None
+
+
+def _canary_move(gv, turn, frm: str, to: str, powers) -> bool:
+    """16.3, the special Castilian transport: a controlled home port on the Gulf of
+    Cadiz to a Castilian-controlled Canary port, with no naval units (4 CP)."""
+    if set(powers) != {"castile"}:
+        return False
+    bd = E.board(gv, turn)
+    a, b = _space(frm), _space(to)
+    # outside their home spaces the map does not tell Castile from Aragon: a Spanish marker
+    return ("cadiz" in (a.get("ports") or []) and "castile" in (a.get("home"), a.get("home2"))
+            and bd.controller(frm) == "castile" and CANARY_SEA in (b.get("ports") or [])
+            and _player(bd.controller(to)) == "spain")
+
+
+# ── the checks ───────────────────────────────────────────────────────────────
+
+def _land(gv, turn, frm, to, picks, powers, player, impulse) -> Tuple[List[str], List[str], Optional[int]]:
+    warn, notes, cost = [], [], None
+    units, leaders = E.picked(gv, frm, picks)
+    bd = E.board(gv, turn)
+    link = E.edge(frm, to)
+    strait = frozenset((frm, to)) in STRAIT_PASSES
+    if strait and not (_on_side(gv, powers, bd.controller(frm)) or _on_side(gv, powers, bd.controller(to))):
+        warn.append("across the Strait of Gibraltar only if you hold, or are friendly with whoever holds, "
+                    "the space you leave or the one you enter (2.4)")
+    if strait and to == "gibraltar" and set(powers) <= set(MUSLIM) and player == "muslim" \
+            and _player(bd.controller("gibraltar")) == "muslim":
+        link = "road"                                 # 2.4, 20.1: south to north, a normal connection for the Muslim
+    if link:
+        cost = 2 if link == "pass" else 1
+        if link == "pass":
+            notes.append("over a pass (2 CP)")
+    elif ports_of(frm) and ports_of(to):
+        n_all = E.n_units(units)
+        if _canary_move(gv, turn, frm, to, powers):
+            cost = 4
+            notes.append("Castilian naval transport to the Canary Islands (16.3, 4 CP)")
+        else:
+            path = transport_path(gv, frm, to, player)
+            if path is None:
+                warn.append(f"{mv.place_name(to)} is not adjacent, and no Sea Zone between the two ports holds "
+                            f"a naval unit of yours for a naval transport (13.1, 16.3)")
+            else:
+                cost = len(path) + 1
+                notes.append(f"naval transport across {', '.join(mv.place_name(z) for z in path)} ({cost} CP, 16.3)")
+        if n_all > TRANSPORT_MAX:
+            warn.append(f"naval transport of {n_all} land units; at most {TRANSPORT_MAX}, artillery and cavalry included (16.3)")
+        if _enemy_ships(gv, to, powers):
+            warn.append(f"a naval transport may not end in a port with enemy naval units ({mv.place_name(to)}, 16.3)")
+    else:
+        warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (13.1)")
+    if units:
+        why = formation_problem(units, leaders)
+        if why:
+            warn.append(why)
+    # 20.1: Castile and the Nasrids may fight in Gibraltar without a war
+    truce = to == "gibraltar" and not E.at_war(gv, "castile", "nasrid")
+    gib = truce and (set(powers) & {"castile", "nasrid"})
+    if gib:
+        by_sea = not link
+        if "nasrid" in powers and not (frm == "sohail" or by_sea):
+            warn.append("without a war, the Nasrids enter Gibraltar only from Sohail or by naval transport (20.1)")
+        if "castile" in powers and not (frm == "jerez" or by_sea):
+            warn.append("without a war, Castile enters Gibraltar only from Jerez or by naval transport (20.1)")
+    if truce and any(q in ("aragon", "north_africa") for q in {_power_of_unit(m) for m in units}):
+        warn.append("Aragonese and North African units may not enter Gibraltar (Ferdinand may) (20.1)")
+    # the destination's control (13.1)
+    ctrl = bd.controller(to)
+    if gib and ctrl in ("castile", "nasrid"):
+        ctrl = None                                   # the other side's Gibraltar: open to them (20.1)
+    if ctrl not in INDEPENDENT and not _on_side(gv, powers, ctrl) and not _enemy(gv, powers, ctrl):
+        warn.append(f"{mv.place_name(to)} is held by {mv.power_name(ctrl)}, and you are neither at war nor allied with it (13.1)")
+    # the units already there (13.1)
+    here = {q: f for q, f in E.land_at(gv, to).items()
+            if q not in powers and q not in INDEPENDENT and (f["units"] or f["leaders"])
+            and not (gib and q in ("castile", "nasrid"))}
+    if here:
+        allies = [q for q in here if _on_side(gv, powers, q)]
+        enemies = [q for q in here if _enemy(gv, powers, q)]
+        others = [q for q in here if q not in allies and q not in enemies]
+        siege = E.sieges(gv).get(to) or {}
+        sides_ok = False
+        if siege and E.fortified(gv, to):
+            besiegers = siege.get("powers") or []
+            inside = [q for q in here if q not in besiegers and not any(E.friendly(gv, q, b) for b in besiegers)]
+            outside = [q for q in here if q not in inside]
+            sides_ok = (all(_on_side(gv, powers, q) for q in inside) and all(_enemy(gv, powers, q) for q in outside)) or \
+                       (all(_enemy(gv, powers, q) for q in inside) and all(_on_side(gv, powers, q) for q in outside))
+            between = (inside and outside and ((all(q in allies for q in here)) or all(q in enemies for q in here)))
+        else:
+            between = False
+        enemy_side = _enemy(gv, powers, ctrl) and all(q == ctrl or E.friendly(gv, q, ctrl) for q in here)
+        if sides_ok or enemy_side:
+            pass
+        elif others:
+            warn.append(f"{mv.place_name(to)} holds units of {', '.join(mv.power_name(q) for q in others)}, "
+                        f"with whom you are neither at war nor allied (13.1)")
+        elif allies and enemies:
+            warn.append(f"{mv.place_name(to)} holds both allied and enemy units, and not as besieged and besiegers (13.1)")
+        elif between:
+            warn.append(f"{mv.place_name(to)} is a fortified space where one {'ally' if allies else 'enemy'} "
+                        f"besieges another (13.1)")
+    if leaders and not units:
+        if _enemy(gv, powers, ctrl) or any(_enemy(gv, powers, q) for q in here):
+            warn.append("army leaders without land units may not enter an enemy space or a space with enemy units (13.1)")
+    statuses = {(m.get("space"), m.get("type")) for m in E._ms(gv) if m.get("kind") == "status"}
+    if (to, "plague") in statuses:
+        warn.append(f"no unit may enter a space with a Plague marker ({mv.place_name(to)}, 13.1)")
+    if (frm, "plague") in statuses:
+        notes.append("leaving a Plague space: a die for each unit (1-3 eliminated) and each leader "
+                     "(1-2 to the Turn Track), not rolled by the server yet (13.1)")
+    siege = E.sieges(gv).get(frm)
+    if siege and siege.get("besieger") == player and siege.get("turn") == turn \
+            and impulse is not None and impulse <= int(siege.get("since_impulse") or 0):
+        warn.append("besiegers may not move in the impulse they laid the siege (13.1)")
+    return warn, notes, cost
+
+
+def _naval(gv, turn, frm, to, picks, powers, player) -> Tuple[List[str], List[str], Optional[int]]:
+    warn: List[str] = []
+    kf, kt = kind(frm), kind(to)
+    ships = [p for p in picks if p.get("cls") and mv.cls_parts(p["cls"])[1] == "ns"]
+    lids = [p["item"]["id"] for p in picks if (p.get("item") or {}).get("kind") == "leader"]
+    if kf == "space" and kt == "space":
+        warn.append(f"naval units move to an adjacent Sea Zone or port; {mv.place_name(to)} is a port "
+                    f"(16.1)")
+    elif kf == "space" and to not in ports_of(frm) or kt == "space" and frm not in ports_of(to):
+        warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+    elif kf == "sea" and kt == "sea":
+        link = sea_link(frm, to)
+        if not link:
+            warn.append(f"{mv.place_name(to)} is not adjacent to {mv.place_name(frm)} (16.1)")
+        elif link == "conditional" and not strait_open(gv, turn, frm, to, powers):
+            keys = ", ".join(mv.place_name(s) for s in STRAITS[frozenset((frm, to))])
+            warn.append(f"between {mv.place_name(frm)} and {mv.place_name(to)} only if you or an ally control "
+                        f"{keys}, or its controller lets you through (2.4)")
+    if kt == "space":
+        ctrl = E.board(gv, turn).controller(to)
+        owner = _player(ctrl)
+        if owner and owner != player and not _enemy_ships(gv, to, powers):
+            warn.append(f"into another player's port ({mv.place_name(to)}) only to attack enemy naval units there (16.1)")
+    if lids and not ships:
+        warn.append("a naval leader moves only with a naval unit of his power (16.1)")
+    if ships:
+        left = {}
+        for q, n in _naval_powers_at(gv, frm).items():
+            moving = sum(p["n"] for p in ships if mv.cls_parts(p["cls"])[0] == q)
+            left[q] = n - moving
+        for m in E._ms(gv):
+            if m.get("kind") == "leader" and m.get("space") == frm and m.get("id") not in lids:
+                lp = (_d()["leaders"].get(m.get("id")) or {})
+                if lp.get("naval") and left.get(lp.get("power"), 1) <= 0 and \
+                        any(mv.cls_parts(p["cls"])[0] == lp.get("power") for p in ships):
+                    warn.append(f"{lp.get('name', m.get('id'))} would stay alone: a naval leader must go with "
+                                f"the last naval unit of his power (16.1)")
+    return warn, [], 1
+
+
+def check(gv: dict, turn: int, frm: str, to: str, picks: list, impulse: Optional[int] = None) -> dict:
+    """{'warnings': [...], 'notes': [...], 'cost': CP or None} for a move between
+    places of the main map; nothing for boxes, settlements and the Exploration Map."""
+    out = {"warnings": [], "notes": [], "cost": None}
+    if not picks or not frm or not to or frm == to or kind(frm) is None or kind(to) is None:
+        return out
+    if any((p.get("item") or {}).get("kind") == "nao" for p in picks):
+        return out
+    powers = E.mover_powers(picks)
+    player = _player(powers[0]) if powers else None
+    if not player:
+        return out
+    if mv.pick_cat(picks[0]) == "naval":
+        w, n, c = _naval(gv, turn, frm, to, picks, powers, player)
+    else:
+        if kind(frm) != "space" or kind(to) != "space":
+            return out                       # land units never end at sea: refused already (moves.problem)
+        w, n, c = _land(gv, turn, frm, to, picks, powers, player, impulse)
+    out.update(warnings=w, notes=n, cost=c)
+    return out
+
+
+def action_phase(gv: dict, turn: int) -> bool:
+    """Whether moves now follow 13 and 16: not during the Spring deployment (its
+    own route checks it) nor once the Winter has begun (18: units go home)."""
+    stp = gv.get("tm_spring")
+    if isinstance(stp, dict) and stp.get("turn") == turn and stp.get("stage") not in (None, "done"):
+        return False
+    return gv.get("tm_winter_started_turn") != turn

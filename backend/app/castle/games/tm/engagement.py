@@ -348,7 +348,10 @@ def needs_sequence(gv, turn, frm: str, to: str, picks: list) -> bool:
     return bool(defenders_in(gv, to, powers) or intercept_candidates(gv, turn, frm, to, powers, mp))
 
 
-def start(port: Port, frm: str, to: str, picks: list, by: str) -> dict:
+def start(port: Port, frm: str, to: str, picks: list, by: str, warnings: Optional[list] = None) -> dict:
+    """The 13.1 sequence for a move into the enemy. warnings: what the move
+    breaks (castle/games/tm/movecheck.py), for the journal; None from callers
+    that did not check it (then only the formation size is noted)."""
     gv = port.gv()
     if state(gv):
         raise Refused("A move into the enemy is being resolved; finish it first")
@@ -363,13 +366,13 @@ def start(port: Port, frm: str, to: str, picks: list, by: str) -> dict:
           "powers": powers, "from": frm, "to": to, "picks": picks, "cost": 2 if edge(frm, to) == "pass" else 1,
           "step": "rains", "waiting": [p for p in port.players() if p != mover], "notes": [],
           "cands": None, "ci": 0, "iwin": None, "tried": [], "avoiders": None, "ai": 0, "pending": None}
-    if n_units(units) > limit:
+    if warnings is None and n_units(units) > limit:
         st["notes"].append(f"formation of {n_units(units)} units over its limit of {limit} (5.1)")
     gv = dict(gv, tm_engagement=st)
     port.save_gv(gv)
     port.log("tm_engage_start", {"id": st["id"], "mover": mover, "from": mv.place_name(frm), "to": mv.place_name(to),
                                  "what": describe(gv, frm, picks),
-                                 "cost": st["cost"], "notes": st["notes"]})
+                                 "cost": st["cost"], "notes": st["notes"], **({"warnings": warnings} if warnings else {})})
     return _advance(port)
 
 

@@ -1196,6 +1196,41 @@ class _TmMoveIn(BaseModel):
     picks: list
 
 
+def _tm_move_check(db, game, user, gv: dict, frm: str, to: str, picks: list) -> Optional[dict]:
+    """PR 5 (castle/games/tm/movecheck.py): what a player's move on the main map
+    breaks, in the Action Phase. None (nothing checked) for the moderator moving
+    another player's pieces (by hand, G4) and outside the Action Phase."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import movecheck as tm_check
+    from ..games.tm.engagement_db import impulses_of
+    turn = game.current_turn or 1
+    powers = tm_eng.mover_powers(picks or [])
+    player = tm_eng.player_of(powers[0]) if powers else None
+    if not player or not tm_check.action_phase(gv, turn):
+        return None
+    if not any(p.user_id == user.id and p.faction == player and p.status == "confirmed" for p in game.players):
+        return None
+    try:
+        return tm_check.check(gv, turn, frm, to, picks, impulse=impulses_of(db, game, player))
+    except Exception:            # noqa: BLE001 - a check must never stop a move
+        import logging
+        logging.getLogger(__name__).exception("TM move check failed")
+        return None
+
+
+def _tm_record_warnings(db, game, user, warnings: list, what: str, frm: str, to: str) -> None:
+    """Each warning also in the game's Problems list (castle/client_events.py),
+    where the moderator and the admin can count them (G3)."""
+    if not warnings:
+        return
+    from .. import client_events
+    from ..games.tm import moves as tm_moves
+    for w in warnings:
+        client_events.record(db, "rule_warning", f"{what}: {w}", user_id=user.id, game_id=game.id,
+                             detail={"from": tm_moves.place_name(frm), "to": tm_moves.place_name(to),
+                                     "turn": game.current_turn or 1})
+
+
 @router.post("/games/{game_id}/tm/move")
 def tm_move(
     game_id: int, data: _TmMoveIn, faction: Optional[str] = Query(None),
@@ -1213,13 +1248,17 @@ def tm_move(
     from ..games.tm.engagement_db import DbPort as _EngPort
     if tm_eng.state(gv):
         raise HTTPException(409, "A move into the enemy is being resolved; finish it first")
+    chk = _tm_move_check(db, game, current_user, gv, data.from_, data.to, data.picks)
     if tm_eng.needs_sequence(gv, game.current_turn or 1, data.from_, data.to, data.picks):
         # 13.1: the enemy may answer this move (interception, avoid battle...)
+        if tm_moves.problem(gv, data.from_, data.to, data.picks, game.current_turn or 1):
+            chk = None                   # refused below, warned of nothing
         try:
             st = tm_eng.start(_EngPort(db, game, current_user.id, current_user.display_name), data.from_, data.to, data.picks,
-                              by=current_user.display_name)
+                              by=current_user.display_name, warnings=(chk or {}).get("warnings") if chk else None)
         except tm_eng.Refused as e:
             raise HTTPException(400, str(e))
+        _tm_record_warnings(db, game, current_user, (chk or {}).get("warnings") or [], "Move", data.from_, data.to)
         db.commit()
         from ..games.tm.windows import public as _public
         return {"engagement": _public(st), "text": None}
@@ -1238,6 +1277,13 @@ def tm_move(
     if held and any(q in tm_sieges.inside_powers(gv, data.from_, held["powers"]) for q in powers) \
             and any(tm_moves.pick_cat(p) == "land" for p in data.picks):
         res["warning"] = "units under siege may not move until the siege is broken (15)"
+    if chk:
+        if chk["warnings"]:
+            res["warnings"] = chk["warnings"]
+        if chk["notes"]:
+            res["notes"] = chk["notes"]
+        if chk["cost"]:
+            res["cost"] = chk["cost"]
     land = [p for p in data.picks if tm_moves.pick_cat(p) == "land"]
     if land and player and data.to not in tm_sieges.sieges(new_gv) and tm_sieges.besiegeable(new_gv, turn, data.to, powers) \
             and not tm_eng.defenders_in(new_gv, data.to, powers) and any(p.get("cls") for p in land):
@@ -1246,6 +1292,8 @@ def tm_move(
         res["siege"] = True
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_move", res)
+    _tm_record_warnings(db, game, current_user, (res.get("warnings") or []) + ([res["warning"]] if res.get("warning") else []),
+                        "Move", data.from_, data.to)
     if res.get("siege"):
         deck_engine._log(db, game.id, turn, current_user.id, current_user.display_name, "tm_siege_start",
                          {"place": tm_moves.place_name(data.to), "besieger": player, "inside": 0})
@@ -1393,6 +1441,8 @@ def tm_assault(
                                     player, card=body.card)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
+    _tm_record_warnings(db, game, current_user, st.get("warnings") or (tm_eng.state(game.game_variables or {}) or {}).get("warnings") or [],
+                        "Assault", body.space, body.space)
     db.commit()
     return {"engagement": _public(st)}
 
