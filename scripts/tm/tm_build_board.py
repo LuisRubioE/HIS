@@ -459,7 +459,7 @@ SETUP = [
     ('plasencia', 'beltranejos', 'M2 SCM', []), ('villena', 'beltranejos', 'M1', []),
     ('toro', 'beltranejos', 'R2 SCM', ['pacheco']), ('burgos', 'beltranejos', 'M1', []),
     # Spanish player — Crown of Aragon
-    ('zaragoza', 'aragon', 'R4 M4 C1 SCM', ['ferdinand_aragon']),
+    ('zaragoza', 'aragon', 'R4 M4 C1 SCM', ['ferdinand']),   # the two-colour side; red after Isabella Dies (20.5)
     ('valencia', 'aragon', 'R2 M4 C1 A1 SCM', ['john_ii']), ('gerona', 'aragon', 'R2', []),
     ('mallorca', 'aragon', 'R1', []), ('denia', 'spain', 'NS2', ['bernat']), ('messina', 'aragon', 'R1', []),
     ('cagliari', 'aragon', 'R1', []), ('palermo', 'aragon', 'R1', []),

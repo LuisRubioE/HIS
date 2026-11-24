@@ -861,7 +861,10 @@ function wirePanel(box) {
   const lp = document.getElementById('tm-add-lpower'), ls = document.getElementById('tm-add-leader');
   if (lp && ls) {
     const fillL = () => {
-      const free = S.def.leaders.filter(l => l.power === lp.value && !S.markers.some(m => m.kind === 'leader' && m.id === l.id));
+      // Ferdinand is one counter with two sides (20.5): the two-colour one, and the red one after Isabella Dies
+      const SIDES = ['ferdinand', 'ferdinand_aragon'];
+      const onMap = (id) => S.markers.some(m => m.kind === 'leader' && (m.id === id || (SIDES.includes(id) && SIDES.includes(m.id))));
+      const free = S.def.leaders.filter(l => l.power === lp.value && !onMap(l.id));
       ls.innerHTML = free.length ? free.map(l => `<option value="${l.id}">${ESC(l.name)}</option>`).join('') : '<option value="">(all on the map)</option>';
     };
     lp.addEventListener('change', fillL); fillL();
@@ -2688,7 +2691,7 @@ export async function renderTmMap(game, ctx) {
 let _def = null;
 async function loadDef() {
   if (!_def) {
-    const r = await fetch('/castle/static/data/tm-board.json?v=23');   // versioned: the browser may keep it
+    const r = await fetch('/castle/static/data/tm-board.json?v=24');   // versioned: the browser may keep it
     if (!r.ok) throw new Error('TM board ' + r.status);
     _def = await r.json();
   }

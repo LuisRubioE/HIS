@@ -7386,6 +7386,31 @@ def _apply_ruler_succession(
         "reason": reason,
         "source_card": source_card,
     })
+    if game.game_type_code == "tm" and new_ruler == "ferdinand_ii":
+        _tm_flip_ferdinand(db, game, turn, user_id, user_name)
+
+
+# 20.5: Ferdinand's counter is one, two-sided: Aragon and Castile (it commands
+# both, 5.1), and on its red reverse the Crown of Aragon alone. "Isabella Dies,
+# Crown of Castile Split" flips it to the red side. The map keeps the sides as
+# two leader ids; the flip changes the one on the map. (The displacements of
+# 20.5 stay with the players.)
+TM_FERDINAND_SIDES = ("ferdinand", "ferdinand_aragon")
+
+
+def _tm_flip_ferdinand(db: Session, game: models.CastleGame, turn: int,
+                       user_id: Optional[int], user_name: str) -> bool:
+    gv = dict(game.game_variables or {})
+    ms = gv.get("tm_markers")
+    if not isinstance(ms, list):
+        return False
+    hit = [m for m in ms if isinstance(m, dict) and m.get("kind") == "leader" and m.get("id") == "ferdinand"]
+    if not hit:
+        return False
+    gv["tm_markers"] = [dict(m, id="ferdinand_aragon") if m in hit else m for m in ms]
+    _tm_save_gv(db, game, gv)
+    _log(db, game.id, turn, user_id, user_name, "tm_ferdinand_flipped", {"space": hit[0].get("space")})
+    return True
 
 
 def kill_ruler(

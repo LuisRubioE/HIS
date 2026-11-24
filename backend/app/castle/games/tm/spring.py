@@ -142,7 +142,9 @@ def home_keys_with_troops(game, power: str, st=None) -> list:
 
 
 # 5.0: the leaders who may command units of two powers in one formation
-MULTI = {"ferdinand": {"castile", "aragon"}, "ferdinand_aragon": {"castile", "aragon"},
+# Ferdinand's red reverse (after Isabella Dies, 20.5) is the Crown of Aragon alone:
+# "Ferdinand can only command Aragonese units".
+MULTI = {"ferdinand": {"castile", "aragon"},
          "gran_capitan": {"castile", "aragon"}, "anjou": {"france", "catalonia"},
          "muley_hacen": {"nasrid", "north_africa"}, "el_zagal": {"nasrid", "north_africa"},
          "boabdil": {"nasrid", "north_africa"}, "alfonso_v": {"portugal", "beltranejos"}}
