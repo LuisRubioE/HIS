@@ -355,6 +355,10 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/ng/take-unification${q}`);
   },
+  async ieAutoIndustrialization(gameId, on, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/auto-industrialization${q}`, { on });
+  },
   async ieIndustrialization(gameId, delta, faction = null) {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/industrialization${q}`, { delta });

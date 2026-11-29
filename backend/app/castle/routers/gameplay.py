@@ -552,6 +552,31 @@ def ie_industrialization(
     return {"industrialization": total}
 
 
+class IeAutoIndustrializationRequest(BaseModel):
+    on: bool
+
+
+@router.post("/games/{game_id}/ie/auto-industrialization")
+def ie_auto_industrialization(
+    game_id: int,
+    data: IeAutoIndustrializationRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Put the acting power's auto industrialization chit on or take it off (12.13, 20.6)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        on = deck_engine.ie_set_auto_industrialization(
+            db, game, player, data.on, current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"auto_industrialization": on}
+
+
 @router.post("/games/{game_id}/ie/detonate-war")
 def ie_detonate_war(
     game_id: int,

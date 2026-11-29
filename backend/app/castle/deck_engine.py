@@ -5439,6 +5439,29 @@ def ie_add_industrialization(
     return new_total
 
 
+def ie_set_auto_industrialization(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    on: bool, user_id: int, user_name: str,
+) -> bool:
+    """The auto industrialization chit (12.13, 20.6): a power that failed its
+    Industrialization roll flips its chit to the auto side; in the next end
+    phase it industrializes with a card of any CP value played into
+    industrialization, and then discards the chit. The players set it (the roll
+    is theirs); it stays from turn to turn until taken off."""
+    if game.game_type_code != "ie":
+        raise ValueError("Industrialization is only available in Imperial Elegy")
+    extra = dict(player.extra_state or {})
+    if bool(extra.get("auto_industrialization")) == bool(on):
+        return bool(on)
+    extra["auto_industrialization"] = bool(on)
+    player.extra_state = extra
+    db.flush()
+    _log(db, game.id, _current_turn(db, game.id), user_id, user_name, "ie_auto_industrialization", {
+        "faction": player.faction, "on": bool(on),
+    })
+    return bool(on)
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,

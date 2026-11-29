@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=70';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=71';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=65';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
@@ -1982,7 +1982,7 @@ function renderPlayers(game) {
         <th>Faction</th><th>Player</th>
         ${showRulers ? '<th title="Current ruler — extra cards / admin rating">Ruler</th>' : ''}
         ${showAdmin ? '<th title="Admin limit — cards you may hold when passing">Admin</th>' : ''}
-        ${showAdmin ? '<th title="Industrialization CP spent this turn (added to the end-phase roll; back to 0 each turn)">Ind. CP</th>' : ''}
+        ${showAdmin ? '<th title="Industrialization CP spent this turn (added to the end-phase roll; back to 0 each turn). ⟳ auto: the auto industrialization chit (failed the last roll: industrializes in the next end phase with a card of any CP, 12.13)">Ind. CP</th>' : ''}
         ${showAdmin ? '<th title="Chained CP waiting to be spent this turn (cards chained)">Chain</th>' : ''}
         <th title="Home Cards + Regular cards + Treasures in hand">Hand</th><th>Passed</th>
       </tr></thead>
@@ -2013,7 +2013,7 @@ function renderPlayers(game) {
       ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : _ieAdminLimit(p.faction)}</td>`
       : '';
     const indCell = showAdmin
-      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : ((p.extra_state || {}).industrialization ?? 0)}</td>`
+      ? `<td class="text-sm">${p.faction === 'moderator' ? '—' : ((p.extra_state || {}).industrialization ?? 0)}${(p.extra_state || {}).auto_industrialization ? ' <span class="badge" title="Auto industrialization chit: it failed its last Industrialization roll, so in the next end phase it industrializes with a card of any CP played into industrialization (12.13, 20.6)">⟳ auto</span>' : ''}</td>`
       : '';
     const _chainCp = (p.extra_state || {}).chain_cp ?? 0;
     const _chainN = (p.extra_state || {}).chain_count ?? 0;
@@ -7095,6 +7095,12 @@ function renderInfoPanel(game, deckState) {
         <input id="ind-delta" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you played for Industrialization" />
         <button class="btn-ghost btn-sm" id="ind-add-btn" style="white-space:nowrap" title="Add these CP to this turn's Industrialization CP">+ Add</button>
         <button class="btn-ghost btn-sm" id="ind-remove-btn" style="white-space:nowrap" title="Take these CP off this turn's Industrialization CP (to correct a mistake)">− Remove</button>
+      </div>
+      <div class="flex items-center gap-sm" style="margin-top:.3rem">
+        <label class="text-sm" title="12.13, 20.6: if your Industrialization roll fails, flip your chit to its auto side. In the next end phase you industrialize automatically if you play a card of any CP value into industrialization; then discard the chit (untick this).">
+          <input type="checkbox" id="ind-auto" ${(_iePlayer?.extra_state || {}).auto_industrialization ? 'checked' : ''}> Auto industrialization chit (my last roll failed)</label>
+        ${(_iePlayer?.extra_state || {}).auto_industrialization
+          ? `<span class="text-xs text-muted">${((_iePlayer?.extra_state || {}).industrialization ?? 0) > 0 ? 'You industrialize automatically in this end phase: no roll (untick it after).' : 'Play a card of any CP into industrialization this turn and you industrialize automatically.'}</span>` : ''}
       </div>` : ''}
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
@@ -7129,6 +7135,12 @@ function renderInfoPanel(game, deckState) {
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     };
     qs('#ind-add-btn', actDiv)?.addEventListener('click', () => _indChange(1));
+    qs('#ind-auto', actDiv)?.addEventListener('change', async (ev) => {
+      try {
+        await CastleAPI.ieAutoIndustrialization(currentGameId, ev.target.checked, activeFaction);
+        await loadGameDetail(currentGameId);
+      } catch (err) { ev.target.checked = !ev.target.checked; qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
     qs('#ind-remove-btn', actDiv)?.addEventListener('click', () => _indChange(-1));
 
     qs('#rand-discard-main', actDiv).addEventListener('click', async () => {
@@ -9725,6 +9737,9 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
       return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} this turn's Industrialization CP (now ${d.total})`;
+    case 'ie_auto_industrialization':
+      return d.on ? `${f(d.faction)} flipped their Industrialization chit to its auto side: next end phase they industrialize with a card of any CP (12.13)`
+                  : `${f(d.faction)} discarded their auto industrialization chit`;
     case 'ie_industrialization_reset':
       return `[AUTO] ${f(d.faction)}'s Industrialization CP back to 0 at the end of the turn (was ${d.previous_total})`;
     case 'ie_chain_added':
