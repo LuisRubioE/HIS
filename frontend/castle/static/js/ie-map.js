@@ -485,6 +485,21 @@ function renderPanel() {
     }
     h += `</div>`;
   }
+  // a land battle action from here (15.2.6, 18.0)
+  if (sp && !ro && !(S.game.game_variables || {}).ie_battle) {
+    const me = S.ctx.faction();
+    const mine = here.some(m => ['army', 'ec', 'ef'].includes(pieceDef(m.type).group) && pieceDef(m.type).power === me);
+    if (mine) {
+      const land = (id) => S.markers.some(x => x.space === id && ['army', 'ec', 'ef'].includes(pieceDef(x.type).group)
+        && pieceDef(x.type).power !== me) || S.markers.some(x => x.space === id && x.type === 'fort');
+      const targets = S.def.edges.filter(e => e.a === place || e.b === place).map(e => [e.a === place ? e.b : e.a, e.kind])
+        .filter(([o]) => land(o)).sort((x, y) => placeName(x[0]).localeCompare(placeName(y[0])));
+      if (here.some(m => pieceDef(m.type).power === 'rebels' || pieceDef(m.type).alwaysRebel)) targets.unshift([place, 'rebels here']);
+      if (targets.length) h += `<div class="tm-row"><span class="tm-lbl">⚔ Land battle</span>
+        <select id="ie-battle-dfn">${targets.map(([o, k]) => `<option value="${ESC(o)}">${ESC(o === place ? 'the rebels here' : placeName(o))} (${ESC(EDGE_LABEL[k] || k)})</option>`).join('')}</select>
+        <button class="btn-secondary btn-sm" data-act="battle" title="Land battle action (15.2.6): CASTLE works out both sides' strength from the map, the defender and you declare support, elite and other modifiers, and CASTLE rolls the dice (18.0)">Attack</button></div>`;
+    }
+  }
   // the counters here
   if (here.length) {
     h += '<div class="ie-pieces">';
@@ -542,6 +557,12 @@ function wirePanel(box, place, here) {
     if (act === 'cancel') { S.moving = null; renderPanel(); return; }
     if (act === 'move') { S.moving = S.moving === m ? null : m; renderPanel(); return; }
     if (act === 'go') { const to = box.querySelector('#ie-dest')?.value; if (to) moveTo(to); return; }
+    if (act === 'battle') {
+      const dfn = box.querySelector('#ie-battle-dfn')?.value; if (!dfn) return;
+      S.ctx.api.ieLandBattle(S.game.id, place, dfn, S.ctx.faction()).then(() => S.ctx.reload())
+        .catch(e => window.alert(e.message));
+      return;
+    }
     if (act === 'flip') {
       const n = pieceDef(m.type).faces.length, f = ((m.face || 0) + 1) % n;
       if (f) m.face = f; else delete m.face;
@@ -714,6 +735,79 @@ export async function renderIeMap(game, ctx) {
   showTab(_tab);
   draw();
   syncDerived();
+  renderBattle();
+}
+
+// ── the land battle being resolved (18.0; backend castle/games/ie/battle.py) ──
+let _battleKey = null, _battleView = null;
+async function renderBattle() {
+  const body = document.getElementById('ie-board-body'); if (!body || !S) return;
+  let box = document.getElementById('ie-battle');
+  if (!box) { box = document.createElement('div'); box.id = 'ie-battle'; box.className = 'pip-city-panel tm-place-panel'; body.prepend(box); }
+  const gv = S.game.game_variables || {};
+  const st = gv.ie_battle;
+  if (!st) { box.hidden = true; box.innerHTML = ''; _battleKey = null; return; }
+  const key = canon(st) + canon(gv.ie_markers || []);
+  if (key !== _battleKey) {
+    _battleKey = key;
+    try { _battleView = (await S.ctx.api.ieLandBattleView(S.game.id)).battle; } catch (e) { _battleView = null; }
+  }
+  const v = _battleView; if (!v) { box.hidden = true; return; }
+  box.hidden = false;
+  const me = S.ctx.faction(), ro = S.ctx.readOnly();
+  const side = v.step;
+  const answering = side === 'att' ? v.attacker : v.def_player;
+  const mineToAnswer = !ro && (me === answering || (side === 'def' && (v.def_choices || []).includes(me)));
+  const mods = (sd) => (v.modifiers[sd] || []).map(([l, n]) => `${ESC(l)} ${n > 0 ? '+' : ''}${n}`).join(' · ') || '—';
+  const units = (l) => l.map(u => ESC(pieceDef(u.type).name) + (u.face ? ' (reduced)' : '')).join(', ') || '—';
+  let h = `<div class="tm-panel-head"><strong>⚔ Land battle: ${ESC(placeName(v.att))} → ${ESC(placeName(v.dfn))}</strong>
+    <span class="text-muted text-xs">attacker ${ESC(powerName(v.attacker))} · defender ${ESC(powerName(v.main_defender))}${v.def_player && v.def_player !== v.main_defender ? ` (for it: ${ESC(powerName(v.def_player))})` : ''}</span></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Attack</span>${units(v.att_force)}<span class="text-muted" style="margin-left:auto">${mods('att')}</span></div>
+    <div class="tm-row text-xs"><span class="tm-lbl">Defence</span>${units(v.def_force)}${v.fort ? ` + fort ${v.fort}` : ''}<span class="text-muted" style="margin-left:auto">${mods('def')}</span></div>`;
+  const da = (v.decl || {}).att;
+  if (da) h += `<div class="tm-row text-xs"><span class="tm-lbl">Attacker</span>support ${da.support_fp}${da.elite ? ', elite +1' : ''}${da.extra ? `, other ${da.extra > 0 ? '+' : ''}${da.extra}` : ''}${da.notes ? ` (${ESC(da.notes)})` : ''}</div>`;
+  h += `<div class="tm-row text-xs"><label><input type="checkbox" id="ie-mg" ${gv.ie_machine_guns ? 'checked' : ''} ${ro ? 'disabled' : ''}> Machine Guns in effect</label>
+    <label style="margin-left:1rem"><input type="checkbox" id="ie-hr" ${gv.ie_hydraulic_recoil ? 'checked' : ''} ${ro ? 'disabled' : ''}> Hydraulic Recoil in effect</label></div>`;
+  if (mineToAnswer) {
+    const opts = v.support[side] || [];
+    h += `<div class="text-sm" style="margin-top:.3rem"><strong>${side === 'att' ? 'Your attack' : 'Your defence'}</strong>: support from at most two spaces (18.3)</div>`;
+    if (side === 'def' && (v.def_choices || []).length > 1)
+      h += `<div class="tm-row text-xs"><span class="tm-lbl">Main defender</span><select id="ie-b-main">${v.def_choices.map(p => `<option value="${p}" ${p === v.main_defender ? 'selected' : ''}>${ESC(powerName(p))}</option>`).join('')}</select></div>`;
+    if (side === 'att') {
+      const armies = v.att_force.filter(u => pieceDef(u.type).group === 'army');
+      if (armies.length > 1) h += `<div class="tm-row text-xs"><span class="tm-lbl">Not attacking</span>${armies.map(u => `<label><input type="checkbox" data-hold="${ESC(u.type)}"> ${ESC(pieceDef(u.type).name)}</label>`).join(' ')}<span class="text-muted">(deployed from reserve this impulse, 15.2.3)</span></div>`;
+    }
+    h += opts.map(o => `<div class="tm-row text-xs"><span class="tm-lbl">${ESC(placeName(o.space))}</span>
+      ${o.armies.map(a => `<label title="${a.fp} FP"><input type="checkbox" data-sup="${ESC(o.space)}" value="${ESC(a.type)}"> ${ESC(pieceDef(a.type).name)}${a.fp === 1 ? ' (reduced)' : ''}${a.power !== (side === 'att' ? v.attacker : v.main_defender) ? ` <span class="text-muted">(half: not ${ESC(powerName(side === 'att' ? v.attacker : v.main_defender))})</span>` : ''}</label>`).join(' ')}
+      <span class="text-muted">${o.both ? 'all may support' : 'one army at most'}${o.why_half.length ? ' · half: ' + ESC(o.why_half.join(', ')) : ''}</span></div>`).join('')
+      || '<div class="tm-row text-xs text-muted">No army can support this side.</div>';
+    const el = v.elites[side] || [];
+    h += `<div class="tm-row text-xs"><span class="tm-lbl">Elite (+1)</span><select id="ie-b-elite"><option value="">none</option>${[...new Set(el.map(e => e.type))].map(t => `<option value="${ESC(t)}">${ESC(pieceDef(t).name)}</option>`).join('')}</select>
+      <span class="tm-lbl" style="margin-left:1rem">Other modifiers</span><input id="ie-b-extra" type="number" value="0" min="-6" max="6" style="width:3.2rem" title="Combat cards, Jihad, broken LoC, amphibious landing, exhausted manpower: what the map cannot know">
+      <input id="ie-b-notes" placeholder="which (e.g. New Rifles)" style="width:12rem"></div>
+      <div class="tm-row"><button class="btn-primary btn-sm" data-b="declare">${side === 'att' ? 'Declare' : 'Declare and roll'}</button>
+      ${side === 'att' ? '<button class="btn-ghost btn-sm" data-b="cancel">Call it off</button>' : ''}<span class="error-msg" id="ie-b-err"></span></div>`;
+  } else {
+    h += `<div class="tm-row text-xs text-muted">Waiting for ${ESC(powerName(answering) || 'the defender')} to declare ${side === 'att' ? 'the attack' : 'the defence'}.</div>`;
+  }
+  box.innerHTML = h;
+  const err = (e) => { const x = box.querySelector('#ie-b-err'); if (x) x.textContent = e.message; else window.alert(e.message); };
+  const tech = () => S.ctx.api.ieCombatTech(S.game.id, { machine_guns: box.querySelector('#ie-mg').checked,
+    hydraulic_recoil: box.querySelector('#ie-hr').checked }).then(() => S.ctx.reload()).catch(err);
+  box.querySelector('#ie-mg')?.addEventListener('change', tech);
+  box.querySelector('#ie-hr')?.addEventListener('change', tech);
+  box.querySelector('[data-b="cancel"]')?.addEventListener('click', () =>
+    S.ctx.api.ieLandBattleCancel(S.game.id, S.ctx.faction()).then(() => S.ctx.reload()).catch(err));
+  box.querySelector('[data-b="declare"]')?.addEventListener('click', (ev) => {
+    const support = {};
+    box.querySelectorAll('[data-sup]:checked').forEach(c => { (support[c.dataset.sup] = support[c.dataset.sup] || []).push(c.value); });
+    const decl = { support, elite: box.querySelector('#ie-b-elite')?.value || null,
+      extra: parseInt(box.querySelector('#ie-b-extra')?.value || '0', 10) || 0, notes: box.querySelector('#ie-b-notes')?.value || '',
+      hold: [...box.querySelectorAll('[data-hold]:checked')].map(c => c.dataset.hold), main: box.querySelector('#ie-b-main')?.value || null };
+    ev.currentTarget.disabled = true;
+    S.ctx.api.ieLandBattleDeclare(S.game.id, decl, S.ctx.faction()).then(() => S.ctx.reload())
+      .catch(e => { ev.currentTarget.disabled = false; err(e); });
+  });
 }
 let _def = null;
 async function loadDef() {

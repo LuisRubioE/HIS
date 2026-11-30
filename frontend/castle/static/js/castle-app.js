@@ -1,6 +1,6 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=74';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=75';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=65';
-import { renderIeMap, ieBusy } from './ie-map.js?v=15';
+import { renderIeMap, ieBusy } from './ie-map.js?v=16';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
 // (currentGameId is declared below: read it guarded, an early error must not throw here.)
@@ -9803,6 +9803,26 @@ function _formatLogEntryText(e) {
       if (d.tension) parts.push(`World Tension (20.10): ${d.tension.from} → ${d.tension.to}`);
       return `End Phase steps${d.reason === 'turn_advance' ? ' [run at the turn advance]' : ''}: ` + parts.join(' · ');
     }
+    case 'ie_land_battle_start':
+      return `⚔ ${f(d.attacker)} attacks ${esc(_ieSp(d.dfn))} from ${esc(_ieSp(d.att))} (land battle, 15.2.6); defender: ${esc(_ieSp(d.defender))}`;
+    case 'ie_land_battle_declared':
+      return `⚔ ${d.side === 'att' ? 'Attack' : 'Defence'} declared: support ${d.support_fp} FP${(d.support || []).length ? ` (${d.support.map(x => `${esc(_ieSp(x.space))} ${x.fp}${x.half ? ', halved' : ''}`).join('; ')})` : ''}${d.elite ? ', elite +1' : ''}${d.extra ? `, other ${d.extra > 0 ? '+' : ''}${d.extra}` : ''}${d.notes ? ` (${esc(d.notes)})` : ''}`;
+    case 'ie_land_battle_cancelled':
+      return `⚔ The land battle ${esc(_ieSp(d.att))} → ${esc(_ieSp(d.dfn))} was called off before the dice`;
+    case 'ie_combat_tech':
+      return `Combat (18.5): ${Object.entries(d).map(([k, v]) => `${k === 'ie_machine_guns' ? 'Machine Guns' : 'Hydraulic Recoil'} ${v ? 'in effect' : 'off'}`).join(', ')}`;
+    case 'ie_land_battle': {
+      const r = d.result || {};
+      const side = (k) => (d.modifiers?.[k] || []).map(([l, n]) => `${l} ${n > 0 ? '+' : ''}${n}`).join(', ');
+      const dec = d.decl || {};
+      const extra = (k) => `${dec[k]?.support_fp ? `, support +${dec[k].support_fp}` : ''}${dec[k]?.elite ? ', elite +1' : ''}${dec[k]?.extra ? `, other ${dec[k].extra > 0 ? '+' : ''}${dec[k].extra}` : ''}`;
+      const die = (raw, eff) => raw === eff ? `${raw}` : `${raw}→${eff} (Machine Guns)`;
+      return `⚔ Land battle ${esc(_ieSp(d.att))} → ${esc(_ieSp(d.dfn))}: attacker ${d.totals?.att} (${esc(side('att'))}${extra('att')}), defender ${d.totals?.def} (${esc(side('def'))}${extra('def')}); `
+        + `BDRM ${d.bdrm > 0 ? '+' + d.bdrm + ' attacker' : d.bdrm < 0 ? '+' + (-d.bdrm) + ' defender' : '0'}; dice ${f(d.attacker)} ${die(d.att_die, d.att_roll)}, ${esc(_ieSp(d.defender))} ${die(d.def_die, d.def_roll)}; differential ${d.diff > 0 ? '+' : ''}${d.diff}: `
+        + `${r.victor === 'att' ? 'the attacker wins' : 'the defender wins'}${r.decisive ? ' DECISIVELY (18.8)' : ''}; losses ${r.att} attacker / ${r.def} defender`
+        + `${r.both_plus_one ? ' (Hydraulic Recoil: +1 each)' : ''}${r.victor_may_add ? '; the victor may inflict +1 loss on both sides (Hydraulic Recoil)' : ''}`
+        + `${r.victor === 'att' ? '; the defender retreats and the attacker advances (18.7)' : ''} · apply the losses on the map`;
+    }
     case 'ie_alliance_resolution_start':
       return `Alliance Resolution (8.6) for ${esc(_IE_ALLY_REASON[d.reason] || d.reason)}${d.auto ? ' [at the turn advance: ties by a die]' : ''}: in this order, ${(d.order || []).map(x => `${f(x.power)} (${_ieInf(x.influence)})`).join(', ')}`;
     case 'ie_alliance_tie':
@@ -12356,3 +12376,5 @@ function _ieAllianceRow(game, me) {
       <button class="btn-ghost btn-sm" id="ally-btn" style="margin-top:.3rem">Resolve alliances</button>
     </div>`;
 }
+
+function _ieSp(id) { return String(id || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); }

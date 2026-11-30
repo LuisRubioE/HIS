@@ -365,6 +365,24 @@ const CastleAPI = {
     const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
     return _request('POST', `/games/${gameId}/ie/alliance-choice${q}`, { kind });
   },
+  async ieLandBattle(gameId, att, dfn, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle${q}`, { att, dfn });
+  },
+  async ieLandBattleView(gameId) {
+    return _request('GET', `/games/${gameId}/ie/land-battle`);
+  },
+  async ieLandBattleDeclare(gameId, decl, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/declare${q}`, decl);
+  },
+  async ieLandBattleCancel(gameId, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/land-battle/cancel${q}`);
+  },
+  async ieCombatTech(gameId, tech) {
+    return _request('POST', `/games/${gameId}/ie/combat-tech`, tech);
+  },
   async ieEndPhaseSteps(gameId) {
     return _request('POST', `/games/${gameId}/ie/end-phase-steps`);
   },

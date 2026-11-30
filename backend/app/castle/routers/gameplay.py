@@ -592,6 +592,115 @@ def ie_end_phase_steps(
     return result
 
 
+def _ie_is_mod(db, game, user) -> bool:
+    return user.role == his_models.UserRole.admin or any(
+        p.user_id == user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
+
+
+def _ie_player_or_mod(db, game_id, game, user, faction):
+    try:
+        return _get_player(db, game_id, user.id, faction)
+    except HTTPException:
+        if not _ie_is_mod(db, game, user):
+            raise
+        return None
+
+
+class IeLandBattleStart(BaseModel):
+    att: str
+    dfn: str
+
+
+@router.post("/games/{game_id}/ie/land-battle")
+def ie_land_battle_start(
+    game_id: int, data: IeLandBattleStart, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """A land battle action (15.2.6, 18.0): the acting power attacks dfn from att."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        r = deck_engine.ie_land_battle_start(db, game, player, data.att, data.dfn, current_user.id,
+                                             current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+class IeLandBattleDeclare(BaseModel):
+    support: dict = {}                 # {space: [army types]}
+    elite: Optional[str] = None
+    extra: int = 0
+    notes: str = ""
+    main: Optional[str] = None         # the defender: the main defender, among the players there
+    hold: list = []                    # the attacker: armies in the attacking space that do not attack
+
+
+@router.post("/games/{game_id}/ie/land-battle/declare")
+def ie_land_battle_declare(
+    game_id: int, data: IeLandBattleDeclare, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """A side's declaration (18.1, step 2); after the defender's the dice are rolled."""
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        r = deck_engine.ie_land_battle_declare(db, game, player, data.model_dump(), current_user.id,
+                                               current_user.display_name, is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return r
+
+
+@router.get("/games/{game_id}/ie/land-battle")
+def ie_land_battle_view(game_id: int, db: Session = Depends(get_db),
+                        current_user: his_models.User = Depends(get_castle_user)):
+    """The land battle being resolved, with each side's options from the map."""
+    game = _game_or_404(db, game_id)
+    st = (game.game_variables or {}).get("ie_battle")
+    return {"battle": deck_engine._ie_battle_view(game, st) if st else None,
+            "last": (game.game_variables or {}).get("ie_last_battle")}
+
+
+@router.post("/games/{game_id}/ie/land-battle/cancel")
+def ie_land_battle_cancel(
+    game_id: int, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    game = _game_or_404(db, game_id)
+    player = _ie_player_or_mod(db, game_id, game, current_user, faction)
+    try:
+        deck_engine.ie_land_battle_cancel(db, game, player, current_user.id, current_user.display_name,
+                                          is_admin=_ie_is_mod(db, game, current_user))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"ok": True}
+
+
+class IeCombatTech(BaseModel):
+    machine_guns: Optional[bool] = None
+    hydraulic_recoil: Optional[bool] = None
+
+
+@router.post("/games/{game_id}/ie/combat-tech")
+def ie_combat_tech(
+    game_id: int, data: IeCombatTech,
+    db: Session = Depends(get_db), current_user: his_models.User = Depends(get_castle_user),
+):
+    """18.5: Machine Guns and Hydraulic Recoil in effect. Any player or the moderator."""
+    game = _game_or_404(db, game_id)
+    if not _ie_is_mod(db, game, current_user) and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    r = deck_engine.ie_set_combat_tech(db, game, data.machine_guns, data.hydraulic_recoil,
+                                       current_user.id, current_user.display_name)
+    db.commit()
+    return r
+
+
 class IeAllianceResolutionRequest(BaseModel):
     reason: str = "end_phase"          # end_phase, shifting_alliances, alliance_system
 

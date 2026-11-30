@@ -1,0 +1,168 @@
+"""IE: land battles (castle/games/ie/battle.py, deck_engine.ie_land_battle_*; the
+rulebook 18.0 and its Land Battle Example, the Austro-Prussian War, replayed on
+the real map with its dice)."""
+import copy
+import json
+import os
+
+import pytest
+
+from app.castle import ie_tracks as T
+from app.castle import models as cm
+from app.castle.games.ie import battle as B
+from tests.conftest import FACTIONS
+
+BOARD = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "castle", "static", "data",
+                                    "ie-board.json")))
+INITIAL = BOARD["initialMarkers"]
+ARMY = lambda t, sp, face=0: {"kind": "piece", "type": t, "space": sp, "face": face}
+
+
+def _ms(*units, extra=()):
+    """The printed setup without its armies, with these units."""
+    groups = BOARD["pieces"]
+    ms = [copy.deepcopy(m) for m in INITIAL if (groups.get(m["type"]) or {}).get("group") not in ("army", "ec", "ef")]
+    return ms + [dict(u) for u in units] + [dict(x) for x in extra]
+
+
+# The Austro-Prussian War (18.0, Image 1): GE in Berlin (two armies and one just
+# deployed from reserve), GE in Silesia; the Saxons, allied to AU like Hanover and
+# Bavaria; two AU armies in Bohemia. New Rifles: +1 to GE.
+AUSTRO_PRUSSIAN = [ARMY("germany_army_1", "berlin"), ARMY("germany_army_3", "berlin"), ARMY("germany_army_7", "berlin"),
+                   ARMY("germany_army_2", "silesia"), ARMY("m_saxony_army", "saxony"), ARMY("m_hanover_army", "hanover"),
+                   ARMY("m_bavaria_army", "bavaria"), ARMY("austria_army_2", "bohemia"), ARMY("austria_army_3", "bohemia")]
+AU_ALLIES = [{"kind": "piece", "type": "austria_dipl", "space": s, "face": 1} for s in ("saxony", "hanover", "bavaria")]
+
+
+# ── the pure rules ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("diff,att,dfn,victor,decisive", [
+    (6, 0, 2, "att", True), (3, 1, 2, "att", False), (2, 1, 1, "att", False), (0, 1, 1, "att", False),
+    (-1, 1, 1, "def", False), (-3, 2, 1, "def", False), (-4, 2, 0, "def", True)])
+def test_the_crt(diff, att, dfn, victor, decisive):
+    r = B.crt(diff)
+    assert (r["att"], r["def"], r["victor"], r["decisive"]) == (att, dfn, victor, decisive)
+
+
+def test_hydraulic_recoil_and_machine_guns():
+    assert B.with_recoil(B.crt(0), True)["att"] == 2 and B.with_recoil(B.crt(0), True)["def"] == 2   # **
+    assert B.with_recoil(B.crt(3), True)["victor_may_add"] and B.with_recoil(B.crt(3), False)["att"] == 1
+    r = B.roll(1, 2, 5, 5, True, False, False)                       # both 3
+    assert (r["att_roll"], r["def_roll"], r["diff"]) == (3, 3, 0)
+    assert B.roll(1, 2, 5, 5, True, False, True)["def_roll"] == 2        # rebels: no Machine Guns
+
+
+def test_the_example_strengths_and_support():
+    board = T.board()
+    ms = _ms(*AUSTRO_PRUSSIAN, extra=AU_ALLIES)
+    af = [u for u in B.force(board, ms, "berlin") if u["type"] != "germany_army_7"]
+    df = B.force(board, ms, "saxony")
+    mods = B.modifiers(board, ms, "berlin", "saxony", af, df)
+    assert mods == {"att": [("Firepower", 4)], "def": [("Firepower", 2)]}
+    att_opts = B.support_options(board, ms, "berlin", "saxony", "att", "germany", {"saxony"})
+    sil = next(o for o in att_opts if o["space"] == "silesia")
+    assert sil["both"] and sil["max"] == 1 and not sil["why_half"]                # one army there: all of it
+    fp, _ = B.check_support(att_opts, {"silesia": ["germany_army_2"]}, "germany")
+    assert fp == 2
+    def_opts = B.support_options(board, ms, "berlin", "saxony", "def", "saxony", {"germany"})
+    assert {o["space"] for o in def_opts} >= {"hanover", "bavaria", "bohemia"}
+    boh = next(o for o in def_opts if o["space"] == "bohemia")
+    assert boh["max"] == 1                                                     # adjacent to the defender only
+    with pytest.raises(ValueError, match="Only 1 army"):
+        B.check_support(def_opts, {"bohemia": ["austria_army_2", "austria_army_3"]}, "saxony")
+    fp, det = B.check_support(def_opts, {"bohemia": ["austria_army_2"], "hanover": ["m_hanover_army"]}, "saxony")
+    assert fp == 2 and all(d["half"] for d in det)                             # not Saxon: halved
+    with pytest.raises(ValueError, match="two spaces"):
+        B.check_support(def_opts, {"bohemia": ["austria_army_2"], "hanover": ["m_hanover_army"],
+                                   "bavaria": ["m_bavaria_army"]}, "saxony")
+
+
+def test_modifiers_from_the_map():
+    board = T.board()
+    # reduced armies only; a fort; a difficult connection; low stability
+    ms = _ms(ARMY("france_army_1", "provence", 1), ARMY("m_piedmont_army_1", "piedmont", 1),
+             extra=[{"kind": "piece", "type": "fort", "space": "piedmont", "face": 1}])
+    for m in ms:
+        if m["type"] == "france_stability":
+            m["space"] = "pd.france.stability.1"
+    k = B.edge(board, "provence", "piedmont")
+    af, df = B.force(board, ms, "provence"), B.force(board, ms, "piedmont")
+    mods = dict((l.split(" (")[0], v) for l, v in B.modifiers(board, ms, "provence", "piedmont", af, df)["att"])
+    assert mods["Firepower"] == 1 and mods["Low stability"] == -1 and mods["Only reduced armies"] == -1
+    assert ("Attacking along a" in " ".join(B.modifiers(board, ms, "provence", "piedmont", af, df)["att"][i][0]
+                                            for i in range(len(mods)))) == (k != "clear")
+    dmods = B.modifiers(board, ms, "provence", "piedmont", af, df)["def"]
+    assert ("Fort (level 2)", 2) in dmods and not any("reduced" in l for l, _ in dmods)   # in a fort: no -1
+
+
+def test_efs_fight_rebels_not_armies():
+    board = T.board()
+    ms = _ms(ARMY("france_army_1", "algeria"), {"kind": "piece", "type": "france_ef", "space": "algeria"})
+    f = B.force(board, ms, "algeria")
+    assert B.firepower(f, [{"_group": "army", "_rebel": False}]) == 2           # the EF: 0 against an army
+    assert B.firepower(f, [{"_group": "army", "_rebel": True}]) == 4
+
+
+# ── the database: the example, step by step ──────────────────────────────────
+
+def _setup(new_game, admin_api, ms, **gv):
+    g = new_game("ie")
+    gid = g["id"]
+    admin_api("PATCH", f"/games/{gid}/variables", json={"game_variables": dict({"ie_board": True, "ie_markers": ms}, **gv)})
+    return gid
+
+
+def _rig(monkeypatch, dice):
+    from app.castle import deck_engine as de
+    seq = iter(dice)
+
+    class R:
+        def die(self, sides=6, *, why=""):
+            return next(seq)
+    monkeypatch.setattr(de, "rng_for", lambda db, game: R())
+
+
+def test_the_austro_prussian_war(new_game, admin_api, player_api, db, monkeypatch):
+    gid = _setup(new_game, admin_api, _ms(*AUSTRO_PRUSSIAN, extra=AU_ALLIES))
+    _rig(monkeypatch, [5, 2])                                                  # GE 5, AU 2
+    ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    au = player_api(f"p{FACTIONS['ie'].index('austria') + 1}")
+    v = ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"},
+           params={"faction": "germany"}).json()
+    assert v["main_defender"] == "saxony" and v["step"] == "att"
+    early = au("POST", f"/games/{gid}/ie/land-battle/declare", json={}, params={"faction": "austria"}, ok=False)
+    assert early.status_code == 400 and "attacker" in early.json()["detail"]
+    v = ge("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "germany"}, json={
+        "support": {"silesia": ["germany_army_2"]}, "extra": 1, "notes": "New Rifles", "hold": ["germany_army_7"]}).json()
+    assert v["step"] == "def" and dict(v["modifiers"]["att"])["Firepower"] == 4
+    r = au("POST", f"/games/{gid}/ie/land-battle/declare", params={"faction": "austria"}, json={
+        "support": {"bohemia": ["austria_army_2"], "hanover": ["m_hanover_army"]}}).json()["done"]
+    assert r["totals"] == {"att": 7, "def": 4} and r["bdrm"] == 3
+    assert r["diff"] == 6 and r["result"]["decisive"] and (r["result"]["att"], r["result"]["def"]) == (0, 2)
+    gv = admin_api("GET", f"/games/{gid}").json()["game_variables"]
+    assert "ie_battle" not in gv and gv["ie_last_battle"]["diff"] == 6
+
+
+def test_wrong_battles_are_refused(new_game, admin_api, player_api):
+    gid = _setup(new_game, admin_api, _ms(*AUSTRO_PRUSSIAN, extra=AU_ALLIES))
+    ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    bad = lambda att, dfn: ge("POST", f"/games/{gid}/ie/land-battle", json={"att": att, "dfn": dfn},
+                               params={"faction": "germany"}, ok=False).json()["detail"]
+    assert "unit of yours" in bad("bohemia", "saxony")
+    assert "adjacent" in bad("berlin", "bohemia")
+    assert "own units" in bad("berlin", "silesia")
+    ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"}, params={"faction": "germany"})
+    assert "already" in bad("silesia", "saxony")
+    ge("POST", f"/games/{gid}/ie/land-battle/cancel", params={"faction": "germany"})
+    ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "silesia", "dfn": "saxony"}, params={"faction": "germany"})
+
+
+def test_an_independent_minor_defends_by_itself(new_game, admin_api, player_api, monkeypatch):
+    gid = _setup(new_game, admin_api, _ms(ARMY("germany_army_1", "berlin"), ARMY("m_saxony_army", "saxony", 1)),
+                 ie_machine_guns=True)
+    _rig(monkeypatch, [1, 6])
+    ge = player_api(f"p{FACTIONS['ie'].index('germany') + 1}")
+    ge("POST", f"/games/{gid}/ie/land-battle", json={"att": "berlin", "dfn": "saxony"}, params={"faction": "germany"})
+    r = ge("POST", f"/games/{gid}/ie/land-battle/declare", json={}, params={"faction": "germany"}).json()["done"]
+    assert r["decl"]["def"]["auto"] and r["att_roll"] == 3                     # Machine Guns: 1 is 3
+    assert r["totals"] == {"att": 2, "def": 0}                                 # reduced, alone: 1 - 1

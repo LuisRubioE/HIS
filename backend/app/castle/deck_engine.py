@@ -5715,6 +5715,213 @@ def ie_alliance_choose(
     return _ie_alliance_run(db, game, user_id, user_name, choice=kind)
 
 
+def _ie_battle_side_player(game: models.CastleGame, markers: list, power: Optional[str]) -> Optional[str]:
+    """Who answers for a side: its player, or the player allied to a minor power;
+    None for an independent minor power or rebels (answered by the server)."""
+    from .hand_sizes import IE_PLAYERS as _P
+    from . import ie_tracks as _iet
+    if power in _P:
+        return power
+    for p in _P:
+        if power and power in _iet.allied_minors(markers, p):
+            return p
+    return None
+
+
+def _ie_battle_view(game: models.CastleGame, st: dict) -> dict:
+    """The battle's state, with each side's options worked out from the map now."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    board = _iet.board()
+    markers = [m for m in (game.game_variables or {}).get("ie_markers") or [] if isinstance(m, dict)]
+    att, dfn = st["att"], st["dfn"]
+    hold = set(st.get("hold") or [])               # armies deployed this impulse do not attack (15.2.3)
+    af = [u for u in _b.force(board, markers, att, rebels=False if att == dfn else None) if u["type"] not in hold]
+    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    mods = _b.modifiers(board, markers, att, dfn, af, df)
+    apow = {u["_power"] for u in af}
+    dpow = {u["_power"] for u in df}
+    main_def = st.get("main_defender") or _b.main_defender(board, df)[0]
+    return dict(st, modifiers=mods, main_defender=main_def,
+                def_player=_ie_battle_side_player(game, markers, main_def),
+                att_force=[{"type": u["type"], "face": u.get("face") or 0} for u in af],
+                def_force=[{"type": u["type"], "face": u.get("face") or 0} for u in df],
+                fort=_b.fort_level(markers, dfn) if att != dfn else 0,
+                support={"att": _b.support_options(board, markers, att, dfn, "att", st["attacker"], dpow - apow),
+                         "def": _b.support_options(board, markers, att, dfn, "def", main_def, apow - dpow)},
+                elites={"att": _b.elites(board, af), "def": _b.elites(board, df)})
+
+
+def ie_land_battle_start(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer, att: str, dfn: str,
+    user_id: int, user_name: str,
+) -> dict:
+    """Start a land battle action (15.2.6, 18.1): the attacking space, the defending one.
+    The attacker then declares support, elite and other modifiers (ie_land_battle_declare)."""
+    if game.game_type_code != "ie":
+        raise ValueError("Land battles are only available in Imperial Elegy")
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    gv = dict(game.game_variables or {})
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("Land battles need the map in use")
+    if gv.get("ie_battle"):
+        raise ValueError("A land battle is already being resolved")
+    board = _iet.board()
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    me = player.faction
+    if att not in board["by_id"] or dfn not in board["by_id"]:
+        raise ValueError("Choose two land spaces")
+    mine = {me} | _iet.allied_minors(markers, me)
+    af = _b.force(board, markers, att, rebels=False if att == dfn else None)
+    if not any(u["_power"] in mine for u in af):
+        raise ValueError("The attacking space must contain a unit of yours (15.2.6)")
+    if att == dfn:
+        if not _b.force(board, markers, dfn, rebels=True):
+            raise ValueError("A battle within one space is only against rebels there (15.2.6)")
+    else:
+        if _b.edge(board, att, dfn) is None:
+            raise ValueError("The defending space must be adjacent to the attacking one (15.2.6)")
+        df = _b.force(board, markers, dfn)
+        if not df and not _b.fort_level(markers, dfn):
+            raise ValueError("There are no units or fort to attack there")
+        if df and all(u["_power"] in mine for u in df):
+            raise ValueError("Those are your own units")
+    turn = _current_turn(db, game.id)
+    df = _b.force(board, markers, dfn, rebels=True if att == dfn else None)
+    main_def, choices = _b.main_defender(board, df)
+    if not main_def and att != dfn:
+        main_def = _ie_control_of_space(markers, dfn)
+    st = {"att": att, "dfn": dfn, "attacker": me, "main_defender": main_def, "def_choices": choices,
+          "step": "att", "turn": turn, "decl": {}}
+    gv["ie_battle"] = st
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_land_battle_start",
+         {"attacker": me, "att": att, "dfn": dfn, "defender": main_def})
+    return _ie_battle_view(game, st)
+
+
+def _ie_control_of_space(markers: list, sid: str) -> Optional[str]:
+    from .hand_sizes import _ie_control_of
+    return _ie_control_of(markers, sid)
+
+
+def ie_land_battle_declare(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], decl: dict,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """A side's declaration (18.1 step 2: support, elite, cards and other modifiers),
+    the attacker first. After the defender's, the dice are rolled and the CRT read."""
+    from .games.ie import battle as _b
+    from . import ie_tracks as _iet
+    gv = dict(game.game_variables or {})
+    st = dict(gv.get("ie_battle") or {})
+    if not st:
+        raise ValueError("No land battle is being resolved")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    side = st["step"]
+    if side == "def" and decl.get("main") and decl["main"] in (st.get("def_choices") or []):
+        st["main_defender"] = decl["main"]
+    if side == "att":
+        st["hold"] = [t for t in (decl.get("hold") or []) if isinstance(t, str)]
+    view = _ie_battle_view(game, st)
+    who = st["attacker"] if side == "att" else _ie_battle_side_player(game, markers, st["main_defender"])
+    if not is_admin and (not player or (player.faction != who and not (side == "def" and player.faction in (st.get("def_choices") or [])))):
+        raise ValueError("It is the " + ("attacker's" if side == "att" else "defender's") + " declaration")
+    main_power = st["attacker"] if side == "att" else st["main_defender"]
+    sup, detail = _b.check_support(view["support"][side], decl.get("support") or {}, main_power)
+    elite = decl.get("elite") or None
+    if elite and elite not in {e["type"] for e in view["elites"][side]}:
+        raise ValueError("Only an EC, an elite colonial EF or the Zouaves in the main force can be committed (18.2.1)")
+    extra = int(decl.get("extra") or 0)
+    if abs(extra) > 6:
+        raise ValueError("Other modifiers: between -6 and +6")
+    st["decl"] = dict(st.get("decl") or {})
+    st["decl"][side] = {"support": detail, "support_fp": sup, "elite": elite, "extra": extra,
+                        "notes": str(decl.get("notes") or "")[:200]}
+    turn = st["turn"]
+    _log(db, game.id, turn, user_id, user_name, "ie_land_battle_declared", dict(st["decl"][side], side=side,
+         power=main_power))
+    if side == "att":
+        st["step"] = "def"
+        if _ie_battle_side_player(game, markers, st["main_defender"]) is None:
+            st["decl"]["def"] = {"support": [], "support_fp": 0, "elite": None, "extra": 0, "notes": "", "auto": True}
+            return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+        gv["ie_battle"] = st
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        return _ie_battle_view(game, st)
+    return _ie_battle_roll(db, game, gv, st, view, user_id, user_name)
+
+
+def _ie_battle_roll(db, game, gv, st, view, user_id, user_name) -> dict:
+    from .games.ie import battle as _b
+    total = {}
+    for side in ("att", "def"):
+        d = st["decl"][side]
+        total[side] = sum(v for _, v in view["modifiers"][side]) + d["support_fp"] + (1 if d["elite"] else 0) + d["extra"]
+    rng = rng_for(db, game)
+    ad = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: attacker")
+    dd = rng.die(why=f"IE 18.4 land battle {st['att']} → {st['dfn']}: defender")
+    from . import ie_tracks as _iet
+    board, markers = _iet.board(), [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    df = _b.force(board, markers, st["dfn"], rebels=True if st["att"] == st["dfn"] else None)
+    def_rebel = bool(df) and all(u["_rebel"] for u in df)       # the attacker is a player's force
+    r = _b.roll(ad, dd, total["att"], total["def"], bool(gv.get("ie_machine_guns")), False, def_rebel)
+    res = _b.with_recoil(_b.crt(r["diff"]), bool(gv.get("ie_hydraulic_recoil")))
+    out = dict(r, result=res, totals=total, modifiers=view["modifiers"], decl=st["decl"], att=st["att"], dfn=st["dfn"],
+               attacker=st["attacker"], defender=st["main_defender"], machine_guns=bool(gv.get("ie_machine_guns")),
+               hydraulic_recoil=bool(gv.get("ie_hydraulic_recoil")))
+    gv.pop("ie_battle", None)
+    gv["ie_last_battle"] = out
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle", out)
+    return {"done": out}
+
+
+def ie_land_battle_cancel(db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer],
+                          user_id: int, user_name: str, is_admin: bool = False) -> None:
+    """The attacker (or the moderator) calls the battle off before the dice."""
+    gv = dict(game.game_variables or {})
+    st = gv.get("ie_battle")
+    if not st:
+        raise ValueError("No land battle is being resolved")
+    if not is_admin and (not player or player.faction != st["attacker"]):
+        raise ValueError("Only the attacker can call the battle off")
+    gv.pop("ie_battle", None)
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, st["turn"], user_id, user_name, "ie_land_battle_cancelled", {"att": st["att"], "dfn": st["dfn"]})
+
+
+def ie_set_combat_tech(db: Session, game: models.CastleGame, machine_guns: Optional[bool],
+                       hydraulic_recoil: Optional[bool], user_id: int, user_name: str) -> dict:
+    """18.5: Machine Guns and Hydraulic Recoil in effect (once their events are played)."""
+    gv = dict(game.game_variables or {})
+    ch = {}
+    for k, v in (("ie_machine_guns", machine_guns), ("ie_hydraulic_recoil", hydraulic_recoil)):
+        if v is not None and bool(gv.get(k)) != bool(v):
+            gv[k] = bool(v)
+            ch[k] = bool(v)
+    if ch:
+        game.game_variables = gv
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(game, "game_variables")
+        db.flush()
+        _log(db, game.id, _current_turn(db, game.id), user_id, user_name, "ie_combat_tech", ch)
+    return {"machine_guns": bool(gv.get("ie_machine_guns")), "hydraulic_recoil": bool(gv.get("ie_hydraulic_recoil"))}
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,

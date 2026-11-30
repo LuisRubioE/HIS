@@ -51,7 +51,8 @@ def board() -> dict:
         slot_ids = [s["id"] for pn in d.get("panels", []) for s in pn.get("slots", [])]
         _B = {"spaces": d.get("spaces", []), "by_id": {s["id"]: s for s in d.get("spaces", [])},
               "seas": d.get("seas", []), "pieces": d.get("pieces", {}), "powers": d.get("powers", {}),
-              "adj": adj, "cell_ids": slot_ids + [b["id"] for b in d.get("boxes", [])]}
+              "adj": adj, "edges_raw": d.get("edges", []),
+              "cell_ids": slot_ids + [b["id"] for b in d.get("boxes", [])]}
     return _B
 
 
