@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=71';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=72';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=65';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
@@ -7100,7 +7100,12 @@ function renderInfoPanel(game, deckState) {
         <label class="text-sm" title="12.13, 20.6: if your Industrialization roll fails, flip your chit to its auto side. In the next end phase you industrialize automatically if you play a card of any CP value into industrialization; then discard the chit (untick this).">
           <input type="checkbox" id="ind-auto" ${(_iePlayer?.extra_state || {}).auto_industrialization ? 'checked' : ''}> Auto industrialization chit (my last roll failed)</label>
         ${(_iePlayer?.extra_state || {}).auto_industrialization
-          ? `<span class="text-xs text-muted">${((_iePlayer?.extra_state || {}).industrialization ?? 0) > 0 ? 'You industrialize automatically in this end phase: no roll (untick it after).' : 'Play a card of any CP into industrialization this turn and you industrialize automatically.'}</span>` : ''}
+          ? `<span class="text-xs text-muted">${((_iePlayer?.extra_state || {}).industrialization ?? 0) > 0 ? 'You industrialize automatically in this end phase, without a roll.' : 'Play a card of any CP into industrialization this turn and you industrialize automatically.'}</span>` : ''}
+      </div>
+      <div class="flex items-center gap-sm" style="margin-top:.3rem">
+        ${(game.game_variables || {}).ie_industrialized_turn === (game.current_turn || 1)
+          ? '<span class="text-sm text-muted">Industrialization (20.6) resolved this turn: see the journal.</span>'
+          : '<button class="btn-ghost btn-sm" id="ind-step-btn" title="End Phase, step 6 (20.6): CASTLE rolls for every power that put CP into industrialization (die + CP, +1 for dominating Power Projection; 5+, 6+ for Russia and the Ottoman; the auto chit succeeds without a roll), raises the industry markers and places or removes the auto chits. Once per turn; if nobody presses it, it runs when the turn advances.">Run Industrialization (20.6) for everyone</button>'}
       </div>` : ''}
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
@@ -7135,6 +7140,12 @@ function renderInfoPanel(game, deckState) {
       } catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
     };
     qs('#ind-add-btn', actDiv)?.addEventListener('click', () => _indChange(1));
+    qs('#ind-step-btn', actDiv)?.addEventListener('click', async (ev) => {
+      if (!confirm('End Phase, step 6: run the Industrialization rolls for every power now? It is done once per turn.')) return;
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.ieIndustrialize(currentGameId); await loadGameDetail(currentGameId); }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+    });
     qs('#ind-auto', actDiv)?.addEventListener('change', async (ev) => {
       try {
         await CastleAPI.ieAutoIndustrialization(currentGameId, ev.target.checked, activeFaction);
@@ -9737,6 +9748,14 @@ function _formatLogEntryText(e) {
       return `${f(d.faction)} played ${esc(d.card_name || 'New Administration')} — may redraw a National Goal`;
     case 'ie_industrialization':
       return `${f(d.faction)} ${d.delta >= 0 ? 'added' : 'removed'} ${Math.abs(d.delta)} CP ${d.delta >= 0 ? 'to' : 'from'} this turn's Industrialization CP (now ${d.total})`;
+    case 'ie_industrialization_roll': {
+      const ind = d.industry ? ` · industry ${d.industry.from ?? '?'} → ${d.industry.to}${d.industry.to === d.industry.top && d.industry.from === d.industry.top ? ' (already at the top)' : ''}` : '';
+      if (d.auto) return `${f(d.faction)} industrializes automatically (auto chit, ${d.cp} CP played)${ind}; the chit is discarded`;
+      return `${f(d.faction)} Industrialization: die ${d.die} + ${d.cp} CP${d.bonus ? ' + 1 (Power Projection)' : ''} = ${d.total} (needs ${d.target}): `
+        + (d.success ? `success${ind}` : 'failure; it takes the auto industrialization chit') + (d.reason === 'turn_advance' ? ' [run at the turn advance]' : '');
+    }
+    case 'ie_industrialization_step':
+      return `End Phase, Industrialization (20.6): ${d.powers} power${d.powers === 1 ? '' : 's'} rolled${(d.dominating || []).length ? `; dominating Power Projection: ${d.dominating.map(x => f(x)).join(', ')}` : ''}`;
     case 'ie_auto_industrialization':
       return d.on ? `${f(d.faction)} flipped their Industrialization chit to its auto side: next end phase they industrialize with a card of any CP (12.13)`
                   : `${f(d.faction)} discarded their auto industrialization chit`;

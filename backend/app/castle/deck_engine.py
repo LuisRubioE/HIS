@@ -5467,6 +5467,69 @@ def ie_set_auto_industrialization(
     return bool(on)
 
 
+def ie_industrialize(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "button", turn: Optional[int] = None,
+) -> dict:
+    """The End Phase's Industrialization step (20.6; castle/games/ie/industrialize.py):
+    every power with CP in industrialization this turn industrializes (its auto chit)
+    or rolls; the industry marker goes up on a success, the auto chit is taken or
+    discarded, and the turn's Industrialization CP go back to zero. Once per turn."""
+    if game.game_type_code != "ie":
+        raise ValueError("Industrialization is only available in Imperial Elegy")
+    from .games.ie import industrialize as _ind
+    from . import ie_tracks as _iet
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("ie_industrialized_turn") == turn:
+        raise ValueError("Industrialization has already been resolved this turn")
+    players = {p.faction: p for p in game.players if p.status == "confirmed" and p.faction in _ind.IE_PLAYERS}
+    invested = {f: int((p.extra_state or {}).get("industrialization", 0)) for f, p in players.items()}
+    invested = {f: cp for f, cp in invested.items() if cp > 0}
+    ms = gv.get("ie_markers") if (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)) else None
+    markers = [dict(m) for m in ms if isinstance(m, dict)] if ms is not None else None
+    pp = {p: min(_iet.PP_TOP, _iet.power_projection(markers, p)["value"]) for p in _ind.IE_PLAYERS} if markers else {}
+    dom = _ind.dominating(pp)
+    rng = rng_for(db, game)
+    out = []
+    for f in _ind.order(invested):
+        pl = players[f]
+        extra = dict(pl.extra_state or {})
+        auto = bool(extra.get("auto_industrialization"))
+        bonus = 1 if f in dom else 0
+        die = None if auto else rng.die(why=f"IE 20.6 Industrialization: {f}")
+        r = _ind.roll_one(f, invested[f], auto, bonus, die)
+        moved = None
+        if r["success"]:
+            extra["auto_industrialization"] = False
+            if markers is not None:
+                m = next((x for x in markers if x.get("type") == f"{f}_industry"), None)
+                cells = _iet._numbered(f"pd.{f}.industry.")
+                if m and cells:
+                    was = _iet._track_at(markers, f"{f}_industry")
+                    top = int(cells[-1].rsplit(".", 1)[1])
+                    new = min(top, (was or 0) + 1)
+                    m["space"] = f"pd.{f}.industry.{new}"
+                    moved = {"from": was, "to": new, "top": top}
+        else:
+            extra["auto_industrialization"] = True
+        extra["industrialization"] = 0
+        pl.extra_state = extra
+        out.append(dict(r, faction=f, cp=invested[f], bonus=bonus, industry=moved))
+        _log(db, game.id, turn, user_id, user_name, "ie_industrialization_roll",
+             dict(r, faction=f, cp=invested[f], bonus=bonus, industry=moved, reason=reason))
+    gv["ie_industrialized_turn"] = turn
+    if markers is not None:
+        gv["ie_markers"] = markers
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_industrialization_step",
+         {"powers": len(out), "dominating": sorted(dom), "reason": reason})
+    return {"results": out, "dominating": sorted(dom)}
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,
@@ -5566,6 +5629,15 @@ def _ie_reset_turn_tracks(
     zero when the turn advances. Called on every advance path — the normal
     turn, the Great War turn track, and the final turn that ends the game."""
     _ie_clear_all_chains(db, game, turn, user_id, user_name)
+    # 20.6 not run by its button this turn, and CP were put into it: run it now,
+    # so that no roll is lost (the industry then counts from the next turn's deal)
+    gv = game.game_variables or {}
+    if gv.get("ie_industrialized_turn") != turn and any(
+            int((p.extra_state or {}).get("industrialization", 0)) > 0 for p in game.players if p.status == "confirmed"):
+        try:
+            ie_industrialize(db, game, user_id, user_name, reason="turn_advance", turn=turn)
+        except ValueError:
+            pass
     _ie_clear_all_industrialization(db, game, turn, user_id, user_name)
 
 

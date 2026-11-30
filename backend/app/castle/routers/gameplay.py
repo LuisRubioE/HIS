@@ -552,6 +552,26 @@ def ie_industrialization(
     return {"industrialization": total}
 
 
+@router.post("/games/{game_id}/ie/industrialize")
+def ie_industrialize(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Run the End Phase's Industrialization step (20.6) for every power, once a turn.
+    Any player of the game or the moderator may press it."""
+    game = _game_or_404(db, game_id)
+    if current_user.role != his_models.UserRole.admin and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_industrialize(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
 class IeAutoIndustrializationRequest(BaseModel):
     on: bool
 
