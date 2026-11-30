@@ -5601,6 +5601,120 @@ def ie_end_phase_steps(
     return rep
 
 
+IE_ALLIANCE_REASONS = {"end_phase": "End Phase (20.9)", "shifting_alliances": "Shifting Alliances",
+                       "alliance_system": "Alliance System"}
+
+
+def _ie_alliance_run(db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+                     choice: Optional[str] = None, auto: bool = False) -> dict:
+    """Go on with the Alliance Resolution in progress (gv.ie_alliance_res) until a
+    player must choose a tie or every power is resolved. auto: ties by a die."""
+    from .games.ie import alliances as _al
+    import copy
+    gv = dict(game.game_variables or {})
+    st = copy.deepcopy(gv.get("ie_alliance_res"))
+    if not st:
+        raise ValueError("No Alliance Resolution is in progress")
+    markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
+    rng = rng_for(db, game)
+    turn = st["turn"]
+    while st["queue"]:
+        p = st["queue"][0]
+        pend = st.get("pending") or {}
+        rolls = pend.get("rolls") if pend.get("power") == p else None
+        pick = choice if pend.get("power") == p else None
+        if rolls and auto and pick is None:
+            pick = rng.choice(pend["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+        out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=rolls)
+        if out.get("ask"):
+            if auto:
+                pick = rng.choice(out["ask"], why=f"IE 8.6 Alliance Resolution: {p} tie settled at the turn advance")
+                out = _al.resolve(markers, p, lambda why: rng.die(why=why), choice=pick, rolls=out["rolls"])
+                out["by_die"] = True
+            else:
+                st["pending"] = {"power": p, "ask": out["ask"], "rolls": out["rolls"]}
+                gv["ie_alliance_res"] = st
+                gv["ie_markers"] = markers
+                game.game_variables = gv
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(game, "game_variables")
+                db.flush()
+                _log(db, game.id, turn, user_id, user_name, "ie_alliance_tie",
+                     {"power": p, "ask": out["ask"], "rolls": out["rolls"], "influence": out["influence"]})
+                return {"pending": st["pending"]}
+        elif rolls and auto and choice is None:
+            out["by_die"] = True
+        _al.apply(markers, p, out)
+        st["queue"].pop(0)
+        st["pending"] = None
+        st["done"].append(p)
+        _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolved", dict(out, reason=st["reason"]))
+        choice = None
+    gv.pop("ie_alliance_res", None)
+    if st["reason"] == "end_phase":
+        gv["ie_alliance_end_turn"] = turn
+    gv["ie_markers"] = markers
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    wtt = next((m for m in markers if m.get("type") == "wtt"), None)
+    _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_done",
+         {"reason": st["reason"], "powers": st["done"], "crisis": (wtt or {}).get("space") == "wtt.5"})
+    return {"pending": None, "done": st["done"]}
+
+
+def ie_alliance_resolution(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "end_phase", auto: bool = False, turn: Optional[int] = None,
+) -> dict:
+    """Start the Alliance Resolution Step (8.6; castle/games/ie/alliances.py): in the
+    End Phase (20.9, once a turn) or for the Shifting Alliances or Alliance System
+    events. It stops where a player must choose a tie (ie_alliance_choose)."""
+    if game.game_type_code != "ie":
+        raise ValueError("The Alliance Resolution is only available in Imperial Elegy")
+    if reason not in IE_ALLIANCE_REASONS:
+        raise ValueError("Unknown reason for an Alliance Resolution")
+    from .games.ie import alliances as _al
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("great_war"):
+        raise ValueError("There is no Alliance Resolution during the Great War")
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("The Alliance Resolution needs the map in use")
+    if gv.get("ie_alliance_res"):
+        raise ValueError("An Alliance Resolution is already in progress")
+    if reason == "end_phase" and gv.get("ie_alliance_end_turn") == turn:
+        raise ValueError("This turn's End Phase Alliance Resolution has already been done")
+    markers = [m for m in gv["ie_markers"] if isinstance(m, dict)]
+    queue = _al.order(markers)
+    gv["ie_alliance_res"] = {"reason": reason, "turn": turn, "queue": queue, "done": [], "pending": None}
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_alliance_resolution_start", {
+        "reason": reason, "order": [{"power": p, "influence": _al.influence(markers, p)} for p in queue],
+        "auto": auto})
+    return _ie_alliance_run(db, game, user_id, user_name, auto=auto)
+
+
+def ie_alliance_choose(
+    db: Session, game: models.CastleGame, player: Optional[models.CastleGamePlayer], kind: str,
+    user_id: int, user_name: str, is_admin: bool = False,
+) -> dict:
+    """The tied power's player (or the moderator) chooses where it shifts (8.6)."""
+    st = (game.game_variables or {}).get("ie_alliance_res") or {}
+    pend = st.get("pending")
+    if not pend:
+        raise ValueError("No Alliance Resolution is waiting for a choice")
+    if not is_admin and (not player or player.faction != pend["power"]):
+        raise ValueError("Only the tied power's player chooses")
+    if kind not in pend["ask"]:
+        raise ValueError("Choose one of the tied results")
+    return _ie_alliance_run(db, game, user_id, user_name, choice=kind)
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,
@@ -5706,6 +5820,18 @@ def _ie_reset_turn_tracks(
             and isinstance(gv.get("ie_markers"), list):
         try:
             ie_end_phase_steps(db, game, user_id, user_name, reason="turn_advance", turn=turn)
+        except ValueError:
+            pass
+    # 20.9 not done this turn (or left waiting for a tie): done now, ties by a die,
+    # since nobody can be asked once the turn has moved on
+    gv = game.game_variables or {}
+    if not gv.get("great_war") and gv.get("ie_board") and isinstance(gv.get("ie_markers"), list):
+        try:
+            if gv.get("ie_alliance_res"):
+                _ie_alliance_run(db, game, user_id, user_name, auto=True)
+            gv = game.game_variables or {}
+            if gv.get("ie_alliance_end_turn") != turn:
+                ie_alliance_resolution(db, game, user_id, user_name, reason="end_phase", auto=True, turn=turn)
         except ValueError:
             pass
     # 20.6 not run by its button this turn, and CP were put into it: run it now,

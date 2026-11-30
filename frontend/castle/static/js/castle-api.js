@@ -358,6 +358,13 @@ const CastleAPI = {
   async ieIndustrialize(gameId) {
     return _request('POST', `/games/${gameId}/ie/industrialize`);
   },
+  async ieAllianceResolution(gameId, reason) {
+    return _request('POST', `/games/${gameId}/ie/alliance-resolution`, { reason });
+  },
+  async ieAllianceChoice(gameId, kind, faction = null) {
+    const q = faction ? `?faction=${encodeURIComponent(faction)}` : '';
+    return _request('POST', `/games/${gameId}/ie/alliance-choice${q}`, { kind });
+  },
   async ieEndPhaseSteps(gameId) {
     return _request('POST', `/games/${gameId}/ie/end-phase-steps`);
   },

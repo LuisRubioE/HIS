@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=73';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=74';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=65';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
@@ -7107,7 +7107,8 @@ function renderInfoPanel(game, deckState) {
           ? '<span class="text-sm text-muted">Industrialization (20.6) resolved this turn: see the journal.</span>'
           : '<button class="btn-ghost btn-sm" id="ind-step-btn" title="End Phase, step 6 (20.6): CASTLE rolls for every power that put CP into industrialization (die + CP, +1 for dominating Power Projection; 5+, 6+ for Russia and the Ottoman; the auto chit succeeds without a roll), raises the industry markers and places or removes the auto chits. Once per turn; if nobody presses it, it runs when the turn advances.">Run Industrialization (20.6) for everyone</button>'}
       </div>
-      ${_ieEndPhaseRow(game, _iePlayer)}` : ''}
+      ${_ieEndPhaseRow(game, _iePlayer)}
+      ${_ieAllianceRow(game, _iePlayer)}` : ''}
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
         <input id="chain-cp" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you are chaining" />
@@ -7159,6 +7160,18 @@ function renderInfoPanel(game, deckState) {
       try { await CastleAPI.ieEndPhaseSteps(currentGameId); await loadGameDetail(currentGameId); }
       catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
     });
+    qs('#ally-btn', actDiv)?.addEventListener('click', async (ev) => {
+      const reason = qs('#ally-reason', actDiv).value;
+      const label = qs('#ally-reason', actDiv).selectedOptions[0].textContent;
+      if (!confirm(`Alliance Resolution (8.6) for ${label} now? CASTLE rolls for every power, from the most MPIT influence down, moves the alliance markers and resets the MPIT. A power whose result is tied waits for its player.`)) return;
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.ieAllianceResolution(currentGameId, reason); await loadGameDetail(currentGameId); }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+    });
+    actDiv.querySelectorAll('[data-ally-kind]').forEach(b => b.addEventListener('click', async () => {
+      try { await CastleAPI.ieAllianceChoice(currentGameId, b.dataset.allyKind, activeFaction); await loadGameDetail(currentGameId); }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    }));
     qs('#ind-auto', actDiv)?.addEventListener('change', async (ev) => {
       try {
         await CastleAPI.ieAutoIndustrialization(currentGameId, ev.target.checked, activeFaction);
@@ -9790,6 +9803,20 @@ function _formatLogEntryText(e) {
       if (d.tension) parts.push(`World Tension (20.10): ${d.tension.from} → ${d.tension.to}`);
       return `End Phase steps${d.reason === 'turn_advance' ? ' [run at the turn advance]' : ''}: ` + parts.join(' · ');
     }
+    case 'ie_alliance_resolution_start':
+      return `Alliance Resolution (8.6) for ${esc(_IE_ALLY_REASON[d.reason] || d.reason)}${d.auto ? ' [at the turn advance: ties by a die]' : ''}: in this order, ${(d.order || []).map(x => `${f(x.power)} (${_ieInf(x.influence)})`).join(', ')}`;
+    case 'ie_alliance_tie':
+      return `${f(d.power)} Alliance Resolution: ${_ieRolls(d.rolls)}: a tie, its player chooses between ${(d.ask || []).map(k => _IE_ALLY[k]).join(' and ')}`;
+    case 'ie_alliance_resolved': {
+      const box = (b) => _IE_BOX[String(b || '').replace('alliance.', '')] || b;
+      const how = d.no_roll ? 'no roll, no shift possible' : d.auto ? (d.kind ? `only ${_IE_ALLY[d.kind]} influence, no roll` : 'no influence')
+        : `${_ieRolls(d.rolls)}: ${_IE_ALLY[d.kind]}${d.chosen ? (d.by_die ? ' (tie, settled by a die)' : ' (tie, chosen by its player)') : ''}${d.double ? ', 10 or more ahead: two shifts' : ''}`;
+      const move = d.from === d.to ? `stays in ${box(d.to)}` : `${box(d.from)} → ${box(d.to)}`;
+      const why = (d.why || []).filter(w => w !== 'already neutral');
+      return `${f(d.power)} Alliance Resolution: ${how}; ${move}${why.length ? ` (${esc(why.join('; '))})` : ''}; MPIT reset`;
+    }
+    case 'ie_alliance_resolution_done':
+      return `Alliance Resolution (8.6) done for ${esc(_IE_ALLY_REASON[d.reason] || d.reason)}${d.crisis ? ' · ⚠ World Tension is at 5: make a crisis roll (23.0)' : ''}`;
     case 'ie_auto_industrialization':
       return d.on ? `${f(d.faction)} flipped their Industrialization chit to its auto side: next end phase they industrialize with a card of any CP (12.13)`
                   : `${f(d.faction)} discarded their auto industrialization chit`;
@@ -12296,5 +12323,36 @@ function _ieEndPhaseRow(game, me) {
       <label class="text-sm" style="display:block" title="20.1 Militarism: in the end phase gain one army step (reserve or standing, like a 1 CP recruitment; you place it by hand) or keep one of your forts from degrading. Level 3 forts always degrade.">Militarism (20.1):
         <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">${opts.join('')}</select></label>
       <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
+    </div>`;
+}
+
+const _IE_ALLY = { te: 'Triple Entente', ta: 'Triple Alliance', neutral: 'Neutrality' };
+const _IE_BOX = { ta_committed: 'TA committed', ta_aligned: 'TA aligned', neutral: 'Neutral', te_aligned: 'TE aligned', te_committed: 'TE committed' };
+const _IE_ALLY_REASON = { end_phase: 'the End Phase (20.9)', shifting_alliances: 'Shifting Alliances', alliance_system: 'Alliance System' };
+function _ieInf(inf) { return ['te', 'ta', 'neutral'].map(k => `${k === 'neutral' ? 'N' : k.toUpperCase()} ${(inf || {})[k] || 0}`).join(', '); }
+function _ieRolls(r) { return Object.entries(r || {}).map(([k, v]) => `${_IE_ALLY[k]} ${v.die} + ${v.total - v.die} = ${v.total}`).join(', '); }
+
+// IE Alliance Resolution (8.6): the End Phase's (20.9) or an event's; a tied power's player chooses here.
+function _ieAllianceRow(game, me) {
+  const gv = game.game_variables || {};
+  if (gv.great_war || !gv.ie_board || !me || me.faction === 'moderator') return '';
+  const st = gv.ie_alliance_res;
+  if (st && st.pending) {
+    const p = st.pending;
+    const mine = p.power === me.faction;
+    return `<div style="margin-top:.4rem"><div class="text-sm">Alliance Resolution: <strong>${esc(p.power.charAt(0).toUpperCase() + p.power.slice(1))}</strong> tied (${esc(_ieRolls(p.rolls))}). ${mine ? 'Choose where you shift:' : 'Waiting for its player to choose.'}</div>
+      ${mine ? `<div class="flex flex-wrap gap-sm" style="margin-top:.2rem">${(p.ask || []).map(k => `<button class="btn-ghost btn-sm" data-ally-kind="${esc(k)}">${esc(_IE_ALLY[k])}</button>`).join('')}</div>` : ''}</div>`;
+  }
+  const turn = game.current_turn || 1;
+  const done = gv.ie_alliance_end_turn === turn;
+  return `<div style="margin-top:.4rem">
+      <label class="text-sm" style="display:block" title="8.6: every power (and a unified Italy) resolves its alliance from its MPIT influence: one kind of influence, it shifts that way; two or three, a die each plus the influence, towards the highest (10 or more ahead: two shifts; a tie: its player chooses). Never into an alliance with three players. Then its MPIT is reset. In the End Phase (20.9) once a turn, if nobody does it the turn advance does (ties by a die); also for the Shifting Alliances and Alliance System events.">Alliance Resolution (8.6):
+        <select id="ally-reason" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">
+          ${done ? '' : '<option value="end_phase">End Phase (20.9)</option>'}
+          <option value="shifting_alliances">Event: Shifting Alliances</option>
+          <option value="alliance_system">Event: Alliance System</option>
+        </select></label>
+      ${done ? '<div class="text-xs text-muted">The End Phase resolution (20.9) is done this turn.</div>' : ''}
+      <button class="btn-ghost btn-sm" id="ally-btn" style="margin-top:.3rem">Resolve alliances</button>
     </div>`;
 }

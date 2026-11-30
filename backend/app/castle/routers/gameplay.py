@@ -592,6 +592,63 @@ def ie_end_phase_steps(
     return result
 
 
+class IeAllianceResolutionRequest(BaseModel):
+    reason: str = "end_phase"          # end_phase, shifting_alliances, alliance_system
+
+
+@router.post("/games/{game_id}/ie/alliance-resolution")
+def ie_alliance_resolution(
+    game_id: int,
+    data: IeAllianceResolutionRequest,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Start the Alliance Resolution Step (8.6): the End Phase's (20.9) or an event's.
+    Any player of the game or the moderator."""
+    game = _game_or_404(db, game_id)
+    if current_user.role != his_models.UserRole.admin and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_alliance_resolution(db, game, current_user.id, current_user.display_name,
+                                                    reason=data.reason)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+class IeAllianceChoiceRequest(BaseModel):
+    kind: str                          # te, ta or neutral
+
+
+@router.post("/games/{game_id}/ie/alliance-choice")
+def ie_alliance_choice(
+    game_id: int,
+    data: IeAllianceChoiceRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The tied power's player chooses where it shifts (8.6); the moderator may too."""
+    game = _game_or_404(db, game_id)
+    is_admin = current_user.role == his_models.UserRole.admin or any(
+        p.user_id == current_user.id and p.faction == "moderator" and p.status == "confirmed" for p in game.players)
+    player = None
+    try:
+        player = _get_player(db, game_id, current_user.id, faction)
+    except HTTPException:
+        if not is_admin:
+            raise
+    try:
+        result = deck_engine.ie_alliance_choose(db, game, player, data.kind, current_user.id,
+                                                current_user.display_name, is_admin=is_admin)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
 class IeMilitarismRequest(BaseModel):
     kind: Optional[str] = None          # "army", "fort" or None to take it back
     space: Optional[str] = None
