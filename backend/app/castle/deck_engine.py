@@ -5530,6 +5530,77 @@ def ie_industrialize(
     return {"results": out, "dominating": sorted(dom)}
 
 
+def ie_set_militarism(
+    db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
+    choice: Optional[dict], user_id: int, user_name: str,
+) -> Optional[dict]:
+    """20.1 Militarism: the power's choice for this turn's end phase, an army step
+    (placed by hand) or a fort of theirs to maintain; None takes it back."""
+    if game.game_type_code != "ie":
+        raise ValueError("Militarism is only available in Imperial Elegy")
+    from .games.ie import end_phase as _ep
+    turn = _current_turn(db, game.id)
+    gv = game.game_variables or {}
+    if gv.get("ie_end_steps_turn") == turn:
+        raise ValueError("This turn's End Phase steps have already been run")
+    kind = (choice or {}).get("kind") or None
+    choice = {"kind": kind, "space": (choice or {}).get("space") if kind == "fort" else None, "turn": turn} if kind else None
+    if choice:
+        markers = gv.get("ie_markers") if isinstance(gv.get("ie_markers"), list) else []
+        bad = _ep.militarism_problem(markers, player.faction, choice)
+        if bad:
+            raise ValueError(bad)
+    extra = dict(player.extra_state or {})
+    extra["militarism"] = choice
+    player.extra_state = extra
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_militarism", {
+        "faction": player.faction, "kind": kind, "space": (choice or {}).get("space"),
+    })
+    return choice
+
+
+def ie_end_phase_steps(
+    db: Session, game: models.CastleGame, user_id: Optional[int], user_name: str,
+    reason: str = "button", turn: Optional[int] = None,
+) -> dict:
+    """The End Phase steps the server does (20.2, 20.5, 20.7, 20.8, 20.10;
+    castle/games/ie/end_phase.py), with each power's Militarism choice (20.1).
+    Once a turn, before the Great War, on the map."""
+    if game.game_type_code != "ie":
+        raise ValueError("The End Phase steps are only available in Imperial Elegy")
+    from .games.ie import end_phase as _ep
+    from . import ie_tracks as _iet
+    turn = turn if turn is not None else _current_turn(db, game.id)
+    gv = dict(game.game_variables or {})
+    if gv.get("great_war"):
+        raise ValueError("During the Great War the End Phase follows its own sequence")
+    if gv.get("ie_end_steps_turn") == turn:
+        raise ValueError("This turn's End Phase steps have already been run")
+    if not (gv.get("ie_board") and isinstance(gv.get("ie_markers"), list)):
+        raise ValueError("The End Phase steps need the map in use")
+    import copy
+    markers = [copy.deepcopy(m) for m in gv["ie_markers"] if isinstance(m, dict)]
+    board = _iet.board()
+    counts = {p: _iet.key_counts(markers, p) for p in _ep.IE_PLAYERS}
+    militarism = {}
+    for p in game.players:
+        c = (p.extra_state or {}).get("militarism")
+        if p.status == "confirmed" and p.faction in _ep.IE_PLAYERS and c and c.get("turn") == turn:
+            militarism[p.faction] = {"kind": c.get("kind"), "space": c.get("space")}
+    bonus = dict(gv.get("ie_manpower_bonus") or {})
+    rep = _ep.run(markers, board, counts, militarism, bonus, turn)
+    gv["ie_markers"] = markers
+    gv["ie_manpower_bonus"] = bonus
+    gv["ie_end_steps_turn"] = turn
+    game.game_variables = gv
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(game, "game_variables")
+    db.flush()
+    _log(db, game.id, turn, user_id, user_name, "ie_end_phase_steps", dict(rep, reason=reason))
+    return rep
+
+
 def ie_chain_add(
     db: Session, game: models.CastleGame, player: models.CastleGamePlayer,
     cp: int, user_id: int, user_name: str,
@@ -5629,6 +5700,14 @@ def _ie_reset_turn_tracks(
     zero when the turn advances. Called on every advance path — the normal
     turn, the Great War turn track, and the final turn that ends the game."""
     _ie_clear_all_chains(db, game, turn, user_id, user_name)
+    # 20.2, 20.5, 20.7, 20.8, 20.10 not run by their button this turn: run them now
+    gv = game.game_variables or {}
+    if gv.get("ie_end_steps_turn") != turn and not gv.get("great_war") and gv.get("ie_board") \
+            and isinstance(gv.get("ie_markers"), list):
+        try:
+            ie_end_phase_steps(db, game, user_id, user_name, reason="turn_advance", turn=turn)
+        except ValueError:
+            pass
     # 20.6 not run by its button this turn, and CP were put into it: run it now,
     # so that no roll is lost (the industry then counts from the next turn's deal)
     gv = game.game_variables or {}

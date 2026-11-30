@@ -572,6 +572,53 @@ def ie_industrialize(
     return result
 
 
+@router.post("/games/{game_id}/ie/end-phase-steps")
+def ie_end_phase_steps(
+    game_id: int,
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Run the End Phase steps 20.2, 20.5, 20.7, 20.8 and 20.10 for everyone, once a
+    turn, with each power's Militarism choice (20.1). Any player or the moderator."""
+    game = _game_or_404(db, game_id)
+    if current_user.role != his_models.UserRole.admin and not any(
+            p.user_id == current_user.id and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "You are not in this game")
+    try:
+        result = deck_engine.ie_end_phase_steps(db, game, current_user.id, current_user.display_name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return result
+
+
+class IeMilitarismRequest(BaseModel):
+    kind: Optional[str] = None          # "army", "fort" or None to take it back
+    space: Optional[str] = None
+
+
+@router.post("/games/{game_id}/ie/militarism")
+def ie_militarism(
+    game_id: int,
+    data: IeMilitarismRequest,
+    faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """The acting power's Militarism choice for this turn's end phase (20.1)."""
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    try:
+        choice = deck_engine.ie_set_militarism(
+            db, game, player, {"kind": data.kind, "space": data.space} if data.kind else None,
+            current_user.id, current_user.display_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    return {"militarism": choice}
+
+
 class IeAutoIndustrializationRequest(BaseModel):
     on: bool
 

@@ -1,4 +1,4 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=72';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=73';
 import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=65';
 import { renderIeMap, ieBusy } from './ie-map.js?v=15';
 
@@ -7106,7 +7106,8 @@ function renderInfoPanel(game, deckState) {
         ${(game.game_variables || {}).ie_industrialized_turn === (game.current_turn || 1)
           ? '<span class="text-sm text-muted">Industrialization (20.6) resolved this turn: see the journal.</span>'
           : '<button class="btn-ghost btn-sm" id="ind-step-btn" title="End Phase, step 6 (20.6): CASTLE rolls for every power that put CP into industrialization (die + CP, +1 for dominating Power Projection; 5+, 6+ for Russia and the Ottoman; the auto chit succeeds without a roll), raises the industry markers and places or removes the auto chits. Once per turn; if nobody presses it, it runs when the turn advances.">Run Industrialization (20.6) for everyone</button>'}
-      </div>` : ''}
+      </div>
+      ${_ieEndPhaseRow(game, _iePlayer)}` : ''}
       ${isIEgame ? `<div class="flex items-center gap-sm" style="margin-top:.4rem">
         <span class="text-sm">Chain: <strong id="chain-current">${(_iePlayer?.extra_state || {}).chain_cp ?? 0} CP (${(_iePlayer?.extra_state || {}).chain_count ?? 0}/${2})</strong></span>
         <input id="chain-cp" type="number" value="1" min="1" style="width:3.2rem;font-size:.78rem" title="CP of the card you are chaining" />
@@ -7144,6 +7145,18 @@ function renderInfoPanel(game, deckState) {
       if (!confirm('End Phase, step 6: run the Industrialization rolls for every power now? It is done once per turn.')) return;
       ev.currentTarget.disabled = true;
       try { await CastleAPI.ieIndustrialize(currentGameId); await loadGameDetail(currentGameId); }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
+    });
+    qs('#mil-choice', actDiv)?.addEventListener('change', async (ev) => {
+      const v = ev.target.value;
+      const [kind, space] = v ? v.split(':') : [null, null];
+      try { await CastleAPI.ieMilitarism(currentGameId, kind, space || null, activeFaction); await loadGameDetail(currentGameId); }
+      catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; }
+    });
+    qs('#end-steps-btn', actDiv)?.addEventListener('click', async (ev) => {
+      if (!confirm('End Phase: degrade the forts (20.2, keeping those maintained by Militarism), set every manpower marker (20.5), progress the truces (20.7) and the WoIs (20.8) and lower World Tension (20.10) now, for everyone? It is done once per turn: choose your Militarism first.')) return;
+      ev.currentTarget.disabled = true;
+      try { await CastleAPI.ieEndPhaseSteps(currentGameId); await loadGameDetail(currentGameId); }
       catch (err) { qs('#action-panel-error', actDiv).textContent = err.message; ev.currentTarget.disabled = false; }
     });
     qs('#ind-auto', actDiv)?.addEventListener('change', async (ev) => {
@@ -9756,6 +9769,27 @@ function _formatLogEntryText(e) {
     }
     case 'ie_industrialization_step':
       return `End Phase, Industrialization (20.6): ${d.powers} power${d.powers === 1 ? '' : 's'} rolled${(d.dominating || []).length ? `; dominating Power Projection: ${d.dominating.map(x => f(x)).join(', ')}` : ''}`;
+    case 'ie_militarism': {
+      const sp = String(d.space || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      if (!d.kind) return `${f(d.faction)} took back their Militarism choice (20.1)`;
+      return `${f(d.faction)} Militarism (20.1): ${d.kind === 'fort' ? `maintain the fort in ${esc(sp)}` : 'gain an army step (placed by hand)'}`;
+    }
+    case 'ie_end_phase_steps': {
+      const sp = (s) => esc(String(s || '?').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+      const parts = [];
+      const forts = d.forts || [];
+      if (forts.length) parts.push('Forts (20.2): ' + forts.map(x => x.maintained ? `${sp(x.space)} maintained at ${x.from}` : x.to ? `${sp(x.space)} ${x.from} → ${x.to}` : `${sp(x.space)} removed`).join(', '));
+      const mp = (d.manpower || []).filter(x => x.from !== x.to);
+      parts.push('Manpower (20.5): ' + (mp.length ? mp.map(x => `${f(x.power)}${/col|arab/.test(x.type) ? (x.type.includes('arab') ? ' Arab' : ' colonial') : ''} ${x.from ?? '?'} → ${x.to} (${esc(x.why)}${x.capped ? ', top of the track' : ''})`).join('; ') : 'no change'));
+      for (const o of d.over || []) parts.push(`⚠ ${f(o.power)} has ${o.armies} standing ${/col/.test(o.type) ? 'Indian ' : /arab/.test(o.type) ? 'Arab ' : ''}armies on the map for ${o.limit} manpower: remove ${o.armies - o.limit} of your choice`);
+      const tr = d.truces || [];
+      if (tr.length) parts.push('Truces (20.7): ' + tr.map(x => `${f(x.power)} ${x.to === 'returned' ? 'returned' : 'now 1 turn'}`).join(', '));
+      const w = d.wois || {};
+      if ((w.flipped || []).length) parts.push(`WoIs to +1 (20.8): ${w.flipped.map(sp).join(', ')}`);
+      for (const x of w.independent || []) parts.push(`⚠ ${sp(x.space)} gains independence (20.8): displace the units there (5.7)${x.loser ? `; ${f(x.loser)} loses 1 stability` : ''}, by hand`);
+      if (d.tension) parts.push(`World Tension (20.10): ${d.tension.from} → ${d.tension.to}`);
+      return `End Phase steps${d.reason === 'turn_advance' ? ' [run at the turn advance]' : ''}: ` + parts.join(' · ');
+    }
     case 'ie_auto_industrialization':
       return d.on ? `${f(d.faction)} flipped their Industrialization chit to its auto side: next end phase they industrialize with a card of any CP (12.13)`
                   : `${f(d.faction)} discarded their auto industrialization chit`;
@@ -12240,4 +12274,27 @@ async function _handleDiplomacyAction(btn, game) {
     alert(e.message || 'Action failed');
     btn.disabled = false;
   }
+}
+
+// IE End Phase (20.1 Militarism; 20.2, 20.5, 20.7, 20.8, 20.10 run by the server).
+// The forts listed are those of levels 1 and 2 on the map; the server checks they are the player's.
+function _ieEndPhaseRow(game, me) {
+  const gv = game.game_variables || {};
+  if (gv.great_war || !gv.ie_board || !me || me.faction === 'moderator') return '';
+  const turn = game.current_turn || 1;
+  if (gv.ie_end_steps_turn === turn) {
+    return '<div class="flex items-center gap-sm" style="margin-top:.3rem"><span class="text-sm text-muted">End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10) done this turn: see the journal.</span></div>';
+  }
+  const mine = (me.extra_state || {}).militarism;
+  const cur = mine && mine.turn === turn ? (mine.kind === 'fort' ? `fort:${mine.space}` : mine.kind) : '';
+  const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const forts = (gv.ie_markers || []).filter(m => m && m.type === 'fort' && (m.face || 0) < 2 && !String(m.space || '').startsWith('pd.'));
+  const opts = ['<option value="">— not chosen —</option>',
+    `<option value="army" ${cur === 'army' ? 'selected' : ''}>Gain an army step (place it by hand)</option>`,
+    ...forts.map(m => `<option value="fort:${esc(m.space)}" ${cur === `fort:${m.space}` ? 'selected' : ''}>Maintain the fort in ${esc(nice(m.space))} (level ${(m.face || 0) + 1})</option>`)];
+  return `<div style="margin-top:.4rem">
+      <label class="text-sm" style="display:block" title="20.1 Militarism: in the end phase gain one army step (reserve or standing, like a 1 CP recruitment; you place it by hand) or keep one of your forts from degrading. Level 3 forts always degrade.">Militarism (20.1):
+        <select id="mil-choice" style="font-size:.78rem;display:block;width:100%;margin-top:.2rem">${opts.join('')}</select></label>
+      <button class="btn-ghost btn-sm" id="end-steps-btn" style="margin-top:.3rem" title="CASTLE degrades the forts (20.2) except those maintained, sets every manpower marker from the keys with the tables of the player displays (20.5; armies over the limit are listed, you remove them), returns 1 turn truces and flips 2 turn ones (20.7), flips WoIs from 0 to +1 and announces the independences, done by hand (20.8), and lowers World Tension (20.10). Once per turn; if nobody presses it, it runs when the turn advances.">Run End Phase steps (20.2, 20.5, 20.7, 20.8, 20.10)</button>
+    </div>`;
 }
