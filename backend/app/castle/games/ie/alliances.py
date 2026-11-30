@@ -162,4 +162,5 @@ def apply(markers: list, p: str, outcome: dict) -> None:
         m = _one(markers, f"{p}_mpit_{k}")
         if m is not None:
             m["space"] = f"mpit.{p}.{1 if k == here else 0}"
-            m["face"] = 0
+            if m.get("face"):
+                m["face"] = 0
