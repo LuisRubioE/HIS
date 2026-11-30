@@ -1678,6 +1678,7 @@ class _TmAssaultIn(BaseModel):
     space: str
     picks: list = []
     card: Optional[str] = None       # TM-052 (second option) or TM-055: an immediate assault
+    dismount: dict = {}              # {power: n}: cavalry of the formation dismounted first (15.1 step 3)
 
 
 @router.post("/games/{game_id}/tm/assault")
@@ -1708,8 +1709,32 @@ def tm_assault(
             raise HTTPException(403, "You do not assault for that power")
     if tm_eng.state(game.game_variables or {}):
         raise HTTPException(409, "A move or an assault is being resolved; finish it first")
+    picks = list(body.picks)
+    if body.dismount and not body.card:
+        # 15.1 step 3: the attacker may dismount cavalry of the formation, irreversibly, before the dice
+        from ..games.tm import dismount as tm_dis
+        gv = game.game_variables or {}
+        done = []
+        try:
+            for pw, n in sorted(body.dismount.items()):
+                n = int(n or 0)
+                if not n:
+                    continue
+                in_picks = sum(p.get("n", 0) for p in picks if p.get("cls") == f"{pw}|cav|")
+                if n > in_picks:
+                    raise tm_eng.Refused(f"Only {in_picks} cavalry of that power assault")
+                gv, res = tm_dis.dismount(gv, body.space, pw, n)
+                picks = tm_dis.convert_picks(picks, pw, n)
+                done.append(res)
+        except (tm_eng.Refused, ValueError) as e:
+            raise HTTPException(400, str(e))
+        if done:
+            deck_engine._tm_save_gv(db, game, gv)
+            for res in done:
+                deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name,
+                                 "tm_dismount", dict(res, why="assault"))
     try:
-        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, body.picks,
+        st = tm_assault_rules.start(_EngPort(db, game, current_user.id, current_user.display_name), body.space, picks,
                                     player, card=body.card)
     except tm_eng.Refused as e:
         raise HTTPException(400, str(e))
@@ -1818,6 +1843,38 @@ def tm_siege_retreat(
         raise HTTPException(400, str(e))
     deck_engine._tm_save_gv(db, game, new_gv)
     deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_retreat", res)
+    db.commit()
+    return res
+
+
+class _TmDismountIn(BaseModel):
+    space: str
+    power: str
+    n: int = 1
+
+
+@router.post("/games/{game_id}/tm/dismount")
+def tm_dismount(
+    game_id: int, body: _TmDismountIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """Dismount cavalry (5.3): n cavalry of a power of the player become regulars,
+    irreversibly, at any time (for the defender of an assault, before its dice)."""
+    from ..games.tm import dismount as tm_dis
+    from ..games.tm import engagement as tm_eng
+    game = _tm_participant(db, game_id, current_user)
+    mod = current_user.role == getattr(his_models.UserRole, "admin", None) or any(
+        p.user_id == current_user.id and p.faction == "moderator" for p in game.players)
+    owner = tm_eng.player_of(body.power)
+    if not mod and not any(p.user_id == current_user.id and p.faction == owner and p.status == "confirmed" for p in game.players):
+        raise HTTPException(403, "Those are not your units")
+    try:
+        new_gv, res = tm_dis.dismount(game.game_variables or {}, body.space, body.power, body.n)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_dismount", res)
     db.commit()
     return res
 

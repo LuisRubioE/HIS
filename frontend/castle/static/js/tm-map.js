@@ -493,6 +493,7 @@ function renderPanel() {
       h += `<span class="tm-acts"><button class="btn-secondary btn-sm" data-act="move" title="Move some or all of this stack">⤳ Move</button>
         <button class="btn-ghost btn-sm" data-act="minus" title="${naval && place !== 'turn_track' ? 'One squadron eliminated: to the Turn Track' : 'Remove one (back to the pool)'}">−1</button>
         <button class="btn-ghost btn-sm" data-act="plus" title="Add one from the pool">＋1</button>
+        ${clsParts(cls).unit === 'cav' ? `<button class="btn-ghost btn-sm" data-act="dismount" title="Dismount cavalry (5.3): swap them for regulars of the same power, at any time, irreversibly. In an assault cavalry rolls no dice; regulars do.">Dismount</button>` : ''}
         ${naval && (S.def.catalog[ms[0].ctype]?.faces || []).length > 1 ? `<button class="btn-ghost btn-sm" data-act="flipns" title="Flip one counter: squadron ⇄ corsair">⇄</button>` : ''}</span>`;
     }
     h += `</div>`;
@@ -763,6 +764,13 @@ function wirePanel(box) {
       } else err = setStrength(place, cls, sum(stackAt(place, cls)) - 1);
     }
     else if (act === 'plus') err = setStrength(place, cls, sum(stackAt(place, cls)) + 1);
+    else if (act === 'dismount') {
+      const T = sum(stackAt(place, cls)), power = clsParts(cls).power;
+      const n = parseInt(window.prompt(`Dismount how many ${powerName(power)} cavalry in ${placeName(place)} (of ${T})? They become regulars of the same power. This cannot be undone (5.3).`, String(T)), 10);
+      if (!n) return;
+      S.ctx.api.tmDismount(S.game.id, { space: place, power, n }, S.ctx.faction()).then(() => S.ctx.reload()).catch(e => alert('Not dismounted: ' + e.message));
+      return;
+    }
     else if (act === 'flipns') {
       const { power, face } = clsParts(cls);
       const to = face === 'C' ? 'S' : 'C';
@@ -1109,10 +1117,14 @@ function openAssault(sid, siege) {
   const [box, close] = modal(`<div class="section-title" style="margin-bottom:.4rem">Assault ${ESC(placeName(sid))} (15.1)</div>
     <div class="text-muted text-xs" style="margin-bottom:.5rem">A single formation of the besiegers there. The server checks the requirements (siege laid in an earlier impulse, one assault per impulse, line of communication, naval blockade, formation size): for now it warns in the journal rather than refusing.</div>
     <div class="text-xs">${picksEditor(avail, 'asl')}</div>
+    ${avail.filter(p => p.cls && clsParts(p.cls).unit === 'cav').map(p => `<div class="text-xs" style="margin-top:.4rem">🐎 Dismount <input type="number" data-dis="${ESC(clsParts(p.cls).power)}" min="0" max="${p.n}" value="0" style="width:3rem"> of the ${p.n} ${ESC(powerName(clsParts(p.cls).power))} cavalry first: in an assault cavalry rolls no dice, regulars do (15.1 step 3). Irreversible.</div>`).join('')}
     <div style="margin-top:.6rem;text-align:right"><button class="btn-ghost btn-sm" data-cancel>Cancel</button> <button class="btn-primary btn-sm" id="tm-asl-go">Assault →</button></div>`);
   box.querySelector('#tm-asl-go').addEventListener('click', async () => {
     const picks = readPicks(box, avail, 'asl');
-    try { await S.ctx.api.tmAssault(S.game.id, { space: sid, picks }, siege.besieger); close(); S.ctx.reload(); }
+    const dismount = {};
+    box.querySelectorAll('[data-dis]').forEach(i => { const n = parseInt(i.value, 10) || 0; if (n > 0) dismount[i.dataset.dis] = n; });
+    if (Object.keys(dismount).length && !confirm('Dismount ' + Object.entries(dismount).map(([p, n]) => `${n} ${powerName(p)} cavalry`).join(', ') + '? They become regulars for good.')) return;
+    try { await S.ctx.api.tmAssault(S.game.id, { space: sid, picks, dismount }, siege.besieger); close(); S.ctx.reload(); }
     catch (e) { alert('No assault: ' + e.message); }
   });
 }
@@ -1286,7 +1298,7 @@ function renderEngage() {
     <span class="tm-acts">${cfgBtn}${mod && !ro ? ` <button class="btn-ghost btn-sm" data-eng="close" title="Close the sequence; the map stays as it is">Close (moderator)</button>` : ''}</span></div>`;
   let ctl = '';
   if (answerFor && !ro) {
-    const who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
+    let who = answerFor !== me ? ` <span class="text-muted text-xs">(answering for ${ESC(PLAYER_LABEL[answerFor])})</span>` : '';
     const cards = pend.cards || ENG_WINDOW_CARD[st.step];
     if (['rains', 'ambush', 'organized', 'pursuit', 'b_resp', 'b_after', 'b_pursuit', 'b_cancel', 'a_rains', 'a_resp', 'a_after', 'a_cancel', 'a_sack',
          'n_rains', 'n_fog_i', 'n_fog_a', 'n_adm_before', 'n_after', 'n_cancel', 'p_rains', 'x_rains'].includes(st.step)) {
@@ -1313,6 +1325,13 @@ function renderEngage() {
     } else if (ask === 'charge') {
       ctl = `${who}<span class="tm-acts"><button class="btn-primary btn-sm" data-eng="charge">Charge</button> <button class="btn-secondary btn-sm" data-eng="no_charge">No charge</button></span>`;
     } else if (ask === 'combat') {
+      if (st.kind === 'assault' && pend.side === 'def') {
+        const me = S.ctx.faction();
+        const cav = {};
+        S.markers.filter(m => m.kind === 'unit' && m.space === st.to && cat(m.ctype)?.unit === 'cav' && playerOf(cat(m.ctype)?.power) === me)
+          .forEach(m => { const pw = cat(m.ctype).power; cav[pw] = (cav[pw] || 0) + (Number(m.v) || 0); });
+        Object.entries(cav).forEach(([pw, n]) => { who += `<div class="text-xs">🐎 Your ${n} ${ESC(powerName(pw))} cavalry inside roll no dice in the assault: <button class="btn-ghost btn-sm" data-dismount="${ESC(pw)}" data-n="${n}">Dismount them</button> (they become regulars, for good; 15.1 step 4)</div>`; });
+      }
       ctl = `${who}<span class="tm-acts"><select id="tm-eng-cc">${(pend.cards || []).map(c => `<option value="${c}">${ESC(ENG_CARD[c] || c)}</option>`).join('')}</select>
         <button class="btn-primary btn-sm" data-eng="combat">Play it</button> <button class="btn-secondary btn-sm" data-eng="done">No more Combat cards</button></span>`;
     } else if (ask === 'losses') {
@@ -1366,6 +1385,13 @@ function renderEngage() {
   box.innerHTML = `<div class="tm-tool">${head}${ctl ? `<div class="tm-row">${ctl}</div>` : ''}<div id="tm-eng-msg" class="tm-msg"></div></div>`;
   box.querySelector('#tm-win-cfg')?.addEventListener('click', openWindowConfig);
   renderSieges(box);
+  box.querySelectorAll('[data-dismount]').forEach(b => b.addEventListener('click', async () => {
+    const pw = b.dataset.dismount, n = parseInt(b.dataset.n, 10) || 0;
+    if (!n || !confirm(`Dismount your ${n} ${powerName(pw)} cavalry in ${placeName(st.to)}? They become regulars for good (15.1 step 4).`)) return;
+    b.disabled = true;
+    try { await S.ctx.api.tmDismount(S.game.id, { space: st.to, power: pw, n }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('Not dismounted: ' + e.message); b.disabled = false; }
+  }));
   box.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', async () => {
     const a = b.dataset.eng, dest = box.querySelector('#tm-eng-dest')?.value || null;
     let body = { action: a, data: {} };

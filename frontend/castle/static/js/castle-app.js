@@ -1,5 +1,5 @@
-import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=76';
-import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=66';
+import { CastleAPI, onMutation, onStale, reportClientEvent } from './castle-api.js?v=77';
+import { renderTmMap, tmBusy, tmNasridOptional } from './tm-map.js?v=67';
 import { renderIeMap, ieBusy } from './ie-map.js?v=16';
 
 // Script errors nobody would otherwise see (backend castle/client_events.py).
@@ -9605,6 +9605,8 @@ function _formatLogEntryText(e) {
         + (d.warning ? ` · ⚠ ${d.warning}` : '')
         + ((d.warnings || []).length ? ` · ⚠ outside the rules: ${d.warnings.join('; ')}` : '');
     case 'tm_siege_start': return `Siege of ${d.place} by ${({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger}${d.inside ? ` (${d.inside} inside)` : ' (empty)'}${d.detected ? ' — begun by its player: the stack was already there, so it may be assaulted at once' : ''}`;
+    case 'tm_dismount':
+      return `🐎 ${d.n} ${({ castile: 'Castilian', aragon: 'Aragonese', portugal: 'Portuguese', beltranejos: 'Beltranejo', france: 'French', nasrid: 'Nasrid' })[d.power] || d.power} cavalry dismounted in ${d.place}: now regulars, for good (5.3)${d.why === 'assault' ? ', before the assault' : ''}`;
     case 'tm_siege_end': {
       const P = ({ muslim: 'Muslim', portugal: 'Portugal', spain: 'Spain', france: 'France' })[d.besieger] || d.besieger;
       if (d.result === 'taken') return `The siege of ${d.space} ends: the space is ${P}'s`;
