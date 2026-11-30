@@ -101,6 +101,40 @@ def _leave(gv, turn, sid: str, siege: dict, dest: Optional[str]) -> Tuple[dict, 
     return gv, {"eliminated": True, "captured": caught}
 
 
+def begin(gv: dict, turn: int, sid: str, player: str) -> Tuple[dict, dict]:
+    """A siege standing on the map but never recorded, begun by its player: their
+    stack in a fortified space of an enemy at war with it (or independent),
+    outnumbering whoever is inside, and no siege there. A move into such a space
+    records its siege (15.1); this is for the stacks it could not: those that
+    entered before their powers were at war (the one Spain ruling, 29 November
+    2026: Aragon and the Beltranejos, the staging report of 30 November), or
+    placed by hand. When it began nobody knows: it counts from an earlier
+    impulse, so the stack may assault at once."""
+    if sid in sieges(gv):
+        raise E.Refused("That space is already under siege")
+    open_eng = E.state(gv)
+    if open_eng and open_eng.get("to") == sid:
+        raise E.Refused("A move or battle there is still being resolved")
+    if not E.fortified(gv, sid):
+        raise E.Refused("Only a fortified space can be besieged (15)")
+    here = E.land_at(gv, sid)
+    powers = sorted(q for q, f in here.items() if f["units"] and E.player_of(q) == player)
+    if not powers:
+        raise E.Refused("You have no units there")
+    if not besiegeable(gv, turn, sid, powers):
+        raise E.Refused("The space is not held by an enemy at war with you, nor independent")
+    outside = _units(gv, sid, powers)
+    inside_p = inside_powers(gv, sid, powers)
+    inside = _units(gv, sid, inside_p)
+    if outside <= inside:
+        raise E.Refused(f"Your {outside} units do not outnumber the {inside} inside (15)")
+    defender = next((E.player_of(q) for q in inside_p), None)
+    s = dict(sieges(gv))
+    s[sid] = {"besieger": player, "powers": powers, "defender": defender, "def_powers": inside_p,
+              "turn": turn, "since_impulse": 0, "assaults": [], "detected": True}
+    return dict(gv, tm_sieges=s), {"place": mv.place_name(sid), "besieger": player, "inside": inside, "detected": True}
+
+
 def check(gv: dict, turn: int) -> Tuple[dict, List[dict]]:
     """Recount every siege: (new gv, what happened, for the journal)."""
     s = dict(sieges(gv))

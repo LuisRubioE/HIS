@@ -1822,6 +1822,33 @@ def tm_siege_retreat(
     return res
 
 
+class _TmSiegeBeginIn(BaseModel):
+    space: str
+
+
+@router.post("/games/{game_id}/tm/siege-begin")
+def tm_siege_begin(
+    game_id: int, body: _TmSiegeBeginIn, faction: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: his_models.User = Depends(get_castle_user),
+):
+    """A siege standing on the map but never recorded (a stack that entered before its
+    powers were at war, or placed by hand): its player begins it (sieges.begin)."""
+    from ..games.tm import engagement as tm_eng
+    from ..games.tm import sieges as tm_sieges
+    game = _game_or_404(db, game_id)
+    player = _get_player(db, game_id, current_user.id, faction)
+    gv = game.game_variables or {}
+    try:
+        new_gv, res = tm_sieges.begin(gv, game.current_turn or 1, body.space, player.faction)
+    except tm_eng.Refused as e:
+        raise HTTPException(400, str(e))
+    deck_engine._tm_save_gv(db, game, new_gv)
+    deck_engine._log(db, game.id, game.current_turn or 1, current_user.id, current_user.display_name, "tm_siege_start", res)
+    db.commit()
+    return res
+
+
 class _TmWeddingIn(BaseModel):
     action: str                   # wedding | alcacovas | death | isolated
     bride: Optional[str] = None

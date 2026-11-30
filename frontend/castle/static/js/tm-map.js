@@ -1208,6 +1208,14 @@ function renderSieges(box) {
   const busy = !!engState();
   const rows = Object.entries(sg).map(([sid, x]) => `<div class="tm-row text-xs">${!ro && !busy ? `<span class="tm-acts" style="order:2">${x.besieger === me || mod ? `<button class="btn-primary btn-sm" data-assault="${sid}" title="Assault Fortified Space (15.1): the requirements are checked by the server">Assault (1 CP)</button> ` : ''}<button class="btn-secondary btn-sm" data-imm="${sid}" title="Master of Siege Artillery (second option) or Sabotaged Port Entrance: an immediate assault by the besieger">Card: immediate assault</button></span>` : ''}🏰 <strong>${ESC(placeName(sid))}</strong>: ${ESC(PLAYER_LABEL[x.besieger] || x.besieger)} besieges
     ${engState()?.to === sid ? 'it: a battle there is being resolved (see above)' : `${count(sid, x.powers, true) ? 'the fortification' : 'an empty fortification'} · ${count(sid, x.powers, true)} inside, ${count(sid, x.powers)} outside`}</div>`);
+  // a stack of mine in another power's fortified space with no siege recorded (it got
+  // there before the war, or by hand): its player may begin the siege (sieges.begin)
+  if (!ro && !busy && me) {
+    const cand = [...new Set(S.markers.filter(m => m.kind === 'unit' && cat(m.ctype)?.unit !== 'ns' && playerOf(cat(m.ctype)?.power) === me)
+      .map(m => m.space))].filter(sid => !sg[sid] && ['key', 'fortified'].includes(spaceOf(sid)?.type)
+        && controllerOf(sid) && playerOf(controllerOf(sid)) !== me);
+    cand.forEach(sid => rows.push(`<div class="tm-row text-xs"><span class="tm-acts" style="order:2"><button class="btn-secondary btn-sm" data-begin="${sid}" title="Your units are in a fortified space of another power but no siege is recorded (they got there before the war, or by hand). If that power is your enemy and you outnumber those inside, the siege begins now and counts from an earlier impulse: you may assault at once.">Begin siege</button></span>🏰 <strong>${ESC(placeName(sid))}</strong>: your units are there, no siege recorded</div>`));
+  }
   pend.forEach(p => {
     const mine = p.player === me || mod;
     rows.push(`<div class="tm-row text-xs">⚠ The siege of <strong>${ESC(placeName(p.space))}</strong> is broken: ${ESC(PLAYER_LABEL[p.player] || p.player)} must retreat (15.3)
@@ -1221,6 +1229,11 @@ function renderSieges(box) {
   box.appendChild(div);
   div.querySelectorAll('[data-assault]').forEach(b => b.addEventListener('click', () => openAssault(b.dataset.assault, sg[b.dataset.assault])));
   div.querySelectorAll('[data-imm]').forEach(b => b.addEventListener('click', () => openImmediateAssault(b.dataset.imm, sg[b.dataset.imm])));
+  div.querySelectorAll('[data-begin]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await S.ctx.api.tmSiegeBegin(S.game.id, { space: b.dataset.begin }, S.ctx.faction()); S.ctx.reload(); }
+    catch (e) { alert('No siege: ' + e.message); b.disabled = false; }
+  }));
   div.querySelectorAll('[data-srgo]').forEach(b => b.addEventListener('click', async () => {
     const sid = b.dataset.srgo, to = div.querySelector(`[data-sr="${sid}"]`).value;
     b.disabled = true;

@@ -281,3 +281,47 @@ def test_an_immediate_assault_through_the_route_needs_the_card(new_game, admin_a
     france = player_api(f"p{FACTIONS['tm'].index('france') + 1}")
     r = france("POST", f"/games/{gid}/tm/assault", json={"space": to, "card": "TM-052"}, params={"faction": "france"}, ok=False)
     assert r.status_code == 400 and "hold" in r.json()["detail"]
+
+
+# ── a siege standing on the map but never recorded (staging report, 30 November 2026) ──
+
+def _toledo(*units):
+    from tests.test_rules_tm_engagement import _board
+    gv = _board()
+    gv["tm_markers"] = [m for m in gv["tm_markers"] if not (m.get("space") == "toledo" and m.get("kind") == "unit")] \
+        + [dict(u, kind="unit", space="toledo") for u in units]
+    return gv
+
+
+def test_a_siege_standing_on_the_map_is_begun_by_its_player():
+    """Aragonese units entered Toledo (the Beltranejos') before the one Spain ruling
+    put them at war: no siege was recorded, so no assault. Its player begins it."""
+    from app.castle.games.tm import assault as A
+    from app.castle.games.tm import engagement as E
+    from app.castle.games.tm import sieges as SG
+    gv = _toledo({"ctype": "aragon.inf.2", "v": 2}, {"ctype": "aragon.cav.2-1", "v": 1})
+    assert "toledo" not in SG.sieges(gv)
+    with pytest.raises(E.Refused, match="no units"):
+        SG.begin(gv, 1, "toledo", "portugal")
+    new, res = SG.begin(gv, 1, "toledo", "spain")
+    assert SG.sieges(new)["toledo"]["besieger"] == "spain" and res["detected"]
+    req = {r["code"]: r for r in A.requirements(new, 1, "toledo", "spain", ["aragon"], [], 1)}
+    assert req["siege"]["ok"] and req["previous"]["ok"]                 # from an earlier impulse: assault at once
+    with pytest.raises(E.Refused, match="already"):
+        SG.begin(new, 1, "toledo", "spain")
+    assert SG.check(new, 1)[0]["tm_sieges"]["toledo"]                   # the recount keeps it
+
+
+def test_no_siege_begun_without_outnumbering_or_against_a_friend():
+    from app.castle.games.tm import engagement as E
+    from app.castle.games.tm import sieges as SG
+    gv = _toledo({"ctype": "aragon.inf.1", "v": 1}, {"ctype": "beltranejos.inf.2", "v": 2})
+    if any(m.get("ctype") == "beltranejos.inf.2" for m in gv["tm_markers"]) and \
+            __import__("app.castle.deck_engine", fromlist=["x"])._tm_board_def()["catalog"].get("beltranejos.inf.2"):
+        with pytest.raises(E.Refused, match="outnumber"):
+            SG.begin(gv, 1, "toledo", "spain")
+    gv = _toledo({"ctype": "aragon.inf.2", "v": 2})
+    de = __import__("app.castle.deck_engine", fromlist=["x"])
+    de._tm_set_control(gv["tm_markers"], de._tm_board_def(), "toledo", "castile")
+    with pytest.raises(E.Refused, match="not held by an enemy"):
+        SG.begin(gv, 1, "toledo", "spain")
